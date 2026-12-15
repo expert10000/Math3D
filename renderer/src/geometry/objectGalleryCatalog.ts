@@ -1,4 +1,5 @@
 import type { GeometryObjectType } from "./proceduralObjects";
+import type { Vec3 } from "./types";
 
 type GeometryParamValue = number | boolean | string;
 
@@ -16,6 +17,7 @@ export type GeometryGalleryBadge = "Primitive" | "Polyhedron" | "Curve" | "Surfa
 export type GeometryGalleryRecipe = {
   type: GeometryObjectType;
   name?: string;
+  position?: Vec3;
   params?: Record<string, GeometryParamValue>;
 };
 
@@ -305,7 +307,7 @@ export const GEOMETRY_GALLERY_CARDS: GeometryGalleryCard[] = [
   supportedCard({
     id: "box",
     name: "Box",
-    description: "Axis-aligned solid with editable width, height, and depth.",
+    description: "Rectangular solid with independent width, height, and depth. Equal sides give a cube (a = b = c).",
     categoryId: "basic-solids",
     badge: "Primitive",
     tags: ["3D", "Editable", "Has presets"],
@@ -557,7 +559,7 @@ export const GEOMETRY_GALLERY_CARDS: GeometryGalleryCard[] = [
   supportedCard({
     id: "cube",
     name: "Cube",
-    description: "Platonic cube with optional subdivisions.",
+    description: "Platonic solid and the equal-sided case of a box (a = b = c).",
     categoryId: "polyhedra",
     badge: "Polyhedron",
     tags: ["3D", "Polyhedron", "Has presets"],
@@ -693,6 +695,26 @@ export const GEOMETRY_GALLERY_CARDS: GeometryGalleryCard[] = [
         "Polyhedron"
       ),
     ],
+  }),
+  supportedSingleRecipeCard({
+    id: "cuboctahedron",
+    name: "Cuboctahedron",
+    description: "Archimedean solid with eight triangles and six squares.",
+    categoryId: "polyhedra",
+    badge: "Polyhedron",
+    visualStyle: "polyhedron",
+    recipe: { type: "polyhedron", name: "Cuboctahedron", params: { family: "cuboctahedron", radius: 1 } },
+    tags: ["Archimedean solids", "Semiregular"],
+  }),
+  supportedSingleRecipeCard({
+    id: "rhombic-dodecahedron",
+    name: "Rhombic dodecahedron",
+    description: "Dual of the cuboctahedron with twelve rhombic faces.",
+    categoryId: "polyhedra",
+    badge: "Polyhedron",
+    visualStyle: "polyhedron",
+    recipe: { type: "polyhedron", name: "Rhombic dodecahedron", params: { family: "rhombic-dodecahedron", radius: 1 } },
+    tags: ["Duals", "Catalan", "Cuboctahedron"],
   }),
   supportedCard({
     id: "prism",

@@ -535,19 +535,21 @@ test("Geometry gallery stages placement, creates defaults, and filters objects",
     await openProceduralGeometry(page);
     const baseCount = (await readGeometryStats(page)).objectCount;
 
-    const basicCards = page.getByRole("region", { name: "Basic solids", exact: true })
+    const solidCards = page.getByRole("region", { name: "Elementary solids", exact: true })
       .locator('[data-testid^="geometry-gallery-card-"]');
-    const firstBounds = await basicCards.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
+    const firstBounds = await solidCards.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
     if (firstBounds[0] === firstBounds[1]) {
-      await basicCards.first().press("ArrowRight");
-      await expect(basicCards.nth(1)).toBeFocused();
+      await solidCards.first().press("ArrowRight");
+      await expect(solidCards.nth(1)).toBeFocused();
     }
-    const firstRowCount = await basicCards.evaluateAll((cards) => {
+    const firstRowCount = await solidCards.evaluateAll((cards) => {
       const firstTop = cards[0].getBoundingClientRect().top;
       return cards.filter((card) => card.getBoundingClientRect().top === firstTop).length;
     });
-    await basicCards.first().press("ArrowDown");
-    await expect(basicCards.nth(firstRowCount)).toBeFocused();
+    expect(firstRowCount).toBeGreaterThanOrEqual(3);
+    expect(firstRowCount).toBeLessThanOrEqual(4);
+    await solidCards.first().press("ArrowDown");
+    await expect(solidCards.nth(firstRowCount)).toBeFocused();
 
     const sphereCard = page.getByTestId("geometry-gallery-card-sphere");
     await expect(sphereCard).toBeVisible();
@@ -567,22 +569,48 @@ test("Geometry gallery stages placement, creates defaults, and filters objects",
     await quickAddTorus.dblclick();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 2);
 
-    await page.getByTestId("geometry-gallery-search").fill("zzzz-no-match");
-    await expect(page.getByText("No gallery cards match this search/filter.")).toBeVisible();
+    const search = page.getByTestId("geometry-gallery-search");
+    await page.getByRole("button", { name: "Favorites", exact: true }).click();
+    await expect(sphereCard).toBeVisible();
+    await expect(quickAddTorus).toHaveCount(0);
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await expect(quickAddTorus).toBeVisible();
+    await page.getByRole("button", { name: "My constructions", exact: true }).click();
+    await page.getByRole("button", { name: "Save selected construction" }).click();
+    await expect(page.getByRole("button", { name: "Torus preset", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Catalogue", exact: true }).click();
+    await search.fill("sphere");
+    await expect(page.getByRole("button", { name: "Sphere through four points", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sphere-plane intersection", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await expect(sphereCard).toHaveAttribute("aria-keyshortcuts", "Alt+1");
+    await search.press("Alt+1");
+    await expect(page.getByTestId("geometry-placement-toolbar")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await search.fill("zzzz-no-match");
+    await expect(page.getByText("No objects, constructions, or commands match.")).toBeVisible();
 
     await page.getByTestId("geometry-gallery-search").fill("");
-    await page.getByTestId("geometry-gallery-category-filter").selectOption("polyhedra");
+    await page.getByTestId("geometry-gallery-category-filter").selectOption("regular-polyhedra");
     await expect(page.getByTestId("geometry-gallery-card-cube")).toBeVisible();
     await expect(page.getByTestId("geometry-gallery-card-sphere")).toHaveCount(0);
 
     const options = page.getByText("Gallery options", { exact: true });
+    await page.getByRole("button", { name: "Grid", exact: true }).click();
     await options.click();
-    await page.getByRole("button", { name: "Large", exact: true }).click();
     await page.getByRole("button", { name: "Formula", exact: true }).click();
     const gallery = page.getByTestId("geometry-gallery");
-    await expect(gallery).toHaveAttribute("data-card-size", "large");
+    await expect(gallery).toHaveAttribute("data-catalogue-view", "grid");
     await expect(gallery).toHaveAttribute("data-card-view", "formula");
     await expect(gallery.locator(".geometry-add-formula").first()).toBeVisible();
+    await page.getByTestId("geometry-gallery-category-filter").selectOption("all");
+    await search.fill("sphere four points");
+    await search.press("Enter");
+    const sphereConstruction = page.getByTestId("geometry-construct-draft");
+    await expect(sphereConstruction.getByText("Sphere through four points", { exact: true })).toBeVisible();
+    await expect(sphereConstruction.getByTestId("geometry-construct-reference-3")).toBeVisible();
+
   } finally {
     if (app) {
       await app.close();

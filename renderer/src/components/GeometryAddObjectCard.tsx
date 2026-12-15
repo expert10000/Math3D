@@ -1,4 +1,5 @@
 import type { DragEvent, KeyboardEvent, ReactNode } from "react";
+import { GeometryCatalogueFavorite } from "./GeometryCatalogueFavorite";
 import type { GeometryGalleryCard } from "../geometry/objectGalleryCatalog";
 
 export type GeometryGalleryDirection = "left" | "right" | "up" | "down";
@@ -10,11 +11,14 @@ const arrowDirections: Partial<Record<string, GeometryGalleryDirection>> = {
   ArrowDown: "down",
 };
 
+export const geometryGalleryArrowDirection = (key: string) => arrowDirections[key];
+
 type Props = {
   card: GeometryGalleryCard;
   selected: boolean;
   favorite: boolean;
   preview: ReactNode;
+  shortcut?: string;
   onSelect: () => void;
   onCreateDefault: () => void;
   onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
@@ -24,7 +28,7 @@ type Props = {
 };
 
 export function GeometryAddObjectCard({
-  card, selected, favorite, preview, onSelect, onCreateDefault, onDragStart, onDragEnd, onToggleFavorite, onNavigate,
+  card, selected, favorite, preview, shortcut, onSelect, onCreateDefault, onDragStart, onDragEnd, onToggleFavorite, onNavigate,
 }: Props) {
   const canAdd = card.supported && Boolean(card.defaultRecipe);
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -40,6 +44,9 @@ export function GeometryAddObjectCard({
       <button
         type="button"
         className="geometry-add-card-select"
+        data-catalogue-entry="true"
+        data-catalogue-shortcut={shortcut}
+        aria-keyshortcuts={shortcut ? `Alt+${shortcut}` : undefined}
         data-testid={`geometry-gallery-card-${card.id}`}
         aria-pressed={selected}
         aria-label={card.name}
@@ -55,22 +62,11 @@ export function GeometryAddObjectCard({
         <span className="geometry-add-card-preview">{preview}</span>
         <span className="geometry-add-card-copy">
           <strong>{card.name}</strong>
-          <span>{card.supported ? card.badge : "Coming soon"}</span>
           <span className="geometry-add-card-description">{card.description}</span>
         </span>
+        {shortcut && <kbd aria-hidden="true">Alt+{shortcut}</kbd>}
       </button>
-      <div className="geometry-add-card-actions">
-        <button
-          type="button"
-          className="geometry-add-favorite"
-          aria-label={`Favorite ${card.name}`}
-          aria-pressed={favorite}
-          title={favorite ? "Remove favorite" : "Mark as favorite"}
-          onClick={onToggleFavorite}
-        >
-          <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
-        </button>
-      </div>
+      <GeometryCatalogueFavorite name={card.name} favorite={favorite} onToggle={onToggleFavorite} />
     </article>
   );
 }

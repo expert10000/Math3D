@@ -11,6 +11,7 @@ import { complexMapOverviewDirection } from "./math/complexMapCamera";
 import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { GeometryAddObjectCard } from "./components/GeometryAddObjectCard";
+import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
 import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
@@ -742,13 +743,23 @@ import { serializeSceneToScript } from "./geometry/scripting/sceneScriptSerializ
 import { parseSceneScript as parseProceduralSceneScript } from "./geometry/scripting/sceneScriptParser";
 import {
   GEOMETRY_GALLERY_CARD_BY_ID,
-  GEOMETRY_GALLERY_CARDS,
-  GEOMETRY_GALLERY_CATEGORIES,
   GEOMETRY_GALLERY_DEFAULT_CARD_ID,
   type GeometryGalleryCard,
-  type GeometryGalleryCategoryFilter,
   type GeometryGalleryRecipe,
 } from "./geometry/objectGalleryCatalog";
+import {
+  PRIMITIVE_CATALOGUE_CARDS,
+  PRIMITIVE_CATALOGUE_CATEGORIES,
+  PRIMITIVE_CATALOGUE_COMMANDS,
+  hasPrimitiveCatalogueQuery,
+  searchPrimitiveCatalogue,
+  type PrimitiveCatalogueCategory,
+  type PrimitiveCatalogueCommand,
+  type PrimitiveCatalogueEntry,
+  type PrimitiveCatalogueSaved,
+  type PrimitiveCatalogueShelf,
+  type PrimitiveCatalogueView,
+} from "./geometry/primitiveCatalogue";
 import {
   GEOMETRY_DATASET_MESH_OBJECTS_SCENE_EXTENSION_KEY,
   GEOMETRY_SCENE_GALLERY,
@@ -1904,6 +1915,17 @@ const CURVE_PRESETS: CurvePreset[] = [
     note: "Basic affine line segment parameterization.",
   },
   {
+    id: "ray3d",
+    label: "Ray",
+    group: "general",
+    category: "parametric",
+    kind: "parametric",
+    dimension: 3,
+    formulas: { x: "t", y: "0", z: "0" },
+    domain: { tMin: 0, tMax: 3, closed: false },
+    note: "The positive x-axis ray displayed over 0 ≤ t ≤ 3.",
+  },
+  {
     id: "circle2d",
     label: "Circle",
     group: "general",
@@ -1924,6 +1946,28 @@ const CURVE_PRESETS: CurvePreset[] = [
     formulas: { x: "2*cos(t)", y: "1.2*sin(t)" },
     domain: { tMin: 0, tMax: Math.PI * 2, closed: true },
     note: "Scaled circle in x/y.",
+  },
+  {
+    id: "parabola2d",
+    label: "Parabola",
+    group: "general",
+    category: "parametric",
+    kind: "parametric",
+    dimension: 2,
+    formulas: { x: "t", y: "t^2" },
+    domain: { tMin: -2, tMax: 2, closed: false },
+    note: "The graph y = x² over a finite interval.",
+  },
+  {
+    id: "hyperbola2d",
+    label: "Hyperbola",
+    group: "general",
+    category: "parametric",
+    kind: "parametric",
+    dimension: 2,
+    formulas: { x: "cosh(t)", y: "sinh(t)" },
+    domain: { tMin: -1.6, tMax: 1.6, closed: false },
+    note: "Right branch of x² − y² = 1.",
   },
   {
     id: "lissajous2d",
@@ -5956,6 +6000,8 @@ const getPolyhedronCounts = (family: string, params: Record<string, number | boo
     const base = PLATONIC_COUNTS[kind] ?? PLATONIC_COUNTS.dodeca;
     return { ...base, triangles: Math.max(1, Math.round(base.triangles * triScale)) };
   }
+  if (family === "cuboctahedron") return { vertices: 12, edges: 24, faces: 14, triangles: 20 };
+  if (family === "rhombic-dodecahedron") return { vertices: 14, edges: 24, faces: 12, triangles: 24 };
   if (family === "geodesic") {
     const t = toClampedInt(Number(params.frequency ?? 2), 2, 1, 8);
     const faces = 20 * t * t;
@@ -13690,17 +13736,27 @@ const App: React.FC = () => {
   const [geometryGallerySelectedPresetId, setGeometryGallerySelectedPresetId] = useState<string | null>(null);
   const [geometryGalleryPreviewParams, setGeometryGalleryPreviewParams] = useState<Record<string, number | boolean | string>>({});
   const [geometryConstructDraftRecipe, setGeometryConstructDraftRecipe] = useState<GeometryGalleryRecipe | null>(null);
-  const [geometryGalleryRecentCardIds, setGeometryGalleryRecentCardIds] = useState<string[]>([]);
+  const [geometryGalleryRecentIds, setGeometryGalleryRecentIds] =
+    useState<string[]>(() => readPrimitiveCatalogueIds(GEOMETRY_CATALOGUE_RECENT_KEY));
   const [galleryCardViewMode, setGalleryCardViewMode] = useState<GalleryCardViewMode>("rendered");
-  const [geometryGalleryCardSizeMode, setGeometryGalleryCardSizeMode] = useState<"compact" | "large">("compact");
+  const [geometryGalleryLayout, setGeometryGalleryLayout] = useState<PrimitiveCatalogueView>(readPrimitiveCatalogueView);
   const [geometryGallerySortPreset, setGeometryGallerySortPreset] = useState<GallerySortPreset>("family");
   const [geometryGallerySearchText, setGeometryGallerySearchText] = useState("");
   const [geometryGalleryCategoryFilter, setGeometryGalleryCategoryFilter] =
-    useState<GeometryGalleryCategoryFilter>("all");
-  const [geometryGalleryFavoriteCardIds, setGeometryGalleryFavoriteCardIds] = useState<Set<string>>(
-    () => new Set()
+    useState<PrimitiveCatalogueCategory | "all">("all");
+  const [geometryGalleryShelf, setGeometryGalleryShelf] = useState<PrimitiveCatalogueShelf>("all");
+  const [geometryGalleryFavoriteIds, setGeometryGalleryFavoriteIds] = useState<Set<string>>(
+    () => new Set(readPrimitiveCatalogueIds(GEOMETRY_CATALOGUE_FAVORITES_KEY))
   );
-  const [geometryGalleryFavoritesOnly, setGeometryGalleryFavoritesOnly] = useState(false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(GEOMETRY_CATALOGUE_RECENT_KEY, JSON.stringify(geometryGalleryRecentIds));
+      localStorage.setItem(GEOMETRY_CATALOGUE_FAVORITES_KEY, JSON.stringify([...geometryGalleryFavoriteIds]));
+      localStorage.setItem(GEOMETRY_CATALOGUE_VIEW_KEY, geometryGalleryLayout);
+    } catch {
+      // The catalogue is usable when browser storage is disabled.
+    }
+  }, [geometryGalleryFavoriteIds, geometryGalleryLayout, geometryGalleryRecentIds]);
   const [geometryGalleryDemoReadyOnly, setGeometryGalleryDemoReadyOnly] = useState(false);
   const [geometrySceneGallerySelectedId, setGeometrySceneGallerySelectedId] = useState<string>(
     GEOMETRY_SCENE_GALLERY[0]?.id ?? ""
@@ -15890,73 +15946,71 @@ const App: React.FC = () => {
       return { key, value, min, max, step, options };
     });
   }, [geometryGalleryPreviewRecipe]);
-  const geometryGalleryVisibleCards = useMemo(() => {
-    const query = geometryGallerySearchText.trim().toLowerCase();
-    return GEOMETRY_GALLERY_CARDS.filter((card) => {
-      if (geometryGalleryCategoryFilter !== "all" && card.categoryId !== geometryGalleryCategoryFilter) return false;
-      if (geometryGalleryFavoritesOnly && !geometryGalleryFavoriteCardIds.has(card.id)) return false;
-      if (geometryGalleryDemoReadyOnly && !card.demoReady) return false;
-      if (!query) return true;
-      const haystack = `${card.name} ${card.description} ${card.badge} ${card.tags.join(" ")}`.toLowerCase();
-      return haystack.includes(query);
+  const geometryGallerySections = useMemo(() => {
+    const query = geometryGallerySearchText;
+    const searching = hasPrimitiveCatalogueQuery(query);
+    const matchesCategory = (entry: PrimitiveCatalogueEntry) =>
+      geometryGalleryCategoryFilter === "all" || entry.category === geometryGalleryCategoryFilter;
+    const availableCards = PRIMITIVE_CATALOGUE_CARDS.filter(entry =>
+      matchesCategory(entry) && (!geometryGalleryDemoReadyOnly || entry.card.demoReady)
+    );
+    const cardsById = new Map(availableCards.map(entry => [entry.id, entry]));
+    const sortedCards = sortGeometryCards(availableCards.map(entry => entry.card), geometryGallerySortPreset)
+      .flatMap(card => cardsById.get(card.id) ?? []);
+    const commands = geometryGalleryDemoReadyOnly ? [] : PRIMITIVE_CATALOGUE_COMMANDS.filter(entry =>
+      matchesCategory(entry) && (searching || geometryGalleryShelf !== "all" || !entry.searchOnly)
+    );
+    const saved: PrimitiveCatalogueSaved[] = geometryObjectPresets.map(preset => ({
+      kind: "saved",
+      id: `saved-${preset.id}`,
+      presetId: preset.id,
+      name: preset.name,
+      description: "Restore this saved construction to the scene.",
+      keywords: `${preset.snapshot.name} ${"mesh" in preset.snapshot ? "mesh" : preset.snapshot.type}`,
+      category: "mathematical-objects",
+    }));
+    const catalogue: PrimitiveCatalogueEntry[] = [...sortedCards, ...commands];
+    const byId = new Map([...catalogue, ...saved].map(entry => [entry.id, entry]));
+    const section = (key: string, label: string, entries: readonly PrimitiveCatalogueEntry[]) => ({
+      key, label, entries: searchPrimitiveCatalogue(entries, query),
     });
+
+    if (geometryGalleryShelf === "recent") {
+      const entries = geometryGalleryRecentIds.flatMap(id => byId.get(id) ?? []);
+      return [section("recent", "Recent", entries)];
+    }
+    if (geometryGalleryShelf === "favorites") {
+      return [section("favorites", "Favorites", catalogue.filter(entry => geometryGalleryFavoriteIds.has(entry.id)))];
+    }
+    if (geometryGalleryShelf === "saved") return [section("saved", "My constructions", saved)];
+    if (searching) {
+      return [section("results", "Search results", geometryGalleryCategoryFilter === "all" ? [...catalogue, ...saved] : catalogue)];
+    }
+    if (geometryGallerySortPreset !== "family" && geometryGalleryCategoryFilter === "all") {
+      const order = new Map(sortedCards.map((entry, index) => [entry.id, index]));
+      const entries = [...catalogue].sort((a, b) => geometryGallerySortPreset === "name"
+        ? a.name.localeCompare(b.name)
+        : (order.get(a.id) ?? sortedCards.length) - (order.get(b.id) ?? sortedCards.length));
+      return [section("all", "All categories", entries)];
+    }
+    return PRIMITIVE_CATALOGUE_CATEGORIES
+      .map(([id, label]) => section(id, label, catalogue.filter(entry => entry.category === id)))
+      .filter(group => group.entries.length > 0);
   }, [
-    geometryGalleryCategoryFilter,
-    geometryGalleryDemoReadyOnly,
-    geometryGalleryFavoriteCardIds,
-    geometryGalleryFavoritesOnly,
-    geometryGallerySearchText,
+    geometryGalleryCategoryFilter, geometryGalleryDemoReadyOnly, geometryGalleryFavoriteIds,
+    geometryGalleryRecentIds, geometryGallerySearchText, geometryGalleryShelf, geometryGallerySortPreset, geometryObjectPresets,
   ]);
-  const sortedGeometryGalleryVisibleCards = useMemo(
-    () => sortGeometryCards(geometryGalleryVisibleCards, geometryGallerySortPreset),
-    [geometryGallerySortPreset, geometryGalleryVisibleCards]
-  );
-  const geometryGallerySections = useMemo(
-    () => {
-      const byId = new Map(sortedGeometryGalleryVisibleCards.map((card) => [card.id, card] as const));
-      const recentCards = geometryGalleryRecentCardIds
-        .map((id) => byId.get(id))
-        .filter((card): card is GeometryGalleryCard => !!card);
-      const favoriteCards = sortedGeometryGalleryVisibleCards.filter((card) => geometryGalleryFavoriteCardIds.has(card.id));
-      const featuredIds = new Set<string>([
-        ...recentCards.map((card) => card.id),
-        ...favoriteCards.map((card) => card.id),
-      ]);
-      const sections: Array<{ key: string; label: string; cards: GeometryGalleryCard[] }> = [];
-      if (recentCards.length) {
-        sections.push({ key: "recent", label: "Recently used", cards: recentCards });
-      }
-      const favoritesOnlyUnique = favoriteCards.filter((card) => !recentCards.some((entry) => entry.id === card.id));
-      if (favoritesOnlyUnique.length) {
-        sections.push({ key: "favorites", label: "Favorites", cards: favoritesOnlyUnique });
-      }
-      if (geometryGallerySortPreset === "family") {
-        const familySections = GEOMETRY_GALLERY_CATEGORIES.map((category) => ({
-          key: category.id,
-          label: category.label,
-          cards: sortedGeometryGalleryVisibleCards.filter(
-            (card) => card.categoryId === category.id && !featuredIds.has(card.id)
-          ),
-        })).filter((section) => section.cards.length);
-        return [...sections, ...familySections];
-      }
-      const label = GALLERY_SORT_OPTIONS.find((entry) => entry.value === geometryGallerySortPreset)?.label ?? "Name";
-      return [
-        ...sections,
-        {
-          key: `sorted-${geometryGallerySortPreset}`,
-          label: `All cards · ${label}`,
-          cards: sortedGeometryGalleryVisibleCards.filter((card) => !featuredIds.has(card.id)),
-        },
-      ].filter((section) => section.cards.length);
-    },
-    [
-      geometryGalleryFavoriteCardIds,
-      geometryGalleryRecentCardIds,
-      geometryGallerySortPreset,
-      sortedGeometryGalleryVisibleCards,
-    ]
-  );
+  const geometryGalleryEntries = useMemo(() => geometryGallerySections.flatMap(section => section.entries), [geometryGallerySections]);
+  const geometryGallerySelectableCards = useMemo(() =>
+    geometryGalleryEntries.flatMap(entry => entry.kind === "card" && entry.card.supported ? [entry.card] : []),
+  [geometryGalleryEntries]);
+  const geometryGalleryShortcuts = useMemo(() => {
+    if (geometryGalleryLayout !== "list") return new Map<string, string>();
+    return new Map(geometryGalleryEntries
+      .filter(entry => entry.kind !== "card" || entry.card.supported)
+      .slice(0, 9)
+      .map((entry, index) => [entry.id, String(index + 1)]));
+  }, [geometryGalleryEntries, geometryGalleryLayout]);
   const geometryGalleryThumbUrls = useMemo(() => {
     const urls = new Set<string>();
     const addThumb = (renderedThumb: string, diagramThumb: string) => {
@@ -15971,7 +16025,9 @@ const App: React.FC = () => {
     }
     let cardCount = 0;
     for (const section of geometryGallerySections) {
-      for (const card of section.cards) {
+      for (const entry of section.entries) {
+        if (entry.kind !== "card") continue;
+        const { card } = entry;
         if (card.id === geometryGallerySelectedCard?.id) continue;
         addThumb(card.renderedThumbnailDataUrl, card.diagramThumbnailDataUrl);
         cardCount += 1;
@@ -15991,7 +16047,7 @@ const App: React.FC = () => {
     if (card.supported && card.defaultRecipe) setGeometryNewObjectType(card.defaultRecipe.type);
   }, []);
   const handleToggleGeometryGalleryFavorite = useCallback((cardId: string) => {
-    setGeometryGalleryFavoriteCardIds((prev) => {
+    setGeometryGalleryFavoriteIds((prev) => {
       const next = new Set(prev);
       if (next.has(cardId)) next.delete(cardId);
       else next.add(cardId);
@@ -15999,12 +16055,12 @@ const App: React.FC = () => {
     });
   }, []);
   useEffect(() => {
-    if (geometryPrimitivePlacement || !sortedGeometryGalleryVisibleCards.length) return;
-    if (sortedGeometryGalleryVisibleCards.some((card) => card.id === geometryGallerySelectedCardId)) return;
-    const fallback = sortedGeometryGalleryVisibleCards[0];
+    if (geometryPrimitivePlacement || !geometryGallerySelectableCards.length) return;
+    if (geometryGallerySelectableCards.some((card) => card.id === geometryGallerySelectedCardId)) return;
+    const fallback = geometryGallerySelectableCards[0];
     setGeometryGallerySelectedCardId(fallback.id);
     setGeometryGallerySelectedPresetId(null);
-  }, [geometryGallerySelectedCardId, geometryPrimitivePlacement, sortedGeometryGalleryVisibleCards]);
+  }, [geometryGallerySelectedCardId, geometryPrimitivePlacement, geometryGallerySelectableCards]);
   useEffect(() => {
     if (!geometryGallerySelectedCard) return;
     if (!geometryGallerySelectedPresetId) return;
@@ -16054,10 +16110,9 @@ const App: React.FC = () => {
     });
   }, [geometryObjects, geometryDatasetMeshObjects]);
 
-  const markGeometryGalleryCardUsed = useCallback((cardId: string) => {
-    if (!cardId) return;
-    setGeometryGalleryRecentCardIds((prev) => {
-      const next = [cardId, ...prev.filter((id) => id !== cardId)];
+  const markGeometryCatalogueEntryUsed = useCallback((id: string) => {
+    setGeometryGalleryRecentIds((prev) => {
+      const next = [id, ...prev.filter(entryId => entryId !== id)];
       return next.slice(0, 8);
     });
   }, []);
@@ -16158,8 +16213,8 @@ const App: React.FC = () => {
   }, [cancelGeometryPrimitivePlacement, suppressGeometryHistoryCapture]);
   const geometryConstructCatalogReferences = useMemo(
     () => [
-      ...geometryObjects.map((object) => ({ id: object.id, label: object.name })),
-      ...geometryDatasetMeshObjects.map((object) => ({ id: object.id, label: object.name })),
+      ...geometryObjects.map(object => ({ id: object.id, label: object.name, position: object.transform.position })),
+      ...geometryDatasetMeshObjects.map(object => ({ id: object.id, label: object.name, position: object.transform.position })),
     ],
     [geometryDatasetMeshObjects, geometryObjects]
   );
@@ -16181,7 +16236,7 @@ const App: React.FC = () => {
   );
   const handleCommitGeometryConstructCatalogRecipe = useCallback(
     (recipe: GeometryGalleryRecipe, tool: GeometryConstructTool, sourceObjectIds: readonly string[]) => {
-      const createdId = handleAddGeometryObject(recipe);
+      const createdId = handleAddGeometryObject(recipe, recipe.position);
       setGeometryConstructDraftRecipe(null);
       setGeometryCreateActionStatus(
         `Committed ${tool.label}${sourceObjectIds.length ? ` from ${sourceObjectIds.join(", ")}` : ""}. Preview removed from draft layer.`
@@ -16542,8 +16597,8 @@ const App: React.FC = () => {
 
   const createGeometryGalleryRecipe = useCallback((card: GeometryGalleryCard, recipe: GeometryGalleryRecipe, position?: Vec3) => {
     handleAddGeometryObject(recipe, position);
-    markGeometryGalleryCardUsed(card.id);
-  }, [handleAddGeometryObject, markGeometryGalleryCardUsed]);
+    markGeometryCatalogueEntryUsed(card.id);
+  }, [handleAddGeometryObject, markGeometryCatalogueEntryUsed]);
 
   const handleCreateGeometryAtOrigin = () => {
     if (geometryGallerySelectedCard?.supported && geometryGalleryPreviewRecipe) {
@@ -17737,6 +17792,7 @@ const App: React.FC = () => {
     if (geometryConstructDraftRecipe) {
       const previewObject = createGeometryObject(geometryConstructDraftRecipe.type, "__geometry-construct-draft__");
       previewObject.name = `${geometryConstructDraftRecipe.name ?? "Construction"} preview`;
+      if (geometryConstructDraftRecipe.position) previewObject.transform.position = geometryConstructDraftRecipe.position;
       previewObject.params = { ...previewObject.params, ...(geometryConstructDraftRecipe.params ?? {}) };
       const registry = GEOMETRY_OBJECT_REGISTRY[previewObject.type];
       const geometry = registry?.build(previewObject.params) ?? null;
@@ -78630,6 +78686,82 @@ case "mobius":
     if (panel === "construct") setGeometryContextToolsOpen(true);
     openGeometryProfessionalDestination({ kind: "procedural-panel", panel }, options?.prepareComparison);
   };
+  const handleActivateGeometryCatalogueCommand = ({ id, action }: PrimitiveCatalogueCommand) => {
+    if (geometryPrimitivePlacement) cancelGeometryPrimitivePlacement();
+    markGeometryCatalogueEntryUsed(id);
+    const openConstruct = () => {
+      openGeometryToolbarPanel("construct");
+      setGeometryConstructPanelTab("create");
+      setGeometryConstructToolSearch("");
+    };
+    switch (action.kind) {
+      case "construct":
+        openConstruct();
+        setGeometryConstructCatalogRequest(current => ({ id: action.toolId, serial: (current?.serial ?? 0) + 1 }));
+        break;
+      case "lines":
+        setGeometryConstructCatalogRequest(null);
+        openConstruct();
+        selectGeometryLineConstructionTool(action.toolId);
+        handleOpenGeometryLegacyConstructCategory("lines");
+        break;
+      case "tangent-plane":
+        setGeometryConstructCatalogRequest(null);
+        openConstruct();
+        selectGeometryPlaneConstructionMethod("tangent-plane");
+        handleOpenGeometryLegacyConstructCategory("planes");
+        break;
+      case "place": {
+        const card = GEOMETRY_GALLERY_CARD_BY_ID.get(action.cardId);
+        if (!card) break;
+        beginGeometryPrimitivePlacement(card);
+        if (geometryPanelsAsDrawers) setGeometryDrawerPanel(null);
+        break;
+      }
+      case "bounding":
+        setGeometryConstructCatalogRequest(null);
+        openConstruct();
+        handleOpenGeometryLegacyConstructCategory("bounding");
+        if (geometrySelectedSceneObject) {
+          handleCreateDerivedFromObject(action.sphere === "inscribed"
+            ? "object-inscribed-reference-sphere"
+            : "object-circumscribed-sphere-preview");
+        }
+        break;
+      case "analyze":
+        openGeometryToolbarPanel("analysis", { prepareComparison: false });
+        setGeometryAnalysisActiveCommand("measurements");
+        setGeometryAnalysisFocusTarget(action.target);
+        if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
+        break;
+      case "curve":
+        setCurvePresetCategoryFilter("all");
+        setCurveImportedSection(null);
+        setCurvePresetId(action.presetId);
+        setCurveWorkspaceTab(action.curvature ? "analysis" : "definition");
+        if (action.curvature) handleCurveAnalysisPresetApplied("curvature-lab");
+        setMode("curves");
+        break;
+      case "parametric-surface":
+        handlePickParamSurface(action.presetId);
+        setSurfacesLeftTab("scene");
+        setMode("surfaces");
+        break;
+      case "equation":
+        handlePickEqSurface(action.presetId);
+        setSurfacesLeftTab("scene");
+        setMode("surfaces");
+        break;
+      case "import-polyhedron":
+        void handleMenuCommand("file:import-mesh");
+        break;
+      case "volume":
+        setSurfacesLeftTab("scene");
+        setDatasetKind("volume");
+        setMode("surfaces");
+        break;
+    }
+  };
   const handleRestoreGeometryMeasuredSection = (id: string) => {
     const result = geometryReportModel.results.find(entry => entry.id === id);
     if (!result) {
@@ -98991,62 +99123,96 @@ case "mobius":
                   <>
                     {geometryProceduralPanelTab === "create" && (
                     <>
-                      <div className="geometry-add-object" data-testid="geometry-add-object-panel">
-                        <button type="button" className="geometry-add-primary" data-testid="geometry-add-object"
-                          disabled={!geometryGallerySelectedCard?.supported}
-                          style={{ visibility: geometryPrimitivePlacement ? "hidden" : undefined }}
-                          onClick={handleCreateGeometryAtOrigin} title={geometryGallerySelectedCard?.name}>
-                          Create at origin
-                        </button>
-                        <div className="geometry-add-filters">
-                          <input
-                            type="search"
-                            aria-label="Search objects"
-                            data-testid="geometry-gallery-search"
-                            value={geometryGallerySearchText}
-                            onChange={(e) => setGeometryGallerySearchText(e.target.value)}
-                            placeholder="Search objects…"
-                          />
-                          <select
-                            aria-label="Object category"
-                            data-testid="geometry-gallery-category-filter"
-                            value={geometryGalleryCategoryFilter}
-                            onChange={(e) => setGeometryGalleryCategoryFilter(e.target.value as GeometryGalleryCategoryFilter)}
-                          >
-                            <option value="all">All categories</option>
-                            {GEOMETRY_GALLERY_CATEGORIES.map((category) => (
-                              <option key={category.id} value={category.id}>{category.label}</option>
-                            ))}
-                          </select>
+                      <div
+                        className="geometry-add-object"
+                        data-testid="geometry-add-object-panel"
+                        onKeyDownCapture={event => {
+                          if (geometryGalleryLayout !== "list" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                          const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+                          if (!digit) return;
+                          const target = event.currentTarget.querySelector<HTMLButtonElement>(`[data-catalogue-shortcut="${digit}"]`);
+                          if (!target) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          target.focus();
+                          target.click();
+                        }}
+                      >
+                        <input
+                          type="search"
+                          aria-label="Search objects, constructions, commands"
+                          data-testid="geometry-gallery-search"
+                          value={geometryGallerySearchText}
+                          onChange={event => setGeometryGallerySearchText(event.target.value)}
+                          onKeyDown={event => {
+                            if (event.nativeEvent.isComposing || (event.key !== "ArrowDown" && event.key !== "Enter")) return;
+                            const target = event.currentTarget.closest(".geometry-add-object")
+                              ?.querySelector<HTMLButtonElement>('[data-catalogue-entry]:not([aria-disabled="true"])');
+                            if (!target || (event.key === "Enter" && !hasPrimitiveCatalogueQuery(event.currentTarget.value))) return;
+                            event.preventDefault();
+                            target.focus();
+                            if (event.key === "Enter") target.click();
+                          }}
+                          placeholder="Search objects, constructions, commands…"
+                        />
+                        <div className="geometry-add-shelves" role="group" aria-label="Catalogue collections">
+                          {([
+                            ["all", "Catalogue"],
+                            ["recent", "Recent"],
+                            ["favorites", "Favorites"],
+                            ["saved", "My constructions"],
+                          ] as const).map(([id, label]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              aria-pressed={geometryGalleryShelf === id}
+                              onClick={() => {
+                                if (geometryGalleryShelf === id) return;
+                                setGeometryGalleryShelf(id);
+                                setGeometryGalleryCategoryFilter("all");
+                                setGeometryGalleryDemoReadyOnly(false);
+                              }}
+                            >{label}</button>
+                          ))}
                         </div>
-                        <div className="geometry-add-toolbar">
-                          <details className="geometry-add-disclosure">
+                        <div className="geometry-add-views" role="group" aria-label="Catalogue view">
+                          {([
+                            ["grid", "Grid"],
+                            ["compact", "Compact grid"],
+                            ["list", "List"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" aria-pressed={geometryGalleryLayout === id}
+                              onClick={() => setGeometryGalleryLayout(id)}>{label}</button>
+                          ))}
+                        </div>
+                        <div className="geometry-add-filters">
+                          {geometryGalleryShelf !== "saved" && (
+                            <select
+                              aria-label="Object category"
+                              data-testid="geometry-gallery-category-filter"
+                              value={geometryGalleryCategoryFilter}
+                              onChange={event => setGeometryGalleryCategoryFilter(event.target.value as PrimitiveCatalogueCategory | "all")}
+                            >
+                              <option value="all">All categories</option>
+                              {PRIMITIVE_CATALOGUE_CATEGORIES.map(([id, label]) => (
+                                <option key={id} value={id}>{label}</option>
+                              ))}
+                            </select>
+                          )}
+                          {geometryGalleryShelf !== "saved" && <details className="geometry-add-disclosure">
                             <summary>Gallery options</summary>
                             <div className="geometry-add-options">
                               <div className="geometry-add-choices">
                                 <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={geometryGalleryFavoritesOnly}
-                                    onChange={(e) => setGeometryGalleryFavoritesOnly(e.target.checked)}
-                                  />
-                                  Favorites only
-                                </label>
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={geometryGalleryDemoReadyOnly}
-                                    onChange={(e) => setGeometryGalleryDemoReadyOnly(e.target.checked)}
-                                  />
+                                  <input type="checkbox" checked={geometryGalleryDemoReadyOnly}
+                                    onChange={event => setGeometryGalleryDemoReadyOnly(event.target.checked)} />
                                   Demo-ready only
                                 </label>
                                 <label>
                                   Sort
-                                  <select
-                                    value={geometryGallerySortPreset}
-                                    onChange={(e) => setGeometryGallerySortPreset(e.target.value as GallerySortPreset)}
-                                  >
-                                    {GALLERY_SORT_OPTIONS.map((option) => (
+                                  <select value={geometryGallerySortPreset}
+                                    onChange={event => setGeometryGallerySortPreset(event.target.value as GallerySortPreset)}>
+                                    {GALLERY_SORT_OPTIONS.map(option => (
                                       <option key={option.value} value={option.value}>{option.label}</option>
                                     ))}
                                   </select>
@@ -99054,101 +99220,125 @@ case "mobius":
                               </div>
                               <div className="geometry-add-choices" role="group" aria-label="Preview style">
                                 {([
-                                  { id: "rendered", label: "Rendered" },
-                                  { id: "diagram", label: "Diagram" },
-                                  { id: "formula", label: "Formula" },
-                                ] as const).map(({ id, label }) => (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => setGalleryCardViewMode(id)}
-                                    aria-pressed={galleryCardViewMode === id}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="geometry-add-choices" role="group" aria-label="Card size">
-                                {([
-                                  { id: "compact", label: "Compact" },
-                                  { id: "large", label: "Large" },
-                                ] as const).map(({ id, label }) => (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => setGeometryGalleryCardSizeMode(id)}
-                                    aria-pressed={geometryGalleryCardSizeMode === id}
-                                  >
-                                    {label}
-                                  </button>
+                                  ["rendered", "Rendered"],
+                                  ["diagram", "Diagram"],
+                                  ["formula", "Formula"],
+                                ] as const).map(([id, label]) => (
+                                  <button key={id} type="button" onClick={() => setGalleryCardViewMode(id)}
+                                    aria-pressed={galleryCardViewMode === id}>{label}</button>
                                 ))}
                               </div>
                             </div>
-                          </details>
+                          </details>}
                         </div>
+                        {geometryGalleryShelf === "saved" ? (
+                          <button type="button" onClick={handleSaveSelectedGeometryObjectPreset}
+                            disabled={!geometrySelectedSceneObject}>Save selected construction</button>
+                        ) : geometryGallerySelectableCards.length > 0 && (
+                          <button type="button" className="geometry-add-primary" data-testid="geometry-add-object"
+                            disabled={!geometryGallerySelectedCard?.supported}
+                            style={{ visibility: geometryPrimitivePlacement ? "hidden" : undefined }}
+                            onClick={handleCreateGeometryAtOrigin} title={geometryGallerySelectedCard?.name}>
+                            Create at origin
+                          </button>
+                        )}
                         <div
                           data-testid="geometry-gallery"
-                          data-card-size={geometryGalleryCardSizeMode}
+                          data-catalogue-view={geometryGalleryLayout}
+                          data-compact-commands={geometryGalleryShelf === "all" && !hasPrimitiveCatalogueQuery(geometryGallerySearchText)}
                           data-card-view={galleryCardViewMode}
                           className="geometry-add-gallery"
                         >
-                          {geometryGallerySections.map((section) => (
+                          {geometryGallerySections.filter(section => section.entries.length > 0).map(section => (
                             <section key={section.key} className="geometry-add-section" aria-label={section.label}>
-                              <h3>{section.label}<span>{section.cards.length}</span></h3>
+                              <h3>{section.label}</h3>
                               <div className="geometry-add-grid" data-gallery-grid="true">
-                                {section.cards.map((card) => (
-                                  <GeometryAddObjectCard
-                                    key={card.id}
-                                    card={card}
-                                    selected={geometryGallerySelectedCard?.id === card.id}
-                                    favorite={geometryGalleryFavoriteCardIds.has(card.id)}
-                                    onSelect={() => {
-                                      beginGeometryPrimitivePlacement(card);
-                                      if (geometryPanelsAsDrawers && card.supported) setGeometryDrawerPanel(null);
-                                    }}
-                                    onCreateDefault={() => {
-                                      if (card.defaultRecipe) createGeometryGalleryRecipe(card, card.defaultRecipe);
-                                    }}
-                                    onDragStart={(event) => {
-                                      geometryPrimitiveDroppedRef.current = false;
-                                      event.dataTransfer.setData(GEOMETRY_PRIMITIVE_DRAG_TYPE, card.id);
-                                      event.dataTransfer.effectAllowed = "copy";
-                                      beginGeometryPrimitivePlacement(card);
-                                    }}
-                                    onDragEnd={() => {
-                                      if (!geometryPrimitiveDroppedRef.current) cancelGeometryPrimitivePlacement();
-                                    }}
-                                    onToggleFavorite={() => handleToggleGeometryGalleryFavorite(card.id)}
-                                    onNavigate={focusGalleryCardNeighbor}
-                                    preview={galleryCardViewMode === "formula" ? (
-                                      <span className="geometry-add-formula">
-                                        {formatGalleryCardFormulaLines(card).slice(0, 6).map((line, index) => (
-                                          <span key={index}>{line}</span>
-                                        ))}
-                                      </span>
-                                    ) : (
-                                      <img
-                                        src={thumbByViewMode(card.renderedThumbnailDataUrl, card.diagramThumbnailDataUrl, galleryCardViewMode)}
-                                        alt=""
-                                        loading="lazy"
-                                        decoding="async"
-                                        onError={(event) => handleGalleryImageLoadError(event, card.diagramThumbnailDataUrl)}
+                                {section.entries.map(entry => {
+                                  const favorite = geometryGalleryFavoriteIds.has(entry.id);
+                                  const shortcut = geometryGalleryShortcuts.get(entry.id);
+                                  const onToggleFavorite = () => handleToggleGeometryGalleryFavorite(entry.id);
+                                  if (entry.kind !== "card") {
+                                    return (
+                                      <GeometryCatalogueResult
+                                        key={entry.id}
+                                        entry={entry}
+                                        favorite={favorite}
+                                        shortcut={shortcut}
+                                        onToggleFavorite={onToggleFavorite}
+                                        onNavigate={focusGalleryCardNeighbor}
+                                        onActivate={() => {
+                                          if (entry.kind === "saved") {
+                                            handleApplyGeometryObjectPreset(entry.presetId);
+                                            markGeometryCatalogueEntryUsed(entry.id);
+                                          } else {
+                                            handleActivateGeometryCatalogueCommand(entry);
+                                          }
+                                        }}
                                       />
-                                    )}
-                                  />
-                                ))}
+                                    );
+                                  }
+                                  const { card } = entry;
+                                  return (
+                                    <GeometryAddObjectCard
+                                      key={card.id}
+                                      card={card}
+                                      selected={geometryGallerySelectedCard?.id === card.id}
+                                      favorite={favorite}
+                                      shortcut={shortcut}
+                                      onSelect={() => {
+                                        beginGeometryPrimitivePlacement(card);
+                                        if (geometryPanelsAsDrawers && card.supported) setGeometryDrawerPanel(null);
+                                      }}
+                                      onCreateDefault={() => {
+                                        if (card.defaultRecipe) createGeometryGalleryRecipe(card, card.defaultRecipe);
+                                      }}
+                                      onDragStart={event => {
+                                        geometryPrimitiveDroppedRef.current = false;
+                                        event.dataTransfer.setData(GEOMETRY_PRIMITIVE_DRAG_TYPE, card.id);
+                                        event.dataTransfer.effectAllowed = "copy";
+                                        beginGeometryPrimitivePlacement(card);
+                                      }}
+                                      onDragEnd={() => {
+                                        if (!geometryPrimitiveDroppedRef.current) cancelGeometryPrimitivePlacement();
+                                      }}
+                                      onToggleFavorite={onToggleFavorite}
+                                      onNavigate={focusGalleryCardNeighbor}
+                                      preview={galleryCardViewMode === "formula" && geometryGalleryLayout !== "list" ? (
+                                        <span className="geometry-add-formula">
+                                          {formatGalleryCardFormulaLines(card).slice(0, 6).map((line, index) => (
+                                            <span key={index}>{line}</span>
+                                          ))}
+                                        </span>
+                                      ) : (
+                                        <img
+                                          src={thumbByViewMode(card.renderedThumbnailDataUrl, card.diagramThumbnailDataUrl,
+                                            geometryGalleryLayout === "list" ? "diagram" : galleryCardViewMode)}
+                                          alt=""
+                                          loading="lazy"
+                                          decoding="async"
+                                          onError={event => handleGalleryImageLoadError(event, card.diagramThumbnailDataUrl)}
+                                        />
+                                      )}
+                                    />
+                                  );
+                                })}
                               </div>
                             </section>
                           ))}
-                          {!geometryGallerySections.length && (
+                          {geometryGalleryEntries.length === 0 && (
                             <div className="geometry-add-empty" role="status">
-                              No gallery cards match this search/filter.
+                              {hasPrimitiveCatalogueQuery(geometryGallerySearchText) || geometryGalleryCategoryFilter !== "all"
+                                ? "No objects, constructions, or commands match."
+                                : {
+                                  all: "No catalogue entries match.",
+                                  recent: "Objects and commands you use appear here.",
+                                  favorites: "Star any catalogue entry to find it here.",
+                                  saved: "Select a scene object and save it here for reuse.",
+                                }[geometryGalleryShelf]}
                             </div>
                           )}
                         </div>
                       </div>
-
-
                     </>
                     )}
 
@@ -103886,6 +104076,25 @@ case "mobius":
                                   </select>
                                 </label>
 
+                                {(polyFamily === "cuboctahedron" || polyFamily === "rhombic-dodecahedron") && (
+                                  <label style={{ fontSize: 11, fontWeight: 600 }}>
+                                    Radius
+                                    <input
+                                      type="number"
+                                      min={0.1}
+                                      max={10}
+                                      step={0.1}
+                                      value={Number(paramValues.radius ?? 1)}
+                                      onChange={event => {
+                                        const radius = Number(event.target.value);
+                                        if (Number.isFinite(radius)) {
+                                          handleUpdateGeometryObjectParam(geometrySelectedObject.id, "radius", clampNumber(radius, 0.1, 10));
+                                        }
+                                      }}
+                                      style={{ width: "100%", marginTop: 4 }}
+                                    />
+                                  </label>
+                                )}
                                 {polyFamily === "platonic" && (
                                   <>
                                     <label style={{ fontSize: 11, fontWeight: 600 }}>
@@ -118435,6 +118644,9 @@ const formatGalleryCardFormulaLines = (card: GeometryGalleryCard): string[] => {
       "Faces: 6",
     ];
   }
+  if (card.id === "cube") {
+    return ["Box with a = b = c", "Volume: V = a^3", "Area: A = 6a^2", "8 vertices, 12 edges, 6 faces"];
+  }
   if (card.id === "sphere") {
     return ["Parameters: radius r", "Volume: V = 4/3*pi*r^3", "Area: A = 4*pi*r^2"];
   }
@@ -118498,6 +118710,29 @@ const compareGeometryCards = (a: GeometryGalleryCard, b: GeometryGalleryCard, so
   return a.name.localeCompare(b.name);
 };
 
+const GEOMETRY_CATALOGUE_RECENT_KEY = "math3d.geometry.catalogue.recent";
+const GEOMETRY_CATALOGUE_FAVORITES_KEY = "math3d.geometry.catalogue.favorites";
+const GEOMETRY_CATALOGUE_VIEW_KEY = "math3d.geometry.catalogue.view";
+
+const readPrimitiveCatalogueIds = (key: string): string[] => {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const readPrimitiveCatalogueView = (): PrimitiveCatalogueView => {
+  try {
+    const view = localStorage.getItem(GEOMETRY_CATALOGUE_VIEW_KEY);
+    if (view === "grid" || view === "list") return view;
+  } catch {
+    // Use the compact default when storage is disabled.
+  }
+  return "compact";
+};
+
 const sortGeometryCards = (cards: GeometryGalleryCard[], sort: GallerySortPreset): GeometryGalleryCard[] =>
   [...cards].sort((a, b) => compareGeometryCards(a, b, sort));
 
@@ -118547,7 +118782,7 @@ const focusGalleryCardNeighbor = (current: HTMLElement, direction: "left" | "rig
   if (!container) return;
   const cards = Array.from(
     container.querySelectorAll<HTMLElement>(
-      ".gallery-scan-card, [data-testid^='surface-gallery-card-'], [data-testid^='geometry-gallery-card-']"
+      ".gallery-scan-card, [data-testid^='surface-gallery-card-'], [data-catalogue-entry]"
     )
   )
     .filter((el) => el.offsetParent !== null)

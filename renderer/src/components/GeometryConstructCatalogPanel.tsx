@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { GeometryGalleryRecipe } from "../geometry/objectGalleryCatalog";
+import type { Vec3 } from "../geometry/types";
 import {
   DEFAULT_GEOMETRY_CONSTRUCT_PARAMETER_VALUES,
   GEOMETRY_CONSTRUCT_FAMILIES,
@@ -10,7 +11,7 @@ import {
   type GeometryConstructTool,
 } from "../geometry/constructCatalog";
 
-type GeometryConstructReference = { id: string; label: string };
+type GeometryConstructReference = { id: string; label: string; position?: Vec3 };
 
 type GeometryConstructCatalogPanelProps = {
   toolRequest?: { id: string; serial: number } | null;
@@ -75,12 +76,20 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
     ...DEFAULT_GEOMETRY_CONSTRUCT_PARAMETER_VALUES,
   });
   const selectedTool = selectedToolId ? GEOMETRY_CONSTRUCT_TOOL_BY_ID.get(selectedToolId) ?? null : null;
+  const availableReferences = useMemo(() => selectedTool?.referenceGeometry
+    ? references.filter(reference => reference.position)
+    : references, [references, selectedTool]);
   const sourcesReady = selectedTool ? geometryConstructSourcesReady(selectedTool, sourceObjectIds) : false;
   const previewRecipe = useMemo(
     () => selectedTool && sourcesReady
-      ? buildGeometryConstructRecipe(selectedTool, parameters, sourceObjectIds)
+      ? buildGeometryConstructRecipe(
+        selectedTool, parameters, sourceObjectIds, undefined,
+        selectedTool.referenceGeometry
+          ? sourceObjectIds.map(id => availableReferences.find(reference => reference.id === id)?.position)
+          : undefined,
+      )
       : null,
-    [parameters, selectedTool, sourceObjectIds, sourcesReady]
+    [availableReferences, parameters, selectedTool, sourceObjectIds, sourcesReady]
   );
 
   useEffect(() => {
@@ -92,7 +101,13 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
   const chooseTool = (tool: GeometryConstructTool) => {
     setSelectedToolId(tool.id);
     setParameters({ ...DEFAULT_GEOMETRY_CONSTRUCT_PARAMETER_VALUES });
-    setSourceObjectIds(normalizeSourceIds(tool, selectedReferenceIds, references));
+    if (tool.referenceGeometry) {
+      const positioned = references.filter(reference => reference.position);
+      const selected = selectedReferenceIds.filter(id => positioned.some(reference => reference.id === id));
+      setSourceObjectIds(normalizeSourceIds(tool, [...selected, ...positioned.map(reference => reference.id).filter(id => !selected.includes(id))], []));
+    } else {
+      setSourceObjectIds(normalizeSourceIds(tool, selectedReferenceIds, references));
+    }
     if (tool.legacyTarget) {
       onPreviewRecipeChange(null);
       onOpenLegacy(tool.legacyTarget);
@@ -106,6 +121,11 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
     setOpenFamilyIds(current => new Set([...current, tool.family]));
     chooseTool(tool);
   }, [toolRequest?.serial]);
+
+  useEffect(() => {
+    if (!selectedTool || selectedTool.legacyTarget || selectedTool.id !== toolRequest?.id) return;
+    document.querySelector('[data-testid="geometry-construct-draft"]')?.scrollIntoView({ block: "nearest" });
+  }, [selectedTool, toolRequest]);
 
   const commit = () => {
     if (!selectedTool || !previewRecipe) return;
@@ -200,6 +220,13 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
               {previewRecipe ? "Preview active · not in history" : "Waiting for references"}
             </span>
           </div>
+          {selectedTool.referenceGeometry && (
+            <div role="status" style={{ fontSize: 10 }}>
+              {previewRecipe || !sourcesReady
+                ? "Choose four scene objects. The construction uses their origin positions."
+                : "Choose four objects with distinct, noncoplanar positions."}
+            </div>
+          )}
           {selectedTool.referenceCount > 0 && (
             <div style={{ display: "grid", gap: 5 }}>
               {Array.from({ length: selectedTool.referenceCount }, (_, index) => (
@@ -215,7 +242,7 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
                     })}
                   >
                     <option value="">Choose scene object</option>
-                    {references.map((reference) => (
+                    {availableReferences.map((reference) => (
                       <option key={reference.id} value={reference.id}>{reference.label}</option>
                     ))}
                   </select>

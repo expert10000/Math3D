@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "./types";
 
@@ -65,6 +66,8 @@ const polyhedronOptions: Array<{ value: string; label: string }> = [
 
 const polyhedronFamilyOptions: Array<{ value: string; label: string }> = [
   { value: "platonic", label: "Platonic" },
+  { value: "cuboctahedron", label: "Cuboctahedron (Archimedean)" },
+  { value: "rhombic-dodecahedron", label: "Rhombic dodecahedron (dual)" },
   { value: "prism", label: "Prism (n)" },
   { value: "pyramid", label: "Pyramid (n)" },
   { value: "frustum", label: "Frustum (n)" },
@@ -445,6 +448,34 @@ const buildConstructedGeometry = (params: Record<string, number | boolean | stri
 
 export const POLYHEDRON_KIND_OPTIONS = polyhedronOptions;
 export const POLYHEDRON_FAMILY_OPTIONS = polyhedronFamilyOptions;
+
+const buildCuboctahedralGeometry = (family: string, radius: number) => {
+  const vertices: THREE.Vector3[] = [];
+  if (family === "cuboctahedron") {
+    const coordinate = radius / Math.SQRT2;
+    for (const a of [-coordinate, coordinate]) {
+      for (const b of [-coordinate, coordinate]) {
+        vertices.push(new THREE.Vector3(0, a, b), new THREE.Vector3(a, 0, b), new THREE.Vector3(a, b, 0));
+      }
+    }
+  } else {
+    // The polar dual has a vertex for each square and triangle of the cuboctahedron.
+    for (const axis of ["x", "y", "z"] as const) {
+      for (const sign of [-1, 1]) {
+        const vertex = new THREE.Vector3();
+        vertex[axis] = sign * radius;
+        vertices.push(vertex);
+      }
+    }
+    const halfRadius = radius / 2;
+    for (const x of [-halfRadius, halfRadius]) {
+      for (const y of [-halfRadius, halfRadius]) {
+        for (const z of [-halfRadius, halfRadius]) vertices.push(new THREE.Vector3(x, y, z));
+      }
+    }
+  }
+  return new ConvexGeometry(vertices);
+};
 
 const buildPrismGeometry = (n: number, radius: number, height: number, twistAngleDeg = 0, cap = true) => {
   return buildFrustumGeometry(n, radius, radius, height, twistAngleDeg, cap);
@@ -923,6 +954,9 @@ export const GEOMETRY_OBJECT_REGISTRY: Record<GeometryObjectType, GeometryObject
       }
       if (family === "geodesic") {
         return buildGeodesicGeometry(Number(params.frequency ?? 2), radius);
+      }
+      if (family === "cuboctahedron" || family === "rhombic-dodecahedron") {
+        return buildCuboctahedralGeometry(family, Math.max(radius, 1e-6));
       }
       const kind = String(params.kind ?? "dodeca");
       const subdivision = Math.max(0, Math.min(5, Math.round(Number(params.subdivision ?? 0))));

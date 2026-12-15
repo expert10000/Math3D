@@ -1,4 +1,6 @@
 import type { GeometryGalleryRecipe } from "./objectGalleryCatalog";
+import { sphereThroughFourPoints } from "./sphereThroughFourPoints";
+import type { Vec3 } from "./types";
 
 export type GeometryConstructFamilyId =
   | "primitives"
@@ -22,7 +24,8 @@ export type GeometryConstructTool = {
   label: string;
   description: string;
   classification: "existing" | "new";
-  referenceCount: 0 | 1 | 2;
+  referenceCount: 0 | 1 | 2 | 4;
+  referenceGeometry?: "sphere-through-four-points";
   constructedKind?: string;
   primitiveRecipe?: GeometryGalleryRecipe;
   legacyTarget?: "points" | "lines" | "planes" | "circles" | "axes" | "bounding";
@@ -187,6 +190,15 @@ const solidTools: GeometryConstructTool[] = [
 ];
 
 const derivedTools: GeometryConstructTool[] = [
+  {
+    id: "sphere-through-four-points",
+    family: "derived",
+    label: "Sphere through four points",
+    description: "Construct the unique sphere through four noncoplanar scene positions.",
+    classification: "new",
+    referenceCount: 4,
+    referenceGeometry: "sphere-through-four-points",
+  },
   generated("derived", "derived-offset", "Offset", "Offset surface or curve retaining source identity.", 1, [SIZE, SECONDARY, OFFSET, SEGMENTS]),
   generated("derived", "derived-projection", "Projection", "Curve projected onto a target plane or surface.", 2, [SIZE, SECONDARY, THICKNESS, SEGMENTS]),
   generated("derived", "derived-intersection", "Intersection", "Intersection curve derived from two sources.", 2, [SIZE, SECONDARY, THICKNESS, SEGMENTS]),
@@ -223,8 +235,19 @@ export const buildGeometryConstructRecipe = (
   tool: GeometryConstructTool,
   parameters: Partial<Record<GeometryConstructParameter["id"], number>>,
   sourceObjectIds: readonly string[],
-  authoringSource = "professional-construct"
+  authoringSource = "professional-construct",
+  referencePositions: readonly (Vec3 | undefined)[] = []
 ): GeometryGalleryRecipe | null => {
+  if (tool.referenceGeometry === "sphere-through-four-points") {
+    const [a, b, c, d] = referencePositions;
+    const sphere = a && b && c && d ? sphereThroughFourPoints(a, b, c, d) : null;
+    return sphere ? {
+      type: "sphere",
+      name: tool.label,
+      position: sphere.position,
+      params: { radius: sphere.radius },
+    } : null;
+  }
   if (tool.primitiveRecipe) {
     return {
       ...tool.primitiveRecipe,
