@@ -13,7 +13,7 @@ export type LinkedViewRow = {
   speed: number | null;
   acceleration: number | null;
 };
-export type LinkedProfileQuantity = "y" | "slope" | "convexity" | "curvature" | "radius" | "speed" | "acceleration";
+export type LinkedProfileQuantity = Exclude<keyof LinkedViewRow, "coordinate">;
 
 /** Project only onto continuous sampled source branches, evaluating values from the current authored expression. */
 export function graph2DLinkedViews(source: LinkedMetricSource, scope: Readonly<Record<string, number>>,
@@ -30,11 +30,12 @@ export function graph2DLinkedViews(source: LinkedMetricSource, scope: Readonly<R
   const valueOf = (point: Graph2DSampleSegment["points"][number]) => explicit ? point.x : point.parameter ?? NaN;
   const intervals = segments.flatMap(segment => {
     if (!segment.points.length) return [];
-    const first = project(valueOf(segment.points[0]));
-    const last = project(valueOf(segment.points[segment.points.length - 1]));
-    const min = Math.max(axis.min, Math.min(first, last));
-    const max = Math.min(axis.max, Math.max(first, last));
-    return Number.isFinite(min) && Number.isFinite(max) && min <= max ? [{ min, max }] : [];
+    const first = valueOf(segment.points[0]);
+    const last = valueOf(segment.points[segment.points.length - 1]);
+    const lower = Math.max(sourceAxis.min, Math.min(first, last));
+    const upper = Math.min(sourceAxis.max, Math.max(first, last));
+    const min = project(lower), max = project(upper);
+    return Number.isFinite(min) && Number.isFinite(max) && lower <= upper ? [{ min, max, lower, upper }] : [];
   });
   const evaluator = graphCurveMetricEvaluator(source, scope);
   const supported = (coordinate: number) => {
@@ -55,14 +56,33 @@ export function graph2DLinkedViews(source: LinkedMetricSource, scope: Readonly<R
   };
   const spans = [...intervals].sort((a, b) => (b.max - b.min) - (a.max - a.min)).slice(0, 64);
   const length = spans.reduce((sum, span) => sum + span.max - span.min, 0);
-  const groups = spans.sort((a, b) => a.min - b.min).map(({ min, max }) => {
+  const groups = spans.sort((a, b) => a.min - b.min).map(({ min, max, lower, upper }) => {
     const count = max > min ? Math.max(3, Math.ceil(128 * (max - min) / (length || 1))) : 1;
     return Array.from({ length: count }, (_, index) => {
-      const position = index === 0 ? min : index === count - 1 ? max : min + (max - min) * index / (count - 1);
-      return read(unproject(position));
+      if (index === 0) return read(lower);
+      if (index === count - 1) return read(upper);
+      return read(unproject(min + (max - min) * index / (count - 1)));
     });
   });
-  return { axis, axisLabel: evaluator.variable === "theta" ? "θ" : evaluator.variable, project, unproject, at, read, probeAt, groups,
+  const byCoordinate = new Map<number, LinkedViewRow>();
+  for (const group of groups) {
+    for (const row of group) if (row) byCoordinate.set(row.coordinate, row);
+  }
+  const rows = [...byCoordinate.values()].sort((a, b) => a.coordinate - b.coordinate);
+  return { axis, axisLabel: evaluator.variable === "theta" ? "θ" : evaluator.variable, project, unproject, at, probeAt, groups, rows,
     omittedBranches: intervals.length - spans.length };
 }
 export type Graph2DLinkedViewModel = ReturnType<typeof graph2DLinkedViews>;
+
+export function linkedTableRows(rows: readonly LinkedViewRow[], selected: LinkedViewRow | null): readonly LinkedViewRow[] {
+  const capacity = 5;
+  if (!selected) {
+    const count = Math.min(capacity, rows.length);
+    return Array.from({ length: count }, (_, index) => rows[Math.round(index * (rows.length - 1) / Math.max(1, count - 1))]);
+  }
+  const neighbors = rows.filter(row => row.coordinate !== selected.coordinate);
+  const next = neighbors.findIndex(row => row.coordinate > selected.coordinate);
+  const insertion = next === -1 ? neighbors.length : next;
+  const start = Math.max(0, Math.min(insertion - 2, neighbors.length - (capacity - 1)));
+  return [...neighbors.slice(start, start + capacity - 1), selected].sort((a, b) => a.coordinate - b.coordinate);
+}

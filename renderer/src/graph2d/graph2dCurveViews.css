@@ -38,24 +38,103 @@
 
 .graph2d-linked-views {
   min-width: 0;
+  height: clamp(200px, 42dvh, 378px);
   box-sizing: border-box;
-  height: 166px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   overflow: auto;
-  padding: 7px 10px 6px;
+  padding: 9px 12px;
+  container-type: inline-size;
   border-top: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 12px;
   background: var(--panel-strong);
 }
 
-.graph2d-linked-views header {
+.graph2d-linked-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+}
+
+.graph2d-linked-source {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 5px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  min-width: 0;
+}
+
+.graph2d-linked-source h2,
+.graph2d-linked-card h3 {
+  margin: 0;
+  color: var(--text);
+}
+
+.graph2d-linked-source h2 {
+  font-size: 15px;
+}
+
+.graph2d-linked-source span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.graph2d-linked-coordinate-form,
+.graph2d-linked-coordinate-form label,
+.graph2d-linked-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph2d-linked-coordinate-form input {
+  width: 10ch;
+}
+
+.graph2d-linked-views :is(button, input, select) {
+  box-sizing: border-box;
+  min-height: 25px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font: inherit;
+}
+
+.graph2d-linked-views :is(button, input, select, svg):focus-visible {
+  outline: 2px solid var(--workspace-control-active-border);
+  outline-offset: 1px;
+}
+
+.graph2d-linked-views button:not(:disabled) {
+  cursor: pointer;
+}
+
+.graph2d-linked-views button:not(:disabled):hover {
+  background: var(--workspace-control-active-bg);
+}
+
+.graph2d-linked-status,
+.graph2d-linked-error {
+  grid-column: 1 / -1;
   font-variant-numeric: tabular-nums;
+}
+
+.graph2d-linked-status,
+.graph2d-linked-views small,
+.graph2d-profile-empty {
+  color: var(--muted);
+}
+
+.graph2d-linked-error {
+  font-weight: 600;
+}
+
+.graph2d-linked-coordinate-form input[aria-invalid="true"] {
+  border-color: #df6349;
 }
 
 .graph2d-linked-views p {
@@ -64,25 +143,45 @@
 
 .graph2d-linked-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  align-content: start;
-  min-height: 0;
-  flex: 1;
-  gap: 6px;
-  overflow: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.graph2d-linked-grid > div {
+.graph2d-linked-card {
   min-width: 0;
-  padding: 5px;
+  padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.graph2d-linked-card-header {
+  justify-content: space-between;
+  min-height: 25px;
+}
+
+.graph2d-linked-card h3,
+.graph2d-linked-card select {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.graph2d-linked-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .graph2d-linked-chart {
+  --linked-series-color: #4c83ee;
   display: block;
   width: 100%;
-  height: 85px;
+  height: 103px;
+}
+
+.graph2d-linked-chart[data-tone="derivative"] { --linked-series-color: #1b9c68; }
+.graph2d-linked-chart[data-tone="geometry"] { --linked-series-color: #9c64df; }
+
+.graph2d-linked-chart[tabindex="0"] {
   cursor: crosshair;
 }
 
@@ -105,17 +204,22 @@
 
 .graph2d-linked-series {
   fill: none;
-  stroke: #3278bc;
-  stroke-width: 1.65;
+  stroke: var(--linked-series-color);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 
 .graph2d-linked-cursor {
-  stroke: #aa6719;
+  stroke: #d27524;
+  vector-effect: non-scaling-stroke;
 }
 
 .graph2d-linked-dot {
-  fill: #b46814;
+  fill: #d27524;
+  stroke: var(--panel);
+  vector-effect: non-scaling-stroke;
 }
 
 .graph2d-linked-table {
@@ -131,15 +235,28 @@
 }
 
 .graph2d-linked-table :is(td, th) {
-  padding: 1px 3px;
+  padding: 1px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.graph2d-linked-table thead {
+  color: var(--muted);
 }
 
 .graph2d-linked-table [data-selected="true"] {
   background: color-mix(in srgb, #cb8c3d 25%, transparent);
 }
 
-.graph2d-linked-table button {
-  font-size: inherit;
+.graph2d-linked-table tbody button {
+  border-color: transparent;
+  background: transparent;
+  min-height: 18px;
   padding: 0 3px;
-  min-height: 0;
+}
+
+@container (max-width: 430px) {
+  .graph2d-linked-grid,
+  .graph2d-linked-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
