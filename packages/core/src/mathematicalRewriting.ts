@@ -1,3 +1,4 @@
+import { findExactRewrite } from "./mathematicalExactRewriteRules";
 import { MATHEMATICAL_AST_LIMITS, MATHEMATICAL_FUNCTIONS, validateMathematicalAst, serializeMathematicalAst,
   type MathematicalAst, type MathematicalFunction, type MathematicalNode } from "./mathematicalAst";
 import { assertMathematicalAssumptionScope, checkMathematicalPredicate, createMathematicalAssumptions,
@@ -193,7 +194,7 @@ const key=(node:MathematicalNode)=>JSON.stringify(node);
 /** Structural normal form retains every node, argument order and exactness; no algebraic rules. */
 export function mathematicalStructuralNormalForm(input:unknown):string{return serializeMathematicalAst(input);}
 class WorkLimit extends Error{}
-type Match={rule:MathematicalRewriteRule;path:readonly number[];before:MathematicalNode;replacement:MathematicalNode;conditions:readonly MathematicalRuleCondition[]};
+type Match={rule:Pick<MathematicalRewriteRule,"id"|"description"|"guards">;path:readonly number[];before:MathematicalNode;replacement:MathematicalNode;conditions:readonly MathematicalRuleCondition[]};
 function checkedBudget(input:Partial<MathematicalRewriteBudget>):MathematicalRewriteBudget{
   const data=record(input,[],["maxSteps","maxWork","maxStoredChars"]);
   const limit=(k:keyof MathematicalRewriteBudget):number=>{
@@ -207,7 +208,7 @@ function checkedBudget(input:Partial<MathematicalRewriteBudget>):MathematicalRew
 /** Left-to-right postorder, first matching/proven rule wins, restart after every accepted step.
  * Every candidate is validated as a complete AST before publication; no unknown condition is treated as proven. */
 export function rewriteMathematicalExpression(input:unknown,options:Readonly<{
-  context?:MathematicalAssumptionContext;registry?:MathematicalRuleRegistry;budget?:Partial<MathematicalRewriteBudget>
+  context?:MathematicalAssumptionContext;registry?:MathematicalRuleRegistry;budget?:Partial<MathematicalRewriteBudget>;exactRules?:boolean
 }>={}):MathematicalRewriteOutcome{
   const source=validateMathematicalAst(input), context=options.context??createMathematicalAssumptions(source);
   assertMathematicalAssumptionScope(source,context);
@@ -273,6 +274,12 @@ export function rewriteMathematicalExpression(input:unknown,options:Readonly<{
       const replacement=instantiate(rule.replacement,b);
       if(equal(n,replacement))continue;
       return {rule,path,before:n,replacement,conditions};
+    }
+    if(options.exactRules===true){
+      const candidate=findExactRewrite(n,context,tick);
+      if(candidate&&!equal(n,candidate.replacement))
+        return {rule:{id:candidate.id,description:candidate.description,guards:Object.freeze([])},
+          path,before:n,replacement:candidate.replacement,conditions:candidate.conditions};
     }
     return null;
   }
