@@ -2,6 +2,7 @@
 import { SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_CAPABILITY_SCHEMA_VERSION,
   SCIENTIFIC_MODULES, type ScientificCapability, type ScientificModule, type ScientificOperation } from "./scientificCapabilityRegistry";
 import { MATH3D_WORKER_OPERATION_REGISTRY } from "./workerOperationRegistry";
+import { ADDITIONAL_ARCHITECTURE_NATIVE_SOURCES } from "./architectureNativeSourceCatalog";
 import { MATHEMATICAL_INTRINSIC_OPERATORS } from "./mathematicalIntrinsicDifferential";
 
 export const ARCHITECTURE_EXPLORER_VERSION = 1 as const;
@@ -60,6 +61,10 @@ export const ARCHITECTURE_FAMILY_LABELS: Readonly<Record<string, string>> = {
   "canonical-worker-operation": "Canonical worker operations",
   "reference-operation": "Reference operations", "mesh-analysis": "Mesh analysis",
   unclassified: "Unclassified catalogue",
+  "native-expression-foundation": "Native expression foundation",
+  "native-symbolic": "Native symbolic mathematics", "native-linear-algebra": "Native linear algebra",
+  "native-numerical": "Native numerical algorithms", "native-field-analysis": "Native field analysis",
+  "native-surface-geometry": "Native surface geometry",
 };
 export type NativeSourceReference = Readonly<{
   id: string; title: string; module: ScientificModule; category: string;
@@ -85,6 +90,7 @@ export const ARCHITECTURE_NATIVE_SOURCES: readonly NativeSourceReference[] = Obj
     category: "intrinsic-differential-operators", sourcePath: "packages/core/src/mathematicalSurfaceGeodesic.ts",
     symbol: "solveMathematicalSurfaceGeodesic", description: "Local chart-based geodesic initial-value solver.",
     testReferences: [intrinsicTest] },
+  ...ADDITIONAL_ARCHITECTURE_NATIVE_SOURCES,
 ]);
 export type ArchitectureProviderId = typeof providers[number];
 export type ArchitectureCapability = Readonly<{

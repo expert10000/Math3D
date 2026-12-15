@@ -54,3 +54,6 @@
 .architecture-capability-inspector h4 {font-size:13px; margin-top:12px;}
 .architecture-operation-card {border-top:1px solid var(--arch-border); padding-top:10px; margin-top:10px;}
 @media (max-width:599px) { .architecture-capability-inspector dl {grid-template-columns:1fr;} .architecture-capability-inspector dd {margin-bottom:5px;} }
+.architecture-inspector-tabs {display:flex; flex-wrap:wrap; gap:5px; margin:9px 0 12px;}
+.architecture-source-reference {display:grid; gap:3px; border:1px solid var(--arch-border); border-radius:6px; padding:8px; margin:7px 0; overflow-wrap:anywhere;}
+.architecture-source-reference a {color:inherit; text-decoration:underline;}

@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { ArchitectureImplementationExplorer } from "./ArchitectureImplementationExplorer";
 import { ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS, ARCHITECTURE_NODES,
   MATHEMATICAL_INTRINSIC_OPERATORS, MATH3D_PLATFORM_DISCOVERY, SCIENTIFIC_INVENTORY_EVIDENCE,
   type ArchitectureCapability, type ScientificPort, type ScientificOperationDescriptor } from "@math3d/core";
@@ -11,8 +12,14 @@ function Ports({ title, ports }: { title: string; ports: readonly ScientificPort
 }
 export function ArchitectureCapabilityInspector({ capability }: { capability: ArchitectureCapability }) {
   const local=capability.origin==="native-source";
+  const [view,setView]=useState<"overview"|"implementation">("overview");
   return <article className="architecture-capability-inspector" data-testid="architecture-selected-capability">
     <h3>{capability.title}</h3>
+    <nav className="architecture-inspector-tabs" aria-label="Capability inspector views">
+      <button type="button" aria-pressed={view==="overview"} onClick={()=>setView("overview")}>Overview</button>
+      <button type="button" aria-pressed={view==="implementation"} onClick={()=>setView("implementation")}>Implementation</button>
+    </nav>
+    {view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
     <dl><dt>Capability ID</dt><dd><code>{capability.id}</code></dd>
       <dt>Mathematical domain</dt><dd>{ARCHITECTURE_DOMAIN_LABELS[capability.module]}</dd>
       <dt>Family</dt><dd>{ARCHITECTURE_FAMILY_LABELS[capability.category]??capability.category}</dd>
@@ -65,6 +72,7 @@ export function ArchitectureCapabilityInspector({ capability }: { capability: Ar
           {refs.length?<ul>{refs.map(path=><li key={path}><code>{path}</code></li>)}</ul>:<p>Not catalogued.</p>}
         </section>;
       })}
+    </>}
     </>}
   </article>;
 }

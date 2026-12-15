@@ -1,7 +1,7 @@
 # Math3D Architecture & Capability Explorer
 ## Extended implementation roadmap — MK-ARCH-01–12
-**Program:** MATH3D-2026 · Math3D 2.x  
-**Date:** 2026-12-16  
+**Program:** MATH3D-2026 · Math3D 2.x
+**Date:** 2026-12-16
 **Status:** proposed roadmap; implementation and qualification evidence are tracked per commit.
 
 ## 1. Vision and design principles
@@ -124,7 +124,7 @@ interface MathematicalCapability {
 }
 ```
 
-The explorer projection needs explicit schema/version, stable canonical identifiers and navigation node relationships, as well as an adapter from the existing registry. Use existing registry names, implementations, paths, status vocabulary, platform support and tests where available. New metadata should link to existing records by ID. Architecture-only categories remain explicitly conceptual metadata. Verify uniqueness, references, navigability, hierarchy cycles, schema compatibility and deterministic ordering. Avoid any new network dependency for showing the base catalogue. Path references are repository-relative and safe; runtime probes are opt-in. Track source revision and schema separately from actual test/run evidence. 
+The explorer projection needs explicit schema/version, stable canonical identifiers and navigation node relationships, as well as an adapter from the existing registry. Use existing registry names, implementations, paths, status vocabulary, platform support and tests where available. New metadata should link to existing records by ID. Architecture-only categories remain explicitly conceptual metadata. Verify uniqueness, references, navigability, hierarchy cycles, schema compatibility and deterministic ordering. Avoid any new network dependency for showing the base catalogue. Path references are repository-relative and safe; runtime probes are opt-in. Track source revision and schema separately from actual test/run evidence.
 
 ## 6. Implementation commits
 
