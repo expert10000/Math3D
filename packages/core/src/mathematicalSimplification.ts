@@ -5,7 +5,7 @@ import { rewriteMathematicalExpression, type MathematicalRewriteOutcome, type Ma
 
 /** Local core capabilities, not broker/adapter registration or backend dispatch. */
 export const NATIVE_MATHEMATICAL_SYMBOLIC_CAPABILITIES=Object.freeze({
-  simplify:"bounded-exact-v1",substitute:"simultaneous-free-symbol-v1",differentiate:"bounded-real-derivative-v1",polynomial:"bounded-univariate-ZQ-v1",factor:"bounded-rational-factor-v1",solve:"bounded-polynomial-equation-v1",integrate:"bounded-polynomial-antiderivative-v1",linearAlgebra:"bounded-exact-rational-linear-algebra-v1",
+  simplify:"bounded-exact-v1",substitute:"simultaneous-free-symbol-v1",differentiate:"bounded-real-derivative-v1",polynomial:"bounded-univariate-ZQ-v1",factor:"bounded-rational-factor-v1",solve:"bounded-polynomial-equation-v1",integrate:"bounded-polynomial-antiderivative-v1",linearAlgebra:"bounded-exact-rational-linear-algebra-v1",derivation:"bounded-native-replay-v1",
 } as const);
 export type MathematicalSimplificationOutcome=MathematicalRewriteOutcome & Readonly<{
   /** A05 root-only preview, never an executed result. Unknown conditions stay unresolved. */

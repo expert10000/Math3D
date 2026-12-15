@@ -22,6 +22,8 @@ export * from "./mathematicalDifferentiation";
 export * from "./mathematicalPolynomial";
 export * from "./mathematicalAlgebra";
 export * from "./mathematicalLinearAlgebra";
+export * from "./mathematicalDerivation";
+export * from "./mathematicalDerivationArtifact";
 export * from "./complexCommands";
 export * from "./complexSageAnalysis";
 export * from "./complexPersistence";

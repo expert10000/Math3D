@@ -8,7 +8,7 @@ import { adoptMixedWorkspaceProject, buildProjectExplorer, createMath3DProject, 
   relinkMath3DProjectQuantumScene, upsertMath3DProjectQuantumScene, type ProjectQuantumSceneReference,
   linkQuantumSceneDocuments,
   createQuantumStudyFromTemplate, QUANTUM_STUDY_TEMPLATES, type QuantumStudyTemplateId,
-  createDocumentRelation, viewerSourceFromDocument,
+  createDocumentRelation, viewerSourceFromDocument, sha256Checksum, MATHEMATICAL_DERIVATION_ARTIFACT_ROLE,
   relinkMath3DProjectScientificScene, upsertMath3DProjectScientificScene, type ProjectScientificSceneReference,
   upsertMath3DProjectComposition, upsertMath3DProjectSavedMeshComparison, inspectProjectCompositionAvailability,
   migrateProjectScientificSelections,
@@ -576,12 +576,22 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     card?.scrollIntoView({ block: "center" });
     card?.focus({ preventScroll: true });
   }, [highlightedSavedId]);
-  const dependencies = useMemo(() => project && inspectionOpen ? inspectProjectDependencies(project, artifactAvailable) : null, [project, artifactAvailable, inspectionOpen]);
+  // Derivation bytes can live in a reopened portable Project package instead of the live job registry.
+  const evidenceArtifactAvailable = useCallback((id: string, hash: string | null) => {
+    const artifact = project?.workspace.artifacts.find(a => a.handle.artifactId === id);
+    if (!project || artifact?.handle.role !== MATHEMATICAL_DERIVATION_ARTIFACT_ROLE) return artifactAvailable?.(id, hash) ?? false;
+    try {
+      const item = projectResourceInventory(project).find(r => r.kind === "mathematical-derivation" && r.id === id);
+      const bytes = item && comparisonResource(item);
+      return !!bytes && bytes.length === artifact.byteLength && hash !== null && sha256Checksum(bytes) === hash;
+    } catch { return false; }
+  }, [project, artifactAvailable, comparisonResource]);
+  const dependencies = useMemo(() => project && inspectionOpen ? inspectProjectDependencies(project, evidenceArtifactAvailable) : null, [project, evidenceArtifactAvailable, inspectionOpen]);
   const dashboardDependencies = useMemo(() => {
     if (!project || quick || !detailView) return null;
-    try { return inspectProjectDependencies(project, artifactAvailable); }
+    try { return inspectProjectDependencies(project, evidenceArtifactAvailable); }
     catch { return null; }
-  }, [project, quick, detailView, artifactAvailable]);
+  }, [project, quick, detailView, evidenceArtifactAvailable]);
   // The explorer describes its captured Project snapshot; Refresh captures new bytes and generations.
   const analyses = useMemo(() => {
     if (!project) return new Map();

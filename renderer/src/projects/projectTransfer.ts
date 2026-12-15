@@ -51,7 +51,7 @@ export const inspectProjectCompatibility = (project: Math3DProject, options: Pro
     if (old && old.checksum !== resource.checksum) throw new TypeError("Conflicting external resource checksums.");
     resources.set(key, { ...resource, requiredForSource: resource.requiredForSource || (old?.requiredForSource ?? false), available });
   };
-  for (const artifact of canonical.workspace.artifacts) add({ id: artifact.handle.artifactId, kind: `analysis-${artifact.handle.kind}`,
+  for (const artifact of canonical.workspace.artifacts) if (artifact.handle.role !== "mathematical-derivation") add({ id: artifact.handle.artifactId, kind: `analysis-${artifact.handle.kind}`,
     checksum: artifact.contentHash, byteLength: artifact.byteLength, requiredForSource: false });
   const requiredCapabilities = new Set<string>();
   if (canonical.workspace.scientificSelections?.length)

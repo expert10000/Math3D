@@ -27,6 +27,7 @@ import { projectResultActionPolicy } from "../projects/projectResultActionPolicy
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import { SAVED_VOLUME_THRESHOLD_OPERATION } from "../projects/savedVolumeThresholdMeasurement";
 import { ProjectSavedVolumeMeasurementCheck } from "./ProjectSavedVolumeMeasurementCheck";
+import { ProjectMathematicalDerivationEvidence } from "./MathematicalDerivationInspector";
 
 const ProjectSavedMeshGenerationPreview = React.lazy(() => import("./ProjectSavedMeshGenerationPreview").then(module => ({ default: module.ProjectSavedMeshGenerationPreview })));
 
@@ -220,6 +221,7 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
             onExport={exportEvidence} jsonTestId="project-result-export-evidence"
             csvTestId="project-result-export-evidence-csv"
             jsonLabel="Export result evidence JSON" csvLabel="Export result evidence CSV" />}
+          <ProjectMathematicalDerivationEvidence key={project.identity.structuralHash+":"+result.resultId} project={project} result={result} readResource={readResource} />
           {meshResult && <div data-testid="project-saved-mesh-evidence" style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 10 }}>
             <strong>Exact saved Mesh evidence</strong>
             {meshVerification?.checked ? <><p>Result {meshResult.resultId} · hash {meshVerification.checked.resultHash}<br />
