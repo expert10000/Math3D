@@ -74,9 +74,14 @@ test("locates a higher-order tangency and retains native classification in a sav
     await reopened.getByRole("tab", { name: "Saved", exact: true }).click();
     await reopened.getByRole("button", { name: "Open saved report Higher contact crossing", exact: true }).click();
     const preview = page.frameLocator('[data-testid="graph2d-report-layout-preview"]');
-    await expect(preview.getByRole("columnheader", { name: "Classification" })).toBeVisible();
-    await expect(preview.getByRole("cell", { name: "tangential-cross", exact: true })).toBeVisible();
-    await expect(preview.getByRole("columnheader",{name:"Traversal length",exact:true})).toBeVisible();
+    const classificationTable = preview.locator('table:has(th:text-is("Classification"))');
+    await expect(classificationTable).toHaveCount(1);
+    await expect(classificationTable.getByRole("columnheader", { name: "Classification", exact: true })).toBeVisible();
+    await expect(classificationTable.getByRole("cell", { name: "tangential-cross", exact: true })).toBeVisible();
+    const linkedTable = preview.locator('table:has(th:text-is("Parent classification"))');
+    await expect(linkedTable).toHaveCount(1);
+    await expect(linkedTable.getByRole("columnheader", { name: "Traversal length", exact: true })).toBeVisible();
+    await expect(linkedTable.getByRole("cell", { name: "tangential-cross", exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("singularity-reopened.png") });
     const pdfPath=info.outputPath("singularity-report.pdf");
     await app.app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});},pdfPath);
