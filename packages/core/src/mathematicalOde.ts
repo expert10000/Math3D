@@ -11,6 +11,14 @@ export type MathematicalOdeRequest=Readonly<{
   settings: ScientificBudget & Readonly<{method:MathematicalOdeMethod; stepSize?:number; minStep?:number; maxStep?:number;
     absoluteTolerance?:number; relativeTolerance?:number; maxSteps?:number; maxAttempts?:number; stabilityCheck?:boolean}>;
 }>;
+/** Trusted native services can supply an RHS evaluated with the remaining numerical budget.
+ * A callback also runs at each accepted state (including the initial state) before publishing it.
+ * The callback must account for its work and honor the provided deadline/cancellation.
+ */
+export type MathematicalOdeNativeEvaluation=Readonly<{status:"value"|"invalid"|"unsupported"|"unconverged"|"limit"|"cancelled";reason:string;values:readonly number[]|null;work:number}>;
+export type MathematicalOdeSystemRequest=Omit<MathematicalOdeRequest,"rhs"|"bindings"|"assumptions">&Readonly<{
+  evaluateRhs:(time:number,state:readonly number[],phase:"stage"|"accepted",budget:ScientificBudget,control:ScientificControl)=>MathematicalOdeNativeEvaluation;
+}>;
 export type MathematicalOdePoint=Readonly<{time:number;state:readonly number[]}>;
 export type MathematicalOdeStep=Readonly<{from:number;to:number;step:number;accepted:boolean;errorEstimate:number|null;scaledError:number|null}>;
 export type MathematicalOdeStability=Readonly<{initialJacobianInfinityNorm:number|null;initialScaledNorm:number|null;
@@ -26,7 +34,14 @@ export type MathematicalOdeResult=Readonly<{
 
 /** Explicit finite-interval IVP solvers; adaptive RK4 estimates local error by two half steps. */
 export function solveMathematicalOde(request:MathematicalOdeRequest,control:ScientificControl={}):MathematicalOdeResult{
-  const s=request.settings;
+  return solveOde(request,control);
+}
+/** Same C06 Euler/RK4/adaptive RK4 stepping, with bounded native RHS instead of AST expressions. */
+export function solveMathematicalOdeSystem(request:MathematicalOdeSystemRequest,control:ScientificControl={}):MathematicalOdeResult{
+  return solveOde(request,control);
+}
+function solveOde(request:MathematicalOdeRequest|MathematicalOdeSystemRequest,control:ScientificControl):MathematicalOdeResult{
+  const s=request.settings,native="evaluateRhs" in request?request.evaluateRhs:null;
   let m:ScientificMeter|undefined,stateIds:string[]=[],timeId="",interval:MathematicalOdeResult["requestedInterval"]=null,policy:MathematicalOdeResult["policy"]=null;
   const trajectory:MathematicalOdePoint[]=[],attempts:MathematicalOdeStep[]=[];
   let accepted=0,rejected=0,smallest:number|null=null,invalidSample:MathematicalOdeResult["invalidSample"]=null;
@@ -47,10 +62,10 @@ export function solveMathematicalOde(request:MathematicalOdeRequest,control:Scie
     interval=[t0,end];stateIds=ids(request.stateIds);
     timeId=request.timeId;
     if(typeof timeId!=="string"||!timeId.length||timeId.length>128||stateIds.includes(timeId))stop("invalid","invalid-time-id");
-    const initial=numbers(request.initialState),sources=dense(request.rhs,L.maxDimension);
-    if(initial.length!==stateIds.length||sources.length!==stateIds.length)stop("invalid","state-rhs-shape-mismatch");
-    const base=parameters(request.bindings,[timeId,...stateIds]);
-    const plans=sources.map(a=>compileReal(a as MathematicalAst,request.assumptions));
+    const initial=numbers(request.initialState),sources="rhs" in request?dense(request.rhs,L.maxDimension):null;
+    if(initial.length!==stateIds.length||sources&&sources.length!==stateIds.length)stop("invalid","state-rhs-shape-mismatch");
+    const base=parameters("bindings" in request?request.bindings:undefined,[timeId,...stateIds]);
+    const plans=(sources??[]).map(a=>compileReal(a as MathematicalAst,"assumptions" in request?request.assumptions:undefined));
     const maxSteps=cap(s.maxSteps,4096,L.maxSteps,"step-limit"),maxAttempts=cap(s.maxAttempts,8192,L.maxAttempts,"attempt-limit");
     const stepSize=positive(s.stepSize,span?span/100||span:1,"step-size"),maxStep=positive(s.maxStep,span||stepSize,"maximum-step");
     const minStep=positive(s.minStep,Math.min(stepSize,maxStep)*1e-8||Number.MIN_VALUE,"minimum-step");
@@ -59,8 +74,21 @@ export function solveMathematicalOde(request:MathematicalOdeRequest,control:Scie
     if(s.stabilityCheck!==undefined&&typeof s.stabilityCheck!=="boolean")stop("invalid","invalid-stability-check");
     policy={stepSize,minStep,maxStep,absoluteTolerance:abs,relativeTolerance:rel,maxSteps,maxAttempts,...m.limits,stabilityCheck:s.stabilityCheck!==false};
     const at=(t:number,y:readonly number[])=>bind(base,[timeId,...stateIds],[t,...y]);
-    const rhs=(t:number,y:readonly number[])=>{
-      m!.check();m!.startEvaluation();const b=at(t,y);
+    const rhs=(t:number,y:readonly number[],phase:"stage"|"accepted"="stage")=>{
+      m!.check();m!.startEvaluation();
+      if(native){
+        if(m!.remaining()<1)stop("limit","native-rhs-work-budget");
+        const r=native(t,[...y],phase,{maxEvaluations:1,maxWork:m!.remaining()},control);
+        m!.consume(r.work);
+        if(r.status!=="value"||!r.values){
+          invalidSample={time:t,component:-1,code:r.status,message:r.reason};
+          return stop(r.status==="value"?"invalid":r.status,"native-rhs-"+r.reason);
+        }
+        const values=numbers(r.values);
+        if(values.length!==y.length)stop("invalid","native-rhs-shape-mismatch");
+        return values;
+      }
+      const b=at(t,y);
       return plans.map((p,i)=>{
         const r=p.evaluate(b,m!.evaluationBudget());m!.consume(r.operations);
         if(r.status!=="value"||typeof r.value!=="number"){
@@ -71,9 +99,11 @@ export function solveMathematicalOde(request:MathematicalOdeRequest,control:Scie
       });
     };
     let t=t0,y=initial,h=Math.min(maxStep,s.method==="adaptive-rk4"?Math.max(minStep,stepSize):stepSize),direction=end<t0?-1:1;
+    if(native)rhs(t,y,"accepted");
     trajectory.push({time:t,state:[...y]});
     if(t===end)return finish("completed","endpoint-reached");
-    if(s.stabilityCheck!==false){
+    if(native&&s.stabilityCheck!==false)warning="diagnostic-unavailable";
+    if(!native&&s.stabilityCheck!==false){
       const available=Math.min(m.remaining(),MATHEMATICAL_AD_LIMITS.maxWork,50000);
       if(available>0){
         const d=differentiateMathematicalNumericVector(plans,at(t,y),stateIds,{order:1,maxWork:available,deadlineMs:m.deadline,signal:m.signal});
@@ -114,6 +144,7 @@ export function solveMathematicalOde(request:MathematicalOdeRequest,control:Scie
         scaled=Math.max(...errors.map((e,i)=>checked(e/checked(abs+rel*Math.max(Math.abs(y[i]!),Math.abs(next[i]!))))));
         ok=scaled<=1;
       }
+      if(ok&&native)rhs(target,next,"accepted");
       attempts.push({from:t,to:target,step:actual,accepted:ok,errorEstimate:error,scaledError:scaled});
       if(ok){t=target;y=next;accepted++;smallest=smallest===null?Math.abs(actual):Math.min(smallest,Math.abs(actual));trajectory.push({time:t,state:[...y]});}
       else rejected++;

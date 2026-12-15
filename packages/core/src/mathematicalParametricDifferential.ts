@@ -61,7 +61,10 @@ function rank(j:readonly (readonly number[])[],absolute:number,relative:number){
       const a=u.reduce((s,x)=>s+x*x,0),b=u.reduce((s,x,i)=>s+x*v[i]!,0),c=v.reduce((s,x)=>s+x*x,0);
       const largest=Math.sqrt((a+c+Math.hypot(a-c,2*b))/2);
       const area=Math.hypot(u[1]!*v[2]!-u[2]!*v[1]!,u[2]!*v[0]!-u[0]!*v[2]!,u[0]!*v[1]!-u[1]!*v[0]!);
-      maximum=checked(scale*largest);minimum=checked(scale*(area/largest));
+      maximum=checked(scale*largest);
+      // For equal singular values roundoff in the independently recovered area may
+      // make the smaller value exceed the larger by an ulp. Enforce their known ordering.
+      minimum=Math.min(maximum,checked(scale*(area/largest)));
     }
   }
   const threshold=checked(Math.max(absolute,relative*maximum));

@@ -44,7 +44,7 @@ function FieldPreview({grid,select}:{grid:MathematicalFieldGrid;select:(index:nu
 }
 function PreparedFieldInspector({plan,probePoint}:{plan:MathematicalFieldPlan;probePoint?:readonly number[]}){
   const [point,setPoint]=useState(()=>plan.axes.map(a=>String(a.min+(a.max-a.min)/2)));
-  const [direction,setDirection]=useState(()=>plan.axes.map((_,i)=>i===0?"1":"0"));
+  const [direction,setDirection]=useState<string[]>(()=>plan.axes.map((_,i)=>i===0?"1":"0"));
   const [fixed,setFixed]=useState(2);
   const [result,setResult]=useState<MathematicalFieldResult|null>(null);
   const [grid,setGrid]=useState<MathematicalFieldGrid|null>(null);

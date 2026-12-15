@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {NativeSurfaceCurvatureComparisonPanel} from "./NativeSurfaceCurvatureComparisonPanel";
+import {NativeSurfaceIntrinsicInspector} from "./NativeSurfaceIntrinsicInspector";
 import {computeMathematicalSurfaceMetric,measureMathematicalSurfaceDirections,computeMathematicalSurfaceCurvature,type ParametricDifferentialResult,type ParametricDifferentialPlan,
   type MathematicalSurfaceOrientationSign,type MathematicalSurfaceMatrix2} from "@math3d/core";
 
@@ -72,6 +73,7 @@ export function MathematicalSurfaceMetricInspector({differential,axes,sourceOrie
         {!!curvature.diagnostics.length&&<small>{curvature.diagnostics.join(" · ")}</small>}
       </details>
       {plan&&<NativeSurfaceCurvatureComparisonPanel key={orientationSign+":"+differential.method} plan={plan} method={differential.method} orientationSign={orientationSign}/>}
+      {plan&&<NativeSurfaceIntrinsicInspector differential={differential} plan={plan}/>}
       {directionAvailable&&<fieldset style={{display:"grid",gap:4,minWidth:0}}>
         <legend>Local tangent directions</legend>
         {["A","B"].map((label,i)=><div key={label} style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4}}>
