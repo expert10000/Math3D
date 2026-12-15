@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshCapIntersections, checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch } from "./meshComponentCrossings";
+import { checkMeshCapIntersections, checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch, verifyRecordedMeshCrossing } from "./meshComponentCrossings";
 import { computeMeshFaceComponents } from "./meshFaceComponents";
 
 const crossing = [-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -.5, -1, 0, -.5, 1, 0, .8, 0];
@@ -24,6 +24,33 @@ describe("coplanar area overlap in the cap check", () => {
 
 const bipyramidIndices = Uint32Array.of(0, 1, 3, 1, 2, 3, 2, 0, 3, 1, 0, 4, 2, 1, 4, 0, 2, 4);
 const bipyramid = (apex: readonly number[]) => Float32Array.of(0, 0, 0, 2, 0, 0, 0, 2, 0, .25, .25, 2, ...apex);
+
+describe("recorded crossing verification", () => {
+  const positions = bipyramid([1.5, .25, 1]);
+
+  it("recomputes the selected segment and its translated midpoint", () => {
+    const recorded = { firstFace: 1, secondFace: 3, segment: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] };
+    const verified = verifyRecordedMeshCrossing(positions, bipyramidIndices, recorded);
+    expect(verified?.segment).toContainEqual({ x: 2, y: 0, z: 0 });
+    expect(verified?.segment).toContainEqual({
+      x: expect.closeTo(1.2, 6), y: expect.closeTo(.2, 6), z: expect.closeTo(.8, 6),
+    });
+
+    const centered = positions.map(coordinate => coordinate - 1);
+    const segment = verifyRecordedMeshCrossing(centered, bipyramidIndices, recorded)?.segment;
+    expect(segment).toBeDefined();
+    const [start, end] = segment!;
+    expect([(start.x + end.x) / 2, (start.y + end.y) / 2, (start.z + end.z) / 2])
+      .toEqual([expect.closeTo(.6, 6), expect.closeTo(-.9, 6), expect.closeTo(-.6, 6)]);
+  });
+
+  it.each([[0, 2], [1, 1], [3, 1], [-1, 3], [1, 6], [1, 2 ** 32 + 3], [1, 2.5]])(
+    "rejects a pair of faces %i and %i without a valid proper crossing",
+    (firstFace, secondFace) => {
+      expect(verifyRecordedMeshCrossing(positions, bipyramidIndices, { firstFace, secondFace })).toBeNull();
+    },
+  );
+});
 
 describe("proper crossings within one indexed component", () => {
   const { components, faces } = computeMeshFaceComponents(bipyramidIndices, 5);

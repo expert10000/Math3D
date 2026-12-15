@@ -14,15 +14,20 @@ export type MeshReportBundle = { schema: "math3d.mesh-report-bundle/v1"; source:
   coverage: { kind: string; status: string; reason: string }[]; figures: MeshReportFigure[];
   verification: MeshNumericalVerification | null; limitations: string[] };
 
+export function matchesMeshSelfCrossingSource(
+  source: MeshSelfCrossingEvidence["source"], documentSource: MeshReportBundle["documentSource"], checksum?: string,
+): boolean {
+  return !!documentSource && documentSource.id === source.id && documentSource.revision === source.revision &&
+    documentSource.structuralHash === source.structuralHash && checksum === source.resourceChecksum;
+}
+
 export function attachMeshSelfCrossingEvidence(
   bundle: MeshReportBundle, documentSource: MeshReportBundle["documentSource"], checksum?: string,
   evidence?: MeshSelfCrossingEvidence,
 ): MeshReportBundle {
   const source = evidence?.source;
-  if (!source || !documentSource || !bundle.documentSource || source.resourceChecksum !== checksum) return bundle;
-  const matches = (document: NonNullable<MeshReportBundle["documentSource"]>) =>
-    document.id === source.id && document.revision === source.revision && document.structuralHash === source.structuralHash;
-  if (!matches(documentSource) || !matches(bundle.documentSource)) return bundle;
+  if (!source || !bundle.documentSource || !matchesMeshSelfCrossingSource(source, documentSource, checksum) ||
+      !matchesMeshSelfCrossingSource(source, bundle.documentSource, checksum)) return bundle;
   return { ...bundle, documentSource: { ...bundle.documentSource, resourceChecksum: checksum }, selfCrossingEvidence: evidence };
 }
 export const MESH_REPORT_KINDS = ["diagnostics", "quality", "curvature", "normals", "principal-directions",

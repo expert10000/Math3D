@@ -1,9 +1,9 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createMeshReportSnapshot, parseMeshReportSnapshot, type CanonicalJsonValue, type ProjectMeshReportSnapshot } from "@math3d/core";
+import { createMeshReportSnapshot, parseMeshReportSnapshot, type CanonicalJsonValue, type MeshSelfCrossingEvidence, type ProjectMeshReportSnapshot } from "@math3d/core";
 import type { MeshAnalysisMeshIdentity, MeshAnalysisResult, MeshAnalysisResultStore } from "../mesh/analysisResultStore";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { attachMeshSelfCrossingEvidence, compareMeshReportBundles, type MeshReportBundle, type MeshReportComparison } from "../mesh/meshReportBundle";
+import { attachMeshSelfCrossingEvidence, compareMeshReportBundles, matchesMeshSelfCrossingSource, type MeshReportBundle, type MeshReportComparison } from "../mesh/meshReportBundle";
 import { createMeshReportFigures } from "../mesh/meshReportFigures";
 import { DEFAULT_MESH_REFERENCE, type MeshNumericalVerification, type MeshReferenceSpec } from "../mesh/meshReportVerification";
 import { DEFAULT_MESH_PUBLICATION, MESH_PUBLICATION_SECTIONS, meshHistogramSvg, meshReportBundleHtml, meshReportBundleCsv, type MeshReportPublicationOptions } from "../mesh/meshReportPublication";
@@ -16,6 +16,7 @@ type Props = { mesh: MeshAnalysisMeshIdentity | null; meshData?: SurfaceMeshData
   documentSource?: MeshReportBundle["documentSource"];
   resourceChecksum?: string;
   selfCrossingEvidence?: MeshReportBundle["selfCrossingEvidence"];
+  onShowReportedCrossing?: (source: MeshSelfCrossingEvidence["source"], pair: MeshSelfCrossingEvidence["examples"][number]) => string | null;
   resolveResult: (result: MeshAnalysisResult) => MeshAnalysisResult | null; onOpenAnalysis: () => void;
   snapshots?: readonly ProjectMeshReportSnapshot[]; projectTitle?: string;
   onSaveSnapshot?: (snapshot: ProjectMeshReportSnapshot) => void | Promise<void>;
@@ -52,7 +53,11 @@ function VerificationView({ value }: { value: MeshNumericalVerification }) {
     <p>Observed order K: {meshReportValue(value.observedOrderK)} · H: {meshReportValue(value.observedOrderH)}</p><p>{value.note}</p>
   </article>;
 }
-function SelfCrossingEvidenceView({ evidence }: { evidence: NonNullable<MeshReportBundle["selfCrossingEvidence"]> }) {
+function SelfCrossingEvidenceView({ evidence, unavailable, onShow }: {
+  evidence: MeshSelfCrossingEvidence;
+  unavailable: string | null;
+  onShow: (pair: MeshSelfCrossingEvidence["examples"][number]) => void;
+}) {
   const { count, complete, resolvedPairs, totalPairs, component, source, examples } = evidence;
   return <section className="mesh-report-card" data-testid="mesh-report-self-crossings">
     <h3>Proper self-crossing evidence</h3>
@@ -62,17 +67,22 @@ function SelfCrossingEvidenceView({ evidence }: { evidence: NonNullable<MeshRepo
       {resolvedPairs.toLocaleString()} of {totalPairs.toLocaleString()} face pairs resolved</p>
     <p>Source revision {source.revision} · <code>{source.resourceChecksum}</code></p>
     {examples.length > 0 && <div className="mesh-report-table-scroll"><table>
-      <thead><tr><th>Source faces</th><th>Crossing segment endpoints (mesh units)</th></tr></thead>
-      <tbody>{examples.map(({ firstFace, secondFace, segment }) => <tr key={`${firstFace}:${secondFace}`}>
-        <th scope="row">f{firstFace} × f{secondFace}</th>
-        <td>{segment.map(({ x, y, z }) => `(${[x, y, z].map(meshReportValue).join(", ")})`).join(" to ")}</td>
+      <thead><tr><th>Source faces</th><th>Crossing segment endpoints (mesh units)</th><th>Viewport</th></tr></thead>
+      <tbody>{examples.map(pair => <tr key={`${pair.firstFace}:${pair.secondFace}`}>
+        <th scope="row">f{pair.firstFace} × f{pair.secondFace}</th>
+        <td>{pair.segment.map(({ x, y, z }) => `(${[x, y, z].map(meshReportValue).join(", ")})`).join(" to ")}</td>
+        <td><button type="button" disabled={!!unavailable}
+          aria-label={`Show f${pair.firstFace} × f${pair.secondFace} in Mesh`}
+          aria-describedby={unavailable ? "mesh-reported-crossing-unavailable" : undefined}
+          onClick={() => onShow(pair)}>Show in Mesh</button></td>
       </tr>)}</tbody>
     </table></div>}
+    {unavailable && examples.length > 0 && <p id="mesh-reported-crossing-unavailable">{unavailable}</p>}
     {count > examples.length && <p>Showing {examples.length} of {count.toLocaleString()} detected pairs.</p>}
     <p>Coplanar overlap and touch-only contact are outside this check.</p>
   </section>;
 }
-export function MeshReportsPanel({ mesh, meshData, preview = false, documentSource, resourceChecksum, selfCrossingEvidence,
+export function MeshReportsPanel({ mesh, meshData, preview = false, documentSource, resourceChecksum, selfCrossingEvidence, onShowReportedCrossing,
   store, resolveResult, onOpenAnalysis, snapshots = [],
   projectTitle, onSaveSnapshot, onDeleteSnapshot, onCaptureViewport }: Props) {
   const [expanded,setExpanded]=useState(true), dialog=useRef<HTMLDialogElement>(null);
@@ -128,6 +138,18 @@ export function MeshReportsPanel({ mesh, meshData, preview = false, documentSour
   const histograms=visible?.reports.flatMap(r=>r.distributions.filter(d=>d.histogram?.length).map(d=>({key:`${r.result.key}:${d.quantity}`,report:r,distribution:d})))??[];
   const histogram=histograms.find(h=>h.key===histogramKey)??histograms[0];
   const close=()=>setExpanded(false), openAnalysis=()=>{setExpanded(false);onOpenAnalysis();};
+  const reportedCrossings = visible?.selfCrossingEvidence;
+  const crossingUnavailable = !onShowReportedCrossing || preview
+    ? "Open the report's full indexed Mesh to show a crossing."
+    : reportedCrossings && !matchesMeshSelfCrossingSource(reportedCrossings.source, documentSource, resourceChecksum)
+      ? "The active Mesh revision or checksum differs from the report. Open the recorded revision to show a crossing."
+      : null;
+  const showReportedCrossing = (pair: MeshSelfCrossingEvidence["examples"][number]) => {
+    if (!reportedCrossings || crossingUnavailable || !onShowReportedCrossing) return;
+    const error = onShowReportedCrossing(reportedCrossings.source, pair);
+    if (error) setNotice(error);
+    else close();
+  };
   const runVerification=(type:"verify"|"benchmarks")=>{
     if(!mesh||!meshData)return;
     verificationWorker.current?.terminate();const worker=new Worker(new URL("../workers/meshReportWorker.ts",import.meta.url),{type:"module"});
@@ -182,7 +204,7 @@ export function MeshReportsPanel({ mesh, meshData, preview = false, documentSour
         {selected&&<p className="mesh-report-assessment" data-testid="mesh-report-snapshot-status"><strong>Frozen snapshot · {selected.snapshot.name}</strong>Retained measurements from {new Date(selected.snapshot.createdAt).toLocaleString()}. {selected.snapshot.source.key===mesh?.key?"The source fingerprint matches the active mesh; live analysis availability is checked separately.":"Historical source generation; these values do not describe the active mesh."}</p>}
         {tab==="Overview"&&<section data-testid="mesh-report-overview"><h2>Combined Mesh overview</h2>{!visible?<p>{busy?"Computing measurements on the represented triangles…":"Select a mesh or saved snapshot to inspect its evidence."}</p>:<>
           <p className="mesh-report-card">Source fingerprint: {visible.source.key}{visible.documentSource&&<span>Mesh document: {visible.documentSource.id} · revision {visible.documentSource.revision} · {visible.documentSource.structuralHash}</span>}</p><div className="mesh-report-summary-grid"><div className="mesh-report-card"><h3>Geometry</h3><MetricRows rows={visible.geometry}/></div><div className="mesh-report-card"><h3>Topology and winding</h3><MetricRows rows={visible.topology}/></div></div>
-          {visible.selfCrossingEvidence && <SelfCrossingEvidenceView evidence={visible.selfCrossingEvidence}/>}
+          {reportedCrossings && <SelfCrossingEvidenceView evidence={reportedCrossings} unavailable={crossingUnavailable} onShow={showReportedCrossing}/>}
           <QualityOverview bundle={visible}/><section className="mesh-report-card"><h3>Analysis completeness · {visible.coverage.filter(c=>c.status==="current").length}/{visible.coverage.length}</h3><table><thead><tr><th>Analysis</th><th>Recorded freshness</th><th>Check scope</th></tr></thead><tbody>{visible.coverage.map(r=><tr key={r.kind}><th scope="row">{meshReportLabel(r.kind)}</th><td>{r.status}</td><td>{r.reason}</td></tr>)}</tbody></table><p>Numerical reference verification: {visible.verification?.status??"not run"}. Topology and freshness checks alone do not verify accuracy.</p></section><ul>{visible.limitations.map((s,i)=><li key={i}>{s}</li>)}</ul></>}</section>}
         {tab==="Visual evidence"&&<section data-testid="mesh-report-visuals"><h2>Visual evidence</h2><button type="button" disabled={!live||!!selected||!onCaptureViewport} onClick={()=>void captureViewport()}>Capture viewport</button><div className="mesh-report-figures">{visible?.figures.map(f=><figure key={f.id}><img src={f.dataUrl} alt={f.title}/><figcaption><strong>{f.title}</strong><p>{f.caption}</p></figcaption></figure>)}</div>
           {histogram&&<section className="mesh-report-card"><label>Distribution<select aria-label="Mesh report histogram" value={histogram.key} onChange={event=>setHistogramKey(event.target.value)}>{histograms.map(h=><option key={h.key} value={h.key}>{h.report.title} · {h.distribution.quantity}</option>)}</select></label><div data-testid="mesh-report-histogram" dangerouslySetInnerHTML={{__html:meshHistogramSvg(histogram.distribution.histogram,histogram.distribution.quantity,histogram.distribution.unit)}}/><p>{histogram.distribution.count} valid samples · {histogram.distribution.excluded} excluded. Full-data counts; figures can use a sampled display.</p></section>}</section>}

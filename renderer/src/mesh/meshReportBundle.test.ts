@@ -58,13 +58,18 @@ describe("recorded Mesh self-crossings", () => {
     expect(reopened?.evidence).toMatchObject({ selfCrossingEvidence: evidence });
   });
 
-  it("retains a partial zero result and refuses to attach it to another revision or checksum", () => {
+  it("retains a partial zero result only on the exact source document, revision and resource", () => {
     const { report, evidence, document, snapshotSource } = foldedReport(1);
     const { identity, source: { resource: { checksum } } } = document;
     expect(attachMeshSelfCrossingEvidence(report, identity, checksum, evidence).selfCrossingEvidence)
       .toMatchObject({ count: 0, complete: false, checkedPairs: 1, totalPairs: 15 });
-    expect(attachMeshSelfCrossingEvidence(report, { ...identity, revision: identity.revision + 1 }, checksum, evidence))
-      .toBe(report);
+    for (const other of [
+      { ...identity, id: "another-mesh" },
+      { ...identity, revision: identity.revision + 1 },
+      { ...identity, structuralHash: "another-structural-hash" },
+    ]) {
+      expect(attachMeshSelfCrossingEvidence(report, other, checksum, evidence)).toBe(report);
+    }
     expect(attachMeshSelfCrossingEvidence(report, identity, `sha256:${"f".repeat(64)}`, evidence)).toBe(report);
     const mismatchedReport = { ...report, documentSource: { ...identity, revision: identity.revision + 1 } };
     expect(attachMeshSelfCrossingEvidence(mismatchedReport, identity, checksum, evidence)).toBe(mismatchedReport);

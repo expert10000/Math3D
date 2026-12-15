@@ -598,7 +598,7 @@ test("Mesh checks proper self-crossings within one indexed shell", async () => {
 });
 
 test("Mesh carries self-crossing evidence through report export, edits and Project reopen", async () => {
-  test.setTimeout(360_000);
+  test.setTimeout(420_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
   try {
     const { page } = app;
@@ -618,15 +618,30 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     const include = crossings.getByRole("button", { name: "Include in Mesh report", exact: true });
     const report = page.getByTestId("mesh-report-workspace");
     const card = report.getByTestId("mesh-report-self-crossings");
+    const showCrossing = card.getByRole("button", { name: "Show f1 × f3 in Mesh", exact: true });
+    const crossingView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_CROSSING__?: () => unknown;
+    }).__MATH3D_E2E_MESH_CROSSING__?.() ?? null);
     const section = (name: string) => report.getByRole("navigation", { name: "Report sections" })
       .getByRole("button", { name, exact: true }).click();
     const openReport = () => page.getByTestId("mesh-panel-reports").click();
+    const openSavedReport = () => page.getByTestId("project-mesh-reports").click();
     const closeReport = () => report.getByRole("button", { name: "Close reports", exact: true }).click();
     const checkFullEvidence = async (checksum: string) => {
       await expect(card).toContainText("2 proper crossings · Coverage complete · 15 of 15 face pairs resolved");
       await expect(card).toContainText(checksum);
       await expect(card.getByRole("rowheader")).toHaveText(["f1 × f3", "f1 × f5"]);
     };
+    const stubCrossings = (reply: MeshComponentCrossingsReply) => page.evaluate(reply => {
+      const RealWorker = window.Worker;
+      window.Worker = class extends RealWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("meshComponentCrossingsWorker")) return;
+          this.postMessage = () => queueMicrotask(() => this.onmessage?.(new MessageEvent("message", { data: reply })));
+        }
+      };
+    }, reply);
 
     await expect(indexed).toContainText("Vertices 5 · Faces 6");
     const before = await sourceSnapshot(page, true);
@@ -661,7 +676,7 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     expect(saved.evidence.selfCrossingEvidence).toEqual(exported.selfCrossingEvidence);
 
     await closeReport();
-    await (await openBasicMeshOps(page)).getByRole("button", { name: "Normalize scale", exact: true }).click();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
     await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(before.revision);
     await openReport();
     await report.getByLabel("Mesh report evidence source").selectOption("");
@@ -673,21 +688,9 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     await page.getByTestId("shared-inspector-tab-diagnostics").click();
 
     // A reduced-budget reply exercises the distinction between zero findings and complete coverage.
-    await page.evaluate(() => {
-      const RealWorker = window.Worker;
-      window.Worker = class extends RealWorker {
-        constructor(url: string | URL, options?: WorkerOptions) {
-          super(url, options);
-          if (!String(url).includes("meshComponentCrossingsWorker")) return;
-          this.postMessage = () => queueMicrotask(() => {
-            const reply: MeshComponentCrossingsReply = { ok: true, result: {
-              count: 0, examples: [], complete: false, checkedPairs: 1, resolvedPairs: 1, totalPairs: 15,
-            } };
-            this.onmessage?.(new MessageEvent("message", { data: reply }));
-          });
-        }
-      };
-    });
+    await stubCrossings({ ok: true, result: {
+      count: 0, examples: [], complete: false, checkedPairs: 1, resolvedPairs: 1, totalPairs: 15,
+    } });
     await check();
     await include.click();
     await openReport();
@@ -695,6 +698,9 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     await report.getByLabel("Mesh report evidence source").selectOption(saved.id);
     await expect(report.getByTestId("mesh-report-snapshot-status")).toContainText("Historical source generation");
     await checkFullEvidence(before.checksum);
+    await expect(showCrossing).toBeDisabled();
+    await expect(card).toContainText("The active Mesh revision or checksum differs from the report.");
+    await expect.poll(crossingView).toBeNull();
 
     await closeReport();
     await page.reload();
@@ -702,9 +708,45 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     const document = page.getByTestId(`project-open-${before.id}`).or(page.getByTestId(`project-dashboard-document-${before.id}`))
       .or(page.getByTestId(`project-tree-document-${before.id}`));
     await document.filter({ visible: true }).first().click();
-    await page.getByTestId("project-mesh-reports").click();
+    await openSavedReport();
     await report.getByLabel("Mesh report evidence source").selectOption(saved.id);
     await checkFullEvidence(before.checksum);
+    const reopened = await sourceSnapshot(page, true);
+    expect(reopened).toMatchObject({
+      id: before.id, revision: before.revision, structuralHash: before.structuralHash, checksum: before.checksum,
+      positions: before.positions, indices: before.indices,
+    });
+    await showCrossing.click();
+    await expect(report).toBeHidden();
+    const patches = [1, 3].map(face => reopened.indices.slice(face * 3, face * 3 + 3)
+      .flatMap(vertex => reopened.positions.slice(vertex * 3, vertex * 3 + 3)));
+    await expect.poll(crossingView).toMatchObject({
+      firstFace: 1, secondFace: 3, patches,
+      cameraTarget: { x: expect.closeTo(1.6, 6), y: expect.closeTo(.1, 6), z: expect.closeTo(.4, 6) },
+    });
+    expect(await sourceSnapshot(page, true)).toEqual(reopened);
+    const clear = indexed.getByRole("button", { name: "Clear reported crossing", exact: true });
+    await clear.click();
+    await expect.poll(crossingView).toBeNull();
+
+    await openSavedReport();
+    await report.getByLabel("Mesh report evidence source").selectOption(saved.id);
+    await checkFullEvidence(before.checksum);
+    await closeReport();
+
+    // Even evidence with a matching source must be verified before it can draw a crossing.
+    await stubCrossings({ ok: true, result: {
+      count: 1, examples: [{ firstFace: 0, secondFace: 2, segment: exported.selfCrossingEvidence.examples[0].segment }],
+      complete: true, checkedPairs: 15, resolvedPairs: 15, totalPairs: 15,
+    } });
+    await check();
+    await include.click();
+    await openSavedReport();
+    await report.getByLabel("Mesh report evidence source").selectOption("");
+    await card.getByRole("button", { name: "Show f0 × f2 in Mesh", exact: true }).click();
+    await expect(report).toContainText("The reported face pair has no verified proper crossing on this Mesh.");
+    await expect.poll(crossingView).toBeNull();
+    expect(await sourceSnapshot(page, true)).toEqual(reopened);
   } finally {
     await closeSurfaceApp(app);
   }

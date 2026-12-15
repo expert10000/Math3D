@@ -128,6 +128,15 @@ export function checkMeshComponentCrossings(
   return checkMeshFacePairs(positions, indices, first, second, budget, false).crossings;
 }
 
+/** Recheck just one recorded pair. Use the crossing computed from the current buffers. */
+export function verifyRecordedMeshCrossing(
+  positions: Float32Array, indices: Uint32Array, { firstFace, secondFace }: Pick<MeshCrossingPair, "firstFace" | "secondFace">,
+): MeshCrossingPair | null {
+  if (!Number.isSafeInteger(firstFace) || !Number.isSafeInteger(secondFace) ||
+      firstFace < 0 || firstFace >= secondFace || secondFace >= Math.floor(indices.length / 3)) return null;
+  return checkMeshComponentCrossings(positions, indices, Uint32Array.of(firstFace), Uint32Array.of(secondFace)).examples[0] ?? null;
+}
+
 export function checkMeshCapIntersections(
   positions: Float32Array, indices: Uint32Array, cap: Uint32Array, source: Uint32Array,
   budget = MAX_CROSSING_PAIR_CHECKS,

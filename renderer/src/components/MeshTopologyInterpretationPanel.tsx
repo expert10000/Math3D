@@ -17,6 +17,7 @@ export type MeshTopologyFastPreview = {
 
 export type MeshTopologyEditControls = {
   components: MeshComponentInspectionControls;
+  reportedCrossing?: { firstFace: number; secondFace: number; onClear: () => void };
   vertexSplit: MeshVertexSplitControls;
   faceRepair: {
     selectedFaceOrdinal: number | null;
@@ -274,6 +275,10 @@ export function MeshTopologyInterpretationPanel({
       {indexed && <div>Euler characteristic {indexed.eulerCharacteristic}</div>}
       {document && <div>{fastPreview ? "Active preview document" : "Document"} {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
       {renderIndexedEdges(activeComparison, mesh, "active")}
+      {edit.reportedCrossing && <div>
+        <span role="status">Showing reported crossing f{edit.reportedCrossing.firstFace} × f{edit.reportedCrossing.secondFace}.</span>{" "}
+        <button type="button" onClick={edit.reportedCrossing.onClear}>Clear reported crossing</button>
+      </div>}
       <MeshVertexSplitPanel controls={edit.vertexSplit} />
       {mesh && <MeshComponentInspectionPanel controls={edit.components} />}
     </div>

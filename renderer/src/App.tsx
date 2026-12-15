@@ -1159,7 +1159,9 @@ import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSour
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
-import { meshCrossingFacePatch, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
+import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
+import { matchesMeshSelfCrossingSource } from "./mesh/meshReportBundle";
+import type { MeshSelfCrossingEvidence } from "@math3d/core";
 import {
   canRepairMeshShellWinding, prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
   type MeshShellWindingPlan, type MeshShellWindingRepair,
@@ -68530,6 +68532,13 @@ case "mobius":
   const inspectedMeshTopologyEdge = activeMeshTopologyInspection?.edge ?? null;
   const canRepairMeshTopology = !surfaceInspectorTopologyFastPreview && !!exactActiveMesh?.indices &&
     topologyInspectionMesh === exactActiveMesh;
+  const [reportedMeshCrossing, setReportedMeshCrossing] = useState<{
+    mesh: SurfaceMeshData;
+    document: MeshDocument;
+    pair: MeshCrossingPair;
+  } | null>(null);
+  const activeReportedMeshCrossing = canRepairMeshTopology && reportedMeshCrossing?.mesh === exactActiveMesh &&
+    reportedMeshCrossing.document === meshKernelDocument ? reportedMeshCrossing : null;
   const currentTopologyAdapter = useCallback((mesh: SurfaceMeshData, expected: MeshDocument) => {
     const boundSource = meshDocumentSourceRef.current;
     const adapter = meshDocumentAdapterRef.current;
@@ -68584,6 +68593,7 @@ case "mobius":
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     setMeshVertexSplit(null);
+    setReportedMeshCrossing(null);
     const bounds = new THREE.Box3().setFromArray(copy.positions);
     const target = bounds.getCenter(new THREE.Vector3());
     const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
@@ -68609,6 +68619,7 @@ case "mobius":
     setMeshBoundaryCapDraft(null);
     setMeshWindingPreview(null);
     setMeshVertexSplit(null);
+    setReportedMeshCrossing(null);
     const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
     const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
       const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
@@ -68619,9 +68630,43 @@ case "mobius":
     frameMeshTopologyTarget(target, radius);
   }, [frameMeshTopologyTarget]);
   const meshCrossings = useMeshComponentCrossings(meshComponents.current, inspectedMeshComponent?.component, currentTopologyAdapter, focusMeshCrossing);
-  const { activeHighlight: activeMeshCrossing, clearHighlight: clearMeshCrossingHighlight } = meshCrossings;
-  const meshCrossingSource = meshComponents.current?.mesh;
+  const { activeHighlight: activeInspectedMeshCrossing, clearHighlight: clearMeshCrossingHighlight } = meshCrossings;
+  const activeMeshCrossing = activeInspectedMeshCrossing ?? activeReportedMeshCrossing?.pair;
+  const meshCrossingSource = activeInspectedMeshCrossing ? meshComponents.current?.mesh : activeReportedMeshCrossing?.mesh;
   useEffect(() => clearMeshCrossingHighlight(), [inspectedMeshComponent, clearMeshCrossingHighlight]);
+  useEffect(() => {
+    setReportedMeshCrossing(current =>
+      canRepairMeshTopology && current?.mesh === exactActiveMesh && current.document === meshKernelDocument ? current : null);
+  }, [canRepairMeshTopology, exactActiveMesh, meshKernelDocument]);
+  const handleShowReportedMeshCrossing = useCallback((
+    source: MeshSelfCrossingEvidence["source"], recorded: MeshSelfCrossingEvidence["examples"][number],
+  ): string | null => {
+    setReportedMeshCrossing(null);
+    clearMeshCrossingHighlight();
+    const mesh = meshComponentSource;
+    const document = meshKernelDocument;
+    if (!mesh?.indices || !document || !currentTopologyAdapter(mesh, document) ||
+        !matchesMeshSelfCrossingSource(source, document.identity, document.source.resource.checksum)) {
+      return "The active Mesh revision or checksum differs from the report. Open the recorded revision to show a crossing.";
+    }
+    let pair: MeshCrossingPair | null;
+    try {
+      pair = verifyRecordedMeshCrossing(mesh.positions, mesh.indices, recorded);
+    } catch (error) {
+      return error instanceof Error ? error.message : "The reported crossing could not be checked.";
+    }
+    if (!pair) return "The reported face pair has no verified proper crossing on this Mesh.";
+    selectMeshComponent(null);
+    focusMeshCrossing(mesh, pair);
+    setReportedMeshCrossing({ mesh, document, pair });
+    setSurfacesLeftTab("scene");
+    setMeshWorkspaceLeftTab("scene");
+    setRightPanelTab("inspector");
+    setInspectEnabled(true);
+    setMeshWorkspaceRequestedInspectorTab(null);
+    window.setTimeout(() => setMeshWorkspaceRequestedInspectorTab("diagnostics"), 0);
+    return null;
+  }, [meshComponentSource, meshKernelDocument, currentTopologyAdapter, clearMeshCrossingHighlight, selectMeshComponent, focusMeshCrossing]);
   const meshTopologyInspectionOverlays = useMemo(() => {
     if (activeMeshVertexSplit && "patches" in activeMeshVertexSplit.result) {
       const patches: OverlayMeshGroup[] = activeMeshVertexSplit.result.patches.map((positions, fan) => ({
@@ -68701,6 +68746,7 @@ case "mobius":
     }
     setMeshBoundaryCapDraft(null);
     setMeshVertexSplit(null);
+    setReportedMeshCrossing(null);
     if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
       setMeshTopologyInspection(null);
       return;
@@ -68736,6 +68782,7 @@ case "mobius":
   }, [setMeshDataset]);
   const handleInspectMeshVertexSplit = useCallback((vertex: number | null) => {
     setMeshVertexSplit(null);
+    setReportedMeshCrossing(null);
     if (vertex === null || !canRepairMeshTopology || !exactActiveMesh?.indices || !meshKernelDocument ||
         !surfaceInspectorTopologyDetails?.nonManifoldVertexOrdinals.includes(vertex) ||
         !currentTopologyAdapter(exactActiveMesh, meshKernelDocument)) return;
@@ -68803,6 +68850,7 @@ case "mobius":
     }
     setMeshBoundaryCapDraft(null);
     setMeshVertexSplit(null);
+    setReportedMeshCrossing(null);
     setMeshTopologyInspection(null);
     setMeshTopologyFeedback(null);
     if (!loop || !canCapMeshBoundary || !exactActiveMesh || !meshKernelDocument ||
@@ -86093,7 +86141,7 @@ case "mobius":
                             first: meshCrossings.current?.first,
                             second: meshCrossings.current?.second,
                             result: meshCrossings.crossings,
-                            highlight: activeMeshCrossing,
+                            highlight: activeInspectedMeshCrossing,
                             running: meshCrossings.running,
                             error: meshCrossings.error,
                             self: meshCrossings.self,
@@ -86128,6 +86176,11 @@ case "mobius":
                           selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
                           onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,
                         },
+                        reportedCrossing: activeReportedMeshCrossing ? {
+                          firstFace: activeReportedMeshCrossing.pair.firstFace,
+                          secondFace: activeReportedMeshCrossing.pair.secondFace,
+                          onClear: () => setReportedMeshCrossing(null),
+                        } : undefined,
                         vertexSplit: {
                           candidates: canRepairMeshTopology ? surfaceInspectorTopologyDetails?.nonManifoldVertexOrdinals : undefined,
                           vertex: activeMeshVertexSplit?.vertex,
@@ -91406,6 +91459,7 @@ case "mobius":
                     documentSource={meshKernelDocument?.identity}
                     resourceChecksum={meshKernelDocument?.source.resource.checksum}
                     selfCrossingEvidence={meshCrossings.selfCrossingEvidence}
+                    onShowReportedCrossing={meshComponentSource ? handleShowReportedMeshCrossing : undefined}
                     store={meshAnalysisResultStore}
                     resolveResult={resolveMeshReportResult}
                     snapshots={activeNotebookProjectRef.current?.meshReports}
