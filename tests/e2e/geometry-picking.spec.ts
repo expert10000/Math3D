@@ -1083,7 +1083,10 @@ test("Geometry construct panel remembers workflow and search opens matching sect
     await page.reload();
     await page.waitForLoadState("domcontentloaded");
     await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-    await expect(page.getByTestId("geometry-construct-panel-tab-relations")).toHaveAttribute("aria-pressed", "true");
+    await clickGeometryControl(page, "geometry-workflow-step-create");
+    await clickGeometryControl(page, "geometry-workflow-command-create-construct");
+    const relations = await geometryControl(page, "geometry-construct-panel-tab-relations");
+    await expect(relations).toHaveAttribute("aria-pressed", "true");
     await selectConstructPanelTab(page, "create");
     await expect(page.getByTestId("geometry-current-tool-sticky")).toContainText("POINTS");
   } finally {
@@ -1444,7 +1447,9 @@ test("Geometry preset: torus line-plane construction restores lines and plane", 
     await resetStorage(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await clickFirstVisibleButton(page, "Geometry");
-    await clickFirstVisibleButton(page, "Presets");
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-workflow-step-create");
+    await clickGeometryControl(page, "geometry-workflow-command-create-presets");
     await page.getByTestId("geometry-debug-scene-open-scene:torus-line-plane-construction").click();
     await configureGeometryViewerForConstructionPicking(page);
     await clickFirstVisibleButton(page, /^1 Create$/);

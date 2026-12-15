@@ -80101,6 +80101,8 @@ case "mobius":
     geometryViewerControlsDensity === "compact" && geometryViewerControlsOpen && geometryViewerControlsHaveRoom &&
     !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !cleanScreenshotActive;
   const geometryCompactObjectSelection = geometryInlineObjectControls && geometryProbeSelectionMode === "object";
+  const geometryViewportPreviewCanApply = commandPreviewOverlaysVisible && !!geometryVisibleContextualViewportPreview &&
+    !geometryAppliedContextualViewportPreview;
   const drawerBackdropStyle: React.CSSProperties = {
     position: "fixed",
     inset: 0,
@@ -111490,7 +111492,8 @@ case "mobius":
                     missingScene={(geometryMode === "scratch" || geometryMode === "workbook") && !geometryConstructionState}
                     scriptInViewport={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
                     onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />
-                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && !geometryInlineObjectControls && (
+                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive &&
+                    !geometryInlineObjectControls && !geometryViewportPreviewCanApply && (
                     geometryObjectControls
                   )}
                   {!geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (

@@ -127,12 +127,12 @@ async function openMeshGallery(page: Page): Promise<void> {
 async function openGeometryBoxForObjectMode(page: Page): Promise<void> {
   await selectSection(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
-  await firstVisible(page.getByRole("button", { name: "Procedural", exact: true })).then((button) => button.click());
-  await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
-  await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
+  await clickGeometryControl(page, "geometry-mode-procedural");
+  await clickGeometryControl(page, "geometry-workflow-step-create");
+  await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
   await page.getByTestId("geometry-gallery-quick-add-box").click();
   await expect(page.getByTestId("geometry-pick-committed")).toBeVisible();
-  await firstVisible(page.getByTestId("geometry-workflow-step-transform")).then((button) => button.click());
+  await clickGeometryControl(page, "geometry-workflow-step-transform");
   await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
 }
 
@@ -728,7 +728,7 @@ test.describe("Mesh topology persistence and handoff", () => {
       const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
       if (await expandWorkflow.isVisible()) await expandWorkflow.click();
       await clickGeometryControl(page, "geometry-workflow-step-create");
-      await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
+      await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
       await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toBeVisible({ timeout: 15_000 });
       await page.getByText("Scene tools and saved presets", { exact: true }).click();
       await expect(page.getByTestId("geometry-create-open-selected-object-details")).toBeVisible();

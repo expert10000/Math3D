@@ -60,6 +60,7 @@ export async function expectViewerControlsResponsiveLayout(
           }
           const horizontalOverflow = Math.max(0, stripElement.scrollWidth - stripElement.clientWidth);
           const visibleChildren = Array.from(stripElement.children).filter((child) => {
+            if (child === modeElement || child.contains(modeElement)) return false;
             const rect = child.getBoundingClientRect();
             const style = window.getComputedStyle(child);
             return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
@@ -68,7 +69,8 @@ export async function expectViewerControlsResponsiveLayout(
             .filter((child) => {
               const rect = child.getBoundingClientRect();
               const sharesModeRow = rect.top < modeRect.bottom && rect.bottom > modeRect.top;
-              return sharesModeRow && rect.right > modeRect.left - 8;
+              const sharesModeColumn = rect.left < modeRect.right && rect.right > modeRect.left;
+              return sharesModeRow && sharesModeColumn;
             })
             .map((child) => (child.textContent ?? child.getAttribute("data-testid") ?? child.tagName).trim().replace(/\s+/g, " ").slice(0, 80));
           const stripFitsViewport = stripRect.left >= 0 && stripRect.right <= window.innerWidth + 1;
