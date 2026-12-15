@@ -330,7 +330,15 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
             className={"graph2d-differential-overlay graph2d-differential-" + overlay.kind}
             x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
         })}
-        {constructions?.objects.filter(item => item.kind !== "curvature" && item.state === "ready" && item.style.visible && item.point).map(item => {
+        {constructions?.objects.filter(item => item.kind !== "curvature" && item.state === "ready" && item.style.visible).map(item => {
+          if (item.roots) return <g key={item.id} data-graph2d-root-set={item.id} pointerEvents="none">
+            {item.roots.map(root => {
+              const screen = worldToScreen(root);
+              return Number.isFinite(screen.x) && Number.isFinite(screen.y) ?
+                <circle key={root.x} cx={screen.x} cy={screen.y} r={5} fill={item.style.color} stroke="white" /> : null;
+            })}
+          </g>;
+          if (!item.point) return null;
           if (item.circle) {
             if (graph2DHasLogScale(display.viewport)) return null;
             const center = worldToScreen(item.circle.center);

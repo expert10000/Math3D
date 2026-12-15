@@ -152,6 +152,7 @@ import type { CombinedRegionInspection } from "../vectorfield3d/combinedFieldIns
 import type { LinkedOverlayGraphSeries } from "../vectorfield3d/linkedOverlayGraphPair";
 import { VectorField2DPanel } from "./VectorField2DPanel";
 import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthoringPanel";
+import { Graph2DMathInput } from "./Graph2DMathInput";
 import { pointTableStore } from "./pointTableStore";
 import { Graph2DPromotionPanel } from "./Graph2DPromotionPanel";
 import { useGraph2DSampling } from "./useGraph2DSampling";
@@ -251,6 +252,7 @@ type Props = {
   onAxesCommit?: (axes: Graph2DDocument["display"]["axes"]) => void;
   onProbesCommit?: (probes: NonNullable<Graph2DDocument["display"]["pinnedProbes"]>) => void;
   onAuthoringCommit?: (action: Graph2DAuthoringAction) => void;
+  onMathInputCommit?: (input: string) => void;
   onConstructionCommit?: (action: Graph2DConstructionAction) => void;
   onConstructionBatchCommit?: (actions: readonly Graph2DConstructionAction[]) => void;
   onSelectionCommit?: (selection: Graph2DSelection) => void;
@@ -350,7 +352,7 @@ type Props = {
 
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
 export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
-  onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
+  onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
   onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onComplexContourPlace, onOpenPreset, onResumeCheckpoint, onCopyProject,
   onExportPersonalProject, onCopyGraphDefinition, onPreviewPersonalImport, onImportPersonalProject,
   savedVectorField3D, openVectorField3DRequest, onSaveVectorField3D, onPinVectorField3DBaseline,
@@ -5320,11 +5322,17 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
               }}><strong>{preset.title}</strong><small>{preset.category}</small></button>)}
             </div>}
             <div className="graph2d-empty-actions"><button type="button" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); setGalleryError(null); setGalleryOpen(true); }}>Explore Graph Gallery</button></div>
-            <p className="graph2d-empty-hint">To create your own, choose Add Graph in the Objects panel.</p>
+            <p className="graph2d-empty-hint">{onMathInputCommit ? "Enter a function in the input bar or choose Add Graph in Objects." :
+              "To create your own, choose Add Graph in the Objects panel."}</p>
             <small>{document.source.objects.length} graph objects · {GRAPH2D_WORKSPACE_CONTRACT.initialObjectKind} starter source</small>
           </div> : null}
       </div>
-      {!presentation && <footer className="graph2d-chart-footer">
+      {!presentation && <div className="graph2d-chart-controls">
+      {status === "ready" && onMathInputCommit && <Graph2DMathInput document={document} onCommit={input => {
+        onMathInputCommit(input);
+        if (parameterPreviewActive) cancelParameter();
+      }} />}
+      <footer className="graph2d-chart-footer">
         <span><strong>{displayAxes.axisLabels?.x || "x"}</strong>
           {displayAxes.axisLabels?.xUnit ? ` · ${displayAxes.axisLabels.xUnit}` : " · unit unspecified"}</span>
         <span className="graph2d-chart-cursor" aria-live="off">{inspectionPoint ? (() => {
@@ -5334,7 +5342,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         })() : "Hover or tap to inspect · double-click, Shift-click, or P to pin"}</span>
         <span><strong>{displayAxes.axisLabels?.y || "y"}</strong>
           {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
-      </footer>}
+      </footer></div>}
       {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
       </div>
       {showRight && <aside className="graph2d-panel graph2d-right" aria-label="Graph inspector">

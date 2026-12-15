@@ -61,7 +61,9 @@ function PointCard({ document, object, resolved, onAction, onFitConstruction, ch
 function ConstructionCard({ document, object, resolved, onAction }: { document: Graph2DDocument; object: Graph2DConstructionObject;
   resolved?: Graph2DResolvedConstruction; onAction: (action: Graph2DConstructionAction) => void }) {
   return <View style={{ borderTopWidth: 1, borderColor: "#cbd5e1", paddingVertical: 8 }}>
-    <Text>{object.label}: {object.kind} · {resolved?.state ?? "pending"} · {resolved?.confidence ?? "pending"}</Text>
+    <Text>{object.label}: {object.kind === "root-set" ? "Roots" : object.kind} · {resolved?.state ?? "pending"} · {resolved?.confidence ?? "pending"}</Text>
+    {resolved?.roots && resolved.state === "ready" &&
+      <Text>{resolved.roots.length ? `x ≈ ${resolved.roots.map(root => Number(root.x.toPrecision(7))).join(", ")}` : "No isolated roots found."}</Text>}
     {object.inputs.length > 1 && <Text>Sources: {object.inputs.map(input =>
       document.source.objects.find(source => source.id === input.objectId)?.label ?? input.objectId).join(" + ")}</Text>}
     {object.kind === "curvature" && resolved?.measurement &&

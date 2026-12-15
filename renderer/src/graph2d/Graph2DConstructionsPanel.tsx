@@ -106,13 +106,30 @@ function IntegralCard({ document, object, resolved, onAction }: { document: Grap
   </li>;
 }
 
+function lineEquation({ point, direction }: Graph2DResolvedConstruction) {
+  if (!point || !direction) return null;
+  const display = (value: number) => String(Number(value.toPrecision(7))).replace("-", "−");
+  if (direction.x === 0) return `x ≈ ${display(point.x)}`;
+  const slope = direction.y / direction.x;
+  const intercept = point.y - slope * point.x;
+  if (!Number.isFinite(slope) || !Number.isFinite(intercept)) return null;
+  if (slope === 0) return `y ≈ ${display(intercept)}`;
+  const factor = slope === 1 ? "" : slope === -1 ? "−" : display(slope);
+  const offset = intercept === 0 ? "" : ` ${intercept < 0 ? "−" : "+"} ${display(Math.abs(intercept))}`;
+  return `y ≈ ${factor}x${offset}`;
+}
+
 function ConstructionCard({ document, object, resolved, onAction, onFitConstruction }: {
   document: Graph2DDocument; object: Graph2DConstructionObject; resolved?: Graph2DResolvedConstruction;
   onAction: (action: Graph2DConstructionAction) => void; onFitConstruction?: (id: string) => void }) {
   if (object.kind === "definite-integral") return <IntegralCard document={document} object={object}
     resolved={resolved} onAction={onAction} />;
+  const equation = resolved && (object.kind === "tangent" || object.kind === "normal") ? lineEquation(resolved) : null;
   return <li className="graph2d-construction-card" data-construction-id={object.id}>
-    <strong>{object.label}</strong> <small>{object.kind} · {resolved?.state ?? "pending"} · {resolved?.confidence ?? "pending"}</small>
+    <strong>{object.label}</strong> <small>{object.kind === "root-set" ? "Roots" : object.kind} · {resolved?.state ?? "pending"} · {resolved?.confidence ?? "pending"}</small>
+    {equation && <p>{equation}</p>}
+    {resolved?.roots && resolved.state === "ready" &&
+      <p>{resolved.roots.length ? `x ≈ ${resolved.roots.map(root => Number(root.x.toPrecision(7))).join(", ")}` : "No isolated roots found."}</p>}
     {object.inputs.length > 1 && <small>Sources: {object.inputs.map(input =>
       document.source.objects.find(source => source.id === input.objectId)?.label ?? input.objectId).join(" + ")}</small>}
     {object.kind === "curvature" && resolved?.measurement &&
@@ -121,7 +138,7 @@ function ConstructionCard({ document, object, resolved, onAction, onFitConstruct
       <p data-testid="graph2d-saved-osculating-circle">Center ({resolved.circle.center.x.toPrecision(8)}, {resolved.circle.center.y.toPrecision(8)}) · radius {resolved.circle.radius.toPrecision(8)} · approximate · no certified error bound. The dashed circle and center marker may overlap the source curve; use Fit to inspect them.</p>}
     {object.anchor && "seedX" in object.anchor && <small>Original x {object.anchor.seedX.toPrecision(7)} · match ±{object.anchor.matchRadius.toPrecision(3)} · scan [{object.anchor.interval.min.toPrecision(5)}, {object.anchor.interval.max.toPrecision(5)}] · {object.anchor.method} · residual {object.anchor.residual.toExponential(2)} · saved {object.anchor.confidence}</small>}
     {resolved?.reason && <p>{resolved.reason}</p>}
-    <div className="graph2d-construction-footer"><button type="button" disabled={!onFitConstruction || !resolved?.point}
+    <div className="graph2d-construction-footer"><button type="button" disabled={!onFitConstruction || !(resolved?.point || resolved?.roots?.length)}
       onClick={() => onFitConstruction?.(object.id)}>Fit construction</button>
       <details><summary>More</summary><button type="button" onClick={() => onAction({ type: "delete", objectId: object.id })}>Delete {object.label}</button></details></div>
   </li>;

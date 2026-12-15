@@ -1,5 +1,5 @@
 import { createCommandEnvelope, graph2dCommandDefinitions, GRAPH2D_COMMAND_TYPES, normalizeGraph2DDocument,
-  applyGraph2DConstructionAction, type Graph2DConstructionAction,
+  applyGraph2DConstructionAction, applyGraph2DMathInput, type Graph2DConstructionAction,
   type Graph2DCommandState, type Graph2DDocument, type Graph2DViewport, type Graph2DSelection,
   projectCommandTransaction, structuralHash,
   type CommandEnvelope, type StructuralHash,
@@ -72,6 +72,9 @@ export class Graph2DCommandAdapter {
       { constructions: before.source.constructions ?? null } as CanonicalJsonValue);
   }
   commitConstruction(action: Graph2DConstructionAction): Graph2DDocument { return this.commitConstructions([action]); }
+  commitMathInput(input: string): Graph2DDocument {
+    return this.commitScene(applyGraph2DMathInput(this.document(), input), "math-input");
+  }
   commitGridMode(mode: "cartesian" | "polar"): Graph2DDocument {
     const before = this.document();
     if ((before.display.axes.gridMode ?? "cartesian") === mode) return before;

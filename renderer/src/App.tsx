@@ -23825,6 +23825,9 @@ const App: React.FC = () => {
     const adapter = graph2dAdapterRef.current!;
     setGraph2dDocument(adapter.commitScene(applyGraph2DAuthoring(adapter.document(), action), action.type));
   }, []);
+  const commitGraph2DMathInput = useCallback((input: string) => {
+    setGraph2dDocument(graph2dAdapterRef.current!.commitMathInput(input));
+  }, []);
   const commitGraph2DConstruction = useCallback((action: import("@math3d/core").Graph2DConstructionAction) => {
     setGraph2dDocument(graph2dAdapterRef.current!.commitConstruction(action));
   }, []);
@@ -95221,6 +95224,7 @@ case "mobius":
             onProbesCommit={pinnedProbes => { const adapter = graph2dAdapterRef.current!, document = adapter.document();
               setGraph2dDocument(adapter.commitScene({ source: document.source, selection: document.selection, display: { ...document.display, pinnedProbes } }, "pinned-probes")); }}
             onAuthoringCommit={commitGraph2DAuthoring}
+            onMathInputCommit={commitGraph2DMathInput}
             onConstructionCommit={commitGraph2DConstruction}
             onConstructionBatchCommit={commitGraph2DConstructions}
             onSelectionCommit={commitGraph2DSelection}

@@ -451,7 +451,16 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
         })}
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: .35 }]}>{continuationLines.map((line, index) => <Line key={`continuation${index}`} {...line} />)}</View>
         {lines.map((line, index) => <Line key={index} {...line} />)}
-        {constructions?.objects.filter(item => item.kind !== "curvature" && item.state === "ready" && item.style.visible && item.point).map(item => {
+        {constructions?.objects.filter(item => item.kind !== "curvature" && item.state === "ready" && item.style.visible).map(item => {
+          if (item.roots) return <React.Fragment key={item.id}>
+            {item.roots.map(root => {
+              const screen = graph2DWorldToScreen(viewport, size, root);
+              return Number.isFinite(screen.x) && Number.isFinite(screen.y) ?
+                <View key={root.x} pointerEvents="none" style={{ position: "absolute", left: screen.x - 5, top: screen.y - 5,
+                  width: 10, height: 10, borderRadius: 5, borderColor: "white", borderWidth: 1, backgroundColor: item.style.color }} /> : null;
+            })}
+          </React.Fragment>;
+          if (!item.point) return null;
           if (item.circle) {
             if (graph2DHasLogScale(viewport)) return null;
             const center = graph2DWorldToScreen(viewport, size, item.circle.center);
