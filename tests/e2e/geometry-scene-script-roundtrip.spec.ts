@@ -145,7 +145,7 @@ const readStats = async (page: Page) => {
 
 const openSceneScriptPanel = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
@@ -307,12 +307,15 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(page.getByTestId("geometry-professional-action-gallery")).toHaveAttribute("aria-pressed", "false");
 
     const preparedShortcuts = page.getByTestId("geometry-prepared-scene-shortcuts");
+    await page.getByTestId("geometry-primary-library").click();
     await expect(preparedShortcuts).toBeVisible();
+    await page.getByTestId("geometry-primary-create").click();
     const capturedThumbnail = page.getByTestId("geometry-gallery-card-mobius-strip").locator("img");
     await capturedThumbnail.scrollIntoViewIfNeeded();
     await expect.poll(() => capturedThumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     expect(await capturedThumbnail.getAttribute("src")).toContain("gallery-images/captured/objects/mobius-strip.png");
     for (const objectCount of [5, 10, 20]) {
+      await page.getByTestId("geometry-primary-library").click();
       await page.getByTestId(`geometry-open-prepared-scene-${objectCount}`).click();
       await expect.poll(() => readStats(page)).toEqual({ objects: objectCount, visible: objectCount });
       await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", String(objectCount));
@@ -320,6 +323,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
       await expect.poll(() => readStats(page)).toEqual({ objects: 0, visible: 0 });
       await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", "0");
     }
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-browse-prepared-scene-scripts").click();
     await page.getByText("Prepared scene scripts", { exact: true }).click();
     await expect(page.getByTestId("geometry-prepared-scene-scripts")).toContainText("Twenty-object atlas");
@@ -335,14 +339,14 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await clickGeometryControl(page, "geometry-professional-action-new");
     await expect(page.getByTestId("geometry-professional-expanded-group")).toContainText("New workspace");
     await page.getByTestId("geometry-professional-expanded-new-object").click();
+    await page.getByTestId("geometry-gallery-card-box").dblclick();
     await expect.poll(() => readStats(page)).toEqual({ objects: 1, visible: 1 });
     await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", "1");
     await expect(page.getByTestId("geometry-empty-scene")).toHaveCount(0);
-    await expect(page.getByTestId("geometry-create-selected-card")).toContainText("Gallery selection: Box");
+    await page.getByTestId("geometry-primary-library").click();
     await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toContainText(
       "Built-in presets and validation"
     );
-    await page.getByText("Scene tools and saved presets", { exact: true }).click();
     await page.getByTestId("geometry-open-current-scene-script").click();
     await expect(editor).toBeVisible();
     expect(await editor.inputValue()).toContain("add box as");

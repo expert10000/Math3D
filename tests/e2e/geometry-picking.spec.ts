@@ -147,13 +147,13 @@ const configureGeometryViewerForConstructionPicking = async (page: Page) => {
 
 const openProceduralGeometry = async (page: Page, quickAddId = "torus") => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
-  const quickAdd = page.getByTestId(`geometry-gallery-quick-add-${quickAddId}`);
+  const quickAdd = page.getByTestId(`geometry-gallery-card-${quickAddId}`);
   await expect(quickAdd).toBeVisible();
-  await quickAdd.click();
+  await quickAdd.dblclick();
   await expect(page.getByTestId("geometry-pick-committed")).toBeVisible();
 };
 
@@ -765,7 +765,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await report.getByRole("button", { name: "Close Geometry Report" }).click();
 
     await clickGeometryControl(page, "geometry-professional-action-gallery");
-    await page.getByTestId("geometry-gallery-quick-add-box").click();
+    await page.getByTestId("geometry-gallery-card-box").dblclick();
     await clickGeometryControl(page, "geometry-workflow-step-analyze");
     await collapseGeometryTasks(page);
     await clickGeometryControl(page, "geometry-workflow-command-analyze-topology");
@@ -849,9 +849,9 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     await page.setViewportSize({ width: 2048, height: 1031 });
     await resetStorage(page);
     await openProceduralGeometry(page, "sphere");
-    const addCone = page.getByTestId("geometry-gallery-quick-add-cone");
+    const addCone = page.getByTestId("geometry-gallery-card-cone");
     if (!(await addCone.isVisible())) await clickGeometryControl(page, "geometry-professional-action-gallery");
-    await addCone.click();
+    await addCone.dblclick();
     await clickGeometryControl(page, "geometry-professional-tool-navigate");
 
     const viewer = page.getByTestId("geometry-viewer-panel");

@@ -51,7 +51,7 @@ export const GEOMETRY_PROFESSIONAL_EXPANDED_GROUPS = [
     id: "new",
     label: "New workspace",
     entries: [
-      { id: "new-object", label: "New object", destination: { kind: "procedural-panel", panel: "create" } },
+      { id: "new-object", label: "Create objects", destination: { kind: "procedural-panel", panel: "create" } },
       { id: "new-construction", label: "Construction Lab", destination: { kind: "mode", mode: "scratch" } },
       { id: "new-scratch", label: "Scratch", destination: { kind: "mode", mode: "scratch" } },
       { id: "new-workbook", label: "Workbook", destination: { kind: "mode", mode: "workbook" } },

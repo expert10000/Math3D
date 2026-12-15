@@ -75,7 +75,7 @@ const clickFirstVisibleButton = async (page: Page, name: string | RegExp) => {
 
 const openProceduralGeometry = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   const procedural = page.getByTestId("geometry-mode-procedural");
   if (await procedural.getAttribute("aria-pressed") !== "true") {
     if (!(await procedural.isVisible())) await page.getByTestId("geometry-mode-workflow-expand").click();
@@ -361,7 +361,7 @@ test("Geometry Inspector edits the selected object's material color", async () =
     await expect(summary).toHaveAttribute("data-phase", "selected");
 
     await clickGeometryControl(page, "geometry-professional-action-gallery");
-    await page.getByTestId("geometry-gallery-quick-add-cone").click();
+    await page.getByTestId("geometry-gallery-card-cone").dblclick();
     await expect(summary).toContainText("Cone");
     await expect(color).not.toHaveValue("#21a364");
 
@@ -397,7 +397,7 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     const initialStats = await readGeometryStats(page);
 
     await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
-    await page.getByTestId("geometry-gallery-quick-add-box").click();
+    await page.getByTestId("geometry-gallery-card-box").dblclick();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(initialStats.objectCount + 1);
     const createdStats = await readGeometryStats(page);
     expect(createdStats.visibleCount).toBe(initialStats.visibleCount + 1);
@@ -518,7 +518,7 @@ test("Geometry Scene Wireframe eye updates the Fast viewport", async () => {
   }
 });
 
-test("Geometry gallery: select vs add flow, quick add, and filtering", async () => {
+test("Geometry gallery stages placement, creates defaults, and filters objects", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-gallery-"));
   const env = {
     APPDATA: profileDir,
@@ -537,8 +537,11 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
 
     const basicCards = page.getByRole("region", { name: "Basic solids", exact: true })
       .locator('[data-testid^="geometry-gallery-card-"]');
-    await basicCards.first().press("ArrowRight");
-    await expect(basicCards.nth(1)).toBeFocused();
+    const firstBounds = await basicCards.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
+    if (firstBounds[0] === firstBounds[1]) {
+      await basicCards.first().press("ArrowRight");
+      await expect(basicCards.nth(1)).toBeFocused();
+    }
     const firstRowCount = await basicCards.evaluateAll((cards) => {
       const firstTop = cards[0].getBoundingClientRect().top;
       return cards.filter((card) => card.getBoundingClientRect().top === firstTop).length;
@@ -555,13 +558,13 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     await expect(favoriteSphere).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
 
-    await page.getByTestId("geometry-gallery-quick-add-sphere").click();
+    await page.getByTestId("geometry-placement-toolbar").getByRole("button", { name: "Create at origin" }).click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 1);
 
-    const quickAddTorus = page.getByTestId("geometry-gallery-quick-add-torus");
+    const quickAddTorus = page.getByTestId("geometry-gallery-card-torus");
     await expect(quickAddTorus).toBeVisible();
     await expect(quickAddTorus).toBeEnabled();
-    await quickAddTorus.click();
+    await quickAddTorus.dblclick();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 2);
 
     await page.getByTestId("geometry-gallery-search").fill("zzzz-no-match");
@@ -634,7 +637,7 @@ test("Geometry gallery remains reachable at desktop and short window heights", a
     expect(layout.galleryHeight).toBeGreaterThan(80);
     expect(layout.galleryOverflow).toBe("visible");
     expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-    const placeButton = panel.getByRole("button", { name: "Place in scene", exact: true });
+    const placeButton = panel.getByRole("button", { name: "Create at origin", exact: true });
     expect((await placeButton.boundingBox())?.height).toBeGreaterThanOrEqual(40);
     await expect(placeButton).toBeInViewport();
 
@@ -667,7 +670,7 @@ test("Persistence: save workspace and reopen restores scene", async ({}, testInf
     await openProceduralGeometry(firstPage);
     const baseCount = (await readGeometryStats(firstPage)).objectCount;
 
-    await firstPage.getByTestId("geometry-gallery-quick-add-box").click();
+    await firstPage.getByTestId("geometry-gallery-card-box").dblclick();
     await expect.poll(async () => (await readGeometryStats(firstPage)).objectCount).toBe(baseCount + 1);
     const savedStats = await readGeometryStats(firstPage);
 

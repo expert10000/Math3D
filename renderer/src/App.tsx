@@ -12,6 +12,8 @@ import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { GeometryAddObjectCard } from "./components/GeometryAddObjectCard";
 import "./components/geometryAddObject.css";
+import "./components/geometryWorkspace.css";
+import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
 import { DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "./math/complexMapPresentation";
@@ -376,6 +378,7 @@ import {
   type OverlayPolylineGroup,
   type ProbeInfo,
   type SurfaceViewerPickModifiers,
+  type SurfaceViewerPlacementPick,
   type CameraTourCommand,
   type CameraTourEvent,
   type CameraTourMode,
@@ -2312,12 +2315,14 @@ const MESH_WORKFLOW_RAIL_STEPS: Array<{ id: MeshWorkflowRailStepId; label: strin
   { id: "validate", label: "Validate" },
   { id: "compare", label: "Compare" },
 ];
+const GEOMETRY_PRIMITIVE_DRAG_TYPE = "application/x-math3d-primitive";
+const GEOMETRY_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacementTarget; label: string }> = [
-  { id: "click-viewer", label: "Place by click" },
-  { id: "on-grid", label: "Place on grid" },
-  { id: "on-selected-face", label: "Place on face" },
-  { id: "on-selected-vertex", label: "Place on vertex" },
-  { id: "along-selected-edge", label: "Place on edge" },
+  { id: "click-viewer", label: "Free" },
+  { id: "on-grid", label: "Grid" },
+  { id: "on-selected-face", label: "Face" },
+  { id: "on-selected-vertex", label: "Vertex" },
+  { id: "along-selected-edge", label: "Edge" },
 ];
 type WorkbookReplayPayload = {
   workbooks: Workbook[];
@@ -3834,8 +3839,22 @@ type GeometryBooleanPreviewMesh = SurfaceMeshData & {
 type GeometryRepeatAxis = "x" | "y" | "z" | "custom";
 type GeometryRepeatGridPlane = "xy" | "xz" | "yz";
 type GeometryRepeatMirrorPlane = "xy" | "xz" | "yz" | "selected-face";
-type GeometryRightPanelMode = "inspector" | "workbook";
-type GeometryRightPanelTab = "summary" | "selection" | "geometry" | "analysis" | "diagnostics" | "provenance" | "history" | "actions";
+const GEOMETRY_PRIMARY_TABS = [
+  { id: "scene", label: "Scene" },
+  { id: "create", label: "Create" },
+  { id: "construct", label: "Construct" },
+  { id: "transform", label: "Modify" },
+  { id: "analysis", label: "Analyze" },
+  { id: "library", label: "Library" },
+] as const;
+const GEOMETRY_BOTTOM_TABS = [
+  { id: "kernel", label: "Kernel", testId: "kernel-workspace-toggle" },
+  { id: "history", label: "History", testId: "geometry-bottom-history" },
+  { id: "results", label: "Results", testId: "geometry-bottom-results" },
+  { id: "workbook", label: "Workbook", testId: "geometry-bottom-workbook" },
+] as const;
+type GeometryBottomTab = (typeof GEOMETRY_BOTTOM_TABS)[number]["id"];
+type GeometryRightPanelTab = "summary" | "selection" | "geometry" | "analysis" | "diagnostics" | "provenance" | "actions";
 type GeometryInspectorPanelTab = "probe" | "dependencies";
 type GeometryConstructPanelTab = "create" | "edit" | "relations" | "measure" | "tree" | "inspect";
 type GeometryConstructCreateFamily = "points" | "lines" | "planes";
@@ -13700,10 +13719,6 @@ const App: React.FC = () => {
     useState<GeometryRestoredObjectPresetFeedback | null>(null);
   const [geometryArmedLineOperation, setGeometryArmedLineOperation] = useState<"extend" | "trim" | null>(null);
   const [geometryLineOperationCommitRequestId, setGeometryLineOperationCommitRequestId] = useState(0);
-  const [geometryCreateSelectedCardExpanded, setGeometryCreateSelectedCardExpanded] = useState(false);
-  const [geometryCreateActionsOverlayOpen, setGeometryCreateActionsOverlayOpen] = useState(() =>
-    readGeometryViewportBoolean("createOverlay", true)
-  );
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -13720,14 +13735,28 @@ const App: React.FC = () => {
       // Ignore storage write failures.
     }
   }, [geometryConstructCategoryOpen, geometryConstructCreateFamily, geometryConstructPanelTab, geometryRecentConstructionTools]);
-  const [geometryAddSelectNewObject, setGeometryAddSelectNewObject] = useState(true);
-  const [geometryAddFocusCamera, setGeometryAddFocusCamera] = useState(true);
-  const [geometryAddOpenObjectTab, setGeometryAddOpenObjectTab] = useState(false);
-  const [geometryAddEnterPlacementMode, setGeometryAddEnterPlacementMode] = useState(false);
+  const [geometryAddSelectNewObject] = useState(true);
+  const [geometryAddFocusCamera] = useState(true);
+  const [geometryAddOpenObjectTab] = useState(false);
+  const [geometryPrimitivePlacement, setGeometryPrimitivePlacement] = useState<string | null>(null);
+  const [geometryPrimitiveHover, setGeometryPrimitiveHover] = useState<SurfaceViewerPlacementPick | null>(null);
+  const [geometryPrimitiveTarget, setGeometryPrimitiveTarget] = useState<Vec3 | null>(null);
+  const [geometryPrimitivePlacementMessage, setGeometryPrimitivePlacementMessage] = useState("");
+  const geometryPrimitiveDroppedRef = useRef(false);
+  const cancelGeometryPrimitivePlacement = useCallback(() => {
+    setGeometryPrimitivePlacement(null);
+    setGeometryPrimitiveHover(null);
+    setGeometryPrimitiveTarget(null);
+    setGeometryPrimitivePlacementMessage("");
+  }, []);
+  useEffect(() => {
+    if (mode !== "geometry" || geometryMode !== "procedural" || geometryProceduralPanelTab !== "create") {
+      cancelGeometryPrimitivePlacement();
+    }
+  }, [cancelGeometryPrimitivePlacement, geometryMode, geometryProceduralPanelTab, mode]);
   const [geometryCreatePlacementTarget, setGeometryCreatePlacementTarget] =
     useState<GeometryCreatePlacementTarget>("click-viewer");
   const [geometryAddAsHelper] = useState(false);
-  const [, setGeometryCreatePlacementSnapToGrid] = useState(false);
   const [geometryPendingPlacementObjectId, setGeometryPendingPlacementObjectId] = useState<string | null>(null);
   const geometryCreatePlacementModeActive = geometryPendingPlacementObjectId !== null;
   const handleProceduralPick = useCallback((info: GeometryProceduralPickInfo) => {
@@ -13822,6 +13851,7 @@ const App: React.FC = () => {
     return isGeometryGizmoMode(value) ? value : "translate";
   });
   const handleToggleGeometryGizmoMode = useCallback((nextMode: GeometryGizmoMode) => {
+    cancelGeometryPrimitivePlacement();
     setGeometryPendingPlacementObjectId(null);
     setGeometrySnapPreview(null);
     if (geometryGizmoEnabled && geometryGizmoMode === nextMode) {
@@ -13830,7 +13860,7 @@ const App: React.FC = () => {
     }
     setGeometryGizmoMode(nextMode);
     setGeometryGizmoEnabled(true);
-  }, [geometryGizmoEnabled, geometryGizmoMode]);
+  }, [cancelGeometryPrimitivePlacement, geometryGizmoEnabled, geometryGizmoMode]);
   const [geometryGizmoSpace, setGeometryGizmoSpace] = useState<GeometryGizmoSpace>("world");
   const [geometryTransformPivotMode, setGeometryTransformPivotMode] = useState<GeometryTransformPivotMode>("center");
   const [geometryTransformPivotCustom, setGeometryTransformPivotCustom] = useState<Vec3>({ x: 0, y: 0, z: 0 });
@@ -13866,6 +13896,7 @@ const App: React.FC = () => {
         null;
       if (!nextMode) return;
       event.preventDefault();
+      cancelGeometryPrimitivePlacement();
       setGeometryPendingPlacementObjectId(null);
       setGeometrySnapPreview(null);
       setGeometryGizmoMode(nextMode);
@@ -13873,7 +13904,7 @@ const App: React.FC = () => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [cancelGeometryPrimitivePlacement]);
   const [geometryAdvancedSnapOpen, setGeometryAdvancedSnapOpen] = useState(false);
   const [geometryGridSnapEnabled, setGeometryGridSnapEnabled] = useState(false);
   const [geometrySurfaceSnapEnabled, setGeometrySurfaceSnapEnabled] = useState(false);
@@ -15844,6 +15875,7 @@ const App: React.FC = () => {
     return {
       ...geometryGallerySelectedRecipe,
       params: {
+        ...GEOMETRY_OBJECT_REGISTRY[geometryGallerySelectedRecipe.type].defaultParams,
         ...(geometryGallerySelectedRecipe.params ?? {}),
         ...geometryGalleryPreviewParams,
       },
@@ -15851,34 +15883,13 @@ const App: React.FC = () => {
   }, [geometryGalleryPreviewParams, geometryGallerySelectedRecipe]);
   const geometryGalleryPreviewParamEntries = useMemo(() => {
     const recipe = geometryGalleryPreviewRecipe;
-    if (!recipe?.params) return [] as Array<{ key: string; value: number | boolean | string }>;
-    return Object.entries(recipe.params).map(([key, value]) => ({ key, value }));
+    if (!recipe?.params) return [];
+    const definitions = GEOMETRY_OBJECT_REGISTRY[recipe.type].params;
+    return Object.entries(recipe.params).map(([key, value]) => {
+      const { min, max, step, options } = definitions.find((definition) => definition.id === key) ?? {};
+      return { key, value, min, max, step, options };
+    });
   }, [geometryGalleryPreviewRecipe]);
-  const geometryCreateQuickParamEntries = useMemo(() => {
-    if (!geometryGalleryPreviewParamEntries.length) return [] as Array<{ key: string; value: number | boolean | string }>;
-    const preferredByType: Record<string, string[]> = {
-      box: ["width", "height", "depth", "widthSegments", "heightSegments", "depthSegments"],
-      sphere: ["radius", "widthSegments", "heightSegments"],
-      cylinder: ["radiusTop", "radiusBottom", "height", "radialSegments"],
-      cone: ["radius", "height", "radialSegments", "heightSegments"],
-      torus: ["radius", "tube", "radialSegments", "tubularSegments"],
-      polyhedron: ["radius", "detail"],
-      polygon: ["radius", "sides"],
-    };
-    const type = geometryGallerySelectedRecipe?.type ?? "";
-    const preferred = preferredByType[type] ?? [];
-    const byKey = new Map(geometryGalleryPreviewParamEntries.map((entry) => [entry.key, entry] as const));
-    const ordered: Array<{ key: string; value: number | boolean | string }> = [];
-    for (const key of preferred) {
-      const entry = byKey.get(key);
-      if (!entry) continue;
-      ordered.push(entry);
-      byKey.delete(key);
-    }
-    const remaining = [...byKey.values()].filter((entry) => typeof entry.value !== "string");
-    const merged = [...ordered, ...remaining];
-    return merged.slice(0, 4);
-  }, [geometryGalleryPreviewParamEntries, geometryGallerySelectedRecipe]);
   const geometryGalleryVisibleCards = useMemo(() => {
     const query = geometryGallerySearchText.trim().toLowerCase();
     return GEOMETRY_GALLERY_CARDS.filter((card) => {
@@ -15988,12 +15999,12 @@ const App: React.FC = () => {
     });
   }, []);
   useEffect(() => {
-    if (!sortedGeometryGalleryVisibleCards.length) return;
+    if (geometryPrimitivePlacement || !sortedGeometryGalleryVisibleCards.length) return;
     if (sortedGeometryGalleryVisibleCards.some((card) => card.id === geometryGallerySelectedCardId)) return;
     const fallback = sortedGeometryGalleryVisibleCards[0];
     setGeometryGallerySelectedCardId(fallback.id);
     setGeometryGallerySelectedPresetId(null);
-  }, [geometryGallerySelectedCardId, sortedGeometryGalleryVisibleCards]);
+  }, [geometryGallerySelectedCardId, geometryPrimitivePlacement, sortedGeometryGalleryVisibleCards]);
   useEffect(() => {
     if (!geometryGallerySelectedCard) return;
     if (!geometryGallerySelectedPresetId) return;
@@ -16051,27 +16062,8 @@ const App: React.FC = () => {
     });
   }, []);
 
-  const buildRecipeWithPreviewOverrides = useCallback(
-    (recipe?: GeometryGalleryRecipe | null): GeometryGalleryRecipe | undefined => {
-      if (!recipe) return undefined;
-      const params = {
-        ...(recipe.params ?? {}),
-        ...geometryGalleryPreviewParams,
-      };
-      return { ...recipe, params };
-    },
-    [geometryGalleryPreviewParams]
-  );
-
-  const resolveGeometryGallerySelectedRecipe = useCallback((): GeometryGalleryRecipe | null => {
-    if (!geometryGallerySelectedCard?.supported) return null;
-    const previewRecipe = buildRecipeWithPreviewOverrides(geometryGallerySelectedRecipe);
-    if (previewRecipe) return previewRecipe;
-    if (geometryGallerySelectedCard.defaultRecipe) return geometryGallerySelectedCard.defaultRecipe;
-    return null;
-  }, [buildRecipeWithPreviewOverrides, geometryGallerySelectedCard, geometryGallerySelectedRecipe]);
-
-  const handleAddGeometryObject = useCallback((recipe?: GeometryGalleryRecipe): string => {
+  const handleAddGeometryObject = useCallback((recipe?: GeometryGalleryRecipe, position?: Vec3): string => {
+    cancelGeometryPrimitivePlacement();
     setGeometryPendingPlacementObjectId(null);
     setGeometrySnapPreview(null);
     const type = recipe?.type ?? geometryNewObjectType;
@@ -16079,6 +16071,7 @@ const App: React.FC = () => {
     const next = createGeometryObject(type, id);
     if (recipe?.params) next.params = { ...next.params, ...recipe.params };
     if (recipe?.name) next.name = recipe.name;
+    if (position) next.transform = { ...next.transform, position };
     if (geometryAddAsHelper) {
       const helperBaseName = next.name || (GEOMETRY_OBJECT_REGISTRY[type]?.label ?? "Object");
       next.group = "helper";
@@ -16094,51 +16087,20 @@ const App: React.FC = () => {
     if (geometryAddOpenObjectTab) {
       setGeometryProceduralPanelTab("object");
     }
-    if (geometryAddFocusCamera) {
+    if (geometryAddFocusCamera && !position) {
       geometryFocusAfterAddRef.current?.();
     }
     return id;
   }, [
+    cancelGeometryPrimitivePlacement,
     geometryAddAsHelper,
     geometryAddFocusCamera,
     geometryAddOpenObjectTab,
     geometryAddSelectNewObject,
     geometryNewObjectType,
   ]);
-  const handleStartNewGeometryObjectWorkspace = useCallback(() => {
-    const id = makeId();
-    const object = createGeometryObject("box", id);
-    suppressGeometryHistoryCapture();
-    setGeometryObjects([object]);
-    setGeometryDatasetMeshObjects([]);
-    setGeometryLockedObjectIds(new Set());
-    setGeometrySelectedObjectId(id);
-    setGeometryObjectHistoryById({});
-    setGeometrySelectedHistoryStepId(null);
-    setGeometryProceduralPick(null);
-    setGeometryProceduralHoverPick(null);
-    setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
-    setGeometryOperationInputs(GEOMETRY_OPERATION_INPUT_DEFS.map((input) => ({ ...input, value: null })));
-    setGeometryActiveOperationInputSlotId("primary-object");
-    setGeometryCompareObjectAId(null);
-    setGeometryCompareObjectBId(null);
-    setGeometryDerivedConstructions([]);
-    setGeometrySelectedDerivedConstructionId(null);
-    setGeometryConstructionHistory([]);
-    setGeometrySceneGalleryActiveId(null);
-    setGeometrySceneGalleryStatus(null);
-    setGeometryGallerySelectedCardId("box");
-    setGeometryGallerySelectedPresetId(null);
-    setGeometryNewObjectType("box");
-    setGeometryProceduralScriptText(PROCEDURAL_SCENE_SCRIPT_STARTER);
-    setGeometryProceduralScriptStatus(null);
-    setGeometryProceduralScriptError(null);
-    setGeometryMode("procedural");
-    setGeometryProceduralPanelTab("create");
-    setGeometryProfessionalExpandedGroup(null);
-    setGeometryCreateActionStatus("New Geometry workspace created with one selected Box.");
-  }, [suppressGeometryHistoryCapture]);
   const handleClearGeometryWorkspace = useCallback(() => {
+    cancelGeometryPrimitivePlacement();
     suppressGeometryHistoryCapture();
     setGeometryObjects([]);
     setGeometryDatasetMeshObjects([]);
@@ -16193,7 +16155,7 @@ const App: React.FC = () => {
     setGeometryMode("procedural");
     setGeometryProceduralPanelTab("create");
     setGeometryCreateActionStatus("New Geometry workspace created. Scene is empty.");
-  }, [suppressGeometryHistoryCapture]);
+  }, [cancelGeometryPrimitivePlacement, suppressGeometryHistoryCapture]);
   const geometryConstructCatalogReferences = useMemo(
     () => [
       ...geometryObjects.map((object) => ({ id: object.id, label: object.name })),
@@ -16565,72 +16527,29 @@ const App: React.FC = () => {
     if (!geometryDemoSectionAnimationEnabled) return;
     setGeometryDemoSectionAnimationEnabled(false);
   }, [geometryDemonstrationCategory]);
-  const handleAddGeometryGalleryDefault = useCallback((card: GeometryGalleryCard) => {
+  const beginGeometryPrimitivePlacement = useCallback((card: GeometryGalleryCard) => {
     if (!card.supported || !card.defaultRecipe) return;
-    setGeometryGallerySelectedCardId(card.id);
-    setGeometryGallerySelectedPresetId(null);
-    handleAddGeometryObject(card.defaultRecipe);
+    handleSelectGeometryGalleryCard(card.id);
+    setGeometryGalleryPreviewParams({});
+    setGeometryPendingPlacementObjectId(null);
+
+    setGeometrySnapPreview(null);
+    setGeometryPrimitivePlacement(card.id);
+    setGeometryPrimitiveTarget(null);
+    setGeometryPrimitiveHover(null);
+    setGeometryPrimitivePlacementMessage("");
+  }, [handleSelectGeometryGalleryCard]);
+
+  const createGeometryGalleryRecipe = useCallback((card: GeometryGalleryCard, recipe: GeometryGalleryRecipe, position?: Vec3) => {
+    handleAddGeometryObject(recipe, position);
     markGeometryGalleryCardUsed(card.id);
   }, [handleAddGeometryObject, markGeometryGalleryCardUsed]);
-  const handleAddGeometryGalleryPreset = useCallback(
-    (card: GeometryGalleryCard, presetId: string) => {
-      const presetDef = card.presets.find((entry) => entry.id === presetId);
-      if (!presetDef) return;
-      setGeometryGallerySelectedCardId(card.id);
-      setGeometryGallerySelectedPresetId(presetDef.id);
-      handleAddGeometryObject(presetDef.recipe);
-      markGeometryGalleryCardUsed(card.id);
-    },
-    [handleAddGeometryObject, markGeometryGalleryCardUsed]
-  );
-  const handleAddGeometryGallerySelectedAtOrigin = useCallback((openPlacementMode: boolean, placementTarget = geometryCreatePlacementTarget) => {
-    if (!geometryGallerySelectedCard?.supported) return;
-    const recipe = resolveGeometryGallerySelectedRecipe();
-    if (!recipe) return;
-    const createdId = handleAddGeometryObject(recipe);
-    markGeometryGalleryCardUsed(geometryGallerySelectedCard.id);
-    if (openPlacementMode) {
-      setGeometryCreatePlacementTarget(placementTarget);
-      setGeometryCreatePlacementSnapToGrid(placementTarget === "on-grid");
-      setGeometryProceduralPick(null);
-      setGeometryProceduralHoverPick(null);
-      setGeometryPendingPlacementObjectId(createdId);
+
+  const handleCreateGeometryAtOrigin = () => {
+    if (geometryGallerySelectedCard?.supported && geometryGalleryPreviewRecipe) {
+      createGeometryGalleryRecipe(geometryGallerySelectedCard, geometryGalleryPreviewRecipe);
     }
-  }, [
-    geometryCreatePlacementTarget,
-    geometryGallerySelectedCard,
-    handleAddGeometryObject,
-    markGeometryGalleryCardUsed,
-    resolveGeometryGallerySelectedRecipe,
-  ]);
-  const handleAddGeometryGallerySelected = useCallback(() => {
-    handleAddGeometryGallerySelectedAtOrigin(geometryAddEnterPlacementMode);
-  }, [geometryAddEnterPlacementMode, handleAddGeometryGallerySelectedAtOrigin]);
-  const geometryGalleryAddDisabled = !geometryGallerySelectedCard?.supported || geometryCreatePlacementModeActive;
-  const geometryAddAndPlaceTitle = geometryGallerySelectedCard?.supported
-    ? `Add ${geometryGallerySelectedCard.name} and place it in the viewer.`
-    : "Choose an available object in the Gallery.";
-  const showGeometrySceneActions = geometryMode === "procedural" && geometryProceduralPanelTab === "scene";
-  const handleGeometryAddAndPlace = useCallback(() => {
-    setGeometryProfessionalExpandedGroup(null);
-    setGeometryReportOpen(false);
-    setGeometryAtlasOpen(false);
-    setGeometryCreateActionsOverlayOpen(true);
-    handleAddGeometryGallerySelectedAtOrigin(true);
-  }, [handleAddGeometryGallerySelectedAtOrigin]);
-  const handleOpenGeometryGalleryCustomEditor = useCallback(() => {
-    if (!geometryGallerySelectedCard?.supported || !geometryGallerySelectedCard.defaultRecipe) return;
-    setGeometryNewObjectType(geometryGallerySelectedCard.defaultRecipe.type);
-    const previewRecipe = buildRecipeWithPreviewOverrides(geometryGallerySelectedRecipe ?? geometryGallerySelectedCard.defaultRecipe);
-    handleAddGeometryObject(previewRecipe ?? geometryGallerySelectedCard.defaultRecipe);
-    markGeometryGalleryCardUsed(geometryGallerySelectedCard.id);
-  }, [
-    buildRecipeWithPreviewOverrides,
-    geometryGallerySelectedCard,
-    geometryGallerySelectedRecipe,
-    handleAddGeometryObject,
-    markGeometryGalleryCardUsed,
-  ]);
+  };
 
   const handleRemoveGeometryObject = useCallback((id: string) => {
     if (geometryLockedObjectIds.has(id)) return;
@@ -23023,11 +22942,28 @@ const App: React.FC = () => {
     },
     [handleCreateDerivedFromVertex]
   );
+  const getGeometryPlacementSnapPrimitives = useMemo(() => {
+    type PlacementMesh = (typeof proceduralMeshSet.meshes)[number];
+    const byMesh = new WeakMap<PlacementMesh, ReturnType<typeof buildMeshPlacementSnapPrimitives>>();
+    return (mesh: PlacementMesh) => {
+      let primitives = byMesh.get(mesh);
+      if (!primitives) {
+        primitives = buildMeshPlacementSnapPrimitives(transformSurfaceMeshByGeometryTransform(mesh, mesh.transform));
+        byMesh.set(mesh, primitives);
+      }
+      return primitives;
+    };
+  }, []);
+
   const resolveGeometryPlacementTarget = useCallback(
     (pick: {
       point: { x: number; y: number; z: number };
       meshKey?: string;
-    }): { point: SnapPoint3; kind: GeometrySnapPreviewKind } => {
+      modifiers?: SurfaceViewerPickModifiers;
+    }, requireFeature = false): { point: SnapPoint3; kind: GeometrySnapPreviewKind } | null => {
+      const target = pick.modifiers?.ctrlKey
+        ? geometryCreatePlacementTarget === "click-viewer" ? "on-grid" : "click-viewer"
+        : geometryCreatePlacementTarget;
       const pickPoint: SnapPoint3 = {
         x: pick.point.x,
         y: pick.point.y,
@@ -23043,78 +22979,47 @@ const App: React.FC = () => {
         };
       };
 
-      if (geometryCreatePlacementTarget === "on-grid") {
-        return { point: snapToGrid(pickPoint), kind: "grid" };
-      }
-      if (
-        geometryCreatePlacementTarget === "on-selected-face" ||
-        geometryCreatePlacementTarget === "on-selected-vertex" ||
-        geometryCreatePlacementTarget === "along-selected-edge"
-      ) {
-        const selectedMeshKey = geometryProbeSelectionDetails?.meshKey;
-        const selectedBelongsToOtherObject =
-          !!selectedMeshKey && selectedMeshKey !== geometryPendingPlacementObjectId;
-        if (selectedBelongsToOtherObject && geometryProbeSelectionDetails) {
-          if (
-            geometryCreatePlacementTarget === "on-selected-face" &&
-            geometryProbeSelectionDetails.mode === "face"
-          ) {
-            return { point: geometryProbeSelectionDetails.point, kind: "surface" };
-          }
-          if (
-            geometryCreatePlacementTarget === "on-selected-vertex" &&
-            geometryProbeSelectionDetails.mode === "vertex"
-          ) {
-            return { point: geometryProbeSelectionDetails.point, kind: "vertex" };
-          }
-          if (
-            geometryCreatePlacementTarget === "along-selected-edge" &&
-            geometryProbeSelectionDetails.mode === "edge"
-          ) {
-            return { point: geometryProbeSelectionDetails.point, kind: "edge" };
-          }
-        }
-        const referenceMeshId =
-          pick.meshKey && pick.meshKey !== geometryPendingPlacementObjectId
-            ? pick.meshKey
-            : geometrySelectedObjectId && geometrySelectedObjectId !== geometryPendingPlacementObjectId
-              ? geometrySelectedObjectId
-              : null;
-        const referenceMesh =
-          referenceMeshId != null
-            ? proceduralMeshSet.meshes.find((entry) => entry.id === referenceMeshId) ?? null
-            : null;
-        if (referenceMesh) {
-          const identityTransform: GeometryObjectTransform = {
-            position: { x: 0, y: 0, z: 0 },
-            rotation: { x: 0, y: 0, z: 0 },
-            scale: { x: 1, y: 1, z: 1 },
-          };
-          const worldMesh = transformSurfaceMeshByGeometryTransform(
-            referenceMesh,
-            (referenceMesh.transform as GeometryObjectTransform | undefined) ?? identityTransform
+      if (target === "on-grid" || target === "click-viewer") {
+        const point = target === "on-grid" ? snapToGrid(pickPoint) : pickPoint;
+        if (pick.modifiers?.shiftKey) {
+          const axis = (["x", "y", "z"] as const).reduce((largest, key) =>
+            Math.abs(point[key]) > Math.abs(point[largest]) ? key : largest
           );
-          const primitives = buildMeshPlacementSnapPrimitives(worldMesh);
-          if (geometryCreatePlacementTarget === "on-selected-vertex") {
-            const nearest = nearestPointFromList(pickPoint, primitives.vertices);
-            if (nearest.point) return { point: nearest.point, kind: "vertex" };
-          } else if (geometryCreatePlacementTarget === "along-selected-edge") {
-            const nearest = nearestPointOnSegments(pickPoint, primitives.edgeSegments);
-            if (nearest.point) return { point: nearest.point, kind: "edge" };
-          } else {
-            const nearest = nearestPointOnTriangles(pickPoint, primitives.triangles);
-            if (nearest.point) return { point: nearest.point, kind: "surface" };
-          }
+          return { point: { ...GEOMETRY_ORIGIN, [axis]: point[axis] }, kind: target === "on-grid" ? "grid" : "surface" };
+        }
+        return { point, kind: target === "on-grid" ? "grid" : "surface" };
+      }
+      const referenceMeshId = pick.meshKey && pick.meshKey !== geometryPendingPlacementObjectId
+        ? pick.meshKey
+        : null;
+      const selection = geometryProbeSelectionDetails;
+      if (!referenceMeshId && selection?.meshKey && selection.meshKey !== geometryPendingPlacementObjectId) {
+        if (target === "on-selected-face" && selection.mode === "face") return { point: selection.point, kind: "surface" };
+        if (target === "on-selected-vertex" && selection.mode === "vertex") return { point: selection.point, kind: "vertex" };
+        if (target === "along-selected-edge" && selection.mode === "edge") return { point: selection.point, kind: "edge" };
+      }
+      const referenceMesh = referenceMeshId ? proceduralMeshSet.meshes.find((entry) => entry.id === referenceMeshId) : null;
+      if (referenceMesh) {
+        // The ray hit is already on the displayed face.
+        if (target === "on-selected-face") return { point: pickPoint, kind: "surface" };
+        const primitives = getGeometryPlacementSnapPrimitives(referenceMesh);
+        if (target === "on-selected-vertex") {
+          const nearest = nearestPointFromList(pickPoint, primitives.vertices);
+          if (nearest.point) return { point: nearest.point, kind: "vertex" };
+        } else {
+          const nearest = nearestPointOnSegments(pickPoint, primitives.edgeSegments);
+          if (nearest.point) return { point: nearest.point, kind: "edge" };
         }
       }
+      if (requireFeature) return null;
       return { point: pickPoint, kind: "surface" };
     },
     [
       geometryCreatePlacementTarget,
       geometryPendingPlacementObjectId,
       geometryProbeSelectionDetails,
-      geometrySelectedObjectId,
       geometrySnapMoveStep,
+      getGeometryPlacementSnapPrimitives,
       proceduralMeshSet.meshes,
     ]
   );
@@ -23140,6 +23045,7 @@ const App: React.FC = () => {
       point: geometryProceduralPick.point,
       meshKey: geometryProceduralPick.meshKey,
     });
+    if (!resolved) return;
     handleUpdateGeometryTransform(geometryPendingPlacementObjectId, { position: resolved.point });
     if (geometryAddSelectNewObject) setGeometrySelectedObjectId(geometryPendingPlacementObjectId);
     stopGeometryPlacement();
@@ -23151,6 +23057,69 @@ const App: React.FC = () => {
     resolveGeometryPlacementTarget,
     stopGeometryPlacement,
   ]);
+  const geometryPrimitiveHoverTarget = useMemo(
+    () => geometryPrimitiveHover && !geometryPrimitiveTarget
+      ? resolveGeometryPlacementTarget(geometryPrimitiveHover, true)?.point ?? null
+      : null,
+    [geometryPrimitiveHover, geometryPrimitiveTarget, resolveGeometryPlacementTarget]
+  );
+  const geometryPrimitivePreviewPoint = geometryPrimitiveTarget ?? geometryPrimitiveHoverTarget;
+  const handleGeometryPrimitiveTarget = (pick: SurfaceViewerPlacementPick | null, fromDrop: boolean) => {
+    if (fromDrop) geometryPrimitiveDroppedRef.current = true;
+    const resolved = pick && resolveGeometryPlacementTarget(pick, true);
+    if (!resolved) {
+      setGeometryPrimitivePlacementMessage("Choose a visible surface or use free placement.");
+      return;
+    }
+    setGeometryPrimitiveTarget(resolved.point);
+    setGeometryPrimitivePlacementMessage("");
+  };
+  const confirmGeometryPrimitivePlacement = useCallback(() => {
+    if (!geometryPrimitivePreviewPoint || geometryGallerySelectedCard?.id !== geometryPrimitivePlacement || !geometryGalleryPreviewRecipe) return;
+    createGeometryGalleryRecipe(geometryGallerySelectedCard, geometryGalleryPreviewRecipe, geometryPrimitivePreviewPoint);
+  }, [createGeometryGalleryRecipe, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePlacement, geometryPrimitivePreviewPoint]);
+  useEffect(() => {
+    if (!geometryPrimitivePlacement) return;
+    const updateModifier = (event: KeyboardEvent, pressed: boolean) => {
+      if (event.key !== "Shift" && event.key !== "Control") return;
+      const key = event.key === "Shift" ? "shiftKey" : "ctrlKey";
+      setGeometryPrimitiveHover((pick) => pick ? { ...pick, modifiers: { ...pick.modifiers, [key]: pressed } } : null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      updateModifier(event, true);
+      const target = event.target as HTMLElement | null;
+      const canUseEnter = !target?.closest("button, select, summary, textarea, [contenteditable=true]");
+      if (event.key !== "Escape" && !(event.key === "Enter" && canUseEnter && !event.repeat)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") cancelGeometryPrimitivePlacement();
+      else confirmGeometryPrimitivePlacement();
+    };
+    const onKeyUp = (event: KeyboardEvent) => updateModifier(event, false);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [cancelGeometryPrimitivePlacement, confirmGeometryPrimitivePlacement, geometryPrimitivePlacement]);
+
+  const geometryPrimitivePreviewMesh = useMemo<OverlayMeshGroup | null>(() => {
+    if (!geometryPrimitivePlacement || !geometryGalleryPreviewRecipe || geometryGallerySelectedCard?.id !== geometryPrimitivePlacement) return null;
+    const { type, params } = geometryGalleryPreviewRecipe;
+    const entry = GEOMETRY_OBJECT_REGISTRY[type];
+    const defaults = createGeometryObject(type, "placement-preview");
+    const geometry = entry.build({ ...defaults.params, ...params });
+    try {
+      const position = geometry.getAttribute("position");
+      if (!position || position.count < 3) return null;
+      const mesh = buildSurfaceMeshFromGeometry(geometry, "Placement preview", { kind: "proceduralObjects" }, { mergeVertices: false });
+      return { positions: mesh.positions, indices: mesh.indices, color: 0x55a7ed, opacity: 0.42, doubleSided: true, depthTest: true };
+    } finally {
+      geometry.dispose();
+    }
+  }, [geometryGalleryPreviewRecipe, geometryGallerySelectedCard?.id, geometryPrimitivePlacement]);
+
   const geometryAdvancedSnapActive = useMemo(
     () =>
       geometrySurfaceSnapEnabled ||
@@ -25364,12 +25333,17 @@ const App: React.FC = () => {
       groups.push({ positions: geometrySageScalarPreview.mesh.positions, indices: geometrySageScalarPreview.mesh.indices,
         color: 0x8b5cf6, opacity: 0.42, doubleSided: true, depthWrite: false });
     }
+    if (geometryPrimitivePreviewMesh) {
+      groups.push({ ...geometryPrimitivePreviewMesh, translation: geometryPrimitivePreviewPoint ?? GEOMETRY_ORIGIN });
+    }
     return groups.length ? groups : null;
   }, [
     geometryAppliedContextualViewportPreviewOverlays,
     geometryDirectEditPreviewFaceMeshGroups,
     geometryHistoryPreviewOverlays.meshGroups,
     geometryMode,
+    geometryPrimitivePreviewMesh,
+    geometryPrimitivePreviewPoint,
     geometryProceduralSelectionFaceMeshGroups,
     geometrySelectionHighlightOverlays.meshGroups,
     geometryTopologyEditFeedbackMeshGroups,
@@ -33948,13 +33922,22 @@ const App: React.FC = () => {
     const saved = localStorage.getItem(WORKBOOK_PANEL_KEY);
     return saved === "workbook" ? "workbook" : "inspector";
   });
-  const [geometryRightPanelMode, setGeometryRightPanelMode] = useState<GeometryRightPanelMode>("inspector");
+  const [geometryBottomTab, setGeometryBottomTab] = useState<GeometryBottomTab | null>(null);
+  const [geometryKernelDockHost, setGeometryKernelDockHost] = useState<HTMLDivElement | null>(null);
+  const [geometryHistoryDockHost, setGeometryHistoryDockHost] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (mode === "geometry" && geometryMode === "procedural" && geometryProceduralPanelTab === "history") {
+      setGeometryBottomTab("history");
+      setGeometryProceduralPanelTab("scene");
+    }
+  }, [geometryMode, geometryProceduralPanelTab, mode]);
   const [geometryRightPanelTab, setGeometryRightPanelTab] = useState<GeometryRightPanelTab>("selection");
   const [geometryInspectorPanelTab, setGeometryInspectorPanelTab] = useState<GeometryInspectorPanelTab>("probe");
   const geometryTransformGizmoActive =
     geometryMode === "procedural" &&
     !geometryCreatePlacementModeActive &&
     geometryProceduralPanelTab !== "demonstrations" &&
+    !geometryPrimitivePlacement &&
     geometryGizmoEnabled &&
     (geometryRightPanelTab !== "selection" ||
       geometryProbeSelectionMode === "object");
@@ -43128,7 +43111,6 @@ const App: React.FC = () => {
       planeGridSettings,
       badges: geometryShowViewportBadges,
       dependencies: showGeometryDependencyOverlay,
-      createOverlay: geometryCreateActionsOverlayOpen,
       opacity: geometryOpacity,
       qualityMode: geometryGlobalQualityOverrideMode,
       viewPreset: geometryViewPreset,
@@ -43136,7 +43118,6 @@ const App: React.FC = () => {
     };
     localStorage.setItem(UI_GEOMETRY_VIEWPORT_SETTINGS_KEY, JSON.stringify(settings));
   }, [
-    geometryCreateActionsOverlayOpen,
     geometryGizmoEnabled,
     geometryGizmoMode,
     geometryGlobalQualityOverrideMode,
@@ -46600,7 +46581,6 @@ const App: React.FC = () => {
     }).store);
     setGeometryQuickAnalysisSelectedResultId(resultKey);
     setGeometrySelectedSavedAnalysisResultId(null);
-    setGeometryRightPanelMode("inspector");
     setGeometryRightPanelTab("analysis");
     if (!showRightPanel) setShowRightPanel(true);
     return { request, resultKey };
@@ -47291,10 +47271,10 @@ const App: React.FC = () => {
     };
   }, [viewMenuOpen]);
 
-  const startDragLeft = (e: React.MouseEvent<HTMLDivElement>) => {
+  const startDragLeft = (e: React.MouseEvent<HTMLDivElement>, bounds = { min: minLeft, max: maxLeft }) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = leftWidth;
+    const startWidth = clampNumber(leftWidth, bounds.min, bounds.max);
     let frameId = 0;
     let nextWidth = startWidth;
 
@@ -47305,7 +47285,7 @@ const App: React.FC = () => {
 
     const onMove = (ev: MouseEvent) => {
       const delta = ev.clientX - startX;
-      nextWidth = Math.min(maxLeft, Math.max(minLeft, startWidth + delta));
+      nextWidth = clampNumber(startWidth + delta, bounds.min, bounds.max);
       if (!frameId) frameId = window.requestAnimationFrame(applyWidth);
     };
 
@@ -47323,10 +47303,10 @@ const App: React.FC = () => {
     window.addEventListener("mouseup", onUp);
   };
 
-  const startDragRight = (e: React.MouseEvent<HTMLDivElement>) => {
+  const startDragRight = (e: React.MouseEvent<HTMLDivElement>, bounds = { min: minRight, max: maxRight }) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = rightWidth;
+    const startWidth = clampNumber(rightWidth, bounds.min, bounds.max);
     let frameId = 0;
     let nextWidth = startWidth;
 
@@ -47337,7 +47317,7 @@ const App: React.FC = () => {
 
     const onMove = (ev: MouseEvent) => {
       const delta = startX - ev.clientX; // drag left to expand right panel
-      nextWidth = Math.min(maxRight, Math.max(minRight, startWidth + delta));
+      nextWidth = clampNumber(startWidth + delta, bounds.min, bounds.max);
       if (!frameId) frameId = window.requestAnimationFrame(applyWidth);
     };
 
@@ -78582,7 +78562,7 @@ case "mobius":
     setGeometryScriptPlacement(placement);
     updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: placement === "viewport", viewerMaximized: false }));
     setGeometryDrawerPanel(placement === "viewport" ? null : "left");
-    if (placement !== "sidebar") setGeometryModeWorkflowOpen(false);
+    setGeometryModeWorkflowOpen(false);
   }, [updateActiveDockLayout]);
   const openGeometryScriptWorkspace = useCallback(() => {
     if (geometryMode === "procedural") setGeometryProceduralPanelTab("script");
@@ -78598,7 +78578,7 @@ case "mobius":
   const geometryScriptDockActive = geometryScriptWorkspaceActive && geometryScriptPlacement === "docked";
   const geometryOlympiadPathActive = (geometryMode === "scratch" || geometryMode === "workbook") &&
     (isOlympiadProblemId(geometryConstructionState?.taskId) || geometryWorkspaceTab === "task" || geometryWorkspaceTab === "proof");
-  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
+  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptWorkspaceActive;
   const openGeometryOlympiadPath = useCallback(() => {
     if (geometryMode !== "scratch" && geometryMode !== "workbook") setGeometryMode("scratch");
     setGeometryWorkspaceTab("task"); setGeometryWorkbookUiMode("compact");
@@ -78703,6 +78683,7 @@ case "mobius":
         setGeometryProfessionalExpandedGroup((current) => current === actionId ? null : actionId);
       } else if (actionId === "more") {
         setGeometryProfessionalExpandedGroup((current) => current === "existing" ? null : "existing");
+        return;
       } else {
         setGeometryProfessionalExpandedGroup(null);
       }
@@ -78718,7 +78699,11 @@ case "mobius":
     setGeometryParameterFocusId(null);
   }, [geometryMode, geometryProceduralPanelTab, geometrySelectedObjectId]);
   const geometryInteraction = deriveGeometryInteraction({
-    placement: geometryPendingPlacementObject ? {
+    placement: geometryPrimitivePlacement && geometryGallerySelectedCard ? {
+      name: geometryGallerySelectedCard.name,
+      preview: !!geometryPrimitiveTarget,
+      draft: true,
+    } : geometryPendingPlacementObject ? {
       name: geometryPendingPlacementObject.name,
       preview: !!geometryProceduralHoverPick && !!geometrySnapPreview,
     } : null,
@@ -78727,7 +78712,7 @@ case "mobius":
       ? geometryGizmoMode : null,
     editing: geometryProceduralPanelTab === "object" && !!geometrySelectedObject && !geometryLockedObjectIds.has(geometrySelectedObject.id)
       && (geometryParameterFocusId === geometrySelectedObject.id || !!geometrySelectedObjectDraftParams),
-    preparing: geometryProceduralPanelTab === "create" && geometryCreateSelectedCardExpanded && geometryGallerySelectedCard?.supported
+    preparing: geometryProceduralPanelTab === "create" && geometryPrimitivePlacement && geometryGallerySelectedCard?.supported
       ? geometryGallerySelectedCard.name : null,
     completed: geometryInAnalysis && geometryActiveAnalysisInspectorRecord?.lifecycle === "complete",
     selected: geometrySelectedSceneObject?.name ?? null,
@@ -78737,7 +78722,7 @@ case "mobius":
     if (geometryMode === "workbook") return "export";
     if (geometryMode === "demo") return "analyze";
     if (geometryMode === "scratch") return "place";
-    if (geometryCreatePlacementModeActive || (geometryJourneyStage === "place" && geometryProceduralPanelTab === "create" && geometryAddEnterPlacementMode)) return "place";
+    if (geometryCreatePlacementModeActive || geometryPrimitivePlacement) return "place";
     if (geometryProceduralPanelTab === "create") return "create";
     if (geometryProceduralPanelTab === "scene") return "place";
     if (geometryProceduralPanelTab === "construct") return "create";
@@ -78758,7 +78743,7 @@ case "mobius":
       return "analyze";
     }
     return "create";
-  }, [geometryMode, geometryProceduralPanelTab, geometryCreatePlacementModeActive, geometryJourneyStage, geometryAddEnterPlacementMode]);
+  }, [geometryMode, geometryProceduralPanelTab, geometryCreatePlacementModeActive, geometryPrimitivePlacement]);
   const handleGeometryWorkflowStepClick = useCallback(
     (stepId: GeometryWorkflowStepId) => {
       if (stepId === "create") {
@@ -78820,13 +78805,6 @@ case "mobius":
       setGeometryAnalysisFocusTarget(target);
       if (target === "gaussian") setGeometrySampledFieldQuantity("K");
     };
-    const openPlacementTarget = (target: GeometryCreatePlacementTarget) => () => {
-      setGeometryMode("procedural");
-      setGeometryProceduralPanelTab("create");
-      setGeometryCreatePlacementTarget(target);
-      setGeometryAddEnterPlacementMode(true);
-      setGeometryCreatePlacementSnapToGrid(target === "on-grid");
-    };
     const openTransformGizmo = (gizmoMode: GeometryGizmoMode) => () => {
       setGeometryMode("procedural");
       setGeometryProceduralPanelTab("transform");
@@ -78838,7 +78816,7 @@ case "mobius":
           key: "primitive",
           label: "Primitive",
           panel: "create",
-          active: geometryProceduralPanelTab === "create" && !geometryAddEnterPlacementMode,
+          active: geometryProceduralPanelTab === "create",
           onClick: openProceduralPanel("create"),
         },
         { key: "construct", label: "Construct", panel: "construct", onClick: openProceduralPanel("construct") },
@@ -78853,46 +78831,7 @@ case "mobius":
     if (geometryWorkflowActiveStepId === "place") {
       return [
         { key: "scene-tree", label: "Scene tree", panel: "scene", onClick: openProceduralPanel("scene") },
-        { key: "construct", label: "Construct", panel: "construct", onClick: openProceduralPanel("construct") },
-        {
-          key: "click-viewer",
-          label: "Place by click",
-          active: geometryProceduralPanelTab === "create" && geometryAddEnterPlacementMode && geometryCreatePlacementTarget === "click-viewer",
-          onClick: openPlacementTarget("click-viewer"),
-        },
-        {
-          key: "grid",
-          label: "Grid",
-          active: geometryProceduralPanelTab === "create" && geometryAddEnterPlacementMode && geometryCreatePlacementTarget === "on-grid",
-          onClick: openPlacementTarget("on-grid"),
-        },
-        {
-          key: "face",
-          label: "Face",
-          active:
-            geometryProceduralPanelTab === "create" &&
-            geometryAddEnterPlacementMode &&
-            geometryCreatePlacementTarget === "on-selected-face",
-          onClick: openPlacementTarget("on-selected-face"),
-        },
-        {
-          key: "vertex",
-          label: "Vertex",
-          active:
-            geometryProceduralPanelTab === "create" &&
-            geometryAddEnterPlacementMode &&
-            geometryCreatePlacementTarget === "on-selected-vertex",
-          onClick: openPlacementTarget("on-selected-vertex"),
-        },
-        {
-          key: "edge",
-          label: "Edge",
-          active:
-            geometryProceduralPanelTab === "create" &&
-            geometryAddEnterPlacementMode &&
-            geometryCreatePlacementTarget === "along-selected-edge",
-          onClick: openPlacementTarget("along-selected-edge"),
-        },
+        { key: "primitive", label: "Choose an object", panel: "create", onClick: openProceduralPanel("create") },
         { key: "view", label: "View", panel: "view", onClick: openProceduralPanel("view") },
       ];
     }
@@ -78966,7 +78905,6 @@ case "mobius":
     ];
   }, [
     handleToggleGeometryGizmoMode,
-    geometryAddEnterPlacementMode,
     geometryAnalysisActiveCommand,
     geometryCreatePlacementModeActive,
     geometryCreatePlacementTarget,
@@ -78980,7 +78918,6 @@ case "mobius":
     handleSaveWorkbook,
     openGeometryWorkbookMode,
     prepareGeometryCompareFromSelected,
-    setGeometryCreatePlacementSnapToGrid,
     stopGeometryPlacement,
   ]);
   const geometryWorkflowActiveCommandKey = useMemo(() => {
@@ -80011,25 +79948,6 @@ case "mobius":
     (geometryMode === "procedural" && geometryProceduralPanelTab === "create") ||
     viewportSize.height < 900 ||
     isGeometryStackedLayout;
-  const geometryDenseToolPanelActive =
-    geometryMode === "procedural" &&
-    (geometryProceduralPanelTab === "analysis" ||
-      geometryProceduralPanelTab === "euler" ||
-      geometryProceduralPanelTab === "theory" ||
-      geometryProceduralPanelTab === "demonstrations" ||
-      geometryProceduralPanelTab === "history");
-  const geometryWideToolPanelActive =
-    geometryMode === "procedural" &&
-    (geometryProceduralPanelTab === "transform" ||
-      geometryProceduralPanelTab === "view" ||
-      geometryProceduralPanelTab === "object" ||
-      geometryProceduralPanelTab === "analysis" ||
-      geometryProceduralPanelTab === "euler" ||
-      geometryProceduralPanelTab === "theory" ||
-      geometryProceduralPanelTab === "demonstrations" ||
-      geometryProceduralPanelTab === "history");
-  const geometryLeftPanelMaxWidth = Math.max(420, Math.min(620, Math.round(viewportSize.width * 0.32)));
-  const geometryLeftPanelPreferredWidth = geometryDenseToolPanelActive ? 500 : geometryWideToolPanelActive ? 460 : 400;
   const [geometryScriptDockWidth, setGeometryScriptDockWidth] = useState(() => {
     try { return Math.max(260, Math.min(720, Number(localStorage.getItem("math3d.ui.scriptDockWidth.v1")) || 420)); } catch { return 420; }
   });
@@ -80037,11 +79955,9 @@ case "mobius":
     const next = Math.max(260, Math.min(720, width)); setGeometryScriptDockWidth(next);
     try { localStorage.setItem("math3d.ui.scriptDockWidth.v1", String(next)); } catch { /* Session width remains usable. */ }
   }, []);
-  const geometryCreateLeftPanelWidth = geometryScriptDockActive ? Math.min(geometryScriptDockWidth, Math.max(260, viewportSize.width - 520)) : Math.min(
-    geometryLeftPanelMaxWidth,
-    Math.max(leftWidth, geometryLeftPanelPreferredWidth)
-  );
-  const geometryRightSidePanelWidth = Math.max(300, Math.min(380, Math.round(viewportSize.width * 0.2)));
+  const geometryCreateLeftPanelWidth = geometryScriptDockActive
+    ? Math.min(geometryScriptDockWidth, Math.max(260, viewportSize.width - 520))
+    : Math.max(260, Math.min(310, leftWidth));
   const geometryScriptStackedViewerHeight = Math.max(240, Math.floor(viewportSize.height * 0.32));
   const geometryStackedLeftPanelMaxHeight = isPhoneLandscapeLayout
     ? Math.max(150, Math.floor(viewportSize.height * 0.38))
@@ -80055,6 +79971,11 @@ case "mobius":
     mode === "surfaces" && isSurfaceStackedLayout && !surfacePreviewFocusMode && !cleanScreenshotSurfaceActive;
   const geometryPanelsAsDrawers =
     mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace && !geometryScriptDockActive;
+  const showGeometryResultInspector = () => {
+    setGeometryRightPanelTab("analysis");
+    setShowRightPanel(true);
+    if (geometryPanelsAsDrawers) setGeometryDrawerPanel("right");
+  };
   const surfaceDrawerOpen = surfacePanelsAsDrawers ? surfaceDrawerPanel : null;
   const geometryDrawerOpen = geometryPanelsAsDrawers ? geometryDrawerPanel : null;
   const [scientificComputationTools, setScientificComputationTools] = useState(false);
@@ -80089,14 +80010,18 @@ case "mobius":
   const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(600, Math.max(390, Math.round(viewportSize.width * .37)))
     : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280)
     : rightWidth * complexDockScale;
-  const geometryRightPanelWidth = Math.min(rightWidth, geometryRightSidePanelWidth);
+  const geometryRightPanelWidth = Math.max(300, Math.min(350, rightWidth));
   const geometryViewerControlsAvailableWidth =
     viewportSize.width -
-    (isGeometryStackedLayout ? 0 : geometryCreateLeftPanelWidth) -
+    (isGeometryStackedLayout || !showGeometryLeftPanel ? 0 : geometryCreateLeftPanelWidth) -
     (showGeometryRightPanel && !isGeometryStackedLayout ? geometryRightPanelWidth : 0) -
     42;
   const geometryViewerControlsHaveRoom =
     isGeometryStackedLayout || !showGeometryRightPanel || geometryViewerControlsAvailableWidth >= (geometryViewerControlsDensity === "compact" ? 400 : 720);
+  const geometryObjectContextVisibleInViewer = !geometryPrimitivePlacement && (
+    (geometryProceduralPanelTab !== "create" && geometryProceduralPanelTab !== "library") ||
+    (geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers)
+  );
   const geometryInlineObjectControls = geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" &&
     geometryViewerControlsDensity === "compact" && geometryViewerControlsOpen && geometryViewerControlsHaveRoom &&
     !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !cleanScreenshotActive;
@@ -80357,7 +80282,7 @@ case "mobius":
     // scene available for return, without presenting it as their active source.
     const showSceneStatus = mode !== "graphs" && mode !== "topology" && mode !== "mobius";
     if (mode === "graphs") items.push(`document r${graph2dDocument.identity.revision}`);
-    if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryCreatePlacementModeActive)) {
+    if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryInteraction.placement)) {
       items.push(unifiedSelectedNode.name);
       if (unifiedObjectTypeLabel && unifiedObjectTypeLabel !== "n/a") {
         items.push(`type ${unifiedObjectTypeLabel}`);
@@ -81532,12 +81457,12 @@ case "mobius":
     if(task.route==="geometry.place"){
       if(studySource&&resolveGeometrySceneObjectById(studySource)){
         setGeometryProceduralPanelTab("scene");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
-        setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");setGeometryPendingPlacementObjectId(studySource);
+        cancelGeometryPrimitivePlacement();setGeometryPendingPlacementObjectId(studySource);
         setGeometryProceduralPick(null);setGeometryProceduralHoverPick(null);
         return;
       }
       setGeometryProceduralPanelTab("create");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
-      setGeometryAddEnterPlacementMode(true);setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");return;
+      return;
     }
     const panels:Record<string,GeometryProceduralPanelTab>={create:"create",scene:"scene",history:"history",sections:"analysis",euler:"euler","topology-lab":"euler","mesh-handoff":"object",debug:"debug",script:"script",export:"object"};
     if(task.target==="workbook"){setGeometryMode("workbook");return;}
@@ -83139,7 +83064,7 @@ case "mobius":
       pick,
       objectCount: geometryObjects.length,
       datasetObjectCount: geometryDatasetMeshObjects.length,
-      overlayOpen: geometryCreateActionsOverlayOpen,
+      placementActive: !!geometryPrimitivePlacement,
       dependencyHover: geometryHoveredDependencyNodeId,
       cgalCheckedAt: cgalHealthState?.checkedAt ?? null,
       surfacePerfTs: surfacePerformanceSnapshot?.ts ?? null,
@@ -85509,10 +85434,87 @@ case "mobius":
                           onOpenSource={() => setCurveInspectorTab("dependencies")}
                           onOpenDerivative={() => setCurveInspectorTab("result")}
                         />);
+  const renderGeometryObjectParameters = (object: GeometryObject) => (
+    <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+      {(GEOMETRY_OBJECT_REGISTRY[object.type]?.params ?? []).map(
+        (param: GeometryParamDef) => {
+          const value = geometryObjectParamDrafts[object.id]?.[param.id] ?? object.params[param.id];
+          if (param.kind === "toggle") {
+            return (
+              <label key={param.id} style={{ display: "flex", gap: 6, fontSize: 11 }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(value)}
+                  onChange={(e) =>
+                    handleUpdateGeometryObjectParam(
+                      object.id,
+                      param.id,
+                      e.target.checked
+                    )
+                  }
+                />
+                {param.label}
+              </label>
+            );
+          }
+          if (param.kind === "select") {
+            return (
+              <label key={param.id} style={{ fontSize: 11, fontWeight: 600 }}>
+                {param.label}
+                <select
+                  value={String(value ?? "")}
+                  onChange={(e) =>
+                    handleUpdateGeometryObjectParam(
+                      object.id,
+                      param.id,
+                      e.target.value
+                    )
+                  }
+                  style={{ width: "100%", marginTop: 4 }}
+                >
+                  {(param.options ?? []).map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          }
+          return (
+            <label key={param.id} style={{ fontSize: 11, fontWeight: 600 }}>
+              {param.label}
+              <input
+                data-testid={`geometry-object-param-${param.id}`}
+                type="number"
+                min={param.min}
+                max={param.max}
+                step={param.step ?? 0.1}
+                value={typeof value === "number" ? value : Number(value ?? 0)}
+                onChange={(e) => {
+                  const raw = Number(e.target.value);
+                  if (!Number.isFinite(raw)) return;
+                  const min = param.min ?? -Infinity;
+                  const max = param.max ?? Infinity;
+                  handleUpdateGeometryObjectParam(
+                    object.id,
+                    param.id,
+                    clampNumber(raw, min, max)
+                  );
+                }}
+                style={{ width: "100%", marginTop: 4 }}
+              />
+            </label>
+          );
+        }
+      )}
+    </div>
+  );
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
+        dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost } : undefined}
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
         projectNavigation={{ canBack: projectNavigationRef.current.canBack, canForward: projectNavigationRef.current.canForward,
           back: navigateProjectBack, forward: navigateProjectForward, recent: projectNavigationRef.current.recent() }}
@@ -87080,6 +87082,7 @@ case "mobius":
                       ["Construct", "construct", "tool-construct"],
                       ["Modify", "transform", "tool-modify"],
                       ["Analyze", "analysis", "panel-analysis"],
+                      ["Library", "library", "panel-library"],
                       ["View", "view", "panel-view"],
                     ] as const).map(([label, panel, id]) => (
                       <button key={id} type="button" data-testid={`geometry-professional-${id}`}
@@ -87215,10 +87218,6 @@ case "mobius":
                                 data-testid={`geometry-professional-expanded-${entry.id}`}
                                 onClick={() => {
                                   closeGeometryToolbarGroup("actions");
-                                  if (entry.id === "new-object") {
-                                    handleStartNewGeometryObjectWorkspace();
-                                    return;
-                                  }
                                   setGeometryProfessionalExpandedGroup(null);
                                   openGeometryProfessionalDestination(entry.destination);
                                 }}
@@ -88556,6 +88555,7 @@ case "mobius":
                 paddingBottom: isSurfacePreviewMode ? 56 : 74,
               }
             : null),
+          ...(geometryPanelsAsDrawers ? { paddingBottom: responsiveBottomSheetOffset } : null),
           ...(mode === "surfaces" || mode === "curves" || mode === "graphs" || mode === "topology" || mode === "geometry"
             ? {
               maxWidth: "100%",
@@ -98840,6 +98840,7 @@ case "mobius":
             </div>
           </div>
           ) : (
+          <div className="geometry-workspace-frame">
           <div
             style={{
               flex: 1,
@@ -98927,9 +98928,11 @@ case "mobius":
               data-compact-geometry-panel={compactGeometryPanel ? "true" : "false"}
               style={{
                 ...styles.panelLeft,
+                position: "relative",
+                minHeight: 0,
                 width: isGeometryStackedLayout ? "100%" : geometryCreateLeftPanelWidth,
                 minWidth: isGeometryStackedLayout ? "100%" : geometryCreateLeftPanelWidth,
-                boxSizing: isGeometryStackedLayout ? "border-box" : undefined,
+                boxSizing: "border-box",
                 flex: isGeometryStackedLayout ? "0 0 auto" : `0 0 ${geometryCreateLeftPanelWidth}px`,
                 maxWidth: isGeometryStackedLayout ? "100%" : undefined,
                 maxHeight: isGeometryStackedLayout ? geometryStackedLeftPanelMaxHeight : undefined,
@@ -98950,69 +98953,51 @@ case "mobius":
                   </button>
                 </div>
               )}
-              <section>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                  <h2 style={styles.h2}>Scene</h2>
-                  {showGeometrySceneActions && (
-                    <button type="button" onClick={openGeometryAddObjectPanel} style={pill(false)}>
-                      Add object
-                    </button>
-                  )}
-                </div>
+                {geometryMode === "procedural" && (
+                  <nav className="geometry-primary-navigation" aria-label="Geometry workspace" data-testid="geometry-primary-navigation">
+                    {GEOMETRY_PRIMARY_TABS.map(({ id, label }) => {
+                      const active = geometryProceduralPanelTab === id ||
+                        (id === "scene" && (geometryProceduralPanelTab === "object" || geometryProceduralPanelTab === "view")) ||
+                        (id === "analysis" && geometryProceduralPanelTab === "euler") ||
+                        (id === "library" && geometryProceduralPanelTab === "demonstrations");
+                      return (
+                        <button key={id} type="button" data-testid={`geometry-primary-${id}`}
+                          aria-current={active ? "page" : undefined} aria-pressed={active}
+                          onClick={() => {
+                            setGeometryProfessionalExpandedGroup(null);
+                            setGeometryProceduralPanelTab(id);
+                          }}>
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                )}
 
+              <section>
+                {geometryMode !== "procedural" && <h2 style={styles.h2}>Scene</h2>}
+                {isPhoneViewerPriorityLayout && geometryMode === "procedural" && (
+                  <details>
+                    <summary>More tools</summary>
+                    <div className="geometry-button-row">
+                      <button type="button" onClick={openGeometryScriptWorkspace}>Scene Script</button>
+                      <button type="button" onClick={() => setGeometryProceduralPanelTab("theory")}>Theory</button>
+                      <button type="button" onClick={() => setGeometryProceduralPanelTab("debug")}>Services</button>
+                      <button type="button" onClick={openGeometryOlympiadPath}>Olympiad</button>
+                    </div>
+                  </details>
+                )}
                 {geometryMode === "procedural" ? (
                   <>
                     {geometryProceduralPanelTab === "create" && (
                     <>
                       <div className="geometry-add-object" data-testid="geometry-add-object-panel">
-                        <div className="geometry-add-command">
-                          <h3 className="geometry-add-title">Add object</h3>
-                          {geometryGallerySelectedCard && (
-                            <>
-                              <div className="geometry-add-selection" data-testid="geometry-create-selected-card">
-                                <span>Gallery selection: <strong>{geometryGallerySelectedCard.name}</strong></span>
-                                <button
-                                  type="button"
-                                  className="geometry-add-primary"
-                                  disabled={geometryGalleryAddDisabled}
-                                  onClick={() => {
-                                    setGeometryDrawerPanel(null);
-                                    handleGeometryAddAndPlace();
-                                  }}
-                                  title={geometryAddAndPlaceTitle}
-                                >
-                                  Place in scene
-                                </button>
-                              </div>
-                              <details className="geometry-add-disclosure">
-                                <summary>More add options</summary>
-                                <div className="geometry-add-choices">
-                                  {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.map((option) => (
-                                    <button
-                                      key={option.id}
-                                      type="button"
-                                      aria-pressed={geometryAddEnterPlacementMode && geometryCreatePlacementTarget === option.id}
-                                      disabled={!geometryGallerySelectedCard.supported}
-                                      onClick={() => {
-                                        setGeometryAddEnterPlacementMode(true);
-                                        handleAddGeometryGallerySelectedAtOrigin(true, option.id);
-                                      }}
-                                    >
-                                      {option.label}
-                                    </button>
-                                  ))}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAddGeometryGalleryDefault(geometryGallerySelectedCard)}
-                                    disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
-                                  >
-                                    Add preset
-                                  </button>
-                                </div>
-                              </details>
-                            </>
-                          )}
-                        </div>
+                        <button type="button" className="geometry-add-primary" data-testid="geometry-add-object"
+                          disabled={!geometryGallerySelectedCard?.supported}
+                          style={{ visibility: geometryPrimitivePlacement ? "hidden" : undefined }}
+                          onClick={handleCreateGeometryAtOrigin} title={geometryGallerySelectedCard?.name}>
+                          Create at origin
+                        </button>
                         <div className="geometry-add-filters">
                           <input
                             type="search"
@@ -99100,130 +99085,6 @@ case "mobius":
                               </div>
                             </div>
                           </details>
-                          {(geometrySelectedSceneObject || geometryObjectPresets.length > 0) && (
-                            <details className="geometry-add-disclosure" data-testid="geometry-create-object-preset-shortcuts">
-                              <summary>Scene tools and saved presets</summary>
-                              <div className="geometry-add-options">
-                                {geometrySelectedSceneObject && (
-                                  <div className="geometry-add-tools">
-                                    <div title={geometrySelectedSceneObject.name}>
-                                      Active scene object: {geometrySelectedSceneObject.name}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      data-testid="geometry-create-open-selected-object-details"
-                                      onClick={() => {
-                                        setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
-                                        setGeometryProceduralPanelTab("object");
-                                        setGeometryRightPanelTab("selection");
-                                        accentGeometryMeshInfo(geometrySelectedSceneObject.id);
-                                        setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
-                                      }}
-                                    >
-                                      Open Active Object Details
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid="geometry-open-current-scene-script"
-                                      onClick={() => {
-                                        handleGenerateProceduralScriptFromScene();
-                                        setGeometryProceduralPanelTab("script");
-                                      }}
-                                    >
-                                      Scene → script
-                                    </button>
-                                  </div>
-                                )}
-                                <div style={{ display: "grid", gap: 5 }}>
-                                  <div style={{ fontWeight: 650 }}>Built-in presets and validation</div>
-                                  <div className="geometry-add-tools">
-                                    <button
-                                      type="button"
-                                      data-testid="geometry-open-built-in-scene-presets"
-                                      onClick={() => setGeometryProceduralPanelTab("debug")}
-                                    >
-                                      Browse scene presets
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid="geometry-run-scene-script-self-test-shortcut"
-                                      onClick={handleRunProceduralRoundTripSelfTest}
-                                    >
-                                      Run Scene Script preset
-                                    </button>
-                                  </div>
-                                </div>
-                                <div style={{ display: "grid", gap: 5 }}>
-                                  <div style={{ fontWeight: 650 }}>Saved local object presets</div>
-                                  {geometryObjectPresets.length ? (
-                                    <div style={{ display: "grid", gap: 5 }}>
-                                      {geometryObjectPresets.slice(0, 4).map((preset) => (
-                                        <button
-                                          key={`geometry-create-object-preset-apply-${preset.id}`}
-                                          type="button"
-                                          data-testid="geometry-create-object-preset-apply"
-                                          onClick={() => handleApplyGeometryObjectPreset(preset.id)}
-                                          style={{
-                                            justifyItems: "start",
-                                            display: "grid",
-                                            gap: 2,
-                                            textAlign: "left",
-                                          }}
-                                          title={new Date(preset.createdAt).toLocaleString()}
-                                        >
-                                          <span>Apply: {preset.name}</span>
-                                          {preset.source?.kind === "round-trip-demo" && (
-                                            <span
-                                              data-testid="geometry-create-object-preset-roundtrip-badge"
-                                              style={{
-                                                border: "1px solid #7dd3fc",
-                                                borderRadius: 999,
-                                                padding: "1px 6px",
-                                                background: "#ecfeff",
-                                                color: "#075985",
-                                                fontWeight: 800,
-                                                fontSize: 9.5,
-                                              }}
-                                            >
-                                              Saved from round-trip demo
-                                            </span>
-                                          )}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <div style={{ color: "var(--muted)" }}>
-                                      No local object presets saved yet. Use Object Details to save the selected object.
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                        <div className="geometry-add-shortcuts" data-testid="geometry-prepared-scene-shortcuts">
-                          <strong>Scene presets</strong>
-                          {(["five-solids", "ten-workshop", "twenty-atlas"] as const).map((presetId) => {
-                            const preset = PREPARED_GEOMETRY_SCENE_SCRIPTS.find((entry) => entry.id === presetId)!;
-                            return (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                data-testid={`geometry-open-prepared-scene-${preset.objectCount}`}
-                                title={preset.description}
-                                onClick={() => handleOpenPreparedGeometrySceneScript(preset)}
-                              >
-                                {preset.objectCount} objects
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            data-testid="geometry-browse-prepared-scene-scripts"
-                            onClick={() => setGeometryProceduralPanelTab("script")}
-                          >
-                            Browse scripts
-                          </button>
                         </div>
                         <div
                           data-testid="geometry-gallery"
@@ -99241,8 +99102,22 @@ case "mobius":
                                     card={card}
                                     selected={geometryGallerySelectedCard?.id === card.id}
                                     favorite={geometryGalleryFavoriteCardIds.has(card.id)}
-                                    onSelect={() => handleSelectGeometryGalleryCard(card.id)}
-                                    onAdd={() => handleAddGeometryGalleryDefault(card)}
+                                    onSelect={() => {
+                                      beginGeometryPrimitivePlacement(card);
+                                      if (geometryPanelsAsDrawers && card.supported) setGeometryDrawerPanel(null);
+                                    }}
+                                    onCreateDefault={() => {
+                                      if (card.defaultRecipe) createGeometryGalleryRecipe(card, card.defaultRecipe);
+                                    }}
+                                    onDragStart={(event) => {
+                                      geometryPrimitiveDroppedRef.current = false;
+                                      event.dataTransfer.setData(GEOMETRY_PRIMITIVE_DRAG_TYPE, card.id);
+                                      event.dataTransfer.effectAllowed = "copy";
+                                      beginGeometryPrimitivePlacement(card);
+                                    }}
+                                    onDragEnd={() => {
+                                      if (!geometryPrimitiveDroppedRef.current) cancelGeometryPrimitivePlacement();
+                                    }}
                                     onToggleFavorite={() => handleToggleGeometryGalleryFavorite(card.id)}
                                     onNavigate={focusGalleryCardNeighbor}
                                     preview={galleryCardViewMode === "formula" ? (
@@ -99273,749 +99148,182 @@ case "mobius":
                         </div>
                       </div>
 
-                    {false && geometryGallerySelectedCard && ((geometryGallerySelectedCard: GeometryGalleryCard) => (
-                      <div
-                        data-testid="geometry-create-selected-card-legacy"
-                        style={{
-                          marginTop: 10,
-                          position: viewportSize.height >= 900 && !isPhoneLandscapeLayout ? "sticky" : "relative",
-                          bottom: viewportSize.height >= 900 && !isPhoneLandscapeLayout ? 0 : undefined,
-                          zIndex: 12,
-                          border: "1px solid #dbe2ea",
-                          borderRadius: 8,
-                          padding: "8px 10px",
-                          background: "rgba(251, 253, 255, 0.98)",
-                          boxShadow: "0 -8px 16px rgba(15,23,42,0.08)",
-                          display: "grid",
-                          gap: 7,
-                          maxHeight: viewportSize.height >= 900 && !isPhoneLandscapeLayout ? "48vh" : undefined,
-                          overflowY: viewportSize.height >= 900 && !isPhoneLandscapeLayout ? "auto" : undefined,
-                        }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                          <div style={{ fontSize: 12, fontWeight: 700 }}>Selected: {geometryGallerySelectedCard.name}</div>
-                          <button
-                            type="button"
-                            onClick={() => setGeometryCreateSelectedCardExpanded((prev) => !prev)}
-                            style={{ fontSize: 10.5, padding: "2px 8px" }}
-                          >
-                            {geometryCreateSelectedCardExpanded ? "Collapse" : "Expand"}
-                          </button>
-                        </div>
-                        <div style={{ fontSize: 10.5, opacity: 0.9, fontWeight: 700 }}>
-                          {[
-                            geometryGallerySelectedCard.badge || "Primitive",
-                            "3D",
-                            geometryGallerySelectedCard.supported ? "Editable" : "Planned",
-                            geometryGallerySelectedCard.presets.length ? "Has presets" : "No presets",
-                          ].join(" · ")}
-                        </div>
-                        {geometryCreateSelectedCardExpanded && geometryCreateQuickParamEntries.length > 0 && (
-                          <div
-                            style={{
-                              border: "1px solid #dbe2ea",
-                              borderRadius: 8,
-                              background: "#fff",
-                              padding: "6px 8px",
-                              display: "grid",
-                              gap: 4,
-                            }}
-                          >
-                            <div style={{ fontSize: 10.5, fontWeight: 700 }}>Quick parameters</div>
-                            {geometryCreateQuickParamEntries.map((entry) => (
-                              <label
-                                key={`geometry-create-quick-${entry.key}`}
-                                style={{
-                                  display: "grid",
-                                  gridTemplateColumns: "1fr auto",
-                                  gap: 6,
-                                  alignItems: "center",
-                                  fontSize: 10.5,
-                                }}
-                              >
-                                <span style={{ color: "#334155" }}>{entry.key}</span>
-                                {typeof entry.value === "boolean" ? (
-                                  <input
-                                    type="checkbox"
-                                    checked={entry.value}
-                                    onChange={(e) =>
-                                      setGeometryGalleryPreviewParams((prev) => ({
-                                        ...prev,
-                                        [entry.key]: e.target.checked,
-                                      }))
-                                    }
-                                  />
-                                ) : typeof entry.value === "number" ? (
-                                  <input
-                                    type="number"
-                                    step={0.1}
-                                    value={entry.value}
-                                    onChange={(e) => {
-                                      const raw = Number(e.target.value);
-                                      if (!Number.isFinite(raw)) return;
-                                      setGeometryGalleryPreviewParams((prev) => ({
-                                        ...prev,
-                                        [entry.key]: raw,
-                                      }));
-                                    }}
-                                    style={{ width: 80, fontSize: 10.5 }}
-                                  />
-                                ) : (
-                                  <input
-                                    type="text"
-                                    value={String(entry.value)}
-                                    onChange={(e) =>
-                                      setGeometryGalleryPreviewParams((prev) => ({
-                                        ...prev,
-                                        [entry.key]: e.target.value,
-                                      }))
-                                    }
-                                    style={{ width: 100, fontSize: 10.5 }}
-                                  />
-                                )}
-                              </label>
-                            ))}
-                          </div>
-                        )}
 
-                        <div
+                    </>
+                    )}
+
+                    {geometryProceduralPanelTab === "library" && (
+                      <div className="geometry-library">
+                        <GeometryScenePresetsPanel
+                          scenes={GEOMETRY_SCENE_GALLERY}
+                          selectedScene={geometrySceneGallerySelected}
+                          activeSceneId={geometrySceneGalleryActiveId}
+                          status={geometrySceneGalleryStatus}
+                          replayEnabled={geometrySceneGalleryReplaySteps.length > 0}
+                          onSelectScene={setGeometrySceneGallerySelectedId}
+                          onOpenScene={openGeometrySceneGalleryEntry}
+                          onReplayScene={handleReplayGeometrySceneGallery}
+                          onChoosePanel={(panel) => {
+                            if (isGeometryProceduralPanelTabValue(panel)) setGeometryProceduralPanelTab(panel);
+                          }}
+                        />
+                        <button type="button" onClick={() => setGeometryProceduralPanelTab("demonstrations")}>Examples &amp; demonstrations</button>
+                    <div
+                      data-testid="geometry-prepared-scene-shortcuts"
+                      style={{ border: "1px solid #bfdbfe", borderRadius: 8, background: "#eff6ff", padding: "7px 8px", marginBottom: 8, display: "grid", gap: 5 }}
+                    >
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#1e3a8a" }}>Prepared Scene Script presets</div>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                        {(["five-solids", "ten-workshop", "twenty-atlas"] as const).map((presetId) => {
+                          const preset = PREPARED_GEOMETRY_SCENE_SCRIPTS.find((entry) => entry.id === presetId)!;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              data-testid={`geometry-open-prepared-scene-${preset.objectCount}`}
+                              title={preset.description}
+                              onClick={() => handleOpenPreparedGeometrySceneScript(preset)}
+                              style={{ fontSize: 10.5, padding: "4px 8px", fontWeight: 800 }}
+                            >
+                              {preset.objectCount} objects
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          data-testid="geometry-browse-prepared-scene-scripts"
+                          onClick={() => setGeometryProceduralPanelTab("script")}
+                          style={{ fontSize: 10.5, padding: "4px 8px" }}
+                        >
+                          Browse scripts
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 10, color: "#475569" }}>Opens an editable scene. Each preset also loads its Scene Script source.</div>
+                    </div>
+<div
+                          data-testid="geometry-create-object-preset-shortcuts"
                           style={{
-                            border: "1px solid #dbe2ea",
+                            border: "1px solid #bae6fd",
                             borderRadius: 8,
-                            background: "#fff",
-                            padding: "6px 8px",
+                            background: "#f0f9ff",
+                            padding: "7px 8px",
                             display: "grid",
-                            gap: 6,
+                            gap: 7,
+                            fontSize: 11,
                           }}
                         >
-                          <div style={{ fontSize: 10.5, fontWeight: 700 }}>Placement</div>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              aria-pressed={!geometryAddEnterPlacementMode}
-                              onClick={() => {
-                                setGeometryAddEnterPlacementMode(false);
-                                stopGeometryPlacement();
-                              }}
-                              style={{ ...pill(!geometryAddEnterPlacementMode), fontSize: 10.5, padding: "2px 8px" }}
-                            >
-                              At origin
-                            </button>
-                            {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.map((option) => {
-                              const active = geometryAddEnterPlacementMode && geometryCreatePlacementTarget === option.id;
-                              return (
-                                <button
-                                  key={`geometry-placement-target-${option.id}`}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setGeometryAddEnterPlacementMode(true);
-                                    setGeometryCreatePlacementTarget(option.id);
-                                    setGeometryCreatePlacementSnapToGrid(option.id === "on-grid");
-                                  }}
-                                  style={{ ...pill(active), fontSize: 10.5, padding: "2px 8px" }}
-                                >
-                                  {option.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <div style={{ display: "none" }}>
-                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                              <input
-                                type="checkbox"
-                                checked={!geometryAddEnterPlacementMode}
-                                onChange={(e) => {
-                                  setGeometryAddEnterPlacementMode(!e.target.checked);
-                                  if (e.target.checked) stopGeometryPlacement();
+                          {geometrySelectedSceneObject && (
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <div
+                                style={{
+                                  minWidth: 0,
+                                  flex: "1 1 150px",
+                                  color: "#075985",
+                                  fontWeight: 800,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
                                 }}
-                              />
-                              Add at origin
-                            </label>
-                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                              <input
-                                type="checkbox"
-                                checked={geometryAddSelectNewObject}
-                                onChange={(e) => setGeometryAddSelectNewObject(e.target.checked)}
-                              />
-                              Select after adding
-                            </label>
-                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                              <input
-                                type="checkbox"
-                                checked={geometryAddFocusCamera}
-                                onChange={(e) => setGeometryAddFocusCamera(e.target.checked)}
-                              />
-                              Focus camera
-                            </label>
-                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                              <input
-                                type="checkbox"
-                                checked={geometryAddOpenObjectTab}
-                                onChange={(e) => setGeometryAddOpenObjectTab(e.target.checked)}
-                              />
-                              Open Object tab
-                            </label>
-                          </div>
-                        </div>
-
-                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            data-testid="geometry-add-object"
-                            onClick={handleAddGeometryGallerySelected}
-                            disabled={!geometryGallerySelectedCard.supported}
-                          >
-                            Add now
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAddGeometryGalleryDefault(geometryGallerySelectedCard)}
-                            disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
-                          >
-                            Add default preset
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleOpenGeometryGalleryCustomEditor}
-                            disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
-                          >
-                            Customize before adding
-                          </button>
-                        </div>
-
-                        {geometryGallerySelectedCard.presets.length > 0 && (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: 10.5 }}>
-                            <span style={{ fontWeight: 700 }}>Presets:</span>
-                            {geometryGallerySelectedCard.presets.slice(0, 3).map((presetDef) => (
-                              <span key={`quick-preset-${presetDef.id}`} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                                <span>{presetDef.label}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddGeometryGalleryPreset(geometryGallerySelectedCard, presetDef.id)}
-                                  disabled={!geometryGallerySelectedCard.supported}
-                                  style={{ fontSize: 10.5, padding: "1px 6px" }}
-                                >
-                                  Add
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                         {geometryInteraction.placement && (
-                          <div
-                            style={{
-                              border: "1px solid #dbe2ea",
-                              borderRadius: 8,
-                              background: "#fff",
-                              padding: "6px 8px",
-                              display: "grid",
-                              gap: 6,
-                            }}
-                          >
-                            <div style={{ fontSize: 10.5, fontWeight: 700 }}>Placement mode</div>
-                            <div style={{ fontSize: 10.5, color: "#334155" }}>
-                               {geometryInteraction.instruction}
-                            </div>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                title={geometrySelectedSceneObject.name}
+                              >
+                                Active scene object: {geometrySelectedSceneObject.name}
+                              </div>
                               <button
                                 type="button"
-                                 onClick={stopGeometryPlacement}
+                                data-testid="geometry-create-open-selected-object-details"
+                                onClick={() => {
+                                  setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
+                                  setGeometryProceduralPanelTab("object");
+                                  setGeometryRightPanelTab("selection");
+                                  accentGeometryMeshInfo(geometrySelectedSceneObject.id);
+                                  setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
+                                }}
+                                style={{ fontSize: 10, padding: "3px 8px", fontWeight: 800 }}
                               >
-                                Close
+                                Open Active Object Details
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="geometry-open-current-scene-script"
+                                onClick={() => {
+                                  handleGenerateProceduralScriptFromScene();
+                                  setGeometryProceduralPanelTab("script");
+                                }}
+                                style={{ fontSize: 10, padding: "3px 8px", fontWeight: 800 }}
+                              >
+                                Scene → script
+                              </button>
+                            </div>
+                          )}
+                          <div style={{ display: "grid", gap: 5 }}>
+                            <div style={{ color: "#0f3557", fontWeight: 800 }}>Built-in presets and validation</div>
+                            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                data-testid="geometry-open-built-in-scene-presets"
+                                onClick={() => setGeometryProceduralPanelTab("demonstrations")}
+                                style={{ fontSize: 10.5, padding: "4px 8px" }}
+                              >
+                                Browse examples
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="geometry-run-scene-script-self-test-shortcut"
+                                onClick={handleRunProceduralRoundTripSelfTest}
+                                style={{ fontSize: 10.5, padding: "4px 8px", fontWeight: 800 }}
+                              >
+                                Run Scene Script preset
                               </button>
                             </div>
                           </div>
-                        )}
-
-                        {geometryCreateSelectedCardExpanded && (
-                          <>
-                            <div style={{ display: "grid", gridTemplateColumns: "92px 1fr", gap: 8 }}>
-                              <div style={{ display: "grid", gap: 4 }}>
-                                <div style={{ fontSize: 10.5, fontWeight: 700, color: "#334155" }}>Preview</div>
-                                {galleryCardViewMode === "formula" ? (
-                                  <div
+                          <div style={{ display: "grid", gap: 5 }}>
+                            <div style={{ color: "#0f3557", fontWeight: 800 }}>Saved local object presets</div>
+                            {geometryObjectPresets.length ? (
+                              <div style={{ display: "grid", gap: 5 }}>
+                                {geometryObjectPresets.slice(0, 4).map((preset) => (
+                                  <button
+                                    key={`geometry-create-object-preset-apply-${preset.id}`}
+                                    type="button"
+                                    data-testid="geometry-create-object-preset-apply"
+                                    onClick={() => handleApplyGeometryObjectPreset(preset.id)}
                                     style={{
-                                      width: "100%",
-                                      height: 64,
-                                      borderRadius: 6,
-                                      border: "1px solid #dbe2ea",
-                                      background: "linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%)",
-                                      padding: "4px 5px",
-                                      boxSizing: "border-box",
+                                      justifyItems: "start",
                                       display: "grid",
-                                      gap: 1,
-                                      alignContent: "start",
-                                      fontSize: 8.5,
-                                      lineHeight: 1.15,
-                                      color: "#1e293b",
-                                      overflow: "hidden",
+                                      gap: 2,
+                                      fontSize: 10.5,
+                                      padding: "5px 7px",
+                                      textAlign: "left",
                                     }}
+                                    title={new Date(preset.createdAt).toLocaleString()}
                                   >
-                                    {formatGalleryCardFormulaLines(geometryGallerySelectedCard)
-                                      .slice(0, 5)
-                                      .map((line, idx) => (
-                                        <div key={`selected-formula-${idx}`}>{line}</div>
-                                      ))}
-                                  </div>
-                                ) : (
-                                  <img
-                                    src={thumbByViewMode(
-                                      geometryGallerySelectedCard.renderedThumbnailDataUrl,
-                                      geometryGallerySelectedCard.diagramThumbnailDataUrl,
-                                      galleryCardViewMode
-                                    )}
-                                    alt={`${geometryGallerySelectedCard.name} selected`}
-                                    style={{
-                                      width: "100%",
-                                      height: 64,
-                                      borderRadius: 6,
-                                      border: "1px solid #dbe2ea",
-                                      objectFit: "contain",
-                                      background: "linear-gradient(180deg, #eef2f7 0%, #e2e8f0 100%)",
-                                      padding: 4,
-                                    }}
-                                    loading="lazy"
-                                    decoding="async"
-                                    onError={(event) =>
-                                      handleGalleryImageLoadError(event, geometryGallerySelectedCard.diagramThumbnailDataUrl)
-                                    }
-                                  />
-                                )}
-                              </div>
-                              <div style={{ display: "grid", gap: 4 }}>
-                                <div style={{ fontSize: 10, opacity: 0.82, lineHeight: 1.3 }}>
-                                  {compactSummary(geometryGallerySelectedCard.description, 120)}
-                                </div>
-                                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                                  <span
-                                    style={{
-                                      fontSize: 9,
-                                      border: "1px solid #cbd5e1",
-                                      background: "#f8fafc",
-                                      borderRadius: 999,
-                                      padding: "1px 6px",
-                                      fontWeight: 700,
-                                    }}
-                                  >
-                                    {geometryGallerySelectedCard.badge}
-                                  </span>
-                                  {geometryGallerySelectedCard.tags.map((tag) => (
-                                    <span
-                                      key={`selected-${geometryGallerySelectedCard.id}-${tag}`}
-                                      style={{
-                                        fontSize: 9,
-                                        border: "1px solid #d9e1ea",
-                                        borderRadius: 999,
-                                        padding: "1px 6px",
-                                        background: "#fff",
-                                      }}
-                                    >
-                                      {tag}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-
-                            {geometryGalleryPreviewParamEntries.length > 0 && (
-                              <div
-                                style={{
-                                  border: "1px solid #dbe2ea",
-                                  borderRadius: 8,
-                                  background: "#fff",
-                                  padding: "6px 8px",
-                                  display: "grid",
-                                  gap: 5,
-                                }}
-                              >
-                                <div style={{ fontSize: 10.5, fontWeight: 700 }}>Parameters</div>
-                                <div style={{ display: "grid", gap: 4 }}>
-                                  {geometryGalleryPreviewParamEntries.slice(0, 8).map((entry) => (
-                                    <label
-                                      key={`geometry-preview-param-${entry.key}`}
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns: "1fr auto",
-                                        gap: 6,
-                                        alignItems: "center",
-                                        fontSize: 10.5,
-                                      }}
-                                    >
-                                      <span style={{ color: "#334155" }}>{entry.key}</span>
-                                      {typeof entry.value === "boolean" ? (
-                                        <input
-                                          type="checkbox"
-                                          checked={entry.value}
-                                          onChange={(e) =>
-                                            setGeometryGalleryPreviewParams((prev) => ({
-                                              ...prev,
-                                              [entry.key]: e.target.checked,
-                                            }))
-                                          }
-                                        />
-                                      ) : typeof entry.value === "number" ? (
-                                        <input
-                                          type="number"
-                                          step={0.1}
-                                          value={entry.value}
-                                          onChange={(e) => {
-                                            const raw = Number(e.target.value);
-                                            if (!Number.isFinite(raw)) return;
-                                            setGeometryGalleryPreviewParams((prev) => ({
-                                              ...prev,
-                                              [entry.key]: raw,
-                                            }));
-                                          }}
-                                          style={{ width: 86, fontSize: 10.5 }}
-                                        />
-                                      ) : (
-                                        <input
-                                          type="text"
-                                          value={String(entry.value)}
-                                          onChange={(e) =>
-                                            setGeometryGalleryPreviewParams((prev) => ({
-                                              ...prev,
-                                              [entry.key]: e.target.value,
-                                            }))
-                                          }
-                                          style={{ width: 110, fontSize: 10.5 }}
-                                        />
-                                      )}
-                                    </label>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            <details
-                              style={{
-                                border: "1px solid #dbe2ea",
-                                borderRadius: 8,
-                                background: "#fff",
-                                padding: "6px 8px",
-                              }}
-                            >
-                              <summary style={{ cursor: "pointer", fontSize: 10.5, fontWeight: 700 }}>
-                                Add behavior
-                              </summary>
-                              <div style={{ display: "grid", gap: 5, marginTop: 8 }}>
-                                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={!geometryAddEnterPlacementMode}
-                                    onChange={(e) => setGeometryAddEnterPlacementMode(!e.target.checked)}
-                                  />
-                                  Add at origin
-                                </label>
-                                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={geometryAddSelectNewObject}
-                                    onChange={(e) => setGeometryAddSelectNewObject(e.target.checked)}
-                                  />
-                                  Select after adding
-                                </label>
-                                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={geometryAddFocusCamera}
-                                    onChange={(e) => setGeometryAddFocusCamera(e.target.checked)}
-                                  />
-                                  Focus camera
-                                </label>
-                                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5 }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={geometryAddOpenObjectTab}
-                                    onChange={(e) => setGeometryAddOpenObjectTab(e.target.checked)}
-                                  />
-                                  Open Object tab
-                                </label>
-                              </div>
-                            </details>
-
-                            <details
-                              style={{
-                                border: "1px solid #dbe2ea",
-                                borderRadius: 8,
-                                background: "#fff",
-                                padding: "6px 8px",
-                              }}
-                            >
-                              <summary style={{ cursor: "pointer", fontSize: 10.5, fontWeight: 700 }}>
-                                Create from selected
-                              </summary>
-                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    generateGeometryDerivedProduct("bounding-box");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Bounding box
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    generateGeometryDerivedProduct("wireframe");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Wireframe
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    generateGeometryDerivedProduct("point-cloud");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Point cloud
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const status = geometrySelectedConvexHullProduct?.status ?? "available";
-                                    if (status === "planned" || status === "ready" || status === "stale" || status === "failed") {
-                                      generateGeometryDerivedProduct("convex-hull");
-                                      return;
-                                    }
-                                    handlePlanGeometryConvexHull();
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  {(() => {
-                                    const status = geometrySelectedConvexHullProduct?.status ?? "available";
-                                    if (status === "planned") return "Generate hull mesh";
-                                    if (status === "ready" || status === "stale" || status === "failed") return "Regenerate hull mesh";
-                                    return "Plan convex hull";
-                                  })()}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    generateGeometryDerivedProduct("normals");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Normal field
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => generateGeometryDerivedProduct("section")}
-                                  disabled={!geometrySelectedSceneObject}
-                                  title="Records section extraction from current section plane."
-                                >
-                                  Section
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setGeometryCreateActionStatus("Coordinate-frame overlay enabled.");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Coordinate frame
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (!geometrySelectedSceneObject || !("type" in geometrySelectedSceneObject)) return;
-                                    const suggestedCardId =
-                                      geometrySelectedSceneObject.type === "polyhedron"
-                                        ? "cube"
-                                        : geometrySelectedSceneObject.type === "polygon"
-                                          ? "polygon"
-                                          : geometrySelectedSceneObject.type;
-                                    if (GEOMETRY_GALLERY_CARD_BY_ID.has(suggestedCardId)) {
-                                      setGeometryGallerySelectedCardId(suggestedCardId);
-                                      setGeometryGallerySelectedPresetId(null);
-                                    }
-                                    handleGeometryFit("scene");
-                                    setGeometryCreateActionStatus("Suggested primitive selected and camera fit to scene.");
-                                  }}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Fit primitive to selected
-                                </button>
-                                <button
-                                  type="button"
-                                onClick={() => handleRegenerateDerivedProducts("selected")}
-                                  disabled={!geometrySelectedSceneObject}
-                                >
-                                  Regenerate stale (selected)
-                                </button>
-                                <button
-                                  type="button"
-                                onClick={() => handleRegenerateDerivedProducts("all")}
-                                  disabled={!geometryStaleDerivedProducts.length}
-                                >
-                                  Regenerate stale (all)
-                                </button>
-                                <div
-                                  style={{
-                                    width: "100%",
-                                    border: "1px solid #dbe4f0",
-                                    borderRadius: 8,
-                                    padding: "8px 9px",
-                                    background: "#f8fbff",
-                                    display: "grid",
-                                    gap: 6,
-                                  }}
-                                >
-                                  <div style={{ fontSize: 10.5, fontWeight: 700 }}>Construction helpers (PR8)</div>
-                                  <div style={{ fontSize: 10, color: "#475467" }}>
-                                    Helpers are created as ReferenceObject/Overlay-style scene objects. Use Pick mode Face/Edge/Vertex, then create.
-                                  </div>
-                                  <div style={{ fontSize: 10, color: "#475467" }}>
-                                    Catalog: Point, Axis, Plane, Coordinate frame, Grid plane, Ruler, Angle marker, Section plane, Normal marker, Tangent marker.
-                                  </div>
-                                  <div style={{ fontSize: 10, color: "#334155" }}>
-                                    Active probe:{" "}
-                                    {(() => {
-                                      const details = geometryProbeSelectionDetails!;
-                                      if (!details) return "none";
-                                      const edgePair = details.edgeVertexPair;
-                                      return `${details.mode}${
-                                        details.faceIndex != null ? ` · face #${details.faceIndex}` : ""
-                                      }${
-                                        edgePair ? ` · edge [${edgePair?.[0]}, ${edgePair?.[1]}]` : ""
-                                      }${
-                                        details.vertexIndex != null ? ` · vertex #${details.vertexIndex}` : ""
-                                      }`;
-                                    })()}
-                                  </div>
-                                  {(() => {
-                                    const details = geometryProbeSelectionDetails!;
-                                    if (details?.mode === "face" && details.faceVertices) {
-                                      return (
-                                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                          <button type="button" onClick={() => handleCreateHelperFromFaceSelection("face-plane")}>Face plane</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromFaceSelection("face-normal")}>Face normal</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromFaceSelection("face-centroid")}>Face centroid point</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromFaceSelection("face-frame")}>Local coordinate frame</button>
-                                        </div>
-                                      );
-                                    }
-                                    if (details?.mode === "edge" && details.edgePoints) {
-                                      return (
-                                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                          <button type="button" onClick={() => handleCreateHelperFromEdgeSelection("edge-midpoint")}>Edge midpoint</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromEdgeSelection("edge-direction")}>Edge direction vector</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromEdgeSelection("edge-perp-plane")}>Perpendicular plane</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromEdgeSelection("edge-ruler")}>Ruler</button>
-                                        </div>
-                                      );
-                                    }
-                                    if (details?.mode === "vertex") {
-                                      return (
-                                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                          <button type="button" onClick={() => handleCreateHelperFromVertexSelection("vertex-point")}>Point marker</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromVertexSelection("vertex-normal")}>Vertex normal</button>
-                                          <button type="button" onClick={() => handleCreateHelperFromVertexSelection("vertex-frame")}>Local frame</button>
-                                        </div>
-                                      );
-                                    }
-                                    return (
-                                      <div style={{ fontSize: 10, color: "#667085" }}>
-                                        Select a face/edge/vertex using Pick mode to enable contextual helper creation.
-                                      </div>
-                                    );
-                                  })()}
-                                </div>
-                                {geometryCreateActionStatus && (
-                                  <div style={{ fontSize: 10, color: "#334155", width: "100%" }}>{geometryCreateActionStatus}</div>
-                                )}
-                              </div>
-                            </details>
-
-                            <div style={{ fontSize: 11, fontWeight: 700 }}>Presets</div>
-                            {geometryGallerySelectedCard.presets.length ? (
-                              <div style={{ display: "grid", gap: 6 }}>
-                                {geometryGallerySelectedCard.presets.map((presetDef) => {
-                                  const active = geometryGallerySelectedPreset?.id === presetDef.id;
-                                  return (
-                                    <div
-                                      key={presetDef.id}
-                                      style={{
-                                        border: active ? "1px solid #0a66c2" : "1px solid #dbe2ea",
-                                        borderRadius: 8,
-                                        background: active ? "#eef4ff" : "#fff",
-                                        padding: 6,
-                                        display: "grid",
-                                        gridTemplateColumns: "1fr auto",
-                                        gap: 6,
-                                        alignItems: "center",
-                                      }}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => setGeometryGallerySelectedPresetId(presetDef.id)}
+                                    <span>Apply: {preset.name}</span>
+                                    {preset.source?.kind === "round-trip-demo" && (
+                                      <span
+                                        data-testid="geometry-create-object-preset-roundtrip-badge"
                                         style={{
-                                          border: "none",
-                                          background: "transparent",
-                                          textAlign: "left",
-                                          padding: 0,
-                                          cursor: "pointer",
-                                          display: "grid",
-                                          gridTemplateColumns: "48px 1fr",
-                                          gap: 6,
-                                          alignItems: "center",
+                                          border: "1px solid #7dd3fc",
+                                          borderRadius: 999,
+                                          padding: "1px 6px",
+                                          background: "#ecfeff",
+                                          color: "#075985",
+                                          fontWeight: 800,
+                                          fontSize: 9.5,
                                         }}
                                       >
-                                        <img
-                                          src={thumbByViewMode(
-                                            presetDef.renderedThumbnailDataUrl,
-                                            presetDef.diagramThumbnailDataUrl,
-                                            galleryCardViewMode
-                                          )}
-                                          alt={`${presetDef.label} preset`}
-                                          style={{
-                                            width: 48,
-                                            height: 32,
-                                            borderRadius: 4,
-                                            border: "1px solid #dbe2ea",
-                                            objectFit: "cover",
-                                            background: "#fff",
-                                          }}
-                                          loading="lazy"
-                                          decoding="async"
-                                          onError={(event) =>
-                                            handleGalleryImageLoadError(event, presetDef.diagramThumbnailDataUrl)
-                                          }
-                                        />
-                                        <span style={{ display: "grid", gap: 2 }}>
-                                          <span style={{ fontSize: 11, fontWeight: 700 }}>{presetDef.label}</span>
-                                          <span style={{ fontSize: 10, opacity: 0.78 }}>{presetDef.description}</span>
-                                        </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAddGeometryGalleryPreset(geometryGallerySelectedCard, presetDef.id)}
-                                        disabled={!geometryGallerySelectedCard.supported}
-                                        style={{ fontSize: 11 }}
-                                      >
-                                        Add
-                                      </button>
-                                    </div>
-                                  );
-                                })}
+                                        Saved from round-trip demo
+                                      </span>
+                                    )}
+                                  </button>
+                                ))}
                               </div>
                             ) : (
-                              <div style={{ fontSize: 10, opacity: 0.76 }}>
-                                {geometryGallerySelectedCard.supported
-                                  ? "This card has no explicit presets yet."
-                                  : geometryGallerySelectedCard.comingSoonNote ?? "Planned for a future update."}
+                              <div style={{ color: "#64748b" }}>
+                                No local object presets saved yet. Use Object Details to save the selected object.
                               </div>
                             )}
-                          </>
-                        )}
+                          </div>
+                        </div>
                       </div>
-                    ))(geometryGallerySelectedCard!)}
-                    </>
                     )}
 
                     {geometryProceduralPanelTab === "script" && (
@@ -100089,6 +99397,9 @@ case "mobius":
 
                     {geometryProceduralPanelTab === "scene" && (
                     <>
+                    <div className="geometry-button-row">
+                      <button type="button" onClick={openGeometryAddObjectPanel}>Add object</button>
+                    </div>
                     <UnifiedObjectTreePanel
                       title="Objects"
                       nodes={unifiedObjectNodes}
@@ -102502,14 +101813,6 @@ case "mobius":
                           />
                           Dependency overlay
                         </label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
-                          <input
-                            type="checkbox"
-                            checked={geometryCreateActionsOverlayOpen}
-                            onChange={(e) => setGeometryCreateActionsOverlayOpen(e.target.checked)}
-                          />
-                          Create overlay
-                        </label>
                         <label
                           title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
                           style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}
@@ -104885,80 +104188,7 @@ case "mobius":
                             );
                           })()
                         ) : (
-                          <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
-                            {(GEOMETRY_OBJECT_REGISTRY[geometrySelectedObject.type]?.params ?? []).map(
-                              (param: GeometryParamDef) => {
-                                const value = (geometrySelectedObjectEditParams ?? geometrySelectedObject.params)[param.id];
-                                if (param.kind === "toggle") {
-                                  return (
-                                    <label key={param.id} style={{ display: "flex", gap: 6, fontSize: 11 }}>
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(value)}
-                                        onChange={(e) =>
-                                          handleUpdateGeometryObjectParam(
-                                            geometrySelectedObject.id,
-                                            param.id,
-                                            e.target.checked
-                                          )
-                                        }
-                                      />
-                                      {param.label}
-                                    </label>
-                                  );
-                                }
-                                if (param.kind === "select") {
-                                  return (
-                                    <label key={param.id} style={{ fontSize: 11, fontWeight: 600 }}>
-                                      {param.label}
-                                      <select
-                                        value={String(value ?? "")}
-                                        onChange={(e) =>
-                                          handleUpdateGeometryObjectParam(
-                                            geometrySelectedObject.id,
-                                            param.id,
-                                            e.target.value
-                                          )
-                                        }
-                                        style={{ width: "100%", marginTop: 4 }}
-                                      >
-                                        {(param.options ?? []).map((opt) => (
-                                          <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </label>
-                                  );
-                                }
-                                return (
-                                  <label key={param.id} style={{ fontSize: 11, fontWeight: 600 }}>
-                                    {param.label}
-                                    <input
-                                      data-testid={`geometry-object-param-${param.id}`}
-                                      type="number"
-                                      min={param.min}
-                                      max={param.max}
-                                      step={param.step ?? 0.1}
-                                      value={typeof value === "number" ? value : Number(value ?? 0)}
-                                      onChange={(e) => {
-                                        const raw = Number(e.target.value);
-                                        if (!Number.isFinite(raw)) return;
-                                        const min = param.min ?? -Infinity;
-                                        const max = param.max ?? Infinity;
-                                        handleUpdateGeometryObjectParam(
-                                          geometrySelectedObject.id,
-                                          param.id,
-                                          clampNumber(raw, min, max)
-                                        );
-                                      }}
-                                      style={{ width: "100%", marginTop: 4 }}
-                                    />
-                                  </label>
-                                );
-                              }
-                            )}
-                          </div>
+                          renderGeometryObjectParameters(geometrySelectedObject)
                         )}
                         </div>
                         <div
@@ -106525,16 +105755,10 @@ case "mobius":
                           Select an object in the Scene tab to edit parameters and material.
                         </div>
                       ))}
-                    {geometryProceduralPanelTab === "history" && (
-                      <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
+                    {geometryHistoryDockHost && createPortal(
+                      <div data-testid="geometry-operation-history">
                         {geometrySelectedSceneObject ? (
-                          <div
-                            style={{
-                              display: "grid",
-                              gap: 10,
-                              gridTemplateColumns: "minmax(260px, 1fr) minmax(300px, 1.1fr)",
-                            }}
-                          >
+                          <div className="geometry-history-columns">
                             <div
                               style={{
                                 border: "1px solid #dbe2ea",
@@ -106785,7 +106009,8 @@ case "mobius":
                             Select an object in the Scene tab to inspect operation history.
                           </div>
                         )}
-                      </div>
+                      </div>,
+                      geometryHistoryDockHost
                     )}
                     {geometryProceduralPanelTab === "theory" && (
                       <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
@@ -110783,7 +110008,10 @@ case "mobius":
               </section>
             </div>
 
-            {!isGeometryStackedLayout && showGeometryLeftPanel && <div onMouseDown={startDragLeft} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />}
+            {!isGeometryStackedLayout && showGeometryLeftPanel && !geometryScriptDockActive && (
+              <div onMouseDown={(event) => startDragLeft(event, { min: 260, max: 310 })}
+                onDoubleClick={() => setLeftWidth(285)} style={splitterStyle} />
+            )}
 
             {/* RIGHT */}
             <div
@@ -110812,7 +110040,32 @@ case "mobius":
                 alignItems: "stretch",
               }}
             >
-              {geometryViewerControlsOpen &&
+              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
+                geometryViewerControlsHaveRoom &&
+                !geometryPanelsAsDrawers &&
+                !isPhoneLandscapeLayout && (
+                <ViewerControlsModeSelect
+                  testId="geometry-viewer-controls-mode"
+                  value={geometryViewerControlsDensity}
+                  onChange={(mode: ViewerControlsMode) => {
+                    if (mode === "hidden") {
+                      setGeometryViewerControlsOpen(false);
+                      return;
+                    }
+                    setGeometryViewerControlsDensity(mode);
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right:
+                      showGeometryRightPanel && !isGeometryStackedLayout
+                        ? geometryRightPanelWidth + 24
+                        : 10,
+                    zIndex: 60,
+                  }}
+                />
+              )}
+              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
                 !geometryViewerControlsHaveRoom &&
                 !geometryPanelsAsDrawers &&
                 !isPhoneLandscapeLayout && (
@@ -110859,7 +110112,7 @@ case "mobius":
                   />
                 </div>
               )}
-              {geometryViewerControlsOpen &&
+              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
                 geometryViewerControlsHaveRoom &&
                 !geometryPanelsAsDrawers &&
                 !isPhoneLandscapeLayout && (
@@ -110873,6 +110126,10 @@ case "mobius":
                   gridColumn: isGeometryStackedLayout ? undefined : "1",
                   gridRow: isGeometryStackedLayout ? undefined : "1",
                   borderBottom: "1px solid #9fb0c7",
+                  maxHeight: isGeometryStackedLayout ? undefined : "min(160px, 22vh)",
+                  overflowY: isGeometryStackedLayout ? undefined : "auto",
+                  padding:
+                    geometryViewerControlsDensity === "compact" ? "3px 170px 3px 5px" : "5px 170px 5px 7px",
                   background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                 }}
               >
@@ -111101,14 +110358,6 @@ case "mobius":
                       />
                       {geometryViewerControlsDensity === "compact" ? "Deps" : "Dependencies"}
                     </label>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={geometryCreateActionsOverlayOpen}
-                        onChange={(e) => setGeometryCreateActionsOverlayOpen(e.target.checked)}
-                      />
-                      {geometryViewerControlsDensity === "compact" ? "Create" : "Create overlay"}
-                    </label>
                     <label
                       title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
                       style={viewerControlCheckStyle}
@@ -111328,7 +110577,7 @@ case "mobius":
                 />
               </ViewerControlsStrip>
               )}
-              {geometryMode === "procedural" && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
+              {geometryMode === "procedural" && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
                 <div
                   style={{
                     width: "100%",
@@ -111422,12 +110671,7 @@ case "mobius":
                       </ContextualActionStripAction>
                       <ContextualActionStripAction
                         testId="geometry-context-history"
-                        onClick={() => {
-                          setGeometryMode("procedural");
-                          setGeometryProceduralPanelTab("object");
-                          setGeometryRightPanelTab("actions");
-                          setGeometryCreateActionStatus("History is open in the Geometry inspector.");
-                        }}
+                        onClick={() => setGeometryBottomTab("history")}
                         disabled={!geometrySelectedSceneObject}
                         disabledReason="Select an object to open its history."
                       >
@@ -111492,11 +110736,10 @@ case "mobius":
                     missingScene={(geometryMode === "scratch" || geometryMode === "workbook") && !geometryConstructionState}
                     scriptInViewport={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
                     onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />
-                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive &&
-                    !geometryInlineObjectControls && !geometryViewportPreviewCanApply && (
+                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && !geometryInlineObjectControls && !geometryViewportPreviewCanApply && geometryObjectContextVisibleInViewer && (
                     geometryObjectControls
                   )}
-                  {!geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
+                  {!geometryPrimitivePlacement && !geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
                     <button
                       type="button"
                       data-testid="geometry-viewer-controls-show"
@@ -112331,90 +111574,6 @@ case "mobius":
                       )}
                     </div>
                   )}
-                  {geometryMode === "procedural" &&
-                    (geometryInteraction.placement || (geometryProceduralPanelTab === "create" &&
-                      geometryCreateActionsOverlayOpen && geometryGallerySelectedCard)) && (
-                      <div
-                        data-testid="geometry-viewport-create-overlay"
-                        style={{
-                          position: "absolute",
-                          left: 10,
-                          bottom: 10,
-                          zIndex: 8,
-                          width: "min(340px, calc(100% - 20px))",
-                          border: "1px solid #b6c6db",
-                          borderRadius: 8,
-                          background: "rgba(255,255,255,0.94)",
-                          boxShadow: "0 10px 28px rgba(15,23,42,0.16)",
-                          padding: "8px 10px",
-                          display: "grid",
-                          gap: 8,
-                          fontSize: 11,
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 12, fontWeight: 800, overflowWrap: "anywhere" }}>
-                              {geometryInteraction.placement?.name ?? geometryGallerySelectedCard?.name}
-                            </div>
-                            {!geometryInteraction.placement && <div style={{ color: "#64748b" }}>{geometryGallerySelectedCard?.badge}</div>}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={geometryInteraction.placement ? stopGeometryPlacement : () => setGeometryCreateActionsOverlayOpen(false)}
-                            aria-label={geometryInteraction.placement ? undefined : "Close create overlay"}
-                            style={{ fontSize: 10, padding: "2px 7px", flex: "0 0 auto" }}
-                          >
-                            {geometryInteraction.placement ? "Stop placing" : "Close"}
-                          </button>
-                        </div>
-                        {!geometryInteraction.placement && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            data-testid="geometry-viewport-add-selected"
-                            onClick={() => handleAddGeometryGallerySelectedAtOrigin(false)}
-                            disabled={geometryGalleryAddDisabled}
-                            style={{ fontSize: 10.5 }}
-                          >
-                            Add
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenGeometryGalleryCustomEditor()}
-                            disabled={geometryGalleryAddDisabled || !geometryGallerySelectedCard?.defaultRecipe}
-                            style={{ fontSize: 10.5 }}
-                          >
-                            Customize
-                          </button>
-                        </div>}
-                        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
-                          <span style={{ color: "#475569", fontWeight: 700 }}>Placement</span>
-                          {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.slice(0, 4).map((option) => {
-                            const active = geometryCreatePlacementTarget === option.id;
-                            return (
-                              <button
-                                key={`viewport-create-placement-${option.id}`}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() => {
-                                  setGeometryCreatePlacementTarget(option.id);
-                                  setGeometryAddEnterPlacementMode(true);
-                                  setGeometryCreatePlacementSnapToGrid(option.id === "on-grid");
-                                }}
-                                style={{ ...pill(active), fontSize: 10, padding: "2px 7px" }}
-                              >
-                                {option.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {(geometryInteraction.placement || geometryInteraction.phase === "preparing") && (
-                          <div role="status" data-phase={geometryInteraction.phase} style={{ color: "#1d4ed8", fontWeight: 600 }}>
-                            {geometryInteraction.instruction}
-                          </div>
-                        )}
-                      </div>
-                    )}
                   <div style={{
                     position: "relative", width: "100%",
                     height: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
@@ -112613,6 +111772,11 @@ case "mobius":
                       ? handleProceduralPickHoverMiss
                       : undefined
                   }
+                  placement={geometryPrimitivePlacement ? {
+                    dragType: GEOMETRY_PRIMITIVE_DRAG_TYPE,
+                    onHover: setGeometryPrimitiveHover,
+                    onTarget: handleGeometryPrimitiveTarget,
+                  } : undefined}
                   selectedMeshKey={
                     geometryMode === "procedural" && geometryProbeSelectionMode === "object" && !cleanScreenshotActive
                       ? geometrySelectedObjectId
@@ -112622,6 +111786,40 @@ case "mobius":
                     geometryMode === "procedural" && geometryProbeSelectionMode !== "object" ? geometrySelectedObjectId : null
                   }
                 />
+                  {geometryPrimitivePlacement && geometryGallerySelectedCard && (
+                    <GeometryPlacementToolbar
+                      key={geometryPrimitivePlacement}
+                      name={geometryGallerySelectedCard.name}
+                      parameters={geometryGalleryPreviewParamEntries}
+                      presets={geometryGallerySelectedCard.presets}
+                      presetId={geometryGallerySelectedPresetId ?? ""}
+                      target={geometryCreatePlacementTarget}
+                      targets={GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
+                      position={geometryPrimitivePreviewPoint ? fmt3(geometryPrimitivePreviewPoint) : null}
+                      message={geometryPrimitivePlacementMessage}
+                      hasTarget={!!geometryPrimitiveTarget}
+                      canConfirm={!!geometryPrimitivePreviewPoint}
+                      onParameter={(key, value) => setGeometryGalleryPreviewParams((current) => ({ ...current, [key]: value }))}
+                      onPreset={(id) => {
+                        setGeometryGallerySelectedPresetId(id || null);
+                        setGeometryGalleryPreviewParams({});
+                      }}
+                      onTarget={(target) => {
+                        setGeometryCreatePlacementTarget(target);
+                        setGeometryPrimitiveTarget(null);
+                        setGeometryPrimitivePlacementMessage("");
+                      }}
+                      onConfirm={confirmGeometryPrimitivePlacement}
+                      onCancel={cancelGeometryPrimitivePlacement}
+                      onCreateAtOrigin={handleCreateGeometryAtOrigin}
+                    />
+                  )}
+                  {geometryPendingPlacementObject && geometryInteraction.placement && (
+                    <div className="geometry-study-placement-status" data-testid="geometry-viewport-create-overlay">
+                      <span role="status">{geometryInteraction.instruction}</span>
+                      <button type="button" onClick={stopGeometryPlacement}>Cancel</button>
+                    </div>
+                  )}
                   {geometryEvidenceRendering&&geometryEvidenceField&&<div className="geometry-evidence-legend" data-testid="geometry-evidence-legend">
                     <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":geometryEvidenceSettings.quantity==="color"?geometryEvidenceField.coloring?.label:`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
                     {geometryEvidenceSettings.quantity!=="quality"&&!geometryEvidenceField.coloring?.rgb&&geometryEvidenceScalarCoverage.hasValues&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
@@ -112709,7 +111907,7 @@ case "mobius":
                     onOpenFeature={navigateGeometryJourneyFeature}
                   />
                 )}
-                {geometryMode === "procedural" && geometryStats.objectCount === 0 && !cleanScreenshotActive && (
+                {geometryMode === "procedural" && !geometryPrimitivePlacement && geometryStats.objectCount === 0 && !cleanScreenshotActive && (
                   <div
                     data-testid="geometry-empty-scene"
                     style={{
@@ -112734,7 +111932,7 @@ case "mobius":
                     </div>
                   </div>
                 )}
-                {!geometryCompactObjectSelection && geometryMode === "procedural" && !cleanScreenshotActive && (
+                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && !cleanScreenshotActive && (
                   <div
                     data-testid="geometry-viewport-selection-breadcrumb"
                     style={{
@@ -112760,7 +111958,7 @@ case "mobius":
                     {geometrySelectionBreadcrumb}
                   </div>
                 )}
-                {!geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
+                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
                   <ContextualViewportPreviewBadge
                     testId="geometry-viewport-command-preview"
                     preview={geometryVisibleContextualViewportPreview}
@@ -112785,7 +111983,7 @@ case "mobius":
                     }}
                   />
                 )}
-                {!geometryCompactObjectSelection && geometryMode === "procedural" &&
+                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" &&
                   geometryProbeSelectionMode === "object" &&
                   !!geometrySelectedSceneObject &&
                   !cleanScreenshotActive && (
@@ -112811,7 +112009,7 @@ case "mobius":
                       {OBJECT_CONTEXT_COPY.geometry.wholeSelected}
                     </div>
                   )}
-                {geometryEdgeViewportTooltip && (
+                {!geometryPrimitivePlacement && geometryEdgeViewportTooltip && (
                   <div
                     data-testid="geometry-edge-hover-tooltip"
                     style={{
@@ -112933,8 +112131,8 @@ case "mobius":
                 </div>
                 {showGeometryRightPanel && !isGeometryStackedLayout && (
                   <div
-                    onMouseDown={startDragRight}
-                    onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))}
+                    onMouseDown={(event) => startDragRight(event, { min: 300, max: 350 })}
+                    onDoubleClick={() => setRightWidth(325)}
                     style={{
                       ...splitterStyle,
                       gridColumn: "2",
@@ -112947,8 +112145,9 @@ case "mobius":
                     data-testid="geometry-right-panel"
                     style={{
                       ...styles.panelLeft,
+                      minHeight: 0,
                       width: isGeometryStackedLayout ? "100%" : geometryRightPanelWidth,
-                      maxWidth: isGeometryStackedLayout ? "100%" : maxRight,
+                      boxSizing: "border-box",
                       maxHeight: isGeometryStackedLayout ? Math.max(180, Math.floor(viewportSize.height * 0.42)) : undefined,
                       overflowY: "auto",
                       order: isGeometryStackedLayout ? 3 : 0,
@@ -112966,28 +112165,6 @@ case "mobius":
                         </button>
                       </div>
                     )}
-                    <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
-                      {(["inspector", "workbook"] as const).map((tab) => {
-                        const active = geometryRightPanelMode === tab;
-                        return (
-                          <button
-                            key={`geometry-right-panel-mode-${tab}`}
-                            type="button"
-                            onClick={() => {
-                              setGeometryRightPanelMode(tab);
-                              if (tab === "workbook") {
-                                openGeometryWorkbookMode(geometryScratchSceneSeed);
-                                setGeometryWorkbookUiMode("full");
-                              }
-                            }}
-                            style={pill(active)}
-                            aria-pressed={active}
-                          >
-                            {tab === "inspector" ? "Inspector" : "Workbook"}
-                          </button>
-                        );
-                      })}
-                    </div>
                     <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
                       <div style={{ fontSize: 12, fontWeight: 800, color: "#0f172a" }}>INSPECTOR</div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -112998,7 +112175,6 @@ case "mobius":
                           ["analysis", "Analysis"],
                           ["diagnostics", "Diagnostics"],
                           ["provenance", "Provenance"],
-                          ["history", "History"],
                           ["actions", "Actions"],
                         ] as const).map(([tabId, label]) => (
                           <button
@@ -113650,20 +112826,6 @@ case "mobius":
                             {geometryActiveAnalysisInspectorRecord.lifecycle === "stale" && <div style={{ color: "#9a3412" }}>Payload preserved for inspection; viewport publication is blocked.</div>}
                           </>
                         ) : <div style={{ color: "#64748b" }}>No analysis diagnostics yet.</div>}
-                      </div>
-                    ) : geometryRightPanelTab === "history" ? (
-                      <div data-testid="geometry-analysis-history-inspector" style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: "8px 10px", background: "#fff", display: "grid", gap: 8, fontSize: 11 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700 }}>Analysis History</div>
-                        {geometrySavedAnalysisResults.length > 0 && <div style={{ display: "grid", gap: 4 }}>
-                          <strong>Saved results</strong>
-                          {geometrySavedAnalysisResults.slice(0, 12).map((entry) => <button key={entry.id} type="button" onClick={() => { setGeometrySelectedSavedAnalysisResultId(entry.id); setGeometryRightPanelTab("analysis"); }} style={{ textAlign: "left" }}>{entry.name} · {entry.lifecycle} · {new Date(entry.updatedAt).toLocaleString()}</button>)}
-                        </div>}
-                        <div style={{ display: "grid", gap: 4 }}>
-                          <strong>Shared result lifecycle</strong>
-                          {geometryAnalysisResultStore.history.length
-                            ? geometryAnalysisResultStore.history.slice(0, 16).map((entry) => <button key={entry.id} type="button" onClick={() => { setGeometryQuickAnalysisSelectedResultId(entry.resultKey); setGeometrySelectedSavedAnalysisResultId(null); setGeometryRightPanelTab("analysis"); }} style={{ textAlign: "left" }}>{entry.kind} · {geometryInspectorLifecycleState(entry.state)} · r{entry.identity.revision} · {new Date(entry.timestamp).toLocaleString()}</button>)
-                            : <div style={{ color: "#64748b" }}>No analysis runs yet.</div>}
-                        </div>
                       </div>
                     ) : geometryRightPanelTab === "actions" ? (
                           <div
@@ -114920,6 +114082,18 @@ case "mobius":
                         ) : (
                           <div style={{ color: "#64748b" }}>Select a scene object to inspect object properties.</div>
                         )}
+                        {geometrySelectedObject && geometrySelectedObject.type !== "polyhedron" && geometryProceduralPanelTab !== "object" && (
+                          <details open>
+                            <summary>Parameters</summary>
+                            {renderGeometryObjectParameters(geometrySelectedObject)}
+                            {!geometryObjectLiveRebuild && (
+                              <button type="button" disabled={!geometrySelectedObjectDraftParams}
+                                onClick={() => handleRebuildGeometryObject(geometrySelectedObject.id)}>
+                                Apply parameters
+                              </button>
+                            )}
+                          </details>
+                        )}
                         {geometrySelectedSceneMeshInfo && (
                           <div
                             data-testid="geometry-properties-mesh"
@@ -114992,6 +114166,78 @@ case "mobius":
                 )}
               </div>
             </div>
+          </div>
+          {geometryMode === "procedural" && (
+            <section className="geometry-bottom-panel" aria-label="Geometry dock" data-testid="geometry-bottom-panel">
+              <nav className="geometry-bottom-bar" aria-label="Geometry dock panels">
+                {GEOMETRY_BOTTOM_TABS.map(({ id, label, testId }) => (
+                  <button type="button" key={id} data-testid={testId} aria-expanded={geometryBottomTab === id}
+                    aria-controls={geometryBottomTab === id ? "geometry-bottom-content" : undefined}
+                    onClick={() => setGeometryBottomTab((active) => active === id ? null : id)}>
+                    {label}
+                  </button>
+                ))}
+              </nav>
+              {geometryBottomTab && (
+                <div className="geometry-bottom-content" id="geometry-bottom-content" key={geometryBottomTab}
+                  data-testid={`geometry-bottom-content-${geometryBottomTab}`}
+                  ref={geometryBottomTab === "kernel" ? setGeometryKernelDockHost
+                    : geometryBottomTab === "history" ? setGeometryHistoryDockHost : undefined}>
+                  {geometryBottomTab === "results" && (
+                    <div className="geometry-bottom-list" data-testid="geometry-analysis-history-inspector">
+                      {geometrySavedAnalysisResults.length > 0 && <strong>Saved results</strong>}
+                      {geometrySavedAnalysisResults.slice(0, 12).map((entry) => (
+                        <button key={entry.id} type="button" onClick={() => {
+                          setGeometrySelectedSavedAnalysisResultId(entry.id);
+                          showGeometryResultInspector();
+                        }}>
+                          {entry.name} · {entry.lifecycle} · {new Date(entry.updatedAt).toLocaleString()}
+                        </button>
+                      ))}
+                      {geometryAnalysisResultStore.history.length > 0 && <strong>Recent runs</strong>}
+                      {geometryAnalysisResultStore.history.slice(0, 16).map((entry) => (
+                        <button key={entry.id} type="button" onClick={() => {
+                          setGeometryQuickAnalysisSelectedResultId(entry.resultKey);
+                          setGeometrySelectedSavedAnalysisResultId(null);
+                          showGeometryResultInspector();
+                        }}>
+                          {entry.kind} · {geometryInspectorLifecycleState(entry.state)} · r{entry.identity.revision} · {new Date(entry.timestamp).toLocaleString()}
+                        </button>
+                      ))}
+                      {!geometrySavedAnalysisResults.length && !geometryAnalysisResultStore.history.length && "No analysis results yet."}
+                    </div>
+                  )}
+                  {geometryBottomTab === "workbook" && (
+                    <div className="geometry-bottom-list">
+                      {workbooks.map((workbook) => (
+                        <details key={workbook.id} open={workbook.id === activeWorkbookId}>
+                          <summary>{workbook.title}</summary>
+                          <div className="geometry-button-row">
+                            {workbook.stages.map((stage) => (
+                              <button type="button" key={stage.id} onClick={() => {
+                                setActiveWorkbookId(workbook.id);
+                                setActiveStageId(stage.id);
+                                setGeometryMode("workbook");
+                                setGeometryWorkbookUiMode("full");
+                              }}>
+                                {stage.title} ({stage.blocks.length})
+                              </button>
+                            ))}
+                          </div>
+                        </details>
+                      ))}
+                      {!workbooks.length && (
+                        <button type="button" onClick={() => {
+                          openGeometryWorkbookMode(geometryScratchSceneSeed);
+                          setGeometryWorkbookUiMode("full");
+                        }} disabled={IS_REPLAY_MODE}>Create workbook</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
           </div>
           )
         ) : (

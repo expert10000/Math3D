@@ -13,6 +13,7 @@ export type GeometryProceduralPanelTab =
   | "view"
   | "history"
   | "analysis"
+  | "library"
   | "demonstrations"
   | "debug"
   | "theory"
@@ -46,6 +47,7 @@ export const GEOMETRY_PROCEDURAL_PANEL_VALUES: GeometryProceduralPanelTab[] = [
   "view",
   "history",
   "analysis",
+  "library",
   "demonstrations",
   "debug",
   "theory",

@@ -261,7 +261,8 @@ test("Geometry Add Object visual baseline", async () => {
       await procedural.click();
     }
     const panel = page.getByTestId("geometry-left-panel");
-    await expect(panel.getByRole("button", { name: "Place in scene", exact: true })).toBeVisible();
+    await page.getByTestId("geometry-primary-create").click();
+    await expect(panel.getByRole("button", { name: "Create at origin", exact: true })).toBeVisible();
     await waitForImagesLoaded(panel.getByTestId("geometry-gallery"));
     await expect(panel).toHaveScreenshot("geometry-gallery-cards.png", geometrySnapshotOpts);
   } finally {

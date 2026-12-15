@@ -23,6 +23,7 @@ import {
   type SurfaceTopologyGizmoDragInfo,
   type SurfaceTopologyGizmoTarget,
   type SurfaceViewerPickModifiers,
+  type SurfaceViewerPlacement,
 } from "./SurfaceViewer";
 import type { GeometryScene, Polygon3 } from "../geometry/types";
 import { buildGeometryRenderData } from "../geometry/render";
@@ -113,6 +114,7 @@ export type GeometryViewerProps = {
   } | null;
   onShiftWheelScale?: (info: { delta: number }) => void;
   pickEnabled?: boolean;
+  placement?: SurfaceViewerPlacement;
   onPick?: (info: {
     point: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
@@ -223,6 +225,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   dragPlaneAnchor = null,
   onShiftWheelScale,
   pickEnabled = false,
+  placement,
   onPick,
   onPickMiss,
   onPickHover,
@@ -525,6 +528,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
           : undefined
       }
       onInspectPickMiss={pickEnabled ? onPickMiss : undefined}
+      inspectPlacement={placement}
       onInspectHover={
         pickEnabled && onPickHover
           ? (info) => {

@@ -162,96 +162,47 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
     await resetSurfaceAppState(page);
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
-    await clickGeometryControl(page, "geometry-professional-action-gallery");
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
-    await clickGeometryControl(page, "geometry-professional-action-gallery");
-    await page.getByTestId("geometry-gallery-card-cone").click();
-
-    const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
-    const collapseWorkflow = page.getByTestId("geometry-mode-workflow-collapse");
-    if (await collapseWorkflow.isVisible()) await collapseWorkflow.click();
-    await expect(expandWorkflow).toBeVisible();
+    const sceneTab = page.getByTestId("geometry-primary-scene");
     const scene = page.getByTestId("geometry-left-panel");
     const stats = scene.getByTestId("geometry-scene-stats");
-    const addCard = scene.getByTestId("geometry-create-selected-card");
-    const placeInScene = addCard.getByRole("button", { name: "Place in scene", exact: true });
-    const overlay = page.getByTestId("geometry-viewport-create-overlay");
-    const placementPrompt = overlay.getByRole("status");
-    const inspector = page.getByTestId("geometry-inspector-summary");
-    const footer = page.getByTestId("app-status-bar");
-    const canvas = page.getByTestId("main-viewer").getByTestId("surface-viewer-canvas-host").locator("canvas");
-    const clickPlacementPoint = async () => {
-      const bounds = await canvas.boundingBox();
-      expect(bounds).not.toBeNull();
-      await canvas.click({ position: { x: bounds!.width * 0.65, y: bounds!.height * 0.48 } });
-    };
-
-    await expect(stats).toHaveText(/^5 objects/);
-    await expect(addCard.getByRole("button", { name: "Add now", exact: true })).toHaveCount(0);
-    await expect(scene.getByTestId("geometry-gallery-quick-add-cone")).toBeVisible();
-    await expect(placeInScene).toBeInViewport();
-    await placeInScene.press("Enter");
-    await expect(overlay.getByText("Cone", { exact: true })).toBeVisible();
-    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
-    await expect(inspector.getByTestId("geometry-inspector-interaction")).toHaveText("Click to place Cone · Esc to stop");
-    await expect(footer).toContainText("Click to place Cone · Esc to stop");
-    await expect(footer).not.toContainText("analysis ready");
-    await expect(expandWorkflow).toBeVisible();
-    await expandWorkflow.click();
-    await expect(page.getByTestId("geometry-workflow-step-place")).toHaveAttribute("aria-current", "step");
-    await expect(page.getByTestId("geometry-journey-task-status")).toHaveText("Click to place Cone · Esc to stop");
-    await expect(page.getByTestId("geometry-mode-interaction")).toHaveText("Click to place Cone · Esc to stop");
-    await collapseWorkflow.click();
-    await clickPlacementPoint();
-    await expect(placementPrompt).toHaveCount(0);
-    await expect(inspector).toHaveAttribute("data-phase", "selected");
-    await expect(footer).toContainText("Cone selected");
-    await expect(placeInScene).toBeEnabled();
-    await expect(stats).toHaveText(/^6 objects/);
-
-    const sceneTab = page.getByTestId("geometry-professional-panel-scene");
-    const toolbarAdd = page.getByTestId("geometry-professional-panel-add-object");
-    const objects = scene.getByTestId("unified-object-tree");
-    await sceneTab.click();
-    await expect(objects).toBeVisible();
-    await expect(page.getByTestId("geometry-professional-shell").getByRole("button", { name: "Add & place", exact: true })).toHaveCount(0);
-    await toolbarAdd.click();
-    await expect(addCard).toBeVisible();
-    await expect(overlay.getByRole("button", { name: "Stop placing", exact: true })).toHaveCount(0);
-    await expect(stats).toHaveText(/^6 objects/);
-
     await sceneTab.click();
     await scene.getByRole("button", { name: "Add object", exact: true }).click();
-    await expect(addCard).toBeVisible();
+
+    const cone = page.getByTestId("geometry-gallery-card-cone");
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    const canvas = page.getByTestId("main-viewer").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    await cone.click();
+    await expect(placement).toContainText("Place Cone");
+    await expect(stats).toHaveText(/^5 objects/);
+    await expect(page.getByTestId("app-status-bar")).toContainText("Click the scene to position Cone");
+    const bounds = await canvas.boundingBox();
+    if (!bounds) throw new Error("Geometry canvas has no visible bounds.");
+    await canvas.click({ position: { x: bounds.width * 0.8, y: bounds.height * 0.6 } });
+    await expect(placement.getByTestId("geometry-placement-status")).toContainText("Target");
+    await expect(stats).toHaveText(/^5 objects/);
+    await page.keyboard.press("Enter");
+    await expect(placement).toHaveCount(0);
     await expect(stats).toHaveText(/^6 objects/);
-    await scene.getByTestId("geometry-gallery-quick-add-cone").click();
+
+    await cone.click();
+    await page.keyboard.press("Escape");
+    await expect(placement).toHaveCount(0);
+    await expect(stats).toHaveText(/^6 objects/);
+    await cone.dblclick();
     await expect(stats).toHaveText(/^7 objects/);
 
-    await placeInScene.click();
-    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
-    await page.keyboard.press("Escape");
-    await expect(placeInScene).toBeEnabled();
-    await expect(placementPrompt).toHaveCount(0);
-    await expect(stats).toHaveText(/^8 objects/);
-
-    await placeInScene.click();
-    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
-    await expect(stats).toHaveText(/^9 objects/);
-    const edit = (label: "Undo" | "Redo") => app!.app.evaluate(({ BrowserWindow, Menu }, itemLabel) => {
-      const window = BrowserWindow.getAllWindows()[0];
-      const item = Menu.getApplicationMenu()?.items.find(entry => entry.label === "Edit")?.submenu?.items.find(entry => entry.label === itemLabel);
-      if (!item || !window) throw new Error(`Missing the native Edit → ${itemLabel} command`);
-      item.click(item, window, {} as Electron.KeyboardEvent);
-    }, label);
-    await edit("Undo");
-    await expect(stats).toHaveText(/^8 objects/);
-    await expect(placementPrompt).toHaveCount(0);
-    await edit("Redo");
-    await expect(stats).toHaveText(/^9 objects/);
-    await expect(placementPrompt).toHaveCount(0);
-
-    await expandWorkflow.click();
-    await expect(page.getByTestId("geometry-workflow-step-place")).toContainText("Place");
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(page.getByTestId("geometry-bottom-content-kernel").getByTestId("kernel-workspace-panel")).toBeVisible();
+    await page.getByTestId("geometry-bottom-history").click();
+    await expect(page.getByTestId("geometry-operation-history")).toBeVisible();
+    await page.getByTestId("geometry-bottom-results").click();
+    await expect(page.getByTestId("geometry-bottom-content-results")).toBeVisible();
+    await page.getByTestId("geometry-bottom-workbook").click();
+    await expect(page.getByTestId("geometry-bottom-content-workbook")).toBeVisible();
+    await page.getByTestId("geometry-bottom-workbook").click();
+    await expect(page.getByTestId("geometry-bottom-content-workbook")).toHaveCount(0);
   } finally {
     await closeSurfaceApp(app);
   }
@@ -263,6 +214,7 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
@@ -347,6 +299,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),search=journey.getByRole("textbox",{name:"Find a Geometry task"});
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};

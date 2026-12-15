@@ -126,11 +126,11 @@ async function openMeshGallery(page: Page): Promise<void> {
 
 async function openGeometryBoxForObjectMode(page: Page): Promise<void> {
   await selectSection(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   await clickGeometryControl(page, "geometry-mode-procedural");
   await clickGeometryControl(page, "geometry-workflow-step-create");
   await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
-  await page.getByTestId("geometry-gallery-quick-add-box").click();
+  await page.getByTestId("geometry-gallery-card-box").dblclick();
   await expect(page.getByTestId("geometry-pick-committed")).toBeVisible();
   await clickGeometryControl(page, "geometry-workflow-step-transform");
   await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");

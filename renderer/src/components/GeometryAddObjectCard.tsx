@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { DragEvent, KeyboardEvent, ReactNode } from "react";
 import type { GeometryGalleryCard } from "../geometry/objectGalleryCatalog";
 
 export type GeometryGalleryDirection = "left" | "right" | "up" | "down";
@@ -16,29 +16,18 @@ type Props = {
   favorite: boolean;
   preview: ReactNode;
   onSelect: () => void;
-  onAdd: () => void;
+  onCreateDefault: () => void;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragEnd: () => void;
   onToggleFavorite: () => void;
   onNavigate: (target: HTMLButtonElement, direction: GeometryGalleryDirection) => void;
 };
 
 export function GeometryAddObjectCard({
-  card, selected, favorite, preview, onSelect, onAdd, onToggleFavorite, onNavigate,
+  card, selected, favorite, preview, onSelect, onCreateDefault, onDragStart, onDragEnd, onToggleFavorite, onNavigate,
 }: Props) {
   const canAdd = card.supported && Boolean(card.defaultRecipe);
-  const add = () => {
-    if (!canAdd) return;
-    onSelect();
-    onAdd();
-  };
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (!event.repeat) {
-        if (canAdd) add();
-        else onSelect();
-      }
-      return;
-    }
     const direction = arrowDirections[event.key];
     if (direction) {
       event.preventDefault();
@@ -56,7 +45,11 @@ export function GeometryAddObjectCard({
         aria-label={card.name}
         title={card.description}
         onClick={onSelect}
-        onDoubleClick={add}
+        aria-disabled={!canAdd}
+        draggable={canAdd}
+        onDoubleClick={() => { if (canAdd) onCreateDefault(); }}
+        onDragStart={canAdd ? onDragStart : undefined}
+        onDragEnd={canAdd ? onDragEnd : undefined}
         onKeyDown={handleKeyDown}
       >
         <span className="geometry-add-card-preview">{preview}</span>
@@ -76,16 +69,6 @@ export function GeometryAddObjectCard({
           onClick={onToggleFavorite}
         >
           <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
-        </button>
-        <button
-          type="button"
-          className="geometry-add-quick"
-          data-testid={`geometry-gallery-quick-add-${card.id}`}
-          aria-label={`Add ${card.name}`}
-          disabled={!canAdd}
-          onClick={add}
-        >
-          Add
         </button>
       </div>
     </article>

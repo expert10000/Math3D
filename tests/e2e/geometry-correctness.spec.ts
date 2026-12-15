@@ -246,7 +246,7 @@ test("Geometry gallery Pyramid measures enclosed volume and creates both qualifi
     await clickGeometryControl(page, "geometry-mode-procedural");
     await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-search").fill("Pyramid");
-    await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
+    await page.getByTestId("geometry-gallery-card-pyramid").dblclick();
 
     const analysis = page.getByTestId("geometry-professional-panel-analysis");
     const scene = page.getByTestId("geometry-professional-panel-scene");
@@ -605,7 +605,7 @@ test("Geometry measures the surface centroid and center of mass of the gallery P
     await clickGeometryControl(page, "geometry-mode-procedural");
     await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-search").fill("Pyramid");
-    await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
+    await page.getByTestId("geometry-gallery-card-pyramid").dblclick();
     await clickGeometryControl(page, "geometry-professional-panel-object");
     const left = page.getByTestId("geometry-left-panel");
     await left.getByRole("spinbutton", { name: "Radius", exact: true }).fill(String(Math.SQRT2));

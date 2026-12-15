@@ -5,7 +5,7 @@ export type GeometryInteractionState = {
 };
 
 type GeometryInteractionInputs = {
-  placement: { name: string; preview: boolean } | null;
+  placement: { name: string; preview: boolean; draft?: boolean } | null;
   computing: boolean;
   transform: "translate" | "rotate" | "scale" | null;
   editing: boolean;
@@ -18,7 +18,9 @@ export function deriveGeometryInteraction({ placement, computing, transform, edi
   if (placement) {
     return {
       phase: placement.preview ? "previewing" : "placing",
-      instruction: placement.preview ? `Click to confirm placement of ${placement.name} · Esc to stop` : `Click to place ${placement.name} · Esc to stop`,
+      instruction: placement.draft
+        ? placement.preview ? `Confirm placement of ${placement.name} · Enter to confirm` : `Click the scene to position ${placement.name} · Esc to cancel`
+        : placement.preview ? `Click to confirm placement of ${placement.name} · Esc to stop` : `Click to place ${placement.name} · Esc to stop`,
       placement: { name: placement.name },
     };
   }

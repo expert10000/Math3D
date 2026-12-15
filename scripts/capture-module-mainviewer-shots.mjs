@@ -124,13 +124,13 @@ async function captureGeometry(page) {
   await wait(500);
   await clickVisibleButton(page, "L1");
   await wait(300);
-  await clickVisibleByTestId(page, "geometry-gallery-quick-add-torus");
+  await page.getByTestId("geometry-gallery-card-torus").dblclick();
   await wait(800);
   await clickVisibleButton(page, "Fit scene");
   await wait(500);
   await screenshotMainViewer(page, "geometry-mainviewer-a.png");
 
-  await clickVisibleByTestId(page, "geometry-gallery-quick-add-dodecahedron");
+  await page.getByTestId("geometry-gallery-card-dodecahedron").dblclick();
   await wait(800);
   await clickVisibleButton(page, "Fit scene");
   await wait(500);

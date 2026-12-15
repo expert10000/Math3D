@@ -47,11 +47,11 @@ async function openLegacyMeshAnalysisControls(page: Page): Promise<void> {
 async function openGeometryPrimitiveInMeshAnalyze(page: Page, primitive: "sphere" | "box"): Promise<void> {
   await resetSurfaceAppState(page);
   await selectSection(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible({ timeout: 15_000 });
 
   await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
   await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
-  await page.getByTestId(`geometry-gallery-quick-add-${primitive}`).click();
+  await page.getByTestId(`geometry-gallery-card-${primitive}`).dblclick();
   await expect(page.getByTestId("geometry-pick-committed")).toBeVisible({ timeout: 15_000 });
 
   await firstVisible(page.getByTestId("geometry-workflow-step-analyze")).then((button) => button.click());
