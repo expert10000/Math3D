@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest, compareImaginaryQuadraticPrimeClasses,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
-  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement,
+  createProjectAlgebraEvidence, createProjectAlgebraObjectId,
+  evaluateSageInertLocalElement, evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement,
   inspectImaginaryQuadraticPrime, parseMath3DProject,
   inspectImaginaryQuadraticPrimePower,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
@@ -272,6 +273,35 @@ describe("SAGE-G03 quadratic local extensions", () => {
     reject({ ...result, inertIntegralGenerator: { ...inertIntegralGenerator, polynomial: ["1", "-1", "1"] } }, /relation or polynomial/);
     reject({ ...result, branches: [{ ...branch, generatorResidue: "1 + ω̄" }] }, /prime-ideal residue/);
     reject({ ...result, branches: [{ ...branch, residueOrder: 2 }] }, /residue degree/);
+
+    const input = buildSageLocalExtensionInput(reopened, target, 2, 6);
+    const saved = parseSageLocalExtensionResult(reopened.algebraEvidence?.[0].result, input);
+    const evaluate = (u: string, v: string, d: string) =>
+      evaluateSageInertLocalElement(saved, input, { coefficients: [u, v], denominator: d });
+    const scale = BigInt(multiplier);
+    const inBasis = (constant: bigint, coefficient: bigint, denominator: bigint) =>
+      evaluate(String(constant * scale - coefficient * BigInt(offset)), String(coefficient), String(denominator * scale));
+    expect(inBasis(0n, 1n, 3n)).toEqual({
+      constant: { numerator: "0", denominator: "1" }, omegaCoefficient: { numerator: "1", denominator: "3" },
+      valuation: 0, residue: [0n, 1n],
+      expansion: { numerator: [0n, 43n], denominator: 1n, relativePrecision: 6, absolutePrecision: 6 },
+    });
+    expect(inBasis(0n, 1n, 2n)).toMatchObject({
+      omegaCoefficient: { numerator: "1", denominator: "2" }, valuation: -1, residue: null,
+      expansion: { numerator: [0n, 1n], denominator: 2n, relativePrecision: 6, absolutePrecision: 5 },
+    });
+    expect(inBasis(0n, 1n, 128n)).toMatchObject({ valuation: -7, residue: null,
+      expansion: { numerator: [0n, 1n], denominator: 128n, absolutePrecision: -1 } });
+    expect(inBasis(1n, 1n, 1n)).toMatchObject({ valuation: 0, residue: [1n, 1n] });
+    expect(inBasis(0n, 2n, 1n)).toMatchObject({ valuation: 1, residue: [0n, 0n],
+      expansion: { numerator: [0n, 2n], denominator: 1n, absolutePrecision: 7 } });
+    expect(inBasis(0n, -1n, 3n)).toMatchObject({ valuation: 0, residue: [0n, 1n],
+      expansion: { numerator: [0n, 21n], denominator: 1n } });
+    expect(evaluate("0", "0", "1")).toMatchObject({ valuation: "infinity", residue: [0n, 0n], expansion: null });
+    expect(() => evaluate("0", "0", "0")).toThrow(/denominator/);
+    expect(() => evaluateSageInertLocalElement({
+      ...saved, inertIntegralGenerator: { ...inertIntegralGenerator, offset: "2", polynomial: ["-1", "-1", "1"] },
+    }, input, { coefficients: ["0", "1"], denominator: "1" })).toThrow(/Inert integral generator relation/);
   });
 
   it.each([

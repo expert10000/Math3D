@@ -51,6 +51,7 @@ export * from "./sagePadicWorkspace";
 export * from "./sageLocalExtensions";
 export * from "./sageSplitLocalEvaluation";
 export * from "./sageRamifiedLocalEvaluation";
+export * from "./sageInertLocalEvaluation";
 export * from "./ellipticCurve";
 export * from "./sageEllipticCurve";
 export * from "./ellipticCurveVisualization";

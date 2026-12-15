@@ -280,7 +280,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             <small>{branch.localField}</small>
           </div>)}
         </div>
-        {selected && result.splitting !== "inert" && <SageLocalElementEvaluation key={selected.id} study={result}
+        {selected && (result.splitting !== "inert" || result.inertIntegralGenerator) &&
+          <SageLocalElementEvaluation key={selected.id} study={result}
           request={selected.request.params} generator={originalGenerator} sectionRef={evaluationSection} />}
         <small>Finite-precision local models are tied to these prime ideals by residue data. A canonical
           NumberField.completion map is not asserted.</small>

@@ -871,9 +871,10 @@ test("live Sage verifies split, inert and ramified local models offline", async 
   ];
   const shiftedAtFive = field("Shifted at 5", "t", "-1", "-1");
   const inertExamples = [
-    { record: field("Inert at 2", "a", "-5"), relation: "a = -1 + 2ω", residue: "1" },
-    { record: field("Scaled inert at 2", "b", "-20"), relation: "b = -2 + 4ω", residue: "0" },
-    { record: field("Integral inert generator at 2", "c", "-1", "-1"), relation: "c = ω", residue: "ω̄" },
+    { record: field("Inert at 2", "a", "-5"), relation: "a = -1 + 2ω", residue: "1", omegaOverThree: ["1", "1", "6"] },
+    { record: field("Scaled inert at 2", "b", "-20"), relation: "b = -2 + 4ω", residue: "0", omegaOverThree: ["2", "1", "12"] },
+    { record: field("Integral inert generator at 2", "c", "-1", "-1"), relation: "c = ω", residue: "ω̄",
+      omegaOverThree: ["0", "1", "3"] },
   ];
   const expectedStudies = examples.length + ramifiedExamples.length + inertExamples.length + 1;
   const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
@@ -907,7 +908,30 @@ test("live Sage verifies split, inert and ramified local models offline", async 
     await expect(model).toContainText("Ramification e=1; residue degree f=2");
     await expect(model).toContainText(`Original generator residue ${residue}`);
     await expect(model).toContainText("(valuation 1); v(p)=1");
-    await expect(local.getByRole("region", { name: "Evaluate field element" })).toHaveCount(0);
+    await expect(model.getByRole("button", { name: "Evaluate in inert field" })).toBeVisible();
+  };
+  const evaluateInert = async (local: Locator, [u, v, d]: readonly string[], expected: {
+    constant: string; coefficient: string; valuation: string; status: string;
+    residue: string | null; expansion: string | null; cutoff?: number;
+  }) => {
+    const form = local.getByRole("region", { name: "Evaluate field element" });
+    await form.getByLabel("Constant coefficient u").fill(u);
+    await form.getByLabel("Generator coefficient v").fill(v);
+    await form.getByLabel("Denominator d").fill(d);
+    await form.getByRole("button", { name: "Evaluate in inert field" }).click();
+    const result = form.getByRole("region", { name: "Inert element evaluation" });
+    const fact = (name: string) => result.getByText(name, { exact: true }).locator("xpath=following-sibling::dd[1]");
+    await expect(fact("Constant term (exact)")).toHaveText(expected.constant);
+    await expect(fact("Coefficient of ω (exact)")).toHaveText(expected.coefficient);
+    await expect(fact("Normalized valuation v2")).toHaveText(expected.valuation);
+    await expect(fact("Local status")).toHaveText(expected.status);
+    if (expected.residue === null) await expect(fact("Residue modulo 2")).toHaveCount(0);
+    else await expect(fact("Residue modulo 2")).toHaveText(expected.residue);
+    if (expected.expansion === null) await expect(fact("Value in the local field")).toHaveCount(0);
+    else {
+      await expect(fact("Value in the local field")).toHaveText(expected.expansion);
+      await expect(fact("Precision")).toHaveText(`Relative precision 6; absolute cutoff ${expected.cutoff}.`);
+    }
   };
   const verifyRamified = async (local: Locator, { relation, polynomial, residue }: typeof ramifiedExamples[number]) => {
     const model = local.getByTestId("local-extension-saved-result");
@@ -981,7 +1005,17 @@ test("live Sage verifies split, inert and ramified local models offline", async 
       await select(offline, example.record.id);
       await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
       await verifyInert(offline, example);
+      await evaluateInert(offline, example.omegaOverThree, { constant: "0", coefficient: "1/3", valuation: "0",
+        status: "Unit", residue: "ω̄", expansion: "43ω + O(2^6)", cutoff: 6 });
     }
+    await select(offline, inertExamples[0].record.id);
+    await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
+    await evaluateInert(offline, ["1", "1", "4"], { constant: "0", coefficient: "1/2", valuation: "-1",
+      status: "Nonintegral", residue: null, expansion: "ω/2 + O(2^5)", cutoff: 5 });
+    await evaluateInert(offline, ["3", "1", "2"], { constant: "1", coefficient: "1", valuation: "0",
+      status: "Unit", residue: "1 + ω̄", expansion: "1 + ω + O(2^6)", cutoff: 6 });
+    await evaluateInert(offline, ["0", "0", "1"], { constant: "0", coefficient: "0", valuation: "∞ (exact zero)",
+      status: "Exact zero", residue: "0", expansion: null });
     for (const { record, relation, scale } of examples) {
       await select(offline, record.id);
       await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();

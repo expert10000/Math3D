@@ -1,18 +1,29 @@
 import { useState, type Ref } from "react";
-import { evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement, parseSageLocalExtensionInput,
-  type SageLocalExtensionResult, type SageRamifiedElementEvaluation, type SageSplitElementBranch } from "@math3d/core";
-import { exactFraction } from "./numberTheoryStudy";
+import { evaluateSageInertLocalElement, evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement,
+  parseSageLocalExtensionInput, type SageInertElementEvaluation, type SageLocalExtensionResult,
+  type SageRamifiedElementEvaluation, type SageSplitElementBranch } from "@math3d/core";
+import { exactFraction, formatIntegralElement } from "./numberTheoryStudy";
 
 type Props = { study: SageLocalExtensionResult; request: unknown; generator: string; sectionRef?: Ref<HTMLElement> };
+
+const evaluationButtons = { split: "Evaluate in both branches", ramified: "Evaluate in ramified field",
+  inert: "Evaluate in inert field" };
+
+function formatInertExpansion(expansion: NonNullable<SageInertElementEvaluation["expansion"]>) {
+  const [constant, coefficient] = expansion.numerator;
+  const numerator = formatIntegralElement(expansion.numerator);
+  const fraction = constant !== 0n && coefficient !== 0n ? `(${numerator})` : numerator;
+  const representative = expansion.denominator === 1n ? numerator : `${fraction}/${expansion.denominator}`;
+  return `${representative} + O(2^${expansion.absolutePrecision})`;
+}
 
 export default function SageLocalElementEvaluation({ study, request, generator, sectionRef }: Props) {
   const [u, setU] = useState("0");
   const [v, setV] = useState("1");
   const [d, setD] = useState("1");
   const [result, setResult] = useState<{ branches: readonly SageSplitElementBranch[] } |
-    { ramified: SageRamifiedElementEvaluation } | null>(null);
+    { ramified: SageRamifiedElementEvaluation } | { inert: SageInertElementEvaluation } | null>(null);
   const [error, setError] = useState("");
-  const ramified = study.splitting === "ramified";
 
   const update = (setter: (value: string) => void, value: string) => {
     setter(value);
@@ -22,8 +33,17 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
   const evaluate = () => {
     try {
       const element = { coefficients: [u.trim(), v.trim()] as const, denominator: d.trim() };
-      setResult(ramified ? { ramified: evaluateSageRamifiedLocalElement(study, parseSageLocalExtensionInput(request), element) }
-        : { branches: evaluateSageSplitLocalElement(study, element) });
+      switch (study.splitting) {
+        case "split":
+          setResult({ branches: evaluateSageSplitLocalElement(study, element) });
+          break;
+        case "ramified":
+          setResult({ ramified: evaluateSageRamifiedLocalElement(study, parseSageLocalExtensionInput(request), element) });
+          break;
+        case "inert":
+          setResult({ inert: evaluateSageInertLocalElement(study, parseSageLocalExtensionInput(request), element) });
+          break;
+      }
       setError("");
     } catch (failure) {
       setResult(null);
@@ -32,6 +52,7 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
   };
   const splitResult = result && "branches" in result ? result.branches : [];
   const ramifiedResult = result && "ramified" in result ? result.ramified : null;
+  const inertResult = result && "inert" in result ? result.inert : null;
 
   return <section className="sage-study" aria-label="Evaluate field element" ref={sectionRef} tabIndex={-1}>
     <h3>Evaluate field element</h3>
@@ -43,7 +64,7 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
         <label>Denominator d<input inputMode="numeric" value={d} onChange={(event) => update(setD, event.target.value)} /></label>
       </fieldset>
       <div className="sage-study-actions"><button type="submit">
-        {ramified ? "Evaluate in ramified field" : "Evaluate in both branches"}
+        {evaluationButtons[study.splitting]}
       </button></div>
     </form>
     {error && <p role="alert">{error}</p>}
@@ -73,6 +94,25 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
         <dd>{ramifiedResult.residue === null ? "Nonintegral" : ramifiedResult.valuation === 0 ? "Unit" : "Integral nonunit"}</dd>
         {ramifiedResult.residue !== null && <>
           <dt>Residue modulo π</dt><dd>{ramifiedResult.residue}</dd>
+        </>}
+      </dl>
+    </section>}
+    {inertResult && <section aria-label="Inert element evaluation" aria-live="polite">
+      <dl>
+        <dt>Constant term (exact)</dt><dd>{exactFraction(inertResult.constant)}</dd>
+        <dt>Coefficient of ω (exact)</dt><dd>{exactFraction(inertResult.omegaCoefficient)}</dd>
+        <dt>Normalized valuation v<sub>2</sub></dt>
+        <dd>{inertResult.valuation === "infinity" ? "∞ (exact zero)" : inertResult.valuation}</dd>
+        <dt>Local status</dt>
+        <dd>{inertResult.valuation === "infinity" ? "Exact zero" : inertResult.residue === null ? "Nonintegral"
+          : inertResult.valuation === 0 ? "Unit" : "Integral nonunit"}</dd>
+        {inertResult.residue !== null && <>
+          <dt>Residue modulo 2</dt><dd>{formatIntegralElement(inertResult.residue, "ω̄")}</dd>
+        </>}
+        {inertResult.expansion && <>
+          <dt>Value in the local field</dt><dd>{formatInertExpansion(inertResult.expansion)}</dd>
+          <dt>Precision</dt>
+          <dd>Relative precision {inertResult.expansion.relativePrecision}; absolute cutoff {inertResult.expansion.absolutePrecision}.</dd>
         </>}
       </dl>
     </section>}
