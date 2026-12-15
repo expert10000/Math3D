@@ -6,6 +6,7 @@ import {
 import { downloadGraph2DResultsCsv } from "./downloadGraph2DResultsCsv";
 import { CalculusExport, CalculusField, CalculusSliderField, calculusDefaultBounds, calculusNumber, checkedCalculus,
   displayCalculusNumber, useCalculusPreview, type CalculusLabProps } from "./graph2dCalculusControls";
+import { Graph2DNativeQuadratureLab } from "./Graph2DNativeQuadratureLab";
 import type { ImproperReply } from "./graph2dImproperIntegralWorker";
 
 const methodLabels = { left: "Left", midpoint: "Midpoint", right: "Right", trapezoid: "Trapezoid", simpson: "Simpson" } as const;
@@ -190,12 +191,13 @@ function ImproperLab({ document, object, onPreview }: CalculusLabProps) {
 }
 
 export function Graph2DIntegrationLab(props: CalculusLabProps) {
-  const [improper, setImproper] = useState(false);
+  const [tab, setTab] = useState<"legacy" | "native" | "improper">("legacy");
   return <>
     <div className="graph2d-calculus-buttons" role="group" aria-label="Integration lab">
-      <button type="button" aria-pressed={!improper} onClick={() => setImproper(false)}>Quadrature</button>
-      <button type="button" aria-pressed={improper} onClick={() => setImproper(true)}>Improper integral</button>
+      <button type="button" aria-pressed={tab === "legacy"} onClick={() => setTab("legacy")}>Quadrature</button>
+      <button type="button" aria-pressed={tab === "native"} onClick={() => setTab("native")}>Native quadrature</button>
+      <button type="button" aria-pressed={tab === "improper"} onClick={() => setTab("improper")}>Improper integral</button>
     </div>
-    {improper ? <ImproperLab {...props} /> : <QuadratureLab {...props} />}
+    {tab === "improper" ? <ImproperLab {...props} /> : tab === "native" ? <Graph2DNativeQuadratureLab {...props} /> : <QuadratureLab {...props} />}
   </>;
 }

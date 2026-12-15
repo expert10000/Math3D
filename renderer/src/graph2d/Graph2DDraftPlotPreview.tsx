@@ -1,3 +1,4 @@
+import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
 import { applyGraph2DAuthoring, graph2DPointDomain, sampleGraph2DPointSeries, sampleGraph2DScene,
   type Graph2DAuthoringAction, type Graph2DDisplay, type Graph2DDocument, type Graph2DPointRow,
   type Graph2DSamplingArtifact, type Graph2DContourArtifact } from "@math3d/core";
@@ -61,7 +62,7 @@ export function buildGraph2DDraftPlotPreview(document: Graph2DDocument,
       display: { ...scene.display, viewport, objects: scene.display.objects.map(style =>
         ({ ...style, visible: style.objectId === objectId })),
         sampling: { maxSamples: 2400, maxDepth: 8, tolerancePx: 2 } } };
-    series = sampleGraph2DScene({ document: isolated, viewport, ...size, interaction: true, timeBudgetMs: 120 })
+    series = sampleGraph2DScene({ document: isolated, viewport, ...size, interaction: true, timeBudgetMs: 120, nativeNumericPreview: nativeNumericPreviewEnabled })
       .filter(item => item.objectId === objectId);
   }
   const artifact = series[0]?.artifact;

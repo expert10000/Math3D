@@ -1,3 +1,4 @@
+import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
 import { graph2DLocalPointer } from "./graph2dPointerCoordinates";
 import {
   analyzeGraph2DArcLength, analyzeGraph2DCriticalPoints, analyzeGraph2DIntegral, analyzeGraph2DIntervals,
@@ -1863,6 +1864,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     interaction: samplingInteraction,
     separatePhaseAnalysis: true,
     bufferCurves: !parameterPreviewActive,
+    nativeNumericPreview: nativeNumericPreviewEnabled,
     pointTables: Object.fromEntries(document.source.objects.flatMap((object) =>
       object.kind === "point-series" ? [[object.table.id,
         object.projectProfileOrigin && (projectProfileStates[object.id]?.status !== "current" ||

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Graph2DCalculusPreview, Graph2DDocument, Graph2DExplicitObject } from "@math3d/core";
 import { Graph2DApproximationLab } from "./Graph2DApproximationLab";
 import { Graph2DDifferentialGeometryLab, Graph2DSecantLab } from "./Graph2DCalculusDifferentialLabs";
+import { Graph2DNativeRootLab } from "./Graph2DNativeRootLab";
 import { Graph2DIntegrationLab } from "./Graph2DIntegrationLab";
 import type { CalculusLabProps } from "./graph2dCalculusControls";
 
@@ -10,6 +11,7 @@ const labs = [
   { id: "integral", label: "Integral", component: Graph2DIntegrationLab },
   { id: "differential", label: "Differential", component: Graph2DSecantLab },
   { id: "geometry", label: "Geometry", component: Graph2DDifferentialGeometryLab },
+  { id: "roots", label: "Roots", component: Graph2DNativeRootLab },
 ] as const;
 export type CalculusPlotState = Readonly<{ objectId: string; sourceHash: string; preview: Graph2DCalculusPreview;
   onBoundaryDrag?: Parameters<CalculusLabProps["onPreview"]>[1] }>;

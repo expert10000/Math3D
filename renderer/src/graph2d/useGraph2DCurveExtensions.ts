@@ -1,3 +1,4 @@
+import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
 import { useEffect, useRef, useState } from "react";
 import {
   graph2DAxisCoordinate, graph2DAxisValue, graph2DVisibleCurveDomains, resolveGraph2DViewport,
@@ -98,7 +99,7 @@ export function useGraph2DCurveExtensions(frame: Graph2DSamplingFrame | null,
             extensions: [...(previous?.frame === frame ? previous.extensions : []), ...data] }));
           requestNext();
         };
-        const request: Graph2DCurveExtensionRequest = { document, viewport: view.viewport, ...view.size, ranges };
+        const request: Graph2DCurveExtensionRequest = { document, viewport: view.viewport, ...view.size, ranges, nativeNumericPreview: nativeNumericPreviewEnabled };
         worker.postMessage(request);
         timeout = setTimeout(stop, 2000);
       } catch { stop(); }

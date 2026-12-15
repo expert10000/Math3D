@@ -7,4 +7,5 @@ export const graph2DSceneSamplingKey = (request: Graph2DSceneSamplingRequest) =>
   pointTables: graph2DPointTableSamplingInputs(request.pointTables ?? {}), timeBudgetMs: request.timeBudgetMs ?? null,
   deterministic: request.deterministic ?? false, separatePhaseAnalysis: request.separatePhaseAnalysis ?? false,
   bufferCurves: request.bufferCurves ?? false,
+  nativeNumericPreview: !request.deterministic && request.nativeNumericPreview === true,
 });
