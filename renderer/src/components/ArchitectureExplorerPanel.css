@@ -48,3 +48,9 @@
 .architecture-choice-list {display:grid; gap:5px;}
 .architecture-choice-list button {display:grid; gap:2px; text-align:left; overflow-wrap:anywhere;}
 .architecture-choice-list small { font-size:11px; opacity:.8;}
+.architecture-capability-inspector dl {display:grid; grid-template-columns:minmax(0, .9fr) minmax(0, 1.4fr); gap:5px 8px; margin:8px 0 12px;}
+.architecture-capability-inspector dt {font-size:12px; opacity:.85; font-weight:600;}
+.architecture-capability-inspector dd {margin:0; overflow-wrap:anywhere;}
+.architecture-capability-inspector h4 {font-size:13px; margin-top:12px;}
+.architecture-operation-card {border-top:1px solid var(--arch-border); padding-top:10px; margin-top:10px;}
+@media (max-width:599px) { .architecture-capability-inspector dl {grid-template-columns:1fr;} .architecture-capability-inspector dd {margin-bottom:5px;} }

@@ -4,6 +4,7 @@ import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAI
 import { architectureBack, architectureLink, architectureNavigate, architectureUp,
   DEFAULT_ARCHITECTURE_SELECTION, matchingArchitectureEntries, readArchitectureLink,
   type ArchitectureSelection, type ArchitectureNavigation } from "./architectureNavigation";
+import { ArchitectureCapabilityInspector } from "./ArchitectureCapabilityInspector";
 import "./ArchitectureExplorerPanel.css";
 
 const model = ARCHITECTURE_PROJECTION;
@@ -97,8 +98,7 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
         </div>
         {initial.invalid&&<p role="status">Unknown or invalid architecture link. Opened the Mathematical Kernel.</p>}
         {linkUnavailable&&<p role="status">This host does not support URL selection persistence.</p>}
-        {capability ? <div data-testid="architecture-selected-capability"><h3>{capability.title}</h3><code>{capability.id}</code>
-          <p>Source: {capability.origin==="native-source"?"Native source declaration":"Scientific registry"}</p></div> : <>
+        {capability ? <ArchitectureCapabilityInspector capability={capability}/> : <>
           <h3>{selected.family?familyLabel(selected.family):selected.module?ARCHITECTURE_DOMAIN_LABELS[selected.module]:node.title}</h3>
           {!selected.module&&<><p>{node.description}</p><p>{entries.length} catalogue entries in this scope</p>
             {node.sourceReferences.length>0&&<ul>{node.sourceReferences.map(ref=><li key={ref}><code>{ref}</code></li>)}</ul>}</>}
