@@ -133,6 +133,7 @@ import {
 } from "./workspaceDocks";
 import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
+import type { GraphComplexView } from "./graph2d/Graph2DComplexFunctionExplorer";
 import { Graph2DComplexLinkPanel } from "./graph2d/Graph2DComplexLinkPanel";
 import { freshGraphGalleryLaunchToken, launchGraphGalleryPreset, resumeGraphGalleryCheckpoint, copyPersonalGraphProject,
   exportPersonalGraphProject, personalGraphDefinition, previewPersonalGraphImport, importPersonalGraphProject } from "./graph2d/graph2dGallerySession";
@@ -84311,6 +84312,37 @@ case "mobius":
       navigateRestoredDocument(target.identity.id, "complex");
     } else { setActiveProjectDocumentId(null); setProjectMiddleContent(null); activateComplexAdapter(adapter); }
   };
+  const showGraphComplexView = (view: GraphComplexView) => {
+    if (view === "conformal") {
+      complexMapWorkbench.setTab("map");
+      setMode("surfaces"); setDatasetKind("surface"); setSurfaceViewerKind("complex"); setSurfacesLeftTab("scene");
+      return;
+    }
+    setMode("mobius"); setFunctionExplorerScene("other_complex");
+    setOtherComplexMainViewMode(view === "contour" ? "residue" : view === "branch" ? "path" : "plane");
+    setOtherComplexInspectorTab(view === "contour" ? "monodromy" : "branch");
+    if (view === "color") setOtherComplexShowDomainColoring(true);
+    if (view === "branch") setOtherComplexShowBranchCuts(true);
+    if (view === "branch" || view === "contour") setOtherComplexShowPathMapping(true);
+  };
+  const openGraphComplexExplorer = (target: ComplexAnalysisDocument | null, view: GraphComplexView) => {
+    const restored = restoredProjectRef.current;
+    const id = target?.identity.id ?? complexPreviewSession.commands.document().identity.id;
+    if (restored?.complexes.has(id)) navigateRestoredDocument(id, "complex");
+    else if (target && restored) {
+      const adapter = new ComplexAnalysisCommandAdapter(target);
+      restored.workspace = captureMixedKernelWorkspace();
+      restored.workspace = createMixedWorkspaceDocument({ ...restored.workspace,
+        entries: [...restored.workspace.entries, complexWorkspaceEntry(adapter)],
+        activeDocumentIds: [id, ...restored.workspace.activeDocumentIds] });
+      restored.complexes.set(id, adapter);
+      navigateRestoredDocument(id, "complex");
+    } else {
+      setActiveProjectDocumentId(null); setProjectMiddleContent(null);
+      activateComplexAdapter(target ? new ComplexAnalysisCommandAdapter(target) : complexPreviewSession.commands);
+    }
+    showGraphComplexView(view);
+  };
   const refreshPlacedGraphComplexContour = (target: ComplexAnalysisDocument) => {
     const restored = restoredProjectRef.current;
     if (restored) restored.workspace = captureMixedKernelWorkspace();
@@ -98177,6 +98209,8 @@ case "mobius":
             promotions={graph2dPromotions} onPromotionCreate={addGraph2DPromotion}
             onPromotionLocate={openGraph2DTarget} onPromotionRegenerate={regenerateGraph2DTarget}
             onComplexContourPlace={placeGraphComplexContour}
+            onComplexExplorerOpen={openGraphComplexExplorer}
+            onComplexExplorerContour={target => { placeGraphComplexContour(target); showGraphComplexView("contour"); }}
             onViewportCommit={commitGraph2DViewport} onGridModeCommit={commitGraph2DGridMode}
             onAxesCommit={commitGraph2DAxes}
             onProbesCommit={pinnedProbes => { const adapter = graph2dAdapterRef.current!, document = adapter.document();

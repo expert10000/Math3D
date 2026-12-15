@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
-  analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, graph2DParameterSpaceFingerprint, quantizeGraph2DParameterValue,
+  analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, graph2DParameterSpaceFingerprint, graph2DParameterSpaceFunction,
+  quantizeGraph2DParameterValue,
   type Graph2DDocument, type Graph2DParameterRoot, type Graph2DParameterSlice, type Graph2DParameterSpaceRequest,
   type Graph2DParameterSpaceResult, type Graph2DParameterTransition,
 } from "@math3d/core";
@@ -123,7 +124,8 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
   const [sliceState, setSliceState] = useState<{ key: string; reply: ParameterSpaceReply } | null>(null);
   const scrubbing = useRef<number | null>(null);
   const selected = document.source.objects.find(object => object.id === document.selection.objectId);
-  const source = selected?.kind === "explicit-cartesian" ? selected : null;
+  const source = graph2DParameterSpaceFunction(document, selected);
+  const isOde = selected?.kind === "time-ode";
   const controls = document.source.variables.filter(parameter => parameter.control);
   const parameter = controls.find(entry => entry.name === parameterName) ?? controls[0];
   const control = parameter?.control;
@@ -156,7 +158,8 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
     const target = snap ? quantizeGraph2DParameterValue(control, next) : next;
     try {
       setError("");
-      if (x !== undefined || target !== parameter.value) onCommit(parameter.name, target, x === undefined ? undefined : { objectId: source.id, x });
+      const anchor = x !== undefined && !isOde ? { objectId: source.id, x } : undefined;
+      if (anchor || target !== parameter.value) onCommit(parameter.name, target, anchor);
       else onPreview?.(parameter.name, null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
@@ -188,7 +191,7 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
       try { setError(""); setParameterName(onDemo()); setBounds(null); setDraft(null); }
       catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     }}>Load cubic family</button>}
-    {!request && <p>Select an explicit function and a Graph parameter with a slider.</p>}
+    {!request && <p>Select an explicit function or an autonomous scalar ODE, and a Graph parameter with a slider.</p>}
     {request && parameter && control && value !== undefined && <>
       <div className="graph2d-parameter-space__inputs">
         <label>Sweep parameter
@@ -228,7 +231,7 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
           onChoose={(next, x) => commit(next, x, x === undefined)} />
         <div className="graph2d-parameter-space__legend"><span>Stable</span><span>Unstable</span><span>Multiple root</span></div>
         <small>{source?.label} · x in [{format(sweep.interval.min)}, {format(sweep.interval.max)}] · {sweep.slices.length} sampled slices
-          {sweep.coarsened ? " · coarsened sweep" : ""}. Stability assumes ẋ = f(x).</small>
+          {sweep.coarsened ? " · coarsened sweep" : ""}. {isOde ? "Stability uses the selected ODE." : "Stability assumes ẋ = f(x)."}</small>
         {sweep.slices.some(slice => slice.method === "numerical" && slice.status !== "undefined") &&
           <small>Numerical slices show resolved root candidates within the sampled interval.</small>}
         {partial > 0 && <p role="status">{partial} slices had incomplete or undefined coverage. Some roots may be missing.</p>}
@@ -241,10 +244,10 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
         {!!current?.roots.length && <table aria-label="Roots at current parameter">
           <thead><tr><th scope="col">Root x</th><th scope="col">Multiplicity</th><th scope="col">Equilibrium</th><th scope="col">dx/d{parameter.name}</th></tr></thead>
           <tbody>{current.roots.map(root => <tr key={root.x}>
-            <th scope="row"><button type="button" disabled={!onCommit} onClick={() => commit(value, root.x)}
+            <th scope="row">{isOde ? format(root.x) : <button type="button" disabled={!onCommit} onClick={() => commit(value, root.x)}
               aria-pressed={!!probe && probe.objectId === source?.id && Math.abs(probe.x - root.x) <= 1e-8 * Math.max(1, Math.abs(root.x))}>
               {format(root.x)}
-            </button></th>
+            </button>}</th>
             <td>{root.multiplicity ?? (root.possibleMultiple ? "Possible multiple" : "—")}</td>
             <td>{stabilityText[root.stability]}</td><td>{format(root.sensitivity)}</td>
           </tr>)}</tbody>

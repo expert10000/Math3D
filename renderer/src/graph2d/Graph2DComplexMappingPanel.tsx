@@ -10,8 +10,10 @@ const contourPath = (review: Graph2DComplexContourReview) => {
   return points.map((point, index) => `${index ? "L" : "M"}${(point.re - domain.re.min) / width * 200},${200 - (point.im - domain.im.min) / height * 200}`).join(" ");
 };
 
-export function Graph2DComplexMappingPanel({ document, onPlace }: { document: Graph2DDocument;
-  onPlace?: (target: ComplexAnalysisDocument) => void }) {
+export function Graph2DComplexMappingPanel({ document, onPlace, configureTarget, functionLabel }: { document: Graph2DDocument;
+  onPlace?: (target: ComplexAnalysisDocument) => void;
+  configureTarget?: (target: ComplexAnalysisDocument) => ComplexAnalysisDocument;
+  functionLabel?: string }) {
   const [sampleCount, setSampleCount] = useState("257"), [closure, setClosure] = useState<"auto" | "open" | "closed">("auto");
   const [chosenPairId, setChosenPairId] = useState("");
   const [review, setReview] = useState<Graph2DComplexContourReview | null>(null), [error, setError] = useState("");
@@ -27,7 +29,7 @@ export function Graph2DComplexMappingPanel({ document, onPlace }: { document: Gr
       item.origin.datasetId === object.origin.datasetId &&
       JSON.stringify(item.origin.slice) === JSON.stringify(object.origin.slice)));
   const pairId = pairCandidates.some(item => item.id === chosenPairId) ? chosenPairId : pairCandidates[0]?.id ?? "";
-  const sourceKey = `${document.identity.id}|${document.identity.revision}|${document.identity.structuralHash}|${object?.id}|${pairId}|${sampleCount}|${closure}`;
+  const sourceKey = `${document.identity.id}|${document.identity.revision}|${document.identity.structuralHash}|${object?.id}|${pairId}|${sampleCount}|${closure}|${functionLabel ?? ""}`;
   const latestKey = useRef(sourceKey);
   latestKey.current = sourceKey;
   useEffect(() => { setReview(null); setError(""); setBusy(false); }, [sourceKey]);
@@ -51,7 +53,8 @@ export function Graph2DComplexMappingPanel({ document, onPlace }: { document: Gr
     if (review.target.provenance.graphSource?.scientificSource && review.source.pairedObjectId)
       await reverifyComplexFieldSource(document, review.source.objectId, review.source.pairedObjectId);
     if (latestKey.current !== key) throw new TypeError("Graph source changed during bundle verification; preview again.");
-    return acceptGraph2DComplexContour(review, document, pointTableStore);
+    const target = acceptGraph2DComplexContour(review, document, pointTableStore);
+    return configureTarget ? configureTarget(target) : target;
   };
   const download = async () => {
     setBusy(true);
@@ -78,7 +81,7 @@ export function Graph2DComplexMappingPanel({ document, onPlace }: { document: Gr
     <h3>Graph → Complex Analysis</h3>
     <p>{object?.kind === "parametric" ? "Map this parametric path as a sampled complex contour: real part = x(t), imaginary part = y(t)." :
       scientific ? "Pair the checked real and imaginary lines of one complex grid slice as contour coordinates." :
-        "Pair two independent functions over their common x domain: real part = first y(x), imaginary part = second y(x)."} The target function stays identity z.</p>
+        "Pair two independent functions over their common x domain: real part = first y(x), imaginary part = second y(x)."} The target function is {functionLabel ?? "identity z"}.</p>
     {paired && <label>Imaginary source <select aria-label="Complex imaginary source" value={pairId}
       onChange={event => setChosenPairId(event.target.value)}>
       {pairCandidates.length === 0 && <option value="">No compatible pair</option>}
@@ -124,10 +127,10 @@ export function Graph2DComplexMappingPanel({ document, onPlace }: { document: Gr
         Manifest <code>{review.target.provenance.graphSource.scientificSource.sceneFingerprint}</code>;
         real checksum <code>{review.target.provenance.graphSource.scientificSource.realResourceSha256}</code>;
         imaginary checksum <code>{review.target.provenance.graphSource.scientificSource.imaginaryResourceSha256}</code>.</p>}
-      <ul>{review.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+      <ul>{review.warnings.filter(warning => !configureTarget || !warning.startsWith("The target function is identity")).map(warning => <li key={warning}>{warning}</li>)}</ul>
       <button type="button" disabled={busy} onClick={() => void download()}>Download Complex Analysis document</button>
       {onPlace && <button type="button" disabled={busy} onClick={() => void place()}>Open in Complex Analysis</button>}
-      <p>Download and workspace placement both recheck the Graph source against this preview{scientific ? " and reopen the scientific bundle" : ""}. The target contains sampled contour geometry and identity function z.</p>
+      <p>Download and workspace placement both recheck the Graph source against this preview{scientific ? " and reopen the scientific bundle" : ""}.</p>
     </div>}
   </section>;
 }

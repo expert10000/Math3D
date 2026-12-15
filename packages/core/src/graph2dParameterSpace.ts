@@ -1,8 +1,8 @@
 import { structuralHash } from "./documentIdentity";
 import { analyzeGraph2DCriticalPoints } from "./graph2dCriticalPoints";
-import type { Graph2DDocument } from "./graph2dDocument";
+import { createGraph2DDocument, type Graph2DDocument, type Graph2DExplicitObject, type Graph2DGraphObject } from "./graph2dDocument";
 import { differentiateGraph2DExpression, numericalGraph2DDerivative } from "./graph2dDerivatives";
-import { evaluateGraph2DExpression } from "./graph2dExpression";
+import { evaluateGraph2DExpression, parseGraph2DExpression } from "./graph2dExpression";
 import { resolveGraph2DParameterExpressions } from "./graph2dParameterExpressions";
 import { previewGraph2DParameterValues } from "./graph2dParameters";
 import { graph2DPolynomialCoefficients, isolateGraph2DPolynomialRoots } from "./graph2dPolynomialRoots";
@@ -62,10 +62,21 @@ export function graph2DParameterSpaceFingerprint(document: Graph2DDocument, requ
   });
 }
 
+export function graph2DParameterSpaceFunction(document: Graph2DDocument, object?: Graph2DGraphObject): Graph2DExplicitObject | null {
+  if (object?.kind === "explicit-cartesian") return object;
+  if (object?.kind !== "time-ode") return null;
+  const parsed = parseGraph2DExpression(object.expression.source, ["x", ...document.source.variables.map(variable => variable.name)]);
+  if (!parsed.ok) return null;
+  return { id: object.id, kind: "explicit-cartesian", label: object.label, domain: object.stateDomain,
+    expression: { source: object.expression.source, variable: "x", ast: parsed.ast } };
+}
+
 function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest) {
-  const object = document.source.objects.find(entry => entry.id === request.objectId);
+  const selected = document.source.objects.find(entry => entry.id === request.objectId);
+  const object = graph2DParameterSpaceFunction(document, selected);
   const parameter = document.source.variables.find(entry => entry.name === request.parameterName);
-  if (object?.kind !== "explicit-cartesian") throw new TypeError("Select an explicit Cartesian function.");
+  if (!object) throw new TypeError("Select an explicit Cartesian function or an autonomous scalar ODE.");
+  const isOde = selected?.kind === "time-ode";
   if (!parameter?.control) throw new TypeError("Choose a saved slider parameter from this graph.");
   const interval = { min: Math.max(object.domain.min, request.xMin), max: Math.min(object.domain.max, request.xMax) };
   if (!Number.isFinite(interval.min) || !Number.isFinite(interval.max) || !Number.isFinite(interval.max - interval.min) ||
@@ -107,7 +118,11 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     let numerical;
     if (!isolated) {
       try {
-        const current = previewGraph2DParameterValues(document, { [parameter.name]: value });
+        const preview = previewGraph2DParameterValues(document, { [parameter.name]: value });
+        const current = isOde ? createGraph2DDocument({
+          source: { objects: [object], variables: preview.source.variables, assumptions: preview.source.assumptions },
+          stableKey: { documentId: document.identity.id, objectId: object.id },
+        }) : preview;
         numerical = analyzeGraph2DCriticalPoints({ document: current, objectId: object.id, interval, maxEvaluations: 3200 });
       } catch {
         return { parameter: value, roots: [], status: "undefined", method };

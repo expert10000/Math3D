@@ -1,0 +1,76 @@
+.graph2d-view-stack[data-science-lab-open="true"][data-tools-open="true"] {
+  grid-template-columns: minmax(0, 1fr) min(392px, 44%);
+}
+
+.graph2d-view-stack[data-science-lab-open="true"] .graph2d-toolbar-secondary {
+  flex-wrap: wrap;
+}
+
+@media (min-width: 1321px) {
+  .graph2d-view-stack[data-science-lab-open="true"] > .graph2d-toolbar {
+    max-width: calc(100% - min(392px, 44%) - 16px);
+  }
+}
+
+.graph2d-science-lab {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.graph2d-science-lab :is(h2,h3,p) { margin: 0; }
+.graph2d-science-lab h2 { font-size: 15px; }
+.graph2d-science-lab h3 { font-size: 13px; }
+.graph2d-science-lab small { color: var(--muted); }
+.graph2d-science-lab section { display: grid; gap: 4px; }
+
+.graph2d-science-lab__actions,
+.graph2d-science-lab__form,
+.graph2d-science-lab__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  align-items: end;
+}
+
+.graph2d-science-lab__form label {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 5rem;
+  min-width: 0;
+}
+.graph2d-science-lab__form :is(input, select) { width: 100%; min-width: 0; }
+.graph2d-science-lab__option { display: flex; align-items: center; gap: 5px; }
+
+.graph2d-science-lab__plot {
+  width: 100%;
+  height: 147px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.graph2d-science-lab__plot text { fill: currentColor; font: 10px system-ui, sans-serif; }
+.graph2d-science-lab__plot path { fill: none; vector-effect: non-scaling-stroke; }
+.graph2d-science-lab__plot .science-axis { stroke: currentColor; opacity: 0.4; }
+.graph2d-science-lab__plot [data-method="rk4"] { stroke: #2e73b4; stroke-width: 2.4; }
+.graph2d-science-lab__plot [data-method="euler"] { stroke: #a64c16; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.graph2d-science-lab__plot .science-event { fill: #7228a2; stroke: var(--panel-strong); }
+
+.graph2d-science-lab__legend span::before {
+  display: inline-block;
+  content: "";
+  width: 14px;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 2px solid #2e73b4;
+}
+.graph2d-science-lab__legend span:nth-child(2)::before { border-top: 2px dashed #a64c16; }
+.graph2d-science-lab__legend span:nth-child(3)::before { width: 6px; border-top: 6px solid #7228a2; border-radius: 50%; }
+.graph2d-science-lab table { width: 100%; border-collapse: collapse; text-align: center; font-variant-numeric: tabular-nums; }
+.graph2d-science-lab :is(th, td) { padding: 3px; border-bottom: 1px solid var(--border); }
+
+@media (max-width: 1320px) {
+  .graph2d-view-stack[data-science-lab-open="true"][data-tools-open="true"] { grid-template-columns: minmax(0, 1fr); }
+}
