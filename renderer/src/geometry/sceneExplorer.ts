@@ -98,6 +98,9 @@ export function describeExplorerPrimitive(
     const inputs = sourceNames.length ? sourceNames : [centre];
     return { definition: `${method}(${inputs.join(", ")})`, value: placement, state: sourceNames.length ? "Computed" : "Parametric" };
   }
+  if (object.type === "plane" && object.params.constructionKind === "sphere-tangent-plane") {
+    return { definition: `TangentPlane(${sourceNames.join(", ")}, ${centre})`, value: placement, state: "Computed" };
+  }
   const params = object.params;
   const argumentKeys: Partial<Record<GeometryObject["type"], string[]>> = {
     box: ["width", "height", "depth"], plane: ["width", "height", "axis"],

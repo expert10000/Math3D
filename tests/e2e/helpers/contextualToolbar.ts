@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openGeometryInspectorAdvancedTab } from "./geometryViewportControls";
 
 export type ContextualPickMode = "object" | "face" | "edge" | "vertex";
 
@@ -10,7 +11,7 @@ export async function chooseContextualPickMode(
   // Compact Geometry object mode exposes pick modes in the inspector; the
   // contextual strip appears after switching to an entity mode.
   if (workspace === "geometry" && pickMode !== "object" && !(await page.getByTestId("geometry-context-toolbar").isVisible())) {
-    await page.getByTestId("geometry-right-panel-tab-selection").click();
+    await openGeometryInspectorAdvancedTab(page, "selection");
     await page.getByTestId(`geometry-pick-mode-${pickMode}`).click();
   }
   await expect(page.getByTestId(`${workspace}-context-toolbar`)).toBeVisible();
@@ -189,10 +190,11 @@ export async function expectActiveSelectionPreviewAccessibilityHandoff(
 ): Promise<void> {
   const activeCard = page.getByTestId(`${workspace}-active-selection-card`);
   if (!(await activeCard.isVisible().catch(() => false))) {
-    const selectionTab = page.getByTestId(
-      workspace === "geometry" ? "geometry-right-panel-tab-selection" : "shared-inspector-tab-selection"
-    );
-    if (await selectionTab.isVisible().catch(() => false)) await selectionTab.click();
+    if (workspace === "geometry") await openGeometryInspectorAdvancedTab(page, "selection");
+    else {
+      const selectionTab = page.getByTestId("shared-inspector-tab-selection");
+      if (await selectionTab.isVisible().catch(() => false)) await selectionTab.click();
+    }
   }
 
   await expect(activeCard).toBeVisible();
@@ -420,10 +422,11 @@ export async function runContextualEntityModeCheck({
   await expectViewportPreviewOverlay(page, workspace, viewportPreview);
   const activeCard = page.getByTestId(`${workspace}-active-selection-card`);
   if (!(await activeCard.isVisible().catch(() => false))) {
-    const selectionTab = page.getByTestId(
-      workspace === "geometry" ? "geometry-right-panel-tab-selection" : "shared-inspector-tab-selection"
-    );
-    if (await selectionTab.isVisible().catch(() => false)) await selectionTab.click();
+    if (workspace === "geometry") await openGeometryInspectorAdvancedTab(page, "selection");
+    else {
+      const selectionTab = page.getByTestId("shared-inspector-tab-selection");
+      if (await selectionTab.isVisible().catch(() => false)) await selectionTab.click();
+    }
   }
   await expect(activeCard).toBeVisible();
   await expect(page.getByTestId(`${workspace}-active-selection-card-workspace`)).toHaveText(

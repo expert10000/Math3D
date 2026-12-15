@@ -2,6 +2,12 @@ import type { Locator, Page } from "@playwright/test";
 
 const viewportControls = (target: Locator | Page) => target.getByTestId("geometry-viewport-tools");
 
+export async function openGeometryInspectorAdvancedTab(page: Page, tab: "selection" | "actions" | "diagnostics" | "geometry") {
+  const advanced = page.getByTestId("geometry-inspector-advanced");
+  if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click();
+  await advanced.getByTestId(`geometry-right-panel-tab-${tab}`).click();
+}
+
 export async function chooseGeometryOrientation(target: Locator | Page, value: "xy" | "free" | "iso") {
   const toolbar = viewportControls(target);
   const direction = toolbar.getByLabel("Camera direction");

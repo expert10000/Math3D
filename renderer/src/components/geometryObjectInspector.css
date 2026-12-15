@@ -1,0 +1,90 @@
+.geometry-object-inspector {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.geometry-object-inspector :is(h2,h3,p,dl) { margin: 0; }
+.geometry-object-inspector h2 { font-size: 14px; font-weight: 750; }
+.geometry-object-inspector h3 { font-size: 12px; font-weight: 750; }
+.geometry-object-inspector-header { display: grid; gap: 8px; align-content: start; }
+.geometry-object-inspector-object { display: grid; gap: 2px; padding: 8px 0 7px; }
+.geometry-object-inspector-object strong { font-size: 18px; line-height: 1.25; }
+.geometry-object-inspector-object span,
+.geometry-object-inspector-empty,
+.geometry-object-inspector-facts dt,
+.geometry-object-inspector-links :is(span,time) { color: var(--muted); }
+
+.geometry-object-inspector-tabs, .geometry-object-inspector-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.geometry-object-inspector :is(button,input,select) {
+  color: var(--workspace-control-text);
+  background: var(--workspace-control-bg);
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 6px;
+  min-height: 27px;
+}
+.geometry-object-inspector button { padding: 3px 7px; font-size: inherit; }
+.geometry-object-inspector button:is([aria-selected="true"],[aria-pressed="true"]) {
+  background: var(--workspace-control-active-bg);
+  border-color: var(--workspace-control-active-border);
+  font-weight: 700;
+}
+.geometry-object-inspector :is(button,summary):focus-visible {
+  outline: 2px solid var(--workspace-control-active-border);
+  outline-offset: 2px;
+}
+.geometry-object-inspector summary { cursor: pointer; font-weight: 600; }
+.geometry-object-inspector-advanced .geometry-object-inspector-buttons { margin-top: 5px; }
+.geometry-object-inspector-content { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.geometry-object-inspector-section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  background: var(--workspace-section-bg);
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 8px;
+}
+
+.geometry-object-inspector-formula {
+  font: 500 13px/1.5 ui-monospace, Consolas, monospace;
+  padding: 5px 7px;
+  background: var(--workspace-control-bg);
+  border-radius: 5px;
+}
+.geometry-object-inspector-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 7px;
+  padding: 3px 0;
+}
+.geometry-object-inspector-facts dd { margin: 0; }
+.geometry-object-inspector-facts dd,
+.geometry-object-inspector-invariants td:last-child { font-variant-numeric: tabular-nums; }
+.geometry-object-inspector-fields { display: grid; gap: 5px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.geometry-object-inspector-fields legend { font-weight: 650; margin-bottom: 4px; padding: 0; }
+.geometry-object-inspector-fields details > summary { margin: 4px 0; }
+.geometry-object-inspector-axis-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.geometry-object-inspector-axis-fields label { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 11px; }
+.geometry-object-inspector-field { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 7px; align-items: center; }
+.geometry-object-inspector-field :is(input,select) { width: 100%; min-width: 0; box-sizing: border-box; padding: 2px 4px; }
+.geometry-object-inspector-field input[type="color"] { width: min(58px, 100%); }
+.geometry-object-inspector-checkbox { display: flex; gap: 6px; align-items: center; }
+.geometry-object-inspector-checkbox input { margin: 0; min-height: 0; }
+
+.geometry-object-inspector-invariants { border-collapse: collapse; width: 100%; font-size: 11px; }
+.geometry-object-inspector-invariants :is(th,td) {
+  padding: 5px 4px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--workspace-control-border);
+}
+.geometry-object-inspector-invariants tbody th { font-weight: 500; }
+.geometry-object-inspector-links { display: grid; gap: 5px; margin: 0; padding-left: 1.2em; }
+.geometry-object-inspector-links li > :is(span,time) { display: block; }
+.geometry-object-inspector-links time { font-size: 11px; }

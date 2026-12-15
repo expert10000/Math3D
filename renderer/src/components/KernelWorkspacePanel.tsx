@@ -30,7 +30,7 @@ const STORAGE_KEY = "math3d.mixed-workspace.v1";
 const HANDOFF_KEY = "math3d.graph2d-handoff.v2";
 
 export type KernelWorkspacePanelProps = {
-  dock?: { host: HTMLElement | null };
+  dock?: { host: HTMLElement | null; selection?: { name: string; definition: string; revision: number } | null };
   projectNavigation?: { canBack: boolean; canForward: boolean; back: () => void; forward: () => void; recent: readonly { id: string; module: KernelWorkspaceModule }[] };
   projectsOpen: boolean;
   onProjectsOpenChange: (open: boolean) => void;
@@ -173,6 +173,11 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         width: 360, maxWidth: "calc(100vw - 28px)", maxHeight: "min(70vh, 620px)", overflow: "auto", marginBottom: 7,
         border: "1px solid #94a3b8", borderRadius: 10, background: "#fff", boxShadow: "0 10px 30px #0f172a30", padding: 12, display: "grid", gap: 8 }}>
         <strong>Shared Viewer / Inspector provenance</strong>
+        {dock?.selection && <div data-testid="geometry-kernel-inspector-input" style={{ display: "grid", gap: 3 }}>
+          <strong>{dock.selection.name}</strong>
+          <code style={{ overflowWrap: "anywhere" }}>{dock.selection.definition}</code>
+          <span>Geometry source revision {dock.selection.revision}</span>
+        </div>}
         <div data-testid="kernel-platform-capabilities" style={{ border: "1px solid #dbeafe", borderRadius: 7, padding: 7 }}>
           Platform: {platform.runtime} · adapter {platform.adapterVersion} · {PLATFORM_FACILITIES.filter((facility) => platform.facilities[facility].available).length}/{PLATFORM_FACILITIES.length} facilities
           <div>{PLATFORM_FACILITIES.filter((facility) => !platform.facilities[facility].available)

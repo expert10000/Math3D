@@ -1,4 +1,4 @@
-import { chooseGeometryOrientation, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
+import { chooseGeometryOrientation, openGeometryInspectorAdvancedTab, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -155,14 +155,11 @@ const openProceduralGeometry = async (page: Page, quickAddId = "torus") => {
   const quickAdd = page.getByTestId(`geometry-gallery-card-${quickAddId}`);
   await expect(quickAdd).toBeVisible();
   await quickAdd.dblclick();
-  await expect(page.getByTestId("geometry-pick-committed")).toBeVisible();
+  await expect(page.getByTestId("geometry-inspector-summary")).toHaveAttribute("data-phase", "selected");
 };
 
 const selectPickMode = async (page: Page, mode: PickMode) => {
-  const selectionTab = page.getByTestId("geometry-right-panel-tab-selection");
-  if (await selectionTab.isVisible().catch(() => false)) {
-    await selectionTab.click();
-  }
+  await openGeometryInspectorAdvancedTab(page, "selection");
   await page.getByTestId(`geometry-pick-mode-${mode}`).click();
   await expect(page.getByTestId(`geometry-pick-mode-${mode}`)).toHaveAttribute("aria-pressed", "true");
 };
@@ -246,9 +243,9 @@ const extendCommittedEdge = async (page: Page, candidate: EdgePickCandidate) => 
   await expect(page.getByTestId("geometry-pick-committed-status")).toHaveText("valid");
   await expect(page.getByTestId("geometry-pick-edge")).toHaveText(candidate.edgeLabel);
   await expect(page.getByTestId("geometry-pick-committed-object")).toHaveAttribute("data-object-id", candidate.objectId);
-  await page.getByTestId("geometry-right-panel-tab-actions").click();
+  await openGeometryInspectorAdvancedTab(page, "actions");
   await clickFirstVisibleButton(page, /^Extend$/);
-  await page.getByTestId("geometry-right-panel-tab-selection").click();
+  await openGeometryInspectorAdvancedTab(page, "selection");
 };
 
 const selectValue = async (page: Page, testId: string) =>
@@ -284,9 +281,9 @@ test("Geometry pick readout commits object, face, edge, and vertex modes", async
     await page.getByTestId("geometry-right-panel-tab-properties").click();
     await expect(page.getByTestId("geometry-properties-selected-object")).toBeVisible();
     await expect(page.getByTestId("geometry-properties-mesh")).toBeVisible();
-    await page.getByTestId("geometry-right-panel-tab-actions").click();
+    await openGeometryInspectorAdvancedTab(page, "actions");
     await expect(page.getByTestId("geometry-context-actions-panel")).toBeVisible();
-    await page.getByTestId("geometry-right-panel-tab-selection").click();
+    await openGeometryInspectorAdvancedTab(page, "selection");
     await expect(page.getByTestId("unified-selection-semantic-entity")).toContainText("body:");
     await expect(page.getByTestId("unified-selection-scene-source")).toContainText("geometry:");
 
@@ -675,7 +672,7 @@ test("Geometry analysis shortcuts focus their controls and Pick modes stay in sy
     await expect(page.getByTestId("geometry-workflow-command-analyze-measurements")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-measure-group")).toBeInViewport();
 
-    await page.getByTestId("geometry-right-panel-tab-actions").click();
+    await openGeometryInspectorAdvancedTab(page, "actions");
     await clickGeometryControl(page, "geometry-context-pick-face");
     await expect(page.getByTestId("geometry-right-panel-tab-selection")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-pick-mode-face")).toHaveAttribute("aria-pressed", "true");
@@ -885,6 +882,7 @@ test("Geometry Planar view keeps Draft viewport and Scene selections in sync", a
     const box = (await canvas.boundingBox())!;
     await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
     await expect(selectedObject).toHaveText("Cone");
+    await openGeometryInspectorAdvancedTab(page, "selection");
     const inspector = page.getByTestId("geometry-active-selection-card-id");
     const sceneSelection = viewer.getByTestId("geometry-scene-selection");
     await expect(inspector).toHaveText("Cone");
@@ -1012,11 +1010,11 @@ test("Geometry contextual strip switches to face picking and runs extrude", asyn
     await expect(page.getByTestId("geometry-active-selection-undo-last")).toBeVisible();
     await expect(page.getByTestId("geometry-context-last-command")).toContainText(/Last: Face \d+ extruded/);
     await page.getByTestId("geometry-context-open-history").click();
-    await page.getByTestId("geometry-right-panel-tab-actions").click();
+    await openGeometryInspectorAdvancedTab(page, "actions");
     await expect(page.getByTestId("geometry-direct-edit-last")).toBeVisible();
     await expect(page.getByTestId("geometry-direct-edit-last")).toContainText("Face extrude");
     await expect(page.getByTestId("geometry-direct-edit-topology-summary")).toContainText("Face");
-    await page.getByTestId("geometry-right-panel-tab-selection").click();
+    await openGeometryInspectorAdvancedTab(page, "selection");
     await page.getByTestId("geometry-active-selection-card-clear").click();
     await expect(page.getByTestId("geometry-selection-event-toast")).toContainText("Selection cleared");
     await expect(page.getByTestId("geometry-active-selection-card-id")).toContainText("Choose a face to enable Extrude");

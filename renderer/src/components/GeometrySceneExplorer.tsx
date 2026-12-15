@@ -44,6 +44,33 @@ const views = [
   ["hierarchy", "Hierarchy"], ["algebra", "Algebra"], ["dependencies", "Dependencies"],
 ] as const;
 
+export function SceneExplorerReferenceEditor({ inputs, onSave, onSaved, submitLabel = "Apply parameters" }: {
+  inputs: readonly SceneExplorerInput[]; onSave: (values: string[]) => string | null;
+  onSaved?: () => void; submitLabel?: string;
+}) {
+  const [values, setValues] = useState(inputs.map(input => input.value));
+  const [error, setError] = useState<string | null>(null);
+  return <form className="scene-explorer-group-editor" onSubmit={event => {
+    event.preventDefault();
+    const failure = onSave(values);
+    setError(failure);
+    if (!failure) onSaved?.();
+  }}>
+    {inputs.map((input, index) => <label key={input.label}>{input.label}
+      <select value={values[index]} required onChange={event => {
+        const value = event.currentTarget.value;
+        setValues(previous => previous.map((entry, slot) => slot === index ? value : entry));
+        setError(null);
+      }}>
+        <option value="" disabled>Choose an input</option>
+        {input.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+      </select>
+    </label>)}
+    {error && <p role="alert">{error}</p>}
+    <button type="submit">{submitLabel}</button>
+  </form>;
+}
+
 export function SceneExplorerActionMenu({ entry, commands, onRename }: {
   entry: SceneExplorerEntry;
   commands: SceneExplorerCommands;
@@ -53,9 +80,7 @@ export function SceneExplorerActionMenu({ entry, commands, onRename }: {
   const [editingGroup, setEditingGroup] = useState(false);
   const groupName = entry.group === "default" ? "" : entry.group ?? "";
   const [group, setGroup] = useState(groupName);
-  const [draftInputs, setDraftInputs] = useState<string[] | null>(null);
-  const [inputError, setInputError] = useState("");
-  const inputSlots = draftInputs ? commands.getInputs(entry) : [];
+  const [editingInputs, setEditingInputs] = useState(false);
   const action = (id: SceneExplorerAction, label: string, disabled = false) => (
     <button type="button" disabled={disabled} onClick={event => {
       const menu = event.currentTarget.closest<HTMLDetailsElement>("details[data-scene-actions]");
@@ -88,29 +113,11 @@ export function SceneExplorerActionMenu({ entry, commands, onRename }: {
       </div>
       {action("label", entry.showLabel ? "Hide label" : "Show label")}
       {action("definition", "Show mathematical definition")}
-      {entry.kind === "math" ? <button type="button" disabled={entry.locked} onClick={() => {
-        setInputError("");
-        setDraftInputs(draftInputs ? null : commands.getInputs(entry).map(input => input.value));
-      }}>Edit parameters</button> : entry.canEditParameters && action("parameters", "Edit parameters", entry.locked)}
-      {draftInputs && <form className="scene-explorer-group-editor" onSubmit={event => {
-        event.preventDefault();
-        const error = commands.onInputs(entry, draftInputs);
-        if (error) setInputError(error);
-        else setDraftInputs(null);
-      }}>
-        {inputSlots.map((input, index) => <label key={input.label}>{input.label}
-          <select value={draftInputs[index] ?? ""} onChange={event => {
-            const value = event.target.value;
-            setDraftInputs(values => values?.map((previous, slot) => slot === index ? value : previous) ?? null);
-            setInputError("");
-          }}>
-            <option value="" disabled>Choose an input</option>
-            {input.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-        </label>)}
-        {inputError && <p role="alert">{inputError}</p>}
-        <button type="submit">Apply parameters</button>
-      </form>}
+      {entry.kind === "math" ? <button type="button" disabled={entry.locked}
+        onClick={() => setEditingInputs(previous => !previous)}>Edit parameters</button>
+        : entry.canEditParameters && action("parameters", "Edit parameters", entry.locked)}
+      {editingInputs && <SceneExplorerReferenceEditor inputs={commands.getInputs(entry)}
+        onSave={values => commands.onInputs(entry, values)} onSaved={() => setEditingInputs(false)} />}
       {action("locate", "Locate in scene")}
       {action("isolate", "Isolate")}
       {action("duplicate", "Duplicate", entry.locked)}

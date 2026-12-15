@@ -198,6 +198,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await semanticNavigator.locator("summary").click();
     await expect(page.getByTestId("geometry-semantic-selection-readout")).toContainText("revision");
     await page.getByTestId("geometry-right-panel-tab-dependencies").click();
+    await page.getByTestId("geometry-inspector-lineage-details").locator("summary").click();
     await expect(page.getByTestId("geometry-lineage-inspector")).toBeVisible();
     await expect(page.getByTestId("geometry-canonical-metadata")).toContainText("geometry-object-metadata-v1");
     await expect(page.getByTestId("geometry-canonical-metadata")).toContainText("parametric-procedural");
@@ -352,23 +353,29 @@ test("Geometry Inspector edits the selected object's material color", async () =
     await openProceduralGeometry(page);
 
     const summary = page.getByTestId("geometry-inspector-summary");
-    const color = summary.getByLabel("Material color", { exact: true });
+    const inspector = page.getByTestId("geometry-right-panel");
+    const appearance = inspector.getByRole("tab", { name: "Appearance", exact: true });
+    const properties = inspector.getByRole("tab", { name: "Properties", exact: true });
+    const color = inspector.getByLabel("Material color", { exact: true });
     await expect(summary).toContainText("Box");
+    await appearance.click();
     await expect(color).toBeInViewport();
     await color.fill("#21a364");
 
+    await properties.click();
     await page.getByTestId("geometry-right-open-object").click();
     const detailsColor = page.getByTestId("geometry-left-panel").locator('input[type="color"]');
     await expect(detailsColor).toHaveValue("#21a364");
     await expect(summary).toHaveAttribute("data-phase", "selected");
     await page.getByTestId("geometry-object-param-width").focus();
     await expect(summary.getByTestId("geometry-inspector-interaction")).toHaveText("Editing Box parameters");
-    await color.focus();
+    await appearance.click();
     await expect(summary).toHaveAttribute("data-phase", "selected");
 
     await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-card-cone").dblclick();
     await expect(summary).toContainText("Cone");
+    await appearance.click();
     await expect(color).not.toHaveValue("#21a364");
 
     await openGeometrySceneTree(page);
@@ -380,6 +387,73 @@ test("Geometry Inspector edits the selected object's material color", async () =
   } finally {
     if (app) await app.close();
     rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test("Geometry Inspector edits and explains a sphere with source-aware actions", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-sphere-inspector-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const { page } = launched;
+    await page.setViewportSize({ width: 1680, height: 1000 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+    await page.getByTestId("geometry-primary-create").click();
+    await page.getByTestId("geometry-gallery-card-sphere").dblclick();
+    const inspector = page.getByTestId("geometry-right-panel");
+    const tab = (name: string) => inspector.getByRole("tab", { name, exact: true });
+    const action = (name: string) => inspector.getByRole("button", { name, exact: true });
+    await expect(tab("Properties")).toHaveAttribute("aria-selected", "true");
+    await expect(inspector.getByTestId("geometry-inspector-summary")).toContainText("Analytic solid · Parametric · Valid");
+    await expect(inspector.getByTestId("geometry-properties-mesh")).toContainText("610");
+    const faces = inspector.getByTestId("geometry-properties-mesh").locator("dl > div")
+      .filter({ hasText: "Faces" }).locator("dd");
+    await expect.poll(async () => (await faces.innerText()).replace(/\D/g, "")).toBe("1216");
+    const radius = inspector.getByRole("spinbutton", { name: "Radius", exact: true });
+    await radius.fill("2");
+    await radius.press("Enter");
+    await expect(inspector.getByTestId("geometry-properties-selected-object").locator("dl > div")
+      .filter({ hasText: "Diameter" }).locator("dd")).toHaveText("4");
+
+    await tab("Transform").click();
+    const x = inspector.getByRole("spinbutton", { name: "World position X", exact: true });
+    await x.fill("3");
+    await x.press("Enter");
+    await tab("Mathematics").click();
+    await expect(inspector.getByTestId("geometry-inspector-equation")).toHaveText("(x − 3)² + y² + z² = 4");
+    const area = inspector.getByRole("row").filter({ hasText: "Surface area" });
+    await expect(area).toContainText("16π");
+    await expect(area).toContainText(/50[.,]265482/);
+
+    await action("Analyze curvature").click();
+    await expect(tab("Analysis")).toHaveAttribute("aria-selected", "true");
+    await expect(inspector.getByTestId("geometry-inspector-invariants").getByRole("row").filter({ hasText: "Gaussian curvature" }))
+      .toContainText("1/(2)²");
+    await expect(inspector.getByText("Intersection with drawing plane", { exact: true })).toBeVisible();
+    await action("Show normals").click();
+    await expect(action("Show normals")).toHaveAttribute("aria-pressed", "true");
+    await action("Send to Kernel").click();
+    await expect(page.getByTestId("geometry-kernel-inspector-input")).toContainText("(x - 3)^2 + y^2 + z^2 - 4");
+    await action("Add to Workbook").click();
+    await expect(page.getByTestId("geometry-bottom-content-workbook").getByRole("button", { name: /Explain/ })).toBeVisible();
+
+    await tab("History").click();
+    await expect(inspector.getByText("Updated procedural parameter")).toBeVisible();
+    await tab("Mathematics").click();
+    await action("Create tangent plane").click();
+    await expect(inspector.getByTestId("geometry-inspector-summary")).toContainText("Tangent plane to Sphere");
+    await expect(inspector.getByTestId("geometry-inspector-object-definition")).toContainText("TangentPlane(Sphere, (3, 0, 2))");
+    await tab("Dependencies").click();
+    await inspector.getByRole("button", { name: "Sphere", exact: true }).click();
+    await expect(inspector.getByTestId("geometry-inspector-summary")).toContainText("Sphere");
+    await tab("Mathematics").click();
+    await action("Open in Surfaces").click();
+    await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -521,6 +595,16 @@ test("Scene Explorer shows live algebra, construction links, and deletion impact
     await expect(algebra.getByRole("alert")).toContainText("Choose distinct source points.");
     await pointB.selectOption(first);
     await algebra.getByRole("button", { name: "Apply parameters", exact: true }).click();
+    await expect(midpoint).toContainText("(2, 0, 0)");
+    const inspector = page.getByTestId("geometry-right-panel");
+    await inspector.getByRole("tab", { name: "Dependencies", exact: true }).click();
+    const firstReference = inspector.getByRole("combobox", { name: "Point A" });
+    const secondReference = inspector.getByRole("combobox", { name: "Point B" });
+    await expect(firstReference).toHaveValue(second);
+    await expect(secondReference).toHaveValue(first);
+    await firstReference.selectOption(first);
+    await secondReference.selectOption(second);
+    await inspector.getByRole("button", { name: "Apply references", exact: true }).click();
     await expect(midpoint).toContainText("(2, 0, 0)");
     await explorer.getByRole("tab", { name: "Dependencies" }).click();
     const dependsOn = explorer.getByRole("region", { name: "Depends on", exact: true });
@@ -922,6 +1006,7 @@ test("Persistence: save workspace and reopen restores scene", async ({}, testInf
     expect(reopenedStats.objectCount).toBe(savedStats.objectCount);
     expect(reopenedStats.visibleCount).toBe(savedStats.visibleCount);
     await secondPage.getByTestId("geometry-right-panel-tab-dependencies").click();
+    await secondPage.getByTestId("geometry-inspector-lineage-details").locator("summary").click();
     await expect(secondPage.getByTestId("geometry-canonical-metadata")).toContainText("geometry-object-metadata-v1");
     await expect(secondPage.getByTestId("app-status-bar")).toContainText("Viewport (procedural)");
   } finally {

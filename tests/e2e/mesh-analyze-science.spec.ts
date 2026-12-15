@@ -52,7 +52,7 @@ async function openGeometryPrimitiveInMeshAnalyze(page: Page, primitive: "sphere
   await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
   await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
   await page.getByTestId(`geometry-gallery-card-${primitive}`).dblclick();
-  await expect(page.getByTestId("geometry-pick-committed")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("geometry-inspector-summary")).toHaveAttribute("data-phase", "selected");
 
   await firstVisible(page.getByTestId("geometry-workflow-step-analyze")).then((button) => button.click());
   await page.getByTestId("geometry-analysis-open-mesh-analyze").scrollIntoViewIfNeeded();

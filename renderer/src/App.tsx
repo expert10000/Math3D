@@ -15,10 +15,16 @@ import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
 import { GeometryViewportTools, GeometrySelectionReadout, GeometryReferenceReadout } from "./components/GeometryViewportTools";
+import {
+  GeometryInspectorAppearance, GeometryInspectorDefinition, GeometryInspectorDependencies,
+  GeometryInspectorFacts, GeometryInspectorHistory, GeometryInspectorInvariants, GeometryInspectorMathematics,
+  GeometryInspectorNavigation, GeometryInspectorSection, GeometryInspectorTransform, type GeometryObjectInspectorTab,
+} from "./components/GeometryObjectInspector";
+import { inspectGeometryDefinition, sphereInspectorSurface, sphereInspectorTangent } from "./geometry/objectInspector";
 import type { CameraOrientation } from "./components/cameraOrientation";
 import {
   buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
-  normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane,
+  normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane, spherePlaneContact,
   type BoardCell, type ViewportDisplay, type ViewportProjection,
 } from "./geometry/viewportReferences";
 import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
@@ -456,10 +462,10 @@ import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type Geom
 import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
-import { GeometrySceneExplorer, SceneExplorerActionMenu, type SceneExplorerCommands } from "./components/GeometrySceneExplorer";
+import { GeometrySceneExplorer, SceneExplorerActionMenu, SceneExplorerReferenceEditor, type SceneExplorerCommands } from "./components/GeometrySceneExplorer";
 import {
   buildSceneExplorerIndex, collectSceneExplorerDependents, describeExplorerPrimitive, explorerDerivedId, explorerMathId,
-  explorerSceneObjectId, explorerSectionId, sceneExplorerNumber, sceneExplorerPrimaryPolyline, sceneExplorerTuple,
+  explorerSceneObjectId, explorerSectionId, isGeometryScenePoint, sceneExplorerNumber, sceneExplorerPrimaryPolyline, sceneExplorerTuple,
   type SceneExplorerEntry, type SceneExplorerPresentation, type SceneExplorerView,
 } from "./geometry/sceneExplorer";
 import { SceneObjectNameEditor } from "./components/SceneObjectNameEditor";
@@ -3932,7 +3938,7 @@ const GEOMETRY_BOTTOM_TABS = [
   { id: "workbook", label: "Workbook", testId: "geometry-bottom-workbook" },
 ] as const;
 type GeometryBottomTab = (typeof GEOMETRY_BOTTOM_TABS)[number]["id"];
-type GeometryRightPanelTab = "summary" | "selection" | "geometry" | "analysis" | "diagnostics" | "provenance" | "actions";
+type GeometryRightPanelTab = GeometryObjectInspectorTab;
 type GeometryInspectorPanelTab = "probe" | "dependencies";
 type GeometryConstructPanelTab = "create" | "edit" | "relations" | "measure" | "tree" | "inspect";
 type GeometryConstructCreateFamily = "points" | "lines" | "planes";
@@ -15816,7 +15822,7 @@ const App: React.FC = () => {
         }));
       }
       setGeometrySelectedObjectId(id);
-      setGeometryRightPanelTab("selection");
+      setGeometryRightPanelTab("properties");
       if (preset.source?.kind === "round-trip-demo" && restoredObject && restoredPresetMetadata) {
         setGeometryRestoredObjectPresetFeedback({
           objectId: id,
@@ -16648,6 +16654,7 @@ const App: React.FC = () => {
   const createGeometryGalleryRecipe = useCallback((card: GeometryGalleryCard, recipe: GeometryGalleryRecipe, position?: Vec3) => {
     handleAddGeometryObject(recipe, position);
     markGeometryCatalogueEntryUsed(card.id);
+    setGeometryRightPanelTab("properties");
   }, [handleAddGeometryObject, markGeometryCatalogueEntryUsed]);
 
   const handleCreateGeometryAtOrigin = () => {
@@ -29916,7 +29923,7 @@ const App: React.FC = () => {
       (step) => step.kind !== "scene-root" && step.kind !== "face-reference"
     );
   }, [geometryDependencyGraph, geometryInspectorSelectedDependencyNodeId]);
-  const handleSelectGeometryDependencyNode = useCallback((nodeId: string) => {
+  const handleSelectGeometryDependencyNode = useCallback((nodeId: string, focusInspector = true) => {
     setGeometryFocusedDependencyNodeId(nodeId);
     if (nodeId.startsWith("object:")) {
       setGeometrySelectedObjectId(nodeId.slice("object:".length));
@@ -29956,8 +29963,10 @@ const App: React.FC = () => {
       setGeometrySelectedMathConstructionId(null);
       setGeometrySelectedDerivedConstructionId(null);
     }
-    setGeometryRightPanelTab("provenance");
-    setGeometryInspectorPanelTab("dependencies");
+    if (focusInspector) {
+      setGeometryRightPanelTab("provenance");
+      setGeometryInspectorPanelTab("dependencies");
+    }
   }, []);
   const applyGeometrySectionPlaneControls = useCallback((normal: Vec3, offset: number) => {
     setGeometrySectionPlanePreset("custom");
@@ -31688,7 +31697,7 @@ const App: React.FC = () => {
     }
     if (geometrySelectedSceneObject) {
       setGeometryProceduralPanelTab("object");
-      setGeometryRightPanelTab("geometry");
+      setGeometryRightPanelTab("properties");
       setGeometryCreateActionStatus("Use the Object Details name field to rename this object.");
       return;
     }
@@ -32596,7 +32605,7 @@ const App: React.FC = () => {
       setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
       setGeometryMode("procedural");
       setGeometryProceduralPanelTab("object");
-      setGeometryRightPanelTab("selection");
+      setGeometryRightPanelTab("properties");
       accentGeometryMeshInfo(geometrySelectedSceneObject.id);
       setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
     }
@@ -32768,7 +32777,7 @@ const App: React.FC = () => {
               setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
               setGeometryMode("procedural");
               setGeometryProceduralPanelTab("object");
-              setGeometryRightPanelTab("selection");
+              setGeometryRightPanelTab("properties");
               accentGeometryMeshInfo(geometrySelectedSceneObject.id);
               setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
             },
@@ -34145,7 +34154,8 @@ const App: React.FC = () => {
       setGeometryProceduralPanelTab("scene");
     }
   }, [geometryMode, geometryProceduralPanelTab, mode]);
-  const [geometryRightPanelTab, setGeometryRightPanelTab] = useState<GeometryRightPanelTab>("selection");
+  const [geometryRightPanelTab, setGeometryRightPanelTab] = useState<GeometryRightPanelTab>("properties");
+  const [geometryInspectorKernelInput, setGeometryInspectorKernelInput] = useState<{ name: string; definition: string; revision: number } | null>(null);
   const [geometryInspectorPanelTab, setGeometryInspectorPanelTab] = useState<GeometryInspectorPanelTab>("probe");
   const geometryTransformGizmoActive =
     geometryMode === "procedural" &&
@@ -38760,7 +38770,7 @@ const App: React.FC = () => {
     }
     setGeometrySelectedObjectId(id);
     setGeometryProceduralPanelTab("object");
-    setGeometryRightPanelTab("selection");
+    setGeometryRightPanelTab("properties");
     setGeometryMode("procedural");
     setMode("geometry");
     if (latestTopologyEdit) {
@@ -46890,45 +46900,55 @@ const App: React.FC = () => {
     geometryExactCurveSampleCount,
     runGeometryQuickAnalysis,
   ]);
-  const handleRunGeometryExactSurfaceAnalysis = useCallback(() => {
+  const handleRunGeometryExactSurfaceAnalysis = useCallback((source?: { u?: number; v?: number; resolution?: number; angle?: number }) => {
     const prepared = createSelectedGeometryAnalysisSnapshot();
     if (!prepared) return;
+    const object = geometrySelectedSceneObject && "type" in geometrySelectedSceneObject ? geometrySelectedSceneObject : null;
+    const definition = source
+      ? geometryReportObjectSurface(object, geometryObjectRevisionById[prepared.snapshot.sourceObjectId] ?? 0)
+      : geometryExactSurfaceDefinition;
+    if (!definition) {
+      setGeometryCreateActionStatus("The selected object has no analytic surface for curvature analysis.");
+      return;
+    }
+    const u = source ? source.u ?? (definition.domain.u.min + definition.domain.u.max) / 2 : geometryExactSurfaceParameterU;
+    const v = source ? source.v ?? (definition.domain.v.min + definition.domain.v.max) / 2 : geometryExactSurfaceParameterV;
+    const resolution = source?.resolution ?? geometryExactSurfaceResolution;
+    const angle = source?.angle ?? geometryExactSurfaceNormalAngle;
     runGeometryQuickAnalysis({
       prepared,
       kind: "surface-analysis",
       domain: "surface",
       parameters: {
-        surfaceDefinitionId: geometryExactSurfaceDefinition.id,
-        surfaceDefinitionRevision: geometryExactSurfaceDefinition.revision,
-        u: geometryExactSurfaceParameterU,
-        v: geometryExactSurfaceParameterV,
-        gridResolution: geometryExactSurfaceResolution,
-        normalCurvatureAngle: geometryExactSurfaceNormalAngle,
+        surfaceDefinitionId: definition.id,
+        surfaceDefinitionRevision: definition.revision,
+        ...(source ? { selectedObjectDefinition: true } : {}),
+        u, v,
+        gridResolution: resolution,
+        normalCurvatureAngle: angle,
         derivativeMode: "exact",
-        orientation: geometryExactSurfaceDefinition.orientation.description,
-        positionUnit: geometryExactSurfaceDefinition.units.position,
-        uUnit: geometryExactSurfaceDefinition.units.parameters[0],
-        vUnit: geometryExactSurfaceDefinition.units.parameters[1],
+        orientation: definition.orientation.description,
+        positionUnit: definition.units.position,
+        uUnit: definition.units.parameters[0],
+        vUnit: definition.units.parameters[1],
       },
       requestedOutputs: ["scalar", "vector", "point", "table", "summary", "warning"],
       exactSurface: {
-        definition: geometryExactSurfaceDefinition,
-        u: geometryExactSurfaceParameterU,
-        v: geometryExactSurfaceParameterV,
-        uCount: geometryExactSurfaceResolution,
-        vCount: geometryExactSurfaceResolution,
-        normalCurvatureAngle: geometryExactSurfaceNormalAngle,
+        definition, u, v,
+        uCount: resolution,
+        vCount: resolution,
+        normalCurvatureAngle: angle,
         tolerance: 1e-9,
       },
       sampling: {
         strategy: "exact",
-        sampleCount: geometryExactSurfaceResolution * geometryExactSurfaceResolution,
+        sampleCount: resolution * resolution,
         tolerance: 1e-9,
       },
       precision: { mode: "exact", digits: 12, tolerance: 1e-9 },
     });
     setGeometryCreateActionStatus(
-      `Exact surface analysis ready: ${geometryExactSurfaceDefinition.label} at (${fmt(geometryExactSurfaceParameterU)}, ${fmt(geometryExactSurfaceParameterV)}).`
+      `Exact surface analysis ready: ${definition.label} at (${fmt(u)}, ${fmt(v)}).`
     );
   }, [
     createSelectedGeometryAnalysisSnapshot,
@@ -46937,6 +46957,8 @@ const App: React.FC = () => {
     geometryExactSurfaceParameterU,
     geometryExactSurfaceParameterV,
     geometryExactSurfaceResolution,
+    geometryObjectRevisionById,
+    geometrySelectedSceneObject,
     runGeometryQuickAnalysis,
   ]);
   const handleRunGeometryIntrinsicAnalysis = useCallback(() => {
@@ -47356,7 +47378,13 @@ const App: React.FC = () => {
     if (kind === "basic-metrics") handleRunGeometryQuickBasicMetrics();
     else if (kind === "topology-summary") handleRunGeometryQuickTopologySummary();
     else if (kind === "curve-analysis") handleRunGeometryExactCurveAnalysis();
-    else if (kind === "surface-analysis") handleRunGeometryExactSurfaceAnalysis();
+    else if (kind === "surface-analysis") {
+      const settings = geometryActiveAnalysisInspectorRecord?.parameters;
+      const number = (key: string) => typeof settings?.[key] === "number" && Number.isFinite(settings[key]) ? Number(settings[key]) : undefined;
+      handleRunGeometryExactSurfaceAnalysis(settings?.selectedObjectDefinition === true
+        ? { u: number("u"), v: number("v"), resolution: number("gridResolution"), angle: number("normalCurvatureAngle") }
+        : undefined);
+    }
     else if (kind === "intrinsic-geometry") handleRunGeometryIntrinsicAnalysis();
     else if (kind === "feature-analysis") handleRunGeometryCharacteristicAnalysis();
     else if (kind === "diagnostics") handleRunGeometryValidityAnalysis();
@@ -47368,6 +47396,7 @@ const App: React.FC = () => {
   }, [
     geometryCanRecomputeInspectorResult,
     geometryActiveAnalysisInspectorRecord?.kind,
+    geometryActiveAnalysisInspectorRecord?.parameters,
     handleRunGeometryAnalyticDiscreteComparison,
     handleRunGeometryCanonicalMeasurements,
     handleRunGeometryCharacteristicAnalysis,
@@ -47387,7 +47416,7 @@ const App: React.FC = () => {
     setGeometrySelectedObjectId(active.sourceObjectId);
     setGeometryMode("procedural");
     setGeometryProceduralPanelTab("object");
-    setGeometryRightPanelTab("geometry");
+    setGeometryRightPanelTab("properties");
     setGeometryCreateActionStatus(`Opened source: ${active.sourceObjectName} r${active.sourceRevision}.`);
   }, [geometryActiveAnalysisInspectorRecord]);
   const handlePromoteGeometryAnalysisInspectorOverlay = useCallback(() => {
@@ -47483,11 +47512,10 @@ const App: React.FC = () => {
     if (mode !== "geometry" || geometryMode !== "procedural") return;
     if (displayMode !== "inspect") return;
     if (!showRightPanel) setShowRightPanel(true);
-    if (geometryRightPanelTab !== "selection") setGeometryRightPanelTab("selection");
     if (geometryInspectorPanelTab !== "probe" && geometryInspectorPanelTab !== "dependencies") {
       setGeometryInspectorPanelTab("probe");
     }
-  }, [displayMode, geometryInspectorPanelTab, geometryMode, geometryRightPanelTab, mode, showRightPanel]);
+  }, [displayMode, geometryInspectorPanelTab, geometryMode, mode, showRightPanel]);
   useEffect(() => {
     if (!viewMenuOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -53548,7 +53576,7 @@ case "mobius":
       setGeometryDatasetMeshObjects((previous) => [geometryObject, ...previous]);
       setGeometrySelectedObjectId(objectId);
       setGeometryProceduralPanelTab("object");
-      setGeometryRightPanelTab("selection");
+      setGeometryRightPanelTab("properties");
       setGeometryMode("procedural");
       setMode("geometry");
       if (typeof window !== "undefined") window.setTimeout(() => handleGeometryFit("scene"), 0);
@@ -55006,7 +55034,7 @@ case "mobius":
     setMode("geometry");
     setGeometryMode("procedural");
     setGeometryProceduralPanelTab("scene");
-    setGeometryRightPanelTab("selection");
+    setGeometryRightPanelTab("properties");
     setGeometrySelectedObjectId(idA);
     setMeshOperationOutputMode("derived");
     setMeshOperationBooleanOperation("difference");
@@ -62005,7 +62033,7 @@ case "mobius":
         }
         setGeometrySelectedObjectId(id);
         setGeometryProceduralPanelTab("object");
-        setGeometryRightPanelTab("selection");
+        setGeometryRightPanelTab("properties");
         setGeometryMode("procedural");
         setMode("geometry");
         setGeometryWireframe(true);
@@ -63465,7 +63493,7 @@ case "mobius":
       if (target) {
         setGeometrySelectedObjectId(target.id);
         setGeometryProceduralPanelTab("object");
-        setGeometryRightPanelTab("selection");
+        setGeometryRightPanelTab("properties");
         setGeometryMode("procedural");
         setMode("geometry");
         accentGeometryMeshInfo(target.id);
@@ -63481,7 +63509,7 @@ case "mobius":
       if (source) {
         setGeometrySelectedObjectId(source.id);
         setGeometryProceduralPanelTab("object");
-        setGeometryRightPanelTab("selection");
+        setGeometryRightPanelTab("properties");
         setGeometryMode("procedural");
         setMode("geometry");
         accentGeometryMeshInfo(source.id);
@@ -75817,13 +75845,13 @@ case "mobius":
     if (action === "Edit Definition" || action === "Edit Geometry" || action === "Return to Source") {
       if (meshPromotionTrace?.sourceGeometryObjectId === source.id && geometryMeshSemanticSelectionLink?.geometry) {
         handleOpenMeshPromotionSourceGeometryObject();
-        setGeometryRightPanelTab("selection");
+        setGeometryRightPanelTab("properties");
         return;
       }
       setGeometrySelectedObjectId(source.id);
       setGeometryMode("procedural");
       setGeometryProceduralPanelTab("object");
-      setGeometryRightPanelTab("selection");
+      setGeometryRightPanelTab("properties");
       setMode("geometry");
       setGeometryCreateActionStatus(`${action}: ${source.name}.`);
       return;
@@ -79123,7 +79151,7 @@ case "mobius":
       handleSelectUnifiedNode(`scene:${entry.localId}`);
     } else {
       setGeometryExplorerOverlaySelection(id);
-      if (entry.kind !== "section") handleSelectGeometryDependencyNode(id);
+      if (entry.kind !== "section") handleSelectGeometryDependencyNode(id, false);
     }
   };
   const clearGeometryExplorerSelection = () => {
@@ -86520,11 +86548,150 @@ case "mobius":
       onFocus={() => setGeometrySceneFocus(value => !value)}
     />
   );
+  const geometryInspectedEntryId = geometryExplorerOverlaySelection
+    ?? (geometrySelectedSceneObject ? explorerSceneObjectId(geometrySelectedSceneObject.id)
+      : geometrySelectedMathConstructionId ? explorerMathId(geometrySelectedMathConstructionId)
+      : geometrySelectedDerivedConstructionId ? explorerDerivedId(geometrySelectedDerivedConstructionId) : null);
+  const geometryInspectedEntry = geometryInspectedEntryId ? geometryExplorerIndex.byId.get(geometryInspectedEntryId) ?? null : null;
+  const geometryInspectedObject = geometryInspectedEntry?.kind === "object" ? geometrySelectedSceneObject : null;
+  const geometryInspectedPrimitive = geometryInspectedObject && "type" in geometryInspectedObject ? geometryInspectedObject : null;
+  const geometryInspectedMath = useMemo(() => inspectGeometryDefinition(geometryInspectedPrimitive), [geometryInspectedPrimitive]);
+  const geometryInspectedMesh = geometryInspectedObject ? geometrySelectedSceneMeshInfo : null;
+  const geometryInspectedSphere = geometryInspectedMath.sphere;
+  const geometryInspectedPlaneContact = geometryInspectedSphere
+    ? spherePlaneContact(geometryInspectedSphere.centre, geometryInspectedSphere.radius, geometryConstructionPlane)
+    : null;
+  const geometryInspectedRevision = geometryInspectedObject ? geometryObjectRevisionById[geometryInspectedObject.id] ?? 0 : undefined;
+  const geometryInspectedSlots = geometryRightPanelTab === "provenance" && geometryInspectedEntry && !geometryInspectedEntry.locked
+    ? geometryExplorerInputs(geometryInspectedEntry) : [];
+  const geometryInspectedCanAnalyzeCurvature = geometryInspectedPrimitive && !isGeometryScenePoint(geometryInspectedPrimitive)
+    && Boolean(geometryInspectedMesh && geometryReportObjectSurface(geometryInspectedPrimitive));
+  const geometryInspectorRepresentation = geometryInspectedEntry && <GeometryInspectorSection title="Representation" testId="geometry-properties-mesh">
+    <GeometryInspectorFacts rows={[
+      { label: "Mathematical source", value: geometryInspectedObject ? geometryInspectedMath.source : geometryInspectedEntry.state },
+      ...(geometryInspectedMesh ? [
+        { label: "Display representation", value: "Triangle mesh" },
+        { label: "Vertices", value: geometryInspectedMesh.vertCount.toLocaleString() },
+        { label: "Faces", value: geometryInspectedMesh.triCount.toLocaleString() },
+        ...(geometryInspectedMesh.dimensions ? [{ label: "Display bounds", value: `${fmt3(geometryInspectedMesh.dimensions)} units` }] : []),
+      ] : []),
+      ...geometryInspectedMath.representation,
+    ]} />
+  </GeometryInspectorSection>;
+  const handleGeometryInspectorTangent = () => {
+    if (!geometryInspectedSphere || !geometryInspectedObject) return;
+    const surfacePoint = geometryProbeSelectionDetails?.pick && geometryProbeSelectionDetails.objectId === geometryInspectedObject.id && !geometryProbeSelectionDetails.stale
+      ? geometryProbeSelectionDetails.point : null;
+    const { position, rotation } = sphereInspectorTangent(geometryInspectedSphere, surfacePoint);
+    const plane = createGeometryObject("plane", makeId());
+    plane.name = `Tangent plane to ${geometryInspectedObject.name}`;
+    plane.params = {
+      ...plane.params, width: 2 * geometryInspectedSphere.radius, height: 2 * geometryInspectedSphere.radius, axis: "xy",
+      constructionKind: "sphere-tangent-plane", sourceObjectIds: geometryInspectedObject.id, sourceRevision: geometryInspectedRevision ?? 0,
+    };
+    plane.transform = { ...plane.transform, position, rotation };
+    plane.material = { ...plane.material, opacity: 0.6 };
+    setGeometryObjects(previous => [plane, ...previous]);
+    geometryJourneyCreatedRef.current(plane);
+    setGeometrySelectedObjectId(plane.id);
+    setGeometryRightPanelTab("properties");
+    setGeometryCreateActionStatus(`${plane.name} created at ${sceneExplorerTuple(position)}.`);
+  };
+  const handleGeometryInspectorSection = () => {
+    const bounds = geometryInspectedMesh?.bounds;
+    if (!bounds) return;
+    const centre = {
+      x: (bounds.min[0] + bounds.max[0]) / 2,
+      y: (bounds.min[1] + bounds.max[1]) / 2,
+      z: (bounds.min[2] + bounds.max[2]) / 2,
+    };
+    const controls = sectionControlsForWorldPlane(geometryConstructionPlane, centre);
+    if (!controls) return;
+    openGeometryToolbarPanel("analysis", { prepareComparison: false });
+    applyGeometrySectionPlaneControls(controls.normal, controls.offset);
+    setGeometrySectionSourceDerivedId(null);
+    setGeometrySectionVolumeView(null);
+    setGeometrySectionSaveStatus(`Section uses the ${geometryConstructionPlane.label}.`);
+    setGeometryAnalysisActiveCommand("measurements");
+    setGeometryAnalysisFocusTarget("section");
+    setGeometryRightPanelTab("analysis");
+    if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
+  };
+  const handleGeometryInspectorOpenSurface = () => {
+    if (!geometryInspectedSphere) return;
+    const surface = sphereInspectorSurface(geometryInspectedSphere);
+    leaveProjectDocumentView();
+    skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setSurfacesPanelState("work");
+    setSurfacesLeftTab("object");
+    setSurfacesWorkGalleryOpen(false);
+    setCompareEnabled(false);
+    setDatasetKind("surface");
+    setSurfaceViewerKind("param");
+    setParamSurfaceId("custom");
+    setParamXExpr(surface.x);
+    setParamYExpr(surface.y);
+    setParamZExpr(surface.z);
+    setParamDomains(previous => ({ ...previous, custom: surface.domain }));
+    setMode("surfaces");
+  };
+  const handleGeometryInspectorAddWorkbook = () => {
+    if (!geometryInspectedEntry || IS_REPLAY_MODE) return;
+    const { id, name, definition } = geometryInspectedEntry;
+    const inputs = geometryExplorerIndex.sources.get(id) ?? [];
+    const block: WorkbookBlock = {
+      id: makeId(), type: "text", title: name,
+      text: [
+        geometryInspectedMath.equation ?? definition,
+        ...geometryInspectedMath.invariants.map(row => `${row.label} = ${row.exact} (≈ ${row.value})`),
+        `Geometry source ${id}${geometryInspectedRevision == null ? "" : ` · revision ${geometryInspectedRevision}`}`,
+        ...(inputs.length ? [`Inputs: ${inputs.map(link => link.label).join(", ")}`] : []),
+        ...(geometryInspectedPrimitive ? [`Parameters: ${JSON.stringify(geometryInspectedPrimitive.params)}`,
+          `Transform: ${JSON.stringify(geometryInspectedPrimitive.transform)}`] : []),
+      ].join("\n\n"),
+      outputs: [{ id: "text", label: "Text", type: "text" }],
+    };
+    const targetId = activeWorkbookId ?? makeId();
+    setWorkbooks(previous => {
+      const base = previous.some(workbook => workbook.id === targetId) ? previous
+        : [{ ...createDefaultWorkbook(makeId), id: targetId, title: "Geometry workbook" }, ...previous];
+      return base.map(workbook => workbook.id === targetId ? {
+        ...workbook, updatedAt: Date.now(),
+        stages: workbook.stages.map(stage => stage.id === "explain" ? { ...stage, blocks: [...stage.blocks, block] } : stage),
+      } : workbook);
+    });
+    setActiveWorkbookId(targetId);
+    setActiveStageId("explain");
+    setFullWorkbookSelectedBlockRef({ stageId: "explain", blockId: block.id });
+    setGeometryBottomTab("workbook");
+    setGeometryCreateActionStatus(`Added ${name} to the workbook.`);
+  };
+  const geometryInspectorActions = geometryInspectedEntry && <GeometryInspectorSection title="Actions">
+    <div className="geometry-object-inspector-buttons">
+      {geometryInspectedPrimitive && !geometryInspectedEntry.locked && geometryRightPanelTab !== "properties" &&
+        <button type="button" onClick={() => setGeometryRightPanelTab("properties")}>Edit definition</button>}
+      {geometryInspectedSphere && <button type="button" onClick={handleGeometryInspectorTangent}
+        title="Use the picked point projected onto the sphere, or the +Z pole when no point is picked">Create tangent plane</button>}
+      {geometryInspectedMesh?.bounds && <button type="button" onClick={handleGeometryInspectorSection}>Intersect with plane</button>}
+      {geometryInspectedMesh && <button type="button" aria-pressed={geometryViewportReferences.flags.normals}
+        onClick={() => setGeometryViewportReferences(previous => ({ ...previous, flags: { ...previous.flags, normals: !previous.flags.normals } }))}>Show normals</button>}
+      {geometryInspectedCanAnalyzeCurvature && <button type="button" onClick={() => handleRunGeometryExactSurfaceAnalysis({})}>Analyze curvature</button>}
+      {geometryInspectedSphere && <button type="button" onClick={handleGeometryInspectorOpenSurface}>Open in Surfaces</button>}
+      {geometryInspectedMesh && <button type="button" onClick={handleSendSelectedGeometryObjectToMeshModule}>Open in Mesh</button>}
+      <button type="button" onClick={() => {
+        setGeometryInspectorKernelInput({ name: geometryInspectedEntry.name,
+          definition: geometryInspectedMath.sphere?.levelSet ? `F = ${geometryInspectedMath.sphere.levelSet}`
+            : geometryInspectedMath.equation ?? geometryInspectedEntry.definition, revision: geometryInspectedRevision ?? 0 });
+        setGeometryBottomTab("kernel");
+      }}>Send to Kernel</button>
+      <button type="button" disabled={IS_REPLAY_MODE} onClick={handleGeometryInspectorAddWorkbook}>Add to Workbook</button>
+    </div>
+  </GeometryInspectorSection>;
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-geometry-focus={geometrySceneFocusActive || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
-        dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost } : undefined}
+        dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost, selection: geometryInspectorKernelInput } : undefined}
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
         projectNavigation={{ canBack: projectNavigationRef.current.canBack, canForward: projectNavigationRef.current.canForward,
           back: navigateProjectBack, forward: navigateProjectForward, recent: projectNavigationRef.current.recent() }}
@@ -100323,7 +100490,7 @@ case "mobius":
                                 onClick={() => {
                                   setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
                                   setGeometryProceduralPanelTab("object");
-                                  setGeometryRightPanelTab("selection");
+                                  setGeometryRightPanelTab("properties");
                                   accentGeometryMeshInfo(geometrySelectedSceneObject.id);
                                   setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
                                 }}
@@ -107971,7 +108138,7 @@ case "mobius":
                                     <div style={{ fontSize: 9.5, color: "#166534" }}>
                                       Position + first/second partials: exact · normal: {geometryExactSurfaceDefinition.orientation.description}
                                     </div>
-                                    <button type="button" data-testid="geometry-run-exact-surface-analysis" onClick={handleRunGeometryExactSurfaceAnalysis} style={{ fontSize: 11 }}>
+                                    <button type="button" data-testid="geometry-run-exact-surface-analysis" onClick={() => handleRunGeometryExactSurfaceAnalysis()} style={{ fontSize: 11 }}>
                                       Analyze surface
                                     </button>
                                   </div>
@@ -111685,7 +111852,7 @@ case "mobius":
                           setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
                           setGeometryMode("procedural");
                           setGeometryProceduralPanelTab("object");
-                          setGeometryRightPanelTab("selection");
+                          setGeometryRightPanelTab("properties");
                           accentGeometryMeshInfo(geometrySelectedSceneObject.id);
                           setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
                         }}
@@ -113199,6 +113366,7 @@ case "mobius":
                 {showGeometryRightPanel && (
                   <div
                     data-testid="geometry-right-panel"
+                    className="geometry-object-inspector"
                     style={{
                       ...styles.panelLeft,
                       minHeight: 0,
@@ -113221,95 +113389,73 @@ case "mobius":
                         </button>
                       </div>
                     )}
-                    <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: "#0f172a" }}>INSPECTOR</div>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        {([
-                          ["summary", "Summary"],
-                          ["selection", "Selection"],
-                          ["geometry", "Geometry"],
-                          ["analysis", "Analysis"],
-                          ["diagnostics", "Diagnostics"],
-                          ["provenance", "Provenance"],
-                          ["actions", "Actions"],
-                        ] as const).map(([tabId, label]) => (
-                          <button
-                            key={`geometry-right-panel-tab-${tabId}`}
-                            type="button"
-                            data-testid={`geometry-right-panel-tab-${tabId === "geometry" ? "properties" : tabId === "provenance" ? "dependencies" : tabId}`}
-                            data-inspector-section={tabId}
+                    <GeometryInspectorNavigation tab={geometryRightPanelTab} onChange={tab => {
+                      setGeometryRightPanelTab(tab);
+                      setGeometryInspectorPanelTab(tab === "provenance" ? "dependencies" : "probe");
+                    }} header={<div className="geometry-object-inspector-object"
+                      data-testid="geometry-inspector-summary" data-phase={geometryInteraction.phase}>
+                      <strong>{geometryInteraction.placement?.name ?? geometryInspectedEntry?.name ?? geometrySelectedSceneObject?.name ?? "No object selected"}</strong>
+                      {geometryInteraction.phase !== "selected" && geometryInteraction.phase !== "idle" &&
+                        <span data-testid="geometry-inspector-interaction">{geometryInteraction.instruction}</span>}
+                      {!geometryInteraction.placement && geometryInspectedEntry && <span>
+                        {[geometryInspectedSphere ? "Analytic solid" : geometryInspectedObject ? geometryInspectedMath.source : null,
+                          geometryInspectedEntry.state, geometryInspectedEntry.status ?? (
+                            geometryInspectedPrimitive?.type === "sphere" && !isGeometryScenePoint(geometryInspectedPrimitive) && !geometryInspectedMath.equation
+                              ? "Invalid definition" : "Valid"), geometryInspectedEntry.locked ? "Locked" : null]
+                          .filter(Boolean).join(" · ")}
+                      </span>}
+                    </div>} />
+                    <div id="geometry-object-inspector-content" className="geometry-object-inspector-content" role="tabpanel"
+                      aria-labelledby={`geometry-right-panel-tab-${geometryRightPanelTab === "provenance" ? "dependencies" : geometryRightPanelTab}`}>
+                    {geometryInteraction.placement ? null : geometryRightPanelTab === "properties" ? (
+                      <>
+                        <GeometryInspectorDefinition key={geometryInspectedEntry?.id}
+                          entry={geometryInspectedEntry} object={geometryInspectedPrimitive}
+                          centre={geometryInspectedPrimitive?.type === "sphere" ? geometryInspectedPrimitive.transform.position : undefined}
+                          diameter={geometryInspectedSphere ? 2 * geometryInspectedSphere.radius : undefined}
+                          locked={geometryInspectedEntry?.locked}
+                          drafts={geometryInspectedPrimitive ? geometryObjectParamDrafts[geometryInspectedPrimitive.id] : undefined}
+                          onPosition={(axis, value) => {
+                            if (geometryInspectedObject) handleUpdateGeometryTransform(geometryInspectedObject.id, { position: { [axis]: value } });
+                          }}
+                          onParameter={(key, value) => {
+                            if (geometryInspectedPrimitive) handleUpdateGeometryObjectParam(geometryInspectedPrimitive.id, key, value);
+                          }}
+                          applyParameters={geometryInspectedPrimitive && !geometryObjectLiveRebuild
+                            ? () => handleRebuildGeometryObject(geometryInspectedPrimitive.id) : undefined}
+                          representation={geometryInspectorRepresentation}
+                          more={geometryInspectedObject && <button type="button" data-testid="geometry-right-open-object"
                             onClick={() => {
-                              setGeometryRightPanelTab(tabId);
-                              setGeometryInspectorPanelTab(tabId === "provenance" ? "dependencies" : "probe");
-                            }}
-                            style={pill(geometryRightPanelTab === tabId)}
-                            aria-pressed={geometryRightPanelTab === tabId}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <div
-                        data-testid="geometry-inspector-summary" data-phase={geometryInteraction.phase}
-                        style={{ position: "sticky", top: 0, zIndex: 1, border: "1px solid #dbe2ea", borderRadius: 8, padding: "7px 8px", background: "#f8fafc", display: "grid", gap: 2, fontSize: 11 }}
-                      >
-                        <strong>{geometryInteraction.placement?.name ?? geometrySelectedSceneObject?.name ?? "No object selected"}</strong>
-                        {geometryInteraction.phase !== "selected" && <span data-testid="geometry-inspector-interaction">{geometryInteraction.instruction}</span>}
-                        {!geometryInteraction.placement && <>
-                        <span>Geometry / {geometrySelectedSceneObject && "type" in geometrySelectedSceneObject ? geometrySelectedSceneObject.type : "scene object"}</span>
-                        <span>{geometrySelectedSceneMeshInfo ? `${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} V · ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()} F` : "Select an object to inspect geometry"}</span>
-                        {geometrySelectedSceneObject && (
-                          <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
-                            <span>Material color</span>
-                            <input
-                              type="color"
-                              value={toHexColorString(geometrySelectedSceneObject.material?.color)}
-                              onChange={(event) => handleUpdateGeometryMaterial(geometrySelectedSceneObject.id, {
-                                color: fromHexColorString(event.target.value),
-                              })}
-                              disabled={geometryLockedObjectIds.has(geometrySelectedSceneObject.id)}
-                              style={{ width: 44, height: 28, padding: 2 }}
-                            />
-                          </label>
-                        )}
-                        </>}
-                      </div>
-                      {geometrySelectedSceneObject && !geometryInteraction.placement && (
-                        <button
-                          type="button"
-                          data-testid="geometry-right-open-object"
-                          onClick={() => {
-                            setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
-                            setGeometryMode("procedural");
-                            setGeometryProceduralPanelTab("object");
-                            setGeometryRightPanelTab("selection");
-                            accentGeometryMeshInfo(geometrySelectedSceneObject.id);
-                            setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
-                          }}
-                          style={{
-                            justifySelf: "start",
-                            fontSize: 11,
-                            padding: "4px 8px",
-                            borderColor: "#0a66c2",
-                            background: "#eff6ff",
-                            color: "#1d4ed8",
-                            fontWeight: 700,
-                          }}
-                          title="Show the selected object's full details in the left panel."
-                        >
-                          Object Details
-                        </button>
-                      )}
-                    </div>
-                    {geometryInteraction.placement ? null : geometryRightPanelTab === "summary" ? (
-                      <div data-testid="geometry-summary-inspector" style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: "8px 10px", background: "#fff", display: "grid", gap: 6, fontSize: 11 }}>
-                        <strong>Object Summary</strong>
-                        <div>Selection: {geometrySelectedPick?.label ?? "none"}</div>
-                        {geometryActiveAnalysisInspectorRecord && geometryInteraction.phase !== "computing" && (
-                          <div>Analysis result: {geometryActiveAnalysisInspectorRecord.lifecycle}</div>
-                        )}
-                        <div>Dependencies: {geometryInspectorDependencyDetails?.inputs.length ?? 0} input{geometryInspectorDependencyDetails?.inputs.length === 1 ? "" : "s"}</div>
-                      </div>
+                              setGeometryProceduralPanelTab("object");
+                              accentGeometryMeshInfo(geometryInspectedObject.id);
+                              if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
+                            }}>Object Details</button>} />
+                        {geometryInspectorActions}
+                      </>
+                    ) : geometryRightPanelTab === "transform" ? (
+                      geometryInspectedObject ? <GeometryInspectorTransform key={geometryInspectedObject.id}
+                        transform={geometryInspectedObject.transform} locked={Boolean(geometryInspectedEntry?.locked)}
+                        space={geometryGizmoSpace} onSpace={setGeometryGizmoSpace}
+                        uniformScale={geometryUniformScaleLock} onUniformScale={setGeometryUniformScaleLock}
+                        patch={(key, axis, value) => handleUpdateGeometryTransform(geometryInspectedObject.id, { [key]: { [axis]: value } })} />
+                        : <p className="geometry-object-inspector-empty">Select a scene object with an editable transform.</p>
+                    ) : geometryRightPanelTab === "appearance" ? (
+                      geometryInspectedEntry ? <GeometryInspectorAppearance key={geometryInspectedEntry.id} entry={geometryInspectedEntry}
+                        material={geometryInspectedObject ? normalizeGeometryMaterial(geometryInspectedObject.material) : undefined}
+                        onMaterial={patch => { if (geometryInspectedObject) handleUpdateGeometryMaterial(geometryInspectedObject.id, patch); }}
+                        onColor={color => geometryExplorerCommands.onColor(geometryInspectedEntry, color)}
+                        onLabel={() => geometryExplorerCommands.onAction(geometryInspectedEntry, "label")}
+                        onVisible={() => geometryExplorerCommands.onAction(geometryInspectedEntry, "visibility")} />
+                        : <p className="geometry-object-inspector-empty">Select an object to change its appearance.</p>
+                    ) : geometryRightPanelTab === "mathematics" ? (
+                      geometryInspectedEntry ? <GeometryInspectorMathematics definition={geometryInspectedEntry.definition}
+                        data={geometryInspectedMath} representation={geometryInspectorRepresentation} actions={geometryInspectorActions} />
+                        : <p className="geometry-object-inspector-empty">Select an object to see its mathematical representation.</p>
+                    ) : geometryRightPanelTab === "history" ? (
+                      geometryInspectedEntry ? <GeometryInspectorHistory operations={geometryInspectedObject ? geometrySelectedObjectHistory : []}
+                        revision={geometryInspectedRevision}>
+                        <button type="button" onClick={() => setGeometryBottomTab("history")}>Open scene history</button>
+                      </GeometryInspectorHistory> : <p className="geometry-object-inspector-empty">Select an object to see its recorded operations.</p>
                     ) : geometryRightPanelTab === "selection" ? (
                           <div
                             style={{
@@ -113560,7 +113706,7 @@ case "mobius":
                                         setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
                                         setGeometryMode("procedural");
                                         setGeometryProceduralPanelTab("object");
-                                        setGeometryRightPanelTab("selection");
+                                        setGeometryRightPanelTab("properties");
                                         accentGeometryMeshInfo(geometrySelectedSceneObject.id);
                                         setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
                                       }}
@@ -113632,7 +113778,7 @@ case "mobius":
                                         data-testid="geometry-restored-preset-open-history"
                                         onClick={() => {
                                           setGeometryProceduralPanelTab("history");
-                                          setGeometryRightPanelTab("selection");
+                                          setGeometryRightPanelTab("history");
                                         }}
                                         style={{ fontSize: 10, padding: "2px 7px" }}
                                       >
@@ -113820,6 +113966,24 @@ case "mobius":
                           </div>
                     ) : geometryRightPanelTab === "analysis" ? (
                       <div style={{ display: "grid", gap: 8 }}>
+                      {geometryInspectedMath.invariants.length > 0 && <GeometryInspectorInvariants invariants={geometryInspectedMath.invariants} />}
+                      {geometryInspectedPlaneContact && <GeometryInspectorSection title="Intersection with drawing plane">
+                        <GeometryInspectorFacts rows={[
+                          { label: "Plane", value: geometryConstructionPlane.label },
+                          geometryInspectedPlaneContact.kind === "section"
+                            ? { label: "Intersection", value: `Circle at ${sceneExplorerTuple(geometryInspectedPlaneContact.point)} · radius ${sceneExplorerNumber(geometryInspectedPlaneContact.sectionRadius)}` }
+                            : geometryInspectedPlaneContact.kind === "tangent"
+                              ? { label: "Tangency", value: sceneExplorerTuple(geometryInspectedPlaneContact.point) }
+                              : { label: "Clearance", value: `${sceneExplorerNumber(Math.abs(geometryInspectedPlaneContact.signedDistance) - (geometryInspectedSphere?.radius ?? 0))} units` },
+                        ]} />
+                      </GeometryInspectorSection>}
+                      {geometryInspectedMesh && <GeometryInspectorSection title="Measurements">
+                        <div className="geometry-object-inspector-buttons">
+                          <button type="button" onClick={handleRunGeometryQuickBasicMetrics}>Measure display mesh</button>
+                          <button type="button" onClick={openGeometryReport}>Open Geometry Report</button>
+                        </div>
+                      </GeometryInspectorSection>}
+                      {geometryInspectorActions}
                       {geometrySymbolicAnalysisRecord && <SageSymbolicAnalysisCard record={geometrySymbolicAnalysisRecord}
                         sourceStatus={sageInspectorSourceStatus(geometrySymbolicAnalysisRecord)}
                         onPreviewVector={geometrySymbolicAnalysisRecord.response.operation === "sage.symbolic.gradient" ? handleGeometrySagePreviewVector : undefined}
@@ -114971,6 +115135,19 @@ case "mobius":
                             </div>
                           </div>
                     ) : geometryRightPanelTab === "provenance" ? (
+                        <>
+                          {geometryInspectedEntry ? <GeometryInspectorDependencies
+                            inputs={geometryExplorerIndex.sources.get(geometryInspectedEntry.id) ?? []}
+                            outputs={geometryExplorerIndex.dependents.get(geometryInspectedEntry.id) ?? []}
+                            canOpen={id => geometryExplorerIndex.byId.has(id)} onOpen={selectGeometryExplorerEntry}
+                            constraintEditor={geometryInspectedSlots.length > 0 && <GeometryInspectorSection title="Construction references">
+                              <SceneExplorerReferenceEditor key={JSON.stringify([geometryInspectedEntry.id, ...geometryInspectedSlots.map(slot => slot.value)])}
+                                inputs={geometryInspectedSlots} submitLabel="Apply references"
+                                onSave={values => geometryExplorerCommands.onInputs(geometryInspectedEntry, values)} />
+                            </GeometryInspectorSection>} />
+                            : <p className="geometry-object-inspector-empty">Select an object to inspect its inputs and derived results.</p>}
+                          <details data-testid="geometry-inspector-lineage-details">
+                            <summary>Lineage and replay details</summary>
                           <div
                             style={{
                               border: "1px solid #dbe2ea",
@@ -115097,6 +115274,8 @@ case "mobius":
                               )}
                             </div>
                           </div>
+                          </details>
+                        </>
                     ) : (
                       <div
                         style={{
@@ -115218,6 +115397,7 @@ case "mobius":
                         </div>
                       </div>
                     )}
+                    </div>
                   </div>
                 )}
               </div>
