@@ -2,6 +2,11 @@ import { validateMathematicalAst, type MathematicalNode, type MathematicalFuncti
 import { createMathematicalAssumptions, type MathematicalPredicate } from "./mathematicalAssumptions";
 import { structuralHash } from "./documentIdentity";
 import * as cx from "./complexArithmetic";
+import { createMathematicalJetMachine, MATHEMATICAL_AD_LIMITS, MathematicalADError,
+  type MathematicalADBudget, type MathematicalADOrder, type MathematicalADResult, type MathematicalADCode,
+  type MathematicalADDiagnostic, type MathematicalADVectorResult, type NumericInstruction } from "./mathematicalAutomaticDifferentiation";
+export { MATHEMATICAL_AD_LIMITS } from "./mathematicalAutomaticDifferentiation";
+export type { MathematicalADBudget, MathematicalADOrder, MathematicalADResult, MathematicalADCode, MathematicalADDiagnostic, MathematicalADVectorResult } from "./mathematicalAutomaticDifferentiation";
 
 export const MATHEMATICAL_NUMERIC_VERSION = 1 as const;
 export const MATHEMATICAL_NUMERIC_LIMITS = Object.freeze({ maxOperations: 4096, maxCachedPlans: 32, poleTolerance: 1e-12 });
@@ -17,6 +22,7 @@ export type MathematicalNumericBudget = Readonly<{ maxOperations?: number; deadl
 export type MathematicalNumericPlan = Readonly<{
   version: 1; key: string; domain: MathematicalNumericDomain; precision: "binary64"; exact: false;
   branchPolicy: "principal"; instructionCount: number; symbolIds: readonly string[];
+  differentiate: (bindings: Readonly<Record<string, MathematicalNumericValue>>, variables: readonly string[], budget?: MathematicalADBudget) => MathematicalADResult;
   evaluate: (bindings?: Readonly<Record<string, MathematicalNumericValue>>, budget?: MathematicalNumericBudget) => MathematicalNumericResult;
 }>;
 
@@ -42,12 +48,6 @@ function optionRecord(input: unknown, allowed: readonly string[]): Record<string
   }
   return output;
 }
-type Instruction =
-  | { kind: "constant"; value: number; imaginary?: boolean }
-  | { kind: "symbol"; slot: number }
-  | { kind: "add" | "multiply" | "divide" | "power" }
-  | { kind: "negate" }
-  | { kind: "call"; name: MathematicalFunction };
 
 const literal = (n: MathematicalLiteral): number =>
   n.kind === "rational" ? Number(n.numerator) / Number(n.denominator) : Number(n.value);
@@ -165,7 +165,38 @@ function readBinding(bindings: Readonly<Record<string, MathematicalNumericValue>
   return canonicalComplex(cx.C(re.value, im.value));
 }
 
+function adNames(input: unknown): readonly string[] {
+  if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype || !input.length ||
+      input.length > MATHEMATICAL_AD_LIMITS.maxVariables || Reflect.ownKeys(input).length !== input.length + 1)
+    return fail("invalid-input", "Expected a bounded nonempty dense differentiation variable list.");
+  const names = Array.from({ length: input.length }, (_, i) => {
+    const d = Object.getOwnPropertyDescriptor(input, String(i));
+    if (!d || !("value" in d) || typeof d.value !== "string") return fail("invalid-input", "Expected variable ID.");
+    return d.value as string;
+  });
+  if (new Set(names).size !== names.length) return fail("invalid-input", "Duplicate differentiation variable.");
+  return Object.freeze(names);
+}
+function adSettings(budget: MathematicalADBudget) {
+  const limits = optionRecord(budget, ["order", "maxWork", "deadlineMs", "signal"]);
+  const order = limits.order === undefined ? 1 : limits.order, max = limits.maxWork === undefined ? MATHEMATICAL_AD_LIMITS.maxWork : limits.maxWork, deadline = limits.deadlineMs === undefined ? Infinity : limits.deadlineMs;
+  if ((order !== 1 && order !== 2) || typeof max !== "number" || !Number.isSafeInteger(max) ||
+      max < 0 || max > MATHEMATICAL_AD_LIMITS.maxWork || typeof deadline !== "number" ||
+      !(Number.isFinite(deadline) || deadline === Infinity)) return fail("invalid-input", "Invalid automatic differentiation budget.");
+  if (limits.signal !== undefined && (typeof AbortSignal === "undefined" || !(limits.signal instanceof AbortSignal))) return fail("invalid-input", "Expected AbortSignal.");
+  return { order: order as MathematicalADOrder, max, deadline, signal: limits.signal as AbortSignal | undefined };
+}
+function adDiagnostic(error: unknown, instruction: number | null = null, operation: string | null = null): MathematicalADDiagnostic {
+  const code = error instanceof NumericError || error instanceof MathematicalADError ? error.code : "invalid-input";
+  return Object.freeze({ code, message: error instanceof Error ? error.message : "Invalid automatic differentiation input.", instruction, operation });
+}
+function adStatus(code: MathematicalADCode) {
+  return code === "nondifferentiable" ? "undefined" as const : code === "unsupported" ? "unsupported" as const :
+    code === "limit" ? "limit" as const : code === "cancelled" ? "cancelled" as const : "invalid" as const;
+}
+
 const plans = new Map<string, MathematicalNumericPlan>();
+const nativePlans = new WeakSet<MathematicalNumericPlan>();
 export const clearMathematicalNumericPlanCache = (): void => { plans.clear(); };
 
 /** Compile validated AST data to private bounded opcodes. Plans are reusable and never execute caller code. */
@@ -177,7 +208,7 @@ export function compileMathematicalNumericExpression(input: unknown, options: Ma
   const key = structuralHash({ version: MATHEMATICAL_NUMERIC_VERSION, ast, domain, assumptions, branchPolicy: "principal" });
   const existing = plans.get(key);
   if (existing) { plans.delete(key); plans.set(key, existing); return existing; }
-  const code: Instruction[] = [], slots = new Map<string, number>();
+  const code: NumericInstruction[] = [], slots = new Map<string, number>();
   const slot = (id: string) => {
     if (!slots.has(id)) slots.set(id, slots.size);
     return slots.get(id)!;
@@ -245,7 +276,53 @@ export function compileMathematicalNumericExpression(input: unknown, options: Ma
       return Object.freeze({ status: "value", value: typeof value === "number" ? value : Object.freeze(value), precision: "binary64", exact: false, operations });
     } catch (error) { return failure(error, operations); }
   };
-  const plan: MathematicalNumericPlan = Object.freeze({ version: 1, key, domain, precision: "binary64", exact: false, branchPolicy: "principal", instructionCount, symbolIds, evaluate });
+  const differentiate: MathematicalNumericPlan["differentiate"] = (bindings, variables, budget = {}) => {
+    let operations = 0, work = 0, order: MathematicalADOrder = 1, names: readonly string[] = [], instruction: number | null = null, operation: string | null = null;
+    const metadata = () => ({ schemaVersion: 1 as const, method: "forward-dual" as const, precision: "binary64" as const, exact: false as const,
+      variables: names, order, operations, work });
+    try {
+      const limits = adSettings(budget); order = limits.order;
+      names = adNames(variables);
+      if (names.some(id => !ast.symbols.some(s => s.id === id))) fail("invalid-input", "Unknown differentiation variable.");
+      if (domain !== "real") fail("unsupported", "Automatic differentiation currently supports real plans only.");
+      const checkBudget = () => {
+        if (limits.signal?.aborted) throw new MathematicalADError("cancelled", "Automatic differentiation cancelled.");
+        if (Date.now() > limits.deadline) fail("limit", "Automatic differentiation deadline exceeded.");
+      };
+      checkBudget();
+      const width = 1 + names.length + (order === 2 ? names.length ** 2 : 0);
+      const required = symbolIds.length + checks.length + code.length * width;
+      if (required > limits.max) fail("limit", "Automatic differentiation work budget exceeded.");
+      if (!bindings || typeof bindings !== "object" || Array.isArray(bindings) ||
+          ![Object.prototype, null].includes(Object.getPrototypeOf(bindings))) fail("invalid-input", "Expected numeric binding record.");
+      const tick = (cost: number) => { checkBudget(); operations++; work += cost; };
+      const values = symbolIds.map(id => { operation = "binding"; tick(1); return readBinding(bindings, id, "real") as number; });
+      for (const check of checks) { operation = "assumption"; tick(1); if (!satisfies(values[check.slot]!, check.predicate)) fail("assumption", "Numeric binding violates assumption for " + check.predicate.symbolId + "."); }
+      // Assumptions constrain the evaluation point; derivatives are of the ambient real expression.
+      const machine = createMathematicalJetMachine(names.length, order, realCall, realBinary);
+      const stack: ReturnType<typeof machine.seed>[] = [];
+      for (let i = 0; i < code.length; i++) {
+        const ins = code[i]!; instruction = i; operation = ins.kind === "call" ? ins.name : ins.kind;
+        tick(width);
+        if (ins.kind === "constant") stack.push(machine.seed(ins.value));
+        else if (ins.kind === "symbol") stack.push(machine.seed(values[ins.slot]!, names.indexOf(symbolIds[ins.slot]!)));
+        else if (ins.kind === "negate" || ins.kind === "call") {
+          const a = stack.pop()!; stack.push(ins.kind === "negate" ? machine.negate(a) : machine.call(ins.name, a));
+        } else {
+          const b = stack.pop()!, a = stack.pop()!; stack.push(machine.binary(ins.kind, a, b));
+        }
+      }
+      instruction = null; operation = null; checkBudget();
+      const result = stack[0]!;
+      return Object.freeze({ ...metadata(), status: "value", value: result.value, gradient: Object.freeze(result.gradient),
+        hessian: result.hessian ? Object.freeze(result.hessian.map(row => Object.freeze(row))) : null, diagnostic: null });
+    } catch (e) {
+      const diagnostic = adDiagnostic(e, instruction, operation);
+      return Object.freeze({ ...metadata(), status: adStatus(diagnostic.code), value: null, gradient: null, hessian: null, diagnostic });
+    }
+  };
+  const plan: MathematicalNumericPlan = Object.freeze({ version: 1, key, domain, precision: "binary64", exact: false, branchPolicy: "principal", instructionCount, symbolIds, evaluate, differentiate });
+  nativePlans.add(plan);
   plans.set(key, plan);
   if (plans.size > MATHEMATICAL_NUMERIC_LIMITS.maxCachedPlans) plans.delete(plans.keys().next().value!);
   return plan;
@@ -255,4 +332,111 @@ export function evaluateMathematicalNumericExpression(input: unknown, bindings: 
   options: MathematicalNumericOptions = {}, budget: MathematicalNumericBudget = {}): MathematicalNumericResult {
   try { return compileMathematicalNumericExpression(input, options).evaluate(bindings, budget); }
   catch (error) { return failure(error, 0); }
+}
+
+
+/** Differentiate genuine C01 plans using a single global work budget; a failure never publishes partial matrices. */
+export function differentiateMathematicalNumericVector(plans: readonly MathematicalNumericPlan[],
+  bindings: Readonly<Record<string, MathematicalNumericValue>>, variables: readonly string[], budget: MathematicalADBudget = {}): MathematicalADVectorResult {
+  let names: readonly string[] = [], order: MathematicalADOrder = 1, operations = 0, work = 0, component: number | null = null;
+  const metadata = () => ({ schemaVersion: 1 as const, method: "forward-dual" as const, precision: "binary64" as const, exact: false as const,
+    variables: names, order, operations, work });
+  const failure = (diagnostic: MathematicalADDiagnostic): MathematicalADVectorResult => Object.freeze({ ...metadata(),
+    status: adStatus(diagnostic.code), values: null, jacobian: null, hessians: null, component, diagnostic });
+  try {
+    const limits = adSettings(budget); order = limits.order; names = adNames(variables);
+    if (!Array.isArray(plans) || Object.getPrototypeOf(plans) !== Array.prototype || !plans.length ||
+      plans.length > MATHEMATICAL_AD_LIMITS.maxOutputs || Reflect.ownKeys(plans).length !== plans.length + 1)
+      fail("invalid-input", "Expected a bounded dense native plan array.");
+    const results: Extract<MathematicalADResult, { status: "value" }>[] = [];
+    for (let i = 0; i < plans.length; i++) {
+      component = i;
+      const d = Object.getOwnPropertyDescriptor(plans, String(i));
+      if (!d || !("value" in d) || !nativePlans.has(d.value)) fail("invalid-input", "Expected a native C01 plan.");
+      const r = (d!.value as MathematicalNumericPlan).differentiate(bindings, names, { order, maxWork: limits.max - work,
+        deadlineMs: limits.deadline, signal: limits.signal });
+      operations += r.operations; work += r.work;
+      if (r.status !== "value") return failure(r.diagnostic);
+      results.push(r);
+    }
+    return Object.freeze({ ...metadata(), status: "value", values: Object.freeze(results.map(r => r.value)),
+      jacobian: Object.freeze(results.map(r => r.gradient)), hessians: order === 2 ? Object.freeze(results.map(r => r.hessian!)) : null,
+      diagnostic: null, component: null });
+  } catch (e) { return failure(adDiagnostic(e)); }
+}
+
+export function differentiateMathematicalNumericExpression(input: unknown, bindings: Readonly<Record<string, MathematicalNumericValue>>,
+  variables: readonly string[], options: MathematicalNumericOptions = {}, budget: MathematicalADBudget = {}): MathematicalADResult {
+  try { return compileMathematicalNumericExpression(input, options).differentiate(bindings, variables, budget); }
+  catch (e) {
+    const diagnostic = adDiagnostic(e);
+    return Object.freeze({ schemaVersion: 1, method: "forward-dual", precision: "binary64", exact: false, variables: Object.freeze([]),
+      order: 1, operations: 0, work: 0, status: adStatus(diagnostic.code), value: null, gradient: null, hessian: null, diagnostic });
+  }
+}
+
+export type MathematicalADFiniteDifferenceResult = Readonly<{
+  status: "compared" | "unavailable"; reason: string; method: "centered-finite-difference";
+  automatic: MathematicalADResult | null; gradient: readonly number[] | null; hessian: readonly (readonly number[])[] | null;
+  maximumGradientDifference: number | null; maximumHessianDifference: number | null;
+  evaluations: number; steps: readonly (readonly [number, number])[] | null;
+}>;
+/** Independent finite-difference diagnostic via C01 primal evaluation. Agreement is not a derivative proof. */
+export function verifyMathematicalNumericDerivative(plan: MathematicalNumericPlan, bindings: Readonly<Record<string, MathematicalNumericValue>>,
+  variables: readonly string[], budget: MathematicalADBudget & { relativeStep?: number; maxSamples?: number } = {}): MathematicalADFiniteDifferenceResult {
+  let automatic: MathematicalADResult | null = null, evaluations = 0;
+  const empty = { method: "centered-finite-difference" as const, gradient: null, hessian: null, maximumGradientDifference: null, maximumHessianDifference: null, steps: null };
+  const unavailable = (reason: string): MathematicalADFiniteDifferenceResult => ({ ...empty, automatic, evaluations, status: "unavailable", reason });
+  try {
+    if (!nativePlans.has(plan)) return unavailable("native-plan-required");
+    const settings = optionRecord(budget, ["order","maxWork","deadlineMs","signal","relativeStep","maxSamples"]);
+    const options = { order: settings.order, maxWork: settings.maxWork, deadlineMs: settings.deadlineMs, signal: settings.signal } as MathematicalADBudget;
+    const limits = adSettings(options), names = adNames(variables), n = names.length;
+    const step = settings.relativeStep === undefined ? limits.order === 2 ? Math.pow(Number.EPSILON, 1/4) : Math.cbrt(Number.EPSILON) : settings.relativeStep;
+    const maxSamples = settings.maxSamples === undefined ? 513 : settings.maxSamples;
+    if (typeof step !== "number" || !Number.isFinite(step) || step <= 0 || step >= 1 ||
+        typeof maxSamples !== "number" || !Number.isSafeInteger(maxSamples) || maxSamples < 1 || maxSamples > 513) return unavailable("invalid-finite-difference-budget");
+    automatic = plan.differentiate(bindings, names, options);
+    if (automatic.status !== "value") return unavailable("automatic-" + automatic.diagnostic.code);
+    const needed = 1 + 2*n + (limits.order === 2 ? 2*n*(n-1) : 0);
+    if (needed > maxSamples) return unavailable("sample-budget");
+    const base: Record<string, number> = Object.create(null);
+    for (const id of new Set([...plan.symbolIds, ...names])) base[id] = readBinding(bindings, id, "real") as number;
+    const coordinates = names.map(id => {
+      const x = base[id]!, h = step * Math.max(1, Math.abs(x)), l = x-h, r = x+h;
+      if (!(Number.isFinite(l) && Number.isFinite(r) && l<x && r>x && Number.isFinite(r-l))) fail("limit","Finite-difference step cannot be represented.");
+      return { x, l, r, hm: x-l, hp: r-x };
+    });
+    const sample = (changes: readonly (readonly [string,number])[]) => {
+      if (limits.signal?.aborted) throw new MathematicalADError("cancelled","Finite-difference comparison cancelled.");
+      if (Date.now() > limits.deadline || evaluations >= maxSamples) fail("limit","Finite-difference sample budget exceeded.");
+      const at = Object.assign(Object.create(null), base);
+      for (const [id,x] of changes) at[id] = x;
+      evaluations++;
+      const r = plan.evaluate(at, { deadlineMs: limits.deadline });
+      if (r.status !== "value" || typeof r.value !== "number") return fail("domain", "Finite-difference sample rejected: " + (r.status === "value" ? "non-real" : r.code));
+      return r.value;
+    };
+    const f0 = sample([]), gradient: number[] = [], hessian = limits.order===2 ? Array.from({length:n},()=>Array<number>(n).fill(0)) : null;
+    const checked = (v:number) => Number.isFinite(v) ? v : fail("non-finite","Nonfinite finite-difference estimate.");
+    for (let i=0;i<n;i++) {
+      const {l,r,hm,hp}=coordinates[i]!, id=names[i]!;
+      const left = sample([[id,l]]), right = sample([[id,r]]);
+      const dl=checked((f0-left)/hm), dr=checked((right-f0)/hp);
+      gradient.push(checked((hp/(hm+hp))*dl+(hm/(hm+hp))*dr));
+      if(hessian)hessian[i][i]=checked(2*((dr-dl)/(hm+hp)));
+    }
+    if(hessian)for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+      const a=coordinates[i]!, b=coordinates[j]!, x=names[i]!, y=names[j]!;
+      const pp=sample([[x,a.r],[y,b.r]]),pm=sample([[x,a.r],[y,b.l]]),
+        mp=sample([[x,a.l],[y,b.r]]),mm=sample([[x,a.l],[y,b.l]]);
+      hessian[i][j]=hessian[j][i]=checked(((pp-pm)-(mp-mm))/(a.r-a.l)/(b.r-b.l));
+    }
+    const gd=checked(Math.max(...gradient.map((v,i)=>Math.abs(v-automatic!.gradient![i]))));
+    const hd=hessian?checked(Math.max(...hessian.flatMap((row,i)=>row.map((v,j)=>Math.abs(v-automatic!.hessian![i][j]))))):null;
+    return Object.freeze({status:"compared",reason:"independent-primal-samples",method:"centered-finite-difference",automatic,
+      gradient:Object.freeze(gradient),hessian:hessian?Object.freeze(hessian.map(r=>Object.freeze(r))):null,
+      maximumGradientDifference:gd,maximumHessianDifference:hd,evaluations,
+      steps:Object.freeze(coordinates.map(c=>Object.freeze([c.hm,c.hp] as const)))});
+  }catch(e){return unavailable(adDiagnostic(e).message);}
 }
