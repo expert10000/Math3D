@@ -79,3 +79,10 @@
 .architecture-matrix-cell details{margin-top:6px; font-size:11px;}
 .architecture-matrix-cell summary{cursor:pointer;}
 .architecture-matrix-cell ul{padding-left:12px;}
+
+.architecture-flow-stages { list-style: none; padding: 0; display: grid; gap: .55rem; }
+.architecture-flow-stages li { border: 1px solid #64748b; border-left: 4px solid #64748b; border-radius: 6px; padding: .55rem .7rem; }
+.architecture-flow-stages li[data-state="observed"] { border-left-color: #16a34a; }
+.architecture-flow-stages li[data-state="pending"] { border-left-color: #d97706; }
+.architecture-flow-stages li[data-state="failed"] { border-left-color: #dc2626; }
+.architecture-flow-stages p { margin: .25rem 0 0; overflow-wrap: anywhere; }
