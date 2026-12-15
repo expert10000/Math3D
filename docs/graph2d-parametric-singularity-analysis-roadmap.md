@@ -283,3 +283,8 @@ Release evidence: before/after old regression outputs; analytical fixture manife
 - Higher-order derivative support is proposed, not currently available from the public 1/2 derivative interface. Exact verification and automatic loop topology must be treated as separate work.
 - Proposed work thresholds and tolerances must be calibrated against CI fixtures and performance, transparently versioned; do not retroactively label earlier saved results verified.
 - This roadmap was originally checked against repository source and tests; subsequent PS commits are tracked separately. Proposed thresholds and unimplemented steps must not be interpreted as executed evidence.
+
+## Implementation evidence
+
+- [PS-01–PS-05 initial native evidence](graph2d-parametric-singularity-ps01-05-evidence.md).
+- [PS-06–PS-09 expansion and Graph Report evidence](graph2d-parametric-singularity-ps06-09-evidence.md).
