@@ -926,6 +926,8 @@ import {
   type ParamGeodesicState,
 } from "./math/paramGeodesicContinuous";
 import { CurveViewer, type CurveViewerGlyph, type CurveViewerVec3 } from "./components/CurveViewer";
+import { ScalarColorLegend } from "./components/ScalarColorLegend";
+import { CURVE_COLOR_LABELS, curveScalarColors, type CurveColorMetric } from "./curveAnalysis/curveScalarColors";
 import { CurveScalarPlots } from "./components/CurveScalarPlots";
 import { DerivedCurvePanel } from "./components/DerivedCurvePanel";
 import { SplineCurveEditor, type SplineVisualState } from "./components/SplineCurveEditor";
@@ -11994,6 +11996,7 @@ const App: React.FC = () => {
     if (category && category !== curveInspectorCategory) setCurveInspectorCategory(category);
   }, [curveInspectorCategory, curveInspectorTab]);
   const [curveShowCurve, setCurveShowCurve] = useState(true);
+  const [curveColorMetric, setCurveColorMetric] = useState<CurveColorMetric | "">("");
   const [curveShowSamples, setCurveShowSamples] = useState(false);
   const [curveShowFrames, setCurveShowFrames] = useState(true);
   const [curveShowControlPolygon, setCurveShowControlPolygon] = useState(false);
@@ -12302,6 +12305,10 @@ const App: React.FC = () => {
       curvatureCombScale: curveFrameScale,
     });
   }, [curveFrameCount, curveFrameScale, curveRenderState.curve, curveRenderState.probeT, curveRenderState.source, curveSamplingState.arcLengthTable]);
+  const curveMetric = curveColorMetric === "signedCurvature" && curveSamplingState.curve?.dimension !== 2 ? "" : curveColorMetric;
+  const curveColorField = useMemo(() => curveMetric && curveSamplingState.curve
+    ? curveScalarColors(curveSamplingState.curve, curveSamplingState.sampleParameters, curveMetric) : null,
+  [curveMetric, curveSamplingState]);
   const curveDifferentialFrameSamples = useMemo<CurveFrameSample[]>(() =>
     curveDifferentialField?.points.map((point) => ({
       t: point.t,
@@ -98420,6 +98427,21 @@ case "mobius":
                         {curveResultPresentation.pinnedResultKeys.length > 0 && <div data-testid="curve-analysis-pin-status">Pinned visual layers: {curveResultPresentation.pinnedResultKeys.length}</div>}
                       </div>
                     )}
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "3px 0" }}>
+                      <label>Color by{" "}
+                        <select data-testid="curve-color-by" disabled={!curveSamplingState.curve} value={curveMetric}
+                          onChange={event => setCurveColorMetric(event.currentTarget.value as CurveColorMetric | "")}>
+                          <option value="">Object color</option>
+                          {Object.entries(CURVE_COLOR_LABELS).filter(([metric]) =>
+                            metric !== "signedCurvature" || curveSamplingState.curve?.dimension === 2).map(([metric, label]) =>
+                            <option key={metric} value={metric}>{label}</option>)}
+                        </select>
+                      </label>
+                      {curveMetric && curveColorField && curveShowCurve && activeSceneCurve?.visible !== false &&
+                        !(curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen) &&
+                        <ScalarColorLegend label={CURVE_COLOR_LABELS[curveMetric]} scale={curveColorField.scale} />}
+                      {curveMetric && !curveColorField && <span role="status">No finite values for the current curve.</span>}
+                    </div>
                     <div data-testid="curve-viewer-shell" data-curve-report-open={curveReportOpen ? "true" : undefined}
                       data-curve-report-expanded={curveReportOpen && curveReportExpanded ? "true" : undefined}
                       role={curveReportOpen ? "dialog" : undefined} aria-modal={curveReportOpen ? true : undefined}
@@ -98428,6 +98450,7 @@ case "mobius":
                       <CurveViewer
                         otherCurves={sceneOtherCurves} onSelectCurve={id=>setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:id,selectedIds:state.scene.selectedIds.includes(id)?state.scene.selectedIds:[...state.scene.selectedIds,id]}}))}
                         samples={activeSceneCurve?.visible === false ? [] : curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
+                        sampleColors={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? undefined : curveColorField?.colors}
                         dimension={curveAnalysisWorkspaceDocument.scene.entries.some(e=>e.visible&&e.definition.dimension===3)?3:curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
                         closed={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? Boolean(curveDerivedPreviewCurve.domain.closed) : curveActiveClosed}
                         frameGlyphs={activeSceneCurve?.visible === false ? [] : curveAnalysisFrameGlyphs}

@@ -27,7 +27,7 @@ import {
   isGraph2DIntersectionCurrent,
   isGraph2DLocalDifferentialCurrent, queryGraph2DInspector,
   resolveGraph2DViewport, selectionForGraph2DObject, zoomGraph2DViewport,
-  type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DSelection, type Graph2DViewport,
+  type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DProbe, type Graph2DSelection, type Graph2DViewport,
   type Graph2DPointRow, type Graph2DPointSeriesDraft, type Graph2DPointSeriesObject,
   type Graph2DLinkedLineOrigin, type Graph2DLinkedRegionOrigin,
   type Graph2DLinkedCombinedRegionOrigin, type Graph2DLinkedRegionSelection,
@@ -94,6 +94,11 @@ import { SageSymbolicAnalysisCard } from "../features/sageLab/SageSymbolicAnalys
 import type { SymbolicResultRecord } from "../features/sageLab/SageSymbolicPanel";
 import { graphSageSource } from "../features/sageLab/graphSageSource";
 import { Graph2DPlot } from "./Graph2DPlot";
+import { Graph2DColorControls, Graph2DColorLegends } from "./Graph2DColorControls";
+import { Graph2DLinkedViews } from "./Graph2DLinkedViews";
+import { graphCurveColor, graphMetricSegments, graphMetricSource, type GraphColorSetting, type GraphCurveColor } from "./graph2dCurveMetrics";
+import { graph2DLinkedViews } from "./graph2dLinkedViewModel";
+import "./graph2dCurveViews.css";
 import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 import { scientificCursorBus, type ProjectScientificCursor } from "../components/scientificCursor";
 import { NativeProjectCursorInspector } from "../components/NativeProjectCursorInspector";
@@ -1550,6 +1555,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const parameterKey = graph2DParameterSessionKey(document);
   const [parameterPreview, setParameterPreview] = useState<{ key: string; values: Record<string, number> } | null>(null);
   const [previewAnalysisEnabled, setPreviewAnalysisEnabled] = useState(false);
+  const [curveColorSettings, setCurveColorSettings] = useState<{ documentId: string; settings: ReadonlyMap<string, GraphColorSetting> } | null>(null);
+  const [linkedViewsOpen, setLinkedViewsOpen] = useState(false);
+  const linkedProbeAnchor = useRef<{ documentId: string; sourceHash: string; probe: Graph2DProbe } | null>(null);
   const parameterPreviewActive = parameterPreview?.key === parameterKey;
   const cancelParameter = () => { setParameterPreview(null); setPreviewAnalysisEnabled(false);
     setParameterEpoch(value => value + 1); };
@@ -2518,6 +2526,52 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     structuralHash(regionOverlayRows) === regionOverlay?.linkedOrigin?.rowsSha256;
   const graphProbe = document.selection.probe;
   const graphProbeX = graphProbe && graphProbe.objectId === selectedObject?.id ? graphProbe.x : undefined;
+  const colorSource = graphMetricSource(selectedObject) ? selectedObject : null;
+  const linkedSource = colorSource && colorSource.kind !== "implicit" &&
+    document.display.objects.some(style => style.objectId === colorSource.id && style.visible) ? colorSource : null;
+  const currentColorSettings = curveColorSettings?.documentId === document.identity.id ? curveColorSettings.settings : null;
+  const activeColorSetting = colorSource ? currentColorSettings?.get(colorSource.id) : undefined;
+  const colors = useMemo(() => {
+    const result = new Map<string, GraphCurveColor>();
+    if (!currentColorSettings || !sampling.ready || sampling.retained) return result;
+    for (const item of series) {
+      const setting = currentColorSettings.get(item.objectId);
+      if (!setting || !item.style.visible) continue;
+      const color = graphCurveColor(sampledDocument, item, setting, series);
+      if (color) result.set(item.objectId, color);
+    }
+    return result;
+  }, [currentColorSettings, sampledDocument, sampling.ready, sampling.retained, series]);
+  const changeColor = (setting: GraphColorSetting | undefined) => {
+    if (!colorSource) return;
+    const settings = new Map(currentColorSettings);
+    if (setting) settings.set(colorSource.id, setting);
+    else settings.delete(colorSource.id);
+    setCurveColorSettings({ documentId: document.identity.id, settings });
+  };
+  const linkedSeries = linkedSource ? series.find(item => item.objectId === linkedSource.id) : undefined;
+  const linkedModel = useMemo(() => {
+    if (!linkedViewsOpen || !linkedSource || !linkedSeries || !sampling.ready || sampling.retained) return null;
+    const bounds = resolveGraph2DViewport(renderedDisplay.viewport, size);
+    const scope = Object.fromEntries(sampledDocument.source.variables.map(entry => [entry.name, entry.value]));
+    return graph2DLinkedViews(linkedSource, scope, graphMetricSegments(linkedSeries),
+      { min: bounds.xMin, max: bounds.xMax, scale: bounds.xScale });
+  }, [linkedViewsOpen, linkedSource, linkedSeries, sampling.ready, sampling.retained, renderedDisplay.viewport, size, sampledDocument.source.variables]);
+  const anchoredProbe = linkedProbeAnchor.current;
+  const linkedProbe = graphProbe ?? (anchoredProbe?.documentId === document.identity.id &&
+    anchoredProbe.sourceHash !== document.identity.structuralHash &&
+    anchoredProbe.probe.objectId === linkedSource?.id ? anchoredProbe.probe : null);
+  useEffect(() => {
+    const previous = linkedProbeAnchor.current;
+    if (!linkedViewsOpen || !linkedSource) { linkedProbeAnchor.current = null; return; }
+    if (graphProbe?.objectId === linkedSource.id) {
+      linkedProbeAnchor.current = { documentId: document.identity.id, sourceHash: document.identity.structuralHash, probe: graphProbe };
+    } else if (previous?.documentId !== document.identity.id || previous.probe.objectId !== linkedSource.id ||
+      previous.sourceHash === document.identity.structuralHash) linkedProbeAnchor.current = null;
+  }, [linkedViewsOpen, linkedSource, graphProbe, document.identity.id, document.identity.structuralHash]);
+  const linkedCoordinate = linkedProbe?.objectId === linkedSource?.id && linkedProbe
+    ? linkedSource?.kind === "explicit-cartesian" ? linkedProbe.x : linkedProbe.parameter : undefined;
+  const linkedPlotProbe = linkedCoordinate === undefined ? null : linkedModel?.probeAt(linkedCoordinate);
   const savedRegionPhysical = selectedRegionOrigin &&
     document.selection.linkedRegion?.pairId === selectedRegionOrigin.pairId ?
     document.selection.linkedRegion.physical : null;
@@ -4671,6 +4725,12 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <button type="button" ref={calculusOpener} aria-expanded={calculusOpen} onClick={() => {
               finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setCalculusOpen(!calculusOpen);
             }}>Calculus Explorer</button>
+            {!presentation && <>
+              <Graph2DColorControls document={document} source={colorSource} setting={activeColorSetting}
+                current={colorSource ? colors.get(colorSource.id) : undefined} onChange={changeColor} />
+              <button type="button" aria-expanded={linkedViewsOpen} data-testid="graph2d-linked-views-toggle"
+                onClick={() => setLinkedViewsOpen(open => !open)}>Linked views</button>
+            </>}
             <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
               {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
                 ['critical', 'Critical points'], ['intervals', 'Intervals'], ['intersections', 'Intersections'],
@@ -5254,6 +5314,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         </div>
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
           curveExtensions={curveExtensions}
+          curveColors={colors}
           calculus={calculusOpen && !presentation && !parameterPreviewActive && calculusPlot &&
             calculusPlot.sourceHash === document.identity.structuralHash &&
             document.display.objects.some(style => style.objectId === calculusPlot.objectId && style.visible) ? calculusPlot.preview : null}
@@ -5266,7 +5327,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           constructions={parameterPreviewActive ? null : shownConstructions}
           probeMarkers={probeMarkers}
           regression={!parameterPreviewActive && document.display.objects.find(s => s.objectId === currentRegression?.objectId)?.visible ? currentRegression : null}
-          selectedProbe={parameterPreviewActive ? null : focusedNumericalProbe ??
+          selectedProbe={linkedViewsOpen && !presentation && linkedSource ? linkedPlotProbe : parameterPreviewActive ? null : focusedNumericalProbe ??
             (functionInspector.pointActive ? functionInspector.plotPoint : document.selection.probe)}
           linkedCursorProbe={fieldCursorProjection?.status === "matched" ? fieldCursorProjection.value :
             curveCursorProjection?.status === "matched" ? curveCursorProjection.value : null}
@@ -5283,6 +5344,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             ...(plotLayers.intersections && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}
           intersections={plotLayers.intersections && !parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
+        {status === "ready" && <Graph2DColorLegends document={document} colors={colors} />}
         {inspectionPoint && !dragRef.current && status === "ready" &&
           <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
             "--crosshair-x": `${inspectionPoint.x}px`, "--crosshair-y": `${inspectionPoint.y}px`,
@@ -5390,6 +5452,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           </div> : null}
       </div>
       {!presentation && <div className="graph2d-chart-controls">
+      {linkedViewsOpen && <Graph2DLinkedViews source={linkedSource} model={linkedModel} probe={linkedProbe}
+        onSelect={onSelectionCommit && !parameterPreviewActive ? probe =>
+          onSelectionCommit(keepIntersectionForSelection({ objectId: probe.objectId, probe })) : undefined} />}
       {status === "ready" && onMathInputCommit && <Graph2DMathInput document={document} onCommit={input => {
         onMathInputCommit(input);
         if (parameterPreviewActive) cancelParameter();

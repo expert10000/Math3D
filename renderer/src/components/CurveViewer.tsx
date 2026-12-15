@@ -22,6 +22,7 @@ export type CurveViewerProps = {
   otherCurves?: {id:string;label:string;samples:CurveViewerVec3[];closed:boolean;color:number;selected:boolean}[];
   onSelectCurve?: (id:string)=>void;
   samples: CurveViewerVec3[];
+  sampleColors?: readonly string[];
   dimension: 2 | 3;
   closed?: boolean;
   frameGlyphs?: CurveViewerGlyph[];
@@ -130,6 +131,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   otherCurves = EMPTY_OVERLAY,
   onSelectCurve,
   samples,
+  sampleColors,
   dimension,
   closed = false,
   frameGlyphs: frameGlyphsProp = EMPTY_OVERLAY,
@@ -300,10 +302,22 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       new THREE.PointsMaterial({ color: 0xf59e0b, size: Math.max(0.035, frameScale * 0.1), sizeAttenuation: true })
     ));
 
-    if (showCurve) for (const points of curveSegments) {
+    if (showCurve) for (const [segmentIndex, points] of curveSegments.entries()) {
       if (points.length < 2) continue;
-      const curveGeometry = new THREE.BufferGeometry().setFromPoints(closed && completeCurve ? [...points, points[0]] : points);
-      visualGroup.add(new THREE.Line(curveGeometry, new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.95 })));
+      const closes = closed && completeCurve;
+      const curveGeometry = new THREE.BufferGeometry().setFromPoints(closes ? [...points, points[0]] : points);
+      const colored = sampleColors?.length === samples.length;
+      if (colored) {
+        const entries = sampleSegments[segmentIndex];
+        const colors = (closes ? [...entries, entries[0]] : entries).flatMap(({ index }) => {
+          const color = new THREE.Color(sampleColors[index]);
+          return [color.r, color.g, color.b];
+        });
+        curveGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      }
+      visualGroup.add(new THREE.Line(curveGeometry, new THREE.LineBasicMaterial({
+        color: colored ? 0xffffff : 0x1d4ed8, vertexColors: colored, transparent: true, opacity: 0.95,
+      })));
     }
 
     if (showSamples && curvePoints.length) {
@@ -558,6 +572,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   }, [
     otherCurves,
     samples,
+    sampleColors,
     dimension,
     closed,
     frameGlyphs,

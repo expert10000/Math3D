@@ -61,3 +61,44 @@ export function colorFromPalette(palette: PaletteId, v: number, range: ValueRang
   }
   return WHITE.clone().lerp(RED, (t - 0.5) / 0.5);
 }
+
+const SCALAR_RAMP_STEPS = 32;
+const SCALAR_MISSING = "#89939e";
+const scalarRamp = (signed: boolean) => {
+  const colors = signed
+    ? [new THREE.Color("#235bba"), new THREE.Color("#929ba5"), new THREE.Color("#bd3827")]
+    : [new THREE.Color("#285190"), new THREE.Color("#008476"), new THREE.Color("#df9d21")];
+  return Array.from({ length: SCALAR_RAMP_STEPS + 1 }, (_, index) => {
+    const position = index / SCALAR_RAMP_STEPS * 2;
+    const start = Math.min(1, Math.floor(position));
+    return colors[start].clone().lerp(colors[start + 1], position - start).getStyle();
+  });
+};
+const signedRamp = scalarRamp(true);
+const magnitudeRamp = scalarRamp(false);
+
+/** A display-only range and ramp usable by both SVG plots and Three.js vertex colors. */
+export function createScalarColorScale(values: Iterable<number | null>, signed: boolean) {
+  let extreme = 0;
+  let count = 0;
+  for (const value of values) {
+    if (value === null || !Number.isFinite(value)) continue;
+    extreme = Math.max(extreme, Math.abs(value));
+    count++;
+  }
+  if (!count) return null;
+  const range = { min: signed ? -extreme : 0, max: extreme };
+  const ramp = signed ? signedRamp : magnitudeRamp;
+  return {
+    range,
+    signed,
+    gradient: `linear-gradient(90deg, ${ramp.filter((_, index) => index % 4 === 0).join(", ")})`,
+    color(value: number | null) {
+      if (value === null || !Number.isFinite(value)) return SCALAR_MISSING;
+      const position = extreme === 0 ? (signed ? 0.5 : 0)
+        : signed ? (value / extreme + 1) / 2 : value / extreme;
+      return ramp[Math.round(clamp01(position) * SCALAR_RAMP_STEPS)];
+    },
+  };
+}
+export type ScalarColorScale = NonNullable<ReturnType<typeof createScalarColorScale>>;

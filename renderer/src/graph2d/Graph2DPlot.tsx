@@ -25,6 +25,7 @@ import {
 } from "@math3d/core";
 import { projectGraph2DGrid } from "./gridProjection";
 import type { CalculusBoundaryDrag } from "./graph2dCalculusControls";
+import type { GraphCurveColor } from "./graph2dCurveMetrics";
 
 const isPiecewise = (artifact: Graph2DSamplingArtifact): artifact is Graph2DPiecewiseArtifact =>
   "kind" in artifact && artifact.kind === "piecewise";
@@ -51,9 +52,10 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   calculus?: Graph2DCalculusPreview | null;
   onCalculusBoundaryDrag?: CalculusBoundaryDrag;
   selectedObjectId?: string | null;
+  curveColors?: ReadonlyMap<string, GraphCurveColor>;
   unresolvedIntervals?: readonly Graph2DUnresolvedInterval[] };
 
-export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, calculus, onCalculusBoundaryDrag, unresolvedIntervals = [], probeMarkers = [] }: Props) {
+export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, curveColors, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, calculus, onCalculusBoundaryDrag, unresolvedIntervals = [], probeMarkers = [] }: Props) {
   if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; calculus = null; }
   const clipId = useId();
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
@@ -91,6 +93,31 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
   };
   const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">): string =>
     segments.map(segment => pathFromPoints(segment.points)).join("");
+  const mappedPath = (item: Graph2DPlotSeries, mapping: GraphCurveColor) => {
+    const scale = mapping.scale;
+    if (!scale) return null;
+    const dash = item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined;
+    let length = 0;
+    return <g key={item.objectId} data-graph2d-path={item.objectId} data-graph2d-color-map={mapping.setting.metric}
+      fill="none" strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
+      strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round">
+      {mapping.runs.map((run, index) => {
+        if (run.startsSegment) length = 0;
+        const offset = length;
+        if (dash) {
+          let previous: ReturnType<typeof worldToScreen> | null = null;
+          for (const point of run.points) {
+            const screen = worldToScreen(point);
+            if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) { previous = null; continue; }
+            if (previous) length += Math.hypot(screen.x - previous.x, screen.y - previous.y);
+            previous = screen;
+          }
+        }
+        return <path key={index} d={pathFromPoints(run.points)} stroke={scale.color(run.value)}
+          strokeDashoffset={dash ? -offset : undefined} />;
+      })}
+    </g>;
+  };
   const calculusCircle = calculus?.circle;
   const circleCenter = calculusCircle ? worldToScreen(calculusCircle.center) : null;
   const circleEdge = calculusCircle ? worldToScreen({ x: calculusCircle.center.x + calculusCircle.radius,
@@ -219,7 +246,10 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
                 stroke="#0891b2" strokeDasharray="3 4" />
             </g>;
           })}
-        {series.filter((item) => item.style.visible).flatMap((item) => "kind" in item.artifact && item.artifact.kind === "time-ode" ?
+        {series.filter((item) => item.style.visible).flatMap((item) => {
+          const mapping = curveColors?.get(item.objectId);
+          if (mapping?.scale) return [mappedPath(item, mapping)];
+          return "kind" in item.artifact && item.artifact.kind === "time-ode" ?
           (item.artifact as Graph2DTimeOdeArtifact).segments.map((segment, index) =>
             <path key={`${item.objectId}-${index}`} data-graph2d-path={item.objectId}
               data-graph2d-time-direction={index === 0 && (item.artifact as Graph2DTimeOdeArtifact).backward?.acceptedSteps ? "backward" : "forward"}
@@ -238,7 +268,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
               pathFor({ segments: item.displaySegments ?? item.artifact.segments })}
             fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined}
-            strokeLinejoin="round" strokeLinecap="round" />])}
+            strokeLinejoin="round" strokeLinecap="round" />];
+        })}
         {curveExtensions?.map(extension => {
           if (extension.max < bounds.xMin || extension.min > bounds.xMax) return null;
           const style = display.objects.find(item => item.objectId === extension.objectId);

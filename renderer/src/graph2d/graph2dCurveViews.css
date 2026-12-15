@@ -1,0 +1,145 @@
+.graph2d-metric-menu .graph2d-layer-options {
+  width: min(230px, calc(100vw - 32px));
+  left: auto;
+  right: 0;
+  padding: 8px;
+}
+
+.graph2d-metric-menu .graph2d-layer-options label {
+  display: grid;
+  gap: 3px;
+}
+
+.graph2d-metric-menu select,
+.graph2d-linked-views select {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+
+.graph2d-color-legends {
+  position: absolute;
+  z-index: 1;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: calc(100% - 16px);
+  max-height: 100px;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-strong);
+  pointer-events: none;
+}
+
+.graph2d-linked-views {
+  min-width: 0;
+  box-sizing: border-box;
+  height: 166px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 7px 10px 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  background: var(--panel-strong);
+}
+
+.graph2d-linked-views header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph2d-linked-views p {
+  margin: 3px 0;
+}
+
+.graph2d-linked-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-content: start;
+  min-height: 0;
+  flex: 1;
+  gap: 6px;
+  overflow: auto;
+}
+
+.graph2d-linked-grid > div {
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.graph2d-linked-chart {
+  display: block;
+  width: 100%;
+  height: 85px;
+  cursor: crosshair;
+}
+
+.graph2d-linked-chart text {
+  fill: currentColor;
+  font: 10px system-ui, sans-serif;
+}
+
+.graph2d-linked-axis,
+.graph2d-linked-zero {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.3;
+}
+
+.graph2d-linked-zero,
+.graph2d-linked-cursor {
+  stroke-dasharray: 4 3;
+}
+
+.graph2d-linked-series {
+  fill: none;
+  stroke: #3278bc;
+  stroke-width: 1.65;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph2d-linked-cursor {
+  stroke: #aa6719;
+}
+
+.graph2d-linked-dot {
+  fill: #b46814;
+}
+
+.graph2d-linked-table {
+  overflow-x: auto;
+}
+
+.graph2d-linked-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.graph2d-linked-table :is(td, th) {
+  padding: 1px 3px;
+}
+
+.graph2d-linked-table [data-selected="true"] {
+  background: color-mix(in srgb, #cb8c3d 25%, transparent);
+}
+
+.graph2d-linked-table button {
+  font-size: inherit;
+  padding: 0 3px;
+  min-height: 0;
+}

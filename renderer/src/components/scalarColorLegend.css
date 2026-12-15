@@ -1,0 +1,20 @@
+.scalar-color-legend {
+  display: grid;
+  gap: 4px;
+  min-width: 9rem;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.scalar-color-legend__ramp {
+  height: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 999px;
+}
+
+.scalar-color-legend__ticks {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
