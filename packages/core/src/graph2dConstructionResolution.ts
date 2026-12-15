@@ -27,6 +27,7 @@ export type Graph2DResolvedConstruction = Readonly<{
   state: "ready" | "unavailable"; reason: string | null;
   confidence: "source-defined" | "approximate" | "unavailable";
   sourceObjectId: string; point: Readonly<{ x: number; y: number }> | null;
+  roots?: readonly Point[];
   direction: Readonly<{ x: number; y: number }> | null;
   measurement?: Readonly<{ quantity: "signed-curvature"; value: number; method: Graph2DDerivativeMethod;
     convention: "increasing-x" | "increasing-t" | "increasing-theta"; certifiedErrorBound: null }> | null;
@@ -100,8 +101,13 @@ export function graph2DPointConstructionFromProbe(document: Graph2DDocument, lab
   const value = parameter === "x" ? probe?.x : probe?.parameter;
   if (!probe || !source || !parameter || value === undefined || !Number.isFinite(value))
     throw new TypeError("Select a committed probe on an explicit, parametric, or polar curve first.");
+  return graph2DPointConstructionAt(document, source, { parameter, value }, label);
+}
+
+export function graph2DPointConstructionAt(document: Graph2DDocument, source: Graph2DGraphObject,
+  anchor: Graph2DPointOnCurveConstruction["anchor"], label: string): Graph2DPointOnCurveConstruction {
   return { id: nextGraph2DConstructionId(document.source), kind: "point-on-curve", label,
-    inputs: [{ kind: "source", objectId: source.id }], anchor: { parameter, value },
+    inputs: [{ kind: "source", objectId: source.id }], anchor,
     style: { visible: true, color: document.display.objects.find(item => item.objectId === source.id)?.color ?? "#2563eb",
       lineWidth: 2, lineStyle: "solid" }, requiredCapability: GRAPH2D_CONSTRUCTIONS_CAPABILITY };
 }
@@ -271,6 +277,16 @@ export function resolveGraph2DConstructions(document: Graph2DDocument): Graph2DC
   const criticalCache = new Map<string, Graph2DCriticalPointAnalysis>();
   const intersectionCache = new Map<string, Graph2DIntersectionAnalysis>();
   let evaluations = 0, bytes = 0, truncated = false;
+  const criticalPoints = (objectId: string, interval: Readonly<{ min: number; max: number }>) => {
+    const key = structuralHash({ objectId, interval: { min: interval.min, max: interval.max } });
+    const cached = criticalCache.get(key);
+    if (cached || evaluations >= GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS) return cached;
+    const analysis = analyzeGraph2DCriticalPoints({ document, objectId, interval,
+      maxEvaluations: GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS - evaluations });
+    evaluations += analysis.evaluations;
+    criticalCache.set(key, analysis);
+    return analysis;
+  };
   const evaluate = (object: Graph2DGraphObject, parameter: number): Point | null => {
     if (evaluations >= GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS) { truncated = true; return null; }
     evaluations += 1;
@@ -325,6 +341,22 @@ export function resolveGraph2DConstructions(document: Graph2DDocument): Graph2DC
         state: point ? "ready" : "unavailable", reason: point ? null : "Point is outside the domain or undefined at this parameter.",
         confidence: point ? "source-defined" : "unavailable",
         sourceObjectId, point, direction: null };
+    } else if (definition.kind === "root-set") {
+      const sourceObjectId = definition.inputs[0]?.objectId ?? "";
+      const curve = document.source.objects.find(entry => entry.id === sourceObjectId);
+      let analysis: Graph2DCriticalPointAnalysis | undefined;
+      if (curve?.kind === "explicit-cartesian") try {
+        analysis = criticalPoints(sourceObjectId, curve.domain);
+      } catch { /* The saved source can exceed the numerical scan's limits. */ }
+      if (evaluations >= GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS) truncated = true;
+      const roots = analysis?.candidates.filter(candidate => candidate.kind === "zero")
+        .map(candidate => ({ x: candidate.x, y: 0 })) ?? [];
+      const ready = analysis?.status === "complete" || roots.length > 0;
+      item = { id: definition.id, kind: definition.kind, label: definition.label, style: definition.style,
+        state: ready ? "ready" : "unavailable", confidence: ready ? "approximate" : "unavailable",
+        reason: analysis?.status === "complete" ? null : analysis?.status === "incomplete" ?
+          "The bounded scan is incomplete and may have missed roots." : "Root scan is unavailable.",
+        sourceObjectId, point: null, direction: null, roots };
     } else if (definition.kind === "definite-integral") {
       const sourceObjectId = definition.inputs[0]?.objectId ?? "";
       const remaining = GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS - evaluations;
@@ -367,12 +399,7 @@ export function resolveGraph2DConstructions(document: Graph2DDocument): Graph2DC
           }
           if (analysis) { candidates = analysis.candidates; analysisAvailable = analysis.status === "complete"; }
         } else {
-          let analysis = criticalCache.get(key);
-          if (!analysis && evaluations < GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS) {
-            analysis = analyzeGraph2DCriticalPoints({ document, objectId: sourceObjectId, interval: anchor.interval,
-              maxEvaluations: GRAPH2D_MAX_CONSTRUCTION_EVALUATIONS - evaluations });
-            evaluations += analysis.evaluations; criticalCache.set(key, analysis);
-          }
+          const analysis = criticalPoints(sourceObjectId, anchor.interval);
           if (analysis) { candidates = analysis.candidates; analysisAvailable = analysis.status === "complete"; }
         }
       } catch { /* Deleted or incompatible source: persisted intent stays unavailable. */ }

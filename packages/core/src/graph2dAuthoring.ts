@@ -107,7 +107,7 @@ export type Graph2DAuthoringAction =
   | Readonly<{ type: "relink-vector-field-reference"; referenceId: string; replacement: Graph2DVectorFieldReference }>
   | Readonly<{ type: "remove-vector-field-reference"; referenceId: string }>
   | Readonly<{ type: "create"; draft: Graph2DFunctionDraft }>
-  | Readonly<{ type: "create-derivative-curve"; sourceObjectId: string }>
+  | Readonly<{ type: "create-derivative-curve"; sourceObjectId: string; label?: string }>
   | Readonly<{ type: "create-saved-derivative"; sourceObjectId: string;
       order: 1 | 2; fallback: "none" | "finite-difference";
       tolerance: number }>
@@ -445,7 +445,7 @@ export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2D
     if (!parsed.ok) throw new TypeError("Saved derivative expression is unavailable.");
     let serial = 1, id = `derivative_${serial}`;
     while (objects.some(item => item.id === id)) id = `derivative_${++serial}`;
-    objects.push({ id, kind: "explicit-cartesian", label: `${source.label}'`,
+    objects.push({ id, kind: "explicit-cartesian", label: action.label ?? `${source.label}'`,
       expression: { source: formula, variable: "x", ast: parsed.ast },
       domain: source.domain, derivativeOrigin: { sourceObjectId: source.id,
         sourceExpressionHash: structuralHash(source.expression.ast), order: 1 } });

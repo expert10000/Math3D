@@ -27,6 +27,7 @@ export function graph2DSceneFitBounds(series: readonly Graph2DSampledSeries[], c
       include(bounds, item.circle.center.x - item.circle.radius, item.circle.center.y - item.circle.radius);
       include(bounds, item.circle.center.x + item.circle.radius, item.circle.center.y + item.circle.radius);
     } else if (!item.direction && item.point) include(bounds, item.point.x, item.point.y);
+    for (const point of item.roots ?? []) include(bounds, point.x, point.y);
   }
   return result(bounds);
 }
@@ -42,6 +43,10 @@ export function graph2DConstructionFitBounds(artifact: Graph2DConstructionArtifa
   } else if (item.point) {
     include(bounds, item.point.x - 1, item.point.y - 1);
     include(bounds, item.point.x + 1, item.point.y + 1);
+  }
+  for (const point of item.roots ?? []) {
+    include(bounds, point.x - 1, point.y - 1);
+    include(bounds, point.x + 1, point.y + 1);
   }
   return result(bounds);
 }

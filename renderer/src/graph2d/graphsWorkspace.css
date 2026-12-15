@@ -779,6 +779,35 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-chart-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px;
   min-height: 34px; box-sizing: border-box; padding: 5px 15px; color: var(--muted); font-size: 12px; }
 .graph2d-chart-footer strong { color: var(--text); }
+.graph2d-chart-controls { min-width: 0; }
+.graph2d-math-input { position: relative; z-index: 4; min-width: 0; padding: 6px 10px;
+  border-top: 1px solid var(--border); background: var(--panel-strong); }
+.graph2d-math-input-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.graph2d-math-input-row > label { font-size: 12px; font-weight: 600; }
+.graph2d-math-input-field { position: relative; flex: 1 1 150px; min-width: 0; }
+.graph2d-math-input-field input { box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 8px;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text);
+  font: inherit; font-family: ui-monospace, monospace; }
+.graph2d-math-input-field input[aria-invalid="true"] { border-color: #e11d48; }
+.graph2d-input-menu > summary { cursor: pointer; font-size: 12px; }
+.graph2d-input-popup { position: absolute; z-index: 1; bottom: calc(100% + 4px); margin: 0;
+  box-sizing: border-box; max-height: min(46vh, 320px); overflow: auto; padding: 6px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--panel-strong); box-shadow: 0 6px 20px #0003; }
+.graph2d-math-input-field > .graph2d-input-popup { left: 0; right: 0; list-style: none; }
+.graph2d-input-menu > .graph2d-input-popup { width: min(380px, calc(100% - 20px)); right: 10px; padding: 10px; }
+.graph2d-input-popup p { margin: 0 0 8px; font-size: 12px; }
+.graph2d-input-popup ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.graph2d-input-popup li[role="option"] { display: flex; align-items: baseline; justify-content: space-between;
+  gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.graph2d-input-popup li[role="option"]:is(:hover, [aria-selected="true"]) { background: var(--workspace-control-active-bg); }
+.graph2d-input-menu .graph2d-input-popup button { text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.graph2d-input-menu .graph2d-input-popup small { display: block; margin-top: 3px; color: var(--muted); }
+.graph2d-input-feedback { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px;
+  padding-top: 4px; font-size: 12px; color: var(--muted); }
+.graph2d-input-feedback > span { max-width: 100%; overflow: auto; }
+.graph2d-input-error { color: var(--text); }
+.graph2d-input-error code { max-width: 100%; overflow-wrap: anywhere; white-space: pre-wrap; }
+.graph2d-input-error mark { color: #881337; background: #ffe4e6; text-decoration: underline wavy; }
 .graph2d-chart-footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph2d-chart-cursor { font-variant-numeric: tabular-nums; color: var(--text); }
 .graph2d-grid-minor { stroke-width: .7; opacity: var(--grid-minor-opacity, .5); }
