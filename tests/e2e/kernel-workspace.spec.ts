@@ -296,6 +296,7 @@ test("restored Surface analysis keeps document units, edit revisions, and Undo a
   try {
     ctx = await launchSurfaceApp();
     let page = ctx.page;
+    await resizeSurfaceAppWindow(ctx, 1440, 900);
     await resetSurfaceAppState(page);
     await page.evaluate(serialized => localStorage.setItem("math3d.mixed-workspace.v1", serialized),
       core.serializeMixedWorkspaceDocument(workspace));
