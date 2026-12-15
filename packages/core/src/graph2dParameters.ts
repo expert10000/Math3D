@@ -2,13 +2,15 @@ import { advanceDocumentIdentity, structuralHash } from "./documentIdentity";
 import { createGraph2DDocument, normalizeGraph2DDocument, type Graph2DDocument } from "./graph2dDocument";
 import { validateGraph2DParameterDraft, type Graph2DParameterDraft } from "./graph2dParameterTypes";
 import { resolveGraph2DParameterExpressions } from "./graph2dParameterExpressions";
+import { evaluateGraph2DExpression } from "./graph2dExpression";
 
 export type Graph2DParameterAction =
   | { type: "parameter-create"; draft: Graph2DParameterDraft }
   | { type: "parameter-configure"; name: string; draft: Graph2DParameterDraft }
   | { type: "parameter-expression-create"; name: string; expression: string }
   | { type: "parameter-expression-configure"; name: string; expression: string }
-  | { type: "parameter-value"; name: string; value: number }
+  | { type: "parameter-value"; name: string; value: number;
+      anchor?: Readonly<{ objectId: string; x: number }> }
   | { type: "parameter-delete"; name: string };
 export const isGraph2DParameterAction = (action: { type: string }): action is Graph2DParameterAction =>
   ["parameter-create", "parameter-configure", "parameter-expression-create", "parameter-expression-configure", "parameter-value", "parameter-delete"].includes(action.type);
@@ -37,7 +39,20 @@ export const applyGraph2DParameterAction = (document: Graph2DDocument, action: G
     if (!control || !Number.isFinite(action.value) || action.value < control.min || action.value > control.max) throw new TypeError("Configure a parameter range and choose an in-range finite value.");
     variables[index] = { ...existing, value: action.value };
   } else variables.splice(index, 1);
-  const source = { ...document.source, variables: resolveGraph2DParameterExpressions(variables) }, selection = { ...document.selection, probe: null };
+  const source = { ...document.source, variables: resolveGraph2DParameterExpressions(variables) };
+  let selection: Graph2DDocument["selection"] = { ...document.selection, probe: null };
+  if (action.type === "parameter-value" && action.anchor) {
+    const { objectId, x } = action.anchor;
+    const object = source.objects.find(item => item.id === objectId);
+    if (object?.kind !== "explicit-cartesian" || document.selection.objectId !== objectId ||
+      !Number.isFinite(x) || x < object.domain.min || x > object.domain.max ||
+      x === object.domain.min && !object.domain.includeMin || x === object.domain.max && !object.domain.includeMax)
+      throw new RangeError("Choose a point in the selected function’s domain.");
+    const scope = Object.fromEntries(source.variables.map(variable => [variable.name, variable.value]));
+    const evaluated = evaluateGraph2DExpression(object.expression.ast, { ...scope, x });
+    if (!evaluated.ok) throw new RangeError("The selected function point is undefined at this parameter.");
+    selection = { objectId, probe: { objectId, x, y: evaluated.value } };
+  }
   // Validate bindings before the host creates a command or writes a checkpoint.
   const candidate = createGraph2DDocument({ source, display: document.display, selection, stableKey: document.identity.id, title: document.metadata.title });
   return { source: candidate.source, display: candidate.display, selection: candidate.selection };

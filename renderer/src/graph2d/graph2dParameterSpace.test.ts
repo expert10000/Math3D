@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import {
+  analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, applyGraph2DAuthoring,
+  createEmptyGraph2DDocument, graph2DParameterSpaceFingerprint, previewGraph2DParameterValues,
+  type Graph2DAuthoringAction, type Graph2DParameterSpaceRequest,
+} from "@math3d/core";
+import { Graph2DCommandAdapter } from "@math3d/kernel";
+
+function family(expression: string, controls = { min: -2, max: 4, step: 0.1, value: 1 }, dependent = false) {
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("parameter-space"));
+  const apply = (action: Graph2DAuthoringAction) => adapter.commitScene(applyGraph2DAuthoring(adapter.document(), action), action.type);
+  apply({ type: "parameter-create", draft: { name: "a", ...controls, unit: "" } });
+  if (dependent) adapter.commitMathInput("b = 2*a");
+  apply({ type: "create", draft: {
+    label: "Family", expression,
+    domain: { min: -3, max: 3, includeMin: true, includeMax: true },
+    style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+  } });
+  const request: Graph2DParameterSpaceRequest = {
+    objectId: adapter.document().selection.objectId!, parameterName: "a", xMin: -3, xMax: 3,
+  };
+  return { adapter, document: adapter.document(), request, apply };
+}
+
+describe("Parameter Space Explorer", () => {
+  it("finds the cubic pitchfork, its triple root and changes in stability", () => {
+    const { document, request } = family("x^3-a*x");
+    const result = analyzeGraph2DParameterSpace(document, request);
+    expect(result.slices).toHaveLength(61);
+    expect(result.slices[0].roots[0]).toMatchObject({ x: 0, multiplicity: 1, stability: "unstable" });
+    const origin = result.slices.find(slice => slice.parameter === 0)!;
+    expect(origin.roots).toEqual([{ x: 0, residual: 0, slope: 0, sensitivity: null, multiplicity: 3, possibleMultiple: true, stability: "zero-slope" }]);
+    const right = result.slices.at(-1)!;
+    expect(right.roots.map(root => root.x)).toEqual([-2, 0, 2]);
+    expect(right.roots.map(root => root.stability)).toEqual(["unstable", "stable", "unstable"]);
+    expect(right.roots[0].sensitivity).toBeCloseTo(-.25);
+    expect(right.roots[2].sensitivity).toBeCloseTo(.25);
+    expect(result.transitions).toMatchObject([{ kind: "multiple-root", from: 0, to: 0, before: 1, after: 3, root: { multiplicity: 3 } }]);
+    expect(result.branches).toHaveLength(3);
+    expect(result.branches.every(branch => branch.points.some(point => point.parameter === 0 && point.root.x === 0))).toBe(true);
+  });
+
+  it("refines a fold between sweep values and isolates an even root", () => {
+    const { document, request } = family("x^2-a+0.035", { min: -.1, max: .1, step: .1, value: 0 });
+    const result = analyzeGraph2DParameterSpace(document, request);
+    const transition = result.transitions.find(event => event.kind === "root-count-change")!;
+    expect(transition.from).toBeLessThan(.035);
+    expect(transition.to).toBeGreaterThan(.035);
+    expect(transition.to - transition.from).toBeLessThan(.0003);
+    const tangent = analyzeGraph2DParameterSlice(document, request, .035);
+    expect(tangent.roots[0]).toMatchObject({ x: 0, multiplicity: 2, sensitivity: null });
+  });
+
+  it("tracks total sensitivity through derived parameters and keeps the family fingerprint stable while scrubbing", () => {
+    const { document, request } = family("x-b", undefined, true);
+    const slice = analyzeGraph2DParameterSlice(document, request, .5);
+    expect(slice.roots[0].x).toBeCloseTo(1);
+    expect(slice.roots[0].sensitivity).toBeCloseTo(2);
+    const preview = previewGraph2DParameterValues(document, { a: .5 });
+    expect(graph2DParameterSpaceFingerprint(preview, request)).toBe(graph2DParameterSpaceFingerprint(document, request));
+    expect(graph2DParameterSpaceFingerprint(preview, { ...request, xMax: 2 })).not.toBe(graph2DParameterSpaceFingerprint(document, request));
+  });
+
+  it("does not mistake a pole for a root or a zero function for a discrete branch", () => {
+    const pole = family("1/(x-a)");
+    expect(analyzeGraph2DParameterSlice(pole.document, pole.request, .1).roots).toHaveLength(0);
+    const continuum = family("a*x");
+    expect(analyzeGraph2DParameterSlice(continuum.document, continuum.request, 0)).toMatchObject({ status: "all-x", roots: [] });
+  });
+
+  it("commits parameter and selected root atomically and restores them together on Undo", () => {
+    const { adapter, request, apply } = family("x^3-a*x");
+    const updated = apply({ type: "parameter-value", name: "a", value: 4, anchor: { objectId: request.objectId, x: 2 } });
+    expect(updated.source.variables[0].value).toBe(4);
+    expect(updated.selection.probe).toEqual({ objectId: request.objectId, x: 2, y: 0 });
+    const undone = adapter.undo()!;
+    expect(undone.source.variables[0].value).toBe(1);
+    expect(undone.selection.probe?.x).not.toBe(2);
+  });
+});

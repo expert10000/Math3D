@@ -119,6 +119,7 @@ export * from "./graph2dAuthoring";
 export * from "./graph2dPicking";
 export * from "./graph2dInspector";
 export * from "./graph2dDerivatives";
+export * from "./graph2dParameterSpace";
 export * from "./graph2dDerivativeCurve";
 export * from "./graph2dSavedDerivativeSampling";
 export * from "./graph2dDifferential";

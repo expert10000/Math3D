@@ -20,6 +20,7 @@ import {
   analyzeGraph2DPolarMeasurement, isGraph2DPolarMeasurementCurrent,
   GRAPH2D_DEFAULT_VIEWPORT, GRAPH2D_WORKSPACE_CONTRACT,
   GRAPH2D_MAX_OBJECTS,
+  applyGraph2DAuthoring,
   graph2DWorldToScreen, graph2DScreenToWorld, panGraph2DViewport, pickGraph2DProbe, graph2DVisibleCurveDomains,
   evaluateGraph2DParametric, evaluateGraph2DPolar,
   graph2DPhaseSeedAtScreen, graph2DPhaseSeedAction, graph2DPhaseSeedRemovalAction, previewGraph2DPhaseSeed,
@@ -121,6 +122,7 @@ import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenance
 import { useDerivedProfileProvenance } from "./useDerivedProfileProvenance";
 import { loadVerifiedVectorFieldTransfer } from "../vectorfield3d/loadVerifiedVectorFieldTransfer";
 import { Graph2DParameterStudyPanel } from "./Graph2DParameterStudyPanel";
+import { Graph2DParameterSpace } from "./Graph2DParameterSpace";
 import type { LinkedExplorerProbe } from "../vectorfield3d/linkedFieldProbe";
 import { scientificExplorerLibrary, scientificSceneReferenceFromManifest, savedScientificExplorerEntries,
   type BuiltinExplorerSceneId, type ExplorerLibraryEntry } from
@@ -723,6 +725,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const exitPresentation = () => { setPresentation(false); requestAnimationFrame(() => presentationOpener.current?.focus()); };
   const [toolsOpen, setToolsOpen] = useState(false);
   const [calculusOpen, setCalculusOpen] = useState(false);
+  const [parameterSpaceOpen, setParameterSpaceOpen] = useState(false);
+  const parameterSpaceOpener = useRef<HTMLButtonElement>(null);
   const [calculusPlot, setCalculusPlot] = useState<CalculusPlotState | null>(null);
   const calculusOpener = useRef<HTMLButtonElement>(null);
   const closeCalculus = () => { setCalculusOpen(false); calculusOpener.current?.focus(); };
@@ -731,7 +735,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   useEffect(() => {
     if (analysisRequest?.documentId === document.identity.id) {
       setGalleryOpen(false); setGridOpen(false); setGridPreview(null); setScalesOpen(false); setParametersOpen(false);
-      setCalculusOpen(false); setToolsOpen(true);
+      setCalculusOpen(false); setParameterSpaceOpen(false); setToolsOpen(true);
     }
   }, [analysisRequest, document.identity.id]);
   const [toolHint, setToolHint] = useState("");
@@ -4671,8 +4675,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             onOpenRuntimes={onOpenSageRuntimes} /></div>}
       </aside>}
       {!showLeft && functionList("modal-only")}
-      <div className="graph2d-view-stack" data-testid="graph2d-view-stack" data-tools-open={toolsOpen || calculusOpen}
-        data-calculus-open={calculusOpen}>
+      <div className="graph2d-view-stack" data-testid="graph2d-view-stack" data-tools-open={toolsOpen || calculusOpen || parameterSpaceOpen}
+        data-calculus-open={calculusOpen} data-parameter-space-open={parameterSpaceOpen}>
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
@@ -4720,16 +4724,23 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           <div className="graph2d-toolbar-secondary">
             <button type="button" data-testid="graph-gallery-open" title="Preview curated scenes before opening one" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); finishWheel(); closeGrid(true, false); setScalesOpen(false); setParametersOpen(false); setParameterPreview(null); setGalleryError(null); setGalleryOpen(true); }}>Gallery</button>
             <div className="graph2d-toolbar-group" role="group" aria-label="Construction tools">
-              <button type="button" ref={toolsOpener} aria-expanded={toolsOpen} onClick={() => { finishWheel(); closeGrid(true, false); cancelParameter(); setCalculusOpen(false); setToolsOpen(!toolsOpen); }}>Tools</button>
+              <button type="button" ref={toolsOpener} aria-expanded={toolsOpen} onClick={() => {
+                finishWheel(); closeGrid(true, false); cancelParameter(); setCalculusOpen(false); setParameterSpaceOpen(false); setToolsOpen(!toolsOpen);
+              }}>Tools</button>
             </div>
             <button type="button" ref={calculusOpener} aria-expanded={calculusOpen} onClick={() => {
-              finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setCalculusOpen(!calculusOpen);
+              finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setParameterSpaceOpen(false); setCalculusOpen(!calculusOpen);
             }}>Calculus Explorer</button>
             {!presentation && <>
               <Graph2DColorControls document={document} source={colorSource} setting={activeColorSetting}
                 current={colorSource ? colors.get(colorSource.id) : undefined} onChange={changeColor} />
               <button type="button" aria-expanded={linkedViewsOpen} data-testid="graph2d-linked-views-toggle"
                 onClick={() => setLinkedViewsOpen(open => !open)}>Linked views</button>
+              <button type="button" ref={parameterSpaceOpener} aria-expanded={parameterSpaceOpen}
+                data-testid="graph2d-parameter-space-toggle" onClick={() => {
+                  finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false);
+                  setCalculusOpen(false); setParametersOpen(false); setParameterCards(false); setParameterSpaceOpen(open => !open);
+                }}>Parameter Space</button>
             </>}
             <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
               {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
@@ -4796,7 +4807,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
                 }}>Export</button>
                 <button type="button" ref={presentationOpener} data-testid="graph2d-presentation-open" onClick={() => {
                   finishWheel(); closeGrid(true, false); cancelParameter(); setParametersOpen(false); setScalesOpen(false);
-                  setToolsOpen(false); setCalculusOpen(false);
+                  setToolsOpen(false); setCalculusOpen(false); setParameterSpaceOpen(false);
                   setParameterCards(false); setPresentation(true);
                   requestAnimationFrame(() => viewerRef.current?.querySelector<HTMLButtonElement>('[data-testid="graph2d-presentation-exit"]')?.focus());
                 }}>Present</button>
@@ -5471,6 +5482,38 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
       </footer></div>}
       {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
+      {parameterSpaceOpen && !presentation && <Graph2DParameterSpace key={document.identity.id} document={document}
+        preview={parameterPreviewActive ? parameterPreview.values : undefined}
+        onClose={() => {
+          setParameterSpaceOpen(false); cancelParameter(); parameterSpaceOpener.current?.focus();
+        }}
+        onPreview={(name, value) => {
+          const values = value === null ? null : { [name]: value };
+          if (values) previewGraph2DParameterValues(document, values);
+          setParameterPreview(values ? { key: parameterKey, values } : null);
+        }}
+        onCommit={onAuthoringCommit ? (name, value, anchor) => {
+          onAuthoringCommit({ type: "parameter-value", name, value, ...(anchor ? { anchor } : {}) });
+          setParameterPreview(null);
+        } : undefined}
+        onDemo={onAuthoringCommit ? () => {
+          const used = new Set(document.source.variables.map(entry => entry.name));
+          let name = "a";
+          for (let suffix = 2; used.has(name); suffix++) name = `a${suffix}`;
+          const parameter: Graph2DAuthoringAction = { type: "parameter-create", draft: { name, min: -2, max: 4, step: 0.1, value: 1, unit: "" } };
+          const family: Graph2DAuthoringAction = { type: "create", draft: {
+            label: "Cubic family", expression: `x^3 - ${name}*x`,
+            domain: { min: -3, max: 3, includeMin: true, includeMax: true },
+            style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+          } };
+          // Validate both authoring operations before creating the slider or its dependent function.
+          applyGraph2DAuthoring({ ...document, ...applyGraph2DAuthoring(document, parameter) }, family);
+          onAuthoringCommit(parameter);
+          onAuthoringCommit(family);
+          if (!document.source.objects.length) onViewportCommit?.({ xMin: -3.2, xMax: 3.2, yMin: -7, yMax: 7, aspect: "free" });
+          setParameterPreview(null);
+          return name;
+        } : undefined} />}
       {calculusOpen && !presentation && <Graph2DCalculusExplorer document={document} onPreview={setCalculusPlot}
         onSelect={onSelectionCommit ? objectId => onSelectionCommit({ objectId, probe: null }) : undefined}
         onDemo={onAuthoringCommit ? name => {
@@ -5521,7 +5564,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         }}
         onClose={() => { setReportOpen(false); requestAnimationFrame(() => reportOpener.current?.focus()); }}
         onSelect={id => onSelectionCommit?.({ objectId: id, probe: null })}
-        onAnalyze={() => { setReportOpen(false); setCalculusOpen(false); setToolsOpen(true); }}
+        onAnalyze={() => { setReportOpen(false); setCalculusOpen(false); setParameterSpaceOpen(false); setToolsOpen(true); }}
         onExport={() => { setReportOpen(false); setExportOpen(true); }} />
       {exportOpen && <Graph2DExportDialog document={document} analyses={exportAnalyses.analyses} analysisNotes={exportAnalyses.analysisNotes} onClose={() => {
         setExportOpen(false); galleryFocusFrame.current = requestAnimationFrame(() => {
