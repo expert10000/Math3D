@@ -3,7 +3,7 @@ import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
-import type { SurfaceAxisDomain } from "./contracts";
+import type { CanonicalSurfaceDefinition, SurfaceAxisDomain } from "./contracts";
 import { adaptSurfaceDefinition } from "./infrastructure";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceChartPatchMesh } from "./surfaceConvergence";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
@@ -26,11 +26,64 @@ const formulaDefinition = (z: string, min = 0, max = 1) => adaptSurfaceDefinitio
 });
 
 describe("Surface convergence", () => {
+  it("captures the finest indexed disk for a measured custom tilted-plane rectangle", () => {
+    const definition = formulaDefinition("u+2*v");
+    const chartBounds = { horizontalMin: 0.25, horizontalMax: 0.75, verticalMin: 0.2, verticalMax: 0.6 };
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const study = computeSurfaceConvergence({ definition, footprint: null, chartBounds }, undefined, capture);
+    expect(study.areaQualification).toBe("offset-checked");
+    expect(capture).toHaveBeenCalledTimes(1);
+    const [[mesh]] = capture.mock.calls;
+    expect(mesh.bounds).toEqual(chartBounds);
+    expect(mesh.resolution).toBe(64);
+    expect(mesh.stitchedU).toBeUndefined();
+    expect(mesh.stitchedV).toBeUndefined();
+    expect(mesh.parameterCoordinates).toBeInstanceOf(Float64Array);
+    expect(mesh.parameterCoordinates.slice(0, 2)).toEqual(Float64Array.of(0.25, 0.2));
+    expect(mesh.parameterCoordinates.slice(-2)).toEqual(Float64Array.of(0.75, 0.6));
+    const topology = computeMeshTopologyInspector(mesh)!;
+    expect(topology).toMatchObject({ vertexCount: 4225, faceCount: 8192, boundaryEdgeCount: 256,
+      connectedComponentCount: 1, nonManifoldEdgeCount: 0, closed: false });
+    expect(topology.boundaryLoops).toHaveLength(1);
+    const quality = computeMeshQualityReport(mesh);
+    expect(quality.topology.degenerateFaceCount).toBe(0);
+    const area = quality.fields.face.triangleArea.reduce((sum, value) => sum + value, 0);
+    expect(Math.abs(area - 0.2 * Math.sqrt(6))).toBeLessThan(1e-6);
+    expect(Math.abs(area - study.rows.at(-1)!.measured.meshArea!)).toBeLessThan(1e-6);
+  });
+
+  it("withholds a custom bake when the fine mesh collapses in Float32 despite full coverage and a passing area check", () => {
+    const plane = formulaDefinition("0");
+    const definition: CanonicalSurfaceDefinition = { ...plane, source: { ...plane.source, expressions: { x: "16777216+u", y: "v", z: "0" } } };
+    const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const study = computeSurfaceConvergence({ definition, footprint: null, chartBounds }, undefined, capture);
+    expect(study.areaQualification).toBe("offset-checked");
+    expect(study.rows.at(-1)?.coverage).toMatchObject({ chart: 4096, mesh: 4096 });
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("keeps periodic and reversed custom charts outside the measured disk handoff", () => {
+    const plane = formulaDefinition("0");
+    if (plane.domain.kind !== "parameter") throw new Error("Missing parameter domain");
+    const periodic = { ...plane, domain: { ...plane.domain, u: { ...plane.domain.u, periodic: true } } };
+    const reversed = { ...plane, orientation: { ...plane.orientation, sign: -1 as const } };
+    const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    for (const definition of [periodic, reversed]) {
+      const study = computeSurfaceConvergence({ definition, footprint: null, chartBounds }, undefined, capture);
+      expect(study.areaQualification).toBe("offset-checked");
+    }
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it.each(["u", "v"])("flags 128 corrugations aliased along %s in whole and bounded charts", (axis) => {
     const z = "1-cos(256*pi*" + axis + ")";
     const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
     const whole = computeSurfaceConvergence({ definition: formulaDefinition(z), footprint: null });
-    const rectangle = computeSurfaceConvergence({ definition: formulaDefinition(z, -0.25, 1.25), footprint: null, chartBounds });
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const rectangle = computeSurfaceConvergence({ definition: formulaDefinition(z, -0.25, 1.25), footprint: null, chartBounds }, undefined, capture);
+    expect(capture).not.toHaveBeenCalled();
     expect(rectangle.scope).toBe("chart-bounds");
     for (const study of [whole, rectangle]) {
       expect(study.areaQualification).toBe("offset-disagreement");

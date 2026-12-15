@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSurfaceDocument, serializeSurfaceDocument } from "@math3d/core";
+import { createSurfaceDocument, parseSurfaceDocument, replaceSurfaceDocumentSource, serializeSurfaceDocument } from "@math3d/core";
 import { runDomainAdapterConformance, type DomainAdapterConformanceFixture } from "@math3d/kernel";
 import { adaptSurfaceDefinition } from "./infrastructure";
 import { SurfaceDocumentAdapter, surfaceDocumentFromLegacyDefinition } from "./surfaceDocumentAdapter";
@@ -81,6 +81,26 @@ describe("GK10 Surface document adapter", () => {
 });
 
 describe("GK11 Surface-to-Mesh kernel handoff", () => {
+  it("publishes against a native document identity and rejects an edited or different document", () => {
+    const source = surfaceDocumentFromLegacyDefinition(definition()).source;
+    const surface = createSurfaceDocument({ stableKey: "native-chart", source });
+    const represented = { ...definition(), identity: { ...definition().identity,
+      surfaceId: surface.identity.id, surfaceRevision: surface.identity.revision } };
+    const payload = createDerivedSurfaceMeshPayload({ definition: represented, label: "Native mesh", vertexCount: 3, faceCount: 1,
+      method: "measured-chart-patch", settings: {}, backend: { id: "native" }, correspondence: { parameterCoordinates: [0, 0, 1, 0, 0, 1] } });
+    const record = compactDerivedSurfaceMesh(payload, "Native mesh");
+    const geometry = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] };
+    const handoff = new SurfaceMeshKernelHandoff();
+    const revision = replaceSurfaceDocumentSource(surface, { ...source, branchPolicy: { changed: true } });
+    for (const different of [revision, createSurfaceDocument({ stableKey: "another-chart", source })]) {
+      expect(() => handoff.publish({ record, payload, geometry, sources: [different] })).toThrow(/recorded Surface ID and revision/);
+    }
+    expect(handoff.publish({ record, payload, geometry, sources: [surface] }).source).toMatchObject({
+      documentId: surface.identity.id, revision: surface.identity.revision, structuralHash: surface.identity.structuralHash,
+    });
+    expect(handoff.promote(record.identity.meshId, "Native mesh").meshDocument?.source.resource.vertexCount).toBe(3);
+  });
+
   it("reuses identical publication, retains promotion and checks mutable geometry and mappings", () => {
     const surface = surfaceDocumentFromLegacyDefinition(definition());
     const payload = createDerivedSurfaceMeshPayload({ definition: definition(), label: "Grid", vertexCount: 3, faceCount: 1, method: "grid", settings: { resolution: 16 }, backend: { id: "native" }, correspondence: { parameterCoordinates: [0, 0, 1, 0, 0, 1] } });

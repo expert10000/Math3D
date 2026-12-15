@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { CanonicalSurfaceDefinition, SurfaceConvergencePayload } from "../../renderer/src/surfaceAnalysis/contracts";
-import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, resizeSurfaceAppWindow, selectSurfaceFamily,
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, resetSurfaceAppState, resizeSurfaceAppWindow, selectSurfaceFamily,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
 
@@ -562,6 +563,118 @@ test("Mesh probes an exact live-baked Torus vertex and withholds edited or stale
     await expect(probeVertex).toBeDisabled();
     await expect(probeVertex).toHaveAccessibleDescription("The Torus source revision has changed. Bake the patch again to probe its vertices.");
     expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Surface bakes a measured custom patch from a restored document and returns to its study", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const checkpoint = core.createSurfaceDocument({
+    stableKey: "measured-custom-patch", metadata: { title: "Calibrated tilted plane" },
+    source: {
+      representation: "parametric", definition: { familyId: "custom", expressions: { x: "u", y: "v", z: "u+2*v" } },
+      domain: { kind: "parameter", u: { min: 0, max: 1, periodic: false }, v: { min: 0, max: 1, periodic: false } },
+      parameters: {}, units: { length: "m" }, orientation: { sign: 1 }, branchPolicy: null,
+    },
+  });
+  const workspace = core.createMixedWorkspaceDocument({
+    entries: [{ module: "surface", checkpoint, expected: checkpoint.identity, replay: null }],
+    activeDocumentIds: [checkpoint.identity.id], results: [], artifacts: [], relations: [], constructions: [], committedSelection: null,
+  });
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.evaluate(serialized => localStorage.setItem("math3d.mixed-workspace.v1", serialized), core.serializeMixedWorkspaceDocument(workspace));
+    const toggle = page.getByTestId("kernel-workspace-toggle");
+    await toggle.click();
+    await page.getByTestId("kernel-workspace-reopen").click();
+    await expect(page.getByTestId("kernel-workspace-message")).toContainText("Reopened and replay-verified");
+    await page.getByTestId("kernel-workspace-entry-surface").filter({ hasText: checkpoint.identity.id }).getByRole("button").click();
+    await toggle.click();
+
+    const convergence = await openIntegrals(page);
+    const identity = page.getByTestId("surface-analysis-contract-identity");
+    const sourceIdentity = ["parametric", "revision " + checkpoint.identity.revision, checkpoint.identity.id].join(" · ");
+    await expect(identity).toHaveText(sourceIdentity);
+    const form = await enterBounds(convergence, [0.25, 0.75, 0.2, 0.6]);
+    const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    const meshArea = convergence.getByTestId("surface-convergence-meshArea").locator("td strong").last();
+    await expect(meshArea).toHaveText("0.489898", { timeout: 60_000 });
+    await expect(bake).toBeEnabled();
+    await expect(convergence.getByTestId("surface-convergence-meshArea").locator("th small")).toHaveText("m²");
+    const convergenceJobs: string[] = [];
+    page.on("worker", worker => { if (/surfaceConvergenceWorker/.test(worker.url())) convergenceJobs.push(worker.url()); });
+
+    await bake.click();
+    const source = page.getByTestId("surface-mesh-source-handoff");
+    await expect(source).toContainText("Calibrated tilted plane · source revision " + checkpoint.identity.revision);
+    await expect(source).toContainText(/frozen-snapshot · mesh revision \d+ · m ·/);
+    await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText("u [0.25, 0.75] · v [0.2, 0.6] · 64 intervals per axis");
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    await expect(indexed).toContainText("Vertices 4225 · Faces 8192 · Edges 12416");
+    await expect(indexed).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+
+    const buffers = await meshBufferBytes(page);
+    const positions = Buffer.from(buffers.positions, "base64");
+    const indices = Buffer.from(buffers.indices, "base64");
+    const coordinate = (vertex: number, axis: number) => positions.readFloatLE((vertex * 3 + axis) * 4);
+    let bakedArea = 0;
+    for (let offset = 0; offset < indices.byteLength; offset += 12) {
+      const a = indices.readUInt32LE(offset), b = indices.readUInt32LE(offset + 4), c = indices.readUInt32LE(offset + 8);
+      const [x, y, z] = [0, 1, 2].map(axis => coordinate(b, axis) - coordinate(a, axis));
+      const [u, v, w] = [0, 1, 2].map(axis => coordinate(c, axis) - coordinate(a, axis));
+      bakedArea += 0.5 * Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u);
+    }
+    expect(Math.abs(bakedArea - 0.2 * Math.sqrt(6))).toBeLessThan(1e-6);
+
+    await source.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+    await openIntegrals(page);
+    await expect(identity).toHaveText(sourceIdentity);
+    await expect(meshArea).toHaveText("0.489898");
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText("u [0.25, 0.75] · v [0.2, 0.6]");
+    await expect(bake).toBeEnabled();
+    expect(convergenceJobs).toEqual([]);
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    const exported = await exportReport(ctx, report, test.info().outputPath("custom-measured-patch.json"));
+    expect(exported.source.identity.surfaceId).toBe(checkpoint.identity.id);
+    expect(exported.data?.convergence?.areaQualification).toBe("offset-checked");
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    const [saved] = await readSurfaceSnapshotFixtures(page);
+    const archive = JSON.parse(JSON.parse(saved.snapshot).body);
+    expect(archive.report.convergence).toEqual(exported.data?.convergence);
+    expect(archive.report.recordedPatchMesh).toBeUndefined();
+    await page.getByTestId("surface-report-viewer-bar").getByRole("button", { name: "Close report", exact: true }).click();
+
+    const z = page.getByTestId("project-surface-z");
+    await z.fill("1-cos(256*pi*u)");
+    await expect(convergence.getByRole("status")).toContainText("previous source revision");
+    await expect(bake).toHaveCount(0);
+    const full = await enterBounds(convergence, [0, 1, 0, 1]);
+    await full.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-convergence-area-qualification")).toContainText("Surface area unresolved", { timeout: 60_000 });
+    await expect(bake).toHaveCount(0);
+
+    await page.getByTestId("project-surface-y").fill("0");
+    await z.fill("0");
+    const degenerate = await enterBounds(convergence, [0, 1, 0, 1]);
+    await degenerate.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(meshArea).toHaveText("—", { timeout: 60_000 });
+    await expect(bake).toHaveCount(0);
+
+    await page.getByTestId("project-surface-y").fill("v");
+    await z.fill("2*u+2*v");
+    const edited = await enterBounds(convergence, [0.25, 0.75, 0.2, 0.6]);
+    await edited.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(meshArea).toHaveText("0.600000", { timeout: 60_000 });
+    await expect(bake).toBeEnabled();
   } finally { await closeSurfaceApp(ctx); }
 });
 

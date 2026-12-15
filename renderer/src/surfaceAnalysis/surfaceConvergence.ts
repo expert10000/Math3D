@@ -326,8 +326,11 @@ export function computeSurfaceConvergence(
     }
   }
   const meshTopology = patchDomain && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
-  const capturePatch = chartBounds && onPatchMesh && meshTopology
-    ? (grid: Omit<SurfaceChartPatchMesh, "bounds">) => onPatchMesh({ ...grid, bounds: chartBounds })
+  const customDisk = chart?.expressionChart && domain.kind === "parameter" && !domain.u.periodic && !domain.v.periodic &&
+    definition.orientation.convention === "parameter-cross" && definition.orientation.sign === 1;
+  let patchMesh: SurfaceChartPatchMesh | undefined;
+  const capturePatch: CaptureChartMesh | undefined = chartBounds && onPatchMesh && (meshTopology || customDisk)
+    ? (grid) => { patchMesh = { ...grid, bounds: chartBounds }; }
     : undefined;
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
   let offsetAreaChart: NonNullable<ReturnType<typeof chartEvaluator>> | undefined;
@@ -399,6 +402,7 @@ export function computeSurfaceConvergence(
       row.chartMeshDifference = null;
     }
   }
+  if (patchMesh && (meshTopology || areaQualification === "offset-checked")) onPatchMesh?.(patchMesh);
   const patchGaussBonnet = patchDomain?.kind === "parameter" && presetMarkerMatches(definition, "torus")
     ? torusPatchGaussBonnet(patchDomain, rows) : undefined;
   return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",

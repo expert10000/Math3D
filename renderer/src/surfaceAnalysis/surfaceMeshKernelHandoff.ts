@@ -105,7 +105,12 @@ export class SurfaceMeshKernelHandoff {
   publish(input: { record: DerivedSurfaceMeshRecord; geometry: SurfaceMeshGeometry; sources: readonly SurfaceDocument[]; payload?: SurfaceDerivedMeshPayload }): SurfaceMeshKernelHandoffRecord {
     if (!input.sources.length) throw new TypeError("Surface tessellation requires a source.");
     if (input.record.identity.state === "stale") throw new TypeError("Cannot publish stale Surface tessellation.");
-    if (input.sources[0]!.metadata.legacySurfaceId !== input.record.identity.source.surfaceId) throw new TypeError("Surface tessellation source does not match its recorded Surface ID.");
+    const document = input.sources[0]!;
+    const { surfaceId, surfaceRevision } = input.record.identity.source;
+    const matchesSource = document.identity.id === surfaceId
+      ? document.identity.revision === surfaceRevision
+      : document.metadata.legacySurfaceId === surfaceId;
+    if (!matchesSource) throw new TypeError("Surface tessellation source does not match its recorded Surface ID and revision.");
     for (const document of input.sources) this.setSource(document);
     const sources = input.sources.map(sourceOf);
     const source = sources[0]!;
