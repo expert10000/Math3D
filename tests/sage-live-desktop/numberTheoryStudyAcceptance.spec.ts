@@ -870,13 +870,14 @@ test("live Sage verifies split, inert and ramified local models offline", async 
       elements: [] },
   ];
   const shiftedAtFive = field("Shifted at 5", "t", "-1", "-1");
+  const scaledAtThree = field("Scaled inert at 3", "b", "-45");
   const inertExamples = [
     { record: field("Inert at 2", "a", "-5"), relation: "a = -1 + 2ω", residue: "1", omegaOverThree: ["1", "1", "6"] },
     { record: field("Scaled inert at 2", "b", "-20"), relation: "b = -2 + 4ω", residue: "0", omegaOverThree: ["2", "1", "12"] },
     { record: field("Integral inert generator at 2", "c", "-1", "-1"), relation: "c = ω", residue: "ω̄",
       omegaOverThree: ["0", "1", "3"] },
   ];
-  const expectedStudies = examples.length + ramifiedExamples.length + inertExamples.length + 1;
+  const expectedStudies = examples.length + ramifiedExamples.length + inertExamples.length + 2;
   const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
   let ctx: LaunchedSurfaceApp | null = null;
   const open = async (raw: string) => {
@@ -912,8 +913,8 @@ test("live Sage verifies split, inert and ramified local models offline", async 
   };
   const evaluateInert = async (local: Locator, [u, v, d]: readonly string[], expected: {
     constant: string; coefficient: string; valuation: string; status: string;
-    residue: string | null; expansion: string | null; cutoff?: number;
-  }) => {
+    residue: string | null; expansion: string | null; cutoff?: number; relation?: string;
+  }, prime = 2) => {
     const form = local.getByRole("region", { name: "Evaluate field element" });
     await form.getByLabel("Constant coefficient u").fill(u);
     await form.getByLabel("Generator coefficient v").fill(v);
@@ -923,10 +924,11 @@ test("live Sage verifies split, inert and ramified local models offline", async 
     const fact = (name: string) => result.getByText(name, { exact: true }).locator("xpath=following-sibling::dd[1]");
     await expect(fact("Constant term (exact)")).toHaveText(expected.constant);
     await expect(fact("Coefficient of ω (exact)")).toHaveText(expected.coefficient);
-    await expect(fact("Normalized valuation v2")).toHaveText(expected.valuation);
+    if (expected.relation) await expect(fact("Integral basis relation")).toHaveText(expected.relation);
+    await expect(fact(`Normalized valuation v${prime}`)).toHaveText(expected.valuation);
     await expect(fact("Local status")).toHaveText(expected.status);
-    if (expected.residue === null) await expect(fact("Residue modulo 2")).toHaveCount(0);
-    else await expect(fact("Residue modulo 2")).toHaveText(expected.residue);
+    if (expected.residue === null) await expect(fact(`Residue modulo ${prime}`)).toHaveCount(0);
+    else await expect(fact(`Residue modulo ${prime}`)).toHaveText(expected.residue);
     if (expected.expansion === null) await expect(fact("Value in the local field")).toHaveCount(0);
     else {
       await expect(fact("Value in the local field")).toHaveText(expected.expansion);
@@ -991,6 +993,12 @@ test("live Sage verifies split, inert and ramified local models offline", async 
     await run.click();
     await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
       { timeout: 60_000 });
+    await select(local, scaledAtThree.id);
+    await table.getByRole("button", { name: "Use prime 3", exact: true }).click();
+    await run.click();
+    await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
+      { timeout: 60_000 });
+    await expect(local.getByTestId("local-extension-saved-result")).toContainText("p=3 · inert");
     const raw = await workspace.page().evaluate((id: string) => localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
     if (!raw) throw new Error("The saved 2-adic Project is missing.");
     const saved = core.parseMath3DProject(raw);
@@ -1016,6 +1024,12 @@ test("live Sage verifies split, inert and ramified local models offline", async 
       status: "Unit", residue: "1 + ω̄", expansion: "1 + ω + O(2^6)", cutoff: 6 });
     await evaluateInert(offline, ["0", "0", "1"], { constant: "0", coefficient: "0", valuation: "∞ (exact zero)",
       status: "Exact zero", residue: "0", expansion: null });
+    await select(offline, scaledAtThree.id);
+    await offline.getByRole("button", { name: "Open saved study for prime 3", exact: true }).click();
+    await evaluateInert(offline, ["3", "1", "30"], { constant: "0", coefficient: "1/5", valuation: "0",
+      status: "Unit", residue: "2ω̄", expansion: "146ω + O(3^6)", cutoff: 6, relation: "b = -3 + 6ω" }, 3);
+    await evaluateInert(offline, ["3", "1", "18"], { constant: "0", coefficient: "1/3", valuation: "-1",
+      status: "Nonintegral", residue: null, expansion: "ω/3 + O(3^5)", cutoff: 5 }, 3);
     for (const { record, relation, scale } of examples) {
       await select(offline, record.id);
       await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();

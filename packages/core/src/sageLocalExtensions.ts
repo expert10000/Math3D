@@ -496,3 +496,12 @@ export const parseSageLocalExtensionResult = (value: unknown,
     throw new TypeError("Split local roots must be distinct and ordered by residue.");
   return JSON.parse(canonicalJsonStringify(value)) as SageLocalExtensionResult;
 };
+
+/** Recheck the study and recover its integral basis from the exact pinned field. */
+export function readSageInertLocalBasis(study: SageLocalExtensionResult, input: SageLocalExtensionInput) {
+  const { splitting, prime, precision } = parseSageLocalExtensionResult(study, input);
+  if (splitting !== "inert") throw new TypeError("Field element evaluation requires a saved inert local model.");
+  const { facts } = targetDefinition(input.field);
+  const [trace] = quadraticIntegralBasisPolynomial(BigInt(facts.fieldDiscriminant));
+  return { prime, precision, originalGenerator: originalGeneratorInIntegralBasis(facts, trace) };
+}
