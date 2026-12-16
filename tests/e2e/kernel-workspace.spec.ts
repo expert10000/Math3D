@@ -868,12 +868,18 @@ test("mixed workspace reopens a Project-backed dense Volume only with its pinned
     await editor.getByTestId("project-volume-spatial").fill(JSON.stringify(reflectedSpacing));
     await editor.getByTestId("project-volume-apply").click();
     await expect(editor).toContainText(`revision ${fixture.document.identity.revision + 1}`);
+    await page.getByTestId("workspace-nav-graphs").click();
+    await openGraphType(page, "Function");
+    await graphEditor(page).getByLabel("Function name").fill("f");
+    await graphEditor(page).getByLabel("Function expression").fill("x^2");
+    await saveGraphEditor(page);
     await saveMixedWorkspace(page);
     const readSaved = (page: Page): Promise<MixedWorkspaceDocument> =>
       page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
     const saved = await readSaved(page);
     const volume = saved.entries.find(entry => entry.expected.id === documentId)!;
-    const graph = saved.entries.find(entry => entry.module === "graph2d")!;
+    const graph = saved.entries.find(entry => entry.module === "graph2d");
+    if (!graph) throw new Error("The authored Graph is missing from the mixed workspace.");
     expect(volume.expected.revision).toBe(fixture.document.identity.revision + 1);
 
     const profile = ctx.profileDir;
