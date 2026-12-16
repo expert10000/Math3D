@@ -29,7 +29,21 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
       mimeType: "application/json", buffer: bytes });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    await page.getByTestId("workspace-nav-graphs").click();
+    // Importing the vector checkpoint enters Graphs. At this viewport its full
+    // navigation is intentionally collapsed; use the actual keyboard-accessible control.
+    const navigation = page.getByRole("button", { name: /^MATH3D · Graphs/ });
+    const graphs = page.getByTestId("workspace-nav-graphs");
+    await expect(navigation).toBeVisible();
+    await expect(navigation).toHaveAttribute("aria-expanded", "false");
+    await expect(graphs).toBeHidden();
+    await navigation.press("Enter");
+    await expect(navigation).toHaveAttribute("aria-expanded", "true");
+    await expect(graphs).toBeVisible();
+    await graphs.press("Enter");
+    // Restore the compact layout used by the remainder of this narrow-Explorer test.
+    await navigation.press("Enter");
+    await expect(navigation).toHaveAttribute("aria-expanded", "false");
+    await expect(graphs).toBeHidden();
     const explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (!await explorer.isVisible()) {
       await page.locator(".graph2d-toolbar-menu > summary").click();
@@ -68,5 +82,9 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     expect(bounds.every(Boolean)).toBe(true);
     expect(bounds[0]!.y).toBeLessThan(bounds[1]!.y);
     expect(bounds[1]!.y).toBeLessThan(bounds[2]!.y);
+    // Closing the Explorer must not attempt to focus the hidden Graphs tab.
+    await explorer.getByRole("button", { name: "Back to Graphs", exact: true }).click();
+    await expect(explorer).toBeHidden();
+    await expect(navigation).toBeFocused();
   } finally { await closeSurfaceApp(app); }
 });
