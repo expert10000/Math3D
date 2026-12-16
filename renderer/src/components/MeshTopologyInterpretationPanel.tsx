@@ -304,7 +304,7 @@ export function MeshTopologyInterpretationPanel({
           role={capFeedback.blocked ? "alert" : undefined} aria-live={capFeedback.blocked ? undefined : "polite"}>
           {capFeedback.message}
         </p>}
-        <p>Checks proper crossings and coplanar area overlap. Edge and point contact are allowed. Transverse crossings along a cap diagonal can go undetected.</p>
+        <p>Checks crossings through the cap, including its internal diagonals, and coplanar area overlap. Edge-only and point-only contact are allowed.</p>
         <button type="button" disabled={!boundaryCap.onApply} onClick={boundaryCap.onApply}>Apply cap</button>{" "}
         <button type="button" onClick={() => boundaryCap.onPreview?.(null)}>Clear cap preview</button>
       </>}

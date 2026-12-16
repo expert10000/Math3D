@@ -9,7 +9,7 @@ import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceA
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialPoint, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
-  surfaceChartPatchMeshGrid, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
+  surfaceChartPatchMeshGrid, supportsFormulaChartPatchDisk, torusSeamAvailability, type SurfaceChartSeamAxis, type SurfaceChartBounds, type SurfaceChartDomain,
   type SurfaceChartPatchMeshTopology } from "./surfaceChartBounds";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
@@ -33,7 +33,7 @@ type CaptureChartMesh = (grid: Omit<SurfaceChartPatchMesh, "bounds">) => void;
 export const SURFACE_CONVERGENCE_LEVELS = [16, 32, SURFACE_PATCH_MESH_RESOLUTION] as const;
 const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
 const exactFamily = (family: string) => family === "hyperbolicParaboloid" ? "saddle" : family;
-const compileCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
+export const compileSurfaceChartCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
   if (!expressions || !["x", "y", "z"].every((axis) => expressions[axis] && !expressions[axis].startsWith("preset:"))) return null;
   const [x, y, z] = ["x", "y", "z"].map((axis) => compileExpression(expressions[axis], ["u", "v"]).fn);
   return x && y && z ? (u: number, v: number): SurfaceDifferentialVec3 => {
@@ -42,7 +42,7 @@ const compileCoordinates = (expressions: Readonly<Record<string, string>> | unde
   } : null;
 };
 
-function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = false) {
+function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicAxis?: SurfaceChartSeamAxis) {
   const { domain, representation, orientation, units, source } = definition;
   let evaluate: SurfaceParametricEvaluator | null = null;
   let expressionChart = false;
@@ -68,12 +68,12 @@ function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = fals
       derivatives: "analytic derivatives", expressionChart };
     }
     const preset = representedNumericPreset(definition);
-    evaluate = preset ?? compileCoordinates(source.expressions);
+    evaluate = preset ?? compileSurfaceChartCoordinates(source.expressions);
     expressionChart = !preset && !!evaluate;
   } else return null;
   if (!evaluate) return null;
   // Use periodic stencils only for an explicitly qualified seam crossing.
-  const derivativeDomain = { u: { ...axis.u, periodic: periodicU }, v: { ...axis.v, periodic: false } };
+  const derivativeDomain = { u: { ...axis.u, periodic: periodicAxis === "u" }, v: { ...axis.v, periodic: periodicAxis === "v" } };
   return { axis, evaluate, derivative: (u: number, v: number) =>
     analyzeParametricDifferentialPoint({ evaluate, u, v, domain: derivativeDomain, orientation, units,
       representation: representation === "explicit" ? "explicit" : "parametric" }),
@@ -311,23 +311,25 @@ export function computeSurfaceConvergence(
 ): SurfaceConvergencePayload {
   const { definition, footprint, chartBounds } = input;
   const domain = definition.domain;
-  const periodicTorusU = !!chartBounds && torusUSeamAvailability(definition) === "full-turn";
-  const canCrossU = !!chartBounds?.crossUSeam && periodicTorusU;
-  const chart = chartEvaluator(definition, canCrossU);
+  const requestedSeam = chartBounds?.crossUSeam ? "u" : chartBounds?.crossVSeam ? "v" : undefined;
+  const certifiedSeam = requestedSeam && torusSeamAvailability(definition, requestedSeam) === "full-turn" ? requestedSeam : undefined;
+  const chart = chartEvaluator(definition, certifiedSeam);
   let patchDomain: SurfaceChartDomain | undefined;
   let seam: SurfaceConvergencePayload["seam"];
   if (chartBounds) {
     if (!chart || footprint || (domain.kind !== "graph" && domain.kind !== "parameter")) {
       throw new Error("Measuring by chart bounds requires a supported graph or parameter chart.");
     }
-    patchDomain = restrictSurfaceChartDomain(domain, chartBounds, canCrossU);
-    if (chartBounds.crossUSeam && domain.kind === "parameter") {
-      seam = { axis: "u", start: chartBounds.horizontalMin, end: chartBounds.horizontalMax, period: domain.u.max - domain.u.min };
+    patchDomain = restrictSurfaceChartDomain(domain, chartBounds, certifiedSeam);
+    if (certifiedSeam && domain.kind === "parameter") {
+      const { min, max } = domain[certifiedSeam];
+      const [start, end] = certifiedSeam === "u" ? [chartBounds.horizontalMin, chartBounds.horizontalMax]
+        : [chartBounds.verticalMin, chartBounds.verticalMax];
+      seam = { axis: certifiedSeam, start, end, period: max - min };
     }
   }
-  const meshTopology = patchDomain && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
-  const customDisk = chart?.expressionChart && domain.kind === "parameter" && !domain.u.periodic && !domain.v.periodic &&
-    definition.orientation.convention === "parameter-cross" && definition.orientation.sign === 1;
+  const meshTopology = patchDomain && torusChartPatchMeshTopology(definition, patchDomain, seam?.axis === "u");
+  const customDisk = chart?.expressionChart && supportsFormulaChartPatchDisk(definition);
   let patchMesh: SurfaceChartPatchMesh | undefined;
   const capturePatch: CaptureChartMesh | undefined = chartBounds && onPatchMesh && (meshTopology || customDisk)
     ? (grid) => { patchMesh = { ...grid, bounds: chartBounds }; }
@@ -343,19 +345,22 @@ export function computeSurfaceConvergence(
     const studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
     if (chart.expressionChart && !footprint) offsetAreaChart = studyChart;
     if (seam && domain.kind === "parameter") {
-      const { min, max } = domain.u;
-      const sourceU = (u: number) => u > max ? min + (u - max) : u;
+      const { min, max } = domain[seam.axis];
+      const wrap = (value: number) => value > max ? min + (value - max) : value;
+      const crossedCoordinate = seam.axis === "u" ? 0 : 1;
+      const parameters = (u: number, v: number): [number, number] =>
+        crossedCoordinate === 0 ? [wrap(u), v] : [u, wrap(v)];
       const wrappedChart = { ...studyChart,
-        evaluate: (u: number, v: number) => chart.evaluate(sourceU(u), v),
-        derivative: (u: number, v: number) => chart.derivative(sourceU(u), v) };
+        evaluate: (u: number, v: number) => chart.evaluate(...parameters(u, v)),
+        derivative: (u: number, v: number) => chart.derivative(...parameters(u, v)) };
       const captureWrapped: CaptureChartMesh | undefined = capturePatch ? (grid) => {
-        for (let i = 0; i < grid.parameterCoordinates.length; i += 2) {
-          grid.parameterCoordinates[i] = sourceU(grid.parameterCoordinates[i]);
+        for (let i = crossedCoordinate; i < grid.parameterCoordinates.length; i += 2) {
+          grid.parameterCoordinates[i] = wrap(grid.parameterCoordinates[i]);
         }
         capturePatch(grid);
       } : undefined;
       evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes,
-        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined);
+        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined, meshTopology ?? "disk");
     } else {
       evaluateRow = (resolution) =>
         runChart(resolution, studyChart, includes,
@@ -364,7 +369,7 @@ export function computeSurfaceConvergence(
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
       footprint ? "The selection footprint is frozen in UV using the nearest original sample row and column. Each grid includes cells whose centers fall inside that footprint."
-        : seam ? "Every grid covers one continuous chart rectangle across the u seam."
+        : seam ? "Every grid covers one continuous chart rectangle across the " + seam.axis + " seam."
           : chartBounds ? "Every grid covers the entered chart rectangle."
             : "Every grid covers the same recorded chart domain.",
       "Changes are signed differences from the previous complete run. Mesh minus chart uses complete results on the same cells.",

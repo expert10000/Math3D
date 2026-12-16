@@ -1,36 +1,54 @@
+import { previewCocycleDoubleCover, type CocycleDoubleCoverPreview } from "./cocycleDoubleCover";
+import { CocycleCoverComparisonPanel, type CocycleCoverComparisonDraft } from "./CocycleCoverComparisonPanel";
 import type { CellularBoundaryOperators } from "./core/cellularBoundary";
+import type { CanonicalTopologyComplex } from "./core/contracts";
 import { checkIntegralCocycleLift, type IntegralCocycleLiftResult } from "./core/integralCocycleLift";
 import type { ExactCellularChain } from "./core/homology";
 import type { SmithNormalForm } from "./core/smithNormalForm";
+import type { FundamentalDiagram } from "./types";
 
 export type IntegralCocycleLiftDraft = {
   edges: string[];
   result?: IntegralCocycleLiftResult;
   error?: string;
+  cover?: CocycleDoubleCoverPreview;
+  comparison?: CocycleCoverComparisonDraft;
 };
 
 type Props = {
   operators: CellularBoundaryOperators;
   smith: SmithNormalForm;
+  complex: CanonicalTopologyComplex;
+  onApplyCover: (diagram: FundamentalDiagram) => void;
   draft?: IntegralCocycleLiftDraft;
   onChange: (draft: IntegralCocycleLiftDraft) => void;
-  sourceCellId: (dimension: 1 | 2, id: string) => string | undefined;
-  onInspectCell: (dimension: 1 | 2, id: string) => void;
+  sourceCellId: (dimension: 0 | 1 | 2, id: string) => string | undefined;
+  onInspectCell: (dimension: 0 | 1 | 2, id: string) => void;
 };
 
-export const IntegralCocycleLiftPanel = ({ operators, smith, draft, onChange, sourceCellId, onInspectCell }: Props) => {
+export const IntegralCocycleLiftPanel = ({
+  operators, smith, complex, onApplyCover, draft, onChange, sourceCellId, onInspectCell,
+}: Props) => {
   const edges = draft?.edges ?? [];
   const selected = new Set(edges);
   const result = draft?.result;
-  const label = (dimension: 1 | 2, id: string) => {
+  const cover = draft?.cover;
+  const label = (dimension: 0 | 1 | 2, id: string) => {
     const source = sourceCellId(dimension, id);
     return source && source !== id ? `${id} · ${source}` : id;
   };
   const check = () => {
     try {
-      onChange({ edges, result: checkIntegralCocycleLift(operators, smith, edges) });
+      onChange({ ...draft, edges, error: undefined, result: checkIntegralCocycleLift(operators, smith, edges) });
     } catch (reason) {
-      onChange({ edges, error: reason instanceof Error ? reason.message : String(reason) });
+      onChange({ ...draft, edges, result: undefined, error: reason instanceof Error ? reason.message : String(reason) });
+    }
+  };
+  const previewCover = () => {
+    try {
+      onChange({ ...draft, edges, cover: previewCocycleDoubleCover(complex, edges) });
+    } catch (error) {
+      onChange({ ...draft, edges, cover: { kind: "unavailable", reason: error instanceof Error ? error.message : String(error) } });
     }
   };
   const inspectTerms = (dimension: 1 | 2, terms: ExactCellularChain["coefficients"], name: string) =>
@@ -50,7 +68,10 @@ export const IntegralCocycleLiftPanel = ({ operators, smith, draft, onChange, so
       <legend>Canonical edges</legend>
       {operators.chainCellIds.c1.map((id) => <label key={id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
         <input type="checkbox" checked={selected.has(id)} onChange={(event) =>
-          onChange({ edges: event.currentTarget.checked ? [...edges, id] : edges.filter((entry) => entry !== id) })} />
+          onChange({
+            edges: event.currentTarget.checked ? [...edges, id] : edges.filter((entry) => entry !== id),
+            comparison: { reference: draft?.comparison?.reference },
+          })} />
         {label(1, id)}
       </label>)}
     </fieldset>}
@@ -76,5 +97,21 @@ export const IntegralCocycleLiftPanel = ({ operators, smith, draft, onChange, so
         <div>The chain has zero boundary modulo {result.modulus} and pairs to {result.residue} with the half-coboundary.</div>
       </details>
     </>}
+    <section aria-label="Cocycle double cover" style={{ borderTop: "1px solid #bfdbfe", paddingTop: 8, display: "grid", gap: 6 }}>
+      <strong>Double cover from selected edges</strong>
+      <div>Each selected edge switches sheets. Every face must cross an even number of selected edge occurrences.</div>
+      <div><button type="button" onClick={previewCover}>Preview double cover</button></div>
+      {cover?.kind === "odd-face" && <div role="status">
+        Face {label(2, cover.faceId)} has odd evaluation. Its lifted boundary would end on the other sheet.
+      </div>}
+      {cover?.kind === "unavailable" && <div role="alert">{cover.reason}</div>}
+      {cover?.kind === "ready" && <>
+        <div role="status">{cover.diagram.vertices.length} vertices · {cover.diagram.edges.length} edges · {cover.diagram.faces.length} faces</div>
+        <div>Apply replaces the editable source in one undoable edit and opens the cover in Algebra View.</div>
+        <div><button type="button" onClick={() => onApplyCover(cover.diagram)}>Apply double cover</button></div>
+      </>}
+    </section>
+    <CocycleCoverComparisonPanel complex={complex} edges={edges} comparison={draft?.comparison}
+      onChange={(comparison) => onChange({ ...draft, edges, comparison })} label={label} onInspectCell={onInspectCell} />
   </section>;
 };

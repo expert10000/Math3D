@@ -1,6 +1,6 @@
 import type { Curve3D, Vec3 } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
-import { datumPlaneSignedDistance, interpolateDatumEdge, isOpenRecordedDatumPolyline, recordedDatumVertices, type CurveDatumPlane } from "./curveDatumPlane";
+import { datumPlaneSignedDistance, interpolateDatumEdge, isRecordedDatumPolyline, recordedDatumVertices, type CurveDatumPlane } from "./curveDatumPlane";
 import { curveFromSceneDefinition } from "./curveScene";
 import { makeWorkflowEvidence, workflowSource, type EvidenceCell } from "./curveWorkflowEvidence";
 
@@ -18,6 +18,14 @@ type RecordedPlaneRow =
     | ({ kind: "Crossing" } & Crossing)
     | { kind: "Vertex touch" | "Near-plane vertex"; t: number; point: Vec3; residual: number }
     | { kind: "Coplanar or near-plane interval" | "Unresolved sign change"; t: number; end: number };
+
+export function recordedPlaneRowLabel(row: RecordedPlaneRow, domainStart: number) {
+    if (row.kind === "Crossing" && row.t === domainStart) return "Seam crossing";
+    if ("end" in row && row.end < row.t) return `${row.kind} (wraps at seam)`;
+    return row.kind;
+}
+
+const samePoint = (a: Vec3, b: Vec3) => a.x === b.x && a.y === b.y && a.z === b.z;
 
 function planeSampler(curve: Curve3D, plane: CurveDatumPlane) {
     const distance = datumPlaneSignedDistance(plane);
@@ -56,54 +64,60 @@ function measureRecordedPlaneCrossings(definition: CanonicalCurveDefinition, { n
     if (path.some(({ t }, i) => i > 0 && t <= path[i - 1].t))
         throw new Error("The recorded edges exceed the supported parameter precision.");
 
+    const closed = definition.domain.closed && samePoint(path[0].point, path[edgeCount].point);
+    const withinTolerance = (vertex: PlaneSample | undefined) => !!vertex && Math.abs(vertex.signed) <= tolerance;
+    // Break the cyclic traversal at an off-plane vertex so the scan sees a seam-spanning run once.
+    const start = closed ? path.findIndex(vertex => !withinTolerance(vertex)) : -1;
+    const scan = start > 0 ? [...path.slice(start, edgeCount), ...path.slice(0, start + 1)] : path;
     const rows: RecordedPlaneRow[] = [];
     let omitted = 0;
     const add = (row: RecordedPlaneRow) => {
         if (rows.length >= MAX_RECORDED_ROWS) omitted++;
         else rows.push(row);
     };
-    const withinTolerance = (vertex: PlaneSample | undefined) => !!vertex && Math.abs(vertex.signed) <= tolerance;
     const edgeChangesSide = (left: PlaneSample, right: PlaneSample) =>
         left.signed !== 0 && right.signed !== 0 && oppositeSides(left, right);
     const testEdge = (left: PlaneSample, right: PlaneSample) => {
         if (!edgeChangesSide(left, right)) return;
         const { point, fraction } = interpolateDatumEdge(left, right);
-        const t = left.t + (right.t - left.t) * fraction;
+        const end = right.t < left.t ? max : right.t;
+        const t = left.t + (end - left.t) * fraction;
         const signed = distance(point);
         if (!(t > min && t < max) || !Number.isFinite(signed) || Math.abs(signed) > tolerance)
-            add({ kind: "Unresolved sign change", t: left.t, end: right.t });
+            add({ kind: "Unresolved sign change", t: left.t, end });
         else add({ kind: "Crossing", ...makeCrossing(left, { point, t, signed }) });
     };
 
-    for (let i = 0; i < path.length; i++) {
-        const first = path[i];
+    for (let i = 0; i < scan.length; i++) {
+        const first = scan[i];
         if (!withinTolerance(first)) {
-            const next = path[i + 1];
+            const next = scan[i + 1];
             if (next && !withinTolerance(next)) testEdge(first, next);
             continue;
         }
 
-        const left = path[i - 1];
-        const { x, y, z } = first.point;
+        const left = scan[i - 1];
         let distinct = false;
-        while (withinTolerance(path[i + 1])) {
-            const { point } = path[++i];
-            distinct ||= point.x !== x || point.y !== y || point.z !== z;
+        while (withinTolerance(scan[i + 1])) {
+            distinct ||= !samePoint(first.point, scan[i + 1].point);
+            i++;
         }
-        const last = path[i], right = path[i + 1];
+        const last = scan[i], right = scan[i + 1];
         if (left) testEdge(left, first);
         if (distinct) add({ kind: "Coplanar or near-plane interval", t: first.t, end: last.t });
         else if (left && right) {
-            if (first.signed === 0) {
-                if (oppositeSides(left, right)) add({ kind: "Crossing", ...makeCrossing(left, first) });
-                else add({ kind: "Vertex touch", t: first.t, point: first.point, residual: 0 });
+            const vertex = first.t > last.t ? path[0] : first;
+            if (vertex.signed === 0) {
+                if (oppositeSides(left, right)) add({ kind: "Crossing", ...makeCrossing(left, vertex) });
+                else add({ kind: "Vertex touch", t: vertex.t, point: vertex.point, residual: 0 });
             } else if (!edgeChangesSide(left, first) && !edgeChangesSide(last, right)) {
-                add({ kind: "Near-plane vertex", t: first.t, point: first.point, residual: Math.abs(first.signed) });
+                add({ kind: "Near-plane vertex", t: vertex.t, point: vertex.point, residual: Math.abs(vertex.signed) });
             }
         }
         if (right) testEdge(last, right);
     }
 
+    if (closed) rows.sort((a, b) => a.t - b.t);
     const crossings = rows.flatMap(row => {
         if (row.kind !== "Crossing") return [];
         const { t, point, direction, residual } = row;
@@ -112,31 +126,35 @@ function measureRecordedPlaneCrossings(definition: CanonicalCurveDefinition, { n
     const intervals = rows.filter(row => row.kind === "Coplanar or near-plane interval").length;
     const unresolved = rows.filter(row => row.kind === "Unresolved sign change").length;
     const warnings = [];
+    if (definition.domain.closed && !closed) warnings.push("The recorded endpoints differ. The study scanned the stored edges without joining the seam.");
     if (intervals) warnings.push("Consecutive vertices within plane tolerance are grouped into spans. Crossings inside these spans are unresolved.");
     if (unresolved) warnings.push(`${unresolved} sign-changing edges could not be resolved to a point within plane tolerance and the source domain.`);
     if (omitted) warnings.push(`The ${MAX_RECORDED_ROWS}-row limit omitted ${omitted} additional results.`);
     const evidence = makeWorkflowEvidence({
         kind: "plane-crossings", label: `Plane crossings: ${definition.identity.label}`, sources: [workflowSource(definition)],
         settings: { normal, offset, tolerance, geometry: "recorded-edges" },
-        method: "Scanned recorded polyline edges and interpolated signed plane distances at sign-changing edges.",
+        method: closed
+            ? "Scanned recorded loop edges cyclically and interpolated signed plane distances at sign-changing edges."
+            : "Scanned recorded polyline edges and interpolated signed plane distances at sign-changing edges.",
         warnings, summary: { "Accepted crossings": crossings.length,
             "Vertex touches": rows.filter(row => row.kind === "Vertex touch").length,
             "Near-plane vertices": rows.filter(row => row.kind === "Near-plane vertex").length,
             "Coplanar or near-plane intervals": intervals, "Unresolved sign changes": unresolved,
+            ...(closed ? { "Seam crossings": crossings.filter(hit => hit.t === min).length } : {}),
             "Recorded edges": edgeCount, "Omitted rows": omitted, "Plane normal": normal.join(", "),
             "Plane offset (n · p = d)": offset, "Plane tolerance": tolerance, "Position unit": definition.units.position },
         columns, rows: rows.map(row => "point" in row
-            ? [row.kind, row.t, null, row.point.x, row.point.y, row.point.z, "direction" in row ? row.direction : null, row.residual]
-            : [row.kind, row.t, row.end, null, null, null, null, null]),
+            ? [recordedPlaneRowLabel(row, min), row.t, null, row.point.x, row.point.y, row.point.z, "direction" in row ? row.direction : null, row.residual]
+            : [recordedPlaneRowLabel(row, min), row.t, row.end, null, null, null, null, null]),
         series: [],
     });
-    return { evidence, crossings, domain: [min, max] as const, recorded: { edgeCount, rows } };
+    return { evidence, crossings, domain: [min, max] as const, recorded: { edgeCount, rows, closed } };
 }
 
 export function measureCurvePlaneCrossings(definition: CanonicalCurveDefinition, settings: CurvePlaneSettings) {
     const { samples, tolerance } = settings;
     if (!Number.isFinite(tolerance) || tolerance <= 0) throw new Error("Enter a positive finite plane tolerance.");
-    if (isOpenRecordedDatumPolyline(definition)) return measureRecordedPlaneCrossings(definition, settings);
+    if (isRecordedDatumPolyline(definition)) return measureRecordedPlaneCrossings(definition, settings);
     if (!Number.isInteger(samples) || samples < PLANE_CROSSING_SAMPLES.min || samples > PLANE_CROSSING_SAMPLES.max)
         throw new Error(`Enter a whole-number sample budget between ${PLANE_CROSSING_SAMPLES.min} and ${PLANE_CROSSING_SAMPLES.max}.`);
     const curve = curveFromSceneDefinition(definition);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMixedWorkspaceDocument } from "@math3d/core";
 import { stageMeshComponentProjectCopy } from "../projects/fullMeshProjectCopy";
 import { MeshDocumentAdapter } from "./meshDocumentAdapter";
-import { computeMeshFaceComponents, copyMeshFaceComponent } from "./meshFaceComponents";
+import { computeMeshFaceComponents, copyMeshFaceComponent, removeMeshFaceComponent } from "./meshFaceComponents";
 import type { SurfaceMeshData } from "./surfaceMesh";
 
 const source: SurfaceMeshData = {
@@ -34,6 +34,43 @@ describe("indexed face components", () => {
     const groups = computeMeshFaceComponents(new Uint32Array([0, 1, 2, 1, 0, 3, 0, 1, 4]), 5);
     expect(groups.components).toEqual([{ firstFace: 0, faceCount: 3, offset: 0 }]);
     expect(Array.from(groups.faces)).toEqual([0, 1, 2]);
+  });
+
+  it("removes one component, retaining shared vertices and all retained face attributes in order", () => {
+    const groups = computeMeshFaceComponents(source.indices!, 9);
+    const removed = groups.components[2];
+    const remaining = removeMeshFaceComponent(source, groups.faces.subarray(removed.offset, removed.offset + removed.faceCount));
+    const retainedVertices = [0, 1, 2, 6, 8, 7, 3];
+    const retainedAttribute = (values: Float32Array, stride: number) => Float32Array.from(
+      retainedVertices.flatMap(index => Array.from(values.subarray(index * stride, (index + 1) * stride))),
+    );
+    expect(remaining).toMatchObject({
+      label: source.label,
+      indices: Uint32Array.of(0, 1, 2, 3, 4, 5, 2, 1, 6),
+      positions: retainedAttribute(source.positions, 3),
+      normals: retainedAttribute(source.normals!, 3),
+      uvs: retainedAttribute(source.uvs!, 2),
+    });
+    expect(computeMeshFaceComponents(remaining.indices!, 7).components).toHaveLength(2);
+    const adapter = MeshDocumentAdapter.fromMesh(source);
+    const before = adapter.document();
+    const updated = adapter.replaceMesh(remaining, "replace", {
+      traceOperation: "mesh-topology:component-remove", firstFace: removed.firstFace, faceCount: removed.faceCount,
+    });
+    expect(updated.identity.id).toBe(before.identity.id);
+    expect(updated.source.resource.checksum).not.toBe(before.source.resource.checksum);
+    expect(adapter.history().undoDepth).toBe(1);
+    expect(adapter.undo()?.source.resource.checksum).toBe(before.source.resource.checksum);
+    expect(adapter.mesh()).toMatchObject({
+      positions: source.positions, indices: source.indices, normals: source.normals, uvs: source.uvs,
+    });
+  });
+
+  it("refuses a removal of every face and invalid or unordered face ordinals", () => {
+    expect(() => removeMeshFaceComponent(source, Uint32Array.of(0, 1, 2, 3))).toThrow(/last component/);
+    expect(() => removeMeshFaceComponent(source, Uint32Array.of(4))).toThrow(/no longer matches/);
+    expect(() => removeMeshFaceComponent(source, Uint32Array.of(2, 1))).toThrow(/no longer matches/);
+    expect(() => removeMeshFaceComponent(source, Uint32Array.of(1, 1))).toThrow(/no longer matches/);
   });
 
   it("compacts indices and preserves positions, normals and UVs through Project resource restoration", () => {

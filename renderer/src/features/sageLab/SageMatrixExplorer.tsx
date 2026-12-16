@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { parseSageIntegerMatrixFormsInput } from "@math3d/core";
-import { analyzeMatrixExplorer, MATRIX_EXPLORER_MAX_SIZE, MATRIX_EXPLORER_PRIMES, parseMatrixExplorerPaste } from "./matrixExplorer";
+import { analyzeMatrixExplorer, analyzeMatrixResidues, MATRIX_EXPLORER_MAX_PRECISION,
+  MATRIX_EXPLORER_MAX_SIZE, MATRIX_EXPLORER_PRIMES, parseMatrixExplorerPaste } from "./matrixExplorer";
 
 type Props = {
   hasProject: boolean;
@@ -9,10 +10,13 @@ type Props = {
 };
 
 const sizes = Array.from({ length: MATRIX_EXPLORER_MAX_SIZE }, (_, index) => index + 1);
+const precisions = Array.from({ length: MATRIX_EXPLORER_MAX_PRECISION }, (_, index) => index + 1);
 
 export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenForms }: Props) {
   const [matrix, setMatrix] = useState([["1", "1"], ["1", "6"]]);
   const [prime, setPrime] = useState(5);
+  const [finite, setFinite] = useState(false);
+  const [precision, setPrecision] = useState(3);
   const [pasted, setPasted] = useState("");
   const [pasteError, setPasteError] = useState("");
   const [handoffError, setHandoffError] = useState("");
@@ -20,8 +24,12 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
   const rows = matrix.length, columns = matrix[0].length;
 
   let analysis: ReturnType<typeof analyzeMatrixExplorer> | null = null;
+  let residueAnalysis: ReturnType<typeof analyzeMatrixResidues> | null = null;
   let entryError = "";
-  try { analysis = analyzeMatrixExplorer(matrix, prime); }
+  try {
+    if (finite) residueAnalysis = analyzeMatrixResidues(matrix, prime, precision);
+    else analysis = analyzeMatrixExplorer(matrix, prime);
+  }
   catch (error) { entryError = String((error as Error).message); }
 
   let formsInput: ReturnType<typeof parseSageIntegerMatrixFormsInput> | null = null;
@@ -56,6 +64,13 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
     <div className="sage-study sage-matrix-explorer-layout">
       <div className="sage-matrix-explorer-inputs">
         <div className="sage-study-actions sage-matrix-explorer-controls">
+          <label>Entry type <select value={finite ? "finite" : "exact"} onChange={(event) => {
+            setFinite(event.target.value === "finite");
+            setHandoffError("");
+          }}>
+            <option value="exact">Exact integers</option>
+            <option value="finite">p-adic residues</option>
+          </select></label>
           <label>Rows <select value={rows} onChange={(event) => resize(Number(event.target.value), columns)}>
             {sizes.map((size) => <option key={size}>{size}</option>)}
           </select></label>
@@ -65,9 +80,15 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
           <label>Prime p <select value={prime} onChange={(event) => setPrime(Number(event.target.value))}>
             {MATRIX_EXPLORER_PRIMES.map((value) => <option key={value}>{value}</option>)}
           </select></label>
+          {finite && <label>Precision N <select value={precision} onChange={(event) => setPrecision(Number(event.target.value))}>
+            {precisions.map((value) => <option key={value}>{value}</option>)}
+          </select></label>}
         </div>
+        {finite && <p className="sage-study-note">
+          Enter integer representatives for residues modulo {prime}^{precision}. Choose N according to how many digits you know for every entry.
+        </p>}
         <div className="sage-matrix-explorer-grid-scroll">
-          <table aria-label="Integer matrix" className="sage-matrix-explorer-grid">
+          <table aria-label={finite ? "p-adic residue matrix" : "Integer matrix"} className="sage-matrix-explorer-grid">
             <tbody>{matrix.map((row, i) => <tr key={i}>
               {row.map((entry, j) => <td key={j}>
                 <input aria-label={`Row ${i + 1}, column ${j + 1}`} inputMode="text" maxLength={19}
@@ -98,7 +119,7 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
         {pasteError && <p role="alert">{pasteError}</p>}
       </div>
       <div className="sage-matrix-explorer-results">
-        <h3>Exact integer input</h3>
+        <h3>{finite ? "Finite-precision results" : "Exact integer input"}</h3>
         {entryError && <p role="status">{entryError}</p>}
         {analysis && <dl className="sage-matrix-explorer-facts" data-testid="cas-matrix-analysis">
           <dt>Dimensions</dt><dd>{analysis.rows} × {analysis.columns}</dd>
@@ -108,12 +129,32 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
             analysis.determinantValuation ?? "Square matrices only"}</dd>
           <dt>Rank modulo {prime}</dt><dd>{analysis.modularRank}</dd>
         </dl>}
-        <button type="button" disabled={!hasProject || !formsInput || opening} onClick={() => { void openForms(); }}>
-          {opening ? "Opening…" : hasProject && !hasIntegerRing ? "Save ℤ and open Smith and Hermite forms" : "Open Smith and Hermite forms"}
-        </button>
-        {!hasProject && <p className="sage-study-note">Open a Project to run and save Smith or Hermite evidence.</p>}
-        {formsLimit && <p className="sage-study-note">{formsLimit}</p>}
-        {handoffError && <p role="alert">{handoffError}</p>}
+        {residueAnalysis && <dl className="sage-matrix-explorer-facts" data-testid="cas-matrix-residue-analysis">
+          <dt>Dimensions</dt><dd>{residueAnalysis.rows} × {residueAnalysis.columns}</dd>
+          <dt>Rank over ℚ<sub>{prime}</sub></dt>
+          <dd>{residueAnalysis.rankLower === residueAnalysis.rankUpper
+            ? `${residueAnalysis.rankLower} (certified)`
+            : `${residueAnalysis.rankLower} to ${residueAnalysis.rankUpper} (bounds)`}</dd>
+          <dt>Determinant</dt><dd>{residueAnalysis.determinant === null ? "Square matrices only"
+            : `${residueAnalysis.determinant === 0n ? "" : `${residueAnalysis.determinant} + `}O(${prime}^${precision})`}</dd>
+          <dt>Determinant valuation at {prime}</dt><dd>{residueAnalysis.determinantValuation === null ? "Square matrices only"
+            : `${residueAnalysis.determinantValuation.kind === "lower-bound" ? "≥ " : ""}${residueAnalysis.determinantValuation.value}`}</dd>
+          <dt>Rank modulo {prime}</dt><dd>{residueAnalysis.modularRank}</dd>
+          <dt>Local Smith exponents</dt>
+          <dd>{residueAnalysis.smithExponents.map((exponent) =>
+            exponent === precision ? `≥ ${precision}` : String(exponent)).join(", ")}</dd>
+        </dl>}
+        {residueAnalysis && <p className="sage-study-note">
+          A Smith exponent e gives a factor {prime}<sup>e</sup>. When the determinant residue vanishes, these factors can still determine its valuation.
+        </p>}
+        {!finite && <>
+          <button type="button" disabled={!hasProject || !formsInput || opening} onClick={() => { void openForms(); }}>
+            {opening ? "Opening…" : hasProject && !hasIntegerRing ? "Save ℤ and open Smith and Hermite forms" : "Open Smith and Hermite forms"}
+          </button>
+          {!hasProject && <p className="sage-study-note">Open a Project to run and save Smith or Hermite evidence.</p>}
+          {formsLimit && <p className="sage-study-note">{formsLimit}</p>}
+          {handoffError && <p role="alert">{handoffError}</p>}
+        </>}
       </div>
     </div>
   </details>;

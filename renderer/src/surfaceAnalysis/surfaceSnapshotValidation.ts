@@ -1,5 +1,6 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
-import { SURFACE_PATCH_MESH_RESOLUTION, surfaceChartPatchMeshGrid, torusChartPatchMeshTopology, torusUSeamAvailability } from "./surfaceChartBounds";
+import { matchesSurfaceChartPatchIndices, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartPatchMeshGrid,
+  supportsFormulaChartPatchDisk, torusChartPatchMeshTopology, torusSeamAvailability } from "./surfaceChartBounds";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches } from "./surfaceReportDifferential";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
@@ -117,11 +118,13 @@ const boundedStudy = (value: RecordValue, sourceDefinition: any): boolean => {
   const within = (key: string) => axis(sourceDomain[key]) && patch[key].min >= sourceDomain[key].min && patch[key].max <= sourceDomain[key].max;
   if (value.seam !== undefined) {
     const seam = value.seam;
-    if (patch.kind !== "parameter" || !object(seam) || seam.axis !== "u" || !finite(seam.start) || !finite(seam.end) ||
-        !surfaceSnapshotDefinitionShape(sourceDefinition) || torusUSeamAvailability(sourceDefinition) !== "full-turn") return false;
-    const { min, max } = sourceDomain.u;
+    if (patch.kind !== "parameter" || !object(seam) || (seam.axis !== "u" && seam.axis !== "v") ||
+        !finite(seam.start) || !finite(seam.end) || !surfaceSnapshotDefinitionShape(sourceDefinition) ||
+        torusSeamAvailability(sourceDefinition, seam.axis) !== "full-turn") return false;
+    const { min, max } = sourceDomain[seam.axis];
+    const crossed = patch[seam.axis];
     return seam.period === max - min && seam.start > seam.end && seam.start <= max && seam.end >= min &&
-      patch.u.min === seam.start && patch.u.max === seam.end + seam.period && !patch.u.periodic && within("v");
+      crossed.min === seam.start && crossed.max === seam.end + seam.period && !crossed.periodic && within(seam.axis === "u" ? "v" : "u");
   }
   const axes = patch.kind === "parameter" ? ["u", "v"] : ["x", "y"];
   return axes.every(within);
@@ -147,7 +150,7 @@ const torusVolume = (value: RecordValue, sourceDefinition: any): boolean => {
   if (reference === undefined) return value.rows.every((row: RecordValue) => row.signedMeshVolume === undefined);
   return finite(reference) && Math.abs(reference - BUILT_IN_TORUS_VOLUME) <= 1e-12 &&
     value.scope === "chart-bounds" && surfaceSnapshotDefinitionShape(sourceDefinition) &&
-    torusChartPatchMeshTopology(sourceDefinition, value.domain, !!value.seam) === "closed-torus" &&
+    torusChartPatchMeshTopology(sourceDefinition, value.domain, value.seam?.axis === "u") === "closed-torus" &&
     value.rows.length > 0 && value.rows.every((row: RecordValue) => row.signedMeshVolume === null ||
       (finite(row.signedMeshVolume) && row.coverage.requested > 0 && row.coverage.requested === row.resolution ** 2 &&
         row.coverage.chart === row.coverage.requested && row.coverage.mesh === row.coverage.requested &&
@@ -182,9 +185,12 @@ const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
   const { u, v } = study.domain;
   const seam = study.seam;
   const { bounds, resolution } = mesh;
-  if (bounds.horizontalMin !== (seam?.start ?? u.min) || bounds.horizontalMax !== (seam?.end ?? u.max) ||
-      bounds.verticalMin !== v.min || bounds.verticalMax !== v.max || bounds.crossUSeam !== (seam ? true : undefined)) return false;
-  const topology = torusChartPatchMeshTopology(report.definition, study.domain, !!seam);
+  const crossU = seam?.axis === "u", crossV = seam?.axis === "v";
+  if (bounds.horizontalMin !== (crossU ? seam.start : u.min) || bounds.horizontalMax !== (crossU ? seam.end : u.max) ||
+      bounds.verticalMin !== (crossV ? seam.start : v.min) || bounds.verticalMax !== (crossV ? seam.end : v.max) ||
+      bounds.crossUSeam !== (crossU ? true : undefined) || bounds.crossVSeam !== (crossV ? true : undefined)) return false;
+  const formulaDisk = !seam && study.areaQualification === "offset-checked" && supportsFormulaChartPatchDisk(report.definition);
+  const topology = formulaDisk ? "disk" : torusChartPatchMeshTopology(report.definition, study.domain, crossU);
   if (!topology) return false;
   const { width, height, stitchedU, stitchedV } = surfaceChartPatchMeshGrid(topology, resolution);
   if (mesh.stitchedU !== (stitchedU ? true : undefined) || mesh.stitchedV !== (stitchedV ? true : undefined)) return false;
@@ -194,22 +200,13 @@ const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
       row.coverage.mesh !== cells || row.meshTriangles !== 2 * cells || !finite(row.measured.meshArea) || row.measured.meshArea <= 0) return false;
 
   const vertices = width * height;
-  if (!arrayFields(mesh, Float32Array, { positions: 3 * vertices }) || !mesh.positions.every(finite) ||
-      !arrayFields(mesh, Float64Array, { parameterCoordinates: 2 * vertices }) || !mesh.parameterCoordinates.every(finite) ||
+  if (!arrayFields(mesh, Float32Array, { positions: 3 * vertices }) ||
+      !arrayFields(mesh, Float64Array, { parameterCoordinates: 2 * vertices }) ||
       !arrayFields(mesh, Uint32Array, { indices: 6 * cells })) return false;
 
-  // This version records the actual oriented cell faces from the measured grid.
-  for (let cell = 0; cell < cells; cell++) {
-    const column = cell % resolution;
-    const row = Math.floor(cell / resolution);
-    const start = row * width, next = ((row + 1) % height) * width;
-    const right = (column + 1) % width;
-    const a = start + column, b = start + right, c = next + column, d = next + right;
-    const offset = 6 * cell;
-    if (mesh.indices[offset] !== a || mesh.indices[offset + 1] !== b || mesh.indices[offset + 2] !== d ||
-        mesh.indices[offset + 3] !== a || mesh.indices[offset + 4] !== d || mesh.indices[offset + 5] !== c) return false;
-  }
-  return true;
+  // An inconsistent custom mesh can be inspected with its report. Opening it requires the content check.
+  return formulaDisk || (mesh.positions.every(finite) && mesh.parameterCoordinates.every(finite) &&
+    matchesSurfaceChartPatchIndices(mesh.indices, resolution, width, height));
 };
 
 export const surfaceSnapshotResultShape = (value: any) => object(value) && count(value.resultVersion) && value.resultVersion > 0 && finite(value.createdAt) &&

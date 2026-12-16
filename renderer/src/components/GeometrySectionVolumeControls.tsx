@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SectionSide, SectionVolumeResult } from "../geometry/sectionVolumes";
+import type { SectionSide, SectionSideMeasurement } from "../geometry/sectionVolumes";
 
 export type SectionView = "whole" | SectionSide;
 
@@ -24,8 +24,37 @@ export function GeometrySectionVolumeTarget({ onFind }: { onFind: (percent: numb
   </form>;
 }
 
+export function GeometrySectionSliceControls({ onCreate }: {
+  onCreate: (lowerOffset: number, upperOffset: number) => string | null;
+}) {
+  const [lower, setLower] = useState("");
+  const [upper, setUpper] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return <form noValidate onSubmit={event => {
+    event.preventDefault();
+    setError(onCreate(lower.trim() ? Number(lower) : NaN, upper.trim() ? Number(upper) : NaN));
+  }}>
+    <fieldset style={{ display: "grid", gap: 4 }}>
+      <legend>Slice between offsets</legend>
+      <span>Offsets follow the current normal from the object’s center of bounds.</span>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 6 }}>
+        <label style={{ display: "grid", gap: 4 }}>
+          Lower offset
+          <input type="number" step="any" value={lower} onChange={event => { setLower(event.currentTarget.value); setError(null); }} />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          Upper offset
+          <input type="number" step="any" value={upper} onChange={event => { setUpper(event.currentTarget.value); setError(null); }} />
+        </label>
+        <button type="submit">Create mesh between offsets</button>
+      </div>
+      {error && <div role="alert">{error}</div>}
+    </fieldset>
+  </form>;
+}
+
 export function GeometrySectionVolumeControls({ result, view, onMeasure, onView, onCreate }: {
-  result: SectionVolumeResult | null;
+  result: SectionSideMeasurement | null;
   view: SectionView;
   onMeasure: () => void;
   onView: (view: SectionView) => void;
@@ -43,16 +72,19 @@ export function GeometrySectionVolumeControls({ result, view, onMeasure, onView,
       </dd>
     </dl>
     <p>Display mesh volumes in cubic scene units. Positive follows the plane normal.</p>
-    <label>Section view{" "}
-      <select aria-label="Section view" value={view} onChange={event => onView(event.currentTarget.value as SectionView)}>
-        <option value="whole">Whole object</option>
-        <option value="positive">Positive side only</option>
-        <option value="negative">Negative side only</option>
-      </select>
-    </label>
-    {view !== "whole" && <>
-      <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>
-      <button type="button" onClick={() => onCreate(view)}>Create mesh from this side</button>
+    {"componentCount" in result && <p>Volumes combine {result.componentCount} separate solids.</p>}
+    {"shell" in result && <>
+      <label>Section view{" "}
+        <select aria-label="Section view" value={view} onChange={event => onView(event.currentTarget.value as SectionView)}>
+          <option value="whole">Whole object</option>
+          <option value="positive">Positive side only</option>
+          <option value="negative">Negative side only</option>
+        </select>
+      </label>
+      {view !== "whole" && <>
+        <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>
+        <button type="button" onClick={() => onCreate(view)}>Create mesh from this side</button>
+      </>}
     </>}
   </div>;
 }

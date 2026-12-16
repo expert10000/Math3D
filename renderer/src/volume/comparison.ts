@@ -10,17 +10,22 @@ import { VolumeTypedArrayStore } from "./typedArrayStore";
 export type VolumeAlignmentPolicy = "exact-grid" | "resample-b-to-a" | "common-target-grid" | "reject-incompatible";
 export type VolumeComparisonView = "a-b" | "a-difference" | "overlay" | "checkerboard" | "synchronized-probe";
 export type VolumeComparisonInput = { volume: VolumeObject; grid: VolumeGrid };
-export type VolumeComparisonNorms = { l1: number; l2: number; linfinity: number; rmse: number };
+export type VolumeComparisonNorms = { l1: number | null; l2: number | null; linfinity: number | null; rmse: number | null };
+export const VOLUME_COMPARISON_CHANGE_MASK = { unchanged: 0, changed: 1, unpaired: 2 } as const;
+export const VOLUME_COMPARISON_NO_PAIRS = "No finite A/B pairs on the comparison grid.";
 export type VolumeComparisonMetrics = {
   finitePairCount: number;
   missingPairCount: number;
+  finitePairFraction: number;
   signedMeanDifference: number | null;
   absoluteMeanDifference: number | null;
   relativeMeanDifference: number | null;
   norms: VolumeComparisonNorms;
   correlation: number | null;
   changedVoxelCount: number;
-  changedFraction: number;
+  unchangedVoxelCount: number;
+  changedFraction: number | null;
+  unavailableReason: string | null;
 };
 type VolumeComparisonCoordinates = {
   coordinateSystem: string;
@@ -38,6 +43,7 @@ export type VolumeComparisonProvenance = {
   interpolation: "none" | "trilinear";
   coordinates: VolumeComparisonCoordinates;
   correlation: { method: typeof PEARSON_METHOD; unavailableReason: string | null };
+  changeMaskCodes: typeof VOLUME_COMPARISON_CHANGE_MASK;
   target: { dimensions: [number, number, number]; origin: [number, number, number]; spacing: [number, number, number]; direction: number[] };
   createdAt: number;
 };
@@ -254,7 +260,11 @@ export const compareVolumes = (args: {
   const aRange = { minimum: Infinity, maximum: -Infinity }, bRange = { minimum: Infinity, maximum: -Infinity };
   for (let index = 0; index < count; index += 1) {
     const av = aligned.a[index]; const bv = aligned.b[index];
-    if (!Number.isFinite(av) || !Number.isFinite(bv)) { missingPairCount += 1; continue; }
+    if (!Number.isFinite(av) || !Number.isFinite(bv)) {
+      changeMask[index] = VOLUME_COMPARISON_CHANGE_MASK.unpaired;
+      missingPairCount += 1;
+      continue;
+    }
     const difference = bv - av; const magnitude = Math.abs(difference); const relativeValue = magnitude / Math.max(Math.abs(av), epsilon);
     signed[index] = difference; absolute[index] = magnitude; relative[index] = relativeValue;
     finitePairCount += 1; signedSum += difference; absoluteSum += magnitude; relativeSum += relativeValue; squares += difference * difference; linfinity = Math.max(linfinity, magnitude);
@@ -262,7 +272,7 @@ export const compareVolumes = (args: {
     aRange.maximum = Math.max(aRange.maximum, av);
     bRange.minimum = Math.min(bRange.minimum, bv);
     bRange.maximum = Math.max(bRange.maximum, bv);
-    if (magnitude > threshold) { changeMask[index] = 1; changedVoxelCount += 1; }
+    if (magnitude > threshold) { changeMask[index] = VOLUME_COMPARISON_CHANGE_MASK.changed; changedVoxelCount += 1; }
   }
   const correlation = pairedPearson(aligned.a, aligned.b, finitePairCount, aRange, bRange);
   const stamp = args.now ?? Date.now();
@@ -272,13 +282,17 @@ export const compareVolumes = (args: {
     metrics: {
       finitePairCount,
       missingPairCount,
+      finitePairFraction: count ? finitePairCount / count : 0,
       signedMeanDifference: finitePairCount ? signedSum / finitePairCount : null,
       absoluteMeanDifference: finitePairCount ? absoluteSum / finitePairCount : null,
       relativeMeanDifference: finitePairCount ? relativeSum / finitePairCount : null,
-      norms: { l1: absoluteSum, l2: Math.sqrt(squares), linfinity, rmse: finitePairCount ? Math.sqrt(squares / finitePairCount) : Number.NaN },
+      norms: finitePairCount ? { l1: absoluteSum, l2: Math.sqrt(squares), linfinity, rmse: Math.sqrt(squares / finitePairCount) }
+        : { l1: null, l2: null, linfinity: null, rmse: null },
       correlation: correlation.value,
       changedVoxelCount,
-      changedFraction: finitePairCount ? changedVoxelCount / finitePairCount : 0,
+      unchangedVoxelCount: finitePairCount - changedVoxelCount,
+      changedFraction: finitePairCount ? changedVoxelCount / finitePairCount : null,
+      unavailableReason: finitePairCount ? null : VOLUME_COMPARISON_NO_PAIRS,
     },
     fields: { alignedB: bind("aligned-b", aligned.b), signedDifference: bind("signed-difference", signed), absoluteDifference: bind("absolute-difference", absolute), relativeDifference: bind("relative-difference", relative), changeMask: bind("change-mask", changeMask) },
     provenance: {
@@ -288,6 +302,7 @@ export const compareVolumes = (args: {
       interpolation: aligned.interpolation,
       coordinates,
       correlation: { method: PEARSON_METHOD, unavailableReason: correlation.unavailableReason },
+      changeMaskCodes: VOLUME_COMPARISON_CHANGE_MASK,
       target: { dimensions: [...aligned.target.dims], origin: [...(aligned.target.origin ?? [0,0,0])], spacing: [...(aligned.target.spacing ?? [1,1,1])], direction: [...(aligned.target.direction ?? [1,0,0,0,1,0,0,0,1])] },
       createdAt: stamp,
     },

@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/12';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/14';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -20,6 +20,10 @@ const validSeriesData = (series: Record<string, any> | null) => {
     && Array.isArray(resolution.modeUncertainty) && resolution.modeUncertainty.length >= 2 && resolution.modeUncertainty.length <= 17
     && resolution.modeUncertainty.every((term: unknown) => typeof term === 'number' && Number.isFinite(term) && term >= 0));
 };
+
+const validPositionUncertainty = (point: Record<string, unknown> | null) => point
+  && (point.positionUncertainty === undefined || (typeof point.positionUncertainty === 'number'
+    && Number.isFinite(point.positionUncertainty) && point.positionUncertainty >= 0));
 
 /** Cheap envelope checks; numerical validation stays inside the worker kernels. */
 export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: unknown): boolean {
@@ -43,13 +47,18 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
       && (data.count === null || (Number.isSafeInteger(data.count) && data.count >= 0
         && data.winding !== null && data.poleMultiplicity !== null && data.count === data.winding + data.poleMultiplicity))
       && (data.issue === undefined || typeof data.issue === 'string');
+    case 'contour-preimage-locations': return Array.isArray(data.candidates)
+      && typeof data.limited === 'boolean' && typeof data.precisionLimited === 'boolean' && typeof data.boundaryUncertain === 'boolean'
+      && typeof data.evidenceConflict === 'boolean' && Number.isSafeInteger(data.remaining) && data.remaining >= 0
+      && data.candidates.every((point: Record<string, any> | null) => point
+        && Number.isFinite(point.u) && Number.isFinite(point.v) && point.inverse?.converged === true
+        && Number.isFinite(point.inverse.residual) && point.inverse.residual >= 0 && validPositionUncertainty(point)
+        && Number.isFinite(point.radius) && point.radius > 0 && Number.isSafeInteger(point.count) && point.count > 0);
     case 'overlays': return !!data.visuals && ['zLines', 'wLines', 'surfaceLines'].every(key => Array.isArray(data.visuals[key])) && Array.isArray(data.errorTiles) && Array.isArray(data.snapshotGaps) && data.snapshotGaps.every(gaps => Array.isArray(gaps) && gaps.every(validSlice));
     case 'snapshot-slice': return Number.isFinite(data.imaginary) && Array.isArray(data.slices) && data.slices.length >= 1 && data.slices.length <= 2
       && data.slices.every(slice => slice === null || (validSlice(slice) && slice.imaginary === data.imaginary));
     case 'inverse': return Array.isArray(data.solutions) && Number.isFinite(data.tolerance) && data.tolerance > 0
       && typeof data.precisionLimited === 'boolean'
-      && data.solutions.every((point: Record<string, unknown> | null) => point
-        && (point.positionUncertainty === undefined || (typeof point.positionUncertainty === 'number'
-          && Number.isFinite(point.positionUncertainty) && point.positionUncertainty >= 0)));
+      && data.solutions.every(validPositionUncertainty);
   }
 }

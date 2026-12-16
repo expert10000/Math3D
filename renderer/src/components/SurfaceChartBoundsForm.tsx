@@ -1,10 +1,10 @@
 import { useId, useState, type FormEvent } from "react";
-import { surfaceChartAxes, surfaceChartBoundsErrors, TORUS_U_SEAM_UNAVAILABLE,
-  type SurfaceChartBounds, type SurfaceChartDomain, type TorusUSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
+import { surfaceChartAxes, surfaceChartBoundsErrors, torusSeamUnavailable,
+  type SurfaceChartBounds, type SurfaceChartDomain, type SurfaceChartSeamAxis, type TorusSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
 
-export function SurfaceChartBoundsForm({ domain, torusUSeam, busy, onRun }: {
+export function SurfaceChartBoundsForm({ domain, torusSeams, busy, onRun }: {
   domain: SurfaceChartDomain;
-  torusUSeam: TorusUSeamAvailability;
+  torusSeams: Record<SurfaceChartSeamAxis, TorusSeamAvailability>;
   busy: boolean;
   onRun: (bounds: SurfaceChartBounds) => void;
 }) {
@@ -14,20 +14,21 @@ export function SurfaceChartBoundsForm({ domain, torusUSeam, busy, onRun }: {
     verticalMin: String(vertical.min), verticalMax: String(vertical.max),
   });
   const [submitted, setSubmitted] = useState(false);
-  const [crossUSeam, setCrossUSeam] = useState(false);
+  const [crossedAxis, setCrossedAxis] = useState<SurfaceChartSeamAxis>();
   const id = useId();
-  const seamHelpId = `${id}-u-seam-help`;
   const parse = (value: string) => value.trim() ? Number(value) : NaN;
   const bounds = {
     horizontalMin: parse(values.horizontalMin), horizontalMax: parse(values.horizontalMax),
     verticalMin: parse(values.verticalMin), verticalMax: parse(values.verticalMax),
-    ...(crossUSeam ? { crossUSeam: true as const } : {}),
+    ...(crossedAxis === "u" ? { crossUSeam: true as const } : {}),
+    ...(crossedAxis === "v" ? { crossVSeam: true as const } : {}),
   };
-  const errors = surfaceChartBoundsErrors(domain, bounds, torusUSeam === "full-turn");
+  const errors = surfaceChartBoundsErrors(domain, bounds, crossedAxis && torusSeams[crossedAxis] === "full-turn" ? crossedAxis : undefined);
   const fields = [
-    ["horizontalMin", crossUSeam ? "u start" : `${horizontal.label} minimum`],
-    ["horizontalMax", crossUSeam ? "u end" : `${horizontal.label} maximum`],
-    ["verticalMin", `${vertical.label} minimum`], ["verticalMax", `${vertical.label} maximum`],
+    ["horizontalMin", crossedAxis === "u" ? "u start" : `${horizontal.label} minimum`],
+    ["horizontalMax", crossedAxis === "u" ? "u end" : `${horizontal.label} maximum`],
+    ["verticalMin", crossedAxis === "v" ? "v start" : vertical.label + " minimum"],
+    ["verticalMax", crossedAxis === "v" ? "v end" : vertical.label + " maximum"],
   ] as const;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -46,13 +47,19 @@ export function SurfaceChartBoundsForm({ domain, torusUSeam, busy, onRun }: {
     <summary>Measure by chart bounds</summary>
     <form noValidate onSubmit={submit}>
       <p>Source chart · {horizontal.label} [{horizontal.min}, {horizontal.max}] · {vertical.label} [{vertical.min}, {vertical.max}]</p>
-      {torusUSeam && <>
-        <label><input type="checkbox" checked={crossUSeam} disabled={busy || torusUSeam === "trimmed"}
-          aria-describedby={torusUSeam === "trimmed" || crossUSeam ? seamHelpId : undefined}
-          onChange={event => setCrossUSeam(event.target.checked)} /> Cross u seam</label>
-        {torusUSeam === "trimmed" ? <p id={seamHelpId}>{TORUS_U_SEAM_UNAVAILABLE}</p>
-          : crossUSeam && <p id={seamHelpId}>Enter the u start and end in radians, in the direction of increasing u across the seam.</p>}
-      </>}
+      {(["u", "v"] as const).map(axis => {
+        const availability = torusSeams[axis];
+        if (!availability) return null;
+        const checked = crossedAxis === axis;
+        const seamHelpId = id + "-" + axis + "-seam-help";
+        return <div key={axis}>
+          <label><input type="checkbox" checked={checked} disabled={busy || availability === "trimmed"}
+            aria-describedby={availability === "trimmed" || checked ? seamHelpId : undefined}
+            onChange={event => setCrossedAxis(event.target.checked ? axis : undefined)} /> Cross {axis} seam</label>
+          {availability === "trimmed" ? <p id={seamHelpId}>{torusSeamUnavailable(axis)}</p>
+            : checked && <p id={seamHelpId}>Enter the {axis} start and end in radians, in the direction of increasing {axis} across the seam.</p>}
+        </div>;
+      })}
       <div className="surface-chart-bounds-fields">
         {fields.map(([name, label]) => {
           const error = submitted && errors[name];

@@ -72,6 +72,8 @@ const ProjectCompositionView = React.lazy(() => import("./ProjectCompositionView
 const QuantumNativeOverlayView = React.lazy(() => import("./QuantumNativeOverlayView").then(module => ({ default: module.QuantumNativeOverlayView })));
 const ProjectSavedMeshResultComparisonView = React.lazy(() => import("./ProjectSavedMeshResultComparisonView").then(module => ({ default: module.ProjectSavedMeshResultComparisonView })));
 const ProjectSavedMeshResultTrendView = React.lazy(() => import("./ProjectSavedMeshResultTrendView").then(module => ({ default: module.ProjectSavedMeshResultTrendView })));
+const MathExperimentGallery = React.lazy(() => import("../experiments/MathExperimentGallery").then(module => ({ default: module.MathExperimentGallery })));
+import type { OpenExperiment } from "../experiments/MathExperimentGallery";
 import { ProjectResultsBrowser } from "./ProjectResultsBrowser";
 import { comparableSavedMeshResults } from "../projects/projectSavedMeshResultComparison";
 import type { SavedMeshTrendComparison } from "../projects/projectSavedMeshTrendPoint";
@@ -216,6 +218,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
   const resourceSessionId = useRef<string | null>(null);
   const [resourceVersion, setResourceVersion] = useState(0);
   const [quick, setQuick] = useState(false), [detailView, setDetailView] = useState(false), [viewerCompanion, setViewerCompanion] = useState(false), [collection, setCollection] = useState("All projects");
+  const resumeExperiment = useRef<OpenExperiment | null>(null);
   const [starterView, setStarterView] = useState<"starters" | "studies">("starters");
   const [detailPage, setDetailPage] = useState<"journey" | "overview" | "documents" | "relations" | "results" | "history" | "settings" | "transfer">("overview");
   const [catenoidStep, setCatenoidStep] = useState<CatenoidJourneyStep>("study");
@@ -2192,6 +2195,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     } catch (error) { setMessage(`Return to CAS refused: ${(error as Error).message}`); }
   };
   const viewerDocuments = explorer?.groups.flatMap(group => group.documents).filter(document => !document.archived && canNavigateDocument?.(document.id, document.module)) ?? [];
+  const experimentDocuments = project && !preview && !managed ? viewerDocuments.filter(document =>
+    ["geometry", "mesh", "surface", "curve", "volume", "vector3d", "field", "quantum"].includes(document.module)) : [];
   const dashboardDocuments = explorer?.groups.flatMap(group => group.documents).filter(document => !document.archived) ?? [];
   const savedProjectEntry = project ? library.entries.find(entry => entry.id === project.identity.id) : undefined;
   const projectNotesView = open && notesOpen && notesPlacement === "project";
@@ -2502,12 +2507,27 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       <div className={`project-gallery-layout${detailView && (!quick || viewerCompanion) ? " project-gallery-layout-detail" : ""}`} data-detail-page={fullDetails ? detailPage : undefined} data-collection={collection}>
 <section data-testid="project-library" className="project-gallery-library">
         <div className="project-gallery-browse-controls">
-          <div className="project-gallery-filters" aria-label="Project collection">{["All projects", "Journeys", "Starter projects", "Your saved projects", "Favorites"].map(value => <button type="button" key={value} aria-pressed={collection === value} onClick={() => setCollection(value)}>{value}</button>)}</div>
-          <div className="project-gallery-search-row"><label>Search projects<input data-testid="project-library-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search names, topics or tags" /></label>
+          <div className="project-gallery-filters" aria-label="Project collection">{["All projects", "Journeys", "Starter projects", "Your saved projects", "Favorites", "Experiments"].map(value => <button type="button" key={value} aria-pressed={collection === value} onClick={() => setCollection(value)}>{value}</button>)}</div>
+          {collection !== "Experiments" && <div className="project-gallery-search-row"><label>Search projects<input data-testid="project-library-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search names, topics or tags" /></label>
             <label>Module<select data-testid="project-library-module" value={moduleFilter} onChange={event => setModuleFilter(event.target.value)}>{["All modules", "Graph", "3D vector field", "Curve", "Surface", "Mesh", "Volume", "Geometry", "Topology", "Complex", "Quantum scene", "Algebra", "Workbook", "Notes", "Analysis"].map(value => <option key={value}>{value}</option>)}</select></label>
             {(query || moduleFilter !== "All modules") && <button type="button" onClick={() => { setQuery(""); setModuleFilter("All modules"); }}>Clear filters</button>}
-          </div>
+          </div>}
         </div>
+        {collection === "Experiments" && <React.Suspense fallback={<p role="status">Opening experiments…</p>}>
+          <MathExperimentGallery resume={resumeExperiment}
+            scenes={project ? experimentDocuments.map(document => ({
+              projectId: project.identity.id, documentId: document.id, label: document.title,
+            })) : []}
+            onOpenScene={scene => {
+              const target = project?.identity.id === scene.projectId && experimentDocuments.find(document => document.id === scene.documentId);
+              if (!target) return;
+              onNavigateDocument?.(target.id, target.module);
+              setViewingDocumentId(target.id);
+              setDetailView(false);
+              setViewerCompanion(false);
+              setQuick(true);
+            }} />
+        </React.Suspense>}
         {collection === "Journeys" && moduleFilter === "All modules" &&
           "scientific computation torus curvature matrix eigenproblem ode".includes(query.trim().toLowerCase()) &&
           <ScientificComputationPreview onOpenWorkspace={onOpenScientificComputation} />}
@@ -2521,7 +2541,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
               .map(record => ({ label: record.label, revision: record.revision })),
             results: project.algebraEvidence?.length ?? 0,
           } : null} busy={busy} />}
-        {collection !== "Starter projects" && collection !== "Journeys" && <>
+        {collection !== "Starter projects" && collection !== "Journeys" && collection !== "Experiments" && <>
         <h3>Your saved projects ({library.entries.length})</h3><p>Favorites first, then recent. Open a project or preview its documents and compatibility.</p>
         {libraryMessage && <p role="status" data-testid="project-library-message">{libraryMessage}</p>}
         {!library.entries.length && !libraryMessage && <p>No saved projects yet. Save the current workspace or import the included Samsung collection.</p>}

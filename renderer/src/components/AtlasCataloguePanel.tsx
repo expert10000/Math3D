@@ -2,22 +2,87 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import {useState} from "react";
 import {atlasParameters,checkAtlasRepresentation,curveAtlasRegistry,surfaceAtlasRegistry,createCurveAtlasPreset,createSurfaceAtlasCandidateDocument,
-  type AtlasEntry,type AtlasMode,type Graph2DPreset,type SurfaceDocument} from "@math3d/core";
+  checkAtlasImplicitSurface,createAtlasImplicitSurfaceDocument,atlasImplicitEditorSeed,createConstructedCurveAtlasPreset,constructNativeSurface,
+  type CurveConstruction,type SurfaceConstruction,type AtlasEntry,type AtlasMode,type Graph2DPreset,type SurfaceDocument} from "@math3d/core";
 import "./atlasCatalogue.css";
+import {extractAtlasImplicitMesh} from "../surfaceAnalysis/atlasImplicitMesh";
+const freshKey=()=>globalThis.crypto?.randomUUID?.()??String(Date.now())+"-"+String(Math.random());
+type OpenImplicit=(document:SurfaceDocument)=>void;
 
-function Entry({mode,entry,onOpenCurve,onOpenSurface}:{mode:AtlasMode;entry:AtlasEntry;
-  onOpenCurve?:(preset:Graph2DPreset)=>void;onOpenSurface?:(document:SurfaceDocument)=>void}){
+function ConstructionControls({mode,entry,p,index,onOpenCurve,onOpenSurface}:{mode:AtlasMode;entry:AtlasEntry;
+  p:Readonly<Record<string,number>>;index:number;onOpenCurve?:(preset:Graph2DPreset)=>void;onOpenSurface?:(document:SurfaceDocument)=>void}){
+  const [kind,setKind]=useState("translate"),[args,setArgs]=useState(["1","0","0","1"]),[error,setError]=useState("");
+  const curve=mode==="curve",options=curve?["translate","rotate","scale","invert","pedal","orthotomic","offset","evolute"]:["translate","scale","invert","pedal","offset"];
+  const keys=kind==="translate"?(curve?["dx","dy"]:["dx","dy","dz"]):kind==="invert"?(curve?["center x","center y","radius"]:["center x","center y","center z","radius"]):
+    kind==="pedal"||kind==="orthotomic"?(curve?["center x","center y"]:["center x","center y","center z"]):kind==="rotate"?["angle (rad)"]:kind==="scale"?["factor"]:kind==="offset"?["distance"]:[];
+  const choose=(k:string)=>{setKind(k);setArgs(k==="translate"?["1","0","0","1"]:k==="invert"?(curve?["0","0","1","1"]:["0","0","0","1"]):k==="pedal"||k==="orthotomic"?["0","0","0","1"]:["1","0","0","1"]);setError("");};
+  const run=()=>{
+    setError("");
+    try{
+      const a=keys.map((_,i)=>{if(!args[i]?.trim()||!Number.isFinite(Number(args[i])))throw new TypeError("Enter finite construction arguments.");return Number(args[i]);});
+      const vec2:[number,number]=[a[0]!,a[1]!],vec3:[number,number,number]=[a[0]!,a[1]!,a[2]!];
+      if(curve){
+        const op:CurveConstruction=kind==="translate"?{kind,vector:vec2}:kind==="rotate"?{kind,angle:a[0]!}:kind==="scale"?{kind,factor:a[0]!}:
+          kind==="invert"?{kind,center:vec2,radius:a[2]!}:kind==="pedal"||kind==="orthotomic"?{kind,center:vec2}:kind==="offset"?{kind,distance:a[0]!}:{kind:"evolute"};
+        onOpenCurve?.(createConstructedCurveAtlasPreset(entry.id,p,index,op));
+      }else{
+        const op:SurfaceConstruction=kind==="translate"?{kind,vector:vec3}:kind==="scale"?{kind,factor:a[0]!}:kind==="invert"?{kind,center:vec3,radius:a[3]!}:
+          kind==="pedal"?{kind,center:vec3}:{kind:"offset",distance:a[0]!};
+        onOpenSurface?.(constructNativeSurface(createSurfaceAtlasCandidateDocument(entry.id,p,index),op,freshKey()));
+      }
+    }catch(error){setError((error as Error).message);}
+  };
+  return <details><summary>Native constructions</summary><fieldset><legend>Derived copy</legend>
+    <label>Operator <select aria-label="Construction operator" value={kind} onChange={e=>choose(e.target.value)}>{options.map(k=><option key={k}>{k}</option>)}</select></label>
+    {keys.map((key,i)=><label key={key}>{key}<input aria-label={"Construction "+key} type="number" step="any" value={args[i]} onChange={e=>{setArgs(args.map((a,j)=>j===i?e.target.value:a));setError("");}}/></label>)}
+    <button type="button" disabled={curve?!onOpenCurve:!onOpenSurface} onClick={run}>Open constructed {curve?"Graph":"Surface"} copy</button>
+    </fieldset><small>Pointwise native preflight only. Poles, rank loss and global regularity are not certified.</small>{error&&<p role="alert">{error}</p>}</details>;
+}
+
+function ImplicitPreview({document,onOpenImplicit}:{document:SurfaceDocument;onOpenImplicit?:OpenImplicit}){
+  const [cells,setCells]=useState(28),[angle,setAngle]=useState(35),[mesh,setMesh]=useState<ReturnType<typeof extractAtlasImplicitMesh>>(),[error,setError]=useState("");
+  const seed=atlasImplicitEditorSeed(document);
+  const generate=()=>{setMesh(undefined);setError("");try{setMesh(extractAtlasImplicitMesh(document,cells));}catch(e){setError((e as Error).message);}};
+  const path=()=>{
+    if(!mesh)return "";
+    const [x0,x1,y0,y1,z0,z1]=mesh.bounds,scale=105/Math.max(x1-x0,y1-y0,z1-z0),a=angle*Math.PI/180;
+    const project=(id:number)=>{
+      const x=mesh.positions[3*id]!-(x0+x1)/2,y=mesh.positions[3*id+1]!-(y0+y1)/2,z=mesh.positions[3*id+2]!-(z0+z1)/2;
+      const X=x*Math.cos(a)-y*Math.sin(a),Y=(x*Math.sin(a)+y*Math.cos(a))*.5-z*.866;
+      return (120+X*scale*1.6).toFixed(2)+","+(108+Y*scale*1.6).toFixed(2);
+    };
+    const stride=Math.max(1,Math.ceil(mesh.indices.length/3/3500))*3;
+    let d="";for(let i=0;i<mesh.indices.length;i+=stride)d+="M"+project(mesh.indices[i]!)+"L"+project(mesh.indices[i+1]!)+"L"+project(mesh.indices[i+2]!)+"Z";
+    return d;
+  };
+  return <section className="atlas-implicit-preview"><h4>Bounded native implicit contour</h4>
+    <p>Marching cubes on the reference box. No seam welding or global topology certification.</p>
+    <label>Grid cells per axis <select value={cells} onChange={e=>{setCells(Number(e.target.value));setMesh(undefined);setError("");}}>{[16,28,40].map(n=><option key={n}>{n}</option>)}</select></label>
+    <button type="button" onClick={generate}>Generate implicit preview</button>
+    {mesh&&<><svg role="img" aria-label="Projected native implicit surface mesh" viewBox="0 0 240 216" width="100%"><path d={path()} fill="none" stroke="currentColor" strokeWidth=".35" opacity=".8"/></svg>
+      <label>Rotate projection <input type="range" min="0" max="360" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></label>
+      <p>{mesh.indices.length/3} triangles · {mesh.sampleCount} field samples · max |F| {mesh.maxResidual.toExponential(2)} (unscaled field residual)</p></>}
+    {error&&<p role="alert">{error}</p>}
+    {seed&&onOpenImplicit?<button type="button" onClick={()=>onOpenImplicit(document)}>Open native implicit editor copy</button>:<small>Reference box retained in preview; editor handoff requires a centered cube.</small>}
+  </section>;
+}
+
+function Entry({mode,entry,onOpenCurve,onOpenSurface,onOpenImplicit}:{mode:AtlasMode;entry:AtlasEntry;
+  onOpenCurve?:(preset:Graph2DPreset)=>void;onOpenSurface?:(document:SurfaceDocument)=>void;onOpenImplicit?:OpenImplicit}){
   const defaults=()=>Object.fromEntries(Object.entries(atlasParameters(entry)).map(([k,v])=>[k,String(v)]));
   const [values,setValues]=useState(defaults),[index,setIndex]=useState(entry.canonicalRepresentation),[error,setError]=useState("");
   const rep=entry.representations[index]!;
   let p:Readonly<Record<string,number>>={};
-  let reason="";
+  let reason="",parameterError=false;
+  let implicit:SurfaceDocument|undefined;
   try{
     if(Object.values(values).some(v=>!v.trim()))throw new TypeError("Enter all parameter values.");
     p=atlasParameters(entry,Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)])));
     const availability=checkAtlasRepresentation(mode,entry,rep,p);
     if(!availability.available)reason=availability.reason;
-  }catch(e){reason=(e as Error).message;}
+    if(mode==="surface"&&rep.kind==="implicit"&&checkAtlasImplicitSurface(entry,rep,p).available)
+      implicit=createAtlasImplicitSurfaceDocument(entry.id,p,index);
+  }catch(e){reason=(e as Error).message;parameterError=true;}
   const launch=()=>{
     setError("");
     try{
@@ -44,15 +109,19 @@ function Entry({mode,entry,onOpenCurve,onOpenSurface}:{mode:AtlasMode;entry:Atla
     {rep.plotDomain&&<ul>{Object.entries(rep.plotDomain).map(([axis,r])=><li key={axis}>{axis}: {r.includeMin?"[":"("}{r.min}, {r.max}{r.includeMax?"]":")"}{r.periodic?" · periodic reference":""}</li>)}</ul>}
     {entry.topologyNotes&&<p>{entry.topologyNotes}</p>}
     {entry.existingNativeAtlasId&&<small>Existing qualified Atlas recipe: {entry.existingNativeAtlasId}. This entry opens an independent reference chart.</small>}
-    {mode==="surface"&&<p><small>Native launch is an open rectangular chart; seam welding and singularity qualification are not asserted.</small></p>}
+    {mode==="surface"&&rep.kind!=="implicit"&&<p><small>Native launch is an open rectangular chart; seam welding and singularity qualification are not asserted.</small></p>}
     <p><a href={entry.source.url} target="_blank" rel="noreferrer">MathCurve reference</a> · {entry.verification.scenarioCount} offline scenario(s)</p>
-    {reason?<p role="status">Reference only: {reason}</p>:<p role="status">Native formula and domain accepted; full scientific qualification is separate.</p>}
+    <p>{entry.source.relationship}</p>
+    {entry.source.formulaReferences?.length ? <ul>{entry.source.formulaReferences.map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">Formula reference — {new URL(url).hostname}</a></li>)}</ul> : null}
+    {implicit?<p role="status">Bounded implicit contour available; parametric native launch remains disabled.</p>:reason?<p role="status">Reference only: {reason}</p>:<p role="status">Native formula and domain accepted; full scientific qualification is separate.</p>}
     {error&&<p role="alert">{error}</p>}
+    {!parameterError&&implicit&&<ImplicitPreview key={implicit.identity.structuralHash} document={implicit} onOpenImplicit={onOpenImplicit}/>}
+    {!reason&&rep.kind!=="implicit"&&<ConstructionControls key={index} mode={mode} entry={entry} p={p} index={index} onOpenCurve={onOpenCurve} onOpenSurface={onOpenSurface}/>}
     <button type="button" disabled={!!reason||(mode==="curve"?!onOpenCurve:!onOpenSurface)} onClick={launch}>Open fresh {mode==="curve"?"Graph":"Surface"} copy</button>
   </article>;
 }
-export function AtlasCataloguePanel({mode,query,onOpenCurve,onOpenSurface}:{mode:AtlasMode;query?:string;
-  onOpenCurve?:(preset:Graph2DPreset)=>void;onOpenSurface?:(document:SurfaceDocument)=>void}){
+export function AtlasCataloguePanel({mode,query,onOpenCurve,onOpenSurface,onOpenImplicit}:{mode:AtlasMode;query?:string;
+  onOpenCurve?:(preset:Graph2DPreset)=>void;onOpenSurface?:(document:SurfaceDocument)=>void;onOpenImplicit?:OpenImplicit}){
   const registry=mode==="curve"?curveAtlasRegistry:surfaceAtlasRegistry;
   const [search,setSearch]=useState(""),[category,setCategory]=useState("All"),[selected,setSelected]=useState(""),[view,setView]=useState<"definitions"|"source">("definitions"),[language,setLanguage]=useState<"en"|"fr">("en"),[sourceSelected,setSourceSelected]=useState<number>(),[linked,setLinked]=useState<{id:string;query:string}>();
   const filtered=registry.filter(query??search,category),linkedEntry=linked?.query===(query??search)&&category==="All"?registry.get(linked.id):undefined;
@@ -75,6 +144,6 @@ export function AtlasCataloguePanel({mode,query,onOpenCurve,onOpenSurface}:{mode
     <label>Alphabetical index ({entries.length}/{registry.entries.length}) <select size={Math.min(8,Math.max(2,entries.length))} value={entry?.id??""} onChange={e=>setSelected(e.target.value)}>
       {entries.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
     </select></label>
-    {entry?<Entry key={entry.id} mode={mode} entry={entry} onOpenCurve={onOpenCurve} onOpenSurface={onOpenSurface}/>:<p>No matching entries.</p>}</>}
+    {entry?<Entry key={entry.id} mode={mode} entry={entry} onOpenCurve={onOpenCurve} onOpenSurface={onOpenSurface} onOpenImplicit={onOpenImplicit}/>:<p>No matching entries.</p>}</>}
   </section>;
 }

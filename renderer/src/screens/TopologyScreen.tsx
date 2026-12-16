@@ -3102,6 +3102,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
               onInspectCell={inspectCanonicalCell} />
             <IntegralCocycleLiftPanel
               operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
+              complex={currentPreview.build.topologyObject.canonical} onApplyCover={applyFiniteIncidenceSource}
               draft={cocycleLiftDraft?.sourceKey === analysisSourceKey ? cocycleLiftDraft.value : undefined}
               onChange={(value) => setCocycleLiftDraft({ sourceKey: analysisSourceKey, value })}
               sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}

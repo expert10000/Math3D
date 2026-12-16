@@ -30,7 +30,9 @@ The laboratory runs contact and distance studies in background workers. **Cancel
 
 ### Plane crossings and datum clipping
 
-For an open recorded 3D polyline, **Plane crossings** scans the stored edges. It uses the same signed-distance interpolation as **Create clipped curves**. The result distinguishes interior crossings, vertex touches, and contiguous spans within plane tolerance. **Locate** moves the probe to a point result. Saved evidence retains the datum, tolerance, source revision, and rows. Formula curves, splines, and closed loops use the sampled study.
+For a recorded 3D polyline, **Plane crossings** scans the stored edges. It uses the same signed-distance interpolation as **Create clipped curves**. The result distinguishes crossings, vertex touches, and contiguous spans within plane tolerance. A closed loop counts a crossing at the stored start once. A span that wraps through the start gives its start and end parameters in traversal order. **Locate** moves the probe to a point result. Saved evidence retains the datum, tolerance, source revision, and rows. Formula curves and splines use the sampled study.
+
+**Create clipped curves** keeps the chosen side of a recorded polyline as editable portions. For a closed loop, a retained portion through the stored seam stays connected. The original loop remains in the scene. A fully retained loop or an isolated touch creates no new curve.
 
 ## 3. Arc-length workflows
 

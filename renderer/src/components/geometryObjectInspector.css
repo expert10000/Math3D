@@ -85,6 +85,10 @@
   border-bottom: 1px solid var(--workspace-control-border);
 }
 .geometry-object-inspector-invariants tbody th { font-weight: 500; }
+.geometry-representation-select, .geometry-representation-resolution { display: grid; gap: 4px; }
+.geometry-representation-select select, .geometry-representation-resolution input { min-width: 0; width: 100%; }
+.geometry-representation-resolution span { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.geometry-representation-resolution output { font-variant-numeric: tabular-nums; }
 .geometry-object-inspector-links { display: grid; gap: 5px; margin: 0; padding-left: 1.2em; }
 .geometry-object-inspector-links li > :is(span,time) { display: block; }
 .geometry-object-inspector-links time { font-size: 11px; }

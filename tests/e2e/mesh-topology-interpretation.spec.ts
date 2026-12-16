@@ -408,43 +408,54 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
   try {
     const { page } = app;
-    const fixture = (tetraOffset?: number) => {
-      const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
-      const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
-      const extraPoints = tetraOffset === undefined ? points.map(([x, y, z]) => [x + 2, y, z]) : [
-        [0.125, 0.375, 0.75 + tetraOffset], [0.25, 0.375, 0.75 + tetraOffset], [0.125, 0.5, 0.75 + tetraOffset],
-        [0.15625, 0.40625, 1.25 + tetraOffset],
-      ];
-      const extraFaces = tetraOffset === undefined ? faces : [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
-      return {
-        name: `cap-crossing-${tetraOffset ?? "two-loops"}.obj`, mimeType: "text/plain",
-        buffer: Buffer.from([
-          ...[...points, ...extraPoints].map(point => `v ${point.join(" ")}`),
-          ...faces.map(face => `f ${face.map(vertex => vertex + 1).join(" ")}`),
-          ...extraFaces.map(face => `f ${face.map(vertex => vertex + points.length + 1).join(" ")}`), "",
-        ].join("\n")),
-      };
-    };
+    const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+    const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+    const cubeFixture = (label: string, extraPoints: number[][], extraFaces: number[][]) => ({
+      name: `cap-crossing-${label}.obj`, mimeType: "text/plain",
+      buffer: Buffer.from([
+        ...[...points, ...extraPoints].map(point => `v ${point.join(" ")}`),
+        ...faces.map(face => `f ${face.map(vertex => vertex + 1).join(" ")}`),
+        ...extraFaces.map(face => `f ${face.map(vertex => vertex + points.length + 1).join(" ")}`), "",
+      ].join("\n")),
+    });
+    const tetrahedron = (offset: number) => cubeFixture(String(offset), [
+      [0.125, 0.375, 0.75 + offset], [0.25, 0.375, 0.75 + offset], [0.125, 0.5, 0.75 + offset],
+      [0.15625, 0.40625, 1.25 + offset],
+    ], [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]);
     const indexed = page.getByTestId("mesh-topology-indexed-source");
     const section = page.getByTestId("mesh-topology-boundary-cap");
     const first = section.getByRole("button", { name: "Preview loop 1 · 4 edges", exact: true });
     const second = section.getByRole("button", { name: "Preview loop 2 · 4 edges", exact: true });
     const apply = section.getByRole("button", { name: "Apply cap" });
     const feedback = section.getByTestId("mesh-boundary-cap-crossing-check");
-    const open = async (data: ReturnType<typeof fixture>, faceCount: number) => {
+    const open = async (data: ReturnType<typeof cubeFixture>, faceCount: number) => {
       await openTopologyDiagnostics(page, data);
       await expect(indexed).toContainText(`Faces ${faceCount} ·`);
       if (await section.getAttribute("open") === null) await section.locator("summary").click();
     };
 
-    await open(fixture(0), 14);
+    await open(cubeFixture("diagonal-piercing", [[.5, .5, .5], [0, 0, 1.5], [1, 1, 1.5]], [[0, 1, 2]]), 11);
+    const diagonalPiercing = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("1 proper crossing with the source mesh. First blocking source face f10.");
+    await expect(apply).toBeDisabled();
+    expect(await sourceSnapshot(page, true)).toEqual(diagonalPiercing);
+
+    await open(cubeFixture("diagonal-contact", [[.25, .25, 1], [.75, .75, 1], [.5, .5, 1.5]], [[0, 1, 2]]), 11);
+    const diagonalContact = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("No proper crossings or coplanar overlaps (22 of 22 face pairs checked).");
+    await expect(apply).toBeEnabled();
+    expect(await sourceSnapshot(page, true)).toEqual(diagonalContact);
+
+    await open(tetrahedron(0), 14);
     const piercing = await sourceSnapshot(page, true);
     await first.click();
     await expect(feedback).toHaveText("3 proper crossings with the source mesh. First blocking source face f11.");
     await expect(apply).toBeDisabled();
     expect(await sourceSnapshot(page, true)).toEqual(piercing);
 
-    await open(fixture(0.25), 14);
+    await open(tetrahedron(0.25), 14);
     await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(piercing.id);
     const resting = await sourceSnapshot(page, true);
     await first.click();
@@ -452,7 +463,7 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
     await expect(apply).toBeDisabled();
     expect(await sourceSnapshot(page, true)).toEqual(resting);
 
-    await open(fixture(0.75), 14);
+    await open(tetrahedron(0.75), 14);
     await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(resting.id);
     const clear = await sourceSnapshot(page, true);
     await first.click();
@@ -467,7 +478,7 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
       normals: clear.normals, uvs: clear.uvs, history: { undoDepth: clear.history.undoDepth },
     });
 
-    await open(fixture(), 20);
+    await open(cubeFixture("two-loops", points.map(([x, y, z]) => [x + 2, y, z]), faces), 20);
     const twoLoops = await sourceSnapshot(page);
     type CapJob = { terminated: boolean; reply: (complete: boolean) => void };
     type CapTestWindow = Window & { capJobs?: CapJob[] };
@@ -841,6 +852,79 @@ test("Mesh checks crossings between components and clears stale face highlights"
       `0 proper crossings · Coverage incomplete (check limit reached) · ${checkedPairs} of ${totalPairs} face pairs checked`,
       { timeout: 30_000 },
     );
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("Mesh removes one selected component and restores it with Undo", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/problematic/17_disconnected_components.obj"));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = indexed.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components", exact: true });
+    const tetrahedron = components.getByRole("button", { name: "Component 3 · 4 faces", exact: true });
+    const remove = components.getByRole("button", { name: "Remove selected component", exact: true });
+    const confirmation = components.getByRole("group", { name: "Confirm component removal" });
+
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    const before = await sourceSnapshot(page, true);
+    await inspect.click();
+    await tetrahedron.click();
+    await remove.click();
+    await expect(confirmation).toContainText("Remove the selected component with 4 faces?");
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await confirmation.getByRole("button", { name: "Cancel removal", exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+
+    await remove.click();
+    await confirmation.getByRole("button", { name: "Confirm removal", exact: true }).click();
+    await expect(indexed).toContainText("Vertices 16 · Faces 24");
+    await expect(confirmation).toHaveCount(0);
+    const remaining = await sourceSnapshot(page, true);
+    expect(remaining.id).toBe(before.id);
+    expect(remaining.revision).toBeGreaterThan(before.revision);
+    expect(remaining.history.undoDepth).toBe(before.history.undoDepth + 1);
+    const retainedIndices = before.indices.slice(0, 24 * 3);
+    const attributeInFaceOrder = (values: number[] | undefined, indices: number[], stride: number) =>
+      indices.flatMap(vertex => values?.slice(vertex * stride, (vertex + 1) * stride) ?? []);
+    expect(attributeInFaceOrder(remaining.positions, remaining.indices, 3)).toEqual(attributeInFaceOrder(before.positions, retainedIndices, 3));
+    expect(attributeInFaceOrder(remaining.normals, remaining.indices, 3)).toEqual(attributeInFaceOrder(before.normals, retainedIndices, 3));
+    expect(attributeInFaceOrder(remaining.uvs, remaining.indices, 2)).toEqual(attributeInFaceOrder(before.uvs, retainedIndices, 2));
+    await inspect.click();
+    await expect(components).toContainText("2 edge-connected face components");
+    await expect(components.getByRole("button", { name: /^Component / })).toHaveText(["Component 1 · 12 faces", "Component 2 · 12 faces"]);
+
+    await page.getByRole("button", { name: "Undo component removal", exact: true }).click();
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({
+      id: before.id, checksum: before.checksum, positions: before.positions, indices: before.indices,
+      normals: before.normals, uvs: before.uvs, history: { undoDepth: before.history.undoDepth },
+    });
+
+    await inspect.click();
+    await tetrahedron.click();
+    await remove.click();
+    await expect(confirmation).toBeVisible();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(restored.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    await expect(confirmation).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+
+    await openTopologyDiagnostics(page, {
+      name: "only-component.obj", mimeType: "text/plain", buffer: Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+    });
+    await expect(indexed).toContainText("Vertices 3 · Faces 1");
+    await inspect.click();
+    await components.getByRole("button", { name: "Component 1 · 1 face", exact: true }).click();
+    await expect(remove).toBeDisabled();
   } finally {
     await closeSurfaceApp(app);
   }

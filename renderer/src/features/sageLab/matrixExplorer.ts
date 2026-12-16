@@ -1,6 +1,8 @@
 import { padicIntegerValuation } from "@math3d/core";
 
 export const MATRIX_EXPLORER_MAX_SIZE = 8;
+export const MATRIX_EXPLORER_RESIDUE_MAX_SIZE = 3;
+export const MATRIX_EXPLORER_MAX_PRECISION = 12;
 export const MATRIX_EXPLORER_PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31] as const;
 
 function exactEntry(value: string): bigint {
@@ -56,19 +58,99 @@ function eliminate(matrix: readonly (readonly bigint[])[], modulus?: bigint) {
   return { rank, signedLastPivot: sign * previousPivot };
 }
 
-export function analyzeMatrixExplorer(matrix: readonly (readonly string[])[], prime: number) {
-  checkShape(matrix);
+function matrixPrime(prime: number): bigint {
   if (!MATRIX_EXPLORER_PRIMES.some((candidate) => candidate === prime)) {
     throw new RangeError("Choose a supported prime.");
   }
+  return BigInt(prime);
+}
+
+export function analyzeMatrixExplorer(matrix: readonly (readonly string[])[], prime: number) {
+  checkShape(matrix);
+  const p = matrixPrime(prime);
   const values = matrix.map((row) => row.map(exactEntry));
   const rows = values.length, columns = values[0].length;
   const exact = eliminate(values);
   const determinant = rows !== columns ? null : exact.rank === rows ? exact.signedLastPivot : 0n;
-  const p = BigInt(prime);
   return {
     matrix: values.map((row) => row.map(String)), rows, columns, rank: exact.rank,
     determinant, determinantValuation: determinant === null ? null : determinant === 0n ? Infinity : padicIntegerValuation(determinant, p),
     modularRank: eliminate(values, p).rank,
   };
+}
+
+function residue(value: bigint, modulus: bigint): bigint {
+  const remainder = value % modulus;
+  return remainder < 0n ? remainder + modulus : remainder;
+}
+
+function minimumValuationPivot(matrix: readonly (readonly bigint[])[], start: number, prime: bigint) {
+  let pivot: { row: number; column: number; valuation: number } | null = null;
+  for (let row = start; row < matrix.length; row++) {
+    for (let column = start; column < matrix[row].length; column++) {
+      const value = matrix[row][column];
+      if (value === 0n) continue;
+      const valuation = padicIntegerValuation(value, prime);
+      if (valuation === 0) return { row, column, valuation };
+      if (pivot === null || valuation < pivot.valuation) pivot = { row, column, valuation };
+    }
+  }
+  return pivot;
+}
+
+function localSmithExponents(values: readonly (readonly bigint[])[], prime: bigint, precision: number, modulus: bigint) {
+  const matrix = values.map((row) => [...row]);
+  // An exponent at the cutoff represents any lift with exponent at least N, including an exact zero factor.
+  const exponents: number[] = Array(Math.min(matrix.length, matrix[0].length)).fill(precision);
+  for (let index = 0; index < exponents.length; index++) {
+    const pivot = minimumValuationPivot(matrix, index, prime);
+    if (pivot === null) break;
+    exponents[index] = pivot.valuation;
+    [matrix[index], matrix[pivot.row]] = [matrix[pivot.row], matrix[index]];
+    for (const row of matrix) {
+      [row[index], row[pivot.column]] = [row[pivot.column], row[index]];
+    }
+
+    const factor = prime ** BigInt(pivot.valuation);
+    const unit = matrix[index][index] / factor;
+    for (let row = index + 1; row < matrix.length; row++) {
+      const multiplier = matrix[row][index] / factor;
+      // Scaling by a unit and subtracting a row multiple are invertible modulo p^N.
+      // Clearing below the pivot leaves the same trailing block when the pivot row is cleared by column operations.
+      for (let column = index + 1; column < matrix[row].length; column++) {
+        matrix[row][column] = residue(unit * matrix[row][column] - multiplier * matrix[index][column], modulus);
+      }
+      matrix[row][index] = 0n;
+    }
+  }
+  return exponents;
+}
+
+function determinantResidue(matrix: readonly (readonly bigint[])[], modulus: bigint): bigint {
+  const exact = eliminate(matrix);
+  return exact.rank === matrix.length ? residue(exact.signedLastPivot, modulus) : 0n;
+}
+
+export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], prime: number, precision: number) {
+  checkShape(matrix);
+  const rows = matrix.length, columns = matrix[0].length;
+  if (rows > MATRIX_EXPLORER_RESIDUE_MAX_SIZE || columns > MATRIX_EXPLORER_RESIDUE_MAX_SIZE) {
+    throw new RangeError("Use at most 3 rows and 3 columns for p-adic residues.");
+  }
+  if (!Number.isInteger(precision) || precision < 1 || precision > MATRIX_EXPLORER_MAX_PRECISION) {
+    throw new RangeError("Choose a precision from 1 to 12 digits.");
+  }
+  const p = matrixPrime(prime);
+  const modulus = p ** BigInt(precision);
+  const values = matrix.map((row) => row.map((entry) => residue(exactEntry(entry), modulus)));
+  const smithExponents = localSmithExponents(values, p, precision, modulus);
+  const rankUpper = smithExponents.length;
+  const rankLower = smithExponents.filter((exponent) => exponent < precision).length;
+  const modularRank = smithExponents.filter((exponent) => exponent === 0).length;
+  const determinant = rows === columns ? determinantResidue(values, modulus) : null;
+  const totalValuation = smithExponents.reduce((sum, exponent) => sum + exponent, 0);
+  const determinantValuation = determinant === null ? null : rankLower === rankUpper
+    ? { kind: "exact" as const, value: totalValuation }
+    : { kind: "lower-bound" as const, value: totalValuation };
+  return { rows, columns, determinant, determinantValuation, modularRank, rankLower, rankUpper, smithExponents };
 }

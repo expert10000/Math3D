@@ -381,6 +381,11 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-toolbar-group > span { color: var(--muted); font-size: 11px; font-weight: 700; }
 .graph2d-toolbar button, .graph2d-toolbar summary { border: 1px solid var(--workspace-control-border); border-radius: 7px; background: var(--workspace-control-bg); color:var(--workspace-control-text); padding: 5px 9px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .graph2d-toolbar :is(button, summary):hover { background:var(--workspace-control-hover-bg); border-color:var(--gallery-card-border-active); }
+.graph2d-explorer-shortcuts { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.graph2d-view-stack .graph2d-toolbar .graph2d-explorer-shortcuts button[aria-expanded="true"] {
+  background: var(--workspace-control-active-bg);
+  border-color: var(--workspace-control-active-border);
+}
 .graph2d-toolbar-menu[open] > summary { background:var(--workspace-control-active-bg); border-color:var(--workspace-control-active-border); }
 .graph2d-toolbar summary { list-style: none; }
 .graph2d-toolbar summary::-webkit-details-marker { display: none; }

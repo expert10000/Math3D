@@ -6,9 +6,16 @@ import type { Graph2DViewport } from "./graph2dViewport";
 
 export type Graph2DTimeOdeStop = "time-boundary" | "state-boundary" | "evaluation-failure" |
   "minimum-step" | "step-limit" | "sample-limit" | "deadline";
+export type Graph2DTimeOdeStateBoundary = Readonly<{
+  t: number; state: number; bound: "min" | "max";
+  bracket: Readonly<{ min: number; max: number }>;
+  method: "rk4-bracket" | "accepted-hit";
+}>;
+export const GRAPH2D_ODE_BOUNDARY_TIME_TOLERANCE = 1e-7;
 export type Graph2DTimeOdeDirection = Readonly<{
   stop: Graph2DTimeOdeStop; last: Readonly<{ t: number; x: number }>;
   acceptedSteps: number; rejectedSteps: number; evaluations: number;
+  stateBoundary?: Graph2DTimeOdeStateBoundary;
 }>;
 export type Graph2DTimeOdeArtifact = Graph2DSamplingArtifact & Readonly<{
   kind: "time-ode"; seed: Readonly<{ t: number; x: number }>;
@@ -19,6 +26,7 @@ export type Graph2DTimeOdeRequest = Readonly<{
   viewport: Graph2DViewport; maxSamples: number; deadlineMs?: number;
   method?: Graph2DTimeOdeMethod;
   tolerance?: number;
+  locateStateBoundary?: boolean;
 }>;
 export type Graph2DTimeOdeMethod = "rk4" | "backward-euler";
 
@@ -52,8 +60,9 @@ export const sampleGraph2DTimeOde = (request: Graph2DTimeOdeRequest): Graph2DTim
     let t = seed.t, x = seed.x, step = maxStep / 2;
     let acceptedSteps = 0, rejectedSteps = 0, evaluations = 0;
     let failure: "evaluation-failure" | "sample-limit" | "deadline" | null = null;
-    const result = (stop: Graph2DTimeOdeStop) => ({ points,
-      status: { stop, last: { t, x }, acceptedSteps, rejectedSteps, evaluations } });
+    const result = (stop: Graph2DTimeOdeStop, stateBoundary?: Graph2DTimeOdeStateBoundary) => ({ points,
+      status: { stop, last: { t, x }, acceptedSteps, rejectedSteps, evaluations,
+        ...(stateBoundary ? { stateBoundary } : {}) } });
     const evaluate = (atT: number, atX: number, ast = object.expression.ast): number | null => {
       if (request.deadlineMs !== undefined && Date.now() > request.deadlineMs) { failure = "deadline"; return null; }
       if (evaluations >= limit) { failure = "sample-limit"; return null; }
@@ -98,6 +107,50 @@ export const sampleGraph2DTimeOde = (request: Graph2DTimeOdeRequest): Graph2DTim
       return null;
     };
     const advance = implicit ? backwardEuler : rk4;
+    const trialStep = (h: number) => {
+      failure = null;
+      const full = advance(t, x, h);
+      if (full === null) return null;
+      const half = advance(t, x, h / 2);
+      if (half === null) return null;
+      const fine = advance(t + h / 2, half, h / 2);
+      if (fine === null) return null;
+      const error = Math.abs(fine - full) / divisor;
+      const tolerance = epsilon * (1 + Math.max(Math.abs(x), Math.abs(fine)));
+      return { next: implicit ? fine : fine + (fine - full) / divisor, error, tolerance };
+    };
+    const locateBoundary = (h: number, outside: number, bound: "min" | "max"): Graph2DTimeOdeStateBoundary | null => {
+      const state = object.stateDomain[bound];
+      if (x === state) return { t, state, bound, bracket: { min: t, max: t }, method: "accepted-hit" };
+
+      // Re-evaluate shorter steps from the last accepted state. Every trial
+      // uses the same local error test and directional evaluation budget.
+      let innerOffset = 0, outerOffset = h, innerState = x, outerState = outside;
+      const timeTolerance = Math.max(GRAPH2D_ODE_BOUNDARY_TIME_TOLERANCE,
+        16 * Number.EPSILON * Math.max(1, Math.abs(t), Math.abs(t + h)));
+      for (let iteration = 0; Math.abs(outerOffset - innerOffset) > timeTolerance && iteration < 48; iteration++) {
+        const offset = (innerOffset + outerOffset) / 2;
+        if (t + offset === t + innerOffset || t + offset === t + outerOffset) return null;
+        const trial = trialStep(offset);
+        if (!trial || !Number.isFinite(trial.next) || trial.error > trial.tolerance) return null;
+        if (bound === "max" ? trial.next > state : trial.next < state) {
+          outerOffset = offset;
+          outerState = trial.next;
+        } else {
+          if (trial.next < object.stateDomain.min || trial.next > object.stateDomain.max) return null;
+          innerOffset = offset;
+          innerState = trial.next;
+        }
+      }
+      if (Math.abs(outerOffset - innerOffset) > timeTolerance) return null;
+      const innerTime = t + innerOffset, outerTime = t + outerOffset;
+      const bracket = { min: Math.min(innerTime, outerTime), max: Math.max(innerTime, outerTime) };
+      const fraction = (state - innerState) / (outerState - innerState);
+      if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) return null;
+      const estimate = innerTime + (outerTime - innerTime) * fraction;
+      if (estimate === t) return null;
+      return { t: estimate, state, bound, bracket, method: "rk4-bracket" };
+    };
     while (direction * (end - t) > 0) {
       const minimum = Math.max(span * 1e-10, 16 * Number.EPSILON * Math.max(1, Math.abs(t)));
       if (request.deadlineMs !== undefined && Date.now() > request.deadlineMs) return result("deadline");
@@ -109,28 +162,34 @@ export const sampleGraph2DTimeOde = (request: Graph2DTimeOdeRequest): Graph2DTim
         return result("time-boundary");
       }
       const h = direction * Math.min(step, distance);
-      failure = null;
-      const full = advance(t, x, h);
-      const half = full === null ? null : advance(t, x, h / 2);
-      const fine = half === null ? null : advance(t + h / 2, half, h / 2);
-      if (full === null || fine === null) {
+      const trial = trialStep(h);
+      if (!trial) {
         rejectedSteps += 1;
         if (failure === "sample-limit" || failure === "deadline") return result(failure);
         step /= 2;
         if (step < minimum) return result("evaluation-failure");
         continue;
       }
-      const error = Math.abs(fine - full) / divisor;
-      const tolerance = epsilon * (1 + Math.max(Math.abs(x), Math.abs(fine)));
+      const { next, error, tolerance } = trial;
       if (error > tolerance) {
         rejectedSteps += 1;
         step *= Math.max(0.2, 0.9 * (tolerance / error) ** errorPower);
         if (step < minimum) return result("minimum-step");
         continue;
       }
-      const next = implicit ? fine : fine + (fine - full) / divisor;
       if (!Number.isFinite(next)) return result("evaluation-failure");
-      if (next < object.stateDomain.min || next > object.stateDomain.max) return result("state-boundary");
+      if (next < object.stateDomain.min || next > object.stateDomain.max) {
+        if (!request.locateStateBoundary || implicit) return result("state-boundary");
+        const boundary = locateBoundary(h, next, next < object.stateDomain.min ? "min" : "max");
+        if (!boundary) return result(failure === "sample-limit" || failure === "deadline" ? failure : "state-boundary");
+        if (boundary.t !== t) {
+          t = boundary.t;
+          x = boundary.state;
+          acceptedSteps++;
+          points.push({ x: t, y: x });
+        }
+        return result("state-boundary", boundary);
+      }
       const nextT = t + h;
       if (nextT === t) return result("minimum-step");
       t = nextT; x = next; acceptedSteps += 1;

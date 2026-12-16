@@ -9,6 +9,8 @@ import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
 import { findSectionVolumeOffset } from "./sectionVolumeTarget";
 import { buildSectionSolidMesh } from "./sectionSolidMesh";
+import { buildSectionSlice } from "./sectionSlice";
+import { cloneSectionCutProvenance } from "./sectionCutProvenance";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
 import { GEOMETRY_GALLERY_CARD_BY_ID } from "./objectGalleryCatalog";
@@ -51,6 +53,71 @@ function rectangularSolids(rectangles: [number, number, number][], holeRadius?: 
   }
   return mkMesh(positions, indices);
 }
+
+describe("Geometry section slice", () => {
+  const meshData = (buffers: Pick<SurfaceMeshData, "positions" | "indices">): SurfaceMeshData =>
+    ({ ...buffers, label: "Slice fixture", source: { kind: "proceduralObjects" } });
+  const input = {
+    center: centerCut.origin, normal: centerCut.normal, preset: "xy" as const,
+    lowerOffset: -0.5, upperOffset: 0.5, tolerance: 1e-6,
+  };
+
+  it.each([
+    { label: "box", mesh: rectangularSolids([[0, 0, 1]]), volume: 4, holes: 0 },
+    { label: "square tube", mesh: rectangularSolids([[0, 0, 2]], 1), volume: 12, holes: 1 },
+  ])("creates a watertight $label slice with the expected volume and bore", ({ mesh, volume, holes }) => {
+    const original = mesh.positions.slice();
+    const slice = buildSectionSlice({ ...input, mesh: meshData(mesh) });
+    if ("reason" in slice) throw new Error(slice.reason);
+    expect(computeMeshTopologyInspector(slice.buffers)).toMatchObject({
+      watertight: true, orientationConsistent: true, boundaryEdgeCount: 0,
+    });
+    expect(computeGeometryAnalysisBasicMetrics(slice.buffers).volume).toBeCloseTo(volume, 6);
+    const section = computeMeshSection(slice.buffers, centerCut, input.tolerance);
+    expect(section.regions).toHaveLength(1);
+    expect(section.regions[0].holes).toHaveLength(holes);
+    const heights = slice.buffers.positions.filter((_, index) => index % 3 === 2);
+    expect(Math.min(...heights)).toBe(-0.5);
+    expect(Math.max(...heights)).toBe(0.5);
+    expect(mesh.positions).toEqual(original);
+  });
+
+  it("uses the original world-space frame for both translated, oblique cuts", () => {
+    const box = new BoxGeometry(2, 2, 2).translate(3, -2, 5);
+    const mesh = mkMesh(Array.from(box.attributes.position.array), Array.from(box.index!.array));
+    box.dispose();
+    const slice = buildSectionSlice({
+      ...input, mesh: meshData(mesh), center: { x: 3, y: -2, z: 5 }, preset: "custom",
+      normal: { x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2 },
+      lowerOffset: -Math.SQRT1_2, upperOffset: Math.SQRT1_2,
+    });
+    if ("reason" in slice) throw new Error(slice.reason);
+    expect(computeGeometryAnalysisBasicMetrics(slice.buffers).volume).toBeCloseTo(6, 6);
+    expect(slice.planes.lower.origin).toEqual({ x: 2.5, y: -2, z: 4.5 });
+    expect(slice.planes.upper.origin).toEqual({ x: 3.5, y: -2, z: 5.5 });
+    const recorded = JSON.parse(JSON.stringify({ sourceName: "Oblique", planes: slice.planes }));
+    const restored = cloneSectionCutProvenance(recorded);
+    expect(restored).toEqual(recorded);
+    expect(restored && "planes" in restored && restored.planes.upper.origin).not.toBe(recorded.planes.upper.origin);
+  });
+
+  it("rejects coincident, unresolved and unqualified cuts", () => {
+    const mesh = meshData(rectangularSolids([[0, 0, 1]]));
+    expect(buildSectionSlice({ ...input, mesh, upperOffset: -0.5 })).toEqual({
+      reason: "The upper offset must be greater than the lower offset.",
+    });
+    expect(buildSectionSlice({ ...input, mesh, upperOffset: -0.5 + 1e-7 })).toEqual({
+      reason: "The offsets are too close for this mesh's section tolerance.",
+    });
+    expect(buildSectionSlice({ ...input, mesh, upperOffset: 1 })).toMatchObject({
+      reason: expect.stringContaining("The upper cut failed."),
+    });
+    const open = meshData(mkMesh([-1,-1,-1, 1,-1,1, 0,1,1, 1,1,1], [0,1,2, 1,2,3]));
+    expect(buildSectionSlice({ ...input, mesh: open })).toMatchObject({
+      reason: expect.stringContaining("closed"),
+    });
+  });
+});
 
 describe("Geometry section handoff to Curves", () => {
   const source = { id: "tube-id", name: "Square tube", revision: 7 };

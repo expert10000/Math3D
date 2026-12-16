@@ -363,6 +363,72 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface measures, bakes, and cold-reopens the inner Torus patch across the v seam", async () => {
+  test.setTimeout(300_000);
+  const env = { MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const convergence = await openIntegrals(page);
+    const initial = await enterBounds(convergence, [0, Math.PI / 2, -0.5, 0.5]);
+    const cross = (form: Locator) => form.getByRole("checkbox", { name: "Cross v seam", exact: true });
+    await expect(cross(initial)).toBeDisabled();
+    await expect(cross(initial)).toHaveAccessibleDescription("Crossing the v seam requires a full-turn Torus v domain.");
+
+    const editor = await openSamplingEditor(page);
+    await editor.getByRole("spinbutton", { name: "V min", exact: true }).fill(String(-Math.PI));
+    await editor.getByRole("spinbutton", { name: "V max", exact: true }).fill(String(Math.PI));
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    const form = await enterBounds(convergence, [0, Math.PI / 2, -0.5, 0.5]);
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    await cross(form).check();
+    await form.getByRole("spinbutton", { name: "v start", exact: true }).fill(String(start));
+    await form.getByRole("spinbutton", { name: "v end", exact: true }).fill(String(end));
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    const boundsText = "u [0, " + Math.PI / 2 + "] · v start " + start + " → end " + end + " (crosses v seam)";
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText, { timeout: 60_000 });
+    const finestText = (view: Locator, quantity: string) => view.getByTestId("surface-convergence-" + quantity).locator("td strong").last().innerText();
+    const area = await finestText(convergence, "area"), gaussian = await finestText(convergence, "gaussian");
+    expect(Math.abs(Number(area) - 0.7587547650950344)).toBeLessThan(5e-5);
+    expect(Math.abs(Number(gaussian) + Math.PI / 2)).toBeLessThan(5e-5);
+    await convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true }).click();
+    const source = page.getByTestId("surface-mesh-source-handoff");
+    await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText(boundsText + " · 64 intervals per axis");
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+    await source.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+    await openIntegrals(page);
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    const json = await exportReport(ctx, report, test.info().outputPath("torus-v-seam.json"));
+    expect(json.data?.convergence?.seam).toEqual({ axis: "v", start, end, period: 2 * Math.PI });
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+
+    ctx = await launchSurfaceApp(env, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const workerUrls: string[] = [];
+    ctx.page.on("worker", worker => workerUrls.push(worker.url()));
+    const list = await openSavedResultsOnImplicit(ctx.page);
+    await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recorded = ctx.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await expect(recorded.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText);
+    expect(await finestText(recorded, "area")).toBe(area);
+    expect(await finestText(recorded, "gaussian")).toBe(gaussian);
+    await recorded.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-mesh-patch-bounds")).toHaveText(boundsText + " · 64 intervals per axis");
+    await ctx.page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(ctx.page.getByTestId("mesh-topology-indexed-source")).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+    expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface bakes a full-turn Torus band with two rims and keeps a nearly full turn open", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -567,7 +633,8 @@ test("Mesh probes an exact live-baked Torus vertex and withholds edited or stale
 });
 
 test("Surface bakes a measured custom patch from a restored document and returns to its study", async () => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
+  const env = { MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
   const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
   const checkpoint = core.createSurfaceDocument({
     stableKey: "measured-custom-patch", metadata: { title: "Calibrated tilted plane" },
@@ -583,7 +650,7 @@ test("Surface bakes a measured custom patch from a restored document and returns
   });
   let ctx: LaunchedSurfaceApp | null = null;
   try {
-    ctx = await launchSurfaceApp();
+    ctx = await launchSurfaceApp(env);
     await resizeSurfaceAppWindow(ctx, 1700, 1050);
     const { page } = ctx;
     await resetSurfaceAppState(page);
@@ -650,7 +717,9 @@ test("Surface bakes a measured custom patch from a restored document and returns
     const [saved] = await readSurfaceSnapshotFixtures(page);
     const archive = JSON.parse(JSON.parse(saved.snapshot).body);
     expect(archive.report.convergence).toEqual(exported.data?.convergence);
-    expect(archive.report.recordedPatchMesh).toBeUndefined();
+    expect(archive.report.recordedPatchMesh).toMatchObject({
+      positions: { bytes: buffers.positions }, indices: { bytes: buffers.indices },
+    });
     await page.getByTestId("surface-report-viewer-bar").getByRole("button", { name: "Close report", exact: true }).click();
 
     const z = page.getByTestId("project-surface-z");
@@ -675,6 +744,87 @@ test("Surface bakes a measured custom patch from a restored document and returns
     await edited.getByRole("button", { name: "Measure patch", exact: true }).click();
     await expect(meshArea).toHaveText("0.600000", { timeout: 60_000 });
     await expect(bake).toBeEnabled();
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp(env, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const watchStudies = (page: Page) => {
+      const jobs: string[] = [];
+      page.on("worker", worker => { if (/surfaceConvergenceWorker/.test(worker.url())) jobs.push(worker.url()); });
+      return jobs;
+    };
+    const restartJobs = watchStudies(ctx.page);
+    const savedList = await openSavedResultsOnImplicit(ctx.page);
+    await savedList.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const portablePath = test.info().outputPath("custom-measured-patch-portable.json");
+    const portable = await captureDownload(ctx, ctx.page.getByRole("button", { name: "Export portable snapshot", exact: true }), portablePath);
+    const recordedCsv = (app: LaunchedSurfaceApp, name: string) => captureDownload(app,
+      app.page.getByTestId("surface-saved-convergence").getByRole("button", { name: "Download convergence CSV", exact: true }),
+      test.info().outputPath(name));
+    const openVerifiedPatch = async (app: LaunchedSurfaceApp, name: string) => {
+      const recorded = app.page.getByTestId("surface-saved-convergence");
+      await recorded.getByText("Recorded convergence", { exact: true }).click();
+      const open = recorded.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true });
+      await expect(open).toBeDisabled();
+      await recorded.getByRole("button", { name: "Verify recorded mesh", exact: true }).click();
+      const verification = recorded.getByTestId("surface-recorded-mesh-verification");
+      await expect(verification).toContainText("Recorded mesh verified");
+      const area = Number((await verification.innerText()).match(/triangle area ([\d.]+)/)?.[1]);
+      expect(Math.abs(area - 0.2 * Math.sqrt(6))).toBeLessThan(1e-6);
+      const csv = await recordedCsv(app, name);
+      await open.click();
+      await expect(app.page.getByTestId("surface-mesh-source-handoff")).toContainText("source revision " + checkpoint.identity.revision);
+      expect(await meshBufferBytes(app.page)).toMatchObject({ positions: buffers.positions, indices: buffers.indices });
+      return csv;
+    };
+    const restartedCsv = await openVerifiedPatch(ctx, "custom-restarted.csv");
+    expect(restartJobs).toEqual([]);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const importJobs = watchStudies(ctx.page);
+    await openSavedResultsOnImplicit(ctx.page);
+    await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles(portablePath);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
+    expect(await openVerifiedPatch(ctx, "custom-imported.csv")).toBe(restartedCsv);
+    const original = await meshBufferBytes(ctx.page);
+    await ctx.page.getByTestId("mesh-workspace-left-tab-topology").click();
+    await ctx.page.getByTestId("mesh-topology-compact-pick-face").click();
+    const faceIds = ctx.page.getByTestId("mesh-topology-advanced-ids").first();
+    if (await faceIds.getAttribute("open") === null) await faceIds.locator("summary").click();
+    const faceId = faceIds.getByLabel("Advanced face id");
+    await faceId.fill("1");
+    await faceId.fill("0");
+    await ctx.page.getByRole("button", { name: "Subdivide Face", exact: true }).filter({ visible: true }).first().click();
+    await expect.poll(async () => (await meshBufferBytes(ctx!.page)).revision).toBeGreaterThan(original.revision);
+    expect((await meshBufferBytes(ctx.page)).indices).not.toBe(original.indices);
+    await ctx.page.getByTestId("mesh-workspace-left-tab-analyze").click();
+    await ctx.page.getByRole("button", { name: "Back to Surface", exact: true }).click();
+    expect((await readSurfaceSnapshotFixtures(ctx.page)).map(entry => entry.snapshot)).toEqual([saved.snapshot]);
+
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    const importedList = ctx.page.getByTestId("surface-saved-results");
+    if (await importedList.getAttribute("open") === null) await importedList.locator(":scope > summary").click();
+    const tampered = rewritePortableMeshBuffer(portable, "positions", (bytes, little) => {
+      if (little) bytes.writeFloatLE(bytes.readFloatLE(8) + 0.25, 8);
+      else bytes.writeFloatBE(bytes.readFloatBE(8) + 0.25, 8);
+    });
+    await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles({
+      name: "altered-custom-patch.json", mimeType: "application/json", buffer: tampered,
+    });
+    const alteredSnapshot = JSON.parse(tampered.toString()).snapshot;
+    await expect.poll(async () => (await readSurfaceSnapshotFixtures(ctx!.page)).map(entry => entry.snapshot))
+      .toEqual(expect.arrayContaining([saved.snapshot, alteredSnapshot]));
+    const recorded = ctx.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await recorded.getByRole("button", { name: "Verify recorded mesh", exact: true }).click();
+    await expect(recorded.getByTestId("surface-recorded-mesh-verification")).toContainText("Vertex position disagrees with the recorded formula chart at vertex 0.");
+    await expect(recorded.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true })).toBeDisabled();
+    await expect(ctx.page.getByTestId("surface-mesh-source-handoff")).toHaveCount(0);
+    expect(await recordedCsv(ctx, "custom-tampered.csv")).toBe(restartedCsv);
+    expect(importJobs).toEqual([]);
   } finally { await closeSurfaceApp(ctx); }
 });
 

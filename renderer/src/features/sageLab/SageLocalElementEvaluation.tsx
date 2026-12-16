@@ -9,12 +9,12 @@ type Props = { study: SageLocalExtensionResult; request: unknown; generator: str
 const evaluationButtons = { split: "Evaluate in both branches", ramified: "Evaluate in ramified field",
   inert: "Evaluate in inert field" };
 
-function formatInertExpansion(expansion: NonNullable<SageInertElementEvaluation["expansion"]>) {
+function formatInertExpansion(expansion: NonNullable<SageInertElementEvaluation["expansion"]>, prime: number) {
   const [constant, coefficient] = expansion.numerator;
   const numerator = formatIntegralElement(expansion.numerator);
   const fraction = constant !== 0n && coefficient !== 0n ? `(${numerator})` : numerator;
   const representative = expansion.denominator === 1n ? numerator : `${fraction}/${expansion.denominator}`;
-  return `${representative} + O(2^${expansion.absolutePrecision})`;
+  return `${representative} + O(${prime}^${expansion.absolutePrecision})`;
 }
 
 export default function SageLocalElementEvaluation({ study, request, generator, sectionRef }: Props) {
@@ -77,9 +77,15 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
           const cutoff = branch.absolutePrecision === null ? null : `O(${study.prime}^${branch.absolutePrecision})`;
           const value = cutoff ? numerator === "0" ? cutoff : `${representative} + ${cutoff}` : `${representative} (exact)`;
           const order = branch.valuation.value === "infinity" ? "∞" : branch.valuation.value;
+          const proof = branch.valuation.kind === "exact" ? branch.valuation.normProof : undefined;
           return <tr key={branch.ideal}>
             <th scope="row">P{index + 1} · {branch.ideal}</th><td>{value}</td>
-            <td>v<sub>{study.prime}</sub> {branch.valuation.kind === "lower-bound" ? "≥" : "="} {order}</td>
+            <td>v<sub>{study.prime}</sub> {branch.valuation.kind === "lower-bound" ? "≥" : "="} {order}
+              {proof && <div>
+                <small>From norm {exactFraction(proof.norm)}. Subtract the other branch's valuation {proof.conjugateValuation}
+                  {" "}from the norm valuation {proof.normValuation}.</small>
+              </div>}
+            </td>
           </tr>;
         })}</tbody>
       </table>
@@ -99,18 +105,19 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
     </section>}
     {inertResult && <section aria-label="Inert element evaluation" aria-live="polite">
       <dl>
+        <dt>Integral basis relation</dt><dd>{generator} = {formatIntegralElement(inertResult.originalGenerator)}</dd>
         <dt>Constant term (exact)</dt><dd>{exactFraction(inertResult.constant)}</dd>
         <dt>Coefficient of ω (exact)</dt><dd>{exactFraction(inertResult.omegaCoefficient)}</dd>
-        <dt>Normalized valuation v<sub>2</sub></dt>
+        <dt>Normalized valuation v<sub>{study.prime}</sub></dt>
         <dd>{inertResult.valuation === "infinity" ? "∞ (exact zero)" : inertResult.valuation}</dd>
         <dt>Local status</dt>
         <dd>{inertResult.valuation === "infinity" ? "Exact zero" : inertResult.residue === null ? "Nonintegral"
           : inertResult.valuation === 0 ? "Unit" : "Integral nonunit"}</dd>
         {inertResult.residue !== null && <>
-          <dt>Residue modulo 2</dt><dd>{formatIntegralElement(inertResult.residue, "ω̄")}</dd>
+          <dt>Residue modulo {study.prime}</dt><dd>{formatIntegralElement(inertResult.residue, "ω̄")}</dd>
         </>}
         {inertResult.expansion && <>
-          <dt>Value in the local field</dt><dd>{formatInertExpansion(inertResult.expansion)}</dd>
+          <dt>Value in the local field</dt><dd>{formatInertExpansion(inertResult.expansion, study.prime)}</dd>
           <dt>Precision</dt>
           <dd>Relative precision {inertResult.expansion.relativePrecision}; absolute cutoff {inertResult.expansion.absolutePrecision}.</dd>
         </>}

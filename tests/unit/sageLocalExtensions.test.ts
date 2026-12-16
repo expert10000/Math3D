@@ -282,6 +282,7 @@ describe("SAGE-G03 quadratic local extensions", () => {
     const inBasis = (constant: bigint, coefficient: bigint, denominator: bigint) =>
       evaluate(String(constant * scale - coefficient * BigInt(offset)), String(coefficient), String(denominator * scale));
     expect(inBasis(0n, 1n, 3n)).toEqual({
+      originalGenerator: [BigInt(offset), scale],
       constant: { numerator: "0", denominator: "1" }, omegaCoefficient: { numerator: "1", denominator: "3" },
       valuation: 0, residue: [0n, 1n],
       expansion: { numerator: [0n, 43n], denominator: 1n, relativePrecision: 6, absolutePrecision: 6 },
@@ -404,6 +405,12 @@ describe("SAGE-G03 quadratic local extensions", () => {
           { representative: { numerator: "7", denominator: "1" }, absolutePrecision: 2 },
           { representative: { numerator: "2", denominator: "1" }, absolutePrecision: 2 },
         ]);
+      expect(evaluateSageSplitLocalElement(savedResult, { coefficients: ["-144", "1"], denominator: "1" }))
+        .toMatchObject([
+          { representative: { numerator: "0" }, absolutePrecision: 4, valuation: { kind: "exact", value: 7,
+            normProof: { norm: { numerator: "19683", denominator: "1" }, normValuation: 9, conjugateValuation: 2 } } },
+          { representative: { numerator: "36" }, absolutePrecision: 4, valuation: { kind: "exact", value: 2 } },
+        ]);
     }
   });
 
@@ -432,23 +439,30 @@ describe("SAGE-G03 quadratic local extensions", () => {
       .toThrow(/denominator/);
   });
 
-  it("reports a valuation lower bound when the known residue vanishes, including at a negative cutoff", () => {
+  it("uses the exact norm to prove either split valuation beyond the saved cutoff", () => {
     const { project, k, target } = setup();
     const input = buildSageLocalExtensionInput(project, target, 11, 2);
     const model = parseSageLocalExtensionResult({ ...split, target, targetHash: k.contentHash, precision: 2,
       branches: split.branches.map((branch, index) => ({ ...branch, rootResidue: index === 0 ? "48" : "73", rootPrecision: 2 })),
     }, input);
-    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1" }))
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-1258", "1"], denominator: "1" }))
       .toMatchObject([
         { representative: { numerator: "0", denominator: "1" }, absolutePrecision: 2,
-          valuation: { kind: "lower-bound", value: 2 } },
+          valuation: { kind: "exact", value: 3,
+            normProof: { norm: { numerator: "1582559", denominator: "1" }, normValuation: 3, conjugateValuation: 0 } } },
         { representative: { numerator: "25", denominator: "1" }, absolutePrecision: 2,
           valuation: { kind: "exact", value: 0 } },
       ]);
-    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1331" }))
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-1258", "1"], denominator: "1331" }))
       .toMatchObject([
-        { absolutePrecision: -1, valuation: { kind: "lower-bound", value: -1 } },
+        { representative: { numerator: "0" }, absolutePrecision: -1, valuation: { kind: "exact", value: 0,
+          normProof: { norm: { numerator: "1189", denominator: "1331" }, normValuation: -3, conjugateValuation: -3 } } },
         { absolutePrecision: -1, valuation: { kind: "exact", value: -3 } },
+      ]);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["1258", "1"], denominator: "1" }))
+      .toMatchObject([
+        { absolutePrecision: 2, valuation: { kind: "exact", value: 0 } },
+        { representative: { numerator: "0" }, absolutePrecision: 2, valuation: { kind: "exact", value: 3 } },
       ]);
   });
 
@@ -477,6 +491,44 @@ describe("SAGE-G03 quadratic local extensions", () => {
         project.identity.id, project.algebraObjects!)).toThrow(/Inert generator relation/);
     }
   });
+
+  it.each([
+    { constant: "-45", relation: [-3n, 6n], u: "3", d: 30,
+      alternate: { radicand: "5", multiplier: "3", offset: "0", denominator: 1 } },
+    { constant: "-5", relation: [-1n, 2n], u: "1", d: 10, alternate: null },
+    { constant: "1", relation: [0n, 1n], u: "0", d: 5, alternate: null },
+  ] as const)("evaluates elements in a reopened schema-1 inert 3-adic model for constant $constant",
+    ({ constant, relation, u, d, alternate }) => {
+      const { project, k, target } = setup(constant);
+      const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+        { prime: 3, precision: 6 });
+      const result = {
+        ...inert, target, targetHash: k.contentHash, fieldDiscriminant: constant === "1" ? "-4" : "5",
+        polynomial: [constant, "0", "1"], precision: 6,
+        ...(alternate ? { inertGenerator: alternate } : {}),
+        branches: [{ ...inert.branches[0], generatorResidue: alternate ? "0" : inert.branches[0].generatorResidue }],
+      };
+      const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+        { engine: "sagemath", version: "10.10", backend: "docker", jobId: "sage-g03-inert-element",
+          elapsedMs: 1, warnings: [] });
+      const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+      const persisted = reopened.algebraEvidence?.[0].result;
+      expect(persisted).toEqual(result);
+      const input = buildSageLocalExtensionInput(reopened, target, 3, 6);
+      const saved = parseSageLocalExtensionResult(persisted, input);
+      const evaluate = (denominator: number) => evaluateSageInertLocalElement(saved, input,
+        { coefficients: [u, "1"], denominator: String(denominator) });
+      expect(evaluate(d)).toEqual({ originalGenerator: relation, constant: { numerator: "0", denominator: "1" },
+        omegaCoefficient: { numerator: "1", denominator: "5" }, valuation: 0, residue: [0n, 2n],
+        expansion: { numerator: [0n, 146n], denominator: 1n, relativePrecision: 6, absolutePrecision: 6 } });
+      expect(evaluate(d / 5 * 3)).toMatchObject({ omegaCoefficient: { numerator: "1", denominator: "3" },
+        valuation: -1, residue: null,
+        expansion: { numerator: [0n, 1n], denominator: 3n, relativePrecision: 6, absolutePrecision: 5 } });
+      expect(evaluate(d / 5).residue).toEqual([0n, 1n]);
+      if (alternate) expect(() => evaluateSageInertLocalElement({
+        ...saved, inertGenerator: { ...alternate, multiplier: "4" },
+      }, input, { coefficients: [u, "1"], denominator: String(d) })).toThrow(/Inert generator relation/);
+    });
 
   it.each([
     { polynomial: ["-125", "0", "1"], offset: "0", denominator: 1, residue: "0" },

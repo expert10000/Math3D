@@ -1,8 +1,12 @@
 import type { SageLocalExtensionResult } from "./sageLocalExtensions";
-import { parseSagePrimeElement, type SagePrimeElement } from "./sageNumberFieldOperations";
+import { parseSagePrimeElement, quadraticNorm, type SagePrimeElement } from "./sageNumberFieldOperations";
 import { padicIntegerValuation, padicUnitInverse, reducedPadicRational, type PadicRational } from "./sagePadicWorkspace";
 
-type SplitValuation = Readonly<{ kind: "exact"; value: number | "infinity" }> |
+type SplitValuation = Readonly<{ kind: "exact"; value: number | "infinity"; normProof?: Readonly<{
+  norm: PadicRational;
+  normValuation: number;
+  conjugateValuation: number;
+}> }> |
   Readonly<{ kind: "lower-bound"; value: number }>;
 export type SageSplitElementBranch = Readonly<{
   ideal: string;
@@ -35,7 +39,7 @@ export function evaluateSageSplitLocalElement(study: SageLocalExtensionResult, r
   const denominatorPower = p ** BigInt(denominatorOrder);
   const coefficientOrder = padicIntegerValuation(coefficient, p);
 
-  return study.branches.map((branch) => {
+  const evaluations = study.branches.map((branch): SageSplitElementBranch => {
     const root = study.splitIntegralGenerator ? branch.integralRootResidue
       : study.splitGenerator ? branch.squarefreeRootResidue : branch.rootResidue;
     if (root == null || branch.rootPrecision === null)
@@ -52,4 +56,23 @@ export function evaluateSageSplitLocalElement(study: SageLocalExtensionResult, r
     return { ideal: branch.ideal, representative: reducedPadicRational(canonical, denominatorPower),
       absolutePrecision, valuation };
   });
+
+  const unresolvedIndex = evaluations.findIndex(({ valuation }) => valuation.kind === "lower-bound");
+  if (unresolvedIndex < 0) return evaluations;
+  const unresolved = evaluations[unresolvedIndex];
+  const conjugate = evaluations[1 - unresolvedIndex]?.valuation;
+  if (conjugate?.kind !== "exact" || conjugate.value === "infinity") return evaluations;
+
+  // The split embeddings multiply to the global norm. Only one branch can cancel after removing
+  // the common power of p from the numerator, because the saved basis roots are distinct modulo p.
+  const normNumerator = quadraticNorm(element.coefficients, study.polynomial);
+  if (normNumerator === 0n) throw new TypeError("The exact norm of a nonzero quadratic element cannot vanish.");
+  const normValuation = padicIntegerValuation(normNumerator, p) - 2 * padicIntegerValuation(d, p);
+  const value = normValuation - conjugate.value;
+  if (unresolved.valuation.kind === "lower-bound" && value < unresolved.valuation.value)
+    throw new TypeError("The exact norm disagrees with the saved split residue.");
+
+  evaluations[unresolvedIndex] = { ...unresolved, valuation: { kind: "exact", value,
+    normProof: { norm: reducedPadicRational(normNumerator, d * d), normValuation, conjugateValuation: conjugate.value } } };
+  return evaluations;
 }

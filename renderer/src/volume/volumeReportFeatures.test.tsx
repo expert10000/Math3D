@@ -32,16 +32,21 @@ const reports = (context = workspace(), source = volume) => createVolumeFeatureR
 const find = (id: string, context = workspace(), source = volume) => reports(context, source).find(entry => entry.id === id)!.report;
 
 describe("all Volume feature reports", () => {
-  it("includes real difference fields only while source and comparison settings match", () => {
+  it("includes difference and change-mask maps only while source and settings match", () => {
     const context = workspace(); const arrays = createVolumeTypedArrayStore();
     const baselineGrid = { ...grid, scalars: grid.scalars.map(value => value - 2) };
     const baseline = adaptDenseGridVolume({ id: "baseline", label: "A", sourceLabel: "fixture", dataset: { kind: "volume", grid: baselineGrid }, grid: baselineGrid, tracker: new Map() });
     context.comparison.summary = compareVolumes({ a: { volume: baseline, grid: baselineGrid }, b: { volume, grid }, alignment: "exact-grid", store: arrays });
     const build = () => createVolumeFeatureReports(volume, context, 10, ref => arrays.get(ref)).find(entry => entry.id === "comparison")!.report;
-    expect(build().maps).toHaveLength(3);
-    expect(build().maps![0].values.every(value => value === 2)).toBe(true);
-    expect(build().measurements).toContainEqual({ quantity: "Correlation", value: 1, unit: "dimensionless" });
-    expect(build().result.parameters.correlationMethod).toBe("centered-scaled-pearson");
+    const report = build();
+    const differenceMaps = report.maps?.filter(map => map.id.startsWith("difference-")) ?? [];
+    const changeMaps = report.maps?.filter(map => map.id.startsWith("change-mask-")) ?? [];
+    expect(differenceMaps).toHaveLength(3);
+    expect(changeMaps).toHaveLength(3);
+    expect(differenceMaps[0].values.every(value => value === 2)).toBe(true);
+    expect(changeMaps[0].values.every(value => value === 1)).toBe(true);
+    expect(report.measurements).toContainEqual({ quantity: "Correlation", value: 1, unit: "dimensionless" });
+    expect(report.result.parameters.correlationMethod).toBe("centered-scaled-pearson");
     context.comparison.threshold = 1;
     expect(build().maps).toBeUndefined();
   });

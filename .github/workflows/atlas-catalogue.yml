@@ -1,0 +1,78 @@
+name: Atlas Catalogue Qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/reference/atlas-candidates/**"
+      - "packages/core/src/atlas/**"
+      - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/tests/atlas-browser/**"
+      - "playwright.atlas.config.ts"
+      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/App.tsx"
+      - "tests/unit/atlasCatalogue.test.ts"
+      - ".github/workflows/atlas-catalogue.yml"
+  pull_request:
+    paths:
+      - "docs/reference/atlas-candidates/**"
+      - "packages/core/src/atlas/**"
+      - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/tests/atlas-browser/**"
+      - "playwright.atlas.config.ts"
+      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/App.tsx"
+      - "tests/unit/atlasCatalogue.test.ts"
+      - ".github/workflows/atlas-catalogue.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mathematics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/reference/atlas-candidates/verification-requirements.txt
+      - name: Install verification dependencies
+        run: python -m pip install -r docs/reference/atlas-candidates/verification-requirements.txt
+      - name: Recompute mathematical and construction evidence
+        run: |
+          python docs/reference/atlas-candidates/curves/verify_catalog.py
+          python docs/reference/atlas-candidates/surfaces/verify_surface_catalog.py
+          python docs/reference/atlas-candidates/verify_batch03_invariants.py
+          python docs/reference/atlas-candidates/verify_batch04_invariants.py
+          python docs/reference/atlas-candidates/verify_batch05_invariants.py
+          python docs/reference/atlas-candidates/validate_catalogues.py
+      - name: Check generated registry and reference manuals
+        run: |
+          python docs/reference/atlas-candidates/generate_atlas_registry.py --check
+          python docs/reference/atlas-candidates/generate_reference_docs.py --check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: atlas-mathematics-${{ github.sha }}
+          path: docs/reference/atlas-candidates/*/verification-report.json
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            renderer/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci && npm --prefix renderer ci
+      - name: Native Atlas, UI and existing Surface Atlas v1 regressions
+        run: npm run test:atlas:catalogue
+      - name: Install Chromium for Atlas browser interaction tests
+        run: npx playwright install --with-deps chromium
+      - name: Atlas browser interaction qualification
+        run: npx playwright test --config playwright.atlas.config.ts --reporter=list

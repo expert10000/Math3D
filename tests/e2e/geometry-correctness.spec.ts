@@ -232,6 +232,89 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry creates a slice between offsets and reopens its editable mesh and planes", async () => {
+  test.setTimeout(240_000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const { page } = app, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as cut_stock width=2 height=2 depth=2 z=5 name=CutStock\nselect cut_stock");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    const rows = page.getByTestId("scene-tree-rows").first();
+    const sourceRow = rows.getByText("CutStock", { exact: true });
+    const sliceRow = rows.getByText("CutStock · section slice", { exact: true });
+    const controls = page.getByRole("group", { name: "Slice between offsets" });
+    const lower = controls.getByLabel("Lower offset", { exact: true });
+    const upper = controls.getByLabel("Upper offset", { exact: true });
+    const create = controls.getByRole("button", { name: "Create mesh between offsets", exact: true });
+    const provenance = page.getByTestId("geometry-section-mesh-provenance");
+    const verifyVolume = async () => {
+      await clickGeometryControl(page, "geometry-professional-panel-analysis");
+      await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+      await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Volume: 4.0000");
+    };
+    await clickGeometryControl(page, "geometry-professional-panel-analysis");
+    const currentOffset = page.getByLabel("Section offset", { exact: true });
+    await currentOffset.fill("0.25");
+    await lower.fill("-0.5");
+    await upper.fill("-0.5");
+    await create.click();
+    await expect(controls.getByRole("alert")).toHaveText("The upper offset must be greater than the lower offset.");
+    await expect(currentOffset).toHaveValue("0.25");
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    await expect(sourceRow).toBeVisible();
+    await expect(sliceRow).toHaveCount(0);
+
+    await clickGeometryControl(page, "geometry-professional-panel-analysis");
+    await lower.fill("-0.5");
+    await upper.fill("0.5");
+    await create.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
+    await expect(provenance).toContainText(/CutStock · source revision \d+ · section slice/);
+    await expect(provenance).toContainText("Lower plane origin (0.0000, 0.0000, 4.5000) · offset -0.5000");
+    await expect(provenance).toContainText("Upper plane origin (0.0000, 0.0000, 5.5000) · offset 0.5000");
+    await expect(provenance).toContainText("Normal (0.0000, 0.0000, 1.0000)");
+    const recorded = await provenance.innerText();
+    await verifyVolume();
+
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    await page.getByTestId("geometry-transform-position-x").fill("4");
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new-geometry-mesh").click({ timeout: 90000 });
+    await projects.getByTestId("project-title").fill("Editable section slice");
+    await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved", { timeout: 30000 });
+
+    await page.reload();
+    await page.getByTestId("projects-toggle").click();
+    await projects.getByTestId("project-view-saved").click();
+    await projects.getByTestId("project-restore-saved").click();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+    const closeProjects = projects.getByRole("button", { name: "Close project explorer", exact: true });
+    if (await closeProjects.isVisible()) await closeProjects.click();
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    await expect(sourceRow).toBeVisible();
+    await sliceRow.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
+    await expect(provenance).toHaveText(recorded, { useInnerText: true });
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    await expect(page.getByTestId("geometry-transform-position-x")).toHaveValue("4");
+    await verifyVolume();
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry gallery Pyramid measures enclosed volume and creates both qualified section halves", async () => {
   test.setTimeout(240000);
   let app: LaunchedSurfaceApp | null = null;
@@ -557,6 +640,31 @@ test("Geometry measures disjoint imported solids independently of face winding",
     const quick = page.getByTestId("geometry-analysis-active-result");
     await expect(quick).toContainText("Volume: 9.0000");
     await expect(quick.getByText("Center of mass (uniform density):", { exact: true }).locator("..")).toContainText("(-2.3333,");
+
+    const section = page.getByTestId("geometry-section-controls");
+    const plane = section.getByLabel("Section plane", { exact: true });
+    const offset = section.getByLabel("Section offset", { exact: true });
+    const expectSideVolumes = async (positive: number, negative: number) => {
+      await expect(section.getByTestId("geometry-section-positive-volume")).toHaveText(positive.toPrecision(7));
+      await expect(section.getByTestId("geometry-section-negative-volume")).toHaveText(negative.toPrecision(7));
+    };
+    // X bounds are -4 to 3.5. Section offsets are relative to their midpoint, -0.25.
+    await plane.selectOption("yz");
+    await offset.fill("3.25");
+    await section.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    await expectSideVolumes(.5, 8.5);
+    await expect(section).toContainText("Volumes combine 2 separate solids.");
+    await expect(section.getByLabel("Section view", { exact: true })).toHaveCount(0);
+
+    await offset.fill(".25");
+    await expectSideVolumes(1, 8);
+    await expect(section.getByTestId("geometry-section-length")).toHaveText("curve length: 0.0000");
+
+    await plane.selectOption("custom");
+    await section.getByRole("spinbutton", { name: "nx", exact: true }).fill("-1");
+    await section.getByRole("spinbutton", { name: "nz", exact: true }).fill("0");
+    await offset.fill("-3.25");
+    await expectSideVolumes(8.5, .5);
 
     const { captureExports, readExport } = geometryReportExportCapture(page);
     await page.getByTestId("geometry-open-report").click();

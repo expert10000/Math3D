@@ -457,6 +457,64 @@ test("Geometry Inspector edits and explains a sphere with source-aware actions",
   }
 });
 
+test("Geometry sphere display measurements converge as tessellation increases", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-sphere-comparison-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const { page } = launched;
+    await page.setViewportSize({ width: 1680, height: 1000 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+    await page.getByTestId("geometry-primary-create").click();
+    await page.getByTestId("geometry-gallery-card-sphere").dblclick();
+    const status = page.getByTestId("app-status-bar");
+    await expect(status).toContainText("Source: Analytic sphere");
+    await expect(status).toContainText("Display: Triangle mesh");
+
+    const inspector = page.getByTestId("geometry-right-panel");
+    const representation = inspector.getByTestId("geometry-properties-mesh");
+    const selector = representation.getByLabel("Inspect representation");
+    await selector.selectOption("parametric");
+    await expect(representation.getByRole("button", { name: "Open parametric surface" })).toBeVisible();
+    await selector.selectOption("editable");
+    await expect(representation.getByRole("button", { name: "Open current triangles in Mesh" })).toBeVisible();
+    await selector.selectOption("comparison");
+    const comparison = representation.getByTestId("geometry-sphere-mesh-comparison");
+    const row = (name: string) => comparison.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+    const relativeError = async (name: string) => Number(await row(name).locator("[data-relative-error]").getAttribute("data-relative-error"));
+    await expect(row("Gaussian curvature").locator("[data-relative-error]")).toBeVisible();
+    const initialAreaError = await relativeError("Surface area");
+    const initialVolumeError = await relativeError("Enclosed volume");
+    expect(initialAreaError).toBeGreaterThan(0);
+    expect(initialVolumeError).toBeGreaterThan(0);
+    await expect(row("Euler characteristic")).toContainText("Validated");
+
+    const slider = representation.getByRole("slider", { name: "Tessellation resolution" });
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", "128 longitude and 80 latitude segments");
+    await expect.poll(() => relativeError("Surface area")).toBeLessThan(initialAreaError);
+    await expect.poll(() => relativeError("Enclosed volume")).toBeLessThan(initialVolumeError);
+    await expect(row("Surface area")).toContainText("4π");
+    await expect(row("Euler characteristic")).toContainText("Validated");
+
+    await selector.selectOption("display");
+    const longitude = representation.locator("dl > div").filter({ hasText: "Longitude segments" }).locator("dd");
+    await expect(longitude).toHaveText("128");
+    await inspector.getByRole("tab", { name: "Mathematics", exact: true }).click();
+    await expect(inspector.getByTestId("geometry-inspector-equation")).toHaveText("x² + y² + z² = 1");
+    await inspector.getByRole("tab", { name: "Appearance", exact: true }).click();
+    await inspector.getByRole("checkbox", { name: "Visible in scene" }).uncheck();
+    await expect(status).toContainText("Source: Analytic sphere");
+    await expect(status).not.toContainText("Display: Triangle mesh");
+    await expect(status).not.toContainText("vertices");
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("Object/scene behavior: create, toggle visibility, remove, overlay state remains consistent", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-obj-"));
   const env = {

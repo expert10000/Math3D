@@ -145,6 +145,8 @@ export * from "./graph2dPicking";
 export * from "./graph2dInspector";
 export * from "./graph2dDerivatives";
 export * from "./graph2dParameterSpace";
+export * from "./graph2dParameterPlane";
+export * from "./mathExperiment";
 export * from "./graph2dOdeLab";
 export * from "./graph2dComplexLab";
 export * from "./graph2dDerivativeCurve";
@@ -361,6 +363,8 @@ export * from "./architectureDependencies";
 export * from "./atlas/atlasRegistry";
 export * from "./atlas/atlasDocuments";
 
+export * from "./atlas/atlasConstructions";
+export * from "./atlas/atlasImplicit";
 
 export * from "./mathematicalSurfaceTopology";
 export * from "./mathematicalClosedSurfaceIntegral";

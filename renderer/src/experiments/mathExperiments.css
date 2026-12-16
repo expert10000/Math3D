@@ -1,0 +1,162 @@
+.math-experiments {
+  display: grid;
+  gap: 16px;
+  max-width: 930px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.math-experiments h2,
+.math-experiments h3,
+.math-experiments p,
+.math-experiments figure {
+  margin: 0;
+}
+
+.math-experiments h2 { font-size: clamp(20px, 2.8vw, 29px); }
+.math-experiments h3 { font-size: 15px; }
+.math-experiments button { cursor: pointer; min-height: 34px; }
+.math-experiments button:disabled { cursor: default; }
+.math-experiments button.experiment-primary {
+  background: #245c93;
+  border-color: #245c93;
+  color: white;
+  font-weight: 650;
+}
+
+.math-experiments__heading,
+.experiment-editor,
+.experiment-worksheet,
+.experiment-worksheet section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.experiment-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.math-experiments label {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.math-experiments :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text);
+  font: inherit;
+}
+
+.math-experiments :is(input[type="text"], input[type="search"], input[type="number"], select, textarea) {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 8px;
+  background: var(--panel);
+}
+
+.math-experiments .experiment-file {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding: 4px 0;
+}
+
+.experiment-search { max-width: 390px; }
+.experiment-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.experiment-cards button {
+  padding: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.math-experiments details,
+.experiment-editor fieldset,
+.experiment-worksheet__scene,
+.experiment-worksheet__exercise {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.math-experiments summary { cursor: pointer; font-weight: 650; }
+.math-experiments details[open] > summary { margin-bottom: 10px; }
+.experiment-editor details > * + * { margin-top: 8px; }
+.experiment-editor fieldset button { margin-top: 9px; }
+.experiment-editor__fields,
+.experiment-worksheet__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px;
+}
+
+.math-experiments .experiment-check {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+}
+
+.experiment-worksheet__controls output {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.experiment-worksheet__theory {
+  max-width: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.experiment-worksheet__scene {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.experiment-worksheet__definitions { display: grid; gap: 6px; margin: 0; }
+.experiment-worksheet__definitions dd { margin-left: 0; overflow-wrap: anywhere; }
+.experiment-worksheet__exercise { display: grid; gap: 8px; }
+.experiment-worksheet__exercise button,
+.experiment-worksheet > button { justify-self: start; }
+.experiment-worksheet__table { overflow-x: auto; overflow-y: auto; max-height: 330px; }
+.experiment-worksheet table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.experiment-worksheet :is(th, td) { border-bottom: 1px solid var(--border); padding: 6px 9px; text-align: left; }
+.experiment-message { overflow-wrap: anywhere; }
+.experiment-message[role="alert"] { border-inline-start: 3px solid #c74740; padding-inline-start: 8px; }
+
+.experiment-plot {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--panel);
+}
+
+.experiment-plot figcaption { font-weight: 650; }
+.experiment-plot svg { width: 100%; height: auto; display: block; max-height: 350px; }
+.experiment-plot svg text { fill: var(--muted); font: 10px system-ui, sans-serif; }
+.experiment-plot svg line { stroke: var(--border); }
+.experiment-plot svg path { stroke: currentColor; fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.experiment-plot svg circle { fill: currentColor; }
+.experiment-plot__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+.experiment-plot__legend span { display: inline-flex; gap: 6px; align-items: center; }
+.experiment-plot__legend i { width: 15px; height: 3px; border-radius: 2px; }

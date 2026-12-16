@@ -1,5 +1,6 @@
 .graph2d-view-stack[data-parameter-space-open="true"][data-tools-open="true"] {
   grid-template-columns: minmax(0, 1fr) min(380px, 44%);
+  --graph2d-parameter-root: #d54d0c;
 }
 
 .graph2d-view-stack[data-parameter-space-open="true"] .graph2d-toolbar-secondary {
@@ -73,6 +74,63 @@
   font: 10px system-ui, sans-serif;
 }
 
+.graph2d-bifurcation {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.graph2d-bifurcation__actions,
+.graph2d-bifurcation__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+
+.graph2d-bifurcation__actions [aria-pressed="true"] {
+  background: color-mix(in srgb, #438bc5 23%, var(--panel, transparent));
+  border-color: #438bc5;
+}
+
+.graph2d-bifurcation__plot {
+  height: 236px;
+}
+
+.graph2d-bifurcation__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.graph2d-bifurcation__legend i {
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.graph2d-bifurcation__legend .graph2d-bifurcation__legend-boundary {
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.graph2d-bifurcation__frame,
+.graph2d-bifurcation__zero,
+.graph2d-bifurcation__boundary,
+.graph2d-bifurcation__hit {
+  fill: none;
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph2d-bifurcation__frame { pointer-events: none; opacity: .46; }
+.graph2d-bifurcation__zero { opacity: .3; stroke-dasharray: 2 3; }
+.graph2d-bifurcation__boundary { stroke-width: 1.65; }
+.graph2d-bifurcation__hit { stroke: transparent; stroke-width: 7; cursor: pointer; }
+.graph2d-bifurcation__three { opacity: .65; }
+.graph2d-bifurcation__cusp { fill: currentColor; cursor: pointer; }
+.graph2d-bifurcation__current { fill: #d54d0c; stroke: #fff; stroke-width: 1.4; pointer-events: none; }
+.graph2d-bifurcation__math { font: 15px Georgia, serif; }
+
 .graph2d-parameter-space__axis,
 .graph2d-parameter-space__zero,
 .graph2d-parameter-space__cursor {
@@ -97,11 +155,23 @@
 
 .graph2d-parameter-space__plot path[data-stability] { fill: none; }
 .graph2d-parameter-space__plot circle[data-stability] { fill: var(--branch); }
+.graph2d-parameter-space__fold {
+  fill: var(--panel-strong);
+  stroke: currentColor;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
 .graph2d-parameter-space__plot [data-stability="stable"] { --branch: #008477; }
 .graph2d-parameter-space__plot [data-stability="unstable"] { --branch: #c25c1b; }
 .graph2d-parameter-space__plot path[data-stability="unstable"] { stroke-dasharray: 4 2; }
 
-.graph2d-parameter-space__point { stroke-width: 1; }
+.graph2d-parameter-space__plot circle.graph2d-parameter-space__point,
+.graph2d-parameter-function-root {
+  fill: var(--graph2d-parameter-root, #d54d0c);
+  stroke: var(--panel-strong);
+  stroke-width: 1.5;
+}
 .graph2d-parameter-space__event { fill: #6d47aa; stroke: var(--panel-strong); }
 .graph2d-parameter-space__bracket { fill: #7960c4; opacity: 0.25; }
 

@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — integration pack v0.2
+# Math3D Curve Atlas — integration pack v0.4
 
 **Date:** 2026-12-16
 **Target:** Math3D Graph + Mathematical Kernel; reviewed candidate data plus native catalogue launch adapters.
@@ -20,7 +20,7 @@
 Primary reference: https://mathcurve.com/courbes2d/courbes2d.shtml
 English counterpart: https://mathcurve.com/courbes2d.gb/courbes2d.shtml
 
-The English index link identifiers 30–255 were surveyed: 226 links, 225 distinct resolved URLs (two links address the same rectangular hyperbola page). The catalogue contains 73 independently defined candidate entries, not a bulk transcription. The coverage CSV records which references have candidates and which remain backlog. The French index also offers classifications by equation form and geometric construction; the English link inventory is not proof of total coverage of the entire French site.
+The English index link identifiers 30–255 were surveyed: 226 links, 225 distinct resolved URLs (two links address the same rectangular hyperbola page). The catalogue contains 108 independently defined candidate entries, not a bulk transcription. The coverage CSV records which references have candidates and which remain backlog. The French index also offers classifications by equation form and geometric construction; the English link inventory is not proof of total coverage of the entire French site.
 
 Many source equations are images. The source pages were resolved, but their formula graphics were not comprehensively read or transcribed. Mathematical definitions use independent standard conventions, sometimes a specific subfamily, rotation, scaling or parameter normalization. Treat each source link as a reference to the named curve, not evidence that the site uses exactly our parameters. No external images, site layout or narrative descriptions are copied.
 
@@ -33,7 +33,7 @@ python -m pip install sympy numpy jsonschema
 python verify_catalog.py
 ```
 
-Actual run: 73 curves; 98 default/preset scenarios passed; 2,484 sampled points; 1,417 implicit-equation checks; 34 endpoint closure checks. The report includes all cases. For the implicit-only Cassini family, checks use explicit axis witnesses, not full contour verification. Numerical sample checks do not prove global equality of curve sets, completeness of branches, singularity classification, topology, or acceptance in the actual Math3D runtime. Open endpoints and singular limits require separate tests.
+Actual run: 108 curves; 140 default/preset scenarios passed; 3,404 sampled points; 2,013 implicit-equation checks; 54 endpoint closure checks. The report includes all cases. For the implicit-only Cassini family, checks use explicit axis witnesses, not full contour verification. Numerical sample checks do not prove global equality of curve sets, completeness of branches, singularity classification, topology, or acceptance in the actual Math3D runtime. Open endpoints and singular limits require separate tests.
 
 The verifier uses SymPy on this shipped trusted data. Production code MUST parse an allowlisted expression language or validated AST; never execute arbitrary catalogue strings. The dialect is deliberately backend-neutral and needs an adapter to the current native parser. Entries with special capability requirements remain gated until implemented. The native registry recognizes only explicit allowlisted constraint predicates before enabling parameter editing.
 

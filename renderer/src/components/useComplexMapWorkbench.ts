@@ -25,6 +25,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const [savedContourSelection,setSavedContourSelection]=useState({commands,id:null as string|null,message:''});
   const [comparisonSelection, setComparisonSelection] = useState({ a: '', b: '' });
   const [preimageRequest, setPreimageRequest] = useState({ fields: { re: '0', im: '0' }, target: null as MapValue | null });
+  const [locationRequest, setLocationRequest] = useState<string | null>(null);
   const subscribeToDocument=useCallback((listener:()=>void)=>commands.subscribe(listener),[commands]);
   const readRevision=useCallback(()=>commands.revision(),[commands]);
   const contourDocumentRevision=useSyncExternalStore(subscribeToDocument,readRevision);
@@ -40,6 +41,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setSavedContourSelection({commands,id:first?.contourId??null,message:''});
     setComparisonSelection({ a: '', b: '' });
     setPreimageRequest({ fields: { re: '0', im: '0' }, target: null });
+    setLocationRequest(null);
   },[commands]);
 
   function openSavedContour(id:string) {
@@ -49,6 +51,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setContour(next);
     setAuthoring(false);
     setSavedContourSelection({commands,id,message:''});
+    setLocationRequest(null);
   }
 
   function saveContour(replace=false) {
@@ -135,9 +138,25 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
       ? { kind: 'contour-preimages', source: contourSource, region: savedRegion, target: preimageTarget }
       : null;
   const preimageJob = useComplexMapTask(preimageTask);
+  const expectedCount = preimageJob.value?.count ?? 0;
+  const locationKey = preimageTask && openedContour && expectedCount > 0
+    ? JSON.stringify(['contour-preimage-locations', preimageJob.key, expectedCount, openedContour.contourId, contourDocumentRevision]) : null;
+  const locationTask: Extract<ComplexMapTask, { kind: 'contour-preimage-locations' }> | null =
+    locationKey && locationRequest === locationKey && preimageTask
+      ? { ...preimageTask, kind: 'contour-preimage-locations', expectedCount } : null;
+  const preimageLocations = useComplexMapTask(locationTask, locationKey ?? undefined);
+  useEffect(() => { setLocationRequest(null); }, [locationKey]);
+  function locatePreimages() {
+    if (!locationKey) return;
+    if (locationRequest === locationKey) preimageLocations.retry();
+    else setLocationRequest(locationKey);
+  }
   const editPreimageTarget = (part: 're' | 'im', value: string) =>
     setPreimageRequest(previous => ({ fields: { ...previous.fields, [part]: value }, target: null }));
-  const setPreimageTarget = (target: MapValue) => setPreimageRequest(previous => ({ ...previous, target }));
+  const setPreimageTarget = (target: MapValue) => {
+    setLocationRequest(null);
+    setPreimageRequest(previous => ({ ...previous, target }));
+  };
   const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
   const toolTask:Extract<ComplexMapTask,{kind:'tools'}>|null=active&&source&&tab!=='map'?{kind:'tools',input:{source,tab,contour,series,snapshots:tab==='families'?snapshots:[]}}:null;
   const toolKey=toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask])
@@ -163,6 +182,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     savedContours,openedContour,openSavedContour,saveContour,contourDocumentRevision,
     contourComparison, comparisonA, comparisonB, comparisonSupported, selectContourForComparison,
     preimageAvailability, preimageTarget, preimageTargetFields: preimageRequest.fields, editPreimageTarget, setPreimageTarget, preimageJob,
+    preimageLocations, locatePreimages,
     canSaveContour:currentContourDocument&&contourDraft!==null&&!authoring,
     savedContourMessage:currentContourDocument?savedContourSelection.message:'',
   };

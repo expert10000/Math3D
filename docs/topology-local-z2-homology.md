@@ -46,3 +46,24 @@ obstruction evidence shows half the integer coboundary and a face chain that
 detects it modulo the indicated integer. For a face attached along `a a a a`,
 selecting `a` gives the residue 2 mod 4. Checking a cochain leaves the editable
 source and undo history intact.
+
+## Build a double cover from the edge assignment
+
+In the same panel, **Preview double cover** shows the two-sheet construction.
+Selecting an edge makes a traversal switch sheets in either direction. A face
+with odd evaluation blocks construction because its lifted boundary would end
+on the other sheet. An integral lift is optional.
+
+**Apply double cover** opens the cover as an editable CW source in Algebra
+View. One Undo restores the previous source. For the one-loop example with face
+`a a a a`, selecting `a` gives a connected cover with two cells in each
+dimension and integral homology `Z, Z/2Z, Z`. With every edge unselected, the
+cover is two separate copies of the input. Editing the assignment or source
+clears the preview. Lifted cell counts and signed occurrences must stay within
+the existing exact analysis limits.
+
+Use **Set reference** to keep one valid assignment while editing the selected
+edges. **Compare assignments** verifies whether the same cover can be obtained
+by swapping the sheet labels at listed vertices. If the covers differ over the
+source, the result gives a signed closed walk and the sheet-change parity for
+each assignment. The reference clears when the source changes.

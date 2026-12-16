@@ -266,6 +266,7 @@ test.describe("Volume v1 acceptance", () => {
       const heading = page.getByTestId("volume-view-switcher");
       const slice = inspector.getByTestId("volume-slice-card");
       const profile = slice.getByTestId("volume-line-profile");
+      const integral = profile.getByTestId("volume-line-integral");
       const exportButton = profile.getByRole("button", { name: "Export profile CSV" });
       const row = (name: string) => slice.getByTestId("volume-pinned-probe")
         .filter({ has: page.getByText(name, { exact: true }) });
@@ -336,20 +337,40 @@ test.describe("Volume v1 acceptance", () => {
         [...row.querySelectorAll("td")].map(cell => cell.textContent)));
       await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "3"], ["6", "1"], ["8", "0"]]);
       await expect.poll(plottedBands).toEqual([true, true]);
+      await expect(integral).toContainText("10 K·mm");
+      await expect(integral).toContainText("8 of 8 mm covered");
       const csv = await download("line-peak.csv");
       expect(csv).toContain('"3","4","9","16","31","3","finite","mm","K","lab"');
       expect(csv).toContain('"sampledGridFingerprint","startProbeId","endProbeId","interpolation"');
+      const exportedIntegral = csv.match(/,"([0-9.e+-]+)","K·mm","8","0","complete","trilinear-cell-gauss-legendre-2"/)?.[1];
+      expect(Number(exportedIntegral)).toBeCloseTo(10, 12);
+      await profile.getByLabel("Profile samples").fill("2");
+      await expect.poll(values).toEqual([["0", "0"], ["8", "0"]]);
+      await expect(integral).toContainText("10 K·mm");
+      const start = row("Peak start").getByRole("checkbox", { name: "Compare" });
+      await start.uncheck();
+      await start.check();
+      await expect(integral).toContainText("10 K·mm");
       await profile.getByLabel("Profile samples").fill("257");
       await expect(exportButton).toBeDisabled();
       await expect(profile.getByRole("status")).toContainText("2 to 256");
+      await profile.getByLabel("Profile samples").fill("5");
+      await expect(exportButton).toBeEnabled();
 
       await importRaw("line-gap", [0, 1, NaN, 1, 0]);
       await expect(profile.getByRole("img")).toHaveCount(0);
+      await expect(integral).toHaveCount(0);
+      await expect(profile.getByRole("status")).toContainText("current Volume and sampled grid revisions");
+      await expect(exportButton).toBeDisabled();
       await selectPair("Gap");
       await expect(profile.getByRole("status")).toHaveText("8 mm · 4 finite · 1 missing");
       await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "Missing"], ["6", "1"], ["8", "0"]]);
       await expect.poll(plottedBands).toEqual([true, false]);
-      expect(await download("line-gap.csv")).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+      await expect(integral).toContainText("Unavailable (missing data)");
+      await expect(integral).toContainText("4 of 8 mm covered");
+      const gapCsv = await download("line-gap.csv");
+      expect(gapCsv).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+      expect(gapCsv).toContain('"trilinear","","K·mm","4","4","missing","trilinear-cell-gauss-legendre-2"');
     } finally { await closeSurfaceApp(ctx); }
   });
 
@@ -785,6 +806,109 @@ test.describe("Volume v1 acceptance", () => {
       await expect(details("RMSE")).toHaveText("0");
       await expect(details("Correlation")).toHaveText("n/a");
       await expect(details("Correlation unavailable")).toContainText("constant over the finite pairs");
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
+  test("Volume Compare qualifies zero and partial coverage in the inspector, maps and exports", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      const details = (label: string) => compare.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const reports = inspector.getByTestId("volume-reports");
+      const mask = reports.getByTestId("volume-report-map-change-mask-xy");
+      const exportJson = compare.getByRole("button", { name: "Export JSON", exact: true });
+      const exportCsv = compare.getByRole("button", { name: "Export CSV", exact: true });
+      const importRaw = async (label: string, originX: number, identical = false) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(8 * 8);
+        for (let i = 0; i < 8; i++) {
+          const value = identical ? 10 : 10 + 2 * (Math.floor(i / 2) % 2);
+          payload.writeDoubleLE(value, i * 8);
+        }
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], origin: [originX, 0, 0], spacing: [1, 1, 1], scalarType: "float64",
+          components: 1, centering: "point", byteOrder: "little-endian", positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(`${label}.raw`);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("compare");
+      };
+      const download = async (filename: string, button: Locator) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await button.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+      const openReport = async () => {
+        await compare.getByRole("button", { name: "Open Reports", exact: true }).click();
+        await reports.getByTestId("volume-report-entry").filter({ hasText: "Volume A/B comparison" }).click();
+      };
+      const run = () => compare.getByTestId("volume-compare-run").click();
+
+      await importRaw("coverage-a", 0, true);
+      await compare.getByTestId("volume-compare-capture-a").click();
+      await importRaw("coverage-disjoint", 10);
+      await compare.getByLabel("Volume comparison alignment").selectOption("resample-b-to-a");
+      await compare.getByLabel("Change threshold").fill("1");
+      await run();
+      await expect(details("Finite / missing pairs")).toHaveText("0 / 8");
+      await expect(details("Pair coverage")).toHaveText("0.00% of target voxels");
+      await expect(details("L1 / L2 / L∞")).toHaveText("n/a / n/a / n/a");
+      await expect(details("Changed voxels")).toHaveText("n/a");
+      const disjoint = JSON.parse(await download("disjoint-compare.json", exportJson));
+      expect(disjoint.comparison.metrics).toMatchObject({
+        finitePairFraction: 0, norms: { l1: null, l2: null, linfinity: null, rmse: null }, changedFraction: null,
+        unavailableReason: "No finite A/B pairs on the comparison grid.",
+      });
+      const csv = await download("disjoint-compare.csv", exportCsv);
+      expect(csv).toContain('"finitePairFraction","0"');
+      expect(csv).toContain('"l1",""');
+      expect(csv).toContain('"changedFraction",""');
+      await openReport();
+      await expect(mask.locator("rect title")).toHaveText(Array(4).fill("Unpaired"));
+      await expect(reports.getByTestId("volume-report-map-difference-xy")).toHaveCount(0);
+
+      await importRaw("coverage-partial", 1);
+      await expect(exportJson).toBeDisabled();
+      await expect(exportCsv).toBeDisabled();
+      await run();
+      await expect(details("Finite / missing pairs")).toHaveText("4 / 4");
+      await expect(details("Pair coverage")).toHaveText("50.00% of target voxels");
+      await expect(details("Changed voxels")).toHaveText("2 · 50.00% of finite pairs");
+      await expect(details("Unchanged / unpaired voxels")).toHaveText("2 / 4");
+      await openReport();
+      await expect(mask.locator("rect title")).toHaveText(["Unpaired", "Unchanged", "Unpaired", "Changed"]);
+      const report = JSON.parse(await download("partial-compare-report.json", reports.getByRole("button", { name: "Export report JSON", exact: true })));
+      expect(report.measurements).toEqual(expect.arrayContaining([
+        { quantity: "Finite pair fraction", value: 0.5, unit: "dimensionless" },
+        { quantity: "Changed fraction", value: 0.5, unit: "dimensionless" },
+        { quantity: "Unchanged voxels", value: 2, unit: "count" },
+      ]));
+      expect(report.maps.find((map: { id: string }) => map.id === "change-mask-xy").values).toEqual([2, 0, 2, 1]);
+
+      await importRaw("coverage-identical", 0, true);
+      await run();
+      await expect(details("Pair coverage")).toHaveText("100.00% of target voxels");
+      await expect(details("L1 / L2 / L∞")).toHaveText("0 / 0 / 0");
+      await expect(details("Changed voxels")).toHaveText("0 · 0.00% of finite pairs");
     } finally { await closeSurfaceApp(ctx); }
   });
 

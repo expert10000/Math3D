@@ -1,7 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
-import { verifyRecordedTorusMesh, type RecordedMeshVerification } from "../surfaceAnalysis/recordedTorusMeshVerification";
+import { requiresRecordedSurfacePatchMeshVerification, verifyRecordedSurfacePatchMesh, type RecordedMeshVerification } from "../surfaceAnalysis/recordedSurfacePatchMeshVerification";
 import type { SurfaceSnapshotVersionInfo } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import { SurfaceConvergenceEvidence } from "./SurfaceConvergencePanel";
@@ -45,7 +45,7 @@ function SavedReport({ snapshot, onOpenRecordedMesh }: {
   const report = snapshot.report;
   if (!report) return null;
   const { convergence, definition, recordedPatchMesh, sections } = report;
-  const requiresVerification = !!recordedPatchMesh?.stitchedV;
+  const requiresVerification = requiresRecordedSurfacePatchMeshVerification(report);
   const verification = verified?.snapshot === snapshot ? verified.result : null;
   const warnings = convergence
     ? [...new Set(sections.find(section => section.kind === "surface-convergence")?.warnings)]
@@ -61,7 +61,7 @@ function SavedReport({ snapshot, onOpenRecordedMesh }: {
       {convergence ? <div className="surface-convergence">
         {convergence.rows.length > 0 && <div className="surface-convergence-actions">
           <button type="button" onClick={() => downloadRecordedSurfaceConvergence(snapshot)}>Download convergence CSV</button>
-          {requiresVerification && <button type="button" onClick={() => setVerified({ snapshot, result: verifyRecordedTorusMesh(report) })}>
+          {requiresVerification && <button type="button" onClick={() => setVerified({ snapshot, result: verifyRecordedSurfacePatchMesh(report) })}>
             Verify recorded mesh
           </button>}
           {recordedPatchMesh && onOpenRecordedMesh && <button type="button"

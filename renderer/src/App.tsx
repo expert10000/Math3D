@@ -21,6 +21,7 @@ import {
   GeometryInspectorNavigation, GeometryInspectorSection, GeometryInspectorTransform, type GeometryObjectInspectorTab,
 } from "./components/GeometryObjectInspector";
 import { inspectGeometryDefinition, sphereInspectorSurface, sphereInspectorTangent } from "./geometry/objectInspector";
+import { GeometryRepresentationInspector } from "./components/GeometryRepresentationInspector";
 import type { CameraOrientation } from "./components/cameraOrientation";
 import {
   buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
@@ -46,7 +47,7 @@ import { ScientificScenePreview, type ScientificSceneOpenResponse } from "./comp
 import { QuantumSceneExamples } from "./components/QuantumSceneExamples";
 import { quantumFieldDocumentFromVerifiedOpen, quantumSceneDocumentFromVerifiedOpen } from "./projects/quantumSceneAdmission";
 import { addQuantumFieldDerivation, updateQuantumFieldView } from "@math3d/core";
-import { meshDocumentEditable } from "./projects/nativeMeshRestore";
+import { meshDocumentEditable, restoreNativeMeshAdapter } from "./projects/nativeMeshRestore";
 import { createMeshDocument, canonicalJsonStringify, parseMath3DProject, upsertMath3DProjectAlgebraObject,
   addMath3DProjectAlgebraEvidence, upsertMath3DProjectAlgebraRecipe, installAlgebraGalleryExample,
   type ProjectScientificSceneReference } from "@math3d/core";
@@ -64,12 +65,15 @@ import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
+import { bindKernelVolumeArchive, type KernelVolumeArchiveOpen, type KernelVolumeArchiveOwner } from "./projects/kernelVolumeArchive";
+import type { KernelMeshArchiveBinding, KernelMeshArchiveOpen } from "./projects/kernelMeshArchive";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
 import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { AtlasCataloguePanel } from "./components/AtlasCataloguePanel";
+import { atlasImplicitEditorSeed } from "@math3d/core";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
 import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
 import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
@@ -559,7 +563,7 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
-import { verifyRecordedTorusMesh } from "./surfaceAnalysis/recordedTorusMeshVerification";
+import { verifyRecordedSurfacePatchMesh } from "./surfaceAnalysis/recordedSurfacePatchMeshVerification";
 import { captureSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
 import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { useSurfaceSnapshotArtifacts } from "./surfaceAnalysis/useSurfaceSnapshotArtifacts";
@@ -569,12 +573,12 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceChartPatchMesh, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
-import { torusUSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
+import { torusSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset, surfaceAnalysisPresetUnavailableReason } from "./surfaceAnalysis/presets";
 import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, type SurfaceReportModel } from "./surfaceAnalysis/surfaceReport";
-import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential, presetMarkerMatches } from "./surfaceAnalysis/surfaceReportDifferential";
+import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
 import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
 import type { SurfaceChartControls } from "./components/SurfaceParameterChart";
@@ -734,10 +738,11 @@ import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProf
 import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
-import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
-import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
-import { cloneSectionCutProvenance } from "./geometry/sectionCutProvenance";
-import { GeometrySectionVolumeControls, GeometrySectionVolumeTarget, type SectionView } from "./components/GeometrySectionVolumeControls";
+import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
+import { buildSectionSolidMesh, type SectionMeshBuffers } from "./geometry/sectionSolidMesh";
+import { buildSectionSlice } from "./geometry/sectionSlice";
+import { cloneSectionCutProvenance, type SectionCutProvenance } from "./geometry/sectionCutProvenance";
+import { GeometrySectionSliceControls, GeometrySectionVolumeControls, GeometrySectionVolumeTarget, type SectionView } from "./components/GeometrySectionVolumeControls";
 import { findSectionVolumeOffset, sectionVolumeTargetError } from "./geometry/sectionVolumeTarget";
 import { GeometryAnalysisLayerPresets } from "./components/GeometryAnalysisLayerPresets";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
@@ -1165,6 +1170,7 @@ import {
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
+import { removeMeshFaceComponent, type MeshFaceComponent } from "./mesh/meshFaceComponents";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
 import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
@@ -3032,7 +3038,7 @@ const countMeshConnectedComponents = (mesh: SurfaceMeshData | null): number | nu
 const toMeshDataset = (mesh: SurfaceMeshData | null): MeshDataset | null =>
   mesh ? { kind: "mesh", surfaceType: "mesh", mesh } : null;
 
-type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal" | "winding repair" | "vertex split";
+type MeshTopologyEditLabel = "face removal" | "component removal" | "boundary cap" | "winding reversal" | "winding repair" | "vertex split";
 
 const meshKernelEditKind = (operation: string): MeshEditKind | "preview" | null => {
   if (operation.startsWith("mesh-large:") || operation.includes("history-preview") || operation.startsWith("mesh-benchmark:")) return "preview";
@@ -3957,6 +3963,7 @@ const GEOMETRY_BOTTOM_TABS = [
 ] as const;
 type GeometryBottomTab = (typeof GEOMETRY_BOTTOM_TABS)[number]["id"];
 type GeometryRightPanelTab = GeometryObjectInspectorTab;
+const EMPTY_GEOMETRY_INSPECTOR_DEFINITION = inspectGeometryDefinition(null);
 type GeometryInspectorPanelTab = "probe" | "dependencies";
 type GeometryConstructPanelTab = "create" | "edit" | "relations" | "measure" | "tree" | "inspect";
 type GeometryConstructCreateFamily = "points" | "lines" | "planes";
@@ -11936,6 +11943,8 @@ const App: React.FC = () => {
   const reopenedKernelComplexRef = useRef<ComplexAnalysisCommandAdapter | null>(null);
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
   const reopenedKernelVolumesRef = useRef(new Map<string, VolumeDocumentAdapter>());
+  const reopenedKernelVolumeArchiveRef = useRef<(KernelVolumeArchiveOwner & { documentId: string; adapter: VolumeDocumentAdapter }) | null>(null);
+  const reopenedKernelMeshRef = useRef<(KernelMeshArchiveBinding & { adapter: MeshDocumentAdapter }) | null>(null);
   const [restoredVolumeRevision, setRestoredVolumeRevision] = useState(0);
   const [additionalActiveId, setAdditionalActiveId] = useState<string | null>(null);
   const [activeProjectDocumentId, setActiveProjectDocumentId] = useState<string | null>(null);
@@ -11950,7 +11959,7 @@ const App: React.FC = () => {
   const [savedMeshModuleView, setSavedMeshModuleView] = useState(true);
   const derivedProjectSurfaceRef = useRef<string | null>(null);
   const restoreNormalSurfacePresentationRef = useRef<(() => void) | null>(null);
-  const restoredProjectRef = useRef<{ graphs: Map<string, Graph2DCommandAdapter>; additional: Map<string, AdditionalProjectSession>; workspace: MixedWorkspaceDocument; curves: Map<string, CurveDocumentAdapter>; surfaces: Map<string, SurfaceDocumentAdapter>; geometries: Map<string, GeometryDocumentAdapter>; topologies: Map<string, TopologyDiagramCommandAdapter>; complexes: Map<string, ComplexAnalysisCommandAdapter>; volumes: Map<string, VolumeDocumentAdapter>; meshes: Map<string, MeshDocumentAdapter>; resources?: VerifiedProjectResources; projectTags: readonly string[]; context: () => import("./projects/additionalProjectRepresentations").RepresentationContext } | null>(null);
+  const restoredProjectRef = useRef<{ graphs: Map<string, Graph2DCommandAdapter>; additional: Map<string, AdditionalProjectSession>; workspace: MixedWorkspaceDocument; curves: Map<string, CurveDocumentAdapter>; surfaces: Map<string, SurfaceDocumentAdapter>; geometries: Map<string, GeometryDocumentAdapter>; topologies: Map<string, TopologyDiagramCommandAdapter>; complexes: Map<string, ComplexAnalysisCommandAdapter>; volumes: Map<string, VolumeDocumentAdapter>; meshes: Map<string, MeshDocumentAdapter>; resources?: VerifiedProjectResources; owner?: Math3DProject; projectTags: readonly string[]; context: () => import("./projects/additionalProjectRepresentations").RepresentationContext } | null>(null);
   const verifiedCurveTemporalTransfersRef = useRef<import("@math3d/core").VerifiedTemporalTransfers | undefined>(undefined);
   useEffect(() => {
     const withholdOnReturn = () => { verifiedCurveTemporalTransfersRef.current = undefined; setAdditionalVersion(v => v + 1); };
@@ -16809,26 +16818,27 @@ const App: React.FC = () => {
     );
   }, [geometryLockedObjectIds, queueGeometryHistoryIntent, resolveGeometrySceneObjectById]);
 
-  const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
+  const handleUpdateGeometryParams = useCallback((id: string, patch: GeometryObject["params"]) => {
     if (geometryLockedObjectIds.has(id)) return;
-    const before = geometryObjects.find((o) => o.id === id) ?? null;
-    if (before) {
-      const previousValue = before.params[key];
-      if (previousValue !== value) {
-        queueGeometryHistoryIntent(id, {
-          action: "params",
-          label: "Updated procedural parameter",
-          operationType: "Parameters",
-          target: key,
-          parameters: `${key}: ${String(previousValue)} -> ${String(value)}`,
-          destructive: false,
-        });
-      }
-    }
+    const before = geometryObjects.find(object => object.id === id);
+    if (!before) return;
+    const changes = Object.entries(patch).filter(([key, value]) => before.params[key] !== value);
+    if (!changes.length) return;
+    queueGeometryHistoryIntent(id, {
+      action: "params",
+      label: changes.length === 1 ? "Updated procedural parameter" : "Updated procedural parameters",
+      operationType: "Parameters",
+      target: changes.map(([key]) => key).join(", "),
+      parameters: changes.map(([key, value]) => `${key}: ${String(before.params[key])} -> ${String(value)}`).join(", "),
+      destructive: false,
+    });
     setGeometryObjects((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, params: { ...o.params, [key]: value } } : o))
+      prev.map((o) => (o.id === id ? { ...o, params: { ...o.params, ...patch } } : o))
     );
   }, [geometryLockedObjectIds, geometryObjects, queueGeometryHistoryIntent]);
+  const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
+    handleUpdateGeometryParams(id, { [key]: value });
+  }, [handleUpdateGeometryParams]);
   const geometryProbeSelectionDetailsRef = useRef<GeometryProbeSelectionDetails | null>(null);
   const handleUpdateGeometryObjectParam = useCallback(
     (id: string, key: string, value: number | boolean | string) => {
@@ -18367,14 +18377,14 @@ const App: React.FC = () => {
   const cachedSectionSolid = geometrySectionTargetSource && geometrySectionTargetSource.mesh === geometrySectionMesh
     ? geometrySectionTargetSource.solid : null;
   const sectionSolid = useMemo(() => sectionVolumesEnabled && geometrySectionMesh
-    ? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh) : null,
+    ? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh, true) : null,
     [sectionVolumesEnabled, geometrySectionMesh, cachedSectionSolid]);
   const geometrySectionVolumes = useMemo(() => {
     if (!sectionSolid || !geometrySectionPreview) return null;
     if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
       return { reason: "Enter a nonzero section plane normal to measure side volumes." };
     const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
-    return measureSectionVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
+    return measureSectionSideVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
   }, [sectionSolid, geometrySectionPreview, geometrySectionPlanePreset, geometrySectionCustomNormal]);
   const handleFindGeometrySectionOffset = (targetPercent: number) => {
     const inputError = sectionVolumeTargetError(targetPercent);
@@ -18385,6 +18395,7 @@ const App: React.FC = () => {
       return "Enter a nonzero section plane normal to find an offset.";
     const { center, normal, tolerance } = geometrySectionPreview;
     const solid = sectionSolid ?? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh);
+    if ("components" in solid) return "Finding a target offset requires one connected solid boundary.";
     const target = findSectionVolumeOffset({
       solid,
       displayMesh: geometrySectionMesh, center, normal, tolerance, targetPercent,
@@ -18398,7 +18409,7 @@ const App: React.FC = () => {
     return null;
   };
   const geometrySectionCutaway = useMemo(() => {
-    if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || "reason" in geometrySectionVolumes) return null;
+    if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || !("shell" in geometrySectionVolumes)) return null;
     return { positions: geometrySectionVolumes.shell[sectionVolumeView], cap: [{ ...geometrySectionVolumes.cap,
       color: 0x14b8a6, opacity: 1, doubleSided: true }] };
   }, [sectionVolumeView, geometrySectionVolumes]);
@@ -35346,15 +35357,17 @@ const App: React.FC = () => {
     }),
     [volumeAppliedCentering, volumeAppliedSamplingBounds, volumeAppliedSamplingClamped.dims, volumePresetId, volumeParamsResolved, volumeCustomCompiled.fn]
   );
+  const kernelVolumeArchive = reopenedKernelVolumeArchiveRef.current;
+  const restoredVolumeResources = kernelVolumeArchive && kernelVolumeArchive.adapter === restoredVolumeAdapter ?
+    kernelVolumeArchive.resources : restoredProjectRef.current?.resources;
   const restoredVolumeInput = useMemo(() => {
     if (!restoredVolumeAdapter) return null;
     const document = restoredVolumeAdapter.document();
-    const resources = restoredProjectRef.current?.resources;
-    const dataset = buildNativeVolumeDataset(document, resources);
+    const dataset = buildNativeVolumeDataset(document, restoredVolumeResources);
     const payload = document.source.representation === "dense-scalar-grid" ? document.source.payload : null;
-    const sourcePayloadChecksum = payload ? resources?.checksum({ kind: "volume-payload", id: payload.handle }) ?? null : null;
+    const sourcePayloadChecksum = payload ? restoredVolumeResources?.checksum({ kind: "volume-payload", id: payload.handle }) ?? null : null;
     return { dataset, sourcePayloadChecksum };
-  }, [restoredVolumeAdapter, restoredVolumeRevision]);
+  }, [restoredVolumeAdapter, restoredVolumeRevision, restoredVolumeResources]);
   const sdfPreviewSettings = { operation: volumeSdfOperation, amount: volumeSdfAmount, smoothness: volumeSdfSmoothness, presetId: volumePresetId };
   const sdfPreviewCheck = useMemo(() => qualifySdfPreview(volumeSdfPreviewPin, volumeDatasetOverride,
     sdfNeedsOperand(volumeSdfOperation) ? volumeDatasetPreset.grid : null, sdfPreviewSettings),
@@ -35373,7 +35386,7 @@ const App: React.FC = () => {
   const volumeHistoryReplayRef = useRef(false);
   const canonicalVolumeObject = useMemo(() => {
     if (volumeRestoredSourceRef.current?.dataset === volumeDataset) return volumeRestoredSourceRef.current.volume;
-    if (nativeVolumeActive) return nativeVolumeObject(restoredVolumeAdapter!.document(), volumeDataset, volumeRevisionTrackerRef.current, restoredProjectRef.current?.resources);
+    if (nativeVolumeActive) return nativeVolumeObject(restoredVolumeAdapter!.document(), volumeDataset, volumeRevisionTrackerRef.current, restoredVolumeResources);
     const common = {
       dataset: volumeDataset,
       grid: volumeDataset.grid,
@@ -35448,7 +35461,7 @@ const App: React.FC = () => {
       parameters: volumeParamsResolved,
     });
   }, [
-    nativeVolumeActive, restoredVolumeAdapter, restoredVolumeRevision,
+    nativeVolumeActive, restoredVolumeAdapter, restoredVolumeRevision, restoredVolumeResources,
     volumeAppliedCentering,
     volumeDataset,
     volumeDatasetOverride,
@@ -37299,7 +37312,8 @@ const App: React.FC = () => {
     const adapter = meshDocumentAdapterRef.current;
     if (!adapter) return;
     if (largeSurfaceMeshResolutionCacheRef.current?.previewMesh === meshDataset?.mesh) return;
-    if (restoredProjectRef.current?.meshes.has(adapter.document().identity.id)) {
+    if (restoredProjectRef.current?.meshes.has(adapter.document().identity.id) ||
+      adapter === reopenedKernelMeshRef.current?.adapter) {
       const keys = meshMultiSelectionSet.keys.join("|");
       if (nativeMeshSelectionKeysRef.current === keys) return;
       nativeMeshSelectionKeysRef.current = keys;
@@ -38254,23 +38268,17 @@ const App: React.FC = () => {
     setGeometrySelectedObjectId(duplicateId);
     setGeometryCreateActionStatus("Editable mesh duplicate created.");
   }, [buildPromotionOperationHistory, geometrySelectedObjectId, queueGeometryHistoryIntent, resolveGeometrySceneMeshById]);
-  const handleCreateSectionSolid = (side: SectionSide) => {
-    const source = geometrySelectedSceneObject;
-    if (!source || !geometrySectionVolumes || !geometrySectionPreview || sectionVolumeView !== side) return;
-    const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
-    const plane = { origin: planeOrigin, normal, preset: geometrySectionPlanePreset, offset: geometrySectionPlaneOffset };
-    const solid = buildSectionSolidMesh(geometrySectionVolumes, section, plane, side, tolerance);
-    if ("reason" in solid) {
-      setGeometrySectionSaveStatus(solid.reason);
-      return;
-    }
-
-    const id = makeId(), name = `${source.name} · ${side} section half`;
+  const addGeometrySectionMesh = (
+    source: GeometryObject | GeometryDatasetMeshObject, buffers: SectionMeshBuffers, sectionCut: SectionCutProvenance,
+  ) => {
+    const id = makeId();
+    const isSlice = "planes" in sectionCut;
+    const name = `${source.name} · ${isSlice ? "section slice" : `${sectionCut.side} section half`}`;
     const promoted = promoteGeometryToMesh({
-      mesh: { ...solid.buffers, label: name, source: { kind: "detachedMesh", fromLabel: source.name } },
+      mesh: { ...buffers, label: name, source: { kind: "detachedMesh", fromLabel: source.name } },
       sourceGeometryKind: "mesh" in source ? "dataset-object" : "procedural-object",
       sourceRevision: geometryObjectRevisionById[source.id] ?? 0,
-      sourceOperationHistory: [`Create mesh from ${side} section side`],
+      sourceOperationHistory: [isSlice ? "Create mesh between section offsets" : `Create mesh from ${sectionCut.side} section side`],
       promotionMode: "editable_mesh_object",
       traceMeshId: id,
     });
@@ -38279,11 +38287,15 @@ const App: React.FC = () => {
       transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
       material: normalizeGeometryMaterial(source.material),
       // A section has new edges and faces. Record origin without assigning a source face correspondence.
-      promotion: { ...promoted.metadata, sourceGeometryId: source.id, sectionCut: { sourceName: source.name, side, plane } },
+      promotion: { ...promoted.metadata, sourceGeometryId: source.id, sectionCut },
     };
     queueGeometryHistoryIntent(id, {
-      action: "create-section-solid", label: "Create mesh from section side", operationType: "Pipeline",
-      target: source.name, parameters: `${side} side at offset ${plane.offset}`, destructive: false,
+      action: isSlice ? "create-section-slice" : "create-section-solid",
+      label: isSlice ? "Create mesh between section offsets" : "Create mesh from section side", operationType: "Pipeline",
+      target: source.name,
+      parameters: isSlice ? `Offsets ${sectionCut.planes.lower.offset} to ${sectionCut.planes.upper.offset}`
+        : `${sectionCut.side} side at offset ${sectionCut.plane.offset}`,
+      destructive: false,
     });
     setGeometryDatasetMeshObjects(previous => [object, ...previous]);
     setGeometrySelectedObjectId(id);
@@ -38291,6 +38303,32 @@ const App: React.FC = () => {
     setGeometrySectionSaveStatus("");
     setGeometryCreateActionStatus(`Created ${name}. The original remains in the scene.`);
     setGeometryProceduralPanelTab("object");
+  };
+  const handleCreateSectionSolid = (side: SectionSide) => {
+    const source = geometrySelectedSceneObject;
+    if (!source || !geometrySectionVolumes || !("shell" in geometrySectionVolumes) ||
+        !geometrySectionPreview || sectionVolumeView !== side) return;
+    const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
+    const plane = { origin: planeOrigin, normal, preset: geometrySectionPlanePreset, offset: geometrySectionPlaneOffset };
+    const solid = buildSectionSolidMesh(geometrySectionVolumes, section, plane, side, tolerance);
+    if ("reason" in solid) {
+      setGeometrySectionSaveStatus(solid.reason);
+      return;
+    }
+    addGeometrySectionMesh(source, solid.buffers, { sourceName: source.name, side, plane });
+  };
+  const handleCreateSectionSlice = (lowerOffset: number, upperOffset: number) => {
+    const source = geometrySelectedSceneObject;
+    if (!source || !geometrySectionMesh || !geometrySectionPreview) return "Select a mesh-backed object first.";
+    if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
+      return "Enter a nonzero section plane normal.";
+    const { center, normal, tolerance } = geometrySectionPreview;
+    const slice = buildSectionSlice({
+      mesh: geometrySectionMesh, center, normal, tolerance, preset: geometrySectionPlanePreset, lowerOffset, upperOffset,
+    });
+    if ("reason" in slice) return slice.reason;
+    addGeometrySectionMesh(source, slice.buffers, { sourceName: source.name, planes: slice.planes });
+    return null;
   };
   const handleSaveSectionCurve = useCallback(() => {
     if (!geometrySelectedSceneObject || !geometrySectionPreview) {
@@ -68646,6 +68684,7 @@ case "mobius":
     meshComponentSource, meshComponentSource ? meshKernelDocument : null, currentTopologyAdapter, focusMeshComponent,
   );
   const { selected: inspectedMeshComponent, select: selectMeshComponent, cancel: cancelMeshComponentInspection } = meshComponents;
+  const meshComponentCount = meshComponents.current?.groups.components.length ?? 0;
   const [meshWindingPreview, setMeshWindingPreview] = useState<{
     selection: NonNullable<typeof inspectedMeshComponent>;
     result: { kind: "reverse"; plan: MeshShellWindingPlan } | { kind: "repair"; plan: MeshShellWindingRepair } | { kind: "error"; message: string };
@@ -68822,6 +68861,22 @@ case "mobius":
     if (transactionId) setMeshTopologyUndo({ adapter, mesh, transactionId, edit });
     setMeshTopologyFeedback({ mesh, message });
   }, [setMeshDataset]);
+  const handleRemoveMeshComponent = useCallback((component: MeshFaceComponent) => {
+    const selection = inspectedMeshComponent;
+    if (!meshComponentSource || selection?.mesh !== meshComponentSource || selection.component !== component ||
+        meshComponentCount < 2) return;
+    const { mesh, document, faces } = selection;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) return;
+    try {
+      const updated = removeMeshFaceComponent(mesh, faces);
+      const faceCount = faces.length;
+      commitMeshTopologyEdit(adapter, updated, "mesh-topology:component-remove", { firstFace: component.firstFace, faceCount },
+        "component removal", `Removed the component with ${faceCount.toLocaleString()} ${faceCount === 1 ? "face" : "faces"}.`);
+    } catch (error) {
+      setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
+    }
+  }, [inspectedMeshComponent, meshComponentSource, meshComponentCount, currentTopologyAdapter, commitMeshTopologyEdit]);
   const handleInspectMeshVertexSplit = useCallback((vertex: number | null) => {
     setMeshVertexSplit(null);
     setReportedMeshCrossing(null);
@@ -68979,6 +69034,7 @@ case "mobius":
     const message = {
       "boundary cap": "Boundary cap undone.",
       "face removal": "Face removal undone. Run Compare interpretations to recheck topology.",
+      "component removal": "Component removal undone.",
       "winding reversal": "Winding reversal undone.",
       "winding repair": "Winding repair undone.",
       "vertex split": "Vertex split undone.",
@@ -81148,6 +81204,12 @@ case "mobius":
     surfaceInspectorTopologyDetails,
     surfaceMeshAnalyzeDiagnostics,
   ]);
+  const geometrySelectedDefinition = useMemo(() => inspectGeometryDefinition(geometrySelectedObject), [geometrySelectedObject]);
+  const geometryMeshOrigin = geometrySelectedDatasetMeshObject?.mesh.source;
+  const geometryMeshParentId = geometrySelectedDatasetMeshObject?.promotion?.sourceGeometryId
+    ?? (geometryMeshOrigin?.kind === "geometryObject" ? geometryMeshOrigin.objectId : undefined);
+  const geometrySourceLabel = geometryMeshParentId || geometryMeshOrigin?.kind === "geometryObject"
+    ? "Derived triangle mesh" : geometrySelectedDefinition.source;
   const baseStatusItems = useMemo(() => {
     if (activeGraph2DTarget) return [
       activeGraph2DTarget.document.metadata.title,
@@ -81172,13 +81234,22 @@ case "mobius":
     // scene available for return, without presenting it as their active source.
     const showSceneStatus = mode !== "graphs" && mode !== "topology" && mode !== "mobius";
     if (mode === "graphs") items.push(`document r${graph2dDocument.identity.revision}`);
-    if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryInteraction.placement)) {
+    const geometryStatusObject = mode === "geometry" && geometryMode === "procedural" &&
+      !geometryExplorerOverlaySelection && !geometryInteraction.placement ? geometrySelectedSceneObject : null;
+    if (geometryStatusObject) {
+      items.push(geometryStatusObject.name);
+      items.push(`Source: ${geometrySourceLabel}`);
+      if (geometrySelectedSceneMeshInfo) {
+        items.push("Display: Triangle mesh");
+        items.push(`${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} vertices / ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()} faces`);
+      }
+    } else if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryInteraction.placement)) {
       items.push(unifiedSelectedNode.name);
       if (unifiedObjectTypeLabel && unifiedObjectTypeLabel !== "n/a") {
         items.push(`type ${unifiedObjectTypeLabel}`);
       }
     }
-    if (showSceneStatus && statusMeshLabel) items.push(statusMeshLabel);
+    if (showSceneStatus && statusMeshLabel && !geometryStatusObject) items.push(statusMeshLabel);
     if (showSceneStatus) items.push(statusCameraLabel);
     if (mode === "geometry" && geometryViewerSourceLabel) items.push(geometryViewerSourceLabel);
     if (mode === "surfaces") items.push(`${lightPreset} lighting`);
@@ -81212,6 +81283,11 @@ case "mobius":
     geometryInteraction.instruction,
     geometryCreatePlacementModeActive,
     geometryMode,
+    geometryExplorerOverlaySelection,
+    geometryInteraction.placement,
+    geometrySelectedSceneObject,
+    geometrySelectedSceneMeshInfo,
+    geometrySourceLabel,
     IS_REPLAY_MODE,
     lightPreset,
     meshFooterAnalysisStatus,
@@ -82699,7 +82775,11 @@ case "mobius":
     const geometryReplay = geometryAdapter.exportReplay();
     add("geometry", geometryAdapter.document(), geometryReplay.checkpoint.document, MIXED_REPLAY_FORMATS.geometry, geometryReplay as unknown as CanonicalJsonValue);
     const meshAdapter = meshDocumentAdapterRef.current;
-    if (meshAdapter) { const replay = meshAdapter.replayBundle(); add("mesh", meshAdapter.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue); }
+    for (const adapter of new Set([meshAdapter, reopenedKernelMeshRef.current?.adapter])) {
+      if (!adapter) continue;
+      const replay = adapter.replayBundle();
+      add("mesh", adapter.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue);
+    }
     for (const mesh of liveProjectMeshCopies()?.values() ?? []) {
       if (mesh === meshAdapter) continue;
       const replay = mesh.replayBundle();
@@ -82822,6 +82902,41 @@ case "mobius":
       }
     }
     return captureMixedKernelWorkspace({ captureGraphHistory: true });
+  };
+  const bindSavedKernelVolume = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+    const restoredArchive = reopenedKernelVolumeArchiveRef.current;
+    const restored = restoredProjectRef.current;
+    const project = restored?.owner, resources = restored?.resources;
+    const activeId = activeVolumeKernelAdapter.document().identity.id;
+    const ids = new Set([activeId, ...workspace.entries.filter(entry => entry.module === "volume").map(entry => entry.expected.id)]);
+    for (const id of ids) {
+      const owner = restoredArchive?.documentId === id ? restoredArchive :
+        project && resources && restored?.volumes.has(id) ? { project, resources } : null;
+      if (!owner) continue;
+      const binding = bindKernelVolumeArchive(workspace, resolved, owner, id);
+      if (binding) return binding;
+    }
+    return null;
+  };
+  const bindSavedKernelMesh = (workspace: MixedWorkspaceDocument): KernelMeshArchiveBinding | null => {
+    const mesh = meshDocumentAdapterRef.current;
+    const documentId = mesh?.document().identity.id;
+    const restored = restoredProjectRef.current, reopened = reopenedKernelMeshRef.current;
+    const activeProject = activeNotebookProjectRef.current, live = liveProjectMeshCopies();
+    const ids = new Set([documentId, reopened?.documentId, ...workspace.entries.filter(entry => entry.module === "mesh").map(entry => entry.expected.id)]);
+    for (const id of ids) {
+      if (!id) continue;
+      const entry = workspace.entries.find(candidate => candidate.module === "mesh" && candidate.expected.id === id);
+      if (!entry) continue;
+      const sameGeneration = (adapter: MeshDocumentAdapter | undefined) => {
+        const identity = adapter?.document().identity;
+        return identity?.structuralHash === entry.expected.structuralHash && identity.revision === entry.expected.revision;
+      };
+      if (reopened?.documentId === id && sameGeneration(reopened.adapter)) return { documentId: id, projectId: reopened.projectId };
+      if (restored?.owner && sameGeneration(restored.meshes.get(id))) return { documentId: id, projectId: restored.owner.identity.id };
+      if (activeProject && sameGeneration(live?.get(id))) return { documentId: id, projectId: activeProject.identity.id };
+    }
+    return null;
   };
   getWorkbookDependencyProjectRef.current = () => {
     try {
@@ -83994,6 +84109,8 @@ case "mobius":
           reopenedKernelCurvesRef.current.clear();
           reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
+          reopenedKernelVolumeArchiveRef.current = null;
+          reopenedKernelMeshRef.current = null;
           reopenedKernelGeometryRef.current = null;
           reopenedKernelComplexRef.current = null;
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
@@ -84064,7 +84181,8 @@ case "mobius":
     setSurfacesPanelState("work"); setSurfacesLeftTab("object");
   };
 
-  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>,
+    { volume: archive, mesh }: { volume: KernelVolumeArchiveOpen | null; mesh: KernelMeshArchiveOpen | null }) => {
     const graphs = new Map<string, Graph2DCommandAdapter>();
     const curves = new Map<string, CurveDocumentAdapter>();
     const surfaces = new Map<string, SurfaceDocumentAdapter>();
@@ -84105,7 +84223,9 @@ case "mobius":
       }
       if (document?.format !== "math3d.volume-document") continue;
       try {
-        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1]));
+        const source = archive?.documentId === document.identity.id ? archive : null;
+        if (source && "error" in source) throw new Error(source.error);
+        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1], source?.resources));
       } catch (error) {
         restoreIssues.set(document.identity.id, error instanceof Error ? error.message : String(error));
       }
@@ -84117,6 +84237,14 @@ case "mobius":
     reopenedKernelCurvesRef.current = curves;
     reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
+    if (mesh) {
+      if ("error" in mesh) restoreIssues.set(mesh.documentId, mesh.error);
+      else reopenedKernelMeshRef.current = mesh;
+    }
+    if (archive && "resources" in archive) {
+      const adapter = volumes.get(archive.documentId);
+      if (adapter) reopenedKernelVolumeArchiveRef.current = { ...archive, adapter };
+    }
     reopenedKernelGeometryRef.current = geometry;
     reopenedKernelComplexRef.current = complex;
     const volume = focusId ? volumes.get(focusId) : undefined;
@@ -84288,8 +84416,14 @@ case "mobius":
     const kernelComplex = reopenedKernelComplexRef.current;
     const complex = module === "complex" ? restored?.complexes.get(id) ??
       (kernelComplex?.document().identity.id === id ? kernelComplex : null) : null;
-    const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
+    const kernelMesh = reopenedKernelMeshRef.current;
+    const mesh = restored?.meshes.get(id) ?? (kernelMesh?.documentId === id ? kernelMesh.adapter : liveMeshCopy);
     if (mesh) {
+      if (mesh === kernelMesh?.adapter) {
+        if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+        setSurfacesWorkGalleryOpen(false);
+        setActiveProjectDocumentId(null);
+      }
       setSavedMeshModuleView(true);
       // Consume any pending Surface-presentation restore before setting the
       // Mesh's clean view; its effect would otherwise re-enable old overlays.
@@ -84522,21 +84656,11 @@ case "mobius":
       const document = resolved.get(entry.expected.id)!;
       if (document.format === "math3d.graph2d-document") graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
       if (document.format === "math3d.mesh-document" && meshDocumentEditable(document)) {
-        const references = new Map<string, import("@math3d/core").MeshResourceReference>([[document.source.resource.id, document.source.resource]]);
         const replay = entry.replay?.payload as unknown as MeshReplayBundle | undefined;
-        if (replay) {
-          references.set(replay.checkpoint.document.source.resource.id, replay.checkpoint.document.source.resource);
-          for (const transaction of replay.transactions) for (const command of [...transaction.commands, ...transaction.inverseCommands]) if (command.command.type === "mesh.resource.commit") {
-            const reference = (command.command.payload as unknown as { source: { resource: import("@math3d/core").MeshResourceReference } }).source.resource;
-            references.set(reference.id, reference);
-          }
-        }
-        const buffers = [...references.values()].map((reference) => {
-          const bytes = resources?.bytes({ kind: "mesh-buffers", id: reference.id }) ?? restoredProjectRef.current?.meshes.get(document.identity.id)?.resources.bytes(reference) ?? meshDocumentAdapterRef.current?.resources.bytes(reference);
-          if (!bytes) throw new TypeError(`Missing Mesh source resource '${reference.id}'.`);
-          return { reference, bytes };
-        });
-        meshes.set(document.identity.id, replay ? MeshDocumentAdapter.restoreReplay({ ...replay, resources: buffers }) : MeshDocumentAdapter.restore({ document, resourceBytes: buffers[0]!.bytes }));
+        meshes.set(document.identity.id, restoreNativeMeshAdapter(document, replay, reference =>
+          resources?.bytes({ kind: "mesh-buffers", id: reference.id }) ??
+          restoredProjectRef.current?.meshes.get(document.identity.id)?.resources.bytes(reference) ??
+          meshDocumentAdapterRef.current?.resources.bytes(reference)));
       }
       if (document.format === "math3d.volume-document" && volumeDocumentEditable(document)) {
         volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1], resources));
@@ -84557,7 +84681,7 @@ case "mobius":
     const checkpoint = createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => ({ ...entry, checkpoint: resolved.get(entry.expected.id)!, replay: null })) });
     projectNavigationRef.current = new ProjectNavigation();
     reopenGraphWorkspace(checkpoint); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null);
-    restoredProjectRef.current = { workspace, graphs, curves, surfaces, geometries, topologies, complexes, volumes, meshes, resources,
+    restoredProjectRef.current = { workspace, graphs, curves, surfaces, geometries, topologies, complexes, volumes, meshes, resources, owner,
       projectTags: owner?.metadata.tags ?? [], additional, context };
     liveProjectMeshCopiesRef.current = null;
     const linked = [...meshes.values()].filter(adapter =>
@@ -84893,6 +85017,8 @@ case "mobius":
   };
 
   const savedMeshActive = activeKernelModule === "mesh" && !additionalActiveId && Boolean(activeProjectDocumentId && meshDocumentAdapterRef.current && activeProjectDocumentId === meshDocumentAdapterRef.current.document().identity.id && restoredProjectRef.current?.meshes.has(activeProjectDocumentId));
+  const kernelMeshEditor = activeKernelModule === "mesh" &&
+    reopenedKernelMeshRef.current?.adapter === meshDocumentAdapterRef.current ? reopenedKernelMeshRef.current : null;
   const savedMeshModuleActive = savedMeshActive && savedMeshModuleView;
   const hasSavedDocumentViewport = (Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView);
   const catenoidJourneyProject = activeNotebookProjectRef.current;
@@ -85047,8 +85173,6 @@ case "mobius":
   const convergenceDomain = activeCanonicalSurfaceDefinition.domain;
   const currentPatchMesh = measuredPatchMesh?.sourceKey === activeCanonicalSurfaceDefinition.identity.key &&
     measuredPatchMesh.result === surfaceReport.convergence ? measuredPatchMesh.mesh : null;
-  // Portable mesh validation currently covers the built-in Torus charts.
-  const recordedPatchMesh = presetMarkerMatches(activeCanonicalSurfaceDefinition, "torus") ? currentPatchMesh : null;
   const bakeMeasuredPatchMesh = () => {
     const definition = activeCanonicalSurfaceDefinition;
     if (!currentPatchMesh || surfaceConvergenceJob.current || activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
@@ -85083,7 +85207,7 @@ case "mobius":
   const openRecordedSurfacePatch = (snapshot: SavedSurfaceSnapshot) => {
     const report = snapshot.report;
     const mesh = report?.recordedPatchMesh;
-    if (!report || !mesh || verifyRecordedTorusMesh(report)?.status === "inconsistent") return;
+    if (!report || !mesh || verifyRecordedSurfacePatchMesh(report)?.status === "inconsistent") return;
     const { definition } = snapshot;
     const copyId = `${definition.identity.key}:recorded-patch:${crypto.randomUUID()}`;
     const { record, payload, geometry } = createMeasuredChartPatchMesh(definition, mesh, copyId);
@@ -85098,7 +85222,8 @@ case "mobius":
     selectionAvailable: !!convergenceFootprint,
     chartPatch: convergenceAvailability.selection && (convergenceDomain.kind === "graph" || convergenceDomain.kind === "parameter")
       ? { sourceKey: activeCanonicalSurfaceDefinition.identity.key, domain: convergenceDomain,
-        torusUSeam: torusUSeamAvailability(activeCanonicalSurfaceDefinition), onRun: runSurfaceConvergence } : undefined,
+        torusSeams: { u: torusSeamAvailability(activeCanonicalSurfaceDefinition, "u"),
+          v: torusSeamAvailability(activeCanonicalSurfaceDefinition, "v") }, onRun: runSurfaceConvergence } : undefined,
     availability: convergenceAvailability.selection && !convergenceFootprint
       ? "Run the whole chart, enter chart bounds, or select mapped samples in the chart or curvature histogram."
       : convergenceAvailability.reason,
@@ -85177,12 +85302,12 @@ case "mobius":
     const saved = await handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
       kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`,
       visible: true, resultReceipt: surfaceResultReceipt(result) }, result,
-      recordedPatchMesh ? { ...surfaceReport, recordedPatchMesh } : surfaceReport,
+      currentPatchMesh ? { ...surfaceReport, recordedPatchMesh: currentPatchMesh } : surfaceReport,
       { field: surfaceCurvatureScalar, palette: colorPalette, rangeMode: surfaceCurvatureRangeMode, range: surfaceReportRange, viewerImage: surfaceReportViewerImage });
     if (saved && surfaceSnapshotSourceKeyRef.current === identity.key) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
       request, payload, backend: "Surface report assembly", now }));
   }, [activeCanonicalSurfaceDefinition, surfaceReport, surfaceAnalysisResultStore, handleSaveSurfaceSnapshot, surfaceCurvatureScalar,
-    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage, recordedPatchMesh]);
+    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage, currentPatchMesh]);
   const handleExportSurfaceReport = useCallback((format: "json" | "csv") => {
     const evidence = createSurfaceReportEvidence(surfaceReport);
     const content = format === "json" ? surfaceReportEvidenceJson(evidence) : surfaceReportEvidenceCsv(evidence);
@@ -85359,6 +85484,19 @@ case "mobius":
     setParamProbeToken(token => token + 1);
     setParamResolution(resolution => Math.min(resolution, 40));
   };
+  const showAtlasImplicitCopy = (document: Parameters<typeof atlasImplicitEditorSeed>[0]) => {
+    const seed = atlasImplicitEditorSeed(document);
+    if (!seed) return;
+    leaveProjectDocumentView();
+    if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setRestoredSurfaceAdapter(null);
+    setMode("surfaces"); setDatasetKind("surface"); setSurfaceViewerKind("implicit");
+    setImplicitSurfaceId("implicit_custom"); setImplicitExpr(seed.expression);
+    setImplicitDomains(previous => ({...previous, implicit_custom:{xSpan:seed.halfExtent,ySpan:seed.halfExtent}}));
+    setSurfacesPanelState("work"); setSurfacesLeftTab("analysis"); setSurfacesWorkGalleryOpen(false);
+    setRightPanelTab("inspector"); if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
+    setCompareEnabled(false); setSurfaceInspectDerivedMesh(false); setProbeEnabled(false);
+  };
   const openAtlasReference = (reference: AtlasSurfaceReference) => {
     const instance = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + String(Math.random());
     const atlasDocument = createAtlasSurfaceDocument(reference, instance);
@@ -85434,7 +85572,7 @@ case "mobius":
                         key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
                         current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
                         onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>
-                      <AtlasCataloguePanel mode="surface" onOpenSurface={document => showAtlasDocument(new SurfaceDocumentAdapter(document), {})}/>
+                      <AtlasCataloguePanel mode="surface" onOpenImplicit={showAtlasImplicitCopy} onOpenSurface={document => showAtlasDocument(new SurfaceDocumentAdapter(document), {})}/>
                       <NativeGeometryStudyPanel key={nativeStudySurface ? JSON.stringify([nativeStudySurface.identity.id,nativeStudySurface.identity.revision,nativeStudySurface.identity.structuralHash]) : "unqualified-surface"}
                         context="Surface" source={nativeStudySurface} onPromote={canPromoteNativeStudy ? promoteNativeStudy : undefined}/>
                     </>}
@@ -86279,6 +86417,7 @@ case "mobius":
                           onCancel: meshComponents.cancel,
                           onSelect: meshComponents.select,
                           onSave: saveSelectedMeshComponent,
+                          onRemove: meshComponentCount > 1 ? handleRemoveMeshComponent : undefined,
                           crossings: {
                             first: meshCrossings.current?.first,
                             second: meshCrossings.current?.second,
@@ -86751,7 +86890,7 @@ case "mobius":
   const geometryInspectedEntry = geometryInspectedEntryId ? geometryExplorerIndex.byId.get(geometryInspectedEntryId) ?? null : null;
   const geometryInspectedObject = geometryInspectedEntry?.kind === "object" ? geometrySelectedSceneObject : null;
   const geometryInspectedPrimitive = geometryInspectedObject && "type" in geometryInspectedObject ? geometryInspectedObject : null;
-  const geometryInspectedMath = useMemo(() => inspectGeometryDefinition(geometryInspectedPrimitive), [geometryInspectedPrimitive]);
+  const geometryInspectedMath = geometryInspectedObject ? geometrySelectedDefinition : EMPTY_GEOMETRY_INSPECTOR_DEFINITION;
   const geometryInspectedMesh = geometryInspectedObject ? geometrySelectedSceneMeshInfo : null;
   const geometryInspectedSphere = geometryInspectedMath.sphere;
   const geometryInspectedPlaneContact = geometryInspectedSphere
@@ -86762,18 +86901,6 @@ case "mobius":
     ? geometryExplorerInputs(geometryInspectedEntry) : [];
   const geometryInspectedCanAnalyzeCurvature = geometryInspectedPrimitive && !isGeometryScenePoint(geometryInspectedPrimitive)
     && Boolean(geometryInspectedMesh && geometryReportObjectSurface(geometryInspectedPrimitive));
-  const geometryInspectorRepresentation = geometryInspectedEntry && <GeometryInspectorSection title="Representation" testId="geometry-properties-mesh">
-    <GeometryInspectorFacts rows={[
-      { label: "Mathematical source", value: geometryInspectedObject ? geometryInspectedMath.source : geometryInspectedEntry.state },
-      ...(geometryInspectedMesh ? [
-        { label: "Display representation", value: "Triangle mesh" },
-        { label: "Vertices", value: geometryInspectedMesh.vertCount.toLocaleString() },
-        { label: "Faces", value: geometryInspectedMesh.triCount.toLocaleString() },
-        ...(geometryInspectedMesh.dimensions ? [{ label: "Display bounds", value: `${fmt3(geometryInspectedMesh.dimensions)} units` }] : []),
-      ] : []),
-      ...geometryInspectedMath.representation,
-    ]} />
-  </GeometryInspectorSection>;
   const handleGeometryInspectorTangent = () => {
     if (!geometryInspectedSphere || !geometryInspectedObject) return;
     const surfacePoint = geometryProbeSelectionDetails?.pick && geometryProbeSelectionDetails.objectId === geometryInspectedObject.id && !geometryProbeSelectionDetails.stale
@@ -86831,6 +86958,54 @@ case "mobius":
     setParamDomains(previous => ({ ...previous, custom: surface.domain }));
     setMode("surfaces");
   };
+  const geometryInspectorRepresentation = geometryInspectedEntry && <GeometryRepresentationInspector
+    key={geometryInspectedEntry.id}
+    source={geometryInspectedObject ? geometrySourceLabel : geometryInspectedEntry.state}
+    definition={geometryInspectedEntry.definition} equation={geometryInspectedMath.equation}
+    invariants={geometryInspectedMath.invariants}
+    sphere={geometryInspectedSphere} scale={Math.abs(geometryInspectedObject?.transform.scale.x ?? 1)}
+    displayMesh={geometryInspectedObject ? geometrySelectedSceneMesh : null}
+    displayFacts={[
+      ...(geometryInspectedMesh ? [
+        { label: "Vertices", value: geometryInspectedMesh.vertCount.toLocaleString() },
+        { label: "Faces", value: geometryInspectedMesh.triCount.toLocaleString() },
+        ...(geometryInspectedMesh.dimensions ? [{ label: "Local mesh bounds", value: `${fmt3(geometryInspectedMesh.dimensions)} units` }] : []),
+      ] : []),
+      ...geometryInspectedMath.representation,
+    ]}
+    resolution={geometryInspectedPrimitive?.type === "sphere" ? {
+      longitude: Math.max(3, Math.round(Number(geometryInspectedPrimitive.params.widthSegments ?? 32))),
+      latitude: Math.max(2, Math.round(Number(geometryInspectedPrimitive.params.heightSegments ?? 20))),
+    } : undefined}
+    onResolution={geometryInspectedSphere && geometryInspectedPrimitive && !geometryInspectedEntry.locked && !IS_REPLAY_MODE ? (longitude, latitude) => {
+      const id = geometryInspectedPrimitive.id;
+      handleUpdateGeometryParams(id, { widthSegments: longitude, heightSegments: latitude });
+      setGeometryObjectParamDrafts(previous => {
+        const draft = previous[id];
+        if (!draft || !("widthSegments" in draft || "heightSegments" in draft)) return previous;
+        const { widthSegments, heightSegments, ...remaining } = draft;
+        const next = { ...previous };
+        if (Object.keys(remaining).length) next[id] = remaining;
+        else delete next[id];
+        return next;
+      });
+    } : undefined}
+    onOpenSurface={geometryInspectedSphere ? handleGeometryInspectorOpenSurface : undefined}
+    editableMesh={geometryInspectedMesh && <>
+      {geometryMeshParentId && geometryExplorerIndex.byId.has(explorerSceneObjectId(geometryMeshParentId)) &&
+        <button type="button" onClick={() => selectGeometryExplorerEntry(explorerSceneObjectId(geometryMeshParentId))}>
+          Inspect linked Geometry source
+        </button>}
+      {geometrySelectedMeshRelations.filter(relation => !relation.ephemeral && relation.sourceGeometryId === geometryInspectedObject?.id
+        && geometryDatasetMeshObjects.some(object => object.id === relation.meshId)).map(relation => (
+        <div key={relation.id} className="geometry-object-inspector-buttons">
+          <button type="button" onClick={() => handleOpenGeometryMeshRelation(relation)}>Open linked mesh</button>
+          <span>{relation.status} · source revision {relation.sourceRevision}</span>
+        </div>
+      ))}
+      <button type="button" onClick={handleSendSelectedGeometryObjectToMeshModule}>Open current triangles in Mesh</button>
+    </>}
+  />;
   const handleGeometryInspectorAddWorkbook = () => {
     if (!geometryInspectedEntry || IS_REPLAY_MODE) return;
     const { id, name, definition } = geometryInspectedEntry;
@@ -86999,7 +87174,7 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) ||
+        canNavigateDocument={(id, module) => (module === "mesh" && (liveProjectMeshCopies()?.has(id) || reopenedKernelMeshRef.current?.documentId === id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) ||
           (module === "surface" && reopenedKernelSurfacesRef.current.has(id)) ||
           restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
@@ -87091,6 +87266,8 @@ case "mobius":
         onReopen={reopenGraphWorkspace}
         onReopenMixedWorkspace={reopenMixedKernelWorkspace}
         captureForSave={captureKernelWorkspaceForSave}
+        bindVolumeArchive={bindSavedKernelVolume}
+        bindMeshArchive={bindSavedKernelMesh}
         onRestoreProject={reopenProjectWorkspace}
         resourceReader={readCurrentProjectResource}
         graphDocumentId={graph2dDocument.identity.id}
@@ -89848,6 +90025,8 @@ case "mobius":
       </div>}
       {restoredTopologyAdapter && mode === "topology" && <div data-testid="project-topology-editor" style={{ padding: "6px 14px" }}>Saved Topology · {restoredTopologyAdapter.current().name} · {restoredTopologyAdapter.document().identity.id} · Projects → Save project keeps these edits.</div>}
       {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={(restoreSettings = false) => activateRestoredVolume(restoredVolumeAdapter!, restoreSettings)} />}
+      {kernelMeshEditor && <MeshProjectEditor key={kernelMeshEditor.documentId} adapter={kernelMeshEditor.adapter} kernelWorkspace
+        onRestore={() => navigateRestoredDocument(kernelMeshEditor.documentId, "mesh")} />}
       {restoredComplexAdapter && activeKernelModule === "complex" && <ScientificProjectEditor adapter={restoredComplexAdapter} spec={complexMapSpec} onChange={updateComplexMapSpec}
         kernelWorkspace={restoredComplexAdapter === reopenedKernelComplexRef.current}
         onRestore={() => navigateRestoredDocument(restoredComplexAdapter.document().identity.id, "complex")} />}
@@ -106335,8 +106514,12 @@ case "mobius":
                         {geometrySelectedDatasetMeshObject.promotion?.sectionCut && (() => {
                           const { sectionCut, sourceRevision } = geometrySelectedDatasetMeshObject.promotion;
                           return <p data-testid="geometry-section-mesh-provenance" style={{ fontSize: 11 }}>
-                            {sectionCut.sourceName} · source revision {sourceRevision} · {sectionCut.side} section side<br />
-                            Plane origin {fmt3(sectionCut.plane.origin)} · normal {fmt3(sectionCut.plane.normal)}
+                            {sectionCut.sourceName} · source revision {sourceRevision} · {"planes" in sectionCut ? "section slice" : `${sectionCut.side} section side`}<br />
+                            {"planes" in sectionCut ? <>
+                              Lower plane origin {fmt3(sectionCut.planes.lower.origin)} · offset {fmt(sectionCut.planes.lower.offset)}<br />
+                              Upper plane origin {fmt3(sectionCut.planes.upper.origin)} · offset {fmt(sectionCut.planes.upper.offset)}<br />
+                              Normal {fmt3(sectionCut.planes.lower.normal)}
+                            </> : <>Plane origin {fmt3(sectionCut.plane.origin)} · normal {fmt3(sectionCut.plane.normal)}</>}
                           </p>;
                         })()}
                         {geometryCreateActionStatus && (
@@ -109114,6 +109297,9 @@ case "mobius":
                                 onMeasure={() => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view: "whole" })}
                                 onView={view => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view })}
                                 onCreate={handleCreateSectionSolid} />}
+                              {geometrySelectedSceneMesh && <GeometrySectionSliceControls
+                                key={`${geometrySelectedSceneMesh.id}:${fmt3(geometrySectionPreview.normal)}`}
+                                onCreate={handleCreateSectionSlice} />}
                               <div><strong>number of segments:</strong> {geometrySectionPreview.section.segmentCount.toLocaleString()}</div>
                               <div><strong>closed:</strong> {geometrySectionPreview.section.closed ? "yes" : "no"}</div>
                               <div>
@@ -113603,7 +113789,7 @@ case "mobius":
                       {geometryInteraction.phase !== "selected" && geometryInteraction.phase !== "idle" &&
                         <span data-testid="geometry-inspector-interaction">{geometryInteraction.instruction}</span>}
                       {!geometryInteraction.placement && geometryInspectedEntry && <span>
-                        {[geometryInspectedSphere ? "Analytic solid" : geometryInspectedObject ? geometryInspectedMath.source : null,
+                        {[geometryInspectedSphere ? "Analytic solid" : geometryInspectedObject ? geometrySourceLabel : null,
                           geometryInspectedEntry.state, geometryInspectedEntry.status ?? (
                             geometryInspectedPrimitive?.type === "sphere" && !isGeometryScenePoint(geometryInspectedPrimitive) && !geometryInspectedMath.equation
                               ? "Invalid definition" : "Valid"), geometryInspectedEntry.locked ? "Locked" : null]
@@ -114172,6 +114358,7 @@ case "mobius":
                     ) : geometryRightPanelTab === "analysis" ? (
                       <div style={{ display: "grid", gap: 8 }}>
                       {geometryInspectedMath.invariants.length > 0 && <GeometryInspectorInvariants invariants={geometryInspectedMath.invariants} />}
+                      {geometryInspectorRepresentation}
                       {geometryInspectedPlaneContact && <GeometryInspectorSection title="Intersection with drawing plane">
                         <GeometryInspectorFacts rows={[
                           { label: "Plane", value: geometryConstructionPlane.label },

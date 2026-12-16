@@ -432,7 +432,7 @@ export type SurfaceConvergencePayload = {
   scope: "whole" | "selection" | "chart-bounds";
   /** The measured rectangle, unwrapped for a seam crossing, otherwise the source domain. */
   domain: CanonicalSurfaceDefinition["domain"];
-  seam?: { axis: "u"; start: number; end: number; period: number };
+  seam?: { axis: "u" | "v"; start: number; end: number; period: number };
   patchGaussBonnet?: SurfaceTorusPatchGaussBonnet;
   torusVolumeReference?: number;
   areaQualification?: SurfaceConvergenceAreaQualification;

@@ -112,6 +112,13 @@ details**.
   enclosed pole multiplicity. A clockwise polygon keeps its original signed
   integral and vertex order. Boundary contact or unresolved winding leaves the
   count unavailable.
+  After a positive count, **Locate preimages** searches within the contour's
+  bounding rectangle and checks disjoint disks inside the saved shape with local
+  winding. Each reported disk has a radius and an estimated count with
+  multiplicity. Pin an approximate location or inspect the center of a disk
+  containing multiple preimages. The search reports any count it could not
+  locate. Reopening or editing the inputs clears the locations
+  so you can run a fresh search.
 - **Taylor/Laurent explorer** accepts center, order (1–16), and coefficient-circle
   radius. Clicking the Z-plane changes the center. Coefficients use 256/512-sample
   Cauchy/Fourier estimates with an agreement indicator. Taylor estimates must

@@ -7,7 +7,7 @@ import type { VolumeObject, VolumeDerivedResult } from "./contracts";
 import type { VolumeDerivedQualification } from "./derivedQualification";
 import type { VolumeSegmentationQualification } from "./segmentationQualification";
 import type { VolumeLabelDefinition, VolumeLabelStatistics } from "./segmentation";
-import { VOLUME_PEARSON_METHOD_LABEL, type VolumeComparisonSummary, type VolumeAlignmentPolicy, type VolumeLabelComparison } from "./comparison";
+import { VOLUME_COMPARISON_CHANGE_MASK, VOLUME_PEARSON_METHOD_LABEL, type VolumeComparisonSummary, type VolumeAlignmentPolicy, type VolumeLabelComparison } from "./comparison";
 import { volumeFieldMaps, volumeConfusionMap } from "./volumeVisualReport";
 import type { PinnedVolumeProbe, VolumeProbeComparison } from "./probes";
 import { isPinnedVolumeProbeStale, volumeProbeGradientLabel } from "./probes";
@@ -178,13 +178,17 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
     c.provenance.alignmentPolicy === comparison.alignment && c.changeThreshold === comparison.threshold;
   add("comparison", "Comparison", "compare", "Volume A/B comparison", c ? [
     row("Finite pairs", c.metrics.finitePairCount, "count"), row("Missing pairs", c.metrics.missingPairCount, "count"),
+    row("Finite pair fraction", c.metrics.finitePairFraction, "dimensionless"),
+    ...(c.metrics.unavailableReason ? [row("Comparison metrics unavailable", c.metrics.unavailableReason)] : []),
     row("Mean signed difference", c.metrics.signedMeanDifference, valueUnit), row("Mean absolute difference", c.metrics.absoluteMeanDifference, valueUnit),
     row("Mean relative difference", c.metrics.relativeMeanDifference, "dimensionless"),
     ...Object.entries(c.metrics.norms).map(([name, value]) => row(name, value, valueUnit)),
     row("Correlation", c.metrics.correlation, "dimensionless"), row("Correlation method", VOLUME_PEARSON_METHOD_LABEL),
     ...(c.provenance.correlation.unavailableReason ? [row("Correlation unavailable", c.provenance.correlation.unavailableReason)] : []),
     row("Changed voxels", c.metrics.changedVoxelCount, "count"),
+    row("Unchanged voxels", c.metrics.unchangedVoxelCount, "count"),
     row("Changed fraction", c.metrics.changedFraction, "dimensionless"), row("Source A", c.provenance.volumeA), row("Source B", c.provenance.volumeB),
+    row("Change mask codes", c.provenance.changeMaskCodes),
     row("Alignment", c.provenance.alignmentPolicy), row("Interpolation", c.provenance.interpolation),
     row("Coordinate units and conversion", c.provenance.coordinates), row("Target grid", c.provenance.target),
   ] : [], "Captured A and active B scalar comparison. Source/settings qualification is supplied by the comparison workspace.", {
@@ -195,10 +199,21 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
   });
   const comparisonReport = result.at(-1)!.report;
   if (comparisonReport.qualification.status === "current" && c && resolveArray) {
-    const difference = resolveArray(c.fields.signedDifference);
-    if (difference) comparisonReport.maps = volumeFieldMaps("difference", "Signed difference B − A", difference,
-      c.provenance.target.dimensions, valueUnit, null, true);
-    if (!comparisonReport.maps?.length) comparisonReport.warnings.push("Difference field storage is unavailable; spatial previews are omitted.");
+    const dims = c.provenance.target.dimensions;
+    const maps = [];
+    if (c.metrics.finitePairCount) {
+      const difference = resolveArray(c.fields.signedDifference);
+      if (difference) maps.push(...volumeFieldMaps("difference", "Signed difference B − A", difference, dims, valueUnit, null, true));
+      if (!difference) comparisonReport.warnings.push("Difference field storage is unavailable.");
+    }
+    const mask = resolveArray(c.fields.changeMask);
+    if (mask) maps.push(...volumeFieldMaps("change-mask", "Change mask", mask, dims, "", null, false, [
+      { value: VOLUME_COMPARISON_CHANGE_MASK.unchanged, label: "Unchanged", color: "#167d80" },
+      { value: VOLUME_COMPARISON_CHANGE_MASK.changed, label: "Changed", color: "#ba6022" },
+      { value: VOLUME_COMPARISON_CHANGE_MASK.unpaired, label: "Unpaired", color: "#d8dee5" },
+    ]));
+    if (!mask) comparisonReport.warnings.push("Change mask storage is unavailable.");
+    if (maps.length) comparisonReport.maps = maps;
   }
   add("derived", "Rendering & extraction", "derived", "Derived surface inventory", [row("Retained results", workspace.derived.length, "count"),
     ...workspace.derived.map(entry => row(entry.label, { id: entry.id, state: workspace.derivedQualifications[entry.id]?.status ?? "unavailable" }))],
