@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 const viewportControls = (target: Locator | Page) => target.getByTestId("geometry-viewport-tools");
 
@@ -30,4 +30,13 @@ export async function fitGeometryViewport(target: Locator | Page) {
   const toolbar = viewportControls(target);
   await toolbar.getByText("Framing", { exact: true }).click();
   await toolbar.getByRole("button", { name: "Fit all", exact: true }).click();
+}
+
+
+export async function expectGeometryWireframe(page: Page) {
+  const toolbar = viewportControls(page);
+  const display = toolbar.locator("summary").filter({ hasText: /^Display$/ });
+  await display.click();
+  await expect(toolbar.getByRole("button", { name: "Wireframe", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await display.click();
 }

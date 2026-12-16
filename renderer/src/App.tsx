@@ -87150,6 +87150,349 @@ case "mobius":
       <button type="button" disabled={IS_REPLAY_MODE} onClick={handleGeometryInspectorAddWorkbook}>Add to Workbook</button>
     </div>
   </GeometryInspectorSection>;
+  const geometryInspectorMeshSource = geometrySelectedSceneMeshInfo && (
+    <>
+    {geometryRoundTripDemoFeedback?.objectId === geometrySelectedSceneObject?.id && ((feedback: NonNullable<typeof geometryRoundTripDemoFeedback>) => (
+      <div
+        data-testid="geometry-roundtrip-demo-banner"
+        style={{
+          marginTop: 6,
+          border: "1px solid #7dd3fc",
+          borderRadius: 8,
+          padding: "8px 9px",
+          background: "#ecfeff",
+          color: "#0f3557",
+          display: "grid",
+          gap: 5,
+          boxShadow: "0 8px 22px rgba(14,165,233,0.16)",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <strong>Round-trip demo complete</strong>
+          <span style={{ color: "#075985", fontWeight: 800 }}>
+            {feedback.presetLabel}
+          </span>
+        </div>
+        <div>{feedback.pipelineLabel}</div>
+        <div style={{ fontWeight: 800 }}>{feedback.countsLabel}</div>
+        <div style={{ color: "#075985" }}>
+          Latest: {feedback.latestTopologyLabel}
+          {" -> "}
+          {feedback.resultLabel}
+        </div>
+        <div style={{ color: "#475569" }}>
+          Saves mesh shape + topology history, not scene transform/material unless included below.
+        </div>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            color: "#0f3557",
+            fontWeight: 700,
+          }}
+        >
+          <input
+            type="checkbox"
+            data-testid="geometry-roundtrip-demo-include-transform"
+            checked={geometryRoundTripDemoIncludeTransform}
+            onChange={(event) => setGeometryRoundTripDemoIncludeTransform(event.target.checked)}
+          />
+          Include object transform
+        </label>
+        <div data-testid="geometry-roundtrip-demo-save-details" style={{ color: "#155e75", fontWeight: 700 }}>
+          Includes: mesh, topology history
+          {geometryRoundTripDemoIncludeTransform ? ", transform" : "; no scene transform/material"}
+        </div>
+        <div data-testid="geometry-roundtrip-demo-geometry-save-details" style={{ color: "#155e75", fontWeight: 700 }}>
+          Geometry preset includes object transform, material, mesh, and linked topology source.
+        </div>
+        <div
+          data-testid="geometry-roundtrip-demo-checklist"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))",
+            gap: 4,
+            color: "#155e75",
+            fontWeight: 700,
+          }}
+        >
+          {[
+            "Loaded preset",
+            "Applied topology edit",
+            "Promoted to Geometry",
+            "Linked source visible",
+          ].map((item) => (
+            <span key={`geometry-roundtrip-check-${item}`}>OK {item}</span>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-replay"
+            onClick={() =>
+              handleRunSurfaceMeshTopologyFullRoundTripDemoPreset(
+                feedback.presetId
+              )
+            }
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Replay demo
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-copy-summary"
+            onClick={handleCopyGeometryRoundTripDemoSummary}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Copy demo summary
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-save-gallery"
+            onClick={handleSaveGeometryRoundTripDemoGalleryExample}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            {feedback.savedExampleId
+              ? "Saved as Gallery example"
+              : "Save as Gallery example"}
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-save-geometry"
+            onClick={handleSaveGeometryRoundTripDemoObjectPreset}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            {feedback.savedGeometryPresetId
+              ? "Saved as Geometry preset"
+              : "Save as Geometry preset"}
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-open-source"
+            onClick={() => handleOpenGeometryMeshTopologySource("current")}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Open Mesh Source
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-roundtrip-demo-restore-before"
+            onClick={() => handleOpenGeometryMeshTopologySource("before")}
+            disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Restore Before
+          </button>
+        </div>
+      </div>
+    ))(geometryRoundTripDemoFeedback!)}
+    {geometryRestoredPresetInspectorDetails && (
+      <div
+        data-testid="geometry-restored-preset-card"
+        style={{
+          marginTop: 6,
+          border: "1px solid #bbf7d0",
+          borderRadius: 8,
+          padding: "7px 8px",
+          background: "#f0fdf4",
+          color: "#14532d",
+          display: "grid",
+          gap: 5,
+          fontSize: 10.5,
+          boxShadow: "0 8px 18px rgba(34,197,94,0.12)",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+          <strong>Restored Geometry preset</strong>
+          <span
+            style={{
+              border: "1px solid #86efac",
+              borderRadius: 999,
+              padding: "1px 6px",
+              background: "#dcfce7",
+              color: "#166534",
+              fontWeight: 800,
+            }}
+          >
+            Saved from round-trip demo
+          </span>
+        </div>
+        <div>{geometryRestoredPresetInspectorDetails.presetName}</div>
+        <div style={{ fontWeight: 800 }}>
+          Counts: {geometryRestoredPresetInspectorDetails.countsLabel}
+        </div>
+        <div>
+          Source topology step: {geometryRestoredPresetInspectorDetails.latestTopologyLabel}
+          {" -> "}
+          {geometryRestoredPresetInspectorDetails.resultLabel}
+        </div>
+        <div>Saved: {new Date(geometryRestoredPresetInspectorDetails.savedAt).toLocaleString()}</div>
+        <div style={{ color: "#166534", fontWeight: 700 }}>
+          {geometryRestoredPresetInspectorDetails.hasLinkedSource
+            ? "Linked Mesh source and history restored."
+            : "Preset restored; linked Mesh source metadata is unavailable."}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            data-testid="geometry-restored-preset-open-source"
+            onClick={() => handleOpenGeometryMeshTopologySource("current")}
+            disabled={!geometryRestoredPresetInspectorDetails.hasLinkedSource}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Open Mesh Source
+          </button>
+          <button
+            type="button"
+            data-testid="geometry-restored-preset-open-history"
+            onClick={() => {
+              setGeometryProceduralPanelTab("history");
+              setGeometryRightPanelTab("history");
+            }}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Open History
+          </button>
+        </div>
+      </div>
+    )}
+    {(geometrySelectedMeshTopologyHandoff || geometrySelectedPlainMeshHandoff) && (
+      <div
+        data-testid="geometry-right-linked-mesh-source"
+        style={{
+          marginTop: 6,
+          border:
+            geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id
+              ? "2px solid #0ea5e9"
+              : "1px solid #bae6fd",
+          borderRadius: 8,
+          padding: "7px 8px",
+          background:
+            geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id ? "#e0f2fe" : "#f0f9ff",
+          color: "#0f3557",
+          display: "grid",
+          gap: 5,
+          fontSize: 10.5,
+          boxShadow:
+            geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id
+              ? "0 0 0 4px rgba(14,165,233,0.16), 0 12px 24px rgba(14,165,233,0.18)"
+              : "none",
+          transition: "border-color 160ms ease, background 160ms ease, box-shadow 160ms ease",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+          <strong>Linked Mesh edit source</strong>
+          <span
+            style={{
+              border: "1px solid #7dd3fc",
+              borderRadius: 999,
+              padding: "1px 6px",
+              background: "#e0f2fe",
+              color: "#075985",
+              fontWeight: 700,
+            }}
+          >
+            {geometrySelectedMeshTopologyHandoff
+              ? `${geometrySelectedMeshTopologyHandoff.steps.length} step${
+                  geometrySelectedMeshTopologyHandoff.steps.length === 1 ? "" : "s"
+                }`
+              : "0 steps"}
+          </span>
+        </div>
+        <div>
+          Source:{" "}
+          {geometrySelectedMeshTopologyHandoff
+            ? `${geometrySelectedMeshTopologyHandoff.sourceMesh} (${geometrySelectedMeshTopologyHandoff.sourceViewer})`
+            : `${geometrySelectedPlainMeshHandoff?.sourceMesh ?? "Mesh"} (${
+                geometrySelectedPlainMeshHandoff?.sourceViewer ?? "mesh"
+              })`}
+        </div>
+        <div>
+          Latest:{" "}
+          {geometrySelectedMeshTopologyHandoff?.latest
+            ? `${geometrySelectedMeshTopologyHandoff.latest.action} on ${geometrySelectedMeshTopologyHandoff.latest.target} -> ${geometrySelectedMeshTopologyHandoff.latest.result}`
+            : geometrySelectedPlainMeshHandoff?.sourceLabel ?? "No Mesh topology edits recorded"}
+        </div>
+        <div>
+          Counts:{" "}
+          {(() => {
+            const feedback = geometryMeshRoundTripUpdateFeedback;
+            if (feedback && feedback.objectId === geometrySelectedSceneObject?.id) return feedback.countsLabel;
+            return geometrySelectedSceneMeshInfo
+              ? `${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()}V / ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()}F`
+              : "n/a";
+          })()}
+        </div>
+        {geometrySelectedDatasetMeshObject?.sourceSelectionOverlay && (
+          <div>
+            Selection overlay: {geometrySelectedDatasetMeshObject.sourceSelectionOverlay.status}
+          </div>
+        )}
+        <div style={{ color: "#075985", fontWeight: 700 }}>
+          {geometrySelectedMeshTopologyHandoff
+            ? geometrySelectedMeshTopologyHandoffHistoryEntry
+              ? "Round-trip linked · source snapshot available · history available"
+              : "Round-trip linked · history available · source snapshots unavailable"
+            : "Round-trip linked · current source available · no topology history"}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            data-testid="geometry-right-open-mesh-source"
+            onClick={() => handleOpenGeometryMeshTopologySource("current")}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Open Mesh Source
+          </button>
+          {geometrySelectedMeshTopologyHandoff && (
+            <>
+              <button
+                type="button"
+                data-testid="geometry-right-restore-mesh-before"
+                onClick={() => handleOpenGeometryMeshTopologySource("before")}
+                disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
+                title={
+                  geometrySelectedMeshTopologyHandoffHistoryEntry
+                    ? "Open the Mesh workspace at the state before this topology edit."
+                    : "Before snapshot is unavailable for this linked Mesh edit."
+                }
+                style={{ fontSize: 10, padding: "2px 7px" }}
+              >
+                Restore Before
+              </button>
+              <button
+                type="button"
+                data-testid="geometry-right-restore-mesh-after"
+                onClick={() => handleOpenGeometryMeshTopologySource("after")}
+                disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
+                title={
+                  geometrySelectedMeshTopologyHandoffHistoryEntry
+                    ? "Open the Mesh workspace at the state after this topology edit."
+                    : "After snapshot is unavailable for this linked Mesh edit."
+                }
+                style={{ fontSize: 10, padding: "2px 7px" }}
+              >
+                Restore After
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            data-testid="geometry-right-open-history"
+            onClick={() => {
+              setGeometryProceduralPanelTab("history");
+              setGeometryRightPanelTab("selection");
+            }}
+            style={{ fontSize: 10, padding: "2px 7px" }}
+          >
+            Open History
+          </button>
+        </div>
+      </div>
+    )}
+    </>
+  );
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-geometry-focus={geometrySceneFocusActive || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
@@ -100642,6 +100985,11 @@ case "mobius":
                         </button>
                       );
                     })}
+                    {geometryProceduralPanelTab === "scene" && geometryExplorerIsolation && (
+                      <button type="button" className="geometry-end-isolation" onClick={showGeometryExplorerObjects}>
+                        End isolation
+                      </button>
+                    )}
                   </nav>
                 )}
 
@@ -101128,9 +101476,6 @@ case "mobius":
                     <>
                     <div className="geometry-button-row">
                       <button type="button" onClick={openGeometryAddObjectPanel}>Add object</button>
-                      {geometryExplorerIsolation && (
-                        <button type="button" onClick={showGeometryExplorerObjects}>End isolation</button>
-                      )}
                     </div>
                     <GeometrySceneExplorer
                       entries={geometryExplorerEntries}
@@ -111816,7 +112161,7 @@ case "mobius":
                   !isGeometryStackedLayout && showGeometryRightPanel
                     ? `minmax(0, 1fr) 6px ${geometryRightPanelWidth}px`
                     : "minmax(0, 1fr)",
-                gridTemplateRows: !isGeometryStackedLayout ? "auto auto minmax(0, 1fr)" : undefined,
+                gridTemplateRows: !isGeometryStackedLayout ? "auto auto auto minmax(0, 1fr)" : undefined,
                 rowGap: isGeometryStackedLayout ? undefined : 4,
                 alignItems: "stretch",
               }}
@@ -111828,31 +112173,6 @@ case "mobius":
                 }}>
                   {geometryViewportTools}
                 </div>
-              )}
-              {!geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
-                geometryViewerControlsHaveRoom &&
-                !geometryPanelsAsDrawers &&
-                !isPhoneLandscapeLayout && (
-                <ViewerControlsModeSelect
-                  testId="geometry-viewer-controls-mode"
-                  value={geometryViewerControlsDensity}
-                  onChange={(mode: ViewerControlsMode) => {
-                    if (mode === "hidden") {
-                      setGeometryViewerControlsOpen(false);
-                      return;
-                    }
-                    setGeometryViewerControlsDensity(mode);
-                  }}
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    right:
-                      showGeometryRightPanel && !isGeometryStackedLayout
-                        ? geometryRightPanelWidth + 24
-                        : 10,
-                    zIndex: 60,
-                  }}
-                />
               )}
               {!geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
                 !geometryViewerControlsHaveRoom &&
@@ -111869,6 +112189,7 @@ case "mobius":
                     borderBottom: "1px solid #9fb0c7",
                     background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                     position: "relative",
+                    zIndex: 66,
                   }}
                 >
                   {geometryMode === "procedural" && <label style={{ position: "absolute", top: 7, left: 8, zIndex: 60, display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
@@ -112257,14 +112578,14 @@ case "mobius":
                 />
               </ViewerControlsStrip>
               )}
-              {geometryMode === "procedural" && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
+              {!geometrySceneFocusActive && geometryMode === "procedural" && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
                 <div
                   style={{
                     width: "100%",
                     maxWidth: "100%",
                     boxSizing: "border-box",
                     gridColumn: isGeometryStackedLayout ? undefined : "1",
-                    gridRow: isGeometryStackedLayout ? undefined : "2",
+                    gridRow: isGeometryStackedLayout ? undefined : "3",
                   }}
                 >
                 <ContextualActionStrip
@@ -112403,7 +112724,7 @@ case "mobius":
                       ? geometryAtlasHeight + 260 : 0,
                     minWidth: 0,
                     gridColumn: isGeometryStackedLayout ? undefined : "1",
-                    gridRow: geometrySceneFocusActive ? "2 / -1" : isGeometryStackedLayout ? undefined : "3",
+                    gridRow: geometrySceneFocusActive ? "2 / -1" : isGeometryStackedLayout ? undefined : "4",
                     overflow: "hidden",
                     background: "#f8fbff",
                     position: "relative",
@@ -113844,7 +114165,7 @@ case "mobius":
                     style={{
                       ...splitterStyle,
                       gridColumn: "2",
-                      gridRow: "1 / 4",
+                      gridRow: "1 / -1",
                     }}
                   />
                 )}
@@ -113862,7 +114183,7 @@ case "mobius":
                       order: isGeometryStackedLayout ? 3 : 0,
                       borderLeft: isGeometryStackedLayout ? "1px solid #d9e2ef" : undefined,
                       gridColumn: isGeometryStackedLayout ? undefined : "3",
-                      gridRow: isGeometryStackedLayout ? undefined : "1 / 4",
+                      gridRow: isGeometryStackedLayout ? undefined : "1 / -1",
                       ...geometryRightDrawerStyle,
                     }}
                   >
@@ -113915,6 +114236,7 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
+                        {geometryInspectedObject && geometryInspectorMeshSource}
                         {geometryInspectorActions}
                       </>
                     ) : geometryRightPanelTab === "transform" ? (
@@ -114047,141 +114369,6 @@ case "mobius":
                                   <strong>Vertices/Faces:</strong> {geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} /{" "}
                                   {geometrySelectedSceneMeshInfo.triCount.toLocaleString()}
                                 </div>
-                                {geometryRoundTripDemoFeedback?.objectId === geometrySelectedSceneObject?.id && ((feedback: NonNullable<typeof geometryRoundTripDemoFeedback>) => (
-                                  <div
-                                    data-testid="geometry-roundtrip-demo-banner"
-                                    style={{
-                                      marginTop: 6,
-                                      border: "1px solid #7dd3fc",
-                                      borderRadius: 8,
-                                      padding: "8px 9px",
-                                      background: "#ecfeff",
-                                      color: "#0f3557",
-                                      display: "grid",
-                                      gap: 5,
-                                      boxShadow: "0 8px 22px rgba(14,165,233,0.16)",
-                                    }}
-                                  >
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                                      <strong>Round-trip demo complete</strong>
-                                      <span style={{ color: "#075985", fontWeight: 800 }}>
-                                        {feedback.presetLabel}
-                                      </span>
-                                    </div>
-                                    <div>{feedback.pipelineLabel}</div>
-                                    <div style={{ fontWeight: 800 }}>{feedback.countsLabel}</div>
-                                    <div style={{ color: "#075985" }}>
-                                      Latest: {feedback.latestTopologyLabel}
-                                      {" -> "}
-                                      {feedback.resultLabel}
-                                    </div>
-                                    <div style={{ color: "#475569" }}>
-                                      Saves mesh shape + topology history, not scene transform/material unless included below.
-                                    </div>
-                                    <label
-                                      style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 6,
-                                        color: "#0f3557",
-                                        fontWeight: 700,
-                                      }}
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        data-testid="geometry-roundtrip-demo-include-transform"
-                                        checked={geometryRoundTripDemoIncludeTransform}
-                                        onChange={(event) => setGeometryRoundTripDemoIncludeTransform(event.target.checked)}
-                                      />
-                                      Include object transform
-                                    </label>
-                                    <div data-testid="geometry-roundtrip-demo-save-details" style={{ color: "#155e75", fontWeight: 700 }}>
-                                      Includes: mesh, topology history
-                                      {geometryRoundTripDemoIncludeTransform ? ", transform" : "; no scene transform/material"}
-                                    </div>
-                                    <div data-testid="geometry-roundtrip-demo-geometry-save-details" style={{ color: "#155e75", fontWeight: 700 }}>
-                                      Geometry preset includes object transform, material, mesh, and linked topology source.
-                                    </div>
-                                    <div
-                                      data-testid="geometry-roundtrip-demo-checklist"
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))",
-                                        gap: 4,
-                                        color: "#155e75",
-                                        fontWeight: 700,
-                                      }}
-                                    >
-                                      {[
-                                        "Loaded preset",
-                                        "Applied topology edit",
-                                        "Promoted to Geometry",
-                                        "Linked source visible",
-                                      ].map((item) => (
-                                        <span key={`geometry-roundtrip-check-${item}`}>OK {item}</span>
-                                      ))}
-                                    </div>
-                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-replay"
-                                        onClick={() =>
-                                          handleRunSurfaceMeshTopologyFullRoundTripDemoPreset(
-                                            feedback.presetId
-                                          )
-                                        }
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Replay demo
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-copy-summary"
-                                        onClick={handleCopyGeometryRoundTripDemoSummary}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Copy demo summary
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-save-gallery"
-                                        onClick={handleSaveGeometryRoundTripDemoGalleryExample}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        {feedback.savedExampleId
-                                          ? "Saved as Gallery example"
-                                          : "Save as Gallery example"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-save-geometry"
-                                        onClick={handleSaveGeometryRoundTripDemoObjectPreset}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        {feedback.savedGeometryPresetId
-                                          ? "Saved as Geometry preset"
-                                          : "Save as Geometry preset"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-open-source"
-                                        onClick={() => handleOpenGeometryMeshTopologySource("current")}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Open Mesh Source
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-roundtrip-demo-restore-before"
-                                        onClick={() => handleOpenGeometryMeshTopologySource("before")}
-                                        disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Restore Before
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))(geometryRoundTripDemoFeedback!)}
                                 {geometrySelectedSceneObject && (
                                   <div style={{ marginTop: 4 }}>
                                     <button
@@ -114202,210 +114389,7 @@ case "mobius":
                                     </button>
                                   </div>
                                 )}
-                                {geometryRestoredPresetInspectorDetails && (
-                                  <div
-                                    data-testid="geometry-restored-preset-card"
-                                    style={{
-                                      marginTop: 6,
-                                      border: "1px solid #bbf7d0",
-                                      borderRadius: 8,
-                                      padding: "7px 8px",
-                                      background: "#f0fdf4",
-                                      color: "#14532d",
-                                      display: "grid",
-                                      gap: 5,
-                                      fontSize: 10.5,
-                                      boxShadow: "0 8px 18px rgba(34,197,94,0.12)",
-                                    }}
-                                  >
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                                      <strong>Restored Geometry preset</strong>
-                                      <span
-                                        style={{
-                                          border: "1px solid #86efac",
-                                          borderRadius: 999,
-                                          padding: "1px 6px",
-                                          background: "#dcfce7",
-                                          color: "#166534",
-                                          fontWeight: 800,
-                                        }}
-                                      >
-                                        Saved from round-trip demo
-                                      </span>
-                                    </div>
-                                    <div>{geometryRestoredPresetInspectorDetails.presetName}</div>
-                                    <div style={{ fontWeight: 800 }}>
-                                      Counts: {geometryRestoredPresetInspectorDetails.countsLabel}
-                                    </div>
-                                    <div>
-                                      Source topology step: {geometryRestoredPresetInspectorDetails.latestTopologyLabel}
-                                      {" -> "}
-                                      {geometryRestoredPresetInspectorDetails.resultLabel}
-                                    </div>
-                                    <div>Saved: {new Date(geometryRestoredPresetInspectorDetails.savedAt).toLocaleString()}</div>
-                                    <div style={{ color: "#166534", fontWeight: 700 }}>
-                                      {geometryRestoredPresetInspectorDetails.hasLinkedSource
-                                        ? "Linked Mesh source and history restored."
-                                        : "Preset restored; linked Mesh source metadata is unavailable."}
-                                    </div>
-                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-restored-preset-open-source"
-                                        onClick={() => handleOpenGeometryMeshTopologySource("current")}
-                                        disabled={!geometryRestoredPresetInspectorDetails.hasLinkedSource}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Open Mesh Source
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-restored-preset-open-history"
-                                        onClick={() => {
-                                          setGeometryProceduralPanelTab("history");
-                                          setGeometryRightPanelTab("history");
-                                        }}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Open History
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-                                {(geometrySelectedMeshTopologyHandoff || geometrySelectedPlainMeshHandoff) && (
-                                  <div
-                                    data-testid="geometry-right-linked-mesh-source"
-                                    style={{
-                                      marginTop: 6,
-                                      border:
-                                        geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id
-                                          ? "2px solid #0ea5e9"
-                                          : "1px solid #bae6fd",
-                                      borderRadius: 8,
-                                      padding: "7px 8px",
-                                      background:
-                                        geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id ? "#e0f2fe" : "#f0f9ff",
-                                      color: "#0f3557",
-                                      display: "grid",
-                                      gap: 5,
-                                      fontSize: 10.5,
-                                      boxShadow:
-                                        geometryMeshInfoAccentObjectId === geometrySelectedSceneObject?.id
-                                          ? "0 0 0 4px rgba(14,165,233,0.16), 0 12px 24px rgba(14,165,233,0.18)"
-                                          : "none",
-                                      transition: "border-color 160ms ease, background 160ms ease, box-shadow 160ms ease",
-                                    }}
-                                  >
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                                      <strong>Linked Mesh edit source</strong>
-                                      <span
-                                        style={{
-                                          border: "1px solid #7dd3fc",
-                                          borderRadius: 999,
-                                          padding: "1px 6px",
-                                          background: "#e0f2fe",
-                                          color: "#075985",
-                                          fontWeight: 700,
-                                        }}
-                                      >
-                                        {geometrySelectedMeshTopologyHandoff
-                                          ? `${geometrySelectedMeshTopologyHandoff.steps.length} step${
-                                              geometrySelectedMeshTopologyHandoff.steps.length === 1 ? "" : "s"
-                                            }`
-                                          : "0 steps"}
-                                      </span>
-                                    </div>
-                                    <div>
-                                      Source:{" "}
-                                      {geometrySelectedMeshTopologyHandoff
-                                        ? `${geometrySelectedMeshTopologyHandoff.sourceMesh} (${geometrySelectedMeshTopologyHandoff.sourceViewer})`
-                                        : `${geometrySelectedPlainMeshHandoff?.sourceMesh ?? "Mesh"} (${
-                                            geometrySelectedPlainMeshHandoff?.sourceViewer ?? "mesh"
-                                          })`}
-                                    </div>
-                                    <div>
-                                      Latest:{" "}
-                                      {geometrySelectedMeshTopologyHandoff?.latest
-                                        ? `${geometrySelectedMeshTopologyHandoff.latest.action} on ${geometrySelectedMeshTopologyHandoff.latest.target} -> ${geometrySelectedMeshTopologyHandoff.latest.result}`
-                                        : geometrySelectedPlainMeshHandoff?.sourceLabel ?? "No Mesh topology edits recorded"}
-                                    </div>
-                                    <div>
-                                      Counts:{" "}
-                                      {(() => {
-                                        const feedback = geometryMeshRoundTripUpdateFeedback;
-                                        if (feedback && feedback.objectId === geometrySelectedSceneObject?.id) return feedback.countsLabel;
-                                        return geometrySelectedSceneMeshInfo
-                                          ? `${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()}V / ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()}F`
-                                          : "n/a";
-                                      })()}
-                                    </div>
-                                    {geometrySelectedDatasetMeshObject?.sourceSelectionOverlay && (
-                                      <div>
-                                        Selection overlay: {geometrySelectedDatasetMeshObject.sourceSelectionOverlay.status}
-                                      </div>
-                                    )}
-                                    <div style={{ color: "#075985", fontWeight: 700 }}>
-                                      {geometrySelectedMeshTopologyHandoff
-                                        ? geometrySelectedMeshTopologyHandoffHistoryEntry
-                                          ? "Round-trip linked · source snapshot available · history available"
-                                          : "Round-trip linked · history available · source snapshots unavailable"
-                                        : "Round-trip linked · current source available · no topology history"}
-                                    </div>
-                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-right-open-mesh-source"
-                                        onClick={() => handleOpenGeometryMeshTopologySource("current")}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Open Mesh Source
-                                      </button>
-                                      {geometrySelectedMeshTopologyHandoff && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            data-testid="geometry-right-restore-mesh-before"
-                                            onClick={() => handleOpenGeometryMeshTopologySource("before")}
-                                            disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
-                                            title={
-                                              geometrySelectedMeshTopologyHandoffHistoryEntry
-                                                ? "Open the Mesh workspace at the state before this topology edit."
-                                                : "Before snapshot is unavailable for this linked Mesh edit."
-                                            }
-                                            style={{ fontSize: 10, padding: "2px 7px" }}
-                                          >
-                                            Restore Before
-                                          </button>
-                                          <button
-                                            type="button"
-                                            data-testid="geometry-right-restore-mesh-after"
-                                            onClick={() => handleOpenGeometryMeshTopologySource("after")}
-                                            disabled={!geometrySelectedMeshTopologyHandoffHistoryEntry}
-                                            title={
-                                              geometrySelectedMeshTopologyHandoffHistoryEntry
-                                                ? "Open the Mesh workspace at the state after this topology edit."
-                                                : "After snapshot is unavailable for this linked Mesh edit."
-                                            }
-                                            style={{ fontSize: 10, padding: "2px 7px" }}
-                                          >
-                                            Restore After
-                                          </button>
-                                        </>
-                                      )}
-                                      <button
-                                        type="button"
-                                        data-testid="geometry-right-open-history"
-                                        onClick={() => {
-                                          setGeometryProceduralPanelTab("history");
-                                          setGeometryRightPanelTab("selection");
-                                        }}
-                                        style={{ fontSize: 10, padding: "2px 7px" }}
-                                      >
-                                        Open History
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
+                                {geometryInspectorMeshSource}
                               </div>
                             ) : (
                               <div style={{ color: "#475467" }}>

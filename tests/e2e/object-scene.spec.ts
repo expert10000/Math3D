@@ -625,6 +625,17 @@ test("Scene Explorer shows live algebra, construction links, and deletion impact
     await addPoint("B");
     const quickControls = await geometryControl(page, "geometry-object-quick-controls");
     await quickControls.getByLabel("Selected object position x").fill("4");
+    // Compact selection controls must never spill into adjacent Scene navigation.
+    const selectionSummary = page.getByTestId("geometry-selection-options");
+    if (await selectionSummary.isVisible()) {
+      const strip = page.getByTestId("geometry-viewer-controls-strip");
+      const bounds = await strip.boundingBox();
+      const selection = await quickControls.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(selection).not.toBeNull();
+      expect(selection!.x).toBeGreaterThanOrEqual(bounds!.x - 1);
+      expect(selection!.x + selection!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width + 1);
+    }
 
     await page.getByTestId("geometry-professional-tool-construct").click();
     const points = page.getByTestId("geometry-construct-category-points");
