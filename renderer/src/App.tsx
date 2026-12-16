@@ -1,3 +1,5 @@
+import { GeometryConstraints } from "./components/GeometryConstraints";
+import { CONSTRAINTS, restoreConstraints, solveDirectedConstraints, type DirectedConstraint } from "./geometry/directedConstraints";
 import { GeometryDimensions } from "./components/GeometryDimensions";
 import { DIMENSIONS, measure as measureDimensions, restoreDimensions, type Dimension } from "./geometry/liveDimensions";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
@@ -2584,6 +2586,7 @@ type WorkbookWorkspaceState = {
     scratchScene?: ConstructionLabSeed | null;
     workbookScenes?: Record<string, ConstructionLabSeed>;
     dimensions?: Dimension[];
+    directedConstraints?: DirectedConstraint[];
     derivedConstructions?: GeometryDerivedConstructionObject[];
     mathConstructions?: GeometryMathConstructionObject[];
     mathConstructionRelationships?: GeometryMathConstructionRelationship[];
@@ -14142,6 +14145,19 @@ const App: React.FC = () => {
   const [geometrySectionSourceDerivedId, setGeometrySectionSourceDerivedId] = useState<string | null>(null);
   const [geometrySectionSaveStatus, setGeometrySectionSaveStatus] = useState<string | null>(null);
   const [dimensions, setDimensions] = useState<Dimension[]>([]);
+  const [directedConstraints, setDirectedConstraints] = useState<DirectedConstraint[]>([]);
+  const legacyConstraintTargets = useMemo(() => new Set(geometryDerivedRelationConstraints.filter(relation => relation.enabled).map(relation => relation.objectId)),
+    [geometryDerivedRelationConstraints]);
+  const constraintLocks = useMemo(() => new Set([...geometryLockedObjectIds, ...legacyConstraintTargets]),
+    [geometryLockedObjectIds, legacyConstraintTargets]);
+  const constraintSolution = useMemo(() => solveDirectedConstraints(geometryObjects, directedConstraints, constraintLocks, legacyConstraintTargets),
+    [geometryObjects, directedConstraints, constraintLocks, legacyConstraintTargets]);
+  useEffect(() => {
+    if (geometryMode !== "procedural" || !directedConstraints.length) return;
+    if (constraintSolution.objects.some((object, index) => object !== geometryObjects[index])) {
+      setGeometryObjects(current => current === geometryObjects ? constraintSolution.objects : current);
+    }
+  }, [geometryMode, directedConstraints.length, geometryObjects, constraintSolution]);
   const [geometrySavedSectionCurves, setGeometrySavedSectionCurves] = useState<GeometrySavedSectionCurve[]>([]);
   const geometryQuickAnalysisSnapshotSeqRef = useRef(1);
   const geometryAnalysisRegistry = useMemo(() => createGeometryAnalysisRegistry(), []);
@@ -16280,6 +16296,7 @@ const App: React.FC = () => {
     setGeometryMarkedEdges([]);
     setGeometryAnnotations([]);
     setDimensions([]);
+    setDirectedConstraints([]);
     setGeometrySavedSectionCurves([]);
     setGeometryExplorerIsolation(null);
     setAppliedContextualViewportPreview(null);
@@ -16451,6 +16468,7 @@ const App: React.FC = () => {
         sceneExtensions[GEOMETRY_DERIVED_CONSTRUCTIONS_STORAGE_KEY] ?? (sceneExtensions as { derivedConstructions?: unknown }).derivedConstructions
       );
       setDimensions(restoreDimensions(sceneExtensions[DIMENSIONS]));
+      setDirectedConstraints(restoreConstraints(sceneExtensions[CONSTRAINTS]));
       setGeometryDerivedConstructions(restoredDerivedConstructions);
       setGeometrySelectedDerivedConstructionId(restoredDerivedConstructions[0]?.id ?? null);
       const linePairSources = restoredDerivedConstructions.filter(geometryDerivedConstructionCanActAsLinePairSource);
@@ -56835,6 +56853,7 @@ case "mobius":
         mathConstructions: geometryMathConstructions,
         mathConstructionRelationships: geometryMathConstructionRelationships,
         dimensions,
+        directedConstraints,
         savedSectionCurves: geometrySavedSectionCurves,
         lockedObjectIds: [...geometryLockedObjectIds],
         derivedConstructions: geometryDerivedConstructions.slice(0, 80).map((entry) => ({
@@ -57033,6 +57052,7 @@ case "mobius":
       geometryMathConstructions,
       geometryMathConstructionRelationships,
       dimensions,
+      directedConstraints,
       geometrySavedSectionCurves,
       geometryLockedObjectIds,
       currentDatasetRef,
@@ -57357,6 +57377,7 @@ case "mobius":
           (restoredObjectIds.has(entry.sourceId) || mathIds.has(entry.sourceId)) && mathIds.has(entry.targetId))
         : []);
       setDimensions(restoreDimensions(geometry.dimensions));
+      setDirectedConstraints(restoreConstraints(geometry.directedConstraints));
       setGeometrySavedSectionCurves(Array.isArray(geometry.savedSectionCurves)
         ? geometry.savedSectionCurves.filter(section => section && typeof section.id === "string" &&
           typeof section.name === "string" && restoredObjectIds.has(section.objectId) &&
@@ -79176,6 +79197,8 @@ case "mobius":
         typeof object.params.sourceObjectIds === "string" ? object.params.sourceObjectIds.split(",").filter(Boolean).map(nameFor) : []);
       return {
         ...shape, id: explorerSceneObjectId(object.id), localId: object.id, kind: "object", name: object.name,
+        ...(constraintSolution.rows.some(row => row.definition.target === object.id && row.definition.mode === "drive" && row.state === "Satisfied")
+          ? { state: "Dependent" as const } : {}),
         visible: object.visible, showLabel: object.showLabel === true, locked: geometryLockedObjectIds.has(object.id),
         color: toHexColorString(material.color), opacity: material.opacity ?? 1, group: object.group,
         canEditParameters: true, openModule: "Mesh",
@@ -79238,7 +79261,7 @@ case "mobius":
   }, [
     mode, geometryMode, geometryObjects, geometryDatasetMeshObjects, geometryMathConstructions, geometryDerivedConstructions,
     geometryMathConstructionOverlays.byId, geometryDerivedConstructionOverlays.byId, geometrySavedSectionCurves,
-    geometryLockedObjectIds, geometrySceneIdentityIndex,
+    geometryLockedObjectIds, geometrySceneIdentityIndex, constraintSolution,
   ]);
   const geometryExplorerIndex = useMemo(() => {
     const mathIds = new Set(geometryMathConstructions.map(entry => entry.id));
@@ -79250,6 +79273,13 @@ case "mobius":
         relation: "derived-from" as const,
       })) : [];
     });
+    for (const row of constraintSolution.rows) {
+      const d = row.definition;
+      if (d.mode !== "drive" || row.state !== "Satisfied") continue;
+      for (const id of [d.source, d.mirror]) if (id) additionalEdges.push({
+        sourceId: explorerSceneObjectId(id), targetId: explorerSceneObjectId(d.target), relation: "derived-from",
+      });
+    }
     for (const entry of geometryDerivedConstructions) {
       for (const ref of [entry.secondaryVertexRef, entry.tertiaryVertexRef, entry.selectedEdgeRef]) {
         if (ref) additionalEdges.push({
@@ -79263,7 +79293,7 @@ case "mobius":
       });
     }
     return buildSceneExplorerIndex(geometryExplorerEntries, geometryDependencyGraph.nodes, [...geometryDependencyGraph.edges, ...additionalEdges]);
-  }, [geometryExplorerEntries, geometryDependencyGraph, geometryObjects, geometryMathConstructions, geometryDerivedConstructions, geometrySavedSectionCurves]);
+  }, [geometryExplorerEntries, geometryDependencyGraph, geometryObjects, geometryMathConstructions, geometryDerivedConstructions, geometrySavedSectionCurves, constraintSolution]);
   const geometryExplorerHierarchy = useMemo(() => {
     const overlayByTreeId = new Map(geometryExplorerEntries.map(entry => [
       entry.kind === "object" ? `scene:${entry.localId}` : entry.kind === "math" ? `derived:math:${entry.localId}` : `explorer:${entry.id}`,
@@ -82553,7 +82583,8 @@ case "mobius":
         !["name", "constructionSummary", "frozenSnapshot", "frozenAt", "visible", "createdAt"].includes(key))));
     const adapted = geometryDocumentFromSceneDocument({
       id: "active-geometry-workspace", title: "Geometry workspace", createdAt: 0, updatedAt: 0, objects: geometryObjects,
-      extensions: { ...(dimensions.length ? { [DIMENSIONS]: JSON.parse(JSON.stringify(dimensions)) } : {}),
+      extensions: { ...(directedConstraints.length ? { [CONSTRAINTS]: JSON.parse(JSON.stringify(directedConstraints)) } : {}),
+        ...(dimensions.length ? { [DIMENSIONS]: JSON.parse(JSON.stringify(dimensions)) } : {}),
         "math3d.geometry.live-derived.v1": JSON.parse(JSON.stringify(structuralConstructions)),
         ...(geometryDatasetMeshObjects.length ? { [GEOMETRY_DATASET_MESH_OBJECTS_SCENE_EXTENSION_KEY]:
           geometryDatasetMeshObjects.map(serializeGeometryDatasetMeshObject) } : {}) },
@@ -82563,7 +82594,7 @@ case "mobius":
       display: { ...adapted.display, constructions: Object.fromEntries(geometryDerivedConstructions.map((entry) => [entry.id,
         { name: entry.name ?? entry.type, visible: entry.visible, createdAt: entry.createdAt }])) },
     });
-  }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions, dimensions]);
+  }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions, dimensions, directedConstraints]);
   const geometryKernelStudySnapshot={...geometryKernelSceneSnapshot,display:{...geometryKernelSceneSnapshot.display,study:geometryPersistentStudy}};
   const geometryKernelAdapterRef = useRef<GeometryDocumentAdapter | null>(null);
   const reopenedKernelGeometryRef = useRef<GeometryDocumentAdapter | null>(null);
@@ -84516,6 +84547,7 @@ case "mobius":
         layout: workspaceDockLayouts.geometry ?? recommendedWorkspaceDockLayout("geometry") };
       geometryKernelAdapterRef.current = geometry;
       setDimensions(restoreDimensions(document.source.extensions[DIMENSIONS]));
+      setDirectedConstraints(restoreConstraints(document.source.extensions[CONSTRAINTS]));
       setGeometryObjects(seed.objects);
       setGeometryDatasetMeshObjects(seed.datasetMeshObjects.map((entry) =>
         deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject)));
@@ -86795,6 +86827,9 @@ case "mobius":
     }
     return { lines, labels };
   }, [dimensionRows]);
+  const constraintPanel = <GeometryConstraints objects={geometryObjects} selected={geometrySelectedObjectId}
+    definitions={directedConstraints} solution={constraintSolution} change={setDirectedConstraints}
+    select={id => selectGeometryExplorerEntry(explorerSceneObjectId(id))} />;
   const dimensionPanel = <GeometryDimensions objects={[...geometryObjects, ...geometryDatasetMeshObjects]}
     selected={geometrySelectedObjectId} pick={geometryProbeSelectionDetails} resolve={resolveGeometryConstructionMeshById}
     rows={dimensionRows} change={setDimensions} mode={setGeometryProbeSelectionMode}
@@ -101075,6 +101110,7 @@ case "mobius":
                       )}
                     </div>
                     {dimensionPanel}
+                    {constraintPanel}
                     <GeometrySceneExplorer
                       entries={geometryExplorerEntries}
                       index={geometryExplorerIndex}
@@ -101187,6 +101223,7 @@ case "mobius":
 
                     {geometryProceduralPanelTab === "construct" ? (
                     <div style={{ marginTop: 12, display: "grid", gap: 10 }}>
+                      {constraintPanel}
                       <div
                         style={{
                           border: "1px solid #dbe4f0",
@@ -108265,6 +108302,7 @@ case "mobius":
                         </button>
                         {geometryProceduralPanelTab === "analysis" && <>
                         {dimensionPanel}
+                        {constraintPanel}
                         <GeometryAnalysisLayerPresets
                           source={geometrySelectedSceneMesh?.label ?? null}
                           sectionActive={sectionVolumesEnabled && geometrySectionShowCurve && geometrySectionShowCap}
@@ -115579,6 +115617,12 @@ case "mobius":
                                 onSave={values => geometryExplorerCommands.onInputs(geometryInspectedEntry, values)} />
                             </GeometryInspectorSection>} />
                             : <p className="geometry-object-inspector-empty">Select an object to inspect its inputs and derived results.</p>}
+                          {geometryInspectedPrimitive && directedConstraints.some(d => d.target === geometryInspectedPrimitive.id || d.source === geometryInspectedPrimitive.id || d.mirror === geometryInspectedPrimitive.id) &&
+                            <GeometryInspectorSection title="Directed constraints">
+                              {constraintSolution.rows.filter(r => r.definition.target === geometryInspectedPrimitive.id || r.definition.source === geometryInspectedPrimitive.id || r.definition.mirror === geometryInspectedPrimitive.id)
+                                .map(r => <div key={r.definition.id}>{r.definition.kind} · {r.state}</div>)}
+                              <button type="button" onClick={() => setGeometryProceduralPanelTab("construct")}>Manage constraints</button>
+                            </GeometryInspectorSection>}
                           <details data-testid="geometry-inspector-lineage-details">
                             <summary>Lineage and replay details</summary>
                           <div
