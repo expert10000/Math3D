@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createAtlasReference,createAtlasSurfaceDocument,createMath3DProject,createMixedWorkspaceDocument,updateAtlasSurfaceDocument} from "@math3d/core";
+import {qualifyNativeGeometryStudy,nativeGeometryQualificationJson} from "../surfaceAnalysis/nativeGeometryQualification";
 import {runNativeGeometryStudy,nativeStudyMeshMatches} from "../surfaceAnalysis/nativeGeometryStudy";
 import {createNativeGeometryStudyMesh,nativeGeometryMeshBinding} from "./nativeGeometryStudyMesh";
 import {captureProjectResources,exportProjectPackage,parseProjectPackage} from "./projectResources";
@@ -33,8 +34,13 @@ describe("MK-D07 Project and Geometry integration",()=>{
     const reproduced=runNativeGeometryStudy(source,binding!.options);
     expect(nativeStudyMeshMatches(reproduced,source,9,binding!.checksum)).toBe(true);
     expect(reproduced.reportHash).toBe(binding!.reportHash);
+    const originalQualification=qualifyNativeGeometryStudy(study,surface);
+    const reopenedQualification=qualifyNativeGeometryStudy(reproduced,source);
+    expect(originalQualification.report.status).toBe("qualified");
+    expect(nativeGeometryQualificationJson(reopenedQualification)).toBe(nativeGeometryQualificationJson(originalQualification));
     const updated=updateAtlasSurfaceDocument(source,createAtlasReference("torus",{R:2,r:.6}));
     expect(nativeGeometryMeshBinding(reopened.project.workspace,updated,target)).toBeNull();
+    expect(qualifyNativeGeometryStudy(reproduced,updated).report.status).toBe("invalid");
     expect(()=>createNativeGeometryStudyMesh(reopened.project.workspace,updated,study,9)).toThrow();
   });
   it("checks all supported procedural Geometry charts against existing world-coordinate analytical definitions",()=>{
@@ -47,6 +53,10 @@ describe("MK-D07 Project and Geometry integration",()=>{
       const study=runNativeGeometryStudy(source!,{levels:[9]});
       expect(study.report.levels[0]?.compared).toBeGreaterThan(0);
       expect(study.report.source.source.parameters.geometryObjectRevision).toBe(4);
+      const q=qualifyNativeGeometryStudy(study,source!);
+      expect(q.report.checks.find(c=>c.id==="analytic-curvature")?.status).toBe("unavailable");
+      expect(q.report.status).not.toBe("qualified");
     }
   });
 });
+

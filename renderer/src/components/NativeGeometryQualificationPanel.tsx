@@ -1,0 +1,44 @@
+import {useState} from "react";
+import type {NativeGeometryStudy} from "../surfaceAnalysis/nativeGeometryStudy";
+import {benchmarkNativeGeometryStudy,nativeGeometryQualificationJson,qualifyNativeGeometryStudy,
+  type NativeGeometryQualification} from "../surfaceAnalysis/nativeGeometryQualification";
+
+const fmt=(x:number|null|undefined)=>x===null||x===undefined?"Unavailable":Number(x.toPrecision(6)).toString();
+export function NativeGeometryQualificationPanel({study,onDownload,savedMeshMismatch=false}:{study:NativeGeometryStudy;
+  onDownload:(text:string)=>void;savedMeshMismatch?:boolean}){
+  const [result,setResult]=useState<NativeGeometryQualification|null>(null);
+  const [benchmark,setBenchmark]=useState<ReturnType<typeof benchmarkNativeGeometryStudy>|null>(null);
+  const [error,setError]=useState<string|null>(null);
+  const current=result?.report.studyHash===study.reportHash?result:null;
+  const act=(fn:()=>void)=>{setError(null);try{fn();}catch(e){setError(e instanceof Error?e.message:"Qualification failed.");}};
+  const run=()=>act(()=>{setResult(null);setResult(qualifyNativeGeometryStudy(study,study.report.source,{deadlineMs:Date.now()+6000}));});
+  const measure=()=>act(()=>{
+    setBenchmark(null);const s=study.report.settings;
+    setBenchmark(benchmarkNativeGeometryStudy(study.report.source,{levels:s.levels,maxWork:s.maxWork,maxEvaluations:s.maxEvaluations,
+      ...(s.geodesic?{geodesic:s.geodesic}:{})},3,{deadlineMs:Date.now()+6000}));
+  });
+  return <section aria-label="Scientific qualification of native geometry" style={{display:"grid",gap:6}}>
+    <strong>Scientific qualification (MK-D10)</strong>
+    <small>Replays the source and exact study options, checks analytical curvature, topology and applicable smooth integrals. Qualification is scoped to these checks, not a certificate of a solid or a general mathematical proof.</small>
+    {savedMeshMismatch&&<p role="status">Saved Mesh bytes did not reproduce. These checks concern the current regenerated chart only, not the saved Mesh.</p>}
+    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+      <button type="button" onClick={run}>Run scientific qualification</button>
+      <button type="button" onClick={measure}>Benchmark 3 study runs</button>
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    {current&&<>
+      <p role="status">{current.report.status} · {current.report.checks.filter(c=>c.status==="pass").length} passed checks</p>
+      <table aria-label="Scientific qualification checks" style={{width:"100%",fontSize:".8em"}}><thead><tr><th>Check</th><th>Status</th><th>Evidence</th></tr></thead>
+        <tbody>{current.report.checks.map(c=><tr key={c.id}><td>{c.id}</td><td>{c.status}</td><td>{c.detail}</td></tr>)}</tbody></table>
+      {!!current.report.analytical.length&&<table aria-label="Analytical curvature comparison" style={{width:"100%",fontSize:".8em"}}>
+        <thead><tr><th>Grid</th><th>Coverage</th><th>Max scaled K error</th><th>Max scaled H error</th></tr></thead>
+        <tbody>{current.report.analytical.map(a=><tr key={a.side}><td>{a.side}²</td><td>{a.compared}/{a.expected}</td><td>{fmt(a.maxScaledK)}</td><td>{fmt(a.maxScaledH)}</td></tr>)}</tbody></table>}
+      {current.report.smoothIntegral?.reference&&<><small>Closed recipe: {current.report.smoothIntegral.reference.surface} · expected area {fmt(current.report.smoothIntegral.reference.area)} · expected integral K dA {fmt(current.report.smoothIntegral.reference.gaussianIntegral)}</small>
+        <table aria-label="Smooth closed-surface integral convergence" style={{width:"100%",fontSize:".8em"}}><thead><tr><th>Midpoint grid</th><th>Area</th><th>Integral K dA</th><th>GB residual</th></tr></thead>
+          <tbody>{current.report.smoothIntegral.levels.map(l=><tr key={l.side}><td>{l.side}²</td><td>{fmt(l.area)}</td><td>{fmt(l.gaussianIntegral)}</td><td>{fmt(l.gaussBonnetResidual)}</td></tr>)}</tbody></table></>}
+      <small>Qualification hash {current.reportHash}</small>
+      <button type="button" onClick={()=>act(()=>onDownload(nativeGeometryQualificationJson(current)))}>Export qualification JSON</button>
+    </>}
+    {benchmark&&<small role="status">Local elapsed times: {benchmark.samples.map(s=>fmt(s.elapsedMs)+" ms").join(", ")||"no completed samples"} · median {fmt(benchmark.medianMs)} ms · {benchmark.reproduced?"all requested study hashes reproduced":"incomplete or non-reproducible runs"}. Timing is environment-specific and excluded from qualification hashes.</small>}
+  </section>;
+}

@@ -18,3 +18,26 @@ Extends the native mathematical kernel after D07 without changing D07 v1 reports
 - Versioned separate source/study-bound qualification report; compare independent analytical atlas curvature references, common sample refinement, topology residuals and deterministic replay without confusing observed convergence with proof.
 - Expose per-check pass/fail/unavailable, tolerances, sampled coverage and reproducible JSON export. Keep runtime performance measurements separate from deterministic hashes.
 - Acceptance: analytical plane/cylinder/torus, periodic topology, source/mesh change rejection, documented scope and reproducible reports. Full CI and installed application checks remain independent gates.
+
+## Verification evidence (local targeted execution, 2026-12-16)
+
+The repository content was fetched at the main baseline ec0fbe720464fc4c7bd20fc06049fc7ca42e1757. The local sandbox had Node 24.24.0, but not the complete npm dependency installation/TypeScript compiler. A scratch-only Node ESM resolution hook loaded the actual selected core/renderer modules and executed the existing Vitest-style `describe`/`it` + Node assertions using Node's test runner. No numerical implementations were stubbed. All 21 selected tests passed (six existing D07 regression tests plus 15 D08–D10 tests). Full npm/Vitest and TypeScript checks, React controls, and Project-package integration tests are repository CI gates, not claimed locally.
+
+Representative three-run default Atlas D07 9/17/33 studies, local elapsed times only (no performance budgets changed):
+
+| Source | Median (ms) | Evaluations | Derivative work | Same report hash on all 3 runs |
+| --- | ---: | ---: | ---: | --- |
+| Plane | 101.52 | 1508 | 111592 | yes |
+| Cylinder | 73.65 | 1508 | 99528 | yes |
+| Torus | 89.85 | 1508 | 239772 | yes |
+
+Independent smooth K dA quadrature, default Atlas recipes:
+
+| Recipe | 32² estimate | Analytic integral | Residual | Relative area error |
+| --- | ---: | ---: | ---: | ---: |
+| Sphere | 12.571418627913278 | 12.566370614359172 | 0.005048013554105779 | 0.0004017081549653381 |
+| Torus | -4.787836793695988e-16 | 0 | -4.787836793695988e-16 | 0 |
+
+Sphere pole collapse/seam welding is deliberately withheld from the PL quotient; the independent smooth integral samples regular midpoints. The closed-recipe acceptance tolerances (absolute Gauss–Bonnet residual 0.006, relative area error 0.0005) are fixture-specific observed numerical checks, not rigorous integration error bounds. Runtime timings are not included in report hashes or asserted as portable performance thresholds.
+
+The visualization is a UV map with sample probe and existing world-coordinate projected direction/geodesic view, not a new live 3D-overlay engine. The D10 report is exported separately; full new-report persistence in Workbook/Project and installed-app qualification are not implicitly claimed. Existing D07 Project records and mesh promotion remain compatible.

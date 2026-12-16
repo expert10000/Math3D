@@ -301,6 +301,22 @@ A work item is accepted only if its positive and negative fixtures pass, documen
 - **Acceptance:** Open torus from Atlas → inspect symbolic formulas → compute exact/numeric curvature → generate mesh → compare → adjust R/r and invalidate only affected artifacts → undo → save/cold-reopen with IDs, assumptions, provenance, legend and relationships intact. Atlas link verified on actual deployment. Native journey runs offline after resources are locally available.
 - **Exit:** Flagship 2.2 use case passes through real workbenches.
 
+### MK-D07 — feat(geometry,mesh): shared native study and provenance
+
+See [D07 geometry mesh integration](MK-D07-geometry-mesh-differential-integration.md): same-UV curvature refinement, principal directions, geodesics, source-bound Mesh promotion and replay.
+
+### MK-D08 — feat(topology): native boundary, orientation and Gauss–Bonnet
+
+Analyze indexed triangulated manifolds and read-only matched Atlas periodic quotients. Keep the piecewise-flat topology and original open Mesh artifact distinct.
+
+### MK-D09 — feat(geometry,ui): native geometry field and topology visualization
+
+Expose signed UV fields, sample probes, topology, configurable geodesic IVPs and principal direction controls in the shared study.
+
+### MK-D10 — feat(geometry): scientific qualification and reproducible reports
+
+Verify analytical references, exact replay, same-UV refinement and independent smooth sphere/torus curvature integrals. Record qualification checks and separate elapsed-time observations. See [D08–D10 native geometry completion](MK-D08-D10-native-geometry-completion.md). Full CI and installed application qualification remain gates.
+
 ## 7. Phase MK-E — Multi-backend interoperability (2.1–2.2, parallel track)
 
 This phase uses F08 rather than creates another broker. Start external adapter development immediately after the AST and operation contract stabilize (A02 plus relevant type and assumption subsets). E03 can be developed on a parallel branch before the native symbolic algorithms are complete; merge only when its explicit dependencies pass. E01 can initially advertise exact arithmetic/evaluation/differentiation and expand capability-by-capability as algorithms become qualified. E01 does not imply the complete Native engine exists.
@@ -539,4 +555,5 @@ Use this template for each planned commit as it is implemented:
 ## 16. Review limitations
 
 This roadmap derives from the previously inspected GK20, F08 and GK03 documentation and the mathematical kernel proposal. The complete current repository code and current CI status were not audited for this document. Package paths, script names, operation identifiers, commit order and release allocations are proposed. All 35 commits are planned work items, not actual Git objects; no code was changed, pushed or tested. MK-A01 must reconcile proposed structure, operation coverage and tests against the live repository before implementation.
+
 

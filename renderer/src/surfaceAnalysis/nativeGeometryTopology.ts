@@ -1,4 +1,4 @@
-import {analyzeMathematicalSurfaceTopology,matchAtlasSurfaceDocument,structuralHash,
+import {analyzeMathematicalSurfaceTopology,matchAtlasSurfaceDocument,normalizeSurfaceDocument,structuralHash,
   type MathematicalSurfaceTopology,type ScientificControl,type SurfaceDocument} from "@math3d/core";
 import {nativeStudyMeshMatches,type NativeGeometryStudy,type NativeGeometryLevel} from "./nativeGeometryStudy";
 
@@ -26,7 +26,7 @@ export function analyzeNativeGeometryTopology(study:NativeGeometryStudy,source:S
     control.deadlineMs!==undefined&&Date.now()>control.deadlineMs?"limit":null;
   if(mode!=="open-chart"&&mode!=="atlas-periodic")return finish("invalid","invalid-topology-mode");
   const stopped=halted();if(stopped)return finish(stopped,"interrupted");
-  if(!level||!mesh||!level.meshChecksum||!nativeStudyMeshMatches(study,source,side,level.meshChecksum))return finish("invalid","unverified-study-generation");
+  if(!normalizeSurfaceDocument(source).ok||!level||!mesh||!level.meshChecksum||!nativeStudyMeshMatches(study,source,side,level.meshChecksum))return finish("invalid","unverified-study-generation");
   const open=()=>analyzeMathematicalSurfaceTopology(mesh,control);
   if(mode==="open-chart"){const t=open();return finish(t.status,t.reason,t);}
   const atlas=matchAtlasSurfaceDocument(source);

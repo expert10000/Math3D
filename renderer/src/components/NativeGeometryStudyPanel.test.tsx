@@ -2,6 +2,7 @@ import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {describe,it,expect} from "vitest";
 import {createAtlasReference,createAtlasSurfaceDocument} from "@math3d/core";
+import {NativeGeometryQualificationPanel} from "./NativeGeometryQualificationPanel";
 import {NativeGeometryEvidencePanel} from "./NativeGeometryEvidencePanel";
 import {runNativeGeometryStudy} from "../surfaceAnalysis/nativeGeometryStudy";
 import {NativeGeometryStudyPanel} from "./NativeGeometryStudyPanel";
@@ -29,5 +30,15 @@ describe("MK-D09 field and topology controls",()=>{
     expect(html).toContain("81/81 values");expect(html).toContain('aria-label="u sample"');
     expect(html).toContain("Verified Atlas periodic quotient");expect(html).toContain("Analyze topology");
     expect(html).not.toContain("Intrinsic topology and Gauss");
+  });
+});
+
+describe("MK-D10 qualification controls",()=>{
+  it("is lazy, exposes independent replay and benchmark controls, and warns about mismatching saved mesh bytes",()=>{
+    const source=createAtlasSurfaceDocument(createAtlasReference("torus"));
+    const study=runNativeGeometryStudy(source,{levels:[9]});
+    const html=renderToStaticMarkup(<NativeGeometryQualificationPanel study={study} savedMeshMismatch onDownload={()=>{}}/>);
+    expect(html).toContain("Run scientific qualification");expect(html).toContain("Benchmark 3 study runs");
+    expect(html).toContain("Saved Mesh bytes did not reproduce");expect(html).not.toContain("Export qualification JSON");
   });
 });

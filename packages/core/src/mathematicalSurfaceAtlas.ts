@@ -116,6 +116,17 @@ export function matchAtlasSurfaceDocument(document:SurfaceDocument):AtlasDocumen
   }catch{return {status:"unrelated"};}
 }
 
+/** Independent analytic curvature reference for a validated Atlas recipe and chart point.
+ * No numerical differential fallback; singular chart points are deliberately excluded.
+ */
+export function mathematicalAtlasReferenceCurvature(reference:AtlasSurfaceReference,point:AtlasPoint):Readonly<{K:number;H:number}>|null{
+  if(reference.version!==1)throw new TypeError("Unsupported Atlas reference version.");
+  const r=createAtlasReference(reference.surfaceId,reference.parameters,point);
+  if(r.surfaceId==="sphere"&&Math.abs(point[1])===Math.PI/2||r.surfaceId==="cone"&&point[1]===0)return null;
+  const pair=presets[r.surfaceId].reference(r.parameters,...point);
+  return pair&&pair.every(finite)?{K:pair[0],H:pair[1]}:null;
+}
+
 export type AtlasSampleMask="valid"|"partial"|"chart-degenerate"|"singular"|"unqualified"|"not-evaluated";
 export type AtlasSurfaceSample=Readonly<{point:AtlasPoint;mask:AtlasSampleMask;values:Readonly<Record<AtlasMetric,number|null>>;
   expected:Readonly<{K:number;H:number}>|null;errors:Readonly<{K:number;H:number}>|null;
@@ -182,3 +193,4 @@ function atlasSample(reference:AtlasSurfaceReference,point:AtlasPoint,d:Parametr
   const errors=expected&&values.K!==null&&values.H!==null?{K:values.K-expected.K,H:values.H-expected.H}:null;
   return {point,mask,values,expected,errors,differential:d,metric,curvature};
 }
+

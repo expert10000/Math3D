@@ -2,6 +2,7 @@ import {useState} from "react";
 import {prepareSurfaceDocumentDifferential,type SurfaceDocument} from "@math3d/core";
 import {nativeGeometryStudyCsv,nativeGeometryStudyJson,nativeStudyMeshMatches,runNativeGeometryStudy,
   type NativeGeometryStudy,type NativeGeometryLevel} from "../surfaceAnalysis/nativeGeometryStudy";
+import {NativeGeometryQualificationPanel} from "./NativeGeometryQualificationPanel";
 import {NativeGeometryEvidencePanel} from "./NativeGeometryEvidencePanel";
 import type {NativeGeometryMeshBinding} from "../projects/nativeGeometryStudyMesh";
 
@@ -66,7 +67,7 @@ export function NativeGeometryStudyPanel({source,context,binding,onPromote,onOpe
     setStudy(result);setSide(result.artifacts.find(a=>a.side===(binding?.side??17))?.side??result.artifacts[0]?.side??9);
   });
   return <details data-testid="native-geometry-study" style={{padding:8,border:"1px solid var(--workspace-control-border)",borderRadius:7}}>
-    <summary>Native differential geometry study (MK-D07–D09)</summary>
+    <summary>Native differential geometry study (MK-D07–D10)</summary>
     <div style={{display:"grid",gap:6,overflowWrap:"anywhere"}}>
       {!source?<p>{context==="Mesh"?"No current D07 source correspondence. Imported, edited or stale meshes are not matched by proximity.":context==="Geometry"?"Select a supported procedural plane, sphere, cylinder or torus with a qualified world chart.":"Open an editable expression-backed parametric Surface."}</p>:<>
         <strong>{source.metadata.title}</strong><small>Source revision {source.identity.revision} · {source.identity.structuralHash}</small>
@@ -106,6 +107,8 @@ export function NativeGeometryStudyPanel({source,context,binding,onPromote,onOpe
         <NativeGeometryEvidencePanel key={current.reportHash} study={current} side={side}/>
         <p>{current.report.directions.length} qualified principal direction pairs · {current.report.directionStatus}. Umbilics and unqualified vertices withheld.</p>
         {current.report.geodesic&&<p>Geodesic: {current.report.geodesic.status} · {current.report.geodesic.reason} · {current.report.geodesic.trajectory.length} accepted points · relative speed drift {fmt(current.report.geodesic.maxRelativeSpeedDrift)}</p>}
+        <NativeGeometryQualificationPanel key={current.reportHash} study={current} savedMeshMismatch={!!binding&&!meshVerified}
+          onDownload={text=>download("math3d-native-geometry-qualification.json",text,"application/json")}/>
         <small>Report hash {current.reportHash} · open chart, no seam welding</small>
         <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
           <button type="button" onClick={()=>act(()=>download("math3d-native-geometry-study.json",nativeGeometryStudyJson(current),"application/json"))}>Export report JSON</button>

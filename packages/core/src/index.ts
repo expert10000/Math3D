@@ -363,3 +363,4 @@ export * from "./atlas/atlasDocuments";
 
 
 export * from "./mathematicalSurfaceTopology";
+export * from "./mathematicalClosedSurfaceIntegral";
