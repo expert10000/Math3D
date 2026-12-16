@@ -722,7 +722,7 @@ test("Geometry measures disjoint imported solids independently of face winding",
     const position = page.getByTestId("geometry-transform-position-x");
     await position.fill("1");
     await position.blur();
-    await clickGeometryControl(page, "geometry-open-report");
+    await page.getByRole("button", { name: "Open Geometry Report", exact: true }).click();
     const staleSection = measurements.locator('.geometry-report-result[data-status="stale"]')
       .filter({ has: page.getByText("Sections", { exact: true }) });
     await staleSection.locator("summary").click();
