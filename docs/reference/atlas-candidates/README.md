@@ -4,11 +4,11 @@ Independent mathematical reference data and the source of the generated native r
 
 | Catalogue | Entries | Representations | Offline scenarios |
 |---|---:|---:|---:|
-| [2D curves](curves/README.md) | 90 | 134 | 118/118 |
-| [Surfaces](surfaces/README.md) | 80 | 113 | 90/90 |
-| Total | 170 | 247 | 208/208 |
+| [2D curves](curves/README.md) | 108 | 158 | 140/140 |
+| [Surfaces](surfaces/README.md) | 91 | 128 | 101/101 |
+| Total | 199 | 286 | 241/241 |
 
-Batch 03 adds 17 curve and 13 surface definitions. See [native integration and acceptance evidence](NATIVE_INTEGRATION.md).
+CA-04 / SA-04 adds 18 curve and 11 surface definitions; every new canonical formula is accepted by the current native adapter at defaults and named presets. See [native integration and acceptance evidence](NATIVE_INTEGRATION.md).
 
 ## Use the alphabetical indexes
 
@@ -20,10 +20,11 @@ Batch 03 adds 17 curve and 13 surface definitions. See [native integration and a
 ## Verify offline
 
 ```bash
-python -m pip install sympy numpy jsonschema
+python -m pip install -r docs/reference/atlas-candidates/verification-requirements.txt
 python docs/reference/atlas-candidates/curves/verify_catalog.py
 python docs/reference/atlas-candidates/surfaces/verify_surface_catalog.py
 python docs/reference/atlas-candidates/verify_batch03_invariants.py
+python docs/reference/atlas-candidates/verify_batch04_invariants.py
 python docs/reference/atlas-candidates/validate_catalogues.py
 python docs/reference/atlas-candidates/generate_atlas_registry.py --check
 python docs/reference/atlas-candidates/generate_reference_docs.py --check

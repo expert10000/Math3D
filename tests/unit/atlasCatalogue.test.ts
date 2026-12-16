@@ -62,6 +62,40 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     expect(()=>createAtlasRegistry("curve",[{...bicorn,source:{...bicorn.source,formulaReferences:["javascript:alert(1)"]}}])).toThrow();
     expect(()=>createAtlasRegistry("curve",[{...bicorn,source:{...bicorn.source,formulaReferences:["https://user:pass@example.com/"]}}])).toThrow();
   });
+  it("launches every CA-04 and SA-04 canonical chart and preserves algebraic gates",()=>{
+    const newCurves=["alysoid-parabolic-mannheim","anguinea","bernoullian-quartic","capricornoid","zahradnik-circle-line","clinoid","conchal","cornoid","durer-shell","fish-viviani-projection","freeth-nephroid","humbert-cubic","klein-quartic-real-affine","lame-cubic","maltese-cross-sextic","orthotomic-ellipse","equilateral-trefoil","tractrix-spiral"];
+    const newSurfaces=["conocuneus","cyclotomic-circle","cornucopia","darboux-screw-parabola","milk-carton","rotoid-full-twist","tannery-pear","pedal-ellipsoid","polar-developable-helix","sine-torus-sector","sievert-positive-curvature"];
+    for(const [registry,ids] of [[curveAtlasRegistry,newCurves],[surfaceAtlasRegistry,newSurfaces]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;
+        expect(e,id).toBeDefined();
+        for(const v of [{},...e.presets.map(p=>p.values)]){
+          const p=atlasParameters(e,v),availability=checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,p);
+          expect(availability,id+" "+JSON.stringify(availability)).toEqual({available:true});
+        }
+      }
+    }
+    for(const id of ["zahradnik-circle-line","equilateral-trefoil"]){
+      const e=curveAtlasRegistry.get(id)!;
+      expect(checkAtlasRepresentation("curve",e,e.representations[1]!,atlasParameters(e)).available).toBe(false);
+    }
+    for(const id of ["humbert-cubic","equilateral-trefoil"]){
+      const e=curveAtlasRegistry.get(id)!;
+      const intervals=resolveCurveIntervals(e,e.representations[0]!,atlasParameters(e));
+      expect(intervals).toHaveLength(3);
+      expect(intervals.every(d=>!d.includeMin&&!d.includeMax)).toBe(true);
+      const document=createCurveAtlasPreset(id).template;
+      expect(document.source.objects).toHaveLength(3);
+    }
+  });
+  it("samples new CA-04 curves using native Graph sampling",()=>{
+    for(const id of ["anguinea","capricornoid","freeth-nephroid","maltese-cross-sextic","humbert-cubic","equilateral-trefoil"]){
+      const document=createCurveAtlasPreset(id).template;
+      const series=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+      expect(series.length,id).toBe(document.source.objects.length);
+      expect(series.every(s=>s.artifact.segments.some(segment=>segment.points.length>1)),id).toBe(true);
+    }
+  });
   it("opens every accepted representation and preset as a valid native document",()=>{
     const counts={curve:0,surface:0,reference:0};
     for(const registry of [curveAtlasRegistry,surfaceAtlasRegistry]){
