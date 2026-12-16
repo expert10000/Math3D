@@ -1,3 +1,5 @@
+import { GeometryDimensions } from "./components/GeometryDimensions";
+import { DIMENSIONS, measure as measureDimensions, restoreDimensions, type Dimension } from "./geometry/liveDimensions";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
@@ -2581,6 +2583,7 @@ type WorkbookWorkspaceState = {
     selectedObjectId: string | null;
     scratchScene?: ConstructionLabSeed | null;
     workbookScenes?: Record<string, ConstructionLabSeed>;
+    dimensions?: Dimension[];
     derivedConstructions?: GeometryDerivedConstructionObject[];
     mathConstructions?: GeometryMathConstructionObject[];
     mathConstructionRelationships?: GeometryMathConstructionRelationship[];
@@ -14138,6 +14141,7 @@ const App: React.FC = () => {
   const [geometrySectionShowCurve, setGeometrySectionShowCurve] = useState(true);
   const [geometrySectionSourceDerivedId, setGeometrySectionSourceDerivedId] = useState<string | null>(null);
   const [geometrySectionSaveStatus, setGeometrySectionSaveStatus] = useState<string | null>(null);
+  const [dimensions, setDimensions] = useState<Dimension[]>([]);
   const [geometrySavedSectionCurves, setGeometrySavedSectionCurves] = useState<GeometrySavedSectionCurve[]>([]);
   const geometryQuickAnalysisSnapshotSeqRef = useRef(1);
   const geometryAnalysisRegistry = useMemo(() => createGeometryAnalysisRegistry(), []);
@@ -16275,6 +16279,7 @@ const App: React.FC = () => {
     setGeometryMeasuredEdges([]);
     setGeometryMarkedEdges([]);
     setGeometryAnnotations([]);
+    setDimensions([]);
     setGeometrySavedSectionCurves([]);
     setGeometryExplorerIsolation(null);
     setAppliedContextualViewportPreview(null);
@@ -16445,6 +16450,7 @@ const App: React.FC = () => {
       const restoredDerivedConstructions = normalizeGeometryDerivedConstructionsForRestore(
         sceneExtensions[GEOMETRY_DERIVED_CONSTRUCTIONS_STORAGE_KEY] ?? (sceneExtensions as { derivedConstructions?: unknown }).derivedConstructions
       );
+      setDimensions(restoreDimensions(sceneExtensions[DIMENSIONS]));
       setGeometryDerivedConstructions(restoredDerivedConstructions);
       setGeometrySelectedDerivedConstructionId(restoredDerivedConstructions[0]?.id ?? null);
       const linePairSources = restoredDerivedConstructions.filter(geometryDerivedConstructionCanActAsLinePairSource);
@@ -56828,6 +56834,7 @@ case "mobius":
         workbookScenes: geometryWorkbookSceneSeeds,
         mathConstructions: geometryMathConstructions,
         mathConstructionRelationships: geometryMathConstructionRelationships,
+        dimensions,
         savedSectionCurves: geometrySavedSectionCurves,
         lockedObjectIds: [...geometryLockedObjectIds],
         derivedConstructions: geometryDerivedConstructions.slice(0, 80).map((entry) => ({
@@ -57025,6 +57032,7 @@ case "mobius":
       geometryDerivedConstructions,
       geometryMathConstructions,
       geometryMathConstructionRelationships,
+      dimensions,
       geometrySavedSectionCurves,
       geometryLockedObjectIds,
       currentDatasetRef,
@@ -57348,6 +57356,7 @@ case "mobius":
         ? geometry.mathConstructionRelationships.filter(entry => entry &&
           (restoredObjectIds.has(entry.sourceId) || mathIds.has(entry.sourceId)) && mathIds.has(entry.targetId))
         : []);
+      setDimensions(restoreDimensions(geometry.dimensions));
       setGeometrySavedSectionCurves(Array.isArray(geometry.savedSectionCurves)
         ? geometry.savedSectionCurves.filter(section => section && typeof section.id === "string" &&
           typeof section.name === "string" && restoredObjectIds.has(section.objectId) &&
@@ -82544,7 +82553,8 @@ case "mobius":
         !["name", "constructionSummary", "frozenSnapshot", "frozenAt", "visible", "createdAt"].includes(key))));
     const adapted = geometryDocumentFromSceneDocument({
       id: "active-geometry-workspace", title: "Geometry workspace", createdAt: 0, updatedAt: 0, objects: geometryObjects,
-      extensions: { "math3d.geometry.live-derived.v1": JSON.parse(JSON.stringify(structuralConstructions)),
+      extensions: { ...(dimensions.length ? { [DIMENSIONS]: JSON.parse(JSON.stringify(dimensions)) } : {}),
+        "math3d.geometry.live-derived.v1": JSON.parse(JSON.stringify(structuralConstructions)),
         ...(geometryDatasetMeshObjects.length ? { [GEOMETRY_DATASET_MESH_OBJECTS_SCENE_EXTENSION_KEY]:
           geometryDatasetMeshObjects.map(serializeGeometryDatasetMeshObject) } : {}) },
     });
@@ -82553,7 +82563,7 @@ case "mobius":
       display: { ...adapted.display, constructions: Object.fromEntries(geometryDerivedConstructions.map((entry) => [entry.id,
         { name: entry.name ?? entry.type, visible: entry.visible, createdAt: entry.createdAt }])) },
     });
-  }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions]);
+  }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions, dimensions]);
   const geometryKernelStudySnapshot={...geometryKernelSceneSnapshot,display:{...geometryKernelSceneSnapshot.display,study:geometryPersistentStudy}};
   const geometryKernelAdapterRef = useRef<GeometryDocumentAdapter | null>(null);
   const reopenedKernelGeometryRef = useRef<GeometryDocumentAdapter | null>(null);
@@ -84505,6 +84515,7 @@ case "mobius":
       if (roomyProjectGeometry) geometryProjectLayoutBeforeRef.current ??= { controlsOpen: geometryViewerControlsOpen,
         layout: workspaceDockLayouts.geometry ?? recommendedWorkspaceDockLayout("geometry") };
       geometryKernelAdapterRef.current = geometry;
+      setDimensions(restoreDimensions(document.source.extensions[DIMENSIONS]));
       setGeometryObjects(seed.objects);
       setGeometryDatasetMeshObjects(seed.datasetMeshObjects.map((entry) =>
         deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject)));
@@ -86770,17 +86781,42 @@ case "mobius":
     ...(geometrySectionCutaway?.cap ?? geometrySectionCap ?? []),
     ...(geometryViewportConstructionLayers?.meshes ?? []),
   ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers]);
+  const dimensionRows = useMemo(() => geometryMode === "procedural"
+    ? measureDimensions(dimensions, resolveGeometryConstructionMeshById) : [],
+    [dimensions, geometryMode, resolveGeometryConstructionMeshById]);
+  const dimensionLayers = useMemo(() => {
+    const lines: OverlayPolylineGroup[] = [];
+    const labels: OverlayLabelSet[] = [];
+    for (const { def, reading, text } of dimensionRows) {
+      if (!reading || def.hidden) continue;
+      const color = def.driver ? 0x7c3aed : 0x007780;
+      if (reading.lines.length) lines.push({ lines: reading.lines, color, widthPixels: 2 });
+      labels.push({ screenSpace: true, labels: [{ text: def.id + " = " + text, position: reading.at, color, screenHeight: 34 }] });
+    }
+    return { lines, labels };
+  }, [dimensionRows]);
+  const dimensionPanel = <GeometryDimensions objects={[...geometryObjects, ...geometryDatasetMeshObjects]}
+    selected={geometrySelectedObjectId} pick={geometryProbeSelectionDetails} resolve={resolveGeometryConstructionMeshById}
+    rows={dimensionRows} change={setDimensions} mode={setGeometryProbeSelectionMode}
+    fit={reading => {
+      const bounds = new THREE.Box3().setFromPoints([reading.at, ...reading.lines.flat()]);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const radius = bounds.getSize(new THREE.Vector3()).length() / 2 || 1;
+      setGeometryCameraFitCommand(previous => ({ token: (previous?.token ?? 0) + 1, center, radius, padding: 1.18 }));
+    }} />;
   const geometryViewportPersistentLines = useMemo(() => [
+    ...dimensionLayers.lines,
     ...(geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
     ...(geometryViewportConstructionLayers?.lines ?? []),
     ...(geometryViewportSelection?.lines ?? []),
-  ], [geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers, geometryViewportSelection]);
+  ], [dimensionLayers, geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers, geometryViewportSelection]);
   const geometryViewportPersistentPoints = useMemo(() => [
     ...(geometryNotePointSets ?? []), ...(geometryViewportConstructionLayers?.points ?? []), ...(geometryViewportSelection?.points ?? []),
   ], [geometryNotePointSets, geometryViewportConstructionLayers, geometryViewportSelection]);
   const geometryViewportPersistentLabels = useMemo(() => [
+    ...dimensionLayers.labels,
     ...(geometryNoteLabelSets ?? []), ...(geometryViewportConstructionLayers?.labels ?? []), ...(geometryViewportSelection?.labels ?? []),
-  ], [geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
+  ], [dimensionLayers, geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
   const chooseGeometryViewportDirection = (view: CameraOrientation | "free") => {
     setGeometryViewportOrientation(view);
     setGeometryViewPreset(view === "xy" ? "planar" : "3d");
@@ -101038,6 +101074,7 @@ case "mobius":
                         <button type="button" onClick={showGeometryExplorerObjects}>End isolation</button>
                       )}
                     </div>
+                    {dimensionPanel}
                     <GeometrySceneExplorer
                       entries={geometryExplorerEntries}
                       index={geometryExplorerIndex}
@@ -108227,6 +108264,7 @@ case "mobius":
                           </span>
                         </button>
                         {geometryProceduralPanelTab === "analysis" && <>
+                        {dimensionPanel}
                         <GeometryAnalysisLayerPresets
                           source={geometrySelectedSceneMesh?.label ?? null}
                           sectionActive={sectionVolumesEnabled && geometrySectionShowCurve && geometrySectionShowCap}
