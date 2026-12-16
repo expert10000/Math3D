@@ -668,7 +668,8 @@ test("Geometry measures disjoint imported solids independently of face winding",
     await expectSideVolumes(8.5, .5);
 
     const { captureExports, readExport } = geometryReportExportCapture(page);
-    await page.getByTestId("geometry-open-report").click();
+    await clickGeometryControl(page, "geometry-professional-panel-analysis");
+    await clickGeometryControl(page, "geometry-open-report");
     const report = page.getByTestId("geometry-report");
     const measurements = report.getByTestId("geometry-report-section-measurements");
     await measurements.getByRole("button", { name: "Recompute", exact: true }).click();

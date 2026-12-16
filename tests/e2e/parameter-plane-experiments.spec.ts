@@ -238,7 +238,7 @@ test("reopens a pinned Experiment Geometry scene and marks a saved edit stale", 
     await gallery.getByRole("button", { name: "Save to my Gallery" }).click();
     await expect(gallery.getByTestId("experiment-scene-status")).toHaveAttribute("data-status", "current");
     const volumeResult = (gallery: Locator) =>
-      gallery.getByRole("row", { name: /Box volume/ }).getByRole("cell").nth(1);
+      gallery.getByRole("row", { name: /Box volume/ }).getByRole("cell").first();
     await expect(volumeResult(gallery)).toHaveText("24");
     const path = test.info().outputPath("box.math3d-run.json");
     await app.app.evaluate(({ session }, filename) => {

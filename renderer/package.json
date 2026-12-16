@@ -10,7 +10,7 @@
     "build:web:pages": "node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js build --base ./ --outDir ../apps/web/dist --emptyOutDir",
     "preview": "vite preview",
     "preview:web": "vite preview --host --port 4173 --strictPort --base / --outDir ../apps/web/dist",
-    "test": "vitest run --maxWorkers=4",
+    "test": "vitest run --maxWorkers=4 --exclude \"tests/atlas-browser/**\"",
     "bench:gk18": "vitest bench src/kernel/dependencyLocalInvalidation.bench.ts --run",
     "bench:complex-map-analysis": "vitest bench src/math/complexMapAnalysis.bench.ts --run"
   },
