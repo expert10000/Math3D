@@ -112,6 +112,8 @@ import { freezeWorkbookSnapshot, workbookSnapshotQualification } from "@math3d/w
 import { rerunNotebookAnalysis } from "./workbook/notebookRerun";
 import { analyzeSavedMesh, appendSavedMeshAnalysis, type SavedMeshAnalysisKind } from "./projects/savedMeshAnalysis";
 import { buildGraphRevolutionStudy, linkedRevolutionStudyOptions, previewTorusProfile, torusProfileActions } from "./projects/graphRevolutionStudy";
+import { resolveRevolutionGraphSource, type RevolutionGraphSource } from "./projects/revolutionGraphSource";
+import { RevolutionGraphSourcePanel } from "./components/RevolutionGraphSourcePanel";
 import { RevolutionSections } from "./surfaceAnalysis/RevolutionSections";
 import { appendProjectAnalysisResult } from "./projects/projectAnalysisResult";
 import { createSavedVolumeThresholdMeasurement, type VolumeThresholdAnalysisSnapshot } from "./projects/savedVolumeThresholdMeasurement";
@@ -744,7 +746,8 @@ import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsFo
 import { SECTION_AREA_PROPERTIES_UNAVAILABLE } from "./geometry/meshSectionRegions";
 import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
 import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProfile";
-import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { GeometryAnalyticSection, GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { measureAnalyticSphereSection } from "./geometry/analyticSphereSection";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
@@ -1182,7 +1185,7 @@ import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { removeMeshFaceComponent, type MeshFaceComponent } from "./mesh/meshFaceComponents";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
-import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
+import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair, type MeshFacePair } from "./mesh/meshComponentCrossings";
 import { matchesMeshSelfCrossingSource } from "./mesh/meshReportBundle";
 import { readProjectRecordedMeshCrossingSource } from "./projects/projectRecordedMeshCrossing";
 import type { MeshSelfCrossingEvidence } from "@math3d/core";
@@ -10139,6 +10142,19 @@ function inflateBBox(b: BBox3, padFrac = 0.05): BBox3 {
   };
 }
 
+function geometrySectionFrameCenter(object: GeometryObject | GeometryDatasetMeshObject | null, bounds: BBox3 | null): Vec3 {
+  // A sphere's sampled extrema can make the display bounds asymmetric.
+  if (object && "type" in object && object.type === "sphere" && !isGeometryScenePoint(object)) {
+    const { x, y, z } = object.transform.position;
+    if ([x, y, z].every(Number.isFinite)) return { x, y, z };
+  }
+  return bounds ? {
+    x: (bounds.min[0] + bounds.max[0]) / 2,
+    y: (bounds.min[1] + bounds.max[1]) / 2,
+    z: (bounds.min[2] + bounds.max[2]) / 2,
+  } : { x: 0, y: 0, z: 0 };
+}
+
 function boundsFromPositions(positions: ArrayLike<number> | null | undefined): BBox3 | null {
   if (!positions || positions.length < 3) return null;
   let minX = Infinity;
@@ -18429,13 +18445,7 @@ const App: React.FC = () => {
   const geometrySectionPreview = useMemo(() => {
     if (!geometrySectionMesh) return null;
     const bounds = boundsFromPositions(geometrySectionMesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(geometrySelectedSceneObject, bounds);
     const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
     const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
     const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -18477,7 +18487,13 @@ const App: React.FC = () => {
       planeFrameLines,
       tolerance,
     };
-  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh]);
+  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh, geometrySelectedSceneObject]);
+  const geometryAnalyticSection = useMemo(() => {
+    if (!geometrySectionPreview || !geometrySelectedObject ||
+        (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))) return null;
+    const { planeOrigin, normal } = geometrySectionPreview;
+    return measureAnalyticSphereSection(geometrySelectedObject, { origin: planeOrigin, normal });
+  }, [geometrySectionCustomNormal, geometrySectionPlanePreset, geometrySectionPreview, geometrySelectedObject]);
   const sectionAreaProfile = useSectionAreaProfile(
     geometryMode === "procedural" ? geometrySectionMesh : null,
     geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal) ? null : geometrySectionPreview,
@@ -18530,13 +18546,7 @@ const App: React.FC = () => {
       const resolved = resolveGeometrySceneMeshById(objectId);
       if (!resolved) return null;
       const bounds = boundsFromPositions(resolved.mesh.positions);
-      const center = bounds
-        ? {
-            x: 0.5 * (bounds.min[0] + bounds.max[0]),
-            y: 0.5 * (bounds.min[1] + bounds.max[1]),
-            z: 0.5 * (bounds.min[2] + bounds.max[2]),
-          }
-        : { x: 0, y: 0, z: 0 };
+      const center = geometrySectionFrameCenter(resolved.object, bounds);
       const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
       const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
       const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -30314,13 +30324,7 @@ const App: React.FC = () => {
       return;
     }
     const bounds = boundsFromPositions(resolved.mesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(resolved.object, bounds);
     const controls = sectionControlsForWorldPlane({ origin: selected.origin, normal: selected.direction }, center);
     if (!controls) {
       setGeometryCreateActionStatus("Derived plane is invalid.");
@@ -68932,20 +68936,20 @@ case "mobius":
   useEffect(() => {
     setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
   }, [inspectedMeshComponent]);
-  const focusMeshCrossing = useCallback((mesh: Pick<SurfaceMeshData, "positions" | "indices">, pair: MeshCrossingPair) => {
+  const focusMeshCrossing = useCallback((mesh: Pick<SurfaceMeshData, "positions" | "indices">, pair: MeshFacePair) => {
     if (!mesh.indices) return;
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     setMeshWindingPreview(null);
     setMeshVertexSplit(null);
     setReportedMeshCrossing(null);
-    const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
-    const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
-      const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
-      return [0, 3, 6].map(offset => Math.hypot(
+    const patches = [pair.firstFace, pair.secondFace].map(face => meshCrossingFacePatch(mesh.positions, mesh.indices!, face));
+    const target = pair.segment
+      ? new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5)
+      : new THREE.Box3().setFromArray(patches[0]).union(new THREE.Box3().setFromArray(patches[1])).getCenter(new THREE.Vector3());
+    const radius = Math.max(...patches.flatMap(patch => [0, 3, 6].map(offset => Math.hypot(
         patch[offset] - target.x, patch[offset + 1] - target.y, patch[offset + 2] - target.z,
-      ));
-    }));
+    ))));
     frameMeshTopologyTarget(target, radius);
   }, [frameMeshTopologyTarget]);
   const meshCrossings = useMeshComponentCrossings(meshComponents.current, inspectedMeshComponent?.component, currentTopologyAdapter, focusMeshCrossing);
@@ -69009,7 +69013,9 @@ case "mobius":
         { positions: meshCrossingFacePatch(positions, indices, activeMeshCrossing.secondFace), color: 0xf59e0b,
           opacity: 0.66, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 221 },
       ];
-      const lines: OverlayPolylineGroup[] = [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
+      const lines: OverlayPolylineGroup[] = activeMeshCrossing.segment
+        ? [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }]
+        : [];
       return { lines, patches };
     }
     if (windingResult?.kind === "repair") {
@@ -79839,11 +79845,7 @@ case "mobius":
       setGeometryReportNotice("The recorded source mesh is unavailable.");
       return;
     }
-    const controls = sectionControlsForWorldPlane(plane, {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    });
+    const controls = sectionControlsForWorldPlane(plane, geometrySectionFrameCenter(source.object, bounds));
     if (!controls) {
       setGeometryReportNotice("The recorded section plane is invalid.");
       return;
@@ -85297,14 +85299,18 @@ case "mobius":
   const linkedRevolutionSource = additionalSurface?.format === "math3d.surface-document" &&
     additionalSurface.source.definition.settings?.linkedRevolutionStudy === true
     ? restoredProjectRef.current?.workspace.relations.find(relation => relation.operation === "graph2d.revolve-surface" &&
-      relation.target.type === "document" && relation.target.generation.documentId === additionalSurface.identity.id)
+      relation.target.type === "document" &&
+      matchesScientificSourceGeneration(relation.target.generation, viewerSourceFromDocument(additionalSurface)))
     : undefined;
-  const openLinkedRevolutionGraph = () => {
+  const openLinkedRevolutionGraph = (): RevolutionGraphSource => {
+    const restored = restoredProjectRef.current;
     const graphId = linkedRevolutionSource?.sources[0]?.documentId;
-    const objectId = (linkedRevolutionSource?.parameters as Record<string, unknown> | undefined)?.sourceObjectId;
-    if (!graphId || typeof objectId !== "string" || !navigateRestoredDocument(graphId, "graph2d")) return;
-    if (graph2dAdapterRef.current?.document().source.objects.some(object => object.id === objectId))
-      commitGraph2DSelection({ objectId, probe: null });
+    if (!restored || !linkedRevolutionSource || !graphId) return { status: "unavailable" };
+    const source = resolveRevolutionGraphSource(restored.workspace, linkedRevolutionSource, restored.graphs.get(graphId)?.document());
+    if (source.status !== "current") return source;
+    if (!navigateRestoredDocument(graphId, "graph2d")) return { status: "unavailable" };
+    commitGraph2DSelection({ objectId: source.objectId, probe: null });
+    return source;
   };
   const nativeSavedSurface = !additionalActiveId && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter && restoredProjectRef.current?.surfaces.has(restoredSurfaceAdapter.document().identity.id) ? restoredSurfaceAdapter.document() : null;
   const savedSurfaceMeshChoices = useMemo(() => {
@@ -86408,7 +86414,8 @@ case "mobius":
     ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector>
     : <>
       {linkedRevolutionSource && activeSavedSurfaceBinding && <section aria-label="Linked revolution study">
-        <button type="button" onClick={openLinkedRevolutionGraph}>Open source Graph</button>
+        <RevolutionGraphSourcePanel key={linkedRevolutionSource.relationId}
+          revision={linkedRevolutionSource.sources[0]!.revision} onOpen={openLinkedRevolutionGraph} />
         <button type="button" onClick={() => {
           const profile = restoredProjectRef.current?.workspace.relations.find(relation =>
             relation.operation === "surface.revolve-captured-curve" && relation.target.type === "document" &&
@@ -86764,7 +86771,8 @@ case "mobius":
                             selfCrossingsIncluded: meshCrossings.selfCrossingsIncluded,
                             onChoose: meshCrossings.choose,
                             onRun: meshCrossings.run,
-                            onRunSelf: meshCrossings.runSelf,
+                            onRunSelf: () => meshCrossings.runSelf(),
+                            onRunCoplanarOverlaps: () => meshCrossings.runSelf(true),
                             onIncludeSelfCrossings: meshCrossings.includeSelfCrossings,
                             onCancel: meshCrossings.cancel,
                             onInspect: meshCrossings.inspect,
@@ -87526,11 +87534,7 @@ case "mobius":
   const handleGeometryInspectorSection = () => {
     const bounds = geometryInspectedMesh?.bounds;
     if (!bounds) return;
-    const centre = {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    };
+    const centre = geometrySectionFrameCenter(geometryInspectedObject, bounds);
     const controls = sectionControlsForWorldPlane(geometryConstructionPlane, centre);
     if (!controls) return;
     openGeometryToolbarPanel("analysis", { prepareComparison: false });
@@ -110264,6 +110268,7 @@ case "mobius":
                               {geometrySectionPreview.areaProperties
                                 ? <GeometrySectionAreaProperties properties={geometrySectionPreview.areaProperties} />
                                 : (geometrySectionPreview.section.area ?? 0) > 0 && <div role="status">{SECTION_AREA_PROPERTIES_UNAVAILABLE}</div>}
+                              {geometryAnalyticSection && <GeometryAnalyticSection section={geometryAnalyticSection} />}
                               <GeometrySectionAreaProfile
                                 offset={geometrySectionPlaneOffset}
                                 result={sectionAreaProfile.result}

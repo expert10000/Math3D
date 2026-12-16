@@ -1,3 +1,5 @@
+import type { TopologyDocument } from "@math3d/core";
+import { CoverH1ProjectionPanel } from "./CoverH1ProjectionPanel";
 import { previewCocycleDoubleCover, type CocycleDoubleCoverPreview } from "./cocycleDoubleCover";
 import { listCocycleCoverClasses, type CocycleCoverClasses } from "./cocycleCoverClasses";
 import { CocycleCoverComparisonPanel, type CocycleCoverComparisonDraft } from "./CocycleCoverComparisonPanel";
@@ -22,6 +24,7 @@ type Props = {
   smith: SmithNormalForm;
   mod2BettiOne: number;
   complex: CanonicalTopologyComplex;
+  document: TopologyDocument;
   onApplyCover: (diagram: FundamentalDiagram) => void;
   draft?: IntegralCocycleLiftDraft;
   onChange: (draft: IntegralCocycleLiftDraft) => void;
@@ -30,7 +33,7 @@ type Props = {
 };
 
 export const IntegralCocycleLiftPanel = ({
-  operators, smith, mod2BettiOne, complex, onApplyCover, draft, onChange, sourceCellId, onInspectCell,
+  operators, smith, mod2BettiOne, complex, document, onApplyCover, draft, onChange, sourceCellId, onInspectCell,
 }: Props) => {
   const edges = draft?.edges ?? [];
   const selected = new Set(edges);
@@ -130,6 +133,7 @@ export const IntegralCocycleLiftPanel = ({
         <div role="status">{cover.diagram.vertices.length} vertices · {cover.diagram.edges.length} edges · {cover.diagram.faces.length} faces</div>
         <div>Apply replaces the editable source in one undoable edit and opens the cover in Algebra View.</div>
         <div><button type="button" onClick={() => onApplyCover(cover.diagram)}>Apply double cover</button></div>
+        <CoverH1ProjectionPanel base={complex} document={document} preview={cover.diagram} edges={edges} />
       </>}
     </section>
     <CocycleCoverComparisonPanel complex={complex} edges={edges} comparison={draft?.comparison}

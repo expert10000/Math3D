@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapSweepSpec } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
-import { analyzeContour, computeComplexSeries, countComplexContourPreimages, DEFAULT_CONTOUR, DEFAULT_SERIES, locateComplexContourPreimages, MAX_PREIMAGE_POLYGON_VERTICES, parameterFamilySpec } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexContourPreimages, DEFAULT_CONTOUR, DEFAULT_SERIES, findCircleBoundaryApproach, locateComplexContourPreimages, MAX_PREIMAGE_POLYGON_VERTICES, parameterFamilySpec } from './complexMapScience';
 import { complexMapAnalysisSource } from './complexMapAnalysis';
 import { compareComplexMapContours, computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
@@ -370,6 +370,49 @@ describe('preimage counts in a saved circle', () => {
     expect(countComplexContourPreimages({ ...spec, fExpr: 'exp(z)' }, circle, target)).toMatchObject({
       winding: null, count: null, issue: expect.stringContaining('Rational pole information'),
     });
+  });
+});
+
+describe('sampled closest boundary approach', () => {
+  const source = { ...spec, fExpr: '1/z' };
+  const region = { kind: 'circle', center: { re: 0, im: 0 }, radius: 1 } as const;
+  const contact = { re: .6, im: .8 };
+  const separated = { re: .606, im: .808 };
+
+  it.each([[contact, 0, null], [separated, .01, 1]] as const)(
+    'refines the mapped circle approach to %j independently of winding', async (target, gap, count) => {
+      expect(countComplexContourPreimages(source, region, target).count).toBe(count);
+      const { client, ports } = fixture();
+      const pending = client.run({ kind: 'contour-boundary-approach', source, region, target });
+      ports[0].send();
+      const { closest, samples, unavailableSamples } = await pending;
+      expect(samples).toBeLessThanOrEqual(320);
+      expect(unavailableSamples).toBe(0);
+      expect(Math.abs(closest!.gap - gap)).toBeLessThan(1e-5);
+      expect(Math.hypot(closest!.z.re - .6, closest!.z.im + .8)).toBeLessThan(1e-5);
+      expect(Math.hypot(closest!.w.re - .6, closest!.w.im - .8)).toBeLessThan(1e-5);
+    },
+  );
+
+  it('refines across the periodic seam and records undefined pole samples', () => {
+    const seam = findCircleBoundaryApproach(source, region, { re: Math.cos(.002), im: Math.sin(.002) });
+    expect(seam).toMatchObject({ closest: { gap: expect.any(Number) }, unavailableSamples: 0 });
+    expect(seam.closest!.gap).toBeLessThan(1e-5);
+    const pole = findCircleBoundaryApproach({ ...source, fExpr: '1/(z-1)' }, region, { re: -.5, im: 0 });
+    expect(pole).toMatchObject({ closest: { z: { re: -1 }, gap: expect.any(Number) }, unavailableSamples: 1 });
+  });
+
+  it('discards a delayed approach when the target changes', async () => {
+    const { client, ports } = fixture();
+    const request = { kind: 'contour-boundary-approach', source, region } as const;
+    const old = client.run({ ...request, target: contact }).catch(error => error.name);
+    const stale = ports[0].response();
+    const onMessage = ports[0].onmessage!;
+    const current = client.run({ ...request, target: separated });
+    expect(await old).toBe('AbortError');
+    onMessage.call(ports[0] as unknown as Worker, new MessageEvent('message', { data: stale }));
+    ports[1].send();
+    expect((await current).closest!.gap).toBeCloseTo(.01, 6);
   });
 });
 

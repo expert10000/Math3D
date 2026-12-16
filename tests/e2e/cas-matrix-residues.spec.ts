@@ -34,18 +34,27 @@ test("CAS matrix explorer certifies a p-adic rank when sufficient digits are sup
     const firstRight = explorer.getByLabel("Right-hand side, row 1");
     const secondRight = explorer.getByLabel("Right-hand side, row 2");
     const solve = explorer.getByTestId("cas-matrix-residue-solution");
+    const family = solve.getByRole("region", { name: "Complete solution family" });
     await firstRight.fill("10");
     await secondRight.fill("15");
     await expect(solve).toContainText("x ≡ (2, 3) (mod 5)");
     await expect(solve).toContainText("1 certified digit per coordinate");
+    await expect(family).toContainText("25 solutions modulo 25");
     await firstRight.fill("1");
     await expect(solve).toContainText("No integral solution");
     await expect(solve).toContainText("valuation 0");
+    await expect(family).toHaveCount(0);
 
+    await explorer.getByLabel("Row 1, column 2").fill("5");
     await explorer.getByLabel("Row 2, column 2").fill("25");
     await firstRight.fill("10");
     await secondRight.fill("0");
     await expect(solve).toContainText("Rank unresolved at this precision");
     await expect(solve).toContainText("1 of 2 pivots are certified");
+    await expect(family).toContainText("Particular solution (2, 0)");
+    await expect(family).toContainText("125 solutions modulo 25");
+    const generators = family.getByRole("table", { name: "Solution generators" });
+    await expect(generators.getByRole("row", { name: /^t1 / }).getByRole("cell")).toHaveText(["(5, 0)", "0 ≤ t1 < 5"]);
+    await expect(generators.getByRole("row", { name: /^t2 / }).getByRole("cell")).toHaveText(["(24, 1)", "0 ≤ t2 < 25"]);
   } finally { await closeSurfaceApp(ctx); }
 });

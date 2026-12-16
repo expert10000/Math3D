@@ -3,6 +3,7 @@ import { structuralHash, isDocumentIdentity } from "./documentIdentity";
 import type { Graph2DDocument } from "./graph2dDocument";
 import { analyzeGraph2DCriticalPoints } from "./graph2dCriticalPoints";
 import { analyzeGraph2DIntegral } from "./graph2dIntegral";
+import { analyzeGraph2DAreaBetweenFunctions } from "./graph2dAreaBetweenFunctions";
 import { analyzeGraph2DArcLength } from "./graph2dArcLength";
 import { analyzeGraph2DIntersections } from "./graph2dIntersections";
 import { analyzeGraph2DPolarMeasurement } from "./graph2dPolarMeasurements";
@@ -19,7 +20,7 @@ import { computeGraphReportStudy } from "./graph2dReportStudies";
 import { GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION } from "./graph2dParametricSignedArea";
 import { GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION } from "./graph2dParametricArcLength";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "area-between", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
@@ -117,7 +118,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     if (object.kind === "polar") result.warnings.push("Bounds are angles θ. Swept area retains traversal multiplicity.");
     result.warnings.push(...analysis.publication.diagnostics.map(d => d.message));
     if ("fillSegments" in analysis) result.segments = analysis.fillSegments.map(s => ({ points: s.points, openStart: false, openEnd: false }));
-  } else if (operation === "intersections" || operation === "comparison") {
+  } else if (operation === "intersections" || operation === "comparison" || operation === "area-between") {
     const second = document.source.objects.find(o => o.id === settings.secondObjectId);
     if (!explicit || second?.kind !== "explicit-cartesian" || second.id === objectId) {
       result.warnings.push("Choose two distinct explicit functions for a pair comparison."); return result;
@@ -125,6 +126,19 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     const overlap = { min: Math.max(interval.min, second.domain.min), max: Math.min(interval.max, second.domain.max) };
     if (overlap.min >= overlap.max) { result.warnings.push("The two authored domains do not overlap this interval."); return result; }
     result.warnings.push(`Second source ${describeSource(second)}`, `Effective pair overlap [${overlap.min}, ${overlap.max}].`);
+    if (operation === "area-between") {
+      const requested = { min: settings.min, max: settings.max };
+      const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, requested, interval: overlap });
+      const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
+      result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
+      result.status = analysis.status;
+      result.method = analysis.publication.provenance.operation.algorithm;
+      result.columns = ["Area", "Estimated error", "Effective x min", "Effective x max", "Function evaluations"];
+      result.rows = [[analysis.value, analysis.errorEstimate, overlap.min, overlap.max, analysis.evaluations]];
+      result.warnings.push(...analysis.publication.warnings, ...analysis.diagnostics.map(d => d.message));
+      result.publication = graph2DPublicationAnalysisTable(analysis);
+      return result;
+    }
     if (operation === "comparison" && settings.maxEvaluations < 64) { result.warnings.push("Difference comparisons need at least 64 evaluations shared by the intersection and sampling kernels."); return result; }
     const differenceBudget = operation === "comparison" ? Math.max(32, Math.min(2048, Math.floor(settings.maxEvaluations / 4))) : 0;
     const intersectionBudget = settings.maxEvaluations - differenceBudget;

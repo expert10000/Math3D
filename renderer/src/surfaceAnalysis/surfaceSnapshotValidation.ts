@@ -166,14 +166,17 @@ const convergenceAreaQualification = ({ areaQualification, method, scope, domain
 };
 
 const convergenceFlux = (value: RecordValue): boolean => {
-  if (value.fluxField === undefined) return value.rows.every((row: RecordValue) => row.flux === undefined);
+  const qualification = value.fluxQualification;
+  if (value.fluxField === undefined) return qualification === undefined && value.rows.every((row: RecordValue) => row.flux === undefined);
+  if (qualification !== undefined && !["offset-checked", "offset-disagreement", "offset-incomplete"].includes(qualification)) return false;
   if (value.scope !== "chart-bounds" || !fields(value.fluxField, ["x", "y", "z"], entry => string(entry) && !!entry.trim())) return false;
   const areaUnresolved = value.areaQualification === "offset-disagreement" || value.areaQualification === "offset-incomplete";
+  const fluxUnresolved = qualification !== undefined && qualification !== "offset-checked";
   return value.rows.every((row: RecordValue) => {
     const flux = row.flux;
     return object(flux) && count(flux.covered) && flux.covered <= row.coverage.requested &&
       flux.covered <= (row.coverage.chart ?? 0) && (flux.value === null ||
-        (finite(flux.value) && !areaUnresolved && flux.covered > 0 && flux.covered === row.coverage.requested));
+        (finite(flux.value) && !areaUnresolved && !fluxUnresolved && flux.covered > 0 && flux.covered === row.coverage.requested));
   });
 };
 

@@ -428,7 +428,7 @@ export type SurfaceTorusPatchGaussBonnet =
     /** One residual per convergence row, with null for incomplete curvature coverage. */
     residuals: Array<number | null>;
   };
-export type SurfaceConvergenceAreaQualification = "offset-checked" | "offset-disagreement" | "offset-incomplete";
+export type SurfaceConvergenceOffsetQualification = "offset-checked" | "offset-disagreement" | "offset-incomplete";
 export type SurfaceConvergencePayload = {
   kind: "convergence";
   scope: "whole" | "selection" | "chart-bounds";
@@ -437,8 +437,9 @@ export type SurfaceConvergencePayload = {
   seam?: { axis: "u" | "v"; start: number; end: number; period: number };
   patchGaussBonnet?: SurfaceTorusPatchGaussBonnet;
   torusVolumeReference?: number;
-  areaQualification?: SurfaceConvergenceAreaQualification;
+  areaQualification?: SurfaceConvergenceOffsetQualification;
   fluxField?: SurfaceFluxField;
+  fluxQualification?: SurfaceConvergenceOffsetQualification;
   footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
   method: "chart-midpoint" | "implicit-isosurface";
   rows: SurfaceConvergenceRow[];

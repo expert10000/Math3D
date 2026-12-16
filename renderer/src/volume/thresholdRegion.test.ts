@@ -19,7 +19,7 @@ function irregularGrid(): VolumeGrid {
 }
 
 function regionDigest(result: ReturnType<typeof measureThresholdRegion>): string {
-  const { mask, labels, physicalVolume, surfaceContactArea, components, ...summary } = result;
+  const { mask, labels, physicalVolume, surfaceContactArea, boundaryAreas, components, ...summary } = result;
   return createHash("sha256")
     .update(mask)
     .update(new Uint8Array(labels.buffer))
@@ -44,9 +44,27 @@ describe("threshold region measurements", () => {
     expect(region.physicalVolume).toBe(24);
     // Two YZ faces of area 6√2, four XZ faces of area 6, four XY faces of area 4.
     expect(region.surfaceContactArea).toBeCloseTo(40+12*Math.sqrt(2),12);
+    expect(region.boundaryAreas.known).toBeCloseTo(20+6*Math.sqrt(2),12);
+    expect(region.boundaryAreas.exterior).toBeCloseTo(20+6*Math.sqrt(2),12);
+    expect(region.boundaryAreas.missing).toBe(0);
     expect(region.components).toHaveLength(1);
     expect(region.components[0]).toMatchObject({voxelCount:2,physicalVolume:24,centroid:[9,20,30]});
     expect(region.components[0].surfaceContactArea).toBe(region.surfaceContactArea);
+  });
+
+  it.each([NaN, Infinity, 0])("classifies an in-bounds boundary neighbor with value %s", neighbor => {
+    const scalars = new Float64Array(27);
+    scalars[12] = 2;
+    scalars[13] = neighbor;
+    const region = measureThresholdRegion({ dims: [3, 3, 3], spacing: [2, 3, 4], centering: "cell", scalars }, 1);
+    expect(region).toMatchObject({
+      voxelCount: 1,
+      physicalVolume: 24,
+      surfaceContactArea: 52,
+      boundaryAreas: Number.isFinite(neighbor)
+        ? { known: 40, missing: 0, exterior: 12 }
+        : { known: 28, missing: 12, exterior: 12 },
+    });
   });
 
   it.each([

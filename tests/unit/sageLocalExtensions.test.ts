@@ -3,7 +3,7 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId,
   evaluateSageInertLocalElement, evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement,
-  inspectImaginaryQuadraticPrime, parseMath3DProject,
+  inspectImaginaryQuadraticPrime, listImaginaryQuadraticIdealClasses, parseMath3DProject,
   inspectImaginaryQuadraticPrimePower,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
   serializeMath3DProject, solveImaginaryQuadraticIntegralNorm, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
@@ -28,6 +28,50 @@ const setup = (constant = "-5", linear = "0") => {
 };
 
 describe("SAGE-G03 quadratic local extensions", () => {
+  it.each([["6", "-1", 1n], ["54", "-3", 3n]])(
+    "classifies the degree-one branches of the reopened D=-23 field given x² + (%s)",
+    (constant, linear, scale) => {
+      const { project, target } = setup(constant, linear);
+      const reopened = parseMath3DProject(serializeMath3DProject(project));
+      const inventory = listImaginaryQuadraticIdealClasses(reopened, target);
+      expect(inventory.discriminant).toBe(-23n);
+      expect(inventory.originalGenerator).toEqual([0n, scale]);
+      expect(inventory.classes.map(({ form }) => form)).toEqual([[1n, 1n, 6n], [2n, -1n, 3n], [2n, 1n, 3n]]);
+      expect(inventory.classes[1].branches).toEqual(expect.arrayContaining([
+        { prime: 3, residue: 0n }, { prime: 13, residue: 9n },
+      ]));
+      expect(inventory.classes[2].branches).toEqual(expect.arrayContaining([
+        { prime: 3, residue: 1n }, { prime: 13, residue: 5n },
+      ]));
+    });
+
+  it("keeps all 15 classes for D=-971, including three without a branch in the odd-prime range", () => {
+    const { project, target } = setup("243", "-1");
+    const inventory = listImaginaryQuadraticIdealClasses(project, target);
+    expect(inventory.discriminant).toBe(-971n);
+    expect(inventory.classes).toHaveLength(15);
+    expect(inventory.classes.filter(({ branches }) => branches.length === 0).map(({ form }) => form))
+      .toEqual([[1n, 1n, 243n], [9n, -1n, 27n], [9n, 1n, 27n]]);
+  });
+
+  it("uses the nonnegative middle coefficient on tied forms and certifies the field revision", () => {
+    const { project, target, k, q } = setup("4", "-1");
+    const original = listImaginaryQuadraticIdealClasses(project, target);
+    expect(original.classes.map(({ form }) => form)).toEqual([[1n, 1n, 4n], [2n, 1n, 2n]]);
+    expect(original.classes[1].branches).toEqual(expect.arrayContaining([
+      { prime: 3, residue: 2n }, { prime: 5, residue: 3n },
+    ]));
+    const revised = upsertMath3DProjectAlgebraObject(project, createAlgebraObjectRecord({
+      id: k.id, label: k.label, revision: 2, definition: { kind: "number-field", generator: "a",
+        baseField: { objectId: q.id, revision: q.revision }, definingPolynomial: ["6", "-1", "1"] },
+    }));
+    expect(listImaginaryQuadraticIdealClasses(revised, target)).toEqual(original);
+    expect(listImaginaryQuadraticIdealClasses(revised, { ...target, revision: 2 }).discriminant).toBe(-23n);
+    for (const invalid of [setup("-5"), setup("251", "-1")])
+      expect(() => listImaginaryQuadraticIdealClasses(invalid.project, invalid.target))
+        .toThrow(/imaginary quadratic field of absolute discriminant at most 1000/);
+  });
+
   it.each([["6", "-1", 1n], ["54", "-3", 3n]])("solves imaginary quadratic norms in the integral basis for x² + (%s)",
     (constant, linear, scale) => {
       const { project, target } = setup(constant, linear);

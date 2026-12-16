@@ -3103,7 +3103,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
             <IntegralCocycleLiftPanel
               operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
               mod2BettiOne={chainHomology.value.mod2.groups[1].dimension}
-              complex={currentPreview.build.topologyObject.canonical} onApplyCover={applyFiniteIncidenceSource}
+              complex={currentPreview.build.topologyObject.canonical} document={previewDocument} onApplyCover={applyFiniteIncidenceSource}
               draft={cocycleLiftDraft?.sourceKey === analysisSourceKey ? cocycleLiftDraft.value : undefined}
               onChange={(value) => setCocycleLiftDraft({ sourceKey: analysisSourceKey, value })}
               sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}

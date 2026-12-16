@@ -22,6 +22,8 @@ Use **Contact run** to inspect candidates from either tolerance. **Inspect** mar
 
 For an interior crossing of two visible open planar curves, choose **Split both at crossing** while inspecting the candidate. Scene adds two evaluator-backed branches per original using the full recorded parameters. The originals stay available. The split records the input revisions, contact study and run, and the measured gap between the cut endpoints. Save the Project to retain the branches and evidence.
 
+For an interior self-crossing on an open recorded planar curve, **Extract loop** copies the vertices between the two visits into an editable closed curve. The cut points must agree to numerical roundoff. The original trace stays available, and evidence records its revision, both cut parameters, and the cut gap.
+
 Separate passes through the same position retain their own parameter pairs. A sampled overlap suppresses a duplicate point only when both parameters fall inside the recorded overlap intervals.
 
 Finite sampling does not certify completeness, exact tangency/coincidence or a global distance minimum. Near contacts are explicitly labelled; overlap intervals describe sampled collinear spans, rather than analytic identity. Stationary tangents do not receive a regular crossing/tangency claim.

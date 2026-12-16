@@ -205,6 +205,30 @@ describe("Exact saved Surface snapshots", () => {
     expect(recordedSurfaceConvergenceCsv(legacy)).toBe(csv);
   }, 15_000);
 
+  it("keeps the recorded flux warning and complete midpoint coverage after portable import", () => {
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
+      sections: [], recordedSections: 1, omittedSections: 8 });
+    const study = computeSurfaceConvergence({ definition, footprint: null, fluxField: { x: "0", y: "0", z: "1-cos(256*pi*x)" },
+      chartBounds: { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 } });
+    const report = { ...buildSurfaceReport(definition, input.store), convergence: study };
+    const snapshot = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    const saved = readSavedSurfaceSnapshot(imported).snapshot!;
+    expect(saved.report?.convergence).toEqual(study);
+    const [header, ...records] = recordedSurfaceConvergenceCsv(saved)!.trim().split("\r\n");
+    const columns = header.split(",");
+    for (const [index, record] of records.entries()) {
+      const cells = record.split(",");
+      expect(cells[columns.indexOf("flux_qualification")]).toBe("offset-disagreement");
+      expect(cells[columns.indexOf("flux_fz")]).toBe("1-cos(256*pi*x)");
+      expect(cells[columns.indexOf("signed_flux")]).toBe("");
+      expect(Number(cells[columns.indexOf("coverage_flux")])).toBe(study.rows[index].coverage.requested);
+    }
+    const rows = study.rows.map(row => ({ ...row, flux: { value: 0, covered: row.coverage.requested } }));
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...study, rows } })).toBe(false);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...study, fluxQualification: undefined } })).toBe(true);
+  });
+
   it("retains signed flux, its field formulas and coverage in portable reports and CSV", () => {
     const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
       sections: [], recordedSections: 1, omittedSections: 8 });

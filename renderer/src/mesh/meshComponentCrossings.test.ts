@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshCapIntersections, checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch, verifyRecordedMeshCrossing } from "./meshComponentCrossings";
+import { checkMeshCapIntersections, checkMeshComponentCoplanarOverlaps, checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch, verifyRecordedMeshCrossing } from "./meshComponentCrossings";
 import { computeMeshFaceComponents } from "./meshFaceComponents";
 
 const crossing = [-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -.5, -1, 0, -.5, 1, 0, .8, 0];
@@ -7,6 +7,38 @@ const horizontal = [0, 0, 0, 2, 0, 0, 0, 2, 0];
 const indices = Uint32Array.of(0, 1, 2, 3, 4, 5);
 const first = Uint32Array.of(0);
 const second = Uint32Array.of(1);
+
+describe("coplanar overlaps within an indexed component", () => {
+  it.each([
+    ["folds back into the first face", [0, 1, 0], true],
+    ["meets the first face along the shared edge", [0, -1, 0], false],
+    ["leaves the first face's plane", [0, 1, 1], false],
+  ] as const)("classifies a second triangle that %s", (_label, freeVertex, overlaps) => {
+    const positions = Float32Array.of(...horizontal, ...freeVertex);
+    const indices = Uint32Array.of(0, 1, 2, 1, 0, 3);
+    const groups = computeMeshFaceComponents(indices, 4);
+    expect(groups.components).toHaveLength(1);
+    expect(checkMeshComponentSelfCrossings(positions, indices, groups.faces).count).toBe(0);
+    expect(checkMeshComponentCoplanarOverlaps(positions, indices, groups.faces)).toEqual({
+      kind: "coplanar-overlap", complete: true, checkedPairs: 1, totalPairs: 1, resolvedPairs: 1,
+      count: overlaps ? 1 : 0, examples: overlaps ? [{ firstFace: 0, secondFace: 1 }] : [],
+    });
+  });
+
+  it("counts unique pairs, limits examples to 32, and reports incomplete coverage at the budget", () => {
+    const positions = Float32Array.from(horizontal);
+    const indices = Uint32Array.from({ length: 30 }, (_, corner) => corner % 3);
+    const faces = Uint32Array.from({ length: 10 }, (_, face) => face);
+    const complete = checkMeshComponentCoplanarOverlaps(positions, indices, faces);
+    expect(complete).toMatchObject({ complete: true, count: 45, checkedPairs: 45, totalPairs: 45, resolvedPairs: 45 });
+    expect(complete.examples).toHaveLength(32);
+    expect(new Set(complete.examples.map(pair => `${pair.firstFace}:${pair.secondFace}`)).size).toBe(32);
+    expect(checkMeshComponentCoplanarOverlaps(positions, indices, faces, 1)).toMatchObject({
+      complete: false, count: 1, checkedPairs: 1, totalPairs: 45, resolvedPairs: 1,
+      examples: [{ firstFace: 0, secondFace: 1 }],
+    });
+  });
+});
 
 describe("coplanar area overlap in the cap check", () => {
   it.each([

@@ -25,6 +25,7 @@ function SavedContourPreimages({ workbench: w, canPin, onSelect }: {
   const { re, im } = w.preimageTargetFields;
   const { preimageAvailability: availability, preimageJob: job } = w;
   const locations = w.preimageLocations;
+  const approach = w.boundaryApproach;
   const target = { re: Number(re), im: Number(im) };
   const validTarget = re.trim() !== '' && im.trim() !== '' && [target.re, target.im].every(Number.isFinite);
   const unavailable = {
@@ -64,6 +65,27 @@ function SavedContourPreimages({ workbench: w, canPin, onSelect }: {
             ? `The target lies on or near the mapped ${polygon ? 'polygon' : 'circle'}.` : windingExplanations[job.value.windingIssue]}</small>}
         {job.value.count !== null && <small>Counts multiplicity using numerical winding and rational pole estimates.{polygon && ' The count uses counterclockwise winding.'}</small>}
       </div>}
+      {w.boundaryApproachAvailable && <>
+        <button type="button" onClick={w.findBoundaryApproach} disabled={approach.state === 'running'}>
+          Find closest boundary approach
+        </button>
+        {approach.state === 'running' && <div role="status">Searching the saved circle…
+          <button type="button" onClick={approach.cancel}>Cancel boundary search</button>
+        </div>}
+        {(approach.state === 'error' || approach.state === 'cancelled') && <p role="status">
+          {approach.error ?? 'Boundary search cancelled.'}
+        </p>}
+        {approach.value && <div role="status" data-testid="complex-map-boundary-approach">
+          {approach.value.closest ? <>
+            <p data-testid="complex-map-boundary-gap" data-gap={approach.value.closest.gap}>
+              Sampled gap |f(z) − w| ≈ {approach.value.closest.gap.toExponential(3)}
+            </p>
+            <p>Boundary z ≈ {complexText(approach.value.closest.z)} · image ≈ {complexText(approach.value.closest.w)}</p>
+            <small>Squares mark the sampled approach. Exact contact and other minima may be unresolved.</small>
+          </> : <p>No finite image samples with a resolved distance to the target were found.</p>}
+          {approach.value.unavailableSamples > 0 && <small>Unavailable samples: {approach.value.unavailableSamples}.</small>}
+        </div>}
+      </>}
       {(job.value?.count ?? 0) > 0 && <>
         <button type="button" onClick={w.locatePreimages} disabled={locations.state === 'running'}>Locate preimages</button>
         {locations.state === 'running' && <div role="status">

@@ -87,6 +87,8 @@ After editing that Mesh, reopen its Project and choose **Show recorded revision*
 
 The self-crossing check counts unique face pairs. It resolves separated pairs by sorting face bounds along one axis and checks up to 1,000,000 remaining candidates. The 2,000-face strip resolves all 1,999,000 pairs after 4,996 individual checks. Reaching the limit before resolving every pair reports incomplete coverage. Proper crossings can start at a shared vertex. Coplanar overlap and touch-only contact are outside this check.
 
+Use **Check coplanar overlaps** on one selected full indexed component to find faces that cover a common area in the same plane. It uses the same candidate budget and lists up to 32 source face pairs. Select a pair to highlight and frame both triangles. The folded two-triangle sheet resolves 1 of 1 pairs and reports one overlap. Moving its second triangle to the other side of the shared edge gives zero overlaps. The result follows the selected component and mesh revision.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

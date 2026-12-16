@@ -12,6 +12,7 @@ type Props = {
 
 const sizes = Array.from({ length: MATRIX_EXPLORER_MAX_SIZE }, (_, index) => index + 1);
 const precisions = Array.from({ length: MATRIX_EXPLORER_MAX_PRECISION }, (_, index) => index + 1);
+const formatVector = (entries: readonly bigint[]) => `(${entries.join(", ")})`;
 
 export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenForms }: Props) {
   const [matrix, setMatrix] = useState([["1", "1"], ["1", "6"]]);
@@ -43,6 +44,8 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
     try { solution = solveMatrixResidues(matrix, rightHandSide.slice(0, rows), prime, precision); }
     catch (error) { solutionError = String((error as Error).message); }
   }
+
+  const family = solution && solution.kind !== "obstructed" ? solution.family : null;
 
   let formsInput: ReturnType<typeof parseSageIntegerMatrixFormsInput> | null = null;
   let formsLimit = "";
@@ -173,10 +176,10 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
           A Smith exponent e gives a factor {prime}<sup>e</sup>. When the determinant residue vanishes, these factors can still determine its valuation.
         </p>}
         {solving && <section data-testid="cas-matrix-residue-solution" aria-label="p-adic linear system">
-          <h4>Solution over ℤ<sub>{prime}</sub></h4>
+          <h4>Linear system Ax = b</h4>
           {solutionError && <p role="status">{solutionError}</p>}
           {solution?.kind === "solved" && <p role="status">
-            x ≡ ({solution.residues.map(String).join(", ")}) (mod {(BigInt(prime) ** BigInt(solution.precision)).toString()})
+            x ≡ {formatVector(solution.residues)} (mod {(BigInt(prime) ** BigInt(solution.precision)).toString()})
             {" · "}{solution.precision} certified {solution.precision === 1 ? "digit" : "digits"} per coordinate
           </p>}
           {solution?.kind === "obstructed" && <p role="status">
@@ -186,6 +189,26 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
           {solution?.kind === "unresolved" && <p role="status">
             Rank unresolved at this precision. {solution.certifiedPivots} of {rows} pivots are certified.
           </p>}
+          {family && <section data-testid="cas-matrix-residue-family" aria-label="Complete solution family">
+            <h5>Complete solution family modulo {String(family.modulus)}</h5>
+            <p>Particular solution {formatVector(family.particular)}</p>
+            {family.generators.length > 0 && <>
+              <p>Add the generator vectors multiplied by their parameters, then reduce each coordinate modulo {String(family.modulus)}.</p>
+              <div className="sage-study-table">
+                <table aria-label="Solution generators">
+                  <thead><tr><th scope="col">Parameter</th><th scope="col">Generator</th><th scope="col">Integer range</th></tr></thead>
+                  <tbody>{family.generators.map(({ direction, order }, index) => {
+                    const parameter = `t${index + 1}`;
+                    return <tr key={parameter}>
+                      <th scope="row">{parameter}</th><td>{formatVector(direction)}</td>
+                      <td>0 ≤ {parameter} &lt; {String(order)}</td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              </div>
+            </>}
+            <p>{String(family.solutionCount)} {family.solutionCount === 1n ? "solution" : "solutions"} modulo {String(family.modulus)}</p>
+          </section>}
         </section>}
         {!finite && <>
           <button type="button" disabled={!hasProject || !formsInput || opening} onClick={() => { void openForms(); }}>

@@ -5,7 +5,7 @@ import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { getGraphFunction } from "../math/surfaceInvariants";
 import type { SurfaceId } from "../components/SurfaceViewer";
-import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceAreaQualification, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow, SurfaceFluxField } from "./contracts";
+import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceOffsetQualification, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow, SurfaceFluxField } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialPoint, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
@@ -181,29 +181,42 @@ const chartAreaScale = (point: SurfaceDifferentialPoint) =>
   point.masks.valid && point.metricDeterminant !== null && point.metricDeterminant > 0
     ? Math.sqrt(point.metricDeterminant) : NaN;
 
-function checkOffsetArea(
+function qualifyOffsets(samples: readonly { value: number; scale: number }[]): SurfaceConvergenceOffsetQualification {
+  const [midpoint, ...shifted] = samples;
+  if (samples.some(({ value, scale }) => !Number.isFinite(value) || !Number.isFinite(scale))) return "offset-incomplete";
+  // For signed flux, scale the disagreement by the contributions before they cancel.
+  return shifted.some(sample => Math.abs(sample.value - midpoint.value) > 0.1 * Math.max(sample.scale, midpoint.scale))
+    ? "offset-disagreement" : "offset-checked";
+}
+
+function checkChartOffsets(
   resolution: number, { axis, derivative }: NonNullable<ReturnType<typeof chartEvaluator>>,
-): SurfaceConvergenceAreaQualification {
+  checkArea: boolean, normalFlux?: ReturnType<typeof compileFluxField>,
+) {
   const strata = Math.min(16, resolution);
   const du = (axis.u.max - axis.u.min) / resolution;
   const dv = (axis.v.max - axis.v.min) / resolution;
   const offsets = [[0.5, 0.5], [0.23, 0.37], [0.61, 0.125]] as const;
   const totals = offsets.map(([u, v]) => {
-    let total = 0;
+    let area = 0, flux = 0, fluxMagnitude = 0;
     for (let j = 0; j < strata; j++) for (let i = 0; i < strata; i++) {
       const column = Math.floor((i + 0.5) * resolution / strata);
       const row = Math.floor((j + 0.5) * resolution / strata);
-      const scale = chartAreaScale(derivative(axis.u.min + (column + u) * du, axis.v.min + (row + v) * dv));
-      if (!Number.isFinite(scale)) return NaN;
-      total += scale;
+      const point = derivative(axis.u.min + (column + u) * du, axis.v.min + (row + v) * dv);
+      const scale = chartAreaScale(point);
+      area += scale;
+      if (normalFlux) {
+        const contribution = point.jet && point.normal ? normalFlux(point.jet.position, point.normal) * scale : NaN;
+        flux += contribution;
+        fluxMagnitude += Math.abs(contribution);
+      }
     }
-    return total;
+    return { area, flux, fluxMagnitude };
   });
-  const [midpoint, ...shifted] = totals;
-  if (!totals.every(Number.isFinite)) return "offset-incomplete";
-  // Compare identical cells to isolate the effect of shifting the quadrature points.
-  return shifted.some(value => Math.abs(value - midpoint) > 0.1 * Math.max(value, midpoint))
-    ? "offset-disagreement" : "offset-checked";
+  return {
+    areaQualification: checkArea ? qualifyOffsets(totals.map(({ area }) => ({ value: area, scale: area }))) : undefined,
+    fluxQualification: normalFlux ? qualifyOffsets(totals.map(({ flux, fluxMagnitude }) => ({ value: flux, scale: fluxMagnitude }))) : undefined,
+  };
 }
 
 function compileFluxField(field: SurfaceFluxField) {
@@ -362,37 +375,34 @@ export function computeSurfaceConvergence(
     ? (grid) => { patchMesh = { ...grid, bounds: chartBounds }; }
     : undefined;
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
-  let offsetAreaChart: NonNullable<ReturnType<typeof chartEvaluator>> | undefined;
+  let offsetChart: NonNullable<ReturnType<typeof chartEvaluator>> | undefined;
   let method: SurfaceConvergencePayload["method"];
   let notes: string[];
   if (chart) {
     method = "chart-midpoint";
     const includes = regionClassifier(footprint);
     const axes = patchDomain && surfaceChartAxes(patchDomain);
-    const studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
-    if (chart.expressionChart && !footprint) offsetAreaChart = studyChart;
+    let studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
+    let captureStudyPatch = capturePatch;
     if (seam && domain.kind === "parameter") {
       const { min, max } = domain[seam.axis];
       const wrap = (value: number) => value > max ? min + (value - max) : value;
       const crossedCoordinate = seam.axis === "u" ? 0 : 1;
       const parameters = (u: number, v: number): [number, number] =>
         crossedCoordinate === 0 ? [wrap(u), v] : [u, wrap(v)];
-      const wrappedChart = { ...studyChart,
+      studyChart = { ...studyChart,
         evaluate: (u: number, v: number) => chart.evaluate(...parameters(u, v)),
         derivative: (u: number, v: number) => chart.derivative(...parameters(u, v)) };
-      const captureWrapped: CaptureChartMesh | undefined = capturePatch ? (grid) => {
+      captureStudyPatch = capturePatch ? (grid) => {
         for (let i = crossedCoordinate; i < grid.parameterCoordinates.length; i += 2) {
           grid.parameterCoordinates[i] = wrap(grid.parameterCoordinates[i]);
         }
         capturePatch(grid);
       } : undefined;
-      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes,
-        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined, meshTopology ?? "disk", normalFlux);
-    } else {
-      evaluateRow = (resolution) =>
-        runChart(resolution, studyChart, includes,
-          resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology ?? "disk", normalFlux);
     }
+    if (!footprint) offsetChart = studyChart;
+    evaluateRow = (resolution) => runChart(resolution, studyChart, includes,
+      resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureStudyPatch : undefined, meshTopology ?? "disk", normalFlux);
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
       footprint ? "The selection footprint is frozen in UV using the nearest original sample row and column. Each grid includes cells whose centers fall inside that footprint."
@@ -425,13 +435,19 @@ export function computeSurfaceConvergence(
     progress?.(rows.length);
   }
   const finest = rows.at(-1);
-  const areaQualification = offsetAreaChart && finest && finest.coverage.chart === finest.resolution ** 2
-    ? checkOffsetArea(finest.resolution, offsetAreaChart) : undefined;
-  if (areaQualification === "offset-disagreement" || areaQualification === "offset-incomplete") {
+  const checkArea = !!chart?.expressionChart && finest !== undefined && finest.coverage.chart === finest.resolution ** 2;
+  const checkFlux = rows.some(row => row.flux?.value != null) ? normalFlux : undefined;
+  const { areaQualification, fluxQualification } = offsetChart && finest && (checkArea || checkFlux)
+    ? checkChartOffsets(finest.resolution, offsetChart, checkArea, checkFlux) : {};
+  const areaUnresolved = areaQualification !== undefined && areaQualification !== "offset-checked";
+  const fluxUnresolved = fluxQualification !== undefined && fluxQualification !== "offset-checked";
+  if (areaUnresolved || fluxUnresolved) {
     for (const row of rows) {
-      row.change.area = null;
-      row.change.meshArea = null;
-      row.chartMeshDifference = null;
+      if (areaUnresolved) {
+        row.change.area = null;
+        row.change.meshArea = null;
+        row.chartMeshDifference = null;
+      }
       if (row.flux) row.flux.value = null;
     }
   }
@@ -443,5 +459,6 @@ export function computeSurfaceConvergence(
     ...(meshTopology === "closed-torus" ? { torusVolumeReference: BUILT_IN_TORUS_VOLUME } : {}),
     ...(areaQualification ? { areaQualification } : {}),
     ...(fluxField ? { fluxField } : {}),
+    ...(fluxQualification ? { fluxQualification } : {}),
     footprint, method, rows, reference: referenceFor(input), notes };
 }

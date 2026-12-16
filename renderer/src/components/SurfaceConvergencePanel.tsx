@@ -49,7 +49,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
-  const { domain, patchGaussBonnet, torusVolumeReference, areaQualification, fluxField } = result;
+  const { domain, patchGaussBonnet, torusVolumeReference, areaQualification, fluxField, fluxQualification } = result;
   const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
     ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
@@ -81,6 +81,13 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
       <strong>Vector field</strong> <code>F(x,y,z) = ({fluxField.x}, {fluxField.y}, {fluxField.z})</code>.
       {" "}Uses the oriented chart normal. Whole-patch flux requires complete coverage and a resolved area.
     </p>}
+    {(fluxQualification === "offset-disagreement" || fluxQualification === "offset-incomplete") &&
+      <p role="status" data-testid="surface-convergence-flux-qualification"><strong>Surface flux unresolved.</strong>{" "}
+        {fluxQualification === "offset-disagreement"
+          ? "Offset samples disagreed with the midpoint flux."
+          : "Offset samples did not cover all checked flux cells."}{" "}
+        The whole-patch total is withheld.
+      </p>}
     <div className="surface-convergence-table">
       <table aria-label="Surface convergence by resolution">
         <thead><tr><th scope="col">Intervals / axis</th>{result.rows.map((row) => <th key={row.resolution} scope="col">{row.resolution}</th>)}</tr></thead>
