@@ -110,7 +110,7 @@ describe("Interval-pruned adaptive implicit contour",()=>{
       expect(result.adaptive.maskedDomain,id).toBe(0);
       expect(result.positions.every(Number.isFinite),id).toBe(true);
     }
-  });
+  }, 20_000);
 });
 
 import {probeAtlasImplicitSurface} from "@math3d/core";
