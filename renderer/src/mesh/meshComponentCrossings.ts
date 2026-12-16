@@ -12,6 +12,7 @@ type Face = {
   bounds: Box3;
   size: number;
 };
+type CapDiagonal = { corner: number; neighboringTip: Vector3 };
 
 export type MeshCrossingPair = {
   firstFace: number;
@@ -57,10 +58,23 @@ function readFace(positions: Float32Array, indices: Uint32Array, face: number): 
   return { points, normal: normal.divideScalar(length), bounds, size: bounds.getSize(new Vector3()).length() };
 }
 
-function sliceFace(face: Face, plane: Face, tolerance: number): Vector3[] {
-  const distances = face.points.map(point => point.clone().sub(plane.points[0]).dot(plane.normal));
-  // Strict straddling excludes coplanar faces and faces that only meet along their boundary.
-  if (!distances.some(d => d > tolerance) || !distances.some(d => d < -tolerance)) return [];
+function sliceFace(face: Face, plane: Face, tolerance: number, diagonals?: readonly CapDiagonal[]): Vector3[] {
+  const offset = new Vector3();
+  const distanceToPlane = (point: Vector3) => offset.subVectors(point, plane.points[0]).dot(plane.normal);
+  const distances = face.points.map(distanceToPlane);
+  if (!distances.some(d => d > tolerance) || !distances.some(d => d < -tolerance)) {
+    if (!diagonals) return [];
+    for (const { corner, neighboringTip } of diagonals) {
+      const next = (corner + 1) % 3;
+      if (Math.abs(distances[corner]) > tolerance || Math.abs(distances[next]) > tolerance) continue;
+      const ownSide = distances[(corner + 2) % 3], otherSide = distanceToPlane(neighboringTip);
+      // The plane cuts the patch interior only when the two incident triangles lie on opposite sides.
+      if ((ownSide > tolerance && otherSide < -tolerance) || (ownSide < -tolerance && otherSide > tolerance)) {
+        return [face.points[corner], face.points[next]];
+      }
+    }
+    return [];
+  }
   const slice: Vector3[] = [];
   for (let i = 0; i < 3; i++) {
     const j = (i + 1) % 3;
@@ -74,16 +88,16 @@ function sliceFace(face: Face, plane: Face, tolerance: number): Vector3[] {
   return slice;
 }
 
-function properCrossing(a: Face, b: Face): [Point3, Point3] | null {
+function properCrossing(a: Face, b: Face, diagonals?: readonly CapDiagonal[]): [Point3, Point3] | null {
   if (!a.bounds.intersectsBox(b.bounds)) return null;
   const tolerance = Math.min(a.size, b.size) * RELATIVE_TOLERANCE;
   const direction = a.normal.clone().cross(b.normal);
   const length = direction.length();
   if (length <= RELATIVE_TOLERANCE) return null;
   direction.divideScalar(length);
-  const sliceA = sliceFace(a, b, tolerance), sliceB = sliceFace(b, a, tolerance);
+  const sliceA = sliceFace(a, b, tolerance, diagonals), sliceB = sliceFace(b, a, tolerance);
   if (sliceA.length !== 2 || sliceB.length !== 2) return null;
-  // Each plane cuts the interior of its triangle. A positive common interval is a proper crossing.
+  // Both slices cut through their inputs, including the cap patch interior on a shared diagonal.
   const origin = sliceA[0];
   const project = (point: Vector3) => point.clone().sub(origin).dot(direction);
   const aEnd = project(sliceA[1]), bStart = project(sliceB[0]), bEnd = project(sliceB[1]);
@@ -137,6 +151,33 @@ export function verifyRecordedMeshCrossing(
   return checkMeshComponentCrossings(positions, indices, Uint32Array.of(firstFace), Uint32Array.of(secondFace)).examples[0] ?? null;
 }
 
+function capDiagonalsByOwner(positions: Float32Array, indices: Uint32Array, cap: Uint32Array): Map<number, CapDiagonal[]> {
+  const incidents = new Map<string, { face: number; corner: number; tip: number }[]>();
+  for (const face of cap) {
+    const offset = face * 3;
+    for (let corner = 0; corner < 3; corner++) {
+      const from = indices[offset + corner], to = indices[offset + (corner + 1) % 3];
+      const key = from < to ? `${from}:${to}` : `${to}:${from}`;
+      const incident = { face, corner, tip: indices[offset + (corner + 2) % 3] };
+      const edge = incidents.get(key);
+      if (edge) edge.push(incident);
+      else incidents.set(key, [incident]);
+    }
+  }
+  const owners = new Map<number, CapDiagonal[]>();
+  for (const edge of incidents.values()) {
+    if (edge.length !== 2) continue;
+    const [owner, neighbor] = edge;
+    if (owner.face === neighbor.face) continue;
+    // Test a shared edge once, within its owner's existing cap/source pair budget.
+    const diagonal = { corner: owner.corner, neighboringTip: new Vector3().fromArray(positions, neighbor.tip * 3) };
+    const owned = owners.get(owner.face);
+    if (owned) owned.push(diagonal);
+    else owners.set(owner.face, [diagonal]);
+  }
+  return owners;
+}
+
 export function checkMeshCapIntersections(
   positions: Float32Array, indices: Uint32Array, cap: Uint32Array, source: Uint32Array,
   budget = MAX_CROSSING_PAIR_CHECKS,
@@ -147,10 +188,11 @@ export function checkMeshCapIntersections(
 
 function checkMeshFacePairs(
   positions: Float32Array, indices: Uint32Array, first: Uint32Array, second: Uint32Array,
-  budget: number, checkCoplanarArea: boolean,
+  budget: number, checkingCap: boolean,
 ) {
   const totalPairs = first.length * second.length;
   const limit = Math.min(totalPairs, budget);
+  const capDiagonals = checkingCap ? capDiagonalsByOwner(positions, indices, first) : undefined;
   const secondFaces = new Map<number, Face>();
   const getSecondFace = (ordinal: number) => {
     let face = secondFaces.get(ordinal);
@@ -165,14 +207,15 @@ function checkMeshFacePairs(
   let count = 0, checked = 0;
   for (let i = 0; i < first.length && checked < limit; i++) {
     const firstFace = first[i], a = readFace(positions, indices, firstFace);
+    const diagonals = capDiagonals?.get(firstFace);
     for (let j = 0; j < second.length && checked < limit; j++, checked++) {
       const secondFace = second[j];
       const b = getSecondFace(secondFace);
-      const segment = properCrossing(a, b);
+      const segment = properCrossing(a, b, diagonals);
       if (segment) {
         count++;
         if (examples.length < MAX_EXAMPLES) examples.push({ firstFace, secondFace, segment });
-      } else if (checkCoplanarArea && hasCoplanarAreaOverlap(a, b)) {
+      } else if (checkingCap && hasCoplanarAreaOverlap(a, b)) {
         coplanarOverlap.count++;
         coplanarOverlap.firstSourceFace ??= secondFace;
       }

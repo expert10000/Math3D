@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshCapIntersections } from "./meshComponentCrossings";
+import { checkMeshCapIntersections, checkMeshComponentCrossings } from "./meshComponentCrossings";
 import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { computeMeshTopologyInspector } from "./topologyInspector";
@@ -91,6 +91,46 @@ describe("planar boundary cap", () => {
     const result = checkMeshCapIntersections(positions, indices, first, second);
     expect(result).toMatchObject({ complete: true, checkedPairs: 22, totalPairs: 22, count: 0,
       coplanarOverlap: { count: 0, firstSourceFace: null } });
+    expect(capCrossingsAllowApply(result)).toBe(true);
+  });
+
+  it.each([
+    ["piercing", [.5, .5, .5, 0, 0, 1.5, 1, 1, 1.5], 1],
+    ["one-sided contact", [.25, .25, 1, .75, .75, 1, .5, .5, 1.5], 0],
+  ] as const)("checks the internal cap diagonal against %s", (_kind, triangle, count) => {
+    const cube = openCube();
+    const mesh = makeMesh([...cube.positions, ...triangle], [...cube.indices!, 8, 9, 10]);
+    const rim = computeMeshTopologyInspector(mesh)!.boundaryLoops.find(loop => loop.edgeCount === 4)!;
+    const cap = preparePlanarBoundaryCap(mesh, rim);
+    const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+    expect(checkMeshComponentCrossings(positions, indices, first, second).count).toBe(0);
+    const result = checkMeshCapIntersections(positions, indices, first, second);
+    expect(result).toMatchObject({
+      count, complete: true, checkedPairs: 22, totalPairs: 22,
+      coplanarOverlap: { count: 0, firstSourceFace: null },
+    });
+    expect(result.examples.map(pair => pair.secondFace)).toEqual(count ? [10] : []);
+    expect(capCrossingsAllowApply(result)).toBe(count === 0);
+    if (count) {
+      expect([...result.examples[0].segment].sort((a, b) => a.x - b.x)).toEqual([
+        { x: expect.closeTo(.25, 9), y: expect.closeTo(.25, 9), z: 1 },
+        { x: expect.closeTo(.75, 9), y: expect.closeTo(.75, 9), z: 1 },
+      ]);
+    }
+  });
+
+  it("allows contact when the source plane supports both sides of a cap diagonal within the planarity tolerance", () => {
+    const cube = openCube();
+    cube.positions[5 * 3 + 2] += 2 ** -21;
+    cube.positions[7 * 3 + 2] += 2 ** -21;
+    const mesh = makeMesh([
+      ...cube.positions, .125, .375, 1, .625, .125, 1, .875, .875, 1,
+    ], [...cube.indices!, 8, 9, 10]);
+    const rim = computeMeshTopologyInspector(mesh)!.boundaryLoops.find(loop => loop.edgeCount === 4)!;
+    const cap = preparePlanarBoundaryCap(mesh, rim);
+    const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+    const result = checkMeshCapIntersections(positions, indices, first, second);
+    expect(result).toMatchObject({ complete: true, checkedPairs: 22, count: 0 });
     expect(capCrossingsAllowApply(result)).toBe(true);
   });
 

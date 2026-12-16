@@ -408,43 +408,54 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
   try {
     const { page } = app;
-    const fixture = (tetraOffset?: number) => {
-      const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
-      const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
-      const extraPoints = tetraOffset === undefined ? points.map(([x, y, z]) => [x + 2, y, z]) : [
-        [0.125, 0.375, 0.75 + tetraOffset], [0.25, 0.375, 0.75 + tetraOffset], [0.125, 0.5, 0.75 + tetraOffset],
-        [0.15625, 0.40625, 1.25 + tetraOffset],
-      ];
-      const extraFaces = tetraOffset === undefined ? faces : [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
-      return {
-        name: `cap-crossing-${tetraOffset ?? "two-loops"}.obj`, mimeType: "text/plain",
-        buffer: Buffer.from([
-          ...[...points, ...extraPoints].map(point => `v ${point.join(" ")}`),
-          ...faces.map(face => `f ${face.map(vertex => vertex + 1).join(" ")}`),
-          ...extraFaces.map(face => `f ${face.map(vertex => vertex + points.length + 1).join(" ")}`), "",
-        ].join("\n")),
-      };
-    };
+    const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+    const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+    const cubeFixture = (label: string, extraPoints: number[][], extraFaces: number[][]) => ({
+      name: `cap-crossing-${label}.obj`, mimeType: "text/plain",
+      buffer: Buffer.from([
+        ...[...points, ...extraPoints].map(point => `v ${point.join(" ")}`),
+        ...faces.map(face => `f ${face.map(vertex => vertex + 1).join(" ")}`),
+        ...extraFaces.map(face => `f ${face.map(vertex => vertex + points.length + 1).join(" ")}`), "",
+      ].join("\n")),
+    });
+    const tetrahedron = (offset: number) => cubeFixture(String(offset), [
+      [0.125, 0.375, 0.75 + offset], [0.25, 0.375, 0.75 + offset], [0.125, 0.5, 0.75 + offset],
+      [0.15625, 0.40625, 1.25 + offset],
+    ], [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]);
     const indexed = page.getByTestId("mesh-topology-indexed-source");
     const section = page.getByTestId("mesh-topology-boundary-cap");
     const first = section.getByRole("button", { name: "Preview loop 1 · 4 edges", exact: true });
     const second = section.getByRole("button", { name: "Preview loop 2 · 4 edges", exact: true });
     const apply = section.getByRole("button", { name: "Apply cap" });
     const feedback = section.getByTestId("mesh-boundary-cap-crossing-check");
-    const open = async (data: ReturnType<typeof fixture>, faceCount: number) => {
+    const open = async (data: ReturnType<typeof cubeFixture>, faceCount: number) => {
       await openTopologyDiagnostics(page, data);
       await expect(indexed).toContainText(`Faces ${faceCount} ·`);
       if (await section.getAttribute("open") === null) await section.locator("summary").click();
     };
 
-    await open(fixture(0), 14);
+    await open(cubeFixture("diagonal-piercing", [[.5, .5, .5], [0, 0, 1.5], [1, 1, 1.5]], [[0, 1, 2]]), 11);
+    const diagonalPiercing = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("1 proper crossing with the source mesh. First blocking source face f10.");
+    await expect(apply).toBeDisabled();
+    expect(await sourceSnapshot(page, true)).toEqual(diagonalPiercing);
+
+    await open(cubeFixture("diagonal-contact", [[.25, .25, 1], [.75, .75, 1], [.5, .5, 1.5]], [[0, 1, 2]]), 11);
+    const diagonalContact = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("No proper crossings or coplanar overlaps (22 of 22 face pairs checked).");
+    await expect(apply).toBeEnabled();
+    expect(await sourceSnapshot(page, true)).toEqual(diagonalContact);
+
+    await open(tetrahedron(0), 14);
     const piercing = await sourceSnapshot(page, true);
     await first.click();
     await expect(feedback).toHaveText("3 proper crossings with the source mesh. First blocking source face f11.");
     await expect(apply).toBeDisabled();
     expect(await sourceSnapshot(page, true)).toEqual(piercing);
 
-    await open(fixture(0.25), 14);
+    await open(tetrahedron(0.25), 14);
     await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(piercing.id);
     const resting = await sourceSnapshot(page, true);
     await first.click();
@@ -452,7 +463,7 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
     await expect(apply).toBeDisabled();
     expect(await sourceSnapshot(page, true)).toEqual(resting);
 
-    await open(fixture(0.75), 14);
+    await open(tetrahedron(0.75), 14);
     await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(resting.id);
     const clear = await sourceSnapshot(page, true);
     await first.click();
@@ -467,7 +478,7 @@ test("Mesh blocks piercing and coplanar caps and requires a complete check for t
       normals: clear.normals, uvs: clear.uvs, history: { undoDepth: clear.history.undoDepth },
     });
 
-    await open(fixture(), 20);
+    await open(cubeFixture("two-loops", points.map(([x, y, z]) => [x + 2, y, z]), faces), 20);
     const twoLoops = await sourceSnapshot(page);
     type CapJob = { terminated: boolean; reply: (complete: boolean) => void };
     type CapTestWindow = Window & { capJobs?: CapJob[] };
