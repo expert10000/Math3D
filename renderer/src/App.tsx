@@ -85192,11 +85192,11 @@ case "mobius":
     }
     return { parameterCoordinates, selected: selectionMask.selected.slice() };
   }, [convergenceAvailability.selection, selectionMask, surfaceChartSamples, surfaceSampleSet?.samples]);
-  const runSurfaceConvergence = (scope: "whole" | "selection" | SurfaceChartBounds) => {
+  const runSurfaceConvergence = (scope: "whole" | "selection" | SurfaceChartBounds, fluxField?: SurfaceConvergenceInput["fluxField"]) => {
     if (surfaceConvergenceJob.current || !convergenceAvailability.whole || (scope === "selection" && !convergenceFootprint)) return;
     const definition = activeCanonicalSurfaceDefinition;
     const chartBounds = typeof scope === "object" ? scope : undefined;
-    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null, chartBounds };
+    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null, chartBounds, fluxField };
     const job: { worker: Worker | null } = { worker: null };
     const started = performance.now();
     surfaceConvergenceJob.current = job;
@@ -85214,8 +85214,8 @@ case "mobius":
       const method = result.method === "implicit-isosurface" ? "mesh-approximation" : "composite";
       const request = createSurfaceAnalysisRequest({ requestId: `surface-convergence:${definition.identity.key}:${Date.now()}`,
         kind: "surface-convergence", definition, domain: "surface", method,
-        parameters: { scope: result.scope, resolutionCount: result.rows.length, ...chartBounds },
-        requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison"] });
+        parameters: { scope: result.scope, resolutionCount: result.rows.length, ...chartBounds, ...(fluxField ? { fluxField } : {}) },
+        requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison", ...(fluxField ? ["signed flux"] : [])] });
       const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
         surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
         method, units: definition.units, orientation: definition.orientation, warnings: [...definition.warnings], data: result };

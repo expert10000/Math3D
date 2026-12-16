@@ -165,6 +165,18 @@ const convergenceAreaQualification = ({ areaQualification, method, scope, domain
     rows.every((row: RecordValue) => row.chartMeshDifference === null && row.change.area === null && row.change.meshArea === null);
 };
 
+const convergenceFlux = (value: RecordValue): boolean => {
+  if (value.fluxField === undefined) return value.rows.every((row: RecordValue) => row.flux === undefined);
+  if (value.scope !== "chart-bounds" || !fields(value.fluxField, ["x", "y", "z"], entry => string(entry) && !!entry.trim())) return false;
+  const areaUnresolved = value.areaQualification === "offset-disagreement" || value.areaQualification === "offset-incomplete";
+  return value.rows.every((row: RecordValue) => {
+    const flux = row.flux;
+    return object(flux) && count(flux.covered) && flux.covered <= row.coverage.requested &&
+      flux.covered <= (row.coverage.chart ?? 0) && (flux.value === null ||
+        (finite(flux.value) && !areaUnresolved && flux.covered > 0 && flux.covered === row.coverage.requested));
+  });
+};
+
 const convergence = (value: any, sourceDefinition: any) => object(value) && value.kind === "convergence" &&
   ["whole", "selection", "chart-bounds"].includes(value.scope) && domain(value.domain) &&
   (value.scope === "chart-bounds" ? boundedStudy(value, sourceDefinition) : value.seam === undefined) &&
@@ -174,7 +186,7 @@ const convergence = (value: any, sourceDefinition: any) => object(value) && valu
   Array.isArray(value.rows) && value.rows.every((row: any) => count(row.resolution) && count(row.meshTriangles) && nullable(row.chartMeshDifference, number) &&
     fields(row.measured, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) && fields(row.change, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) &&
     object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count))) &&
-  convergenceAreaQualification(value) &&
+  convergenceAreaQualification(value) && convergenceFlux(value) &&
   patchGaussBonnet(value, sourceDefinition) && torusVolume(value, sourceDefinition);
 
 const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
