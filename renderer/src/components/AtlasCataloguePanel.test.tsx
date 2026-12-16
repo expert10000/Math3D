@@ -13,6 +13,11 @@ describe("Extended atlas UI and native Surface editor",()=>{
     expect(html).toContain("Open fresh Graph copy");expect(html).toContain("Source index");
     expect(opened).toBe(0);
   });
+  it("renders supplementary mathematical formula sources",()=>{
+    const html=renderToStaticMarkup(<AtlasCataloguePanel mode="curve" query="bicorn"/>);
+    expect(html).toContain("https://mathworld.wolfram.com/Bicorn.html");
+    expect(html).toContain("Formula reference");
+  });
   it("preserves original periodic reference without asserting a welded chart",()=>{
     const initial=createSurfaceAtlasCandidateDocument("torus",{},undefined,"fixture");
     const document=parseSurfaceDocument(serializeSurfaceDocument(initial));

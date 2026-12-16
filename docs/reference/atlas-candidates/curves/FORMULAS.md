@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — 73 mathematical definitions
+# Math3D Curve Atlas — 90 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -42,6 +42,80 @@ Display intervals: [-pi/4, pi/4], [3*pi/4, 5*pi/4].
 
 **Reference:** [MathCurve — Bernoulli lemniscate](https://mathcurve.com/courbes2d.gb/lemniscate/lemniscate.shtml).
 
+reference entry; independent normalized mathematical definition
+
+---
+
+### Bicorn — `bicorn`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(t \right)}\quad y=\frac{a \left(\cos{\left(t \right)} + 2\right) \cos^{2}{\left(t \right)}}{\sin^{2}{\left(t \right)} + 3}$$
+
+`x = a*sin(t); y = a*cos(t)**2*(2+cos(t))/(3+sin(t)**2)`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$y^{2} \left(a^{2} - x^{2}\right) - \left(- a^{2} + 2 a y + x^{2}\right)^{2}=0$$
+
+`y**2*(a**2-x**2)-(x**2+2*a*y-a**2)**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Full periodic chart; cusps at (±a,0).
+
+**Geometry:** The quartic equation is checked against the rational trigonometric chart.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Bicorn](https://mathcurve.com/courbes2d.gb/bicorne/bicorne.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/Bicorn.html).
+
+---
+
+### Bifolium (regular double folium) — `bifolium`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=4 a \sin^{2}{\left(\theta \right)} \cos{\left(\theta \right)}$$
+
+`r = 4*a*sin(theta)**2*cos(theta)`
+
+Display intervals: [0, pi].
+
+**Implicit:**
+
+$$- 4 a x y^{2} + \left(x^{2} + y^{2}\right)^{2}=0$$
+
+`(x**2+y**2)**2-4*a*x*y**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Signed polar radius; theta spanning pi traces the full curve.
+
+**Geometry:** A quartic pedal-curve example of the deltoid.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Bifolium (regular double folium)](https://mathcurve.com/courbes2d.gb/bifolium/bifolium.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/Bifolium.html).
+
 ---
 
 ### Booth oval (positive coefficients) — `booth-oval`
@@ -74,6 +148,44 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Booth oval (positive coefficients)](https://mathcurve.com/courbes2d.gb/booth/booth.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Bullet-nose quartic — `bullet-nose`
+
+**Parameters:** `a=2` (positive), `b=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(t \right)}\quad y=b \tan{\left(t \right)}$$
+
+`x = a*sin(t); y = b*tan(t)`
+
+Display intervals: (-pi/2, pi/2), (pi/2, 3*pi/2).
+
+**Implicit:**
+
+$$- b^{2} x^{2} + y^{2} \left(a^{2} - x^{2}\right)=0$$
+
+`(a**2-x**2)*y**2-b**2*x**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Both branches are drawn separately, with poles at odd multiples of pi/2 excluded.
+
+**Geometry:** Vertical asymptotes x=±a, two branches through the origin.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Bullet-nose quartic](https://mathcurve.com/courbes2d.gb/puntiforme/puntiforme.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathcurve.com/courbes2d.gb/puntiforme/puntiforme.shtml), [2](https://en.wikipedia.org/wiki/Bullet-nose_curve).
+
 ---
 
 ### Cartesian oval (weighted distances) — `cartesian-oval`
@@ -98,6 +210,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Cartesian oval (weighted distances)](https://mathcurve.com/courbes2d.gb/descartes/descartes.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Cassini oval — `cassini-oval`
@@ -121,6 +235,42 @@ Plot bounds: [-4, 4, -4, 4]; relation: equivalent.
 **Presets:** Two components {"b": 0.7}; Nodal transition {"b": 1}; One component {"b": 1.3}.
 
 **Reference:** [MathCurve — Cassini oval](https://mathcurve.com/courbes2d.gb/cassini/cassini.shtml).
+
+reference entry; independent normalized mathematical definition
+
+---
+
+### Ceva trisectrix — `ceva-trisectrix`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a \left(2 \cos{\left(2 \theta \right)} + 1\right)$$
+
+`r = a*(1+2*cos(2*theta))`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$- a^{2} \left(3 x^{2} - y^{2}\right)^{2} + \left(x^{2} + y^{2}\right)^{3}=0$$
+
+`(x**2+y**2)**3-a**2*(3*x**2-y**2)**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Signed radius, full 2pi sweep.
+
+**Geometry:** From equal lengths OP=PQ=QM, the nontrivial radius is a(4 cos²(theta)-1).
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Ceva trisectrix](https://mathcurve.com/courbes2d.gb/trisectricedeceva/trisectricedeceva.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -154,6 +304,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Cissoid of Diocles](https://mathcurve.com/courbes2d.gb/cissoiddroite/cissoiddroite.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Conchoid of de Sluze — `sluze-conchoid`
@@ -186,6 +338,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Conchoid of de Sluze](https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Conchoid of Nicomedes — `conchoid-nicomedes`
@@ -217,6 +371,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 **Presets:** Loop {"b": 1.6}; Cusp {"b": 1}; No loop {"b": 0.6}.
 
 **Reference:** [MathCurve — Conchoid of Nicomedes](https://mathcurve.com/courbes2d.gb/conchoiddenicomede/conchoiddenicomede.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -252,6 +408,8 @@ Plot bounds: [-6, 6, -6, 6]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Cross curve](https://mathcurve.com/courbes2d.gb/cruciforme/cruciforme.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Cubic parabola — `cubic-parabola`
@@ -283,6 +441,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Cubic parabola](https://mathcurve.com/courbes2d.gb/parabolecubic/parabolecubic.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -316,6 +476,42 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Cubical hyperbola](https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Duplicatrix cubic (toxoid) — `duplicatrix-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(t^{2} + 1\right)\quad y=a t \left(t^{2} + 1\right)$$
+
+`x = a*(1+t**2); y = a*t*(1+t**2)`
+
+Display intervals: [-3, 3].
+
+**Implicit:**
+
+$$- a \left(x^{2} + y^{2}\right) + x^{3}=0$$
+
+`x**3-a*(x**2+y**2) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** t=tan(theta); x≥a on the real parametrized branch. The implicit polynomial adds the isolated origin.
+
+**Geometry:** Projection construction yields r cos³(theta)=a. The isolated origin must not be launched as an equivalent contour.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Duplicatrix cubic (toxoid)](https://mathcurve.com/courbes2d.gb/cubicduplicatrice/cubicduplicatrice.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Fermat quartic (real locus) — `fermat-quartic`
@@ -339,6 +535,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Fermat quartic (real locus)](https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -372,6 +570,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Folium of Descartes](https://mathcurve.com/courbes2d.gb/foliumdedescartes/foliumdedescartes.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Gerono lemniscate — `lemniscate-gerono`
@@ -403,6 +603,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Gerono lemniscate](https://mathcurve.com/courbes2d.gb/gerono/gerono.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -436,6 +638,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Kampyle of Eudoxus](https://mathcurve.com/courbes2d.gb/campyle/campyle.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Kappa curve — `kappa`
@@ -467,6 +671,44 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 **Presets:** default.
 
 **Reference:** [MathCurve — Kappa curve](https://mathcurve.com/courbes2d.gb/kappa/kappa.shtml).
+
+reference entry; independent normalized mathematical definition
+
+---
+
+### Kepler folium (axially symmetric family) — `folium-family`
+
+**Parameters:** `a=1` (positive), `b=2` (nonnegative).
+
+**Polar (canonical):**
+
+$$r=a \left(- b + 4 \sin^{2}{\left(\theta \right)}\right) \cos{\left(\theta \right)}$$
+
+`r = a*cos(theta)*(4*sin(theta)**2-b)`
+
+Display intervals: [0, pi].
+
+**Implicit:**
+
+$$- 4 a x y^{2} + \left(x^{2} + y^{2}\right) \left(a b x + x^{2} + y^{2}\right)=0$$
+
+`(x**2+y**2)*(x**2+y**2+a*b*x)-4*a*x*y**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** b is a dimensionless shape coefficient. b=0 is the bifolium; b=4 gives the simple folium up to reflection and scale.
+
+**Geometry:** A family of quartics containing double- and three-lobed regimes; no inferred loop-count proof.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** Bifolium {"b": 0}; Trifolium example {"b": 1}; Simple folium {"b": 4}.
+
+**Reference:** [MathCurve — Kepler folium (axially symmetric family)](https://mathcurve.com/courbes2d.gb/folium/folium.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/KeplersFolium.html).
 
 ---
 
@@ -500,6 +742,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Maclaurin trisectrix](https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Newton trident — `newton-trident`
@@ -531,6 +775,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Newton trident](https://mathcurve.com/courbes2d.gb/trident/trident.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -564,6 +810,34 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Nodal cubic (example)](https://mathcurve.com/courbes2d.gb/noeud/noeud.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Nonsingular elliptic cubic (three real roots) — `elliptic-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$a^{2} x - x^{3} + y^{2}=0$$
+
+`y**2-x**3+a**2*x = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** a>0 gives a nonzero discriminant; bounded implicit display only.
+
+**Geometry:** Weierstrass normal form with compact oval and unbounded real component. No elliptic-function parametrization is claimed.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Nonsingular elliptic cubic (three real roots)](https://mathcurve.com/courbes2d.gb/cubicelliptique/cubicelliptique.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Piriform quartic — `piriform-quartic`
@@ -595,6 +869,42 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Piriform quartic](https://mathcurve.com/courbes2d.gb/piriforme/piriforme.shtml).
+
+reference entry; independent normalized mathematical definition
+
+---
+
+### Right parabolic folium (nodal example) — `parabolic-folium`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(1 - t^{2}\right)\quad y=a t \left(1 - t^{2}\right)$$
+
+`x = a*(1-t**2); y = a*t*(1-t**2)`
+
+Display intervals: [-2.5, 2.5].
+
+**Implicit:**
+
+$$a y^{2} - x^{2} \left(a - x\right)=0$$
+
+`a*y**2-x**2*(a-x) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t real; finite display interval. The nodal loop is traced for -1≤t≤1.
+
+**Geometry:** Nodal rational cubic, equivalent by reflection and scaling to a nodal-cubic form; included as a named parameter convention.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Right parabolic folium (nodal example)](https://mathcurve.com/courbes2d.gb/foliumparabolic/foliumparabolic.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -628,6 +938,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Right strophoid](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Semicubical parabola — `semicubical-parabola`
@@ -659,6 +971,42 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Semicubical parabola](https://mathcurve.com/courbes2d.gb/parabolesemicubic/parabolesemicubic.shtml).
+
+reference entry; independent normalized mathematical definition
+
+---
+
+### Simple folium (Kepler egg) — `simple-folium`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a \cos^{3}{\left(\theta \right)}$$
+
+`r = a*cos(theta)**3`
+
+Display intervals: [-pi/2, pi/2].
+
+**Implicit:**
+
+$$- a x^{3} + \left(x^{2} + y^{2}\right)^{2}=0$$
+
+`(x**2+y**2)**2-a*x**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Closed chart with both ends at the origin.
+
+**Geometry:** Single-loop quartic, the b=4 folium regime after reflection and rescaling.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Simple folium (Kepler egg)](https://mathcurve.com/courbes2d.gb/foliumsimple/foliumsimple.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -692,6 +1040,42 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Superellipse (Lamé family)](https://mathcurve.com/courbes2d.gb/lame/lame.shtml).
 
+reference entry; independent normalized mathematical definition
+
+---
+
+### Teardrop (degree-six example) — `teardrop-sextic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin^{2}{\left(t \right)}\quad y=a \sin^{5}{\left(t \right)} \cos{\left(t \right)}$$
+
+`x = a*sin(t)**2; y = a*sin(t)**5*cos(t)`
+
+Display intervals: [0, pi].
+
+**Implicit:**
+
+$$a^{4} y^{2} - x^{5} \left(a - x\right)=0$$
+
+`a**4*y**2-x**5*(a-x) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Closed loop x in [0,a]; degree-six example of a higher-order teardrop.
+
+**Geometry:** The n=4 example uses a higher-order tip than the piriform quartic.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Teardrop (degree-six example)](https://mathcurve.com/courbes2d.gb/larme/larme.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Tschirnhausen cubic — `tschirnhausen-cubic`
@@ -715,6 +1099,8 @@ Display intervals: [-3, 3].
 **Presets:** default.
 
 **Reference:** [MathCurve — Tschirnhausen cubic](https://mathcurve.com/courbes2d.gb/tschirnhausen/tschirnhausen.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -747,6 +1133,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Witch of Agnesi](https://mathcurve.com/courbes2d.gb/agnesi/agnesi.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -782,6 +1170,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Circle](https://mathcurve.com/courbes2d.gb/cercle/cercle.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Ellipse — `ellipse`
@@ -813,6 +1203,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Ellipse](https://mathcurve.com/courbes2d.gb/ellipse/ellipse.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -850,6 +1242,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Focus-directrix conic](https://mathcurve.com/courbes2d.gb/conic/conic.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Hyperbola — `hyperbola`
@@ -881,6 +1275,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: both_branches.
 **Presets:** Left branch {"s": -1}.
 
 **Reference:** [MathCurve — Hyperbola](https://mathcurve.com/courbes2d.gb/hyperbole/hyperbole.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -922,6 +1318,8 @@ Display intervals: [-5, 5].
 
 **Reference:** [MathCurve — Parabola](https://mathcurve.com/courbes2d.gb/parabole/parabole.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Rectangular hyperbola (xy = a²) — `rectangular-hyperbola`
@@ -954,6 +1352,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Rectangular hyperbola (xy = a²)](https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ## Construction
@@ -980,6 +1380,8 @@ Display intervals: [0, 2*pi].
 
 **Reference:** [MathCurve — Constant-width harmonic oval](https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Evolute of an ellipse — `evolute-ellipse`
@@ -1003,6 +1405,42 @@ Display intervals: [0, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Evolute of an ellipse](https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Inversion of a centred ellipse — `inverse-ellipse`
+
+**Parameters:** `a=2` (positive), `b=1` (positive), `q=1.5` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a q^{2} \cos{\left(t \right)}}{a^{2} \cos^{2}{\left(t \right)} + b^{2} \sin^{2}{\left(t \right)}}\quad y=\frac{b q^{2} \sin{\left(t \right)}}{a^{2} \cos^{2}{\left(t \right)} + b^{2} \sin^{2}{\left(t \right)}}$$
+
+`x = q**2*a*cos(t)/(a**2*cos(t)**2+b**2*sin(t)**2); y = q**2*b*sin(t)/(a**2*cos(t)**2+b**2*sin(t)**2)`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$- q^{4} \left(\frac{y^{2}}{b^{2}} + \frac{x^{2}}{a^{2}}\right) + \left(x^{2} + y^{2}\right)^{2}=0$$
+
+`(x**2+y**2)**2-q**4*(x**2/a**2+y**2/b**2) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** a,b,q>0. The ellipse avoids the inversion pole; the polynomial includes an extraneous origin.
+
+**Geometry:** Constructed using I(P)=q²P/|P|², not a general inversion tool.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Inversion of a centred ellipse](https://mathcurve.com/courbes2d.gb/inverse/inverse.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
 
 ---
 
@@ -1028,6 +1466,34 @@ Display intervals: [0, 2*pi].
 
 **Reference:** [MathCurve — Joukowski image of an offset circle](https://mathcurve.com/courbes2d.gb/joukowski/joukowski.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Median of two trigonometric graphs — `median-wave-graphs`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=\frac{a \left(\sin{\left(x \right)} + \cos{\left(2 x \right)}\right)}{2}$$
+
+`y = a*(sin(x)+cos(2*x))/2`
+
+Display intervals: [-2*pi, 2*pi].
+
+**Domain:** Vertical correspondence at equal x.
+
+**Geometry:** Midpoints between y=a sin(x) and y=a cos(2x); an explicit example, not a general curve-matching solver.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Median of two trigonometric graphs](https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
+
 ---
 
 ### Pedal of an ellipse (central pole) — `pedal-ellipse`
@@ -1051,6 +1517,88 @@ Display intervals: [0, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Pedal of an ellipse (central pole)](https://mathcurve.com/courbes2d.gb/podaire/podaire.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Radial of an ellipse — `radial-ellipse`
+
+**Parameters:** `a=2` (positive), `b=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{\left(- a^{2} \sin^{2}{\left(t \right)} - b^{2} \cos^{2}{\left(t \right)}\right) \cos{\left(t \right)}}{a}\quad y=\frac{\left(- a^{2} \sin^{2}{\left(t \right)} - b^{2} \cos^{2}{\left(t \right)}\right) \sin{\left(t \right)}}{b}$$
+
+`x = -(a**2*sin(t)**2+b**2*cos(t)**2)*cos(t)/a; y = -(a**2*sin(t)**2+b**2*cos(t)**2)*sin(t)/b`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Positive semiaxes, full periodic chart.
+
+**Geometry:** Radius-of-curvature vectors of the ellipse translated to the origin.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Radial of an ellipse](https://mathcurve.com/courbes2d.gb/radiale/radiale.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
+
+---
+
+### Slider-crank midpoint (inline example) — `slider-crank-midpoint`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\frac{\sqrt{4 - \sin^{2}{\left(t \right)}}}{2} + \cos{\left(t \right)}\right)\quad y=\frac{a \sin{\left(t \right)}}{2}$$
+
+`x = a*(cos(t)+sqrt(4-sin(t)**2)/2); y = a*sin(t)/2`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Crank radius a, connecting rod length 2a; slider constrained to the x-axis on the positive-root branch.
+
+**Geometry:** Midpoint of the connecting rod; geometry derived from the fixed rod length.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Slider-crank midpoint (inline example)](https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
+
+---
+
+### Watt linkage (one radial branch) — `watt-linkage-branch`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a \sqrt{9 - \left(\sqrt{2.25 - \cos^{2}{\left(\theta \right)}} + \sin{\left(\theta \right)}\right)^{2}}$$
+
+`r = a*sqrt(9-(sin(theta)+sqrt(2.25-cos(theta)**2))**2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Centres distance 2a, circle radii 3a, connecting rod length 3a. One positive radial branch.
+
+**Geometry:** Locus of the midpoint of the rod in a specific linkage regime; other branches are not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Watt linkage (one radial branch)](https://mathcurve.com/courbes2d.gb/watt/watt.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/WattsCurve.html).
 
 ---
 
@@ -1086,6 +1634,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Astroid](https://mathcurve.com/courbes2d.gb/astroid/astroid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Cycloid — `cycloid`
@@ -1109,6 +1659,8 @@ Display intervals: [0, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Cycloid](https://mathcurve.com/courbes2d.gb/cycloid/cycloid.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1134,6 +1686,8 @@ Display intervals: [0, 2*pi].
 
 **Reference:** [MathCurve — Deltoid](https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Epicycloid — `epicycloid`
@@ -1157,6 +1711,8 @@ Display intervals: [0, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Epicycloid](https://mathcurve.com/courbes2d.gb/epicycloid/epicycloid.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1182,6 +1738,8 @@ Display intervals: [0, 2*pi].
 
 **Reference:** [MathCurve — Epitrochoid](https://mathcurve.com/courbes2d.gb/epitrochoid/epitrochoid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Hypocycloid — `hypocycloid`
@@ -1206,6 +1764,8 @@ Display intervals: [0, 2*pi].
 
 **Reference:** [MathCurve — Hypocycloid](https://mathcurve.com/courbes2d.gb/hypocycloid/hypocycloid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Hypotrochoid — `hypotrochoid`
@@ -1229,6 +1789,8 @@ Display intervals: [0, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Hypotrochoid](https://mathcurve.com/courbes2d.gb/hypotrochoid/hypotrochoid.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1262,6 +1824,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Nephroid](https://mathcurve.com/courbes2d.gb/nephroid/nephroid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Trochoid — `trochoid`
@@ -1285,6 +1849,8 @@ Display intervals: [-2*pi, 4*pi].
 **Presets:** Curtate {"b": 0.6}; Cycloid {"b": 1}; Prolate {"b": 1.4}.
 
 **Reference:** [MathCurve — Trochoid](https://mathcurve.com/courbes2d.gb/trochoid/trochoid.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1312,6 +1878,8 @@ Display intervals: [0, 4*pi].
 
 **Reference:** [MathCurve — Involute of a circle](https://mathcurve.com/courbes2d.gb/developpantedecercle/developpantedecercle.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ## Design
@@ -1337,6 +1905,36 @@ Display intervals: [0, 1].
 **Presets:** default.
 
 **Reference:** [MathCurve — Uniform cubic spline (one segment)](https://mathcurve.com/courbes2d.gb/spline/spline.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+## Differential-Equation
+
+### Straight-line pursuit (equal speeds) — `equal-speed-pursuit`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=- \frac{a \log{\left(\frac{x}{a} \right)}}{2} + \frac{- a^{2} + x^{2}}{4 a}$$
+
+`y = (x**2-a**2)/(4*a)-a*log(x/a)/2`
+
+Display intervals: [a/100, a].
+
+**Domain:** Pursuer begins at (a,0), target at (0,0), target moves along positive y; x decreases towards zero.
+
+**Geometry:** Solves the equal-speed pursuit ODE x y″=sqrt(1+y′²), y(a)=y′(a)=0. The infinite tail is not included.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Straight-line pursuit (equal speeds)](https://mathcurve.com/courbes2d.gb/poursuite/poursuite.shtml).
+
+Specific independently derived example of the referenced construction; not a general operator.
 
 ---
 
@@ -1372,6 +1970,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Straight line](https://mathcurve.com/courbes2d.gb/droite/droite.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ## Fractal
@@ -1397,6 +1997,8 @@ Display intervals: [0, 1].
 **Presets:** default.
 
 **Reference:** [MathCurve — Blancmange curve (four-term approximation)](https://mathcurve.com/fractals/blancmanger/blancmanger.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1424,6 +2026,8 @@ Display intervals: [-3, 3].
 
 **Reference:** [MathCurve — Euler / Cornu spiral](https://mathcurve.com/courbes2d.gb/cornu/cornu.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ## Parametric
@@ -1449,6 +2053,8 @@ Display intervals: [0, 2*pi].
 **Presets:** 3:2 {"m": 3, "n": 2, "delta": 0}; 5:4 {"m": 5, "n": 4, "delta": 0.4}.
 
 **Reference:** [MathCurve — Lissajous figure](https://mathcurve.com/courbes2d.gb/lissajous/lissajous.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1484,6 +2090,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Reference:** [MathCurve — Cardioid](https://mathcurve.com/courbes2d.gb/cardioid/cardioid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Cayley sextic — `cayley-sextic`
@@ -1507,6 +2115,8 @@ Display intervals: [-3*pi/2, 3*pi/2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Cayley sextic](https://mathcurve.com/courbes2d.gb/cayleysextic/cayleysextic.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1532,6 +2142,44 @@ Display intervals: [-8*pi, 8*pi].
 
 **Reference:** [MathCurve — Cochleoid](https://mathcurve.com/courbes2d.gb/cochleoid/cochleoid.shtml).
 
+reference entry; independent normalized mathematical definition
+
+---
+
+### Dürer folium — `durer-folium`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a \sin{\left(\frac{\theta}{2} \right)}$$
+
+`r = a*sin(theta/2)`
+
+Display intervals: [0, 4*pi].
+
+**Implicit:**
+
+$$a^{4} y^{2} - 4 a^{2} \left(x^{2} + y^{2}\right)^{2} + 4 \left(x^{2} + y^{2}\right)^{3}=0$$
+
+`a**4*y**2+4*(x**2+y**2)**3-4*a**2*(x**2+y**2)**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** A 4pi signed-radius interval is used; origin is included.
+
+**Geometry:** Half-angle polar curve, distinct from the pedal folium family.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Dürer folium](https://mathcurve.com/courbes2d.gb/foliumdedurer/foliumdedurer.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/DuererFolium.html).
+
 ---
 
 ### Epispiral (twofold example) — `epispiral-two`
@@ -1555,6 +2203,8 @@ Display intervals: (-pi/4, pi/4).
 **Presets:** default.
 
 **Reference:** [MathCurve — Epispiral (twofold example)](https://mathcurve.com/courbes2d.gb/epi/epi.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1588,6 +2238,8 @@ Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Limaçon of Pascal](https://mathcurve.com/courbes2d.gb/limacon/limacon.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Polar rose — `rose`
@@ -1612,6 +2264,8 @@ Display intervals: [0, pi*(2-Mod(n,2))].
 
 **Reference:** [MathCurve — Polar rose](https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Sinusoidal spiral (n=3 sector) — `sinusoidal-spiral-three`
@@ -1635,6 +2289,8 @@ Display intervals: [-pi/6, pi/6].
 **Presets:** default.
 
 **Reference:** [MathCurve — Sinusoidal spiral (n=3 sector)](https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1662,6 +2318,8 @@ Display intervals: [0, 8*pi].
 
 **Reference:** [MathCurve — Archimedean spiral](https://mathcurve.com/courbes2d.gb/archimede/archimede.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Fermat spiral — `fermat-spiral`
@@ -1685,6 +2343,8 @@ Display intervals: [0, 8*pi].
 **Presets:** Opposite branch {"s": -1}.
 
 **Reference:** [MathCurve — Fermat spiral](https://mathcurve.com/courbes2d.gb/fermat/fermatspirale.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1710,6 +2370,8 @@ Display intervals: [0, 8*pi].
 
 **Reference:** [MathCurve — Galilean spiral (quadratic-radius case)](https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Golden spiral — `golden-spiral`
@@ -1733,6 +2395,8 @@ Display intervals: [-4*pi, 4*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Golden spiral](https://mathcurve.com/courbes2d.gb/logarithmic/spiraledor.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1758,6 +2422,8 @@ Display intervals: [0.15, 8*pi].
 
 **Reference:** [MathCurve — Hyperbolic spiral](https://mathcurve.com/courbes2d.gb/hyperbolic/hyperbolic.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Lituus — `lituus`
@@ -1781,6 +2447,8 @@ Display intervals: [0.1, 8*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Lituus](https://mathcurve.com/courbes2d.gb/lituus/lituus.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1806,6 +2474,8 @@ Display intervals: [-4*pi, 4*pi].
 
 **Reference:** [MathCurve — Logarithmic spiral](https://mathcurve.com/courbes2d.gb/logarithmic/logarithmic.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Poinsot spiral (sech branch) — `poinsot-sech`
@@ -1829,6 +2499,8 @@ Display intervals: [-6*pi, 6*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Poinsot spiral (sech branch)](https://mathcurve.com/courbes2d.gb/poinsot/poinsot.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1856,6 +2528,8 @@ Display intervals: [0, 1].
 
 **Reference:** [MathCurve — Cubic Bézier curve](https://mathcurve.com/courbes2d.gb/bezier/bezier.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Rational quadratic Bézier curve — `rational-bezier-quadratic`
@@ -1879,6 +2553,8 @@ Display intervals: [0, 1].
 **Presets:** default.
 
 **Reference:** [MathCurve — Rational quadratic Bézier curve](https://mathcurve.com/courbes2d.gb/bezierrationnelle/bezierrationnelle.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -1906,6 +2582,8 @@ Display intervals: [-3*a, 3*a].
 
 **Reference:** [MathCurve — Catenary](https://mathcurve.com/courbes2d.gb/chainette/chainette.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Catenary of equal strength — `catenary-equal-strength`
@@ -1929,6 +2607,8 @@ Display intervals: (-pi*a/2, pi*a/2).
 **Presets:** default.
 
 **Reference:** [MathCurve — Catenary of equal strength](https://mathcurve.com/courbes2d.gb/chainettedegaleresistance/chainettedegaleresistance.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1954,6 +2634,8 @@ Display intervals: [0.001, pi/2].
 
 **Reference:** [MathCurve — Dinostratus quadratrix (arc)](https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Gaussian curve — `gaussian`
@@ -1977,6 +2659,8 @@ Display intervals: [mu-5*sigma, mu+5*sigma].
 **Presets:** default.
 
 **Reference:** [MathCurve — Gaussian curve](https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---
 
@@ -2002,6 +2686,8 @@ Display intervals: [0.02, 6].
 
 **Reference:** [MathCurve — Logarithmic curve](https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Sinusoid — `sinusoid`
@@ -2026,6 +2712,8 @@ Display intervals: [-2*pi, 2*pi].
 
 **Reference:** [MathCurve — Sinusoid](https://mathcurve.com/courbes2d.gb/sinusoid/sinusoid.shtml).
 
+reference entry; independent normalized mathematical definition
+
 ---
 
 ### Tractrix — `tractrix`
@@ -2049,5 +2737,7 @@ Display intervals: [-5, 5].
 **Presets:** default.
 
 **Reference:** [MathCurve — Tractrix](https://mathcurve.com/courbes2d.gb/tractrice/tractrice.shtml).
+
+reference entry; independent normalized mathematical definition
 
 ---

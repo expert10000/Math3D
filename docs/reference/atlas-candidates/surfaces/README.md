@@ -1,10 +1,10 @@
-# Math3D Surface Atlas — candidate integration pack v0.2
+# Math3D Surface Atlas — candidate integration pack v0.3
 
 **Date:** 2026-12-16. **Scope:** independently normalized mathematical definitions, source coverage and offline evidence. Existing native Atlas v1 recipes stay unchanged.
 
 ## Contents
 
-- `surface-catalog.json`: 67 surface definitions, 97 representations (parametric, explicit height, implicit).
+- `surface-catalog.json`: 80 surface definitions, 113 representations (parametric, explicit height, implicit).
 - `surface-catalog.schema.json`: candidate structural schema.
 - `FORMULAS.md`: mathematical formula reference with domains, curvature notes, topology and source references.
 - `ALPHABETICAL_INDEX.md`: A–Z candidate, English and French reference inventories.
@@ -17,7 +17,7 @@
 Primary French index: https://mathcurve.com/surfaces/surfaces.shtml
 English counterpart: https://mathcurve.com/surfaces.gb/surfaces.shtml
 
-French A–Z index: 209 linked reference IDs (24–232) resolved, including external references. English A–Z index: 201 linked reference IDs (24–224) resolved. These are source links, not a count of distinct mathematical surface families. Many entries concern theory, construction operators, invariants, aliases or external sources. The English inventory maps 87 links to candidate definitions or related examples; the remaining 114 links need mathematical or editorial review. French links are matched to candidate entries when normalized translated page paths agree, without assuming title equivalence. Source images containing mathematical formulas were not fully transcribed. No artwork or descriptive prose from the site is reproduced. Standard definitions use independently chosen parameterizations; subfamilies or geometric approximations are clearly labeled.
+French A–Z index: 209 linked reference IDs (24–232) resolved, including external references. English A–Z index: 201 linked reference IDs (24–224) resolved. These are source links, not a count of distinct mathematical surface families. Many entries concern theory, construction operators, invariants, aliases or external sources. The English inventory maps 114 links to candidate definitions or related examples; the remaining 87 links need mathematical or editorial review. French links are matched to candidate entries when normalized translated page paths agree, without assuming title equivalence. Source images containing mathematical formulas were not fully transcribed. No artwork or descriptive prose from the site is reproduced. Standard definitions use independently chosen parameterizations; subfamilies or geometric approximations are clearly labeled.
 
 ## Existing native mappings
 
@@ -40,7 +40,7 @@ python -m pip install sympy numpy jsonschema
 python verify_surface_catalog.py
 ```
 
-Actual run: **77/77 PASS**, 1650 finite chart samples, 981 implicit residual checks, 1204 curvature comparisons, and 235 seam checks. See `verification-report.json` for actual counts, cases, scaled residuals and curvature errors. Checks include interior coordinate samples, implicit witnesses, independent first/second fundamental form calculations and periodic/twisted seam matches. Implicit-only entries mostly have limited witnesses, not exhaustive contour tests. Implicit-only Scherk has regular nontrivial curvature witnesses. No proof of global regularity, complete contour recovery, topology, or native runtime qualification is claimed.
+Actual run: **90/90 PASS**, 1925 finite chart samples, 1067 implicit residual checks, 1279 curvature comparisons, and 280 seam checks. See `verification-report.json` for actual counts, cases, scaled residuals and curvature errors. Checks include interior coordinate samples, implicit witnesses, independent first/second fundamental form calculations and periodic/twisted seam matches. Implicit-only entries mostly have limited witnesses, not exhaustive contour tests. Implicit-only Scherk has regular nontrivial curvature witnesses. No proof of global regularity, complete contour recovery, topology, or native runtime qualification is claimed.
 
 Curvature convention for parametrized charts: normal X_u × X_v, second fundamental form from the normal component of X_uu, X_uv, X_vv; normal reversal negates H but not K. Height graphs use an upward normal. The normal of an implicit field uses its gradient direction if needed. Surface and mesh analysis must distinguish analytic topology, parameter domain topology, and self-intersecting image topology.
 

@@ -46,6 +46,8 @@ function Entry({mode,entry,onOpenCurve,onOpenSurface}:{mode:AtlasMode;entry:Atla
     {entry.existingNativeAtlasId&&<small>Existing qualified Atlas recipe: {entry.existingNativeAtlasId}. This entry opens an independent reference chart.</small>}
     {mode==="surface"&&<p><small>Native launch is an open rectangular chart; seam welding and singularity qualification are not asserted.</small></p>}
     <p><a href={entry.source.url} target="_blank" rel="noreferrer">MathCurve reference</a> · {entry.verification.scenarioCount} offline scenario(s)</p>
+    <p>{entry.source.relationship}</p>
+    {entry.source.formulaReferences?.length ? <ul>{entry.source.formulaReferences.map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">Formula reference — {new URL(url).hostname}</a></li>)}</ul> : null}
     {reason?<p role="status">Reference only: {reason}</p>:<p role="status">Native formula and domain accepted; full scientific qualification is separate.</p>}
     {error&&<p role="alert">{error}</p>}
     <button type="button" disabled={!!reason||(mode==="curve"?!onOpenCurve:!onOpenSurface)} onClick={launch}>Open fresh {mode==="curve"?"Graph":"Surface"} copy</button>

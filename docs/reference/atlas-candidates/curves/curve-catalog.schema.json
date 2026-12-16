@@ -55,7 +55,7 @@
         "requiresCapabilities":{"type":"array","items":{"type":"string"}},
         "presets":{"type":"array","items":{"type":"object","required":["name","values"],"properties":{"name":{"type":"string"},"values":{"type":"object","additionalProperties":{"type":"number"}}}}},
         "relatedCurveIds":{"type":"array","items":{"type":"string"}},
-        "source":{"type":"object","required":["url","indexLinkId","relationship","equationImageAudit"]},
+        "source":{"type":"object","required":["url","indexLinkId","relationship","equationImageAudit"],"properties":{"formulaReferences":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^https://","maxLength":1000}}}},
         "verification":{"type":"object","required":["status","method"]}
       }
     }

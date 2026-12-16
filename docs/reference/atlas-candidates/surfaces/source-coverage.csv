@@ -1,9 +1,9 @@
 ﻿source_link_id,reference_page,source_url,status,atlas_ids
 152,3-dimensional manifold,https://mathcurve.com/surfaces.gb/espace/espace.shtml,theory_or_family_review,
 134,3-sphere,https://mathcurve.com/surfaces.gb/S3/s3.shtml,theory_or_family_review,
-24,Algebraic surface,https://mathcurve.com/surfaces.gb/algebricsu/algebricsu.shtml,theory_or_family_review,
+24,Algebraic surface,https://mathcurve.com/surfaces.gb/algebricsu/algebricsu.shtml,related_example,cayley-nodal-cubic;kummer-quartic-mu2
 26,Anallagmatic surface,https://mathcurve.com/surfaces.gb/anallagmaticsu/anallagmaticsu.shtml,backlog_reference_resolved,
-80,Arête de rebroussement,https://mathcurve.com/courbes3d/arete/arete.shtml,backlog_reference_resolved,
+80,Arête de rebroussement,https://mathcurve.com/courbes3d/arete/arete.shtml,related_example,tangent-developable
 29,Astroidal ellipsoid,https://mathcurve.com/surfaces.gb/astroidal/astroidal.shtml,candidate_definition,astroidal-ellipsoid
 30,Asymptotic line,https://mathcurve.com/surfaces.gb/asymptotic/asymptotic.shtml,theory_or_family_review,
 31,Asymptotic plane,https://mathcurve.com/surfaces.gb/planasymptotic/planasymptotic.shtml,theory_or_family_review,
@@ -16,17 +16,17 @@
 41,Bohemian dome,https://mathcurve.com/surfaces.gb/boheme/boheme.shtml,candidate_definition,bohemian-dome
 109,Bouche,https://mathcurve.com/courbes2d/bouche/bouche.shtml,backlog_reference_resolved,
 43,Bour surface,https://mathcurve.com/surfaces.gb/bour/bour.shtml,candidate_definition,bour-minimal-example
-45,Boy's surface,https://mathcurve.com/surfaces.gb/boy/boy.shtml,backlog_reference_resolved,
-47,Cartan's umbrella,https://mathcurve.com/surfaces.gb/cartan/cartan.shtml,backlog_reference_resolved,
+45,Boy's surface,https://mathcurve.com/surfaces.gb/boy/boy.shtml,candidate_definition,boy-apery
+47,Cartan's umbrella,https://mathcurve.com/surfaces.gb/cartan/cartan.shtml,candidate_definition,cartan-umbrella
 48,Cassini surface,https://mathcurve.com/surfaces.gb/cassini/cassini.shtml,candidate_definition,cassini-surface
 49,Cassinian surface,https://mathcurve.com/surfaces.gb/cassinienne3d/casinienne3d.shtml,related_example,cassini-surface
-50,Catalan surface,https://mathcurve.com/surfaces.gb/catalan/catalan.shtml,backlog_reference_resolved,
+50,Catalan surface,https://mathcurve.com/surfaces.gb/catalan/catalan.shtml,related_example,catalan-ruled
 51,Catalan's minimal surface,https://mathcurve.com/surfaces.gb/minimale/minimale-catalan.shtml,candidate_definition,catalan-minimal
 25,Catenoid,https://mathcurve.com/surfaces.gb/catenoid/catenoid.shtml,candidate_definition,catenoid
 53,Caustic surface,https://mathcurve.com/surfaces.gb/caustic/caustic.shtml,construction_operator_review,
 54,Cayley surface,https://mathcurve.com/surfaces.gb/cayley/cayley.shtml,candidate_definition,cayley-nodal-cubic
 126,Circled helicoid,https://mathcurve.com/surfaces.gb/helicoidcercle/helicoidcercle.shtml,candidate_definition,circled-helicoid
-58,Circled surface,https://mathcurve.com/surfaces.gb/cerclee/cerclee.shtml,backlog_reference_resolved,
+58,Circled surface,https://mathcurve.com/surfaces.gb/cerclee/cerclee.shtml,related_example,torus;circled-helicoid
 61,Clebsch surface,https://mathcurve.com/surfaces.gb/clebsch/clebsch.shtml,candidate_definition,clebsch-diagonal-cubic
 62,Clifford's torus,https://mathcurve.com/surfaces.gb/clifford/clifford.shtml,candidate_definition,clifford-stereographic
 63,Coild,https://mathcurve.com/surfaces.gb/serpentin/serpentin.shtml,backlog_reference_resolved,
@@ -42,9 +42,9 @@
 74,Costa's surface,https://mathcurve.com/surfaces.gb/costa/costa.shtml,backlog_reference_resolved,
 191,Courbe de Rosillo,https://mathcurve.com/courbes2d/rosillo/rosillo.shtml,backlog_reference_resolved,
 211,Courbe du blancmanger,https://mathcurve.com/fractals/blancmanger/blancmanger.shtml,backlog_reference_resolved,
-77,Cross-cap,https://mathcurve.com/surfaces.gb/bonnetcroise/bonnetcroise.shtml,backlog_reference_resolved,
-78,Cubic surface,https://mathcurve.com/surfaces.gb/cubic/cubic.shtml,theory_or_family_review,
-175,Cushion,https://mathcurve.com/surfaces.gb/coussin/coussin.shtml,backlog_reference_resolved,
+77,Cross-cap,https://mathcurve.com/surfaces.gb/bonnetcroise/bonnetcroise.shtml,candidate_definition,cross-cap-projective
+78,Cubic surface,https://mathcurve.com/surfaces.gb/cubic/cubic.shtml,related_example,cayley-nodal-cubic;cayley-ruled-cubic;cartan-umbrella
+175,Cushion,https://mathcurve.com/surfaces.gb/coussin/coussin.shtml,candidate_definition,bouligand-pillow
 81,Cyclide,https://mathcurve.com/surfaces.gb/cyclid/cyclid.shtml,related_example,dupin-cyclide-inverse-torus
 83,Cyclotomic surface,https://mathcurve.com/surfaces.gb/cyclotomique/cyclotomique.shtml,backlog_reference_resolved,
 84,Cylinder,https://mathcurve.com/surfaces.gb/cylindre/cylindre.shtml,related_example,cylinder;elliptic-cylinder
@@ -68,7 +68,7 @@
 103,Enneper surface,https://mathcurve.com/surfaces.gb/enneper/enneper.shtml,candidate_definition,enneper
 104,Enriques surface - Wikipedia,https://en.wikipedia.org/wiki/Enriques_surface,backlog_reference_resolved,
 105,Envelope of a family of surfaces,https://mathcurve.com/surfaces.gb/enveloppe/enveloppe.shtml,construction_operator_review,
-106,Equidistance surface,https://mathcurve.com/surfaces.gb/equidistance/equidistance.shtml,construction_operator_review,
+106,Equidistance surface,https://mathcurve.com/surfaces.gb/equidistance/equidistance.shtml,related_example,equidistance-sphere-plane
 57,Euler characteristic,https://mathcurve.com/surfaces.gb/eulerpoincare/eulerpoincare.shtml,theory_or_family_review,
 107,Flippable surface,https://mathcurve.com/surfaces.gb/retournable/retournable.shtml,backlog_reference_resolved,
 110,Focal,https://mathcurve.com/surfaces.gb/focale/focale.shtml,construction_operator_review,
@@ -89,12 +89,12 @@
 130,Henneberg's surface,https://mathcurve.com/surfaces.gb/henneberg/henneberg.shtml,candidate_definition,henneberg-minimal
 86,Hyperbolic cylinder,https://mathcurve.com/surfaces.gb/cylindrehyperbolic/cylindrehyperbolic.shtml,candidate_definition,hyperbolic-cylinder
 131,Hyperbolic paraboloid,https://mathcurve.com/surfaces.gb/paraboloidhyperbolic/paraboloidhyperbolic.shtml,candidate_definition,hyperbolic-paraboloid
-201,Implicit algebraic surfaces,https://www-sop.inria.fr/galaad/surface/classification/index.html,theory_or_family_review,
+201,Implicit algebraic surfaces,https://www-sop.inria.fr/galaad/surface/classification/index.html,related_example,kummer-quartic-mu2;barth-sextic
 138,Inverse of a surface,https://mathcurve.com/surfaces.gb/inverse/inverse.shtml,candidate_definition,inverse-plane-sphere
 108,Jeener's flower,https://mathcurve.com/surfaces.gb/jeener/jeener.shtml,backlog_reference_resolved,
 44,Klein bottle,https://mathcurve.com/surfaces.gb/klein/klein.shtml,candidate_definition,klein-bottle
 141,Kuen surface,https://mathcurve.com/surfaces.gb/kuen/kuen.shtml,candidate_definition,kuen
-142,Kummer surface,https://mathcurve.com/surfaces.gb/kummer/kummer.shtml,backlog_reference_resolved,
+142,Kummer surface,https://mathcurve.com/surfaces.gb/kummer/kummer.shtml,candidate_definition,kummer-quartic-mu2
 170,Lampion de Schwarz,https://mathcurve.com/polyedres/lampion/lampion.shtml,theory_or_family_review,
 143,Lamé surface,https://mathcurve.com/surfaces.gb/lame/lame.shtml,candidate_definition,superellipsoid
 145,Ligne asymptotique,https://mathcurve.com/courbes3d/lignes/asymptotic.shtml,theory_or_family_review,
@@ -111,8 +111,8 @@
 154,Milk carton,https://mathcurve.com/surfaces.gb/berlingot/berlingot.shtml,backlog_reference_resolved,
 128,Minimal helicoid,https://mathcurve.com/surfaces.gb/helicoidminimal/helicoidminimal.shtml,candidate_definition,helicoid
 155,Minimal surface,https://mathcurve.com/surfaces.gb/minimale/minimale.shtml,related_example,catenoid;helicoid;enneper
-157,Molding surface,https://mathcurve.com/surfaces.gb/moulure/moulure.shtml,backlog_reference_resolved,
-158,Monge surface,https://mathcurve.com/surfaces.gb/monge/monge.shtml,backlog_reference_resolved,
+157,Molding surface,https://mathcurve.com/surfaces.gb/moulure/moulure.shtml,related_example,monge-ellipse-molding
+158,Monge surface,https://mathcurve.com/surfaces.gb/monge/monge.shtml,related_example,monge-ellipse-molding
 194,Monkey saddle,https://mathcurve.com/surfaces.gb/selle/selle.shtml,candidate_definition,monkey-saddle
 160,Morin's surface,https://mathcurve.com/surfaces.gb/morin/morin.shtml,backlog_reference_resolved,
 35,Möbius strip,https://mathcurve.com/surfaces.gb/mobius/mobius.shtml,candidate_definition,mobius-strip
@@ -123,10 +123,10 @@
 161,Nadirashvili surface - Wikipedia,https://en.wikipedia.org/wiki/Nadirashvili_surface,backlog_reference_resolved,
 163,Neiloid,https://mathcurve.com/surfaces.gb/neiloide/neiloide.shtml,candidate_definition,neiloid-revolution
 162,Neovius surface,https://mathcurve.com/surfaces.gb/neovius/neovius.shtml,candidate_definition,neovius-nodal
-165,Normal surface,https://mathcurve.com/surfaces.gb/normalie/normalie.shtml,backlog_reference_resolved,
+165,Normal surface,https://mathcurve.com/surfaces.gb/normalie/normalie.shtml,related_example,normal-surface-helicoid
 166,Oloid,https://mathcurve.com/surfaces.gb/orthobicycle/orthobicycle.shtml,backlog_reference_resolved,
 132,One-sheeted hyperboloid,https://mathcurve.com/surfaces.gb/hyperboloid/hyperboloid1.shtml,candidate_definition,hyperboloid-one-sheet
-167,One-sided surface,https://mathcurve.com/surfaces.gb/unilatere/unilatere.shtml,theory_or_family_review,
+167,One-sided surface,https://mathcurve.com/surfaces.gb/unilatere/unilatere.shtml,related_example,mobius-strip;cross-cap-projective
 159,Orthoptic surface,https://mathcurve.com/surfaces.gb/orthoptic/orthoptic.shtml,backlog_reference_resolved,
 169,Ovoid,https://mathcurve.com/surfaces.gb/ovoid/ovoid.shtml,related_example,ellipsoid
 70,Parabolic conoid,https://mathcurve.com/surfaces.gb/conoide_parabolique/conoide_parabolique.shtml,candidate_definition,parabolic-conoid
@@ -139,13 +139,13 @@
 177,Plane,https://mathcurve.com/surfaces.gb/plan/plan.shtml,candidate_definition,plane
 180,Plücker's conoid,https://mathcurve.com/surfaces.gb/plucker/plucker.shtml,candidate_definition,plucker-conoid
 181,Polar developable of a curve,https://mathcurve.com/surfaces.gb/polaire/surface%20polaire.shtml,construction_operator_review,
-178,Projective plane,https://mathcurve.com/surfaces.gb/planprojectif/planprojectif.shtml,theory_or_family_review,
+178,Projective plane,https://mathcurve.com/surfaces.gb/planprojectif/planprojectif.shtml,related_example,roman-surface;cross-cap-projective;boy-apery
 183,Prüfer manifold - Wikipedia,https://en.wikipedia.org/wiki/Pr%C3%BCfer_manifold,backlog_reference_resolved,
 37,Pseudosphere,https://mathcurve.com/surfaces.gb/pseudosphere/pseudosphere.shtml,candidate_definition,pseudosphere
 184,Quadric,https://mathcurve.com/surfaces.gb/quadric/quadric.shtml,related_example,ellipsoid;hyperbolic-paraboloid
 185,Quartic surface,https://mathcurve.com/surfaces.gb/quartic/quartic.shtml,theory_or_family_review,
 140,Quartique de Klein,https://mathcurve.com/courbes2d/klein/klein.shtml,backlog_reference_resolved,
-186,Rational surface,https://mathcurve.com/surfaces.gb/rationnelle/rationnelle.shtml,theory_or_family_review,
+186,Rational surface,https://mathcurve.com/surfaces.gb/rationnelle/rationnelle.shtml,related_example,cartan-umbrella;cone
 182,Reciprocal polar of a surface,https://mathcurve.com/surfaces.gb/polaire/polaire.shtml,construction_operator_review,
 187,Revolution of the sinusoid,https://mathcurve.com/surfaces.gb/revolution/revolsin.shtml,candidate_definition,sinusoid-revolution
 188,Richmond surface,https://mathcurve.com/surfaces.gb/richmond/richmond.shtml,candidate_definition,richmond-minimal
@@ -155,14 +155,14 @@
 192,Rotoid,https://mathcurve.com/surfaces.gb/rotoide/rotoide.shtml,backlog_reference_resolved,
 55,Ruled cubic,https://mathcurve.com/surfaces.gb/cubic/cubique_reglee.shtml,candidate_definition,cayley-ruled-cubic
 129,Ruled helicoid,https://mathcurve.com/surfaces.gb/helicoidregle/helicoidregle.shtml,related_example,helicoid
-193,Ruled surface,https://mathcurve.com/surfaces.gb/reglee/reglee.shtml,theory_or_family_review,
+193,Ruled surface,https://mathcurve.com/surfaces.gb/reglee/reglee.shtml,related_example,catalan-ruled;normal-surface-helicoid
 195,Scherk surface,https://mathcurve.com/surfaces.gb/scherk/scherk.shtml,candidate_definition,scherk-first;scherk-second
 196,Schwarz surface,https://mathcurve.com/surfaces.gb/schwarz/schwarz.shtml,candidate_definition,schwarz-p-nodal;schwarz-d-nodal
 197,Sea-shell,https://mathcurve.com/surfaces.gb/coquillage/coquillage.shtml,candidate_definition,seashell
 198,Seifert surface,https://mathcurve.com/surfaces.gb/seifert/seifert.shtml,backlog_reference_resolved,
 75,Selle pour singe,https://mathcurve.com/surfaces/selle/selle.shtml,related_example,monkey-saddle
 200,Sievert's surface,https://mathcurve.com/surfaces.gb/sievert/sievert.shtml,backlog_reference_resolved,
-202,Sine surface,https://mathcurve.com/surfaces.gb/sinus/sinus.shtml,backlog_reference_resolved,
+202,Sine surface,https://mathcurve.com/surfaces.gb/sinus/sinus.shtml,candidate_definition,sine-surface
 215,Sine torus,https://mathcurve.com/surfaces.gb/klein/toredeklein.shtml,backlog_reference_resolved,
 66,Sinusoidal cone,https://mathcurve.com/surfaces.gb/conesinusoidal/conesinusoidal.shtml,candidate_definition,sinusoidal-cone
 52,Skew catenoid,https://mathcurve.com/surfaces.gb/catenoid/catenoidgauche.shtml,backlog_reference_resolved,
@@ -171,14 +171,14 @@
 95,Sphere,https://mathcurve.com/surfaces.gb/sphere/sphere.shtml,candidate_definition,sphere
 101,Spheroid,https://mathcurve.com/surfaces.gb/ellipsoid/ellipsoidrevol.shtml,candidate_definition,spheroid
 205,Steiner surface,https://mathcurve.com/surfaces.gb/steiner/steiner.shtml,related_example,roman-surface
-208,Surface,https://mathcurve.com/surfaces.gb/surface/surface.shtml,theory_or_family_review,
+208,Surface,https://mathcurve.com/surfaces.gb/surface/surface.shtml,related_example,sphere;torus;plane
 27,Surface applicable to another surface,https://mathcurve.com/surfaces.gb/applicable/applicable.shtml,construction_operator_review,
-71,Surface of constant slope,https://mathcurve.com/surfaces.gb/talus/talus.shtml,backlog_reference_resolved,
+71,Surface of constant slope,https://mathcurve.com/surfaces.gb/talus/talus.shtml,related_example,constant-slope-ellipse
 204,Surface of constant width,https://mathcurve.com/surfaces.gb/largeur%20constante/largeur%20constante.shtml,related_example,sphere
 153,Surface of revolution,https://mathcurve.com/surfaces.gb/revolution/revolution.shtml,related_example,torus;sphere;sinusoid-revolution
-76,Surface of revolution with constant total curvature,https://mathcurve.com/surfaces.gb/courbureconstante/courbure%20contsante.shtml,backlog_reference_resolved,
-206,Surface réglée à directrice rectilgne,https://mathcurve.com/surfaces.gb/reglee/regleedirectricerecti.shtml,backlog_reference_resolved,
-209,Surface with rotational symmetry,https://mathcurve.com/surfaces.gb/symetrierotation/symetrierotation.shtml,theory_or_family_review,
+76,Surface of revolution with constant total curvature,https://mathcurve.com/surfaces.gb/courbureconstante/courbure%20contsante.shtml,related_example,sphere;pseudosphere
+206,Surface réglée à directrice rectilgne,https://mathcurve.com/surfaces.gb/reglee/regleedirectricerecti.shtml,related_example,parabolic-conoid;plucker-conoid
+209,Surface with rotational symmetry,https://mathcurve.com/surfaces.gb/symetrierotation/symetrierotation.shtml,related_example,sphere;torus;second-tractroid
 91,Tangent developable,https://mathcurve.com/surfaces.gb/devellopabledestangentes/devellopabledestangentes.shtml,candidate_definition,tangent-developable
 173,Tannery's pear,https://mathcurve.com/surfaces.gb/tannery/tannery.shtml,backlog_reference_resolved,
 111,The gold sack of Fortunatus,https://mathcurve.com/surfaces.gb/fortunatus/fortunatus.shtml,backlog_reference_resolved,
@@ -187,7 +187,7 @@
 214,Topological torus,https://mathcurve.com/surfaces.gb/tore/toretopologic.shtml,related_example,torus
 137,Torus,https://mathcurve.com/surfaces.gb/tore/tore.shtml,candidate_definition,torus;horn-torus;spindle-torus
 112,Tower with constant pressure,https://mathcurve.com/surfaces.gb/tour%20a%20pression%20constante/pressionconstante.shtml,backlog_reference_resolved,
-216,Tractroid 2,https://mathcurve.com/surfaces.gb/tractroide/tractroid.shtml,backlog_reference_resolved,
+216,Tractroid 2,https://mathcurve.com/surfaces.gb/tractroide/tractroid.shtml,candidate_definition,second-tractroid
 217,Translation surface,https://mathcurve.com/surfaces.gb/translation/translation.shtml,candidate_definition,translation-wave
 164,Trinoid,https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml,backlog_reference_resolved,
 210,Triple orthogonal system,https://mathcurve.com/surfaces.gb/tripleorthogonal/tripleorthog.shtml,backlog_reference_resolved,
@@ -199,4 +199,4 @@
 222,Wente torus - Wikipedia,https://en.wikipedia.org/wiki/Wente_torus,backlog_reference_resolved,
 219,Whitney's umbrella,https://mathcurve.com/surfaces.gb/whitney/whitney.shtml,candidate_definition,whitney-umbrella
 223,Willmore's torus,https://mathcurve.com/surfaces.gb/willmore/willmore.shtml,related_example,clifford-stereographic
-224,Zindler's conoid,https://mathcurve.com/surfaces.gb/zindler/zindler.shtml,backlog_reference_resolved,
+224,Zindler's conoid,https://mathcurve.com/surfaces.gb/zindler/zindler.shtml,candidate_definition,zindler-conoid-sector

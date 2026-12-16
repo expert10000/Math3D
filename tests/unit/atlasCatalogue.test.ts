@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {atlasParameters,checkAtlasRepresentation,curveAtlasRegistry,surfaceAtlasRegistry,resolveCurveIntervals} from "../../packages/core/src/atlas/atlasRegistry";
+import {atlasParameters,checkAtlasRepresentation,createAtlasRegistry,curveAtlasRegistry,surfaceAtlasRegistry,resolveCurveIntervals} from "../../packages/core/src/atlas/atlasRegistry";
 import {createCurveAtlasPreset,createSurfaceAtlasCandidateDocument} from "../../packages/core/src/atlas/atlasDocuments";
 import {bindAtlasExpression,atlasNumber} from "../../packages/core/src/atlas/atlasExpression";
 import {instantiateGraph2DPreset} from "../../packages/core/src/graph2dPresets";
@@ -35,13 +35,32 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     expect(d[0]!.includeMax).toBe(false);expect(d[1]!.includeMin).toBe(false);
   });
   it("renders a circle, signed rose and split reciprocal curve with real native sampling",()=>{
-    for(const id of ["circle","rose","rectangular-hyperbola"]){
+    for(const id of ["circle","rose","rectangular-hyperbola","bullet-nose","bifolium","durer-folium"]){
       const document=createCurveAtlasPreset(id).template;
       const series=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
       expect(series.length).toBe(document.source.objects.length);
       expect(series.every(s=>s.artifact.segments.some(segment=>segment.points.length>1)),id).toBe(true);
-      if(id==="rectangular-hyperbola")expect(document.source.objects.length).toBe(2);
+      if(id==="rectangular-hyperbola"||id==="bullet-nose")expect(document.source.objects.length).toBe(2);
     }
+  });
+  it("preserves batch 03 branch, source and topology gates",()=>{
+    expect(curveAtlasRegistry.entries.length).toBeGreaterThanOrEqual(90);
+    expect(surfaceAtlasRegistry.entries.length).toBeGreaterThanOrEqual(80);
+    const bullet=curveAtlasRegistry.get("bullet-nose")!;
+    expect(resolveCurveIntervals(bullet,bullet.representations[0]!,atlasParameters(bullet)).every(r=>!r.includeMin&&!r.includeMax)).toBe(true);
+    for(const id of ["duplicatrix-cubic","inverse-ellipse"]){
+      const e=curveAtlasRegistry.get(id)!;
+      expect(checkAtlasRepresentation("curve",e,e.representations[0]!,atlasParameters(e)).available).toBe(true);
+      expect(checkAtlasRepresentation("curve",e,e.representations[1]!,atlasParameters(e)).available).toBe(false);
+    }
+    for(const id of ["boy-apery","cross-cap-projective","sine-surface","kummer-quartic-mu2"]){
+      const e=surfaceAtlasRegistry.get(id)!;
+      expect(checkAtlasRepresentation("surface",e,e.representations[0]!,atlasParameters(e)).available).toBe(false);
+    }
+    const bicorn=curveAtlasRegistry.get("bicorn")!;
+    expect(bicorn.source.formulaReferences).toContain("https://mathworld.wolfram.com/Bicorn.html");
+    expect(()=>createAtlasRegistry("curve",[{...bicorn,source:{...bicorn.source,formulaReferences:["javascript:alert(1)"]}}])).toThrow();
+    expect(()=>createAtlasRegistry("curve",[{...bicorn,source:{...bicorn.source,formulaReferences:["https://user:pass@example.com/"]}}])).toThrow();
   });
   it("opens every accepted representation and preset as a valid native document",()=>{
     const counts={curve:0,surface:0,reference:0};

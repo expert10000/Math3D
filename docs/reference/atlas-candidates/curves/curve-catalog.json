@@ -4810,6 +4810,1136 @@
       },
       "closure": "open",
       "relatedCurveIds": []
+    },
+    {
+      "id": "bicorn",
+      "name": "Bicorn",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*sin(t)",
+            "y": "a*cos(t)**2*(2+cos(t))/(3+sin(t)**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\sin{\\left(t \\right)}\\quad y=\\frac{a \\left(\\cos{\\left(t \\right)} + 2\\right) \\cos^{2}{\\left(t \\right)}}{\\sin^{2}{\\left(t \\right)} + 3}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "y**2*(a**2-x**2)-(x**2+2*a*y-a**2)**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "y^{2} \\left(a^{2} - x^{2}\\right) - \\left(- a^{2} + 2 a y + x^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Full periodic chart; cusps at (±a,0).",
+      "geometryNotes": "The quartic equation is checked against the rational trigonometric chart.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/bicorne/bicorne.shtml",
+        "indexLinkId": 58,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/Bicorn.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "bifolium",
+      "name": "Bifolium (regular double folium)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "4*a*sin(theta)**2*cos(theta)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=4 a \\sin^{2}{\\left(\\theta \\right)} \\cos{\\left(\\theta \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)**2-4*a*x*y**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- 4 a x y^{2} + \\left(x^{2} + y^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Signed polar radius; theta spanning pi traces the full curve.",
+      "geometryNotes": "A quartic pedal-curve example of the deltoid.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/bifolium/bifolium.shtml",
+        "indexLinkId": 59,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/Bifolium.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "deltoid"
+      ]
+    },
+    {
+      "id": "folium-family",
+      "name": "Kepler folium (axially symmetric family)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 2,
+          "constraint": "nonnegative"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*cos(theta)*(4*sin(theta)**2-b)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\left(- b + 4 \\sin^{2}{\\left(\\theta \\right)}\\right) \\cos{\\left(\\theta \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)*(x**2+y**2+a*b*x)-4*a*x*y**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- 4 a x y^{2} + \\left(x^{2} + y^{2}\\right) \\left(a b x + x^{2} + y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "b is a dimensionless shape coefficient. b=0 is the bifolium; b=4 gives the simple folium up to reflection and scale.",
+      "geometryNotes": "A family of quartics containing double- and three-lobed regimes; no inferred loop-count proof.",
+      "requiresCapabilities": [],
+      "presets": [
+        {
+          "name": "Bifolium",
+          "values": {
+            "b": 0
+          }
+        },
+        {
+          "name": "Trifolium example",
+          "values": {
+            "b": 1
+          }
+        },
+        {
+          "name": "Simple folium",
+          "values": {
+            "b": 4
+          }
+        }
+      ],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/folium/folium.shtml",
+        "indexLinkId": 153,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/KeplersFolium.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 4,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "bifolium",
+        "deltoid"
+      ]
+    },
+    {
+      "id": "bullet-nose",
+      "name": "Bullet-nose quartic",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*sin(t)",
+            "y": "b*tan(t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-pi/2",
+              "max": "pi/2",
+              "includeMin": false,
+              "includeMax": false
+            },
+            {
+              "min": "pi/2",
+              "max": "3*pi/2",
+              "includeMin": false,
+              "includeMax": false
+            }
+          ],
+          "latex": "x=a \\sin{\\left(t \\right)}\\quad y=b \\tan{\\left(t \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(a**2-x**2)*y**2-b**2*x**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- b^{2} x^{2} + y^{2} \\left(a^{2} - x^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Both branches are drawn separately, with poles at odd multiples of pi/2 excluded.",
+      "geometryNotes": "Vertical asymptotes x=±a, two branches through the origin.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/puntiforme/puntiforme.shtml",
+        "indexLinkId": 68,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathcurve.com/courbes2d.gb/puntiforme/puntiforme.shtml",
+          "https://en.wikipedia.org/wiki/Bullet-nose_curve"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "crosscurve",
+        "hyperbola"
+      ]
+    },
+    {
+      "id": "ceva-trisectrix",
+      "name": "Ceva trisectrix",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*(1+2*cos(2*theta))"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\left(2 \\cos{\\left(2 \\theta \\right)} + 1\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)**3-a**2*(3*x**2-y**2)**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- a^{2} \\left(3 x^{2} - y^{2}\\right)^{2} + \\left(x^{2} + y^{2}\\right)^{3}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Signed radius, full 2pi sweep.",
+      "geometryNotes": "From equal lengths OP=PQ=QM, the nontrivial radius is a(4 cos²(theta)-1).",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/trisectricedeceva/trisectricedeceva.shtml",
+        "indexLinkId": 255,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "maclaurin-trisectrix",
+        "rose"
+      ]
+    },
+    {
+      "id": "durer-folium",
+      "name": "Dürer folium",
+      "category": "polar",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*sin(theta/2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "4*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\sin{\\left(\\frac{\\theta}{2} \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "a**4*y**2+4*(x**2+y**2)**3-4*a**2*(x**2+y**2)**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "a^{4} y^{2} - 4 a^{2} \\left(x^{2} + y^{2}\\right)^{2} + 4 \\left(x^{2} + y^{2}\\right)^{3}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "A 4pi signed-radius interval is used; origin is included.",
+      "geometryNotes": "Half-angle polar curve, distinct from the pedal folium family.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/foliumdedurer/foliumdedurer.shtml",
+        "indexLinkId": 136,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/DuererFolium.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "rose"
+      ]
+    },
+    {
+      "id": "duplicatrix-cubic",
+      "name": "Duplicatrix cubic (toxoid)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(1+t**2)",
+            "y": "a*t*(1+t**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(t^{2} + 1\\right)\\quad y=a t \\left(t^{2} + 1\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x**3-a*(x**2+y**2)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "algebraic_consequence",
+          "latex": "- a \\left(x^{2} + y^{2}\\right) + x^{3}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "t=tan(theta); x≥a on the real parametrized branch. The implicit polynomial adds the isolated origin.",
+      "geometryNotes": "Projection construction yields r cos³(theta)=a. The isolated origin must not be launched as an equivalent contour.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cubicduplicatrice/cubicduplicatrice.shtml",
+        "indexLinkId": 114,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "cissoid-diocles",
+        "kampyle"
+      ]
+    },
+    {
+      "id": "elliptic-cubic",
+      "name": "Nonsingular elliptic cubic (three real roots)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "y**2-x**3+a**2*x"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "a",
+              "y": "0"
+            },
+            {
+              "x": "-a",
+              "y": "0"
+            },
+            {
+              "x": "2*a",
+              "y": "sqrt(6*a**3)"
+            }
+          ],
+          "latex": "a^{2} x - x^{3} + y^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a>0 gives a nonzero discriminant; bounded implicit display only.",
+      "geometryNotes": "Weierstrass normal form with compact oval and unbounded real component. No elliptic-function parametrization is claimed.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cubicelliptique/cubicelliptique.shtml",
+        "indexLinkId": 115,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "nodal-cubic"
+      ]
+    },
+    {
+      "id": "parabolic-folium",
+      "name": "Right parabolic folium (nodal example)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(1-t**2)",
+            "y": "a*t*(1-t**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-2.5",
+              "max": "2.5",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(1 - t^{2}\\right)\\quad y=a t \\left(1 - t^{2}\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "a*y**2-x**2*(a-x)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "a y^{2} - x^{2} \\left(a - x\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "t real; finite display interval. The nodal loop is traced for -1≤t≤1.",
+      "geometryNotes": "Nodal rational cubic, equivalent by reflection and scaling to a nodal-cubic form; included as a named parameter convention.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/foliumparabolic/foliumparabolic.shtml",
+        "indexLinkId": 154,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "nodal-cubic"
+      ]
+    },
+    {
+      "id": "simple-folium",
+      "name": "Simple folium (Kepler egg)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*cos(theta)**3"
+          },
+          "plotIntervals": [
+            {
+              "min": "-pi/2",
+              "max": "pi/2",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\cos^{3}{\\left(\\theta \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)**2-a*x**3"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- a x^{3} + \\left(x^{2} + y^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Closed chart with both ends at the origin.",
+      "geometryNotes": "Single-loop quartic, the b=4 folium regime after reflection and rescaling.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/foliumsimple/foliumsimple.shtml",
+        "indexLinkId": 155,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "folium-family",
+        "duplicatrix-cubic"
+      ]
+    },
+    {
+      "id": "teardrop-sextic",
+      "name": "Teardrop (degree-six example)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*sin(t)**2",
+            "y": "a*sin(t)**5*cos(t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\sin^{2}{\\left(t \\right)}\\quad y=a \\sin^{5}{\\left(t \\right)} \\cos{\\left(t \\right)}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "a**4*y**2-x**5*(a-x)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "a^{4} y^{2} - x^{5} \\left(a - x\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Closed loop x in [0,a]; degree-six example of a higher-order teardrop.",
+      "geometryNotes": "The n=4 example uses a higher-order tip than the piriform quartic.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/larme/larme.shtml",
+        "indexLinkId": 244,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "piriform-quartic",
+        "parabolic-folium"
+      ]
+    },
+    {
+      "id": "inverse-ellipse",
+      "name": "Inversion of a centred ellipse",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "q": {
+          "type": "real",
+          "default": 1.5,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "q**2*a*cos(t)/(a**2*cos(t)**2+b**2*sin(t)**2)",
+            "y": "q**2*b*sin(t)/(a**2*cos(t)**2+b**2*sin(t)**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a q^{2} \\cos{\\left(t \\right)}}{a^{2} \\cos^{2}{\\left(t \\right)} + b^{2} \\sin^{2}{\\left(t \\right)}}\\quad y=\\frac{b q^{2} \\sin{\\left(t \\right)}}{a^{2} \\cos^{2}{\\left(t \\right)} + b^{2} \\sin^{2}{\\left(t \\right)}}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)**2-q**4*(x**2/a**2+y**2/b**2)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "algebraic_consequence",
+          "latex": "- q^{4} \\left(\\frac{y^{2}}{b^{2}} + \\frac{x^{2}}{a^{2}}\\right) + \\left(x^{2} + y^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a,b,q>0. The ellipse avoids the inversion pole; the polynomial includes an extraneous origin.",
+      "geometryNotes": "Constructed using I(P)=q²P/|P|², not a general inversion tool.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/inverse/inverse.shtml",
+        "indexLinkId": 171,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse"
+      ]
+    },
+    {
+      "id": "radial-ellipse",
+      "name": "Radial of an ellipse",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "-(a**2*sin(t)**2+b**2*cos(t)**2)*cos(t)/a",
+            "y": "-(a**2*sin(t)**2+b**2*cos(t)**2)*sin(t)/b"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{\\left(- a^{2} \\sin^{2}{\\left(t \\right)} - b^{2} \\cos^{2}{\\left(t \\right)}\\right) \\cos{\\left(t \\right)}}{a}\\quad y=\\frac{\\left(- a^{2} \\sin^{2}{\\left(t \\right)} - b^{2} \\cos^{2}{\\left(t \\right)}\\right) \\sin{\\left(t \\right)}}{b}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive semiaxes, full periodic chart.",
+      "geometryNotes": "Radius-of-curvature vectors of the ellipse translated to the origin.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/radiale/radiale.shtml",
+        "indexLinkId": 218,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse",
+        "evolute-ellipse"
+      ]
+    },
+    {
+      "id": "median-wave-graphs",
+      "name": "Median of two trigonometric graphs",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "a*(sin(x)+cos(2*x))/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "-2*pi",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=\\frac{a \\left(\\sin{\\left(x \\right)} + \\cos{\\left(2 x \\right)}\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Vertical correspondence at equal x.",
+      "geometryNotes": "Midpoints between y=a sin(x) and y=a cos(2x); an explicit example, not a general curve-matching solver.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml",
+        "indexLinkId": 189,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "sinusoid"
+      ]
+    },
+    {
+      "id": "equal-speed-pursuit",
+      "name": "Straight-line pursuit (equal speeds)",
+      "category": "differential-equation",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "(x**2-a**2)/(4*a)-a*log(x/a)/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "a/100",
+              "max": "a",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=- \\frac{a \\log{\\left(\\frac{x}{a} \\right)}}{2} + \\frac{- a^{2} + x^{2}}{4 a}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Pursuer begins at (a,0), target at (0,0), target moves along positive y; x decreases towards zero.",
+      "geometryNotes": "Solves the equal-speed pursuit ODE x y″=sqrt(1+y′²), y(a)=y′(a)=0. The infinite tail is not included.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/poursuite/poursuite.shtml",
+        "indexLinkId": 131,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "slider-crank-midpoint",
+      "name": "Slider-crank midpoint (inline example)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(cos(t)+sqrt(4-sin(t)**2)/2)",
+            "y": "a*sin(t)/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(\\frac{\\sqrt{4 - \\sin^{2}{\\left(t \\right)}}}{2} + \\cos{\\left(t \\right)}\\right)\\quad y=\\frac{a \\sin{\\left(t \\right)}}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Crank radius a, connecting rod length 2a; slider constrained to the x-axis on the positive-root branch.",
+      "geometryNotes": "Midpoint of the connecting rod; geometry derived from the fixed rod length.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml",
+        "indexLinkId": 223,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "watt-linkage-branch",
+      "name": "Watt linkage (one radial branch)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*sqrt(9-(sin(theta)+sqrt(2.25-cos(theta)**2))**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\sqrt{9 - \\left(\\sqrt{2.25 - \\cos^{2}{\\left(\\theta \\right)}} + \\sin{\\left(\\theta \\right)}\\right)^{2}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Centres distance 2a, circle radii 3a, connecting rod length 3a. One positive radial branch.",
+      "geometryNotes": "Locus of the midpoint of the rod in a specific linkage regime; other branches are not asserted.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/watt/watt.shtml",
+        "indexLinkId": 169,
+        "relationship": "Specific independently derived example of the referenced construction; not a general operator.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/WattsCurve.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
     }
   ]
 }

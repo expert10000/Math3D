@@ -4,9 +4,11 @@ Independent mathematical reference data and the source of the generated native r
 
 | Catalogue | Entries | Representations | Offline scenarios |
 |---|---:|---:|---:|
-| [2D curves](curves/README.md) | 73 | 106 | 98/98 |
-| [Surfaces](surfaces/README.md) | 67 | 97 | 77/77 |
-| Total | 140 | 203 | 175/175 |
+| [2D curves](curves/README.md) | 90 | 134 | 118/118 |
+| [Surfaces](surfaces/README.md) | 80 | 113 | 90/90 |
+| Total | 170 | 247 | 208/208 |
+
+Batch 03 adds 17 curve and 13 surface definitions. See [native integration and acceptance evidence](NATIVE_INTEGRATION.md).
 
 ## Use the alphabetical indexes
 
@@ -21,6 +23,7 @@ Independent mathematical reference data and the source of the generated native r
 python -m pip install sympy numpy jsonschema
 python docs/reference/atlas-candidates/curves/verify_catalog.py
 python docs/reference/atlas-candidates/surfaces/verify_surface_catalog.py
+python docs/reference/atlas-candidates/verify_batch03_invariants.py
 python docs/reference/atlas-candidates/validate_catalogues.py
 python docs/reference/atlas-candidates/generate_atlas_registry.py --check
 python docs/reference/atlas-candidates/generate_reference_docs.py --check

@@ -24,7 +24,7 @@
        "domainNotes":{"type":"string"},"geometryNotes":{"type":"string"},"topologyNotes":{"type":"string"},"requiresCapabilities":{"type":"array","items":{"type":"string"}},"presets":{"type":"array","items":{"type":"object","required":["name","values"],"properties":{"name":{"type":"string"},"values":{"type":"object","additionalProperties":{"type":"number"}}}}},
        "relatedSurfaceIds":{"type":"array","items":{"type":"string"}},"existingNativeAtlasId":{"enum":["torus","sphere","saddle","catenoid","cylinder","plane","cone"]},
        "curvatureReference":{"type":"object","required":["normalConvention","expressions","applies"],"properties":{"normalConvention":{"type":"string"},"expressions":{"type":"object","minProperties":1,"properties":{"K":{"type":"string"},"H":{"type":"string"}},"additionalProperties":false},"applies":{"type":"string"}}},
-       "source":{"type":"object","required":["url","indexLinkId","relationship","equationImageAudit"]},"verification":{"type":"object","required":["status","math3dRuntimeQualified"]}
+       "source":{"type":"object","required":["url","indexLinkId","relationship","equationImageAudit"],"properties":{"formulaReferences":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^https://","maxLength":1000}}}},"verification":{"type":"object","required":["status","math3dRuntimeQualified"]}
      }}
  }
 }
