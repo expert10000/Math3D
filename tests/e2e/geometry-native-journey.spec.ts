@@ -23,7 +23,7 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     const viewerTop = async () => (await viewer.boundingBox())!.y;
 
     await expect(density).toHaveValue("standard");
-    await expect(toolbar.locator(".geometry-primary-tools button")).toHaveText(["Scene", "Create", "Construct", "Modify", "Analyze", "View"]);
+    await expect(toolbar.locator(".geometry-primary-tools button")).toHaveText(["Scene", "Create", "Construct", "Modify", "Analyze", "Library", "View"]);
     await expect(stages).toBeHidden();
     await expect(journey).toBeHidden();
     await expect(tools).toBeHidden();
