@@ -1,3 +1,4 @@
+import { isStructuralHash, type DocumentIdentity } from "./documentIdentity";
 import { differentiateGraph2DExpression } from "./graph2dDerivatives";
 import { evaluateGraph2DExpression, parseGraph2DExpression, type Graph2DExpressionAst } from "./graph2dExpression";
 
@@ -10,7 +11,8 @@ type Calculation = { label: string; kind: "value" | "derivative" | "integral"; e
 type Action = { label: string; target: string; expression: string };
 type Exercise = { prompt: string; answer: string; tolerance: number };
 type Iteration = { label: string; seed: string; recurrence: string; steps: number };
-export type ExperimentScene = { projectId: string; documentId: string; label: string };
+export type ExperimentSceneSource = Pick<DocumentIdentity, "revision" | "structuralHash">;
+export type ExperimentScene = { projectId: string; documentId: string; label: string; source?: ExperimentSceneSource };
 export type Experiment = {
   format: "math3d-experiment";
   version: 1;
@@ -58,6 +60,14 @@ export function newExperiment(): Experiment {
     controls: [], actions: [], plot: { min: -4, max: 4, rows: 9, curves: [] },
     calculations: [], iteration: null, exercises: [], scene: null,
   };
+}
+
+export function qualifyExperimentScene(link: ExperimentScene, current?: ExperimentScene) {
+  const target = current?.projectId === link.projectId && current.documentId === link.documentId ? current : undefined;
+  if (!link.source) return { status: "unverified", canOpen: !!target && !target.source } as const;
+  if (!target) return { status: "unavailable", canOpen: false } as const;
+  const matches = target.source?.revision === link.source.revision && target.source.structuralHash === link.source.structuralHash;
+  return matches ? { status: "current", canOpen: true } as const : { status: "stale", canOpen: false } as const;
 }
 
 export function readExperiment(input: unknown): Experiment {
@@ -131,6 +141,12 @@ export function readExperiment(input: unknown): Experiment {
     const item = record(data.scene, "Linked scene");
     scene = { projectId: string(item.projectId, "the project identifier", 160),
       documentId: string(item.documentId, "the scene identifier", 160), label: string(item.label, "the scene title", 160) };
+    if (Object.hasOwn(item, "source")) {
+      const source = record(item.source, "Linked scene source");
+      const revision = integer(source.revision, 1, Number.MAX_SAFE_INTEGER, "Scene revision");
+      if (!isStructuralHash(source.structuralHash)) throw new TypeError("The linked scene structural hash is invalid.");
+      scene.source = { revision, structuralHash: source.structuralHash };
+    }
   }
   return { format: "math3d-experiment", version: 1, title, theory, controls, actions, plot: { min, max, rows, curves },
     calculations, iteration, exercises, scene };

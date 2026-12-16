@@ -5,8 +5,8 @@ import { ExperimentRunner } from "./ExperimentRunner";
 import { PublicExperimentGallery, PublishWorksheet, ShareExperiment } from "./PublicExperimentGallery";
 import { requestedExperiment, requestedPublicGallery, type PublicExperimentSummary } from "./publicExperimentClient";
 import {
-  MAX_EXPERIMENT_FILE_BYTES, initialExperimentValues, newExperiment, readExperiment, readExperimentFile,
-  type ControlValues, type Experiment, type ExperimentScene,
+  MAX_EXPERIMENT_FILE_BYTES, initialExperimentValues, newExperiment, qualifyExperimentScene, readExperiment, readExperimentFile,
+  type ControlValues, type Experiment, type ExperimentScene, type ScientificSourceGeneration,
 } from "@math3d/core";
 import { experimentTemplates } from "./experimentTemplates";
 import "./mathExperiments.css";
@@ -45,8 +45,9 @@ const csv = (rows: (string | number | null)[][]) => rows.map(row => row.map(valu
   return `"${safe.replaceAll('"', '""')}"`;
 }).join(",")).join("\r\n");
 
-export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
+export function MathExperimentGallery({ scenes, activeSource, onOpenScene, resume }: {
   scenes: readonly ExperimentScene[];
+  activeSource?: ScientificSourceGeneration;
   onOpenScene(scene: ExperimentScene): void;
   resume: RefObject<OpenExperiment | null>;
 }) {
@@ -109,6 +110,11 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
     }
   }
 
+  const link = active?.experiment.scene;
+  const scene = link && scenes.find(scene => scene.projectId === link.projectId && scene.documentId === link.documentId);
+  const savedLink = link ? qualifyExperimentScene(link, scene ?? undefined) : undefined;
+  const sceneLink = link && scene && savedLink?.status === "current" && activeSource?.documentId === scene.documentId ?
+    qualifyExperimentScene(link, { ...scene, source: activeSource }) : savedLink;
   const matches = (experiment: Experiment) => `${experiment.title} ${experiment.theory}`.toLowerCase().includes(query.trim().toLowerCase());
   return <section className="math-experiments" aria-label="Mathematical experiments" data-testid="math-experiments">
     <header className="math-experiments__heading">
@@ -160,8 +166,10 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
         <button type="button" onClick={() => { setDraft(null); setMessage(null); }}>Cancel editing</button>
       </div>
     </> : active ? <ExperimentRunner key={runnerId} experiment={active.experiment} values={active.values}
-      linked={!!active.experiment.scene && scenes.some(scene => scene.projectId === active.experiment.scene?.projectId &&
-        scene.documentId === active.experiment.scene.documentId)} onOpenScene={onOpenScene}
+      sceneLink={sceneLink} onOpenScene={scene => {
+        try { onOpenScene(scene); setMessage(null); }
+        catch (error) { setMessage({ text: error instanceof Error ? error.message : String(error), error: true }); }
+      }}
       onValues={values => setCurrent({ ...active, values })}
       onExportRun={results => download(JSON.stringify({ format: "math3d-experiment-run", version: 1, experiment: active.experiment,
         values: active.values, results }, null, 2), "application/json", `${filename(active.experiment.title)}.math3d-run.json`)}

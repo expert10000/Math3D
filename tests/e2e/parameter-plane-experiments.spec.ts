@@ -1,6 +1,10 @@
-import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { ControlValues, Experiment, Math3DProject } from "@math3d/core";
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test("selects pairs in the cubic bifurcation diagram and locates the cusp on the function", async () => {
   const app = await launchSurfaceApp();
@@ -168,4 +172,133 @@ test("edits a Gallery experiment, verifies an answer and reopens its exported ru
   } finally {
     await closeSurfaceApp(app);
   }
+});
+
+test("reopens a pinned Experiment Geometry scene and marks a saved edit stale", async () => {
+  test.setTimeout(180_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const geometry = core.createGeometryDocument({
+    stableKey: "experiment-box-scene", metadata: { title: "Box scene" },
+    source: { geometry: null, surfaces: [], constructions: [], relationships: [], parameters: {}, extensions: {},
+      objects: [{ id: "box", type: "box", params: { width: 2, height: 3, depth: 4 },
+        transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }],
+    },
+  });
+  const project = core.createMath3DProject(core.createMixedWorkspaceDocument({
+    entries: [{ module: "geometry", checkpoint: geometry, expected: geometry.identity, replay: null }],
+    activeDocumentIds: [geometry.identity.id], results: [], relations: [], artifacts: [], committedSelection: null, constructions: [],
+  }), { stableKey: "experiment-box-project", title: "Box experiment project" });
+  const projectPanel = (page: Page) => page.getByTestId("project-explorer-panel");
+  const showGallery = async (page: Page) => {
+    const panel = projectPanel(page);
+    if (!await panel.isVisible()) await page.getByTestId("projects-toggle").click();
+    if (await panel.getAttribute("data-project-placement")) await panel.getByTestId("project-gallery-layout-toggle").click();
+    if (await panel.locator(".project-gallery-layout-detail").count()) await panel.getByTestId("project-detail-toggle").click();
+    await expect(panel.getByTestId("project-library")).toBeVisible();
+    return panel;
+  };
+  const closeProjects = async (page: Page) => {
+    const panel = projectPanel(page);
+    if (await panel.isVisible()) await panel.getByRole("button", { name: "Close project explorer" }).click();
+  };
+  const experiments = async (page: Page) => {
+    const panel = await showGallery(page);
+    await panel.getByRole("button", { name: "Experiments", exact: true }).click();
+    return panel.getByTestId("math-experiments");
+  };
+  const measure = async (page: Page, expected: number) => {
+    const volume = page.getByTestId("geometry-object-volume");
+    if (!await volume.isVisible()) await clickGeometryControl(page, "geometry-professional-panel-object");
+    await expect(volume).toContainText(`${expected}.0 scene-unit³`);
+  };
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    let page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1050);
+    const projects = await showGallery(page);
+    await projects.getByTestId("project-import-file").setInputFiles({
+      name: "box.math3d-project.json", mimeType: "application/json", buffer: Buffer.from(core.serializeMath3DProject(project)),
+    });
+    await expect(projects.getByTestId("project-import-open")).toBeEnabled();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+    await closeProjects(page);
+    await measure(page, 24);
+
+    let gallery = await experiments(page);
+    await gallery.getByRole("button", { name: "New experiment" }).click();
+    await gallery.getByLabel("Title", { exact: true }).fill("Volume of a box");
+    await gallery.getByText("Scientific calculations (0)", { exact: true }).click();
+    await gallery.getByRole("button", { name: "Add calculation" }).click();
+    await gallery.getByLabel("Result label").fill("Box volume");
+    await gallery.getByLabel("Function of x").fill("2*3*4");
+    await gallery.getByLabel("Linked Project scene").selectOption({ label: `Box scene (revision ${geometry.identity.revision})` });
+    await gallery.getByRole("button", { name: "Save to my Gallery" }).click();
+    await expect(gallery.getByTestId("experiment-scene-status")).toHaveAttribute("data-status", "current");
+    const volumeResult = (gallery: Locator) =>
+      gallery.getByRole("row", { name: /Box volume/ }).getByRole("cell").nth(1);
+    await expect(volumeResult(gallery)).toHaveText("24");
+    const path = test.info().outputPath("box.math3d-run.json");
+    await app.app.evaluate(({ session }, filename) => {
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+    }, path);
+    await gallery.getByRole("button", { name: "Export reproducible run" }).click();
+    const readRun = (): { format: "math3d-experiment-run"; version: 1; experiment: Experiment; values: ControlValues } | null => {
+      try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
+    };
+    await expect.poll(() => readRun()?.experiment.scene).toMatchObject({
+      documentId: geometry.identity.id, projectId: project.identity.id,
+      source: { revision: geometry.identity.revision, structuralHash: geometry.identity.structuralHash },
+    });
+    const recorded = readRun()!;
+
+    const profile = app.profileDir;
+    await app.app.close();
+    app = await launchSurfaceApp({}, profile);
+    page = app.page;
+    await resizeSurfaceAppWindow(app, 1680, 1050);
+    await (await showGallery(page)).getByTestId(`project-open-saved-${project.identity.id}`).click();
+    await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+    await closeProjects(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    await expect(page.getByTestId("graphs-workspace")).toBeVisible();
+    gallery = await experiments(page);
+    const importRun = async (run: typeof recorded) => {
+      const browse = gallery.getByRole("button", { name: "Browse experiments" });
+      if (await browse.isVisible()) await browse.click();
+      await gallery.getByLabel("Import experiment or run").setInputFiles({
+        name: "box.math3d-run.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(run)),
+      });
+      await expect(volumeResult(gallery)).toHaveText("24");
+    };
+    await importRun(recorded);
+    const sceneButton = gallery.getByRole("button", { name: "Box scene", exact: true });
+    await expect(gallery.getByTestId("experiment-scene-status")).toHaveAttribute("data-status", "current");
+    await sceneButton.click();
+    await expect(page.getByTestId("project-geometry-editor")).toContainText(geometry.identity.id);
+    await closeProjects(page);
+    await measure(page, 24);
+
+    await page.getByTestId("project-geometry-param-width").fill("5");
+    await measure(page, 60);
+    const editProject = await showGallery(page);
+    await editProject.getByTestId("project-save").click();
+    await expect(editProject.getByTestId("project-message")).toContainText("Saved");
+    const newer: Math3DProject = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
+    expect(newer.identity.id).toBe(project.identity.id);
+    const updated = newer.workspace.entries.find(entry => entry.expected.id === geometry.identity.id)!;
+    expect(updated.expected.revision).toBeGreaterThan(geometry.identity.revision);
+    expect(updated.expected.structuralHash).not.toBe(geometry.identity.structuralHash);
+
+    gallery = await experiments(page);
+    await importRun(recorded);
+    await expect(gallery.getByTestId("experiment-scene-status")).toHaveAttribute("data-status", "stale");
+    await expect(sceneButton).toBeDisabled();
+    const { source: _pin, ...legacyScene } = recorded.experiment.scene!;
+    await importRun({ ...recorded, experiment: { ...recorded.experiment, scene: legacyScene } });
+    await expect(gallery.getByTestId("experiment-scene-status")).toHaveAttribute("data-status", "unverified");
+    await expect(sceneButton).toBeDisabled();
+  } finally { await closeSurfaceApp(app); }
 });
