@@ -744,7 +744,8 @@ import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsFo
 import { SECTION_AREA_PROPERTIES_UNAVAILABLE } from "./geometry/meshSectionRegions";
 import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
 import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProfile";
-import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { GeometryAnalyticSection, GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { measureAnalyticSphereSection } from "./geometry/analyticSphereSection";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
@@ -10139,6 +10140,19 @@ function inflateBBox(b: BBox3, padFrac = 0.05): BBox3 {
   };
 }
 
+function geometrySectionFrameCenter(object: GeometryObject | GeometryDatasetMeshObject | null, bounds: BBox3 | null): Vec3 {
+  // A sphere's sampled extrema can make the display bounds asymmetric.
+  if (object && "type" in object && object.type === "sphere" && !isGeometryScenePoint(object)) {
+    const { x, y, z } = object.transform.position;
+    if ([x, y, z].every(Number.isFinite)) return { x, y, z };
+  }
+  return bounds ? {
+    x: (bounds.min[0] + bounds.max[0]) / 2,
+    y: (bounds.min[1] + bounds.max[1]) / 2,
+    z: (bounds.min[2] + bounds.max[2]) / 2,
+  } : { x: 0, y: 0, z: 0 };
+}
+
 function boundsFromPositions(positions: ArrayLike<number> | null | undefined): BBox3 | null {
   if (!positions || positions.length < 3) return null;
   let minX = Infinity;
@@ -18429,13 +18443,7 @@ const App: React.FC = () => {
   const geometrySectionPreview = useMemo(() => {
     if (!geometrySectionMesh) return null;
     const bounds = boundsFromPositions(geometrySectionMesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(geometrySelectedSceneObject, bounds);
     const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
     const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
     const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -18477,7 +18485,13 @@ const App: React.FC = () => {
       planeFrameLines,
       tolerance,
     };
-  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh]);
+  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh, geometrySelectedSceneObject]);
+  const geometryAnalyticSection = useMemo(() => {
+    if (!geometrySectionPreview || !geometrySelectedObject ||
+        (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))) return null;
+    const { planeOrigin, normal } = geometrySectionPreview;
+    return measureAnalyticSphereSection(geometrySelectedObject, { origin: planeOrigin, normal });
+  }, [geometrySectionCustomNormal, geometrySectionPlanePreset, geometrySectionPreview, geometrySelectedObject]);
   const sectionAreaProfile = useSectionAreaProfile(
     geometryMode === "procedural" ? geometrySectionMesh : null,
     geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal) ? null : geometrySectionPreview,
@@ -18530,13 +18544,7 @@ const App: React.FC = () => {
       const resolved = resolveGeometrySceneMeshById(objectId);
       if (!resolved) return null;
       const bounds = boundsFromPositions(resolved.mesh.positions);
-      const center = bounds
-        ? {
-            x: 0.5 * (bounds.min[0] + bounds.max[0]),
-            y: 0.5 * (bounds.min[1] + bounds.max[1]),
-            z: 0.5 * (bounds.min[2] + bounds.max[2]),
-          }
-        : { x: 0, y: 0, z: 0 };
+      const center = geometrySectionFrameCenter(resolved.object, bounds);
       const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
       const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
       const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -30314,13 +30322,7 @@ const App: React.FC = () => {
       return;
     }
     const bounds = boundsFromPositions(resolved.mesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(resolved.object, bounds);
     const controls = sectionControlsForWorldPlane({ origin: selected.origin, normal: selected.direction }, center);
     if (!controls) {
       setGeometryCreateActionStatus("Derived plane is invalid.");
@@ -79839,11 +79841,7 @@ case "mobius":
       setGeometryReportNotice("The recorded source mesh is unavailable.");
       return;
     }
-    const controls = sectionControlsForWorldPlane(plane, {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    });
+    const controls = sectionControlsForWorldPlane(plane, geometrySectionFrameCenter(source.object, bounds));
     if (!controls) {
       setGeometryReportNotice("The recorded section plane is invalid.");
       return;
@@ -87526,11 +87524,7 @@ case "mobius":
   const handleGeometryInspectorSection = () => {
     const bounds = geometryInspectedMesh?.bounds;
     if (!bounds) return;
-    const centre = {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    };
+    const centre = geometrySectionFrameCenter(geometryInspectedObject, bounds);
     const controls = sectionControlsForWorldPlane(geometryConstructionPlane, centre);
     if (!controls) return;
     openGeometryToolbarPanel("analysis", { prepareComparison: false });
@@ -109919,6 +109913,7 @@ case "mobius":
                               {geometrySectionPreview.areaProperties
                                 ? <GeometrySectionAreaProperties properties={geometrySectionPreview.areaProperties} />
                                 : (geometrySectionPreview.section.area ?? 0) > 0 && <div role="status">{SECTION_AREA_PROPERTIES_UNAVAILABLE}</div>}
+                              {geometryAnalyticSection && <GeometryAnalyticSection section={geometryAnalyticSection} />}
                               <GeometrySectionAreaProfile
                                 offset={geometrySectionPlaneOffset}
                                 result={sectionAreaProfile.result}
