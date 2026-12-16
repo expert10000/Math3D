@@ -45,6 +45,7 @@ function BranchPlot({ sweep, value, parameter, current, onChoose }: {
 }) {
   const min = sweep.slices[0].parameter, max = sweep.slices.at(-1)!.parameter;
   const roots = sweep.slices.flatMap(slice => slice.roots.map(root => root.x));
+  for (const event of sweep.transitions) if (event.kind === "fold") roots.push(event.root.x);
   const smallest = roots.length ? Math.min(...roots) : sweep.interval.min;
   const largest = roots.length ? Math.max(...roots) : sweep.interval.max;
   const pad = (largest - smallest || Math.max(1, Math.abs(smallest))) * 0.1;
@@ -92,17 +93,22 @@ function BranchPlot({ sweep, value, parameter, current, onChoose }: {
           d={`M${px(previous.parameter)},${py(previous.root.x)}L${px(point.parameter)},${py(point.root.x)}`} />;
       })}
     </g>)}
-    {sweep.transitions.flatMap((event, index) => event.root
-      ? [<circle key={index} cx={px(event.from)} cy={py(event.root.x)} r="4" className="graph2d-parameter-space__event" />]
-      : [])}
     <path className="graph2d-parameter-space__cursor" d={`M${x},${TOP}V${BOTTOM}`} data-testid="graph2d-parameter-space-cursor" />
     {current?.roots.filter(root => py(root.x) >= TOP && py(root.x) <= BOTTOM).map((root, index) =>
       <circle key={index} cx={x} cy={py(root.x)} r="3.5" data-stability={root.stability} className="graph2d-parameter-space__point" />)}
+    {sweep.transitions.map((event, index) => event.kind === "fold"
+      ? <circle key={index} cx={px(event.parameter)} cy={py(event.root.x)} r="6"
+        className="graph2d-parameter-space__fold" data-testid="graph2d-parameter-fold-marker" onClick={click => {
+          click.stopPropagation();
+          onChoose(event.parameter, event.root.x);
+        }}><title>{`Fold estimate at ${parameter} ≈ ${format(event.parameter)}, x ≈ ${format(event.root.x)}`}</title></circle>
+      : event.root && <circle key={index} cx={px(event.from)} cy={py(event.root.x)} r="4" className="graph2d-parameter-space__event" />)}
   </svg>;
 }
 
 const transitionLabel = (event: Graph2DParameterTransition) => {
   if (event.kind === "all-x") return "Every x in the interval is a root";
+  if (event.kind === "fold") return `Double root at x ≈ ${format(event.root.x)} · roots ${event.before} → ${event.after}`;
   if (event.kind === "multiple-root") return `Multiplicity ${event.root?.multiplicity} at x = ${format(event.root?.x)}`;
   if (event.kind === "root-count-change") return `Root count ${event.before} → ${event.after} in the x interval`;
   return "Equilibrium classification changed";
@@ -142,8 +148,11 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
   }, [key]);
 
   const value = parameter ? preview?.[parameter.name] ?? parameter.value : undefined;
-  const exact = value === undefined ? null
-    : sweep?.slices.find(slice => Math.abs(slice.parameter - value) <= 8 * Number.EPSILON * Math.max(1, Math.abs(value))) ?? null;
+  const selectedFold = sweep?.transitions.find(event => event.kind === "fold" && event.parameter === value);
+  const exact: Graph2DParameterSlice | null = selectedFold?.kind === "fold"
+    ? { parameter: selectedFold.parameter, roots: [selectedFold.root], status: "resolved", method: "polynomial" }
+    : value === undefined ? null
+      : sweep?.slices.find(slice => Math.abs(slice.parameter - value) <= 8 * Number.EPSILON * Math.max(1, Math.abs(value))) ?? null;
   const sliceKey = key && sweep && !exact && value !== undefined ? `${key}:${value}` : null;
   useEffect(() => {
     if (!sliceKey || !request || value === undefined) return;
@@ -255,9 +264,11 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
         {!!sweep.transitions.length && <section aria-label="Detected transitions">
           <h3>Detected transitions</h3>
           <ul>{sweep.transitions.map((event, index) => <li key={index}>
-            <button type="button" disabled={!onCommit} onClick={() => commit(event.from / 2 + event.to / 2, event.root?.x)}>
-              {event.from === event.to ? `${parameter.name} = ${format(event.from)}`
-                : `${parameter.name} ∈ [${format(event.from)}, ${format(event.to)}]`}
+            <button type="button" disabled={!onCommit} onClick={() =>
+              commit(event.kind === "fold" ? event.parameter : event.from / 2 + event.to / 2, event.root?.x)}>
+              {event.kind === "fold" ? `Locate fold at ${parameter.name} ≈ ${format(event.parameter)}`
+                : event.from === event.to ? `${parameter.name} = ${format(event.from)}`
+                  : `${parameter.name} ∈ [${format(event.from)}, ${format(event.to)}]`}
             </button>{" "}{transitionLabel(event)}
           </li>)}</ul>
           {sweep.transitionsTruncated && <small>Showing the first 16 detected transitions.</small>}

@@ -10,6 +10,7 @@ import { graph2DPolynomialCoefficients, isolateGraph2DPolynomialRoots } from "./
 export const GRAPH2D_PARAMETER_SPACE_MAX_SLICES = 161;
 const MAX_TRANSITIONS = 16;
 const MAX_NUMERICAL_ROOTS = 48;
+const FOLD_ROUNDOFF = 128 * Number.EPSILON;
 
 export type Graph2DParameterSpaceRequest = {
   objectId: string;
@@ -34,13 +35,14 @@ export type Graph2DParameterSlice = {
 };
 type BranchPoint = { parameter: number; root: Graph2DParameterRoot };
 export type Graph2DParameterTransition = {
-  kind: "multiple-root" | "root-count-change" | "stability-change" | "all-x";
   from: number;
   to: number;
   before: number | null;
   after: number | null;
-  root?: Graph2DParameterRoot;
-};
+} & (
+  | { kind: "multiple-root" | "root-count-change" | "stability-change" | "all-x"; root?: Graph2DParameterRoot }
+  | { kind: "fold"; parameter: number; root: Graph2DParameterRoot }
+);
 export type Graph2DParameterSpaceResult = {
   fingerprint: string;
   slices: Graph2DParameterSlice[];
@@ -158,7 +160,73 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     const status = roots.length !== candidates.length || !isolated && unresolved ? "partial" : "resolved";
     return { parameter: value, roots, status, method };
   };
-  return { slice, control, interval };
+  const quadraticAt = (value: number) => {
+    try {
+      const scope = evaluateScope(value);
+      const coefficients = graph2DPolynomialCoefficients(object.expression.ast.root, scope);
+      if (coefficients?.length !== 3) return null;
+      const scale = Math.max(...coefficients.map(Math.abs));
+      const [constant, linear, quadratic] = coefficients.map(coefficient => coefficient / scale);
+      if (Math.abs(quadratic) <= FOLD_ROUNDOFF) return null;
+      return { discriminant: linear ** 2 - 4 * quadratic * constant, constant, linear, quadratic, scale, scope };
+    } catch { return null; }
+  };
+
+  const refineFold = (from: number, to: number, before: Graph2DParameterSlice, after: Graph2DParameterSlice) => {
+    const change = before.roots.length === 0 && after.roots.length === 2 ? 1 :
+      before.roots.length === 2 && after.roots.length === 0 ? -1 : 0;
+    if (isOde || !change || before.method !== "polynomial" || after.method !== "polynomial") return null;
+    let left = from, right = to;
+    const first = quadraticAt(left), last = quadraticAt(right);
+    if (!first || !last || Math.sign(first.quadratic) !== Math.sign(last.quadratic) ||
+        first.discriminant * change > 0 || last.discriminant * change < 0 ||
+        first.discriminant === 0 && last.discriminant === 0) return null;
+
+    let parameter = Math.abs(first.discriminant) <= Math.abs(last.discriminant) ? left : right;
+    let best = parameter === left ? first : last;
+    for (let iteration = 0; best.discriminant !== 0 && iteration < 56; iteration++) {
+      const middle = left / 2 + right / 2;
+      if (middle === left || middle === right) break;
+      const next = quadraticAt(middle);
+      if (!next || Math.sign(next.quadratic) !== Math.sign(first.quadratic)) return null;
+      if (Math.abs(next.discriminant) < Math.abs(best.discriminant)) { parameter = middle; best = next; }
+      if (Math.sign(next.discriminant) === -change) left = middle;
+      else right = middle;
+    }
+
+    const x = -best.linear / (2 * best.quadratic) + 0;
+    const edgeMargin = FOLD_ROUNDOFF * Math.max(1, Math.abs(x), Math.abs(interval.min), Math.abs(interval.max));
+    if (!(x - interval.min > edgeMargin && interval.max - x > edgeMargin) ||
+        Math.abs(best.discriminant) > FOLD_ROUNDOFF) return null;
+    const residual = read(best.scope, x);
+    const slope = slopeAt(best.scope, x);
+    const expressionScale = Math.abs(best.constant) + Math.abs(best.linear * x) + Math.abs(best.quadratic * x * x);
+    const slopeScale = Math.abs(best.linear) + Math.abs(2 * best.quadratic * x);
+    if (residual === null || slope === null || !Number.isFinite(expressionScale) || !Number.isFinite(slopeScale) ||
+        Math.abs(residual / best.scale) > FOLD_ROUNDOFF * Math.max(1, expressionScale) ||
+        Math.abs(slope / best.scale) > FOLD_ROUNDOFF * Math.max(1, slopeScale)) return null;
+
+    // Check the one-sided slopes at two scales before classifying a codimension-one fold.
+    // A flat or discontinuous sign change leaves the count-transition bracket intact.
+    const h = Math.min((after.parameter - before.parameter) / 1024,
+      (parameter - before.parameter) / 2, (after.parameter - parameter) / 2);
+    const lower = parameter - h, upper = parameter + h;
+    if (!(lower < parameter && upper > parameter)) return null;
+    const probes = [lower, parameter - h / 2, parameter + h / 2, upper].map(quadraticAt);
+    if (probes.some(probe => !probe || Math.sign(probe.quadratic) !== Math.sign(best.quadratic))) return null;
+    const [leftChange, leftHalf, rightHalf, rightChange] = probes.map((probe, index) =>
+      (probe!.discriminant - best.discriminant) * (index < 2 ? -change : change));
+    if (Math.min(leftChange, leftHalf, rightHalf, rightChange) <= FOLD_ROUNDOFF ||
+        Math.abs(leftChange - rightChange) > .125 * Math.max(leftChange, rightChange) ||
+        Math.abs(2 * leftHalf - leftChange) > .125 * leftChange ||
+        Math.abs(2 * rightHalf - rightChange) > .125 * rightChange) return null;
+
+    const root: Graph2DParameterRoot = { x, residual: Math.abs(residual), slope, sensitivity: null, multiplicity: 2,
+      possibleMultiple: true, stability: "zero-slope" };
+    return { parameter, root };
+  };
+
+  return { slice, control, interval, refineFold };
 }
 
 export const analyzeGraph2DParameterSlice = (document: Graph2DDocument, request: Graph2DParameterSpaceRequest, value: number) =>
@@ -216,7 +284,7 @@ const multiple = (slice: Graph2DParameterSlice) =>
 
 /** Bounded slice sweep with predictor-assisted continuation and refined transition brackets. */
 export function analyzeGraph2DParameterSpace(document: Graph2DDocument, request: Graph2DParameterSpaceRequest): Graph2DParameterSpaceResult {
-  const { slice, control, interval } = setup(document, request);
+  const { slice, control, interval, refineFold } = setup(document, request);
   const stepCount = Math.ceil((control.max - control.min) / control.step - 1e-10);
   const count = Math.min(stepCount + 1, GRAPH2D_PARAMETER_SPACE_MAX_SLICES);
   const slices = Array.from({ length: count }, (_, index) => {
@@ -248,19 +316,26 @@ export function analyzeGraph2DParameterSpace(document: Graph2DDocument, request:
     if (transitions.length >= MAX_TRANSITIONS) { transitionsTruncated = true; continue; }
     const kind = last.roots.length !== current.roots.length ? "root-count-change" : "stability-change";
     let left = last.parameter, right = current.parameter;
+    let bracketResolved = true;
     for (let iteration = 0; iteration < 9; iteration++) {
       const middle = left / 2 + right / 2;
       if (middle === left || middle === right) break;
       const sample = slice(middle);
-      if (sample.status !== "resolved") break;
+      if (sample.status !== "resolved") { bracketResolved = false; break; }
       if (signature(sample) === signature(last)) left = middle;
       else right = middle;
     }
-    add({ kind, from: left, to: right, before: last.roots.length, after: current.roots.length });
+    const bracket = { from: left, to: right, before: last.roots.length, after: current.roots.length };
+    const fold = kind === "root-count-change" && bracketResolved ? refineFold(left, right, last, current) : null;
+    add(fold ? { ...bracket, kind: "fold", ...fold } : { ...bracket, kind });
   }
+  const branchSlices = slices.concat(transitions.flatMap<Graph2DParameterSlice>(event => event.kind === "fold"
+    ? [{ parameter: event.parameter, roots: [event.root], status: "resolved", method: "polynomial" }]
+    : []));
+  branchSlices.sort((a, b) => a.parameter - b.parameter);
   return {
     fingerprint: graph2DParameterSpaceFingerprint(document, request), slices,
-    branches: trackBranches(slices, interval.max - interval.min), transitions, interval,
+    branches: trackBranches(branchSlices, interval.max - interval.min), transitions, interval,
     coarsened: count < stepCount + 1, transitionsTruncated,
   };
 }

@@ -40,15 +40,40 @@ describe("Parameter Space Explorer", () => {
     expect(result.branches.every(branch => branch.points.some(point => point.parameter === 0 && point.root.x === 0))).toBe(true);
   });
 
-  it("refines a fold between sweep values and isolates an even root", () => {
+  it("locates the double root of an off-grid fold and joins the two branches there", () => {
     const { document, request } = family("x^2-a+0.035", { min: -.1, max: .1, step: .1, value: 0 });
     const result = analyzeGraph2DParameterSpace(document, request);
-    const transition = result.transitions.find(event => event.kind === "root-count-change")!;
+    const transition = result.transitions.find(event => event.kind === "fold")!;
+    expect(transition).toMatchObject({ kind: "fold", before: 0, after: 2,
+      root: { x: 0, multiplicity: 2, stability: "zero-slope", sensitivity: null } });
     expect(transition.from).toBeLessThan(.035);
     expect(transition.to).toBeGreaterThan(.035);
     expect(transition.to - transition.from).toBeLessThan(.0003);
-    const tangent = analyzeGraph2DParameterSlice(document, request, .035);
-    expect(tangent.roots[0]).toMatchObject({ x: 0, multiplicity: 2, sensitivity: null });
+    expect(transition.parameter).toBeCloseTo(.035, 8);
+    expect(transition.root.residual).toBeLessThan(1e-10);
+    expect(result.slices.some(slice => slice.parameter === transition.parameter)).toBe(false);
+    expect(result.branches).toHaveLength(2);
+    expect(result.branches.every(branch => branch.points[0]?.parameter === transition.parameter)).toBe(true);
+    expect(analyzeGraph2DParameterSlice(document, request, .034).roots).toHaveLength(0);
+    expect(analyzeGraph2DParameterSlice(document, request, .036).roots).toHaveLength(2);
+  });
+
+  it("locates a disappearing pair when the narrowed bracket lands exactly on the fold", () => {
+    const { document, request } = family("(x-0.25)^2+a-0.03125", { min: -.125, max: .125, step: .125, value: 0 });
+    const transition = analyzeGraph2DParameterSpace(document, request).transitions.find(event => event.kind === "fold");
+    expect(transition).toMatchObject({ parameter: .03125, before: 2, after: 0, root: { x: .25, multiplicity: 2 } });
+  });
+
+  it("retains a root-count bracket for interval exits and a degenerate sweep direction", () => {
+    const exiting = family("x^2-(0.5+a)^2", { min: 0, max: .1, step: .1, value: 0 });
+    const transitions = analyzeGraph2DParameterSpace(exiting.document, { ...exiting.request, xMin: -.52, xMax: .52 }).transitions;
+    expect(transitions).toMatchObject([{ kind: "root-count-change", before: 2, after: 0 }]);
+    expect(transitions[0]!.from).toBeLessThanOrEqual(.02);
+    expect(transitions[0]!.to).toBeGreaterThanOrEqual(.02);
+
+    const degenerate = family("x^2-(a-0.035)^3", { min: -.1, max: .1, step: .1, value: 0 });
+    expect(analyzeGraph2DParameterSpace(degenerate.document, degenerate.request).transitions)
+      .toMatchObject([{ kind: "root-count-change", before: 0, after: 2 }]);
   });
 
   it("tracks total sensitivity through derived parameters and keeps the family fingerprint stable while scrubbing", () => {
@@ -69,12 +94,15 @@ describe("Parameter Space Explorer", () => {
   });
 
   it("commits parameter and selected root atomically and restores them together on Undo", () => {
-    const { adapter, request, apply } = family("x^3-a*x");
-    const updated = apply({ type: "parameter-value", name: "a", value: 4, anchor: { objectId: request.objectId, x: 2 } });
-    expect(updated.source.variables[0].value).toBe(4);
-    expect(updated.selection.probe).toEqual({ objectId: request.objectId, x: 2, y: 0 });
+    const { adapter, request, apply } = family("x^2-a+0.035", { min: -.1, max: .1, step: .1, value: .1 });
+    const initial = apply({ type: "parameter-value", name: "a", value: .1,
+      anchor: { objectId: request.objectId, x: Math.sqrt(.065) } });
+    const fold = analyzeGraph2DParameterSpace(initial, request).transitions.find(event => event.kind === "fold")!;
+    const updated = apply({ type: "parameter-value", name: "a", value: fold.parameter, anchor: { objectId: request.objectId, x: fold.root.x } });
+    expect(updated.source.variables[0].value).toBeCloseTo(.035, 8);
+    expect(updated.selection.probe).toEqual({ objectId: request.objectId, x: 0, y: 0 });
     const undone = adapter.undo()!;
-    expect(undone.source.variables[0].value).toBe(1);
-    expect(undone.selection.probe?.x).not.toBe(2);
+    expect(undone.source.variables[0].value).toBe(.1);
+    expect(undone.selection.probe).toEqual(initial.selection.probe);
   });
 });

@@ -97,6 +97,13 @@
 
 .graph2d-parameter-space__plot path[data-stability] { fill: none; }
 .graph2d-parameter-space__plot circle[data-stability] { fill: var(--branch); }
+.graph2d-parameter-space__fold {
+  fill: var(--panel-strong);
+  stroke: currentColor;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
 .graph2d-parameter-space__plot [data-stability="stable"] { --branch: #008477; }
 .graph2d-parameter-space__plot [data-stability="unstable"] { --branch: #c25c1b; }
 .graph2d-parameter-space__plot path[data-stability="unstable"] { stroke-dasharray: 4 2; }
