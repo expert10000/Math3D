@@ -1,3 +1,4 @@
+import { validConstraintAnchor, type ConstraintAnchor } from "./constraintAnchors";
 import { Euler, Quaternion, Vector3 } from "three";
 import { geometryConstructedCurveSource, geometryConstructedSurfaceSource, type GeometryObject } from "./proceduralObjects";
 
@@ -5,7 +6,7 @@ export const CONSTRAINTS = "math3d.geometry.directedConstraints.v1";
 export const constraintKinds = [
   "Coincident", "Parallel", "Perpendicular", "Collinear", "Coplanar", "Equal length",
   "Equal radius", "Concentric", "Tangent", "Symmetric", "Fixed distance", "Fixed angle",
-  "Point on curve", "Point on surface", "Fixed radius", "Point on Z axis", "Match orientation",
+  "Point on curve", "Point on surface", "Fixed radius", "Point on Z axis", "Match orientation", "Point on line", "Point on plane",
 ] as const;
 export type ConstraintKind = typeof constraintKinds[number];
 export type DirectedConstraint = {
@@ -19,7 +20,11 @@ export type DirectedConstraint = {
   v?: number;
   side?: 1 | -1;
   enabled: boolean;
-  mode: "drive" | "check";
+  mode: "drive" | "check" | "solve";
+  targetAnchor?: ConstraintAnchor;
+  sourceAnchor?: ConstraintAnchor;
+  valueExpression?: string;
+  showMarker?: boolean;
 };
 export type ConstraintState = "Satisfied" | "Unsatisfied" | "Redundant" | "Conflicting" | "Blocked" | "Disabled" | "Unavailable";
 export type ConstraintRow = {
@@ -28,6 +33,7 @@ export type ConstraintRow = {
   residual?: number;
   angularResidual?: number;
   message?: string;
+  evaluatedValue?: number;
 };
 type Channel = "position" | "rotation" | "scale";
 type Rank = Partial<Record<Channel, number>>;
@@ -75,11 +81,15 @@ export function validateConstraint(c:unknown): c is DirectedConstraint {
   const d=c as DirectedConstraint;
   if(typeof d.id!=="string"||!d.id||typeof d.target!=="string"||!d.target||
     !constraintKinds.includes(d.kind)||typeof d.enabled!=="boolean"||
-    !["drive","check"].includes(d.mode)) return false;
+    !["drive","check","solve"].includes(d.mode)) return false;
+  if(d.targetAnchor!==undefined&&!validConstraintAnchor(d.targetAnchor)||d.sourceAnchor!==undefined&&!validConstraintAnchor(d.sourceAnchor))return false;
+  if((d.targetAnchor||d.sourceAnchor||d.kind==="Point on line"||d.kind==="Point on plane")&&d.mode==="drive")return false;
+  if(d.valueExpression!==undefined&&(typeof d.valueExpression!=="string"||!d.valueExpression.trim()||d.valueExpression.length>256))return false;
+  if(d.showMarker!==undefined&&typeof d.showMarker!=="boolean")return false;
   if(d.kind!=="Fixed radius" && (typeof d.source!=="string"||!d.source||d.target===d.source)) return false;
   if(d.kind==="Symmetric" && (typeof d.mirror!=="string"||!d.mirror||d.mirror===d.target||d.mirror===d.source)) return false;
   if(["Fixed radius","Fixed distance","Fixed angle"].includes(d.kind) &&
-     (typeof d.value!=="number"||!Number.isFinite(d.value)||d.value<0||
+     !d.valueExpression&&(typeof d.value!=="number"||!Number.isFinite(d.value)||d.value<0||
        d.kind==="Fixed radius"&&d.value<=0||d.kind==="Fixed angle"&&d.value>180)) return false;
   if(["Point on curve","Point on surface"].includes(d.kind) &&
      (typeof d.u!=="number"||!Number.isFinite(d.u)||d.u<0||d.u>1)) return false;
@@ -118,11 +128,12 @@ function key(c:DirectedConstraint) {
     c.kind==="Point on curve"||c.kind==="Point on surface"?c.u:null,
     c.kind==="Point on surface"?c.v:null,c.kind==="Tangent"?c.side??1:null]);
 }
-function recipe(c:DirectedConstraint,a:GeometryObject,lookup:(id:string)=>GeometryObject) {
+export function evaluateDirectedRecipe(c:DirectedConstraint,a:GeometryObject,lookup:(id:string)=>GeometryObject) {
   const b=c.kind==="Fixed radius"?a:lookup(c.source!);
   const p=origin(a),q=origin(b), x=axis(a), y=axis(b), n=planeNormal(b);
   let desired=p.clone(), orient:Vector3|undefined, normal=false, ratio=1, linear=0, angular=0;
   switch(c.kind) {
+    case "Point on line": case "Point on plane": throw Error("Use coupled solve or check mode.");
     case "Coincident": desired=q; linear=p.distanceTo(q); break;
     case "Concentric": radius(a); radius(b); desired=q; linear=p.distanceTo(q); break;
     case "Point on Z axis": { const z=axis(b,true); desired=q.clone().addScaledVector(z,p.clone().sub(q).dot(z)); break; }
@@ -191,7 +202,7 @@ function recipe(c:DirectedConstraint,a:GeometryObject,lookup:(id:string)=>Geomet
     !Object.values(transform.scale).every(v=>v>=1e-6)) throw Error("Nonfinite or unsupported transform.");
   return {transform,linear,angular,rank};
 }
-const satisfied=(r:ReturnType<typeof recipe>)=>r.linear<=LENGTH_TOL&&r.angular<=ANGLE_TOL;
+const satisfied=(r:ReturnType<typeof evaluateDirectedRecipe>)=>r.linear<=LENGTH_TOL&&r.angular<=ANGLE_TOL;
 
 /** One directed driver per transform channel. No iteration or general nonlinear solve. */
 export function solveDirectedConstraints(objects:GeometryObject[], definitions:DirectedConstraint[], locked:ReadonlySet<string>=new Set(), unavailableSources:ReadonlySet<string>=new Set()) {
@@ -200,11 +211,12 @@ export function solveDirectedConstraints(objects:GeometryObject[], definitions:D
   const groups=new Map<string,DirectedConstraint[]>();
   const resolved=new Set<string>(), failed=new Set<string>(), visiting=new Set<string>();
   const ranks=new Map<string,number>();
-  const report=(d:DirectedConstraint,state:ConstraintState,message?:string,r?:ReturnType<typeof recipe>) =>
+  const report=(d:DirectedConstraint,state:ConstraintState,message?:string,r?:ReturnType<typeof evaluateDirectedRecipe>) =>
     rows.set(d.id,{definition:d,state,message,residual:r?.linear,angularResidual:r?.angular});
   const lookup=(id:string)=>{const o=map.get(id);if(!o)throw Error("Missing object "+id);return o;};
   for(const d of definitions) {
     if(!d.enabled) report(d,"Disabled");
+    else if(d.mode==="solve") report(d,"Blocked","Use the coupled constraint system.");
     else if(d.mode==="drive") groups.set(d.target,[...(groups.get(d.target)??[]),d]);
   }
   function visit(id:string):boolean {
@@ -247,14 +259,14 @@ export function solveDirectedConstraints(objects:GeometryObject[], definitions:D
       let target=lookup(id);
       // Size before translation, since sphere tangency depends on radius.
       for(const d of unique.sort((a,b)=>Number(!!rankOf(b).scale)-Number(!!rankOf(a).scale))) {
-        const r=recipe(d,target,lookup);
+        const r=evaluateDirectedRecipe(d,target,lookup);
         if(!satisfied(r)) target={...target,transform:r.transform};
       }
-      const checked=unique.map(d=>[d,recipe(d,target,lookup)] as const);
+      const checked=unique.map(d=>[d,evaluateDirectedRecipe(d,target,lookup)] as const);
       if(checked.some(([,r])=>!satisfied(r))) throw Error("Directed updates did not satisfy all constraints.");
       map.set(id,target); ranks.set(id,count);
       checked.forEach(([d,r])=>report(d,"Satisfied",undefined,r));
-      for(const d of all) if(duplicates.has(d.id)) report(d,"Redundant","Identical active driver.",recipe(d,target,lookup));
+      for(const d of all) if(duplicates.has(d.id)) report(d,"Redundant","Identical active driver.",evaluateDirectedRecipe(d,target,lookup));
       return finish(true);
     } catch(e) {
       all.forEach(d=>report(d,"Unavailable",e instanceof Error?e.message:"Invalid geometry."));
@@ -263,15 +275,16 @@ export function solveDirectedConstraints(objects:GeometryObject[], definitions:D
   }
   for(const id of groups.keys()) visit(id);
   for(const d of definitions) if(d.enabled&&d.mode==="check") {
+    if(d.targetAnchor||d.sourceAnchor||d.valueExpression){report(d,"Blocked","Use the coupled constraint system.");continue;}
     try {
-      const r=recipe(d,lookup(d.target),lookup);
+      const r=evaluateDirectedRecipe(d,lookup(d.target),lookup);
       report(d,satisfied(r)?"Satisfied":"Unsatisfied",undefined,r);
     } catch(e) { report(d,"Unavailable",e instanceof Error?e.message:"Invalid geometry."); }
   }
   // Report actual residuals for blocked rows where their geometry is evaluable.
   for(const row of rows.values()) if(row.residual===undefined&&row.definition.enabled) {
     try {
-      const r=recipe(row.definition,lookup(row.definition.target),lookup);
+      const r=evaluateDirectedRecipe(row.definition,lookup(row.definition.target),lookup);
       row.residual=r.linear; row.angularResidual=r.angular;
     } catch { /* missing/unsupported source */ }
   }

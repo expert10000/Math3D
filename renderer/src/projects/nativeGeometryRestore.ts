@@ -1,3 +1,4 @@
+import { CONSTRAINT_PARAMETERS } from "../geometry/constraintExpressions";
 import { CONSTRAINTS } from "../geometry/directedConstraints";
 import { DIMENSIONS } from "../geometry/liveDimensions";
 import { canonicalJsonStringify, geometryDocumentToSceneDocument, SAGE_LOCUS_GEOMETRY_EXTENSION, type CanonicalJsonValue, type GeometryDocument, type MixedWorkspaceDocument } from "@math3d/core";
@@ -67,6 +68,8 @@ export const geometrySourceFromEditor = (saved: GeometryDocument, live: Geometry
   const extensions = { ...saved.source.extensions };
   if (live.source.extensions[CONSTRAINTS] !== undefined) extensions[CONSTRAINTS] = live.source.extensions[CONSTRAINTS];
   else delete extensions[CONSTRAINTS];
+  if (live.source.extensions[CONSTRAINT_PARAMETERS] !== undefined) extensions[CONSTRAINT_PARAMETERS] = live.source.extensions[CONSTRAINT_PARAMETERS];
+  else delete extensions[CONSTRAINT_PARAMETERS];
   if (live.source.extensions[DIMENSIONS] !== undefined) extensions[DIMENSIONS] = live.source.extensions[DIMENSIONS];
   else delete extensions[DIMENSIONS];
   if (Object.prototype.hasOwnProperty.call(extensions, LIVE_GEOMETRY_CONSTRUCTIONS) || Array.isArray(current) && current.length) extensions[LIVE_GEOMETRY_CONSTRUCTIONS] = current;
