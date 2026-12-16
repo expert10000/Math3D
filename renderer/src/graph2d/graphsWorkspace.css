@@ -737,15 +737,13 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-construction-footer summary, .graph2d-construction-global-more summary { cursor: pointer; font-size: 12px; font-weight: 700; }
 .graph2d-construction-footer details[open], .graph2d-construction-global-more[open] { padding: 4px; border: 1px solid var(--border); border-radius: 6px; }
 @media (forced-colors: active) { .graph2d-saved-probes circle { fill: Highlight; stroke: Canvas; } .graph2d-saved-probes rect { fill: Canvas; stroke: CanvasText; } .graph2d-saved-probes text { fill: CanvasText; } }
-.graph2d-parameter-cards { position: absolute; right: calc(var(--graph2d-right-width, 0px) + 20px); top: 100px; z-index: 5; box-sizing: border-box; width: min(324px, calc(100% - var(--graph2d-left-width, 0px) - var(--graph2d-right-width, 0px) - 48px)); max-height: calc(100% - 116px); padding: 12px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-strong); }
+.graph2d-parameter-cards { position: absolute; right: var(--graph2d-cards-right, 12px); top: var(--graph2d-cards-top, 12px); z-index: 5; box-sizing: border-box; width: min(324px, var(--graph2d-cards-width, calc(100% - 24px))); max-height: var(--graph2d-cards-height, calc(100% - 24px)); padding: 12px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-strong); }
 .graph2d-parameter-cards header { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: -12px; padding: 8px 0; background: var(--panel-strong); z-index: 1; }
 .graph2d-parameter-cards header button { flex: 0 0 128px; }
 .graph2d-parameter-cards label { display: block; padding: 6px 0; font-size: 13px; }
 .graph2d-parameter-cards input { width: 100%; min-height: 44px; }
 .graph2d-parameter-cards button { min-height: 44px; padding: 8px; margin: 0; font-size: 12px; }
 .graph2d-parameter-cards > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-@media (max-width: 1100px) { .graph2d-parameter-cards { right: 20px; width: min(324px, calc(100% - var(--graph2d-left-width, 0px) - 48px)); } }
-@media (max-width: 700px) { .graph2d-parameter-cards { width: min(324px, calc(100% - 40px)); } }
 
 /* Graph reading surface. The SVG stays inside the measured viewer so picking and zooming share its coordinates. */
 .graph2d-workspace { gap: 12px; --graph2d-chart-bg: #f9fbfe; --graph2d-grid-minor: #dce7f1;
