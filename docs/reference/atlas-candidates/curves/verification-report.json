@@ -1,12 +1,12 @@
 {
   "datasetId": "math3d.curves.seed.mathcurve-reference",
-  "curveCount": 108,
-  "scenarioCount": 140,
-  "pass": 140,
+  "curveCount": 116,
+  "scenarioCount": 150,
+  "pass": 150,
   "fail": 0,
-  "samplePoints": 3404,
-  "implicitChecks": 2013,
-  "closureChecks": 54,
+  "samplePoints": 3611,
+  "implicitChecks": 2042,
+  "closureChecks": 56,
   "method": "SymPy parse and numeric formula sampling at defaults/presets; pointwise implicit residual and endpoint checks; finite plot interval interiors only. Not a proof of set equality, exhaustive topology, source image transcription, or Math3D runtime test.",
   "cases": [
     {
@@ -1401,6 +1401,106 @@
     },
     {
       "curveId": "tractrix-spiral",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "abdank-quadratrix",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cayley-oval",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cayley-oval",
+      "preset": "Smaller mean",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cayley-oval",
+      "preset": "Larger mean",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "radioid-pseudoelliptic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "tangentoid",
+      "preset": "default",
+      "finiteSamples": 69,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cyclic-harmonic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "beetle-astroid-pedal",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "ophiuroid",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 23,
+      "maxScaledResidual": 1.0877064842433915e-16,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "sici-series",
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 0,

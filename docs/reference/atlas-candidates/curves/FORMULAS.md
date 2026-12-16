@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — 108 mathematical definitions
+# Math3D Curve Atlas — 116 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -333,6 +333,32 @@ Plot bounds: [-4, 4, -4, 4]; relation: equivalent.
 **Reference:** [MathCurve — Cassini oval](https://mathcurve.com/courbes2d.gb/cassini/cassini.shtml).
 
 reference entry; independent normalized mathematical definition
+
+---
+
+### Cayley oval — `cayley-oval`
+
+**Parameters:** `a=1` (positive), `b=1` (positive).
+
+**Implicit (canonical):**
+
+$$- b \left(\sqrt{y^{2} + \left(- a + x\right)^{2}} + \sqrt{y^{2} + \left(a + x\right)^{2}}\right) + 2 \sqrt{y^{2} + \left(- a + x\right)^{2}} \sqrt{y^{2} + \left(a + x\right)^{2}}=0$$
+
+`2*sqrt((x-a)**2+y**2)*sqrt((x+a)**2+y**2)-b*(sqrt((x-a)**2+y**2)+sqrt((x+a)**2+y**2)) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Foci (±a,0), positive harmonic mean b. Fixed finite plotting window; not a topology certificate.
+
+**Geometry:** The harmonic mean of the two focal distances is constant.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** Smaller mean {"b": 0.5}; Larger mean {"b": 2}.
+
+**Reference:** [MathCurve — Cayley oval](https://mathcurve.com/courbes2d.gb/cayleyovale/cayleyovale.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1172,6 +1198,40 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Ophiuroid (circle-line cissoid) — `ophiuroid`
+
+**Parameters:** `a=1` (positive), `b=0.5` (any real).
+
+**Polar (canonical):**
+
+$$r=- a \cos{\left(\theta \right)} + \frac{a}{\cos{\left(\theta \right)}} - b \sin{\left(\theta \right)}$$
+
+`r = a/cos(theta)-a*cos(theta)-b*sin(theta)`
+
+Display intervals: (-pi/2, pi/2).
+
+**Implicit:**
+
+$$- a y^{2} + b x y + x \left(x^{2} + y^{2}\right)=0$$
+
+`x*(x**2+y**2)-a*y**2+b*x*y = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Circle diameter endpoints (0,0),(a,b); line x=a. Open angle interval, signed radius.
+
+**Geometry:** Difference of radial distances of the line and circle; the polynomial is a consequence of the construction.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Ophiuroid (circle-line cissoid)](https://mathcurve.com/courbes2d.gb/ophiuride/ophiuride.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Piriform quartic — `piriform-quartic`
 
 **Parameters:** `a=1` (positive).
@@ -1689,6 +1749,58 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 ---
 
 ## Construction
+
+### Abdank quadratrix — `abdank-quadratrix`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(t \right)}\quad y=a^{2} \left(\frac{t}{2} + \frac{\sin{\left(2 t \right)}}{4}\right)$$
+
+`x = a*sin(t); y = a**2*(t/2+sin(2*t)/4)`
+
+Display intervals: [-pi/2, pi/2].
+
+**Domain:** Finite integraph arc; coordinates use a normalized dimension convention.
+
+**Geometry:** Integral curve of the semicircle ordinate: dy/dx=sqrt(a²-x²) in the interior.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Abdank quadratrix](https://mathcurve.com/courbes2d.gb/abdank/abdank.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Beetle (translated astroid pedal) — `beetle-astroid-pedal`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\sin{\left(t \right)} \cos{\left(t \right)} + 2 \sin{\left(t \right)} + \frac{\cos{\left(t \right)}}{2}\right) \sin{\left(t \right)}\quad y=a \left(\sin{\left(t \right)} \cos{\left(t \right)} + 2 \sin{\left(t \right)} + \frac{\cos{\left(t \right)}}{2}\right) \cos{\left(t \right)}$$
+
+`x = a*(2*sin(t)+cos(t)/2+sin(t)*cos(t))*sin(t); y = a*(2*sin(t)+cos(t)/2+sin(t)*cos(t))*cos(t)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Limiting tangent line is used at astroid cusps.
+
+**Geometry:** Foot of the perpendicular from the origin to tangents of the astroid centered at (2a,a/2).
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Beetle (translated astroid pedal)](https://mathcurve.com/courbes2d.gb/scarabee/scarabee.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
 
 ### Constant-width harmonic oval — `constant-width-harmonic`
 
@@ -2616,6 +2728,32 @@ reference entry; independent normalized mathematical definition
 
 ---
 
+### Cyclic harmonic (conchoid of a rose) — `cyclic-harmonic`
+
+**Parameters:** `a=1` (positive), `b=2` (positive), `n=3` (integer >=1).
+
+**Polar (canonical):**
+
+$$r=a + b \cos{\left(n \theta \right)}$$
+
+`r = a+b*cos(n*theta)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Integer n; signed radius, one complete turn.
+
+**Geometry:** Radial translation of a sinusoidal rose.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cyclic harmonic (conchoid of a rose)](https://mathcurve.com/courbes2d.gb/conchoidderosace/conchoidderosace.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Dürer folium — `durer-folium`
 
 **Parameters:** `a=1` (positive).
@@ -3214,6 +3352,32 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Radioid (pseudoelliptic) — `radioid-pseudoelliptic`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=a \log{\left(\tan{\left(\frac{\pi}{4} + \frac{x}{2 a} \right)} \right)}$$
+
+`y = a*log(tan(x/(2*a)+pi/4))`
+
+Display intervals: (-pi*a/2, pi*a/2).
+
+**Domain:** Open interval between logarithmic poles.
+
+**Geometry:** Integral of sec(x/a); vertical asymptotes.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Radioid (pseudoelliptic)](https://mathcurve.com/courbes2d.gb/radioide/radioide.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Sinusoid — `sinusoid`
 
 **Parameters:** `a=1` (positive), `b=2` (positive), `delta=0` (any real).
@@ -3237,6 +3401,58 @@ Display intervals: [-2*pi, 2*pi].
 **Reference:** [MathCurve — Sinusoid](https://mathcurve.com/courbes2d.gb/sinusoid/sinusoid.shtml).
 
 reference entry; independent normalized mathematical definition
+
+---
+
+### Si–Ci curve (bounded series approximation) — `sici-series`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\frac{t^{16}}{334764638208000} - \frac{t^{14}}{1220496076800} + \frac{t^{12}}{5748019200} - \frac{t^{10}}{36288000} + \frac{t^{8}}{322560} - \frac{t^{6}}{4320} + \frac{t^{4}}{96} - \frac{t^{2}}{4} + \log{\left(t \right)} + 0.5772156649015329\right)\quad y=a \left(\frac{t^{17}}{6046686277632000} - \frac{t^{15}}{19615115520000} + \frac{t^{13}}{80951270400} - \frac{t^{11}}{439084800} + \frac{t^{9}}{3265920} - \frac{t^{7}}{35280} + \frac{t^{5}}{600} - \frac{t^{3}}{18} + t\right)$$
+
+`x = a*(0.5772156649015329+log(t)-t**2/4+t**4/96-t**6/4320+t**8/322560-t**10/36288000+t**12/5748019200-t**14/1220496076800+t**16/334764638208000); y = a*(t-t**3/18+t**5/600-t**7/35280+t**9/3265920-t**11/439084800+t**13/80951270400-t**15/19615115520000+t**17/6046686277632000)`
+
+Display intervals: [0.2, 2].
+
+**Domain:** 0.2≤t≤2; per-coordinate truncation error below 1e-10 times a (real arithmetic; floating-point rounding separate).
+
+**Geometry:** Eight correction terms of the alternating cosine/sine integral series. Approximation only, not a native special-function backend.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Si–Ci curve (bounded series approximation)](https://mathcurve.com/courbes2d.gb/sici/sici.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Tangentoid — `tangentoid`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=a \tan{\left(\frac{x}{a} \right)}$$
+
+`y = a*tan(x/a)`
+
+Display intervals: (-3*pi*a/2, -pi*a/2), (-pi*a/2, pi*a/2), (pi*a/2, 3*pi*a/2).
+
+**Domain:** Three distinct open branches, no pole crossings.
+
+**Geometry:** Periodic tangent graph.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tangentoid](https://mathcurve.com/courbes2d.gb/tangentoid/tangentoid.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 

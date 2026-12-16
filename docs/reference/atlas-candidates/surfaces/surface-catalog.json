@@ -7350,6 +7350,330 @@
         },
         "applies": "regular points of canonical representation"
       }
+    },
+    {
+      "id": "gaudi-sinusoidal-conoid",
+      "name": "Gaudí sinusoidal conoid",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*u",
+            "y": "a*v",
+            "z": "a*v*sin(u)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-pi",
+              "max": "pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-1",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a u\\quad y=a v\\quad z=a v \\sin{\\left(u \\right)}"
+        },
+        {
+          "kind": "height",
+          "variables": [
+            "x",
+            "y"
+          ],
+          "expressions": {
+            "z": "y*sin(x/a)"
+          },
+          "plotDomain": {
+            "x": {
+              "min": "-pi*a",
+              "max": "pi*a",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "y": {
+              "min": "-a",
+              "max": "a",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "latex": "z=y \\sin{\\left(\\frac{x}{a} \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Local rectangular roof chart; axis is the x-axis.",
+      "geometryNotes": "Straight transverse rulings between a horizontal axis and a sinusoidal directrix.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/gaudi/gaudi.shtml",
+        "indexLinkId": 114,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "jeener-enneper-degree-five",
+      "name": "Degree-five Enneper (Jeener-related example)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(u-(u**5-10*u**3*v**2+5*u*v**4)/5)",
+            "y": "a*(-v-(5*u**4*v-10*u**2*v**3+v**5)/5)",
+            "z": "2*a*(u**3-3*u*v**2)/3"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-1",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-1",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(- \\frac{u^{5}}{5} + 2 u^{3} v^{2} - u v^{4} + u\\right)\\quad y=a \\left(- u^{4} v + 2 u^{2} v^{3} - \\frac{v^{5}}{5} - v\\right)\\quad z=\\frac{2 a \\left(u^{3} - 3 u v^{2}\\right)}{3}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Bounded regular chart; immersion need not be globally embedded.",
+      "geometryNotes": "Generalized Enneper example with Weierstrass data f=1, g=w²; degree five and H=0.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/jeener/jeener.shtml",
+        "indexLinkId": 108,
+        "relationship": "Independently derived degree-five Weierstrass example related to the referenced minimal flower.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "enneper"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "jorge-meeks-trinoid-patch",
+      "name": "Jorge–Meeks trinoid (regular central patch)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(-2*log(v**2 + (u - 1)**2)/9 + log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 + log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (u/6 - sqrt(3)*(v + sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/6 + sqrt(3)*(v - sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v - sqrt(3)/2)**2))",
+            "y": "a*(-2*v/(9*(v**2 + (u - 1)**2)) + sqrt(3)*log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 - sqrt(3)*log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (-v/18 + sqrt(3)*(u + 1/2)/18 - sqrt(3)/36)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (-v/18 - sqrt(3)*(u + 1/2)/18 + sqrt(3)/36)/((u + 1/2)**2 + (v - sqrt(3)/2)**2))",
+            "z": "a*((2/9 - 2*u/9)/(v**2 + (u - 1)**2) + (u/9 + sqrt(3)*(v + sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/9 - sqrt(3)*(v - sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v - sqrt(3)/2)**2))"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-0.4",
+              "max": "0.7",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-0.7",
+              "max": "0.7",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(- \\frac{2 \\log{\\left(v^{2} + \\left(u - 1\\right)^{2} \\right)}}{9} + \\frac{\\log{\\left(\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v - \\frac{\\sqrt{3}}{2}\\right)^{2} \\right)}}{9} + \\frac{\\log{\\left(\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v + \\frac{\\sqrt{3}}{2}\\right)^{2} \\right)}}{9} + \\frac{\\frac{u}{6} - \\frac{\\sqrt{3} \\left(v + \\frac{\\sqrt{3}}{2}\\right)}{18} + \\frac{1}{12}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v + \\frac{\\sqrt{3}}{2}\\right)^{2}} + \\frac{\\frac{u}{6} + \\frac{\\sqrt{3} \\left(v - \\frac{\\sqrt{3}}{2}\\right)}{18} + \\frac{1}{12}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v - \\frac{\\sqrt{3}}{2}\\right)^{2}}\\right)\\quad y=a \\left(- \\frac{2 v}{9 v^{2} + 9 \\left(u - 1\\right)^{2}} + \\frac{\\sqrt{3} \\log{\\left(\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v - \\frac{\\sqrt{3}}{2}\\right)^{2} \\right)}}{9} - \\frac{\\sqrt{3} \\log{\\left(\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v + \\frac{\\sqrt{3}}{2}\\right)^{2} \\right)}}{9} + \\frac{- \\frac{v}{18} + \\frac{\\sqrt{3} \\left(u + \\frac{1}{2}\\right)}{18} - \\frac{\\sqrt{3}}{36}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v + \\frac{\\sqrt{3}}{2}\\right)^{2}} + \\frac{- \\frac{v}{18} - \\frac{\\sqrt{3} \\left(u + \\frac{1}{2}\\right)}{18} + \\frac{\\sqrt{3}}{36}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v - \\frac{\\sqrt{3}}{2}\\right)^{2}}\\right)\\quad z=a \\left(\\frac{\\frac{2}{9} - \\frac{2 u}{9}}{v^{2} + \\left(u - 1\\right)^{2}} + \\frac{\\frac{u}{9} + \\frac{\\sqrt{3} \\left(v + \\frac{\\sqrt{3}}{2}\\right)}{9} + \\frac{1}{18}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v + \\frac{\\sqrt{3}}{2}\\right)^{2}} + \\frac{\\frac{u}{9} - \\frac{\\sqrt{3} \\left(v - \\frac{\\sqrt{3}}{2}\\right)}{9} + \\frac{1}{18}}{\\left(u + \\frac{1}{2}\\right)^{2} + \\left(v - \\frac{\\sqrt{3}}{2}\\right)^{2}}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Rectangular complex-coordinate patch excludes all three poles w³=1; not a complete three-ended rendering.",
+      "geometryNotes": "Real primitive of the Jorge–Meeks Weierstrass differential; minimal regular patch with H=0.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml",
+        "indexLinkId": 164,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "catenoid"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "fresnel-wave-surface",
+      "name": "Fresnel wave surface (3:2:1 ellipsoid)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2+z**2)*(9*x**2+4*y**2+z**2)-a**2*(45*x**2+40*y**2+13*z**2)+36*a**4"
+          },
+          "plotBox": [
+            -5,
+            5,
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "2*a",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "a",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "3*a",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "a",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "0",
+              "z": "2*a"
+            },
+            {
+              "x": "0",
+              "y": "0",
+              "z": "3*a"
+            }
+          ],
+          "latex": "36 a^{4} - a^{2} \\left(45 x^{2} + 40 y^{2} + 13 z^{2}\\right) + \\left(x^{2} + y^{2} + z^{2}\\right) \\left(9 x^{2} + 4 y^{2} + z^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Two radial branches obtained from central plane sections; optic-axis degeneracies require singularity handling.",
+      "geometryNotes": "Quartic derived from the eigenvalues of the restricted ellipsoid quadratic form.",
+      "requiresCapabilities": [
+        "implicit-contouring",
+        "singularity-masks"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/ondes/ondes.shtml",
+        "indexLinkId": 28,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "ellipsoid"
+      ]
     }
   ]
 }

@@ -49,7 +49,7 @@
 110,Ellipsoïde de révolution,https://mathcurve.com/surfaces/ellipsoid/ellipsoidrevol.shtml,candidate_translation_path_match,spheroid
 113,Enriques surface - Wikipedia,https://en.wikipedia.org/wiki/Enriques_surface,review_needed,
 115,Enveloppe d'une famille de surfaces,https://mathcurve.com/surfaces/enveloppe/enveloppe.shtml,review_needed,
-119,Fleur de Jeener,https://mathcurve.com/surfaces/jeener/jeener.shtml,review_needed,
+119,Fleur de Jeener,https://mathcurve.com/surfaces/jeener/jeener.shtml,related_example_translation_path_match,jeener-enneper-degree-five
 120,Focale,https://mathcurve.com/surfaces/focale/focale.shtml,review_needed,
 122,Genre d'une surface,https://mathcurve.com/surfaces/genre/genre.shtml,review_needed,
 127,Goutte d'eau pendante,https://mathcurve.com/surfaces/gouttedeau/gouttedeau.shtml,review_needed,
@@ -111,7 +111,7 @@
 29,Ruban de Möbius,https://mathcurve.com/surfaces/mobius/mobius.shtml,candidate_translation_path_match,mobius-strip
 198,Révolution aux courbures proportionnelles,https://mathcurve.com/surfaces/revolpropor/revolpropor.shtml,review_needed,
 208,Selle pour singe,https://mathcurve.com/surfaces/selle/selle.shtml,related_example_translation_path_match,monkey-saddle
-209,Serpentin,https://mathcurve.com/surfaces/serpentin/serpentin.shtml,review_needed,
+209,Serpentin,https://mathcurve.com/surfaces/serpentin/serpentin.shtml,related_example_translation_path_match,helix-tube
 38,Sextique de Barth,https://mathcurve.com/surfaces/barth/barth.shtml,candidate_translation_path_match,barth-sextic
 36,Solide d'attraction maximale,https://mathcurve.com/surfaces/attraction/attraction.shtml,review_needed,
 129,Solide de Guthrie,https://mathcurve.com/surfaces/guthrie/guthrie.shtml,review_needed,
@@ -144,7 +144,7 @@
 86,Surface de Delaunay,https://mathcurve.com/surfaces/delaunay/delaunay.shtml,related_example_translation_path_match,catenoid
 102,Surface de Dini,https://mathcurve.com/surfaces/dini/dini.shtml,candidate_translation_path_match,dini
 107,Surface de Dyck,https://mathcurve.com/surfaces/dyck/dyck.shtml,review_needed,
-121,Surface de Gaudi,https://mathcurve.com/surfaces/gaudi/gaudi.shtml,review_needed,
+121,Surface de Gaudi,https://mathcurve.com/surfaces/gaudi/gaudi.shtml,candidate_translation_path_match,gaudi-sinusoidal-conoid
 126,Surface de Goursat,https://mathcurve.com/surfaces/goursat/goursat.shtml,related_example_translation_path_match,superellipsoid
 128,Surface de Guimard,https://mathcurve.com/surfaces/guimard/guimard.shtml,review_needed,
 138,Surface de Henneberg,https://mathcurve.com/surfaces/henneberg/henneberg.shtml,candidate_translation_path_match,henneberg-minimal
@@ -153,7 +153,7 @@
 150,Surface de Kummer,https://mathcurve.com/surfaces/kummer/kummer.shtml,candidate_translation_path_match,kummer-quartic-mu2
 151,Surface de Lamé,https://mathcurve.com/surfaces/lame/lame.shtml,candidate_translation_path_match,superellipsoid
 152,Surface de largeur constante,https://mathcurve.com/surfaces/largeur%20constante/largeur%20constante.shtml,related_example_translation_path_match,sphere
-158,Surface de Liouville,https://mathcurve.com/surfaces/liouville/liouville.shtml,review_needed,
+158,Surface de Liouville,https://mathcurve.com/surfaces/liouville/liouville.shtml,related_example_translation_path_match,catenoid;sphere
 165,Surface de Monge,https://mathcurve.com/surfaces/monge/monge.shtml,related_example_translation_path_match,monge-ellipse-molding
 167,Surface de Morin,https://mathcurve.com/surfaces/morin/morin.shtml,review_needed,
 164,Surface de Möbius,https://mathcurve.com/surfaces/mobiussurface/mobiussurface.shtml,related_example_translation_path_match,mobius-strip
@@ -171,7 +171,7 @@
 226,Surface de translation,https://mathcurve.com/surfaces/translation/translation.shtml,candidate_translation_path_match,translation-wave
 228,Surface de Véronèse,https://mathcurve.com/surfaces/veronese/veronese.shtml,review_needed,
 229,Surface de Weingarten,https://mathcurve.com/surfaces/weingarten/weingarten.shtml,related_example_translation_path_match,sphere;catenoid;dini
-24,Surface des ondes,https://mathcurve.com/surfaces/ondes/ondes.shtml,review_needed,
+24,Surface des ondes,https://mathcurve.com/surfaces/ondes/ondes.shtml,candidate_translation_path_match,fresnel-wave-surface
 213,Surface du sinus,https://mathcurve.com/surfaces/sinus/sinus.shtml,candidate_translation_path_match,sine-surface
 99,Surface développable,https://mathcurve.com/surfaces/developpable/developpable.shtml,related_example_translation_path_match,cone;cylinder;tangent-developable
 132,Surface hélico-conique,https://mathcurve.com/surfaces/helicoconique/helicoconique.shtml,candidate_translation_path_match,helico-conical-example
@@ -202,7 +202,7 @@
 30,Tore à n trous,https://mathcurve.com/surfaces/tore/tn.shtml,review_needed,
 114,Tour à pression constante,https://mathcurve.com/surfaces/tour%20a%20pression%20constante/pressionconstante.shtml,review_needed,
 225,Tractroide deux,https://mathcurve.com/surfaces/tractroide/tractroid.shtml,candidate_translation_path_match,second-tractroid
-172,Trinoïde,https://mathcurve.com/surfaces/trinoide/trinoide.shtml,review_needed,
+172,Trinoïde,https://mathcurve.com/surfaces/trinoide/trinoide.shtml,candidate_translation_path_match,jorge-meeks-trinoid-patch
 118,Trompette de Gabriel,https://mathcurve.com/surfaces/trompette/gabriel.shtml,candidate_translation_path_match,gabriel-horn
 52,Tube,https://mathcurve.com/surfaces/tube/tube.shtml,candidate_translation_path_match,helix-tube
 227,Variété,https://mathcurve.com/surfaces/variete/variete.shtml,review_needed,

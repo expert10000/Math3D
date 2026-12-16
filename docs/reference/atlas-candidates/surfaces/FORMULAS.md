@@ -1,4 +1,4 @@
-# Math3D Surface Atlas — 91 mathematical definitions
+# Math3D Surface Atlas — 95 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -133,6 +133,34 @@ Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: algebraic_consequence.
 **Reference:** [MathCurve — Cyclotomic surface (circle through origin)](https://mathcurve.com/surfaces.gb/cyclotomique/cyclotomique.shtml).
 
 Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Fresnel wave surface (3:2:1 ellipsoid) — `fresnel-wave-surface`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$36 a^{4} - a^{2} \left(45 x^{2} + 40 y^{2} + 13 z^{2}\right) + \left(x^{2} + y^{2} + z^{2}\right) \left(9 x^{2} + 4 y^{2} + z^{2}\right)=0$$
+
+`(x**2+y**2+z**2)*(9*x**2+4*y**2+z**2)-a**2*(45*x**2+40*y**2+13*z**2)+36*a**4 = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Two radial branches obtained from central plane sections; optic-axis degeneracies require singularity handling.
+
+**Geometry:** Quartic derived from the eigenvalues of the restricted ellipsoid quadratic form.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, singularity-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Fresnel wave surface (3:2:1 ellipsoid)](https://mathcurve.com/surfaces.gb/ondes/ondes.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1348,6 +1376,36 @@ Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
+### Degree-five Enneper (Jeener-related example) — `jeener-enneper-degree-five`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(- \frac{u^{5}}{5} + 2 u^{3} v^{2} - u v^{4} + u\right)\quad y=a \left(- u^{4} v + 2 u^{2} v^{3} - \frac{v^{5}}{5} - v\right)\quad z=\frac{2 a \left(u^{3} - 3 u v^{2}\right)}{3}$$
+
+`x = a*(u-(u**5-10*u**3*v**2+5*u*v**4)/5); y = a*(-v-(5*u**4*v-10*u**2*v**3+v**5)/5); z = 2*a*(u**3-3*u*v**2)/3`
+
+Display chart: u: [-1, 1], v: [-1, 1].
+
+**Domain:** Bounded regular chart; immersion need not be globally embedded.
+
+**Geometry:** Generalized Enneper example with Weierstrass data f=1, g=w²; degree five and H=0.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `H=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Degree-five Enneper (Jeener-related example)](https://mathcurve.com/surfaces.gb/jeener/jeener.shtml).
+
+Independently derived degree-five Weierstrass example related to the referenced minimal flower.
+
+---
+
 ### Enneper surface — `enneper`
 
 **Parameters:** `a=1` (positive).
@@ -1403,6 +1461,36 @@ Display chart: u: [0.25, 1], v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Henneberg minimal surface (regular chart)](https://mathcurve.com/surfaces.gb/henneberg/henneberg.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Jorge–Meeks trinoid (regular central patch) — `jorge-meeks-trinoid-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(- \frac{2 \log{\left(v^{2} + \left(u - 1\right)^{2} \right)}}{9} + \frac{\log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{\log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{\frac{u}{6} - \frac{\sqrt{3} \left(v + \frac{\sqrt{3}}{2}\right)}{18} + \frac{1}{12}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{\frac{u}{6} + \frac{\sqrt{3} \left(v - \frac{\sqrt{3}}{2}\right)}{18} + \frac{1}{12}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)\quad y=a \left(- \frac{2 v}{9 v^{2} + 9 \left(u - 1\right)^{2}} + \frac{\sqrt{3} \log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} - \frac{\sqrt{3} \log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{- \frac{v}{18} + \frac{\sqrt{3} \left(u + \frac{1}{2}\right)}{18} - \frac{\sqrt{3}}{36}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{- \frac{v}{18} - \frac{\sqrt{3} \left(u + \frac{1}{2}\right)}{18} + \frac{\sqrt{3}}{36}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)\quad z=a \left(\frac{\frac{2}{9} - \frac{2 u}{9}}{v^{2} + \left(u - 1\right)^{2}} + \frac{\frac{u}{9} + \frac{\sqrt{3} \left(v + \frac{\sqrt{3}}{2}\right)}{9} + \frac{1}{18}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{\frac{u}{9} - \frac{\sqrt{3} \left(v - \frac{\sqrt{3}}{2}\right)}{9} + \frac{1}{18}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)$$
+
+`x = a*(-2*log(v**2 + (u - 1)**2)/9 + log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 + log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (u/6 - sqrt(3)*(v + sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/6 + sqrt(3)*(v - sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v - sqrt(3)/2)**2)); y = a*(-2*v/(9*(v**2 + (u - 1)**2)) + sqrt(3)*log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 - sqrt(3)*log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (-v/18 + sqrt(3)*(u + 1/2)/18 - sqrt(3)/36)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (-v/18 - sqrt(3)*(u + 1/2)/18 + sqrt(3)/36)/((u + 1/2)**2 + (v - sqrt(3)/2)**2)); z = a*((2/9 - 2*u/9)/(v**2 + (u - 1)**2) + (u/9 + sqrt(3)*(v + sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/9 - sqrt(3)*(v - sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v - sqrt(3)/2)**2))`
+
+Display chart: u: [-0.4, 0.7], v: [-0.7, 0.7].
+
+**Domain:** Rectangular complex-coordinate patch excludes all three poles w³=1; not a complete three-ended rendering.
+
+**Geometry:** Real primitive of the Jorge–Meeks Weierstrass differential; minimal regular patch with H=0.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `H=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Jorge–Meeks trinoid (regular central patch)](https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
 
@@ -2475,6 +2563,42 @@ Display chart: u: [0, 2*pi] (periodic), v: [0, 2*a].
 **Reference:** [MathCurve — Constant-slope surface (elliptic embankment)](https://mathcurve.com/surfaces.gb/talus/talus.shtml).
 
 Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Gaudí sinusoidal conoid — `gaudi-sinusoidal-conoid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u\quad y=a v\quad z=a v \sin{\left(u \right)}$$
+
+`x = a*u; y = a*v; z = a*v*sin(u)`
+
+Display chart: u: [-pi, pi], v: [-1, 1].
+
+**Height:**
+
+$$z=y \sin{\left(\frac{x}{a} \right)}$$
+
+`z = y*sin(x/a)`
+
+Display chart: x: [-pi*a, pi*a], y: [-a, a].
+
+**Domain:** Local rectangular roof chart; axis is the x-axis.
+
+**Geometry:** Straight transverse rulings between a horizontal axis and a sinusoidal directrix.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Gaudí sinusoidal conoid](https://mathcurve.com/surfaces.gb/gaudi/gaudi.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 

@@ -29,7 +29,7 @@
 58,Circled surface,https://mathcurve.com/surfaces.gb/cerclee/cerclee.shtml,related_example,torus;circled-helicoid
 61,Clebsch surface,https://mathcurve.com/surfaces.gb/clebsch/clebsch.shtml,candidate_definition,clebsch-diagonal-cubic
 62,Clifford's torus,https://mathcurve.com/surfaces.gb/clifford/clifford.shtml,candidate_definition,clifford-stereographic
-63,Coild,https://mathcurve.com/surfaces.gb/serpentin/serpentin.shtml,backlog_reference_resolved,
+63,Coild,https://mathcurve.com/surfaces.gb/serpentin/serpentin.shtml,related_example,helix-tube
 64,Cone,https://mathcurve.com/surfaces.gb/cone/cone.shtml,related_example,cone;elliptic-cone
 59,Cone of revolution,https://mathcurve.com/surfaces.gb/conederevolution/conederevolution.shtml,candidate_definition,cone
 67,Conical point of a surface,https://mathcurve.com/surfaces.gb/conicpoint/conicpoint.shtml,related_example,cone;tannery-pear
@@ -72,9 +72,9 @@
 57,Euler characteristic,https://mathcurve.com/surfaces.gb/eulerpoincare/eulerpoincare.shtml,theory_or_family_review,
 107,Flippable surface,https://mathcurve.com/surfaces.gb/retournable/retournable.shtml,backlog_reference_resolved,
 110,Focal,https://mathcurve.com/surfaces.gb/focale/focale.shtml,construction_operator_review,
-28,Fresnel's wave surface,https://mathcurve.com/surfaces.gb/ondes/ondes.shtml,backlog_reference_resolved,
+28,Fresnel's wave surface,https://mathcurve.com/surfaces.gb/ondes/ondes.shtml,candidate_definition,fresnel-wave-surface
 113,Gabriel's horn,https://mathcurve.com/surfaces.gb/trompette/gabriel.shtml,candidate_definition,gabriel-horn
-114,Gaudi's surface,https://mathcurve.com/surfaces.gb/gaudi/gaudi.shtml,backlog_reference_resolved,
+114,Gaudi's surface,https://mathcurve.com/surfaces.gb/gaudi/gaudi.shtml,candidate_definition,gaudi-sinusoidal-conoid
 115,Genus of a surface,https://mathcurve.com/surfaces.gb/genre/genre.shtml,theory_or_family_review,
 116,Geoid,https://mathcurve.com/surfaces.gb/geoid/geoid.shtml,backlog_reference_resolved,
 120,Goursat surface,https://mathcurve.com/surfaces.gb/goursat/goursat.shtml,related_example,superellipsoid
@@ -91,7 +91,7 @@
 131,Hyperbolic paraboloid,https://mathcurve.com/surfaces.gb/paraboloidhyperbolic/paraboloidhyperbolic.shtml,candidate_definition,hyperbolic-paraboloid
 201,Implicit algebraic surfaces,https://www-sop.inria.fr/galaad/surface/classification/index.html,related_example,kummer-quartic-mu2;barth-sextic
 138,Inverse of a surface,https://mathcurve.com/surfaces.gb/inverse/inverse.shtml,candidate_definition,inverse-plane-sphere
-108,Jeener's flower,https://mathcurve.com/surfaces.gb/jeener/jeener.shtml,backlog_reference_resolved,
+108,Jeener's flower,https://mathcurve.com/surfaces.gb/jeener/jeener.shtml,related_example,jeener-enneper-degree-five
 44,Klein bottle,https://mathcurve.com/surfaces.gb/klein/klein.shtml,candidate_definition,klein-bottle
 141,Kuen surface,https://mathcurve.com/surfaces.gb/kuen/kuen.shtml,candidate_definition,kuen
 142,Kummer surface,https://mathcurve.com/surfaces.gb/kummer/kummer.shtml,candidate_definition,kummer-quartic-mu2
@@ -106,7 +106,7 @@
 56,Ligne de striction,https://mathcurve.com/courbes3d/striction/striction.shtml,theory_or_family_review,
 144,Ligne sur une surface,https://mathcurve.com/courbes3d/lignes/ligne.shtml,theory_or_family_review,
 146,Ligne topographique,https://mathcurve.com/courbes3d/topographic/topographic.shtml,theory_or_family_review,
-150,Liouville surface,https://mathcurve.com/surfaces.gb/liouville/liouville.shtml,backlog_reference_resolved,
+150,Liouville surface,https://mathcurve.com/surfaces.gb/liouville/liouville.shtml,related_example,catenoid;sphere
 151,Manifold,https://mathcurve.com/surfaces.gb/variete/variete.shtml,theory_or_family_review,
 154,Milk carton,https://mathcurve.com/surfaces.gb/berlingot/berlingot.shtml,candidate_definition,milk-carton
 128,Minimal helicoid,https://mathcurve.com/surfaces.gb/helicoidminimal/helicoidminimal.shtml,candidate_definition,helicoid
@@ -189,7 +189,7 @@
 112,Tower with constant pressure,https://mathcurve.com/surfaces.gb/tour%20a%20pression%20constante/pressionconstante.shtml,backlog_reference_resolved,
 216,Tractroid 2,https://mathcurve.com/surfaces.gb/tractroide/tractroid.shtml,candidate_definition,second-tractroid
 217,Translation surface,https://mathcurve.com/surfaces.gb/translation/translation.shtml,candidate_definition,translation-wave
-164,Trinoid,https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml,backlog_reference_resolved,
+164,Trinoid,https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml,candidate_definition,jorge-meeks-trinoid-patch
 210,Triple orthogonal system,https://mathcurve.com/surfaces.gb/tripleorthogonal/tripleorthog.shtml,backlog_reference_resolved,
 46,Tube,https://mathcurve.com/surfaces.gb/tube/tube.shtml,candidate_definition,helix-tube
 133,Two-sheeted hyperboloid,https://mathcurve.com/surfaces.gb/hyperboloid/hyperboloid2.shtml,candidate_definition,hyperboloid-two-sheet
