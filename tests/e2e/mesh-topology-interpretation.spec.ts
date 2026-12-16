@@ -608,6 +608,79 @@ test("Mesh checks proper self-crossings within one indexed shell", async () => {
   }
 });
 
+test("Mesh locates coplanar overlaps within one indexed component", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const components = page.getByTestId("mesh-topology-indexed-source").getByTestId("mesh-topology-components");
+    const check = components.getByTestId("mesh-component-crossings");
+    const run = check.getByRole("button", { name: "Check coplanar overlaps", exact: true });
+    const status = check.getByRole("status");
+    const crossingView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_CROSSING__?: () => unknown;
+    }).__MATH3D_E2E_MESH_CROSSING__?.() ?? null);
+    const open = async (lastY: number) => {
+      await openTopologyDiagnostics(page, {
+        name: `coplanar-${lastY}.obj`, mimeType: "text/plain",
+        buffer: Buffer.from(["v 0 0 0", "v 2 0 0", "v 0 2 0", `v 0 ${lastY} 0`, "f 1 2 3", "f 2 1 4", ""].join("\n")),
+      });
+      await components.getByRole("button", { name: "Inspect components", exact: true }).click();
+      await expect(components).toContainText("1 edge-connected face component");
+      await expect(run).toBeDisabled();
+      await components.getByRole("button", { name: "Component 1 · 2 faces", exact: true }).click();
+    };
+
+    await open(1);
+    const before = await sourceSnapshot(page, true);
+    await run.click();
+    await expect(status).toHaveText("1 coplanar overlap · Coverage complete · 1 of 1 face pairs resolved");
+    const pair = check.getByRole("button", { name: "f0 × f1", exact: true });
+    await pair.click();
+    await expect(pair).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(crossingView).toMatchObject({
+      firstFace: 0, secondFace: 1,
+      patches: [[0, 0, 0, 2, 0, 0, 0, 2, 0], [2, 0, 0, 0, 0, 0, 0, 1, 0]],
+      cameraTarget: { x: expect.closeTo(1, 6), y: expect.closeTo(1, 6), z: expect.closeTo(0, 6) },
+    });
+    expect(await crossingView()).not.toHaveProperty("segment");
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await expect(check.getByRole("button", { name: "Include in Mesh report", exact: true })).toHaveCount(0);
+
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(before.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(status).toHaveCount(0);
+    await expect.poll(crossingView).toBeNull();
+
+    await open(-1);
+    await run.click();
+    await expect(status).toHaveText("0 coplanar overlaps · Coverage complete · 1 of 1 face pairs resolved");
+
+    // A reduced-budget reply exercises incomplete coverage in the real coplanar controls.
+    await page.evaluate(() => {
+      const RealWorker = window.Worker;
+      window.Worker = class extends RealWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("meshComponentCrossingsWorker")) return;
+          this.postMessage = () => queueMicrotask(() => {
+            const reply: MeshComponentCrossingsReply = { ok: true, result: {
+              kind: "coplanar-overlap", count: 0, examples: [], complete: false, checkedPairs: 0, resolvedPairs: 0, totalPairs: 1,
+            } };
+            this.onmessage?.(new MessageEvent("message", { data: reply }));
+          });
+        }
+      };
+    });
+    await run.click();
+    await expect(status).toHaveText("0 coplanar overlaps · Coverage incomplete (check limit reached) · 0 of 1 face pairs resolved");
+    await expect.poll(crossingView).toBeNull();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Mesh carries self-crossing evidence through report export, edits and Project reopen", async () => {
   test.setTimeout(420_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

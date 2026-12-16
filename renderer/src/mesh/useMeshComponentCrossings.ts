@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { MESH_SELF_CROSSING_METHOD, type MeshDocument, type MeshSelfCrossingEvidence } from "@math3d/core";
 import type { MeshFaceComponent } from "./meshFaceComponents";
-import type { MeshComponentCrossings, MeshCrossingPair } from "./meshComponentCrossings";
-import { findMeshComponentCrossings, findMeshComponentSelfCrossings } from "./meshComponentCrossingsWorkerClient";
+import type { MeshComponentCrossings, MeshComponentIntersectionResult, MeshFacePair } from "./meshComponentCrossings";
+import { findMeshComponentCrossings, findMeshComponentSelfIntersections } from "./meshComponentCrossingsWorkerClient";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import type { MeshComponentInspectionResult } from "./useMeshComponentInspection";
 
@@ -14,10 +14,10 @@ type Selection = {
 };
 type CheckTarget =
   | { kind: "between"; pair: Selection }
-  | { kind: "self"; source: MeshComponentInspectionResult; component: MeshFaceComponent };
+  | { kind: "self"; source: MeshComponentInspectionResult; component: MeshFaceComponent; checkCoplanarOverlaps?: true };
 type CheckStatus = { target: CheckTarget } & (
   | { phase: "running" }
-  | { phase: "done"; crossings: MeshComponentCrossings }
+  | { phase: "done"; crossings: MeshComponentIntersectionResult }
   | { phase: "error"; message: string }
 );
 
@@ -25,7 +25,7 @@ export function useMeshComponentCrossings(
   source: MeshComponentInspectionResult | null,
   selected: MeshFaceComponent | undefined,
   isCurrent: (mesh: SurfaceMeshData, document: MeshDocument) => unknown,
-  focus: (mesh: SurfaceMeshData, pair: MeshCrossingPair) => void,
+  focus: (mesh: SurfaceMeshData, pair: MeshFacePair) => void,
 ) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [status, setStatus] = useState<CheckStatus | null>(null);
@@ -34,7 +34,7 @@ export function useMeshComponentCrossings(
     crossings: MeshComponentCrossings;
     evidence: MeshSelfCrossingEvidence;
   } | null>(null);
-  const [highlight, setHighlight] = useState<{ target: CheckTarget; pair: MeshCrossingPair } | null>(null);
+  const [highlight, setHighlight] = useState<{ target: CheckTarget; pair: MeshFacePair } | null>(null);
   const job = useRef<{ target: CheckTarget; controller: AbortController } | null>(null);
   const current = selection?.source === source ? selection : null;
   const target = status?.target;
@@ -84,7 +84,8 @@ export function useMeshComponentCrossings(
     try {
       const crossings = second
         ? await findMeshComponentCrossings(mesh.positions, mesh.indices, faces(first), faces(second), signal)
-        : await findMeshComponentSelfCrossings(mesh.positions, mesh.indices, faces(first), signal);
+        : await findMeshComponentSelfIntersections(mesh.positions, mesh.indices, faces(first), signal,
+          target.kind === "self" ? target.checkCoplanarOverlaps : undefined);
       if (job.current === request) setStatus(isCurrent(mesh, document) ? { target, phase: "done", crossings } : null);
     } catch (error) {
       if (job.current === request) setStatus({ target, phase: "error", message: (error as Error).message });
@@ -95,13 +96,13 @@ export function useMeshComponentCrossings(
   const run = useCallback(() => {
     if (current?.first && current.second) void start({ kind: "between", pair: current }, current.first, current.second);
   }, [current, start]);
-  const runSelf = useCallback(() => {
+  const runSelf = useCallback((checkCoplanarOverlaps?: true) => {
     if (!source || !selected || selected.faceCount < 2 || !source.groups.components.includes(selected)) return;
-    void start({ kind: "self", source, component: selected }, selected);
+    void start({ kind: "self", source, component: selected, checkCoplanarOverlaps }, selected);
   }, [source, selected, start]);
 
-  const inspect = useCallback((pair: MeshCrossingPair) => {
-    if (active?.phase !== "done" || !active.crossings.examples.includes(pair)) return;
+  const inspect = useCallback((pair: MeshFacePair) => {
+    if (active?.phase !== "done" || !active.crossings.examples.some(example => example === pair)) return;
     const { target } = active;
     const { mesh, document } = target.kind === "self" ? target.source : target.pair.source;
     if (!isCurrent(mesh, document)) return;
@@ -110,7 +111,7 @@ export function useMeshComponentCrossings(
   }, [active, isCurrent, focus]);
 
   const includeSelfCrossings = useCallback(() => {
-    if (active?.phase !== "done" || active.target.kind !== "self") return;
+    if (active?.phase !== "done" || active.target.kind !== "self" || "kind" in active.crossings) return;
     const { source, component } = active.target;
     const { mesh, document } = source;
     if (!isCurrent(mesh, document)) return;

@@ -1,11 +1,11 @@
 import type { MeshFaceComponent } from "../mesh/meshFaceComponents";
-import type { MeshComponentCrossings, MeshCrossingPair } from "../mesh/meshComponentCrossings";
+import type { MeshComponentIntersectionResult, MeshFacePair } from "../mesh/meshComponentCrossings";
 
 export type MeshComponentCrossingsControls = {
   first?: MeshFaceComponent;
   second?: MeshFaceComponent;
-  result: MeshComponentCrossings | null;
-  highlight: MeshCrossingPair | null;
+  result: MeshComponentIntersectionResult | null;
+  highlight: MeshFacePair | null;
   running: boolean;
   error: string | null;
   self: boolean;
@@ -13,9 +13,10 @@ export type MeshComponentCrossingsControls = {
   onChoose: (side: "first" | "second", component: MeshFaceComponent) => void;
   onRun: () => void;
   onRunSelf: () => void;
+  onRunCoplanarOverlaps: () => void;
   onIncludeSelfCrossings: () => void;
   onCancel: () => void;
-  onInspect: (pair: MeshCrossingPair) => void;
+  onInspect: (pair: MeshFacePair) => void;
   onClear: () => void;
 };
 
@@ -25,6 +26,8 @@ export function MeshComponentCrossingsPanel({ components, selected, controls }: 
   controls: MeshComponentCrossingsControls;
 }) {
   const { first, second, result, highlight, running, error, self, onChoose, onRun, onRunSelf, onCancel, onInspect, onClear } = controls;
+  const checkingUnavailable = !selected || selected.faceCount < 2 || running;
+  const overlaps = result && "kind" in result;
   const label = (component: MeshFaceComponent | undefined) =>
     component ? `Component ${components.indexOf(component) + 1}` : "Choose a component";
   return <section data-testid="mesh-component-crossings" style={{ display: "grid", gap: 5, marginTop: 6 }}>
@@ -40,7 +43,8 @@ export function MeshComponentCrossingsPanel({ components, selected, controls }: 
       <div><button type="button" disabled={!first || !second || running} onClick={onRun}>Check crossings</button></div>
     </>}
     <div>
-      <button type="button" disabled={!selected || selected.faceCount < 2 || running} onClick={onRunSelf}>Check self-crossings</button>{" "}
+      <button type="button" disabled={checkingUnavailable} onClick={onRunSelf}>Check self-crossings</button>{" "}
+      <button type="button" disabled={checkingUnavailable} onClick={controls.onRunCoplanarOverlaps}>Check coplanar overlaps</button>{" "}
       {running && <button type="button" onClick={onCancel}>Cancel crossing check</button>}
     </div>
     {self && <div>Within {label(selected)}</div>}
@@ -48,7 +52,9 @@ export function MeshComponentCrossingsPanel({ components, selected, controls }: 
     {error && <div role="alert">{error}</div>}
     {result && <>
       <div role="status">
-        {result.count.toLocaleString()} proper {result.count === 1 ? "crossing" : "crossings"} ·{" "}
+        {result.count.toLocaleString()} {overlaps
+          ? `coplanar ${result.count === 1 ? "overlap" : "overlaps"}`
+          : `proper ${result.count === 1 ? "crossing" : "crossings"}`} ·{" "}
         {result.complete ? "Coverage complete" : "Coverage incomplete (check limit reached)"}
         {" · "}{(result.resolvedPairs ?? result.checkedPairs).toLocaleString()} of {result.totalPairs.toLocaleString()}{" "}
         face pairs {result.resolvedPairs === undefined ? "checked" : "resolved"}
@@ -60,12 +66,13 @@ export function MeshComponentCrossingsPanel({ components, selected, controls }: 
           </button>
         </li>)}
       </ul>}
-      {result.count > result.examples.length && <div>Showing the first {result.examples.length} crossing pairs.</div>}
-      {highlight && <button type="button" onClick={onClear}>Clear crossing highlight</button>}
-      {self && <div><button type="button" disabled={controls.selfCrossingsIncluded} onClick={controls.onIncludeSelfCrossings}>
+      {result.count > result.examples.length && <div>Showing the first {result.examples.length} {overlaps ? "overlapping" : "crossing"} pairs.</div>}
+      {highlight && <button type="button" onClick={onClear}>{overlaps ? "Clear overlap highlight" : "Clear crossing highlight"}</button>}
+      {self && !overlaps && <div><button type="button" disabled={controls.selfCrossingsIncluded} onClick={controls.onIncludeSelfCrossings}>
         {controls.selfCrossingsIncluded ? "Included in Mesh report" : "Include in Mesh report"}
       </button></div>}
-      <div>Coplanar overlap and touch-only contact are outside this check.</div>
+      <div>{overlaps ? "Counts face pairs with positive-area coplanar overlap. Edge-only and point-only contact are excluded."
+        : "Coplanar overlap and touch-only contact are outside this check."}</div>
     </>}
   </section>;
 }

@@ -1185,7 +1185,7 @@ import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { removeMeshFaceComponent, type MeshFaceComponent } from "./mesh/meshFaceComponents";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
-import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
+import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair, type MeshFacePair } from "./mesh/meshComponentCrossings";
 import { matchesMeshSelfCrossingSource } from "./mesh/meshReportBundle";
 import { readProjectRecordedMeshCrossingSource } from "./projects/projectRecordedMeshCrossing";
 import type { MeshSelfCrossingEvidence } from "@math3d/core";
@@ -68936,20 +68936,20 @@ case "mobius":
   useEffect(() => {
     setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
   }, [inspectedMeshComponent]);
-  const focusMeshCrossing = useCallback((mesh: Pick<SurfaceMeshData, "positions" | "indices">, pair: MeshCrossingPair) => {
+  const focusMeshCrossing = useCallback((mesh: Pick<SurfaceMeshData, "positions" | "indices">, pair: MeshFacePair) => {
     if (!mesh.indices) return;
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     setMeshWindingPreview(null);
     setMeshVertexSplit(null);
     setReportedMeshCrossing(null);
-    const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
-    const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
-      const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
-      return [0, 3, 6].map(offset => Math.hypot(
+    const patches = [pair.firstFace, pair.secondFace].map(face => meshCrossingFacePatch(mesh.positions, mesh.indices!, face));
+    const target = pair.segment
+      ? new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5)
+      : new THREE.Box3().setFromArray(patches[0]).union(new THREE.Box3().setFromArray(patches[1])).getCenter(new THREE.Vector3());
+    const radius = Math.max(...patches.flatMap(patch => [0, 3, 6].map(offset => Math.hypot(
         patch[offset] - target.x, patch[offset + 1] - target.y, patch[offset + 2] - target.z,
-      ));
-    }));
+    ))));
     frameMeshTopologyTarget(target, radius);
   }, [frameMeshTopologyTarget]);
   const meshCrossings = useMeshComponentCrossings(meshComponents.current, inspectedMeshComponent?.component, currentTopologyAdapter, focusMeshCrossing);
@@ -69013,7 +69013,9 @@ case "mobius":
         { positions: meshCrossingFacePatch(positions, indices, activeMeshCrossing.secondFace), color: 0xf59e0b,
           opacity: 0.66, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 221 },
       ];
-      const lines: OverlayPolylineGroup[] = [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
+      const lines: OverlayPolylineGroup[] = activeMeshCrossing.segment
+        ? [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }]
+        : [];
       return { lines, patches };
     }
     if (windingResult?.kind === "repair") {
@@ -86769,7 +86771,8 @@ case "mobius":
                             selfCrossingsIncluded: meshCrossings.selfCrossingsIncluded,
                             onChoose: meshCrossings.choose,
                             onRun: meshCrossings.run,
-                            onRunSelf: meshCrossings.runSelf,
+                            onRunSelf: () => meshCrossings.runSelf(),
+                            onRunCoplanarOverlaps: () => meshCrossings.runSelf(true),
                             onIncludeSelfCrossings: meshCrossings.includeSelfCrossings,
                             onCancel: meshCrossings.cancel,
                             onInspect: meshCrossings.inspect,

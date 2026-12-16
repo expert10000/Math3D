@@ -6,6 +6,7 @@ const MAX_FACE_CACHE = 8_192;
 const RELATIVE_TOLERANCE = 1e-8;
 
 type Point3 = { x: number; y: number; z: number };
+type CrossingSegment = [Point3, Point3];
 type Face = {
   points: [Vector3, Vector3, Vector3];
   normal: Vector3;
@@ -14,20 +15,26 @@ type Face = {
 };
 type CapDiagonal = { corner: number; neighboringTip: Vector3 };
 
-export type MeshCrossingPair = {
+export type MeshFacePair = {
   firstFace: number;
   secondFace: number;
-  segment: [Point3, Point3];
+  /** Present for a proper transverse crossing. */
+  segment?: CrossingSegment;
 };
-export type MeshComponentCrossings = {
+export type MeshCrossingPair = MeshFacePair & { segment: CrossingSegment };
+type MeshComponentPairCheck<Pair extends MeshFacePair> = {
   count: number;
-  examples: MeshCrossingPair[];
+  examples: Pair[];
   checkedPairs: number;
   totalPairs: number;
   complete: boolean;
   /** Includes pairs separated by the sweep as well as pairs checked individually. */
   resolvedPairs?: number;
 };
+
+export type MeshComponentCrossings = MeshComponentPairCheck<MeshCrossingPair>;
+export type MeshComponentCoplanarOverlaps = MeshComponentPairCheck<MeshFacePair> & { kind: "coplanar-overlap" };
+export type MeshComponentIntersectionResult = MeshComponentCrossings | MeshComponentCoplanarOverlaps;
 
 export type MeshCapIntersectionCheck = MeshComponentCrossings & {
   coplanarOverlap: { count: number; firstSourceFace: number | null };
@@ -228,6 +235,26 @@ export function checkMeshComponentSelfCrossings(
   positions: Float32Array, indices: Uint32Array, faceOrdinals: Uint32Array,
   budget = MAX_CROSSING_PAIR_CHECKS,
 ): MeshComponentCrossings {
+  return scanMeshComponentPairs(positions, indices, faceOrdinals, budget, (a, b) => {
+    const segment = properCrossing(a, b);
+    return segment ? { segment } : null;
+  });
+}
+
+export function checkMeshComponentCoplanarOverlaps(
+  positions: Float32Array, indices: Uint32Array, faceOrdinals: Uint32Array,
+  budget = MAX_CROSSING_PAIR_CHECKS,
+): MeshComponentCoplanarOverlaps {
+  const overlap = {};
+  const result = scanMeshComponentPairs(positions, indices, faceOrdinals, budget,
+    (a, b) => hasCoplanarAreaOverlap(a, b) ? overlap : null);
+  return { kind: "coplanar-overlap", ...result };
+}
+
+function scanMeshComponentPairs<Details extends object>(
+  positions: Float32Array, indices: Uint32Array, faceOrdinals: Uint32Array, budget: number,
+  checkPair: (a: Face, b: Face) => Details | null,
+): MeshComponentPairCheck<MeshFacePair & Details> {
   const bounds = new Box3();
   const faces = Array.from(faceOrdinals, ordinal => {
     const face = readFace(positions, indices, ordinal);
@@ -238,7 +265,7 @@ export function checkMeshComponentSelfCrossings(
   const axis = size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
   faces.sort((a, b) => a.face.bounds.min[axis] - b.face.bounds.min[axis] || a.ordinal - b.ordinal);
 
-  const examples: MeshCrossingPair[] = [];
+  const examples: (MeshFacePair & Details)[] = [];
   const totalPairs = faces.length * Math.max(0, faces.length - 1) / 2;
   let count = 0, checkedPairs = 0, resolvedPairs = 0;
   for (let i = 0; i + 1 < faces.length; i++) {
@@ -249,12 +276,12 @@ export function checkMeshComponentSelfCrossings(
       checkedPairs++;
       resolvedPairs++;
       const b = faces[j];
-      // Shared vertices can be endpoints of a proper crossing. The predicate excludes contact alone.
-      const segment = properCrossing(a.face, b.face);
-      if (!segment) continue;
+      // Shared vertices and edges are allowed here. The selected predicate excludes contact alone.
+      const details = checkPair(a.face, b.face);
+      if (!details) continue;
       count++;
       if (examples.length < MAX_EXAMPLES) examples.push({
-        firstFace: Math.min(a.ordinal, b.ordinal), secondFace: Math.max(a.ordinal, b.ordinal), segment,
+        firstFace: Math.min(a.ordinal, b.ordinal), secondFace: Math.max(a.ordinal, b.ordinal), ...details,
       });
     }
     // Every remaining bound starts beyond this face along the sweep axis.
