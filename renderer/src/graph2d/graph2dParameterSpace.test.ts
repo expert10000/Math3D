@@ -52,6 +52,39 @@ describe("Parameter Space Explorer", () => {
     });
   });
 
+  it("separates the merger from both x-limit crossings and recomputes when the interval changes", () => {
+    const { document, request } = family("(x-0.25)^2-a-b", undefined, false, true);
+    const query = { ...request, secondParameterName: "b", xMin: 0, xMax: 1 };
+    const plane = analyzeGraph2DParameterPlane(document, query);
+    if (plane.kind !== "sampled") throw new Error("Expected a sampled plane.");
+    expect(plane.windowContoursLimited).toBe(false);
+    expect(plane.mergers.length).toBeGreaterThan(0);
+    for (const point of plane.mergers.flat()) expect(point.a + point.b).toBeCloseTo(0, 9);
+    expect(plane.windowContours.map(({ limit, x }) => [limit, x])).toEqual([["lower", 0], ["upper", 1]]);
+    for (const contour of plane.windowContours) {
+      expect(contour.included).toBe(true);
+      expect(contour.segments.length).toBeGreaterThan(0);
+      for (const point of contour.segments.flat()) expect(point.a + point.b).toBeCloseTo((contour.x - .25) ** 2, 9);
+    }
+    expect([-.1, .05, .2, .7].map(a => analyzeGraph2DParameterPlaneSlice(document, query, a, 0).roots.length))
+      .toEqual([0, 2, 1, 0]);
+
+    const narrowed = analyzeGraph2DParameterPlane(document, { ...query, xMin: .625 });
+    if (narrowed.kind !== "sampled") throw new Error("Expected a sampled plane.");
+    expect(narrowed.mergers).toHaveLength(0);
+    expect(narrowed.windowContours.map(({ limit, x }) => [limit, x])).toEqual([["lower", .625], ["upper", 1]]);
+    for (const point of narrowed.windowContours[0].segments.flat()) expect(point.a + point.b).toBeCloseTo(.140625, 9);
+  });
+
+  it("omits a repeated root on the x limit and a tangential contact in parameter space", () => {
+    for (const expression of ["x^2-a-b", "x-(a+b)^2"]) {
+      const { document, request } = family(expression, undefined, false, true);
+      const plane = analyzeGraph2DParameterPlane(document, { ...request, secondParameterName: "b", xMin: 0, xMax: 1 });
+      if (plane.kind !== "sampled") throw new Error("Expected a sampled plane.");
+      expect(plane.windowContours.map(contour => contour.limit)).toEqual(["upper"]);
+    }
+  });
+
   it("moves two controls in one undoable command without invalidating the sweep", () => {
     const { adapter, document, request, apply } = family("x^3-a*x+b", undefined, false, true);
     const plane = { ...request, secondParameterName: "b" };

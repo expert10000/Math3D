@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
 
 test("selects pairs in the cubic bifurcation diagram and locates the cusp on the function", async () => {
   const app = await launchSurfaceApp();
@@ -37,6 +38,79 @@ test("selects pairs in the cubic bifurcation diagram and locates the cusp on the
     await expect(markers.first()).toHaveAttribute("data-multiplicity", "3");
     await expect(explorer.getByTestId("graph2d-parameter-space-value")).toHaveText("0");
     await expect(explorer.getByTestId("graph2d-parameter-space-second-value")).toHaveText("0");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("selects checked x limits apart from a root merger and refreshes the contours after a range change", async ({}, info) => {
+  const app = await launchSurfaceApp();
+  try {
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    const more = page.locator("details.graph2d-toolbar-menu");
+    await more.locator("summary").click();
+    await page.getByTestId("graph2d-parameters-open").click();
+    const parameters = page.getByTestId("graph2d-parameters");
+    for (const [name, value] of [["a", "0.05"], ["b", "0"]]) {
+      await parameters.getByRole("button", { name: "Add parameter", exact: true }).click();
+      for (const [field, text] of Object.entries({ name, min: "-0.5", max: "0.5", step: "0.05", value }))
+        await parameters.getByLabel(`Parameter ${field}`, { exact: true }).fill(text);
+      await parameters.getByRole("button", { name: "Save parameter", exact: true }).click();
+      await expect(parameters.getByLabel(`Parameter ${name}`, { exact: true })).toContainText(`${name} = ${value}`);
+    }
+    await page.getByTestId("graph2d-parameters-close").click();
+    if (await more.getAttribute("open") !== null) await more.locator("summary").click();
+    await openGraphType(page, "Function");
+    const editor = graphEditor(page);
+    await editor.getByLabel("Function name", { exact: true }).fill("Window quadratic");
+    await editor.getByLabel("Function expression", { exact: true }).fill("(x-0.25)^2-a-b");
+    await saveGraphEditor(page);
+    await page.getByTestId("graph2d-parameter-space-toggle").click();
+    const explorer = page.getByTestId("graph2d-parameter-space");
+    await explorer.getByRole("button", { name: "Two parameters" }).click();
+    await explorer.getByLabel("Root x min").fill("0");
+    await explorer.getByLabel("Root x max").fill("1");
+    await explorer.getByRole("button", { name: "Apply interval" }).click();
+    const diagram = explorer.getByTestId("graph2d-bifurcation-diagram");
+    const legend = explorer.getByLabel("Bifurcation legend");
+    await expect(legend).toContainText("Root merger");
+    await expect(legend).toContainText("Lower x limit (x = 0)");
+    await expect(legend).toContainText("Upper x limit (x = 1)");
+    await expect(explorer.getByTestId("graph2d-parameter-root-count")).toContainText("2 distinct real roots");
+
+    const lower = diagram.getByTestId("graph2d-window-lower-segment");
+    await expect(lower.first()).toBeVisible();
+    const segment = lower.nth(Math.floor(await lower.count() / 2));
+    await segment.scrollIntoViewIfNeeded();
+    const target = await segment.evaluate((line: SVGLineElement) => {
+      const { x, y } = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM()!);
+      return { x, y };
+    });
+    await page.mouse.click(target.x, target.y);
+    const selection = explorer.getByTestId("graph2d-selected-window-limit");
+    const parameterSum = async () => {
+      const a = Number(await explorer.getByRole("slider", { name: "a parameter-space slider" }).inputValue());
+      const b = Number(await explorer.getByRole("slider", { name: "b parameter-space slider" }).inputValue());
+      return a + b;
+    };
+    await expect(selection).toHaveText("Lower x limit selected at x = 0.");
+    await expect.poll(async () => Math.abs(await parameterSum() - .0625)).toBeLessThan(1e-8);
+    await explorer.getByRole("button", { name: "Locate upper x limit" }).press("Enter");
+    await expect(selection).toHaveText("Upper x limit selected at x = 1.");
+    await expect.poll(async () => Math.abs(await parameterSum() - .5625)).toBeLessThan(1e-8);
+    await page.screenshot({ path: info.outputPath("bifurcation-x-limits.png") });
+
+    await explorer.getByLabel("Root x min").fill("0.625");
+    await explorer.getByRole("button", { name: "Apply interval" }).click();
+    await expect(selection).toHaveCount(0);
+    await expect(legend).toContainText("Lower x limit (x = 0.625)");
+    await expect(legend).not.toContainText("Root merger");
+    await explorer.getByRole("button", { name: "Locate lower x limit" }).click();
+    await expect(selection).toHaveText("Lower x limit selected at x = 0.625.");
+    await expect.poll(async () => Math.abs(await parameterSum() - .140625)).toBeLessThan(1e-8);
   } finally {
     await closeSurfaceApp(app);
   }
