@@ -350,3 +350,10 @@ export * from "./graph2dReportEvidence";
 export * from "./graph2dReportStudies";
 
 export * from "./meshReportSnapshot";
+
+export * from "./architectureExplorer";
+
+export * from "./architectureNativeSourceCatalog";
+export * from "./architectureImplementationIndex";
+
+export * from "./architectureDependencies";

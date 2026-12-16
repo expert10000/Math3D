@@ -21,6 +21,8 @@ import { nativeDocumentEditable } from "../projects/nativeProjectRestore";
 import { kernelGeometrySceneEditable } from "../projects/nativeGeometryRestore";
 import { kernelComplexCircleEditable } from "../projects/nativeScientificRestore";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
+import { ArchitectureExplorerPanel } from "./ArchitectureExplorerPanel";
+import { readArchitectureLink } from "./architectureNavigation";
 import type { Workbook } from "@math3d/workbook";
 import type { NoteSelectionDescriptor } from "../projects/projectNoteTargets";
 import type { ProjectAnalysisRoute } from "../projects/projectAnalysisAvailability";
@@ -80,6 +82,12 @@ export type KernelWorkspacePanelProps = {
 
 export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock, projectNavigation, projectsOpen, onProjectsOpenChange, onOpenScientificComputation, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
   const [open, setOpen] = useState(false);
+  const [architectureOpen, setArchitectureOpen] = useState(() => typeof window !== "undefined" && readArchitectureLink(window.location.href).present);
+  useEffect(() => {
+    const openArchitecture = () => setArchitectureOpen(true);
+    window.addEventListener("math3d:open-architecture", openArchitecture);
+    return () => window.removeEventListener("math3d:open-architecture", openArchitecture);
+  }, []);
   const [reopened, setReopened] = useState<MixedWorkspaceDocument | null>(null);
   const [message, setMessage] = useState("No mixed workspace opened.");
   const [restoreIssues, setRestoreIssues] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -169,6 +177,8 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
   const placePanel = (panel: React.ReactNode) => dock?.host ? createPortal(panel, dock.host) : panel;
   return (
     <div data-testid="kernel-workspace-shell" style={{ position: "fixed", right: 14, bottom: 14, zIndex: 2500, fontSize: 11 }}>
+      {architectureOpen && typeof document !== "undefined" && createPortal(
+        <ArchitectureExplorerPanel onClose={() => setArchitectureOpen(false)} />, document.body)}
       <ProjectWorkspacePanel projectNavigation={projectNavigation} activeProjectDocumentId={activeProjectDocumentId} activeModule={activeModule} activeEvidence={activeEvidence} captureProjectThumbnail={captureProjectThumbnail} resourceReader={resourceReader} open={projectsOpen} onOpenChange={onProjectsOpenChange} onOpenScientificComputation={onOpenScientificComputation} onCurrentProjectChange={onCurrentProjectChange} verifiedQuantumScene={verifiedQuantumScene} onImportQuantumScene={onImportQuantumScene} onOpenCasGallery={onOpenCasGallery} onImportScientificScene={onImportScientificScene} onOpenQuantumScene={onOpenQuantumScene} onVerifyQuantumSceneDocument={onVerifyQuantumSceneDocument} onRelinkQuantumScene={onRelinkQuantumScene} verifiedScientificScene={verifiedScientificScene} onOpenScientificScene={onOpenScientificScene} onRelinkScientificScene={onRelinkScientificScene} captureActiveWorkbook={captureActiveWorkbook} onOpenWorkbook={onOpenWorkbook} onViewProjectWorkbook={onViewProjectWorkbook} onViewProjectDetail={onViewProjectDetail} noteRequest={noteRequest} studyRequest={studyRequest} resultRequest={resultRequest} pairRequest={pairRequest} regionResultStatuses={regionResultStatuses} captureNoteSelection={captureNoteSelection} capture={capture} onNavigateDocument={onNavigateDocument} onOpenAlgebra={onOpenAlgebra} onOpenAnalysis={onOpenAnalysis} canNavigateDocument={canNavigateDocument} artifactAvailable={artifactAvailable} onRestoreWorkspace={onRestoreProject ?? onReopen} />
       {!dock && <button type="button" data-testid="kernel-workspace-toggle" onClick={() => setOpen((value) => !value)}
         style={{ border: "1px solid #64748b", borderRadius: 8, background: "#f8fafc", color: "#0f172a", padding: "7px 10px", fontWeight: 700 }}>
@@ -178,6 +188,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         width: 360, maxWidth: "calc(100vw - 28px)", maxHeight: "min(70vh, 620px)", overflow: "auto", marginBottom: 7,
         border: "1px solid #94a3b8", borderRadius: 10, background: "#fff", boxShadow: "0 10px 30px #0f172a30", padding: 12, display: "grid", gap: 8 }}>
         <strong>Shared Viewer / Inspector provenance</strong>
+        <button type="button" data-testid="kernel-open-architecture" onClick={() => setArchitectureOpen(true)}>Architecture &amp; capabilities</button>
         {dock?.selection && <div data-testid="geometry-kernel-inspector-input" style={{ display: "grid", gap: 3 }}>
           <strong>{dock.selection.name}</strong>
           <code style={{ overflowWrap: "anywhere" }}>{dock.selection.definition}</code>

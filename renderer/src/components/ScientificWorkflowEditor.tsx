@@ -204,15 +204,18 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
   const loadDocument = (id: string) => {
-    const document = documents.find(item => item.id === id);
+    const latestDocuments = loadScientificWorkflowDocuments();
+    const latestRuns = loadScientificWorkflowRuns();
+    const document = latestDocuments.find(item => item.id === id);
     if (!document) return;
+    setDocuments(latestDocuments); setSavedRuns(latestRuns);
     setSavedDocumentId(document.id); setTitle(document.title);
     setSelectedJourneyId(document.journeyId ?? "");
     setDrafts(document.steps.map(step => ({ id: step.id, operationId: step.operationId,
       input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2),
       sourceReference: step.sourceReference, groupId: step.groupId })));
     setSelectedExperimentId("");
-    setResult(null); setCheckpoint(reusableSavedRun(document.steps, savedRuns));
+    setResult(null); setCheckpoint(reusableSavedRun(document.steps, latestRuns));
     setDryReport(null); setError(null);
   };
   useEffect(() => {

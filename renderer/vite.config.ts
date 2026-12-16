@@ -3,6 +3,7 @@ import type { ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import appCallbackScopes from "./appCallbackScopes.mjs";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,8 +123,19 @@ const galleryImagesDevServer = () => ({
   },
 });
 
+// Record the actual checked-out source only for clean builds; unknown is safer than a false revision.
+const checkedOutRevision = (): string => {
+  try {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (git("status", "--porcelain", "--untracked-files=normal", "--", "../src", "src", "../packages", "vite.config.ts", "package.json", "package-lock.json", "../package.json", "../package-lock.json")) return "";
+    const revision = git("rev-parse", "HEAD");
+    return /^[a-f0-9]{40}$/.test(revision) ? revision : "";
+  } catch { return ""; }
+};
+
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: { "import.meta.env.VITE_MATH3D_BUILD_REVISION": JSON.stringify(checkedOutRevision()) },
   base: "./",        // 👈 IMPORTANT for Electron / file://
   plugins: [threeTextureCleanup(), react({ babel: { plugins: [appCallbackScopes] } }), galleryImagesDevServer()],
   optimizeDeps: { exclude: ["three"] },

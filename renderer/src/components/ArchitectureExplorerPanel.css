@@ -1,0 +1,89 @@
+.architecture-explorer-panel {
+  position: fixed; z-index: 2700; top: 92px; right: 12px; bottom: 12px;
+  width: min(1120px, calc(100vw - 24px)); display: flex; flex-direction: column;
+  border: 1px solid #aac9f5; border-radius: 14px; box-shadow: 0 16px 48px rgb(24 55 98 / 26%);
+  background: var(--math3d-panel-bg, #fff); color: var(--math3d-text, #18395f);
+  font: 14px/1.45 system-ui, sans-serif; min-height: 0; overflow: hidden;
+  --arch-border: #b6c8df; --arch-accent: #3567b5; --arch-node: #f1f6fc; --arch-node-selected: #d7e8ff;
+}
+.architecture-explorer-panel * { box-sizing: border-box; }
+.architecture-explorer-panel h2, .architecture-explorer-panel h3, .architecture-explorer-panel h4,
+.architecture-explorer-panel p { margin: 0 0 8px; }
+.architecture-header { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 16px; border-bottom:1px solid var(--arch-border); }
+.architecture-header p { margin: 0; }
+.architecture-header h2 { font-size: 19px; margin-bottom: 4px; }
+.architecture-explorer-panel button, .architecture-explorer-panel input, .architecture-explorer-panel select {
+  font:inherit; border: 1px solid var(--arch-border); border-radius: 6px; padding: 6px 9px;
+  color: inherit; background: transparent;
+}
+.architecture-explorer-panel button { cursor:pointer; }
+.architecture-explorer-panel button[aria-pressed="true"] { border-color:var(--arch-accent); font-weight:650; }
+.architecture-explorer-panel button:focus-visible, .architecture-explorer-panel input:focus-visible,
+.architecture-explorer-panel select:focus-visible { outline:2px solid var(--arch-accent); outline-offset:2px; }
+.architecture-body { display:grid; grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr);
+  flex:1; min-height:0; overflow:auto; gap:16px; padding:16px; align-items:start; }
+.architecture-map { min-width:0; }
+.architecture-map svg { width:100%; min-width:0; display:block; }
+.architecture-edge { fill:none; stroke:#7894b5; stroke-width:1.75; }
+.architecture-svg-node { cursor:pointer; outline:none; }
+.architecture-svg-node rect { fill:var(--arch-node); stroke:var(--arch-border); stroke-width:1.5; }
+.architecture-svg-node[aria-pressed="true"] rect { fill:var(--arch-node-selected); stroke:var(--arch-accent); stroke-width:3; }
+.architecture-svg-node:focus-visible rect { stroke:var(--arch-accent); stroke-dasharray:5 3; stroke-width:3; }
+.architecture-svg-node text { fill:#18395f; pointer-events:none; }
+.architecture-node-title { font-weight:650; font-size:18px; }
+.architecture-node-subtitle { font-size:12px; }
+.architecture-node-list { display:flex; flex-wrap:wrap; gap:5px; padding-top:8px; }
+.architecture-details { border:1px solid var(--arch-border); border-radius:10px; padding:12px; min-width:0; overflow-wrap:anywhere; }
+.architecture-details ul { padding-left:20px; margin:4px 0 10px; }
+@media (max-width: 899px) { .architecture-body {grid-template-columns:1fr;} }
+@media (max-width: 599px) { .architecture-explorer-panel {top:64px; right:6px; bottom:6px; width:calc(100vw - 12px);}
+  .architecture-map svg {display:none;} .architecture-header {padding:10px;} .architecture-body {padding:10px;} }
+.architecture-breadcrumbs, .architecture-nav-actions { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-bottom:12px; }
+.architecture-breadcrumbs button { font-size:12px; padding:4px 6px; }
+.architecture-breadcrumbs button:not(:last-child)::after {content:" /"; color:#7894b5;}
+.architecture-nav-actions button:disabled { opacity:.5; cursor:default; }
+.architecture-search { display:grid; gap:4px; margin:9px 0;}
+.architecture-search input {width:100%; min-width:0;}
+.architecture-choice-list {display:grid; gap:5px;}
+.architecture-choice-list button {display:grid; gap:2px; text-align:left; overflow-wrap:anywhere;}
+.architecture-choice-list small { font-size:11px; opacity:.8;}
+.architecture-capability-inspector dl {display:grid; grid-template-columns:minmax(0, .9fr) minmax(0, 1.4fr); gap:5px 8px; margin:8px 0 12px;}
+.architecture-capability-inspector dt {font-size:12px; opacity:.85; font-weight:600;}
+.architecture-capability-inspector dd {margin:0; overflow-wrap:anywhere;}
+.architecture-capability-inspector h4 {font-size:13px; margin-top:12px;}
+.architecture-operation-card {border-top:1px solid var(--arch-border); padding-top:10px; margin-top:10px;}
+@media (max-width:599px) { .architecture-capability-inspector dl {grid-template-columns:1fr;} .architecture-capability-inspector dd {margin-bottom:5px;} }
+.architecture-inspector-tabs {display:flex; flex-wrap:wrap; gap:5px; margin:9px 0 12px;}
+.architecture-source-reference {display:grid; gap:3px; border:1px solid var(--arch-border); border-radius:6px; padding:8px; margin:7px 0; overflow-wrap:anywhere;}
+.architecture-source-reference a {color:inherit; text-decoration:underline;}
+.architecture-dependency-controls{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:9px;}
+.architecture-dependency-controls label{display:grid; gap:3px; flex:1 1 120px; min-width:0;}
+.architecture-dependency-controls select{max-width:100%; min-width:0;}
+.architecture-dependency-scroll{overflow:auto; border:1px solid var(--arch-border); border-radius:6px; margin:9px 0;}
+.architecture-dependency-scroll svg{display:block; max-width:none;}
+.architecture-view-tabs {display:flex; gap:7px; padding:8px 16px; border-bottom:1px solid var(--arch-border);}
+.architecture-matrix-container {flex:1; min-height:0; overflow:auto; padding:16px;}
+.architecture-matrix-container[hidden]{display:none;}
+.architecture-matrix-toolbar {display:flex; flex-wrap:wrap; gap:9px; align-items:end; margin:12px 0;}
+.architecture-matrix-toolbar label {display:grid; gap:4px; min-width:0; flex:1 1 124px;}
+.architecture-matrix-toolbar select,.architecture-matrix-toolbar input{width:100%; min-width:0;}
+.architecture-matrix-scroll{overflow:auto; border:1px solid var(--arch-border); border-radius:8px; margin:12px 0;}
+.architecture-matrix-scroll table{border-collapse:collapse; width:100%; min-width:900px; table-layout:fixed;}
+.architecture-matrix-scroll th,.architecture-matrix-scroll td{padding:9px; text-align:left; vertical-align:top; border:1px solid var(--arch-border); overflow-wrap:anywhere;}
+.architecture-matrix-scroll thead th{background:var(--arch-node); color:#18395f;}
+.architecture-matrix-scroll th:first-child{width:25%;}
+.architecture-matrix-scroll small{display:block; font-size:11px; margin-top:3px; font-weight:normal;}
+.architecture-matrix-cell[data-observation="advertised"]{box-shadow:inset 3px 0 #338363;}
+.architecture-matrix-cell[data-declaration="registered"]{background:rgba(53,103,181,.06);}
+.architecture-matrix-cell details{margin-top:6px; font-size:11px;}
+.architecture-matrix-cell summary{cursor:pointer;}
+.architecture-matrix-cell ul{padding-left:12px;}
+
+.architecture-flow-stages { list-style: none; padding: 0; display: grid; gap: .55rem; }
+.architecture-flow-stages li { border: 1px solid #64748b; border-left: 4px solid #64748b; border-radius: 6px; padding: .55rem .7rem; }
+.architecture-flow-stages li[data-state="observed"] { border-left-color: #16a34a; }
+.architecture-flow-stages li[data-state="pending"] { border-left-color: #d97706; }
+.architecture-flow-stages li[data-state="failed"] { border-left-color: #dc2626; }
+.architecture-flow-stages p { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.architecture-json { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: 12px; }

@@ -1,0 +1,73 @@
+import {expect,test} from "@playwright/test";
+test("MK-ARCH-01–04 reachable from Kernel, keyboard drill-down, browser reload and close",async({page})=>{
+  await page.goto("/");
+  await page.getByTestId("kernel-workspace-toggle").click();
+  await page.getByTestId("kernel-open-architecture").click();
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await expect(panel).toBeVisible();
+  const native=panel.getByTestId("architecture-node-native");
+  await native.focus(); await page.keyboard.press("Enter");
+  await expect(native).toHaveAttribute("aria-pressed","true");
+  await panel.getByTestId("architecture-domain-surface").click();
+  await panel.getByTestId("architecture-family-intrinsic-differential-operators").click();
+  await panel.getByTestId("architecture-capability-native.surface.laplace-beltrami").click();
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("prepareMathematicalIntrinsicField");
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("Not run in this view");
+  await expect(page).toHaveURL(/m3dArchCapability=native.surface.laplace-beltrami/);
+  await page.reload();
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("Laplace–Beltrami operator");
+  await panel.getByRole("button",{name:"Up",exact:true}).click();
+  await expect(panel.getByTestId("architecture-capability-native.surface.laplace-beltrami")).toBeVisible();
+  await panel.getByRole("button",{name:"Back",exact:true}).click();
+  await expect(panel.getByTestId("architecture-selected-capability")).toBeVisible();
+  await panel.getByRole("button",{name:"Close architecture"}).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/m3dArchitecture/);
+});
+test("capabilities entry, search and narrow layout",async({page})=>{
+  await page.goto("/");
+  await page.getByTestId("scientific-capabilities-toggle").click();
+  await page.getByTestId("capabilities-open-architecture").click();
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("laplace");
+  await expect(panel.getByTestId("architecture-capability-native.surface.laplace-beltrami")).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  await expect(panel.getByTestId("architecture-list-native")).toBeVisible();
+  await expect(panel.getByTestId("architecture-svg")).not.toBeVisible();
+  await panel.getByTestId("architecture-capability-native.surface.laplace-beltrami").click();
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("native.surface.laplace-beltrami");
+});
+
+test("implementation, dependency graph and backend matrix expose reviewed metadata without automatic discovery",async({page})=>{
+  await page.goto("/?m3dArchitecture=mathematical-kernel&m3dArchDomain=surface&m3dArchFamily=intrinsic-differential-operators&m3dArchCapability=native.surface.laplace-beltrami");
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByRole("button",{name:"Implementation",exact:true}).click();
+  await expect(panel.getByTestId("architecture-implementation-explorer")).toContainText("prepareMathematicalIntrinsicField");
+  await panel.getByRole("button",{name:"Dependencies",exact:true}).click();
+  await expect(panel.getByTestId("architecture-dependency-explorer")).toContainText("Fundamental forms and metric");
+  await panel.getByRole("button",{name:"Backend matrix",exact:true}).click();
+  await expect(panel.getByTestId("architecture-matrix-receipt")).toContainText("No discovery receipt");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("Laplace–Beltrami");
+  await expect(panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami")).toContainText("Local source");
+  await expect(panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami")).toContainText("Not observed");
+  await panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami").getByRole("button").click();
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("Laplace–Beltrami operator");
+});
+
+test("MK-ARCH-08–10 explicit native example, independent verification and retained evidence",async({page})=>{
+  await page.goto("/?m3dArchitecture=mathematical-kernel");
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("graph2d.roots");
+  await panel.getByTestId("architecture-capability-graph2d.roots").click();
+  await panel.getByRole("button",{name:"Execution",exact:true}).click();
+  await expect(panel).toContainText("No matching observed jobs");
+  await panel.getByRole("button",{name:"Examples",exact:true}).click();
+  await expect(panel.getByRole("button",{name:"Save result and evidence"})).toHaveCount(0);
+  await panel.getByRole("button",{name:"Run example",exact:true}).click();
+  await expect(panel).toContainText("pass · max absolute error 0",{timeout:20000});
+  await panel.getByRole("button",{name:"Save result and evidence"}).click();
+  await expect(panel).toContainText("Standalone workflow, experiment, result and comparison retained");
+  await page.reload();
+  await panel.getByRole("button",{name:"Evidence",exact:true}).click();
+  await expect(panel).toContainText("observed pass");
+});
