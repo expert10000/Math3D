@@ -71,3 +71,48 @@ test("MK-ARCH-08–10 explicit native example, independent verification and reta
   await panel.getByRole("button",{name:"Evidence",exact:true}).click();
   await expect(panel).toContainText("observed pass");
 });
+
+test("MK-ARCH-11 Atlas launch preserves parameters, native offline sampling and Workbook handoff",async({page,context})=>{
+  await page.goto("/?atlasVersion=1&atlasSurface=torus&atlasP_R=2.4&atlasP_r=0.6&atlasU=1&atlasV=2&atlasMetric=H");
+  const launch=page.getByTestId("native-atlas-launch-dialog");
+  await expect(launch).toBeVisible();
+  await launch.getByRole("button",{name:"Inspect curvature capability",exact:true}).click();
+  await expect(launch).toHaveCount(0);
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await expect(panel.getByTestId("architecture-theory")).toBeVisible();
+  await expect(panel.getByLabel("Atlas parameter R",{exact:true})).toHaveValue("2.4");
+  await expect(panel.getByLabel("Atlas parameter r",{exact:true})).toHaveValue("0.6");
+  await expect(panel.getByLabel("Atlas probe u",{exact:true})).toHaveValue("1");
+  await expect(panel.getByLabel("Atlas probe v",{exact:true})).toHaveValue("2");
+  await panel.getByLabel("Grid").selectOption("9",{timeout:10000});
+  await context.setOffline(true);
+  try{
+    await panel.getByRole("button",{name:"Compute native maps",exact:true}).click();
+    await expect(panel.getByTestId("native-surface-atlas-result")).toContainText("Consistent within tolerance");
+  }finally{await context.setOffline(false);}
+  await panel.getByRole("button",{name:"Create curvature evidence Workbook",exact:true}).click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>{
+    const books=JSON.parse(localStorage.getItem("math3d.workbooks.v1")??"[]");
+    const book=books.find((b:{title:string})=>b.title==="Atlas torus — curvature evidence");
+    const block=book?.stages.flatMap((s:{blocks:unknown[]})=>s.blocks).find((b:{title:string})=>b.title==="Math3D architecture evidence v1");
+    return block?JSON.parse(block.text).receipt.payload.reference:null;
+  })).toMatchObject({surfaceId:"torus",parameters:{R:2.4,r:0.6},point:[1,2],metric:"H"});
+  await page.reload();
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.workbooks.v1")??"[]").some((b:{title:string})=>b.title==="Atlas torus — curvature evidence"))).toBe(true);
+});
+
+test("MK-ARCH-12 responsive Theory navigation and native-only fallback",async({page})=>{
+  await page.goto("/?m3dArchitecture=mathematical-kernel");
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("native.surface.laplace-beltrami");
+  await panel.getByTestId("architecture-capability-native.surface.laplace-beltrami").click();
+  await panel.getByRole("button",{name:"Theory & Atlas",exact:true}).click();
+  await panel.getByRole("button",{name:"Run sphere Laplace–Beltrami",exact:true}).click();
+  await expect(panel).toContainText("pass · actual:");
+  await page.setViewportSize({width:390,height:844});
+  await expect(panel.getByRole("button",{name:"Create intrinsic evidence Workbook",exact:true})).toBeVisible();
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+});

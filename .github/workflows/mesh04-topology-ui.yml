@@ -22,7 +22,7 @@ permissions:
 jobs:
   native-topology-interpretation:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       PYTHON: python
       NODE_OPTIONS: --max-old-space-size=6144
