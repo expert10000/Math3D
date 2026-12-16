@@ -92,7 +92,6 @@ export async function expectDisplayToolbarCommandPreviewToggle({
   preview,
   viewportPreview,
   viewportPreviewTestId,
-  if (openDisplay) await displayOptions.click();
 }: {
   page: Page;
   workspace: "geometry" | "mesh";
