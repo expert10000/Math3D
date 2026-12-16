@@ -5,6 +5,7 @@ import {createGraph2DPreset} from "../graph2dPresets";
 import {createSurfaceDocument,normalizeSurfaceDocument,type SurfaceDocument} from "../surfaceDocument";
 import {prepareMathExpressionWithPortableAst} from "../mathematicalLegacyBridge";
 import {createCurveAtlasPreset} from "./atlasDocuments";
+import {atlasParameters,curveAtlasRegistry} from "./atlasRegistry";
 import type {CanonicalJsonValue} from "../documentIdentity";
 
 export type CurveConstruction =
@@ -49,7 +50,7 @@ const domain=(a:Graph2DDomain)=>{
   if(!a||!finite(a.min)||!finite(a.max)||a.min>=a.max||typeof a.includeMin!=="boolean"||typeof a.includeMax!=="boolean")fail("Invalid bounded domain.");
   return {...a};
 };
-const grid=(a:Graph2DDomain,n:number)=>Array.from({length:n},(_,i)=>a.min+(a.max-a.min)*(i===0&&!a.includeMin ? .0001:i===n-1&&!a.includeMax ? .9999:i/(n-1)));
+const grid=(a:Graph2DDomain,n:number)=>Array.from({length:n},(_,i)=>a.min+(a.max-a.min)*((i===0&&!a.includeMin) ? .0001:(i===n-1&&!a.includeMax) ? .9999:i/(n-1)));
 const checkFinite=(tree:Graph2DExpressionAst,scope:Readonly<Record<string,number>>)=>{
   const v=evaluateGraph2DExpression(tree,scope);
   if(!v.ok||!Number.isFinite(v.value))return fail("Undefined construction at sampled point.");
@@ -114,7 +115,7 @@ export function constructNativeCurve(input:ParametricCurveInput,op:CurveConstruc
   return {x:x!,y:y!,intervals,preflight:{samples:scopes.length,method:"native-ast-pointwise" as const,globalRegularity:false as const}};
 }
 export function createConstructedCurveAtlasPreset(id:string,values:Readonly<Record<string,number>>,index:number,op:CurveConstruction){
-  const original=createCurveAtlasPreset(id,values,index),objects:Graph2DGraphObject[]=[];
+  const original=createCurveAtlasPreset(id,values,index),parameters=atlasParameters(curveAtlasRegistry.get(id)!,values),objects:Graph2DGraphObject[]=[];
   for(const obj of original.template.source.objects){
     let x:string,y:string;
     const rename=(s:string,from:string)=>s.replace(new RegExp("\\b"+from+"\\b","g"),"t");
@@ -130,7 +131,7 @@ export function createConstructedCurveAtlasPreset(id:string,values:Readonly<Reco
   const template=createGraph2DDocument({title,source:{objects,variables:[],assumptions:[]},
     stableKey:["atlas-construction-v1",original.template.identity.structuralHash,op as unknown as CanonicalJsonValue]});
   return createGraph2DPreset({...original,id:("constructed-"+op.kind+"-"+id).slice(0,80),title,template,category:"Parametric",
-    description:("Source: "+id+" representation "+index+"; parameters "+JSON.stringify(values)+"; operator "+JSON.stringify(op)+". Bounded sample preflight only.").slice(0,1200),
+    description:("Source: "+id+" representation "+index+"; parameters "+JSON.stringify(parameters)+"; operator "+JSON.stringify(op)+". Bounded sample preflight only.").slice(0,1200),
     tags:["curve-atlas","construction"],learningGoals:["Inspect the derived curve; source and result are independent."]});
 }
 function chartAxis(v:unknown):Graph2DDomain{

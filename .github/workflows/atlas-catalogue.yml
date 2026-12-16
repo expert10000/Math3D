@@ -6,6 +6,8 @@ on:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/tests/atlas-browser/**"
+      - "playwright.atlas.config.ts"
       - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
@@ -15,6 +17,8 @@ on:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/tests/atlas-browser/**"
+      - "playwright.atlas.config.ts"
       - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
@@ -68,3 +72,7 @@ jobs:
         run: npm ci && npm --prefix renderer ci
       - name: Native Atlas, UI and existing Surface Atlas v1 regressions
         run: npm run test:atlas:catalogue
+      - name: Install Chromium for Atlas browser interaction tests
+        run: npx playwright install --with-deps chromium
+      - name: Atlas browser interaction qualification
+        run: npx playwright test --config playwright.atlas.config.ts --reporter=list
