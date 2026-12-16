@@ -142,7 +142,7 @@
       "png": "circle-ellipse.png",
       "svgHash": "sha256:d7dc8540b72058e44ff12828a85fd9cdaef4da5d43f2ac364020485e886cd96f",
       "pngHash": "sha256:ebf6f2cf4938bdfa3f17f810ff5b6e2d8ee49eb20a0928b42430434c4bc90920",
-      "samples": 258,
+      "samples": 322,
       "diagnostics": []
     },
     {
@@ -153,7 +153,7 @@
       "png": "lissajous.png",
       "svgHash": "sha256:0f860e692ea0701dd1616b68e9b651bc56a5eff4b7d53193d9da263af0269689",
       "pngHash": "sha256:4d836abba52e3f87b511a5ca33d50afbc77ad2bee06c2ac1630ee4379dda5fe5",
-      "samples": 329,
+      "samples": 421,
       "diagnostics": []
     },
     {
@@ -164,7 +164,7 @@
       "png": "cycloid.png",
       "svgHash": "sha256:bd7eada93418f3b085440650d7dd53d1b983b28b8182b4381cefe3587c5c0b34",
       "pngHash": "sha256:42586c41de08b70c376e960f3d883523a47131a70c2928936de90dc2fb22bc0b",
-      "samples": 185,
+      "samples": 241,
       "diagnostics": []
     },
     {
@@ -175,7 +175,7 @@
       "png": "polar-rose.png",
       "svgHash": "sha256:113dc27960cc2f665c670202ed155db558ccd4bea73e27bfb88ace7e3ed7a2fb",
       "pngHash": "sha256:1809656848200835e4bdddd3df9b86982b4ceaa70c86f987831f0e7871302aaa",
-      "samples": 417,
+      "samples": 521,
       "diagnostics": []
     },
     {
@@ -186,7 +186,7 @@
       "png": "archimedean-spiral.png",
       "svgHash": "sha256:60311c262540054439159b65e85ec03e1cf8fe9197f713aa5e16317b29b21064",
       "pngHash": "sha256:ee395c42e9efce0ea471dff993ad1a9ce0cceaba9d1acc974371f04c6c6f4448",
-      "samples": 291,
+      "samples": 371,
       "diagnostics": []
     },
     {
@@ -197,7 +197,7 @@
       "png": "cardioid.png",
       "svgHash": "sha256:527a7967e7bf182b78e06559d59320078717eee29331c9e13297a7009ebbef49",
       "pngHash": "sha256:97d74c79892682bfc53f0a818ba1fdec5758453dbd5890e6e52eb7c763bddce9",
-      "samples": 157,
+      "samples": 201,
       "diagnostics": []
     },
     {
