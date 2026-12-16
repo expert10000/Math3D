@@ -284,6 +284,7 @@ test("reopens a pinned Experiment Geometry scene and marks a saved edit stale", 
     await page.getByTestId("project-geometry-param-width").fill("5");
     await measure(page, 60);
     const editProject = await showGallery(page);
+    await editProject.getByRole("button", { name: "View current project", exact: true }).click();
     await editProject.getByTestId("project-save").click();
     await expect(editProject.getByTestId("project-message")).toContainText("Saved");
     const newer: Math3DProject = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
