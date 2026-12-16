@@ -16,6 +16,94 @@ const refinedZp = { ...zp, precision: 7,
   hensel: { ...zp.hensel, rootResidue: "155830", modulus: "823543", absolutePrecision: 7, relativePrecision: 7,
     text: "3 + 7 + 2*7^2 + 6*7^3 + 7^4 + 2*7^5 + 7^6 + O(7^7)" } };
 
+test("Number Theory scans all Hensel seeds offline and preserves saved studies", async () => {
+  test.setTimeout(240_000);
+  let runs = 0;
+  const server = createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/run") runs += 1;
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5", available: false, operations: [] }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Sage mock did not bind.");
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    const workspace = core.createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
+      artifacts: [], relations: [], committedSelection: null, constructions: [] });
+    let project = core.createMath3DProject(workspace,
+      { stableKey: "hensel-seed-scan", title: "Hensel seed scan" });
+    const zz = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "ZZ"),
+      label: "ZZ", revision: 1, definition: { kind: "integer-ring" } });
+    project = core.upsertMath3DProjectAlgebraObject(project, zz);
+    const target = { objectId: zz.id, revision: 1 };
+    const request = core.buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker",
+      { prime: 7, precision: 6, a: zp.entries.a.source, b: zp.entries.b.source,
+        hensel: { coefficients: ["-2", "0", "1"], seed: 3 } });
+    const evidence = core.createProjectAlgebraEvidence(project.identity.id, project.algebraObjects, request,
+      { ...zp, target, targetHash: zz.contentHash }, { engine: "sagemath", version: "9.5", backend: "docker",
+        jobId: "hensel-scan-existing", elapsedMs: 1, warnings: [] });
+    project = core.addMath3DProjectAlgebraEvidence(project, evidence);
+    const open = async (raw: string) => {
+      ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
+      await resetSurfaceAppState(ctx.page);
+      const { id } = project.identity;
+      await ctx.page.evaluate(({ id, title, raw }) => {
+        localStorage.setItem("math3d.project.v1", raw);
+        localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
+        localStorage.setItem("math3d.project-library.v1", JSON.stringify({ format: "math3d.project-library", version: 1,
+          entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
+      }, { id, title: project.metadata.title, raw });
+      await ctx.page.reload();
+      await ctx.page.getByTestId("workspace-nav-number_theory").click();
+      return ctx.page.getByTestId("number-theory-workspace");
+    };
+    const activeProject = await open(core.serializeMath3DProject(project));
+    await expect(activeProject.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
+    const padic = activeProject.getByTestId("number-theory-padic-workspace");
+    await padic.getByText("Optional Hensel lift", { exact: true }).click();
+    const prime = padic.getByLabel("Prime p");
+    const precision = padic.getByLabel("Precision digits N");
+    const coefficients = padic.getByLabel("Polynomial coefficients, constant first");
+    const scan = padic.getByRole("button", { name: "Scan roots" });
+    const table = padic.getByRole("table", { name: "Hensel seed scan results" });
+    await prime.fill("3");
+    await precision.fill("3");
+    await coefficients.fill("0, 0, -1, 1");
+    await scan.click();
+    const singular = table.getByRole("row").filter({ has: padic.getByRole("button", { name: "Use seed 0" }) });
+    const simple = table.getByRole("row").filter({ has: padic.getByRole("button", { name: "Use seed 1" }) });
+    await expect(singular.getByRole("cell").nth(0)).toHaveText(/= 27$/);
+    await expect(singular.getByRole("cell").nth(1)).toHaveText("0, 9, 18");
+    await expect(singular).toContainText("Singular candidates");
+    await expect(simple.getByRole("cell").nth(1)).toHaveText("1");
+    await expect(simple).toContainText("Unique p-adic lift");
+    await simple.getByRole("button", { name: "Use seed 1" }).click();
+    await expect(padic.getByLabel("Root seed modulo p")).toHaveValue("1");
+    await expect(padic.getByRole("button", { name: "Run and save p-adic study" })).toBeDisabled();
+    await prime.fill("31");
+    await expect(table).toHaveCount(0);
+    await precision.fill("6");
+    await coefficients.fill("0, 0, 1");
+    await scan.click();
+    await expect(table.getByRole("cell").first()).toHaveText(/= 29791$/);
+    await expect(table).toContainText("Capped at last complete level");
+    await expect(padic.getByText("For each capped seed, the next level exceeded 64 residues.")).toBeVisible();
+    expect(runs).toBe(0);
+
+    const persisted = await activeProject.page().evaluate((id: string) =>
+      localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
+    if (!persisted) throw new Error("The existing Project was not retained.");
+    expect(core.parseMath3DProject(persisted).algebraEvidence).toEqual(project.algebraEvidence);
+    await closeSurfaceApp(ctx); ctx = null;
+    const reopened = await open(persisted);
+    const studies = reopened.getByRole("region", { name: "Saved studies" });
+    await studies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 6 digits · Hensel lift" }).click();
+    await expect(reopened.getByTestId("padic-saved-result")).toContainText("38181");
+    expect(runs).toBe(0);
+  } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => server.close(() => done())); }
+});
+
 test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp evidence", async () => {
   test.setTimeout(300_000);
   let online = false;
