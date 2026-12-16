@@ -47,11 +47,11 @@ const orientedLinearDataset = (): VolumeDataset => {
 };
 
 describe("Volume line profiles", () => {
-  function fixture(missing = false) {
-    const values = [0, 1, missing ? NaN : 3, 1, 0];
+  function fixture(values = [0, 1, 3, 1, 0], lineOnly = false) {
     const dataset: VolumeDataset = { kind: "volume", grid: {
       dims: [5, 3, 3], origin: [10, 20, 30], spacing: [-2, 1, 1], direction,
-      scalars: Float64Array.from({ length: 45 }, (_, i) => values[i % 5]),
+      scalars: Float64Array.from({ length: 45 }, (_, i) =>
+        !lineOnly || (i >= 20 && i < 25) ? values[i % 5] : NaN),
     } };
     const volume = adaptDenseGridVolume({ id: "profile", label: "Profile", sourceLabel: "fixture",
       dataset, grid: dataset.grid, tracker: new Map(), positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab" });
@@ -75,10 +75,52 @@ describe("Volume line profiles", () => {
   });
 
   it("keeps missing samples as gaps and exports an empty value with missing status", () => {
-    const { grid, volume, first, second } = fixture(true);
+    const { grid, volume, first, second } = fixture([0, 1, NaN, 1, 0]);
     const { profile } = sampleVolumeLineProfile(grid, volume, first, second, 5);
     expect(profile?.samples.map(sample => sample.value)).toEqual([0, 1, null, 1, 0]);
-    expect(volumeLineProfileToCsv(profile!)).toContain('"3","4","9","16","31","","missing","mm","K"');
+    expect(profile?.integral).toMatchObject({ coveredDistance: 4, missingDistance: 4, status: "missing", value: null });
+    const csv = volumeLineProfileToCsv(profile!);
+    expect(csv).toContain('"3","4","9","16","31","","missing","mm","K"');
+    expect(csv).toContain('"trilinear","","K·mm","4","4","missing","trilinear-cell-gauss-legendre-2"');
+    const sparse = sampleVolumeLineProfile(grid, volume, first, second, 2).profile;
+    expect(sparse?.samples.map(sample => sample.value)).toEqual([0, 0]);
+    expect(sparse?.integral).toEqual(profile?.integral);
+  });
+
+  it("integrates the rotated line independently of plot resolution and orientation", () => {
+    // This line lies on lattice planes. Missing samples off the line have zero weight.
+    const { grid, volume, first, second } = fixture(undefined, true);
+    const sparse = sampleVolumeLineProfile(grid, volume, first, second, 2).profile;
+    const dense = sampleVolumeLineProfile(grid, volume, first, second, 5).profile;
+    const reversed = sampleVolumeLineProfile(grid, volume, second, first, 5).profile;
+    expect(sparse?.samples.map(sample => sample.value)).toEqual([0, 0]);
+    expect(sparse?.integral).toMatchObject({ coveredDistance: 8, missingDistance: 0, status: "complete" });
+    expect(sparse?.integral.value).toBeCloseTo(10, 12);
+    expect(dense?.integral).toEqual(sparse?.integral);
+    expect(reversed?.integral).toEqual(sparse?.integral);
+    expect(volumeLineProfileToCsv(dense!).split("\n")[0]).toContain('"lineIntegral","lineIntegralUnits","coveredDistance","missingDistance","integralStatus","integrationMethod"');
+  });
+
+  it("integrates a fractional diagonal cubic across simultaneous cell crossings", () => {
+    const dataset: VolumeDataset = { kind: "volume", grid: {
+      dims: [3, 3, 3], spacing: [1, -2, 2], direction,
+      scalars: Float64Array.from({ length: 27 }, (_, i) => (i % 3) * (Math.floor(i / 3) % 3) * Math.floor(i / 9)),
+    } };
+    const { grid } = dataset;
+    const volume = adaptDenseGridVolume({ id: "cubic-profile", label: "Cubic profile", sourceLabel: "fixture",
+      dataset, grid, tracker: new Map(), positionUnits: "mm", valueUnits: "K" });
+    const pin = (id: string, index: number) => createPinnedVolumeProbe({ id, name: id, volume,
+      reading: readVolumeProbe(dataset, volume, volumeGridIndexToWorld(grid, [index, index, index]), false) });
+    const { profile } = sampleVolumeLineProfile(grid, volume, pin("start", 0.25), pin("end", 1.75), 2);
+    expect(profile?.integral.coveredDistance).toBeCloseTo(4.5, 12);
+    // Along x = y = z the sample is x³ and arclength is 3 dx.
+    expect(profile?.integral.value).toBeCloseTo(3 * (1.75 ** 4 - 0.25 ** 4) / 4, 12);
+  });
+
+  it("distinguishes nonrepresentable totals from missing coverage", () => {
+    const { grid, volume, first, second } = fixture(Array(5).fill(1e308));
+    const { profile } = sampleVolumeLineProfile(grid, volume, first, second, 2);
+    expect(profile?.integral).toMatchObject({ coveredDistance: 8, missingDistance: 0, status: "unrepresentable", value: null });
   });
 
   it("withholds stale, outside, coincident and out-of-budget profiles", () => {

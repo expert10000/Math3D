@@ -91,6 +91,12 @@ export function VolumeLineProfilePanel({ grid, volume, first, second, onExport }
     {reason && <div role="status">{reason}</div>}
     {profile && <>
       <div role="status">{format(profile.distance)} {profile.positionUnits} · {finite} finite · {missing} missing</div>
+      <div data-testid="volume-line-integral">
+        <div>Line integral <strong>{profile.integral.value !== null
+          ? `${format(profile.integral.value)} ${profile.valueUnits}·${profile.positionUnits}`
+          : profile.integral.status === "missing" ? "Unavailable (missing data)" : "Unavailable (outside numerical range)"}</strong></div>
+        <div>{format(profile.integral.coveredDistance)} of {format(profile.distance)} {profile.positionUnits} covered</div>
+      </div>
       {finite > 0 && <canvas ref={canvas} width={plotWidth} height={plotHeight} role="img"
         aria-label={`Line profile of value in ${profile.valueUnits} over distance in ${profile.positionUnits}, ${missing} missing samples`}
         style={{width: "100%", height: "auto", display: "block"}} />}
