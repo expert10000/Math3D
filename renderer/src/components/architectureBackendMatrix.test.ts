@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {ARCHITECTURE_PROJECTION} from "@math3d/core";
 import {buildArchitectureBackendMatrix,architectureMatrixBackendProvider,MATRIX_RECEIPT_TTL_MS,
-  type MatrixFilter,type MatrixDiscoveryReceipt} from "./architectureBackendMatrix";
+  type MatrixFilter,type MatrixDiscoveryReceipt} from "./architectureBackendMatrixModel";
 import type {ScientificBackendCapabilitySnapshot} from "@math3d/kernel";
 const filter:MatrixFilter={environment:"all",module:"all",method:"all",query:""};
 const now=100000;

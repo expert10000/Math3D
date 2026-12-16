@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 import { ARCHITECTURE_DOMAIN_LABELS, SCIENTIFIC_MODULES } from "@math3d/core";
 import { discoverScientificBackendReport } from "../features/computeCenter/scientificJobTelemetry";
 import { MATRIX_PROVIDERS, buildArchitectureBackendMatrix, matrixReceiptFresh, architectureMatrixBackendProvider,
-  type MatrixFilter,type MatrixDiscoveryReceipt,type MatrixCell } from "./architectureBackendMatrix";
+  type MatrixFilter,type MatrixDiscoveryReceipt,type MatrixCell } from "./architectureBackendMatrixModel";
 const defaultFilter:MatrixFilter={environment:"all",module:"all",method:"all",query:""};
 const declarationLabels:Record<MatrixCell["declaration"],string>={
   registered:"Declared", "outside-platform":"Outside selected platform","local-source":"Local source","not-catalogued":"Not catalogued",

@@ -53,3 +53,21 @@ test("implementation, dependency graph and backend matrix expose reviewed metada
   await panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami").getByRole("button").click();
   await expect(panel.getByTestId("architecture-selected-capability")).toContainText("Laplace–Beltrami operator");
 });
+
+test("MK-ARCH-08–10 explicit native example, independent verification and retained evidence",async({page})=>{
+  await page.goto("/?m3dArchitecture=mathematical-kernel");
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("graph2d.roots");
+  await panel.getByTestId("architecture-capability-graph2d.roots").click();
+  await panel.getByRole("button",{name:"Execution",exact:true}).click();
+  await expect(panel).toContainText("No matching observed jobs");
+  await panel.getByRole("button",{name:"Examples",exact:true}).click();
+  await expect(panel.getByRole("button",{name:"Save result and evidence"})).toHaveCount(0);
+  await panel.getByRole("button",{name:"Run example",exact:true}).click();
+  await expect(panel).toContainText("pass · max absolute error 0",{timeout:20000});
+  await panel.getByRole("button",{name:"Save result and evidence"}).click();
+  await expect(panel).toContainText("Standalone workflow, experiment, result and comparison retained");
+  await page.reload();
+  await panel.getByRole("button",{name:"Evidence",exact:true}).click();
+  await expect(panel).toContainText("observed pass");
+});
