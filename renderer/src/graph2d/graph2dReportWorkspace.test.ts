@@ -8,6 +8,14 @@ import { applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocumen
 const settings: GraphReportSettings = { min: -1, max: 1, tolerance: 1e-6, maxEvaluations: 12000,
   secondObjectId: "", parameter: "a", parameterMin: -1, parameterMax: 1, samples: 9, fixedX: .5 };
 const scene = () => instantiateGraph2DPreset(getGraph2DPresetCatalog().get("parabola-tangent")!, "report-work").document;
+const areaScene = (secondExpression = "x^2", secondMin = -2, includeMin = true) => {
+  const first = createEmptyGraph2DDocument("area-between-test");
+  const style = { color: "#2563eb", visible: true, lineWidth: 2, lineStyle: "solid" as const };
+  const add = (document: typeof first, label: string, expression: string, min: number, includeMin: boolean) =>
+    createGraph2DDocument({ ...applyGraph2DAuthoring(document, { type: "create", draft: {
+      label, expression, domain: { min, max: 2, includeMin, includeMax: true }, style } }), stableKey: label });
+  return add(add(first, "Line", "x", -2, true), "Comparison function", secondExpression, secondMin, includeMin);
+};
 const snapshot = (): ProjectGraphReport => {
   const document = scene(), result = computeGraphReport(document, document.source.objects[0]!.id, "integral", settings);
   return { format: "math3d.graph-report.v1", id: "report_one", name: "Integral study", createdAt: 1,
@@ -15,6 +23,72 @@ const snapshot = (): ProjectGraphReport => {
     layout: { title: "Integral study", annotation: "Approximate result", orientation: "portrait", resultIds: [result.id] } };
 };
 describe("Graph Report workspace", () => {
+  it("measures absolute area between functions independently of source order and viewport", () => {
+    const document = areaScene(), [first, second] = document.source.objects;
+    const run = (doc: typeof document, objectId: string, secondObjectId: string) =>
+      computeGraphReport(doc, objectId, "area-between", { ...settings, secondObjectId });
+    const area = run(document, first!.id, second!.id);
+    expect(area.status).toBe("complete");
+    const [value, error, min, max, evaluations] = area.rows[0]!;
+    expect(value).toBeCloseTo(1, 6);
+    expect(error).toBeGreaterThanOrEqual(0);
+    expect(error).toBeLessThanOrEqual(settings.tolerance);
+    expect([min, max]).toEqual([-1, 1]);
+    expect(evaluations).toBeLessThanOrEqual(settings.maxEvaluations);
+    expect(run(document, second!.id, first!.id).rows).toEqual(area.rows);
+    const zoomed = { ...document, display: { ...document.display, viewport: { ...document.display.viewport, xMin: 5, xMax: 7 } } };
+    expect(run(zoomed, first!.id, second!.id).rows).toEqual(area.rows);
+    expect(computeGraphReport(document, first!.id, "area-between", { ...settings, secondObjectId: first!.id }).status).toBe("unsupported");
+  });
+
+  it("withholds the area and error at a pole, excluded endpoint, or exhausted shared budget", () => {
+    for (const [document, maxEvaluations, diagnostic] of [
+      [areaScene("1/(x-0.123)"), 12000, "domain-boundary"],
+      [areaScene("x^2", 0, false), 12000, "excluded-endpoint"],
+      [areaScene(), 32, "evaluation-limit"],
+    ] as const) {
+      const [first, second] = document.source.objects;
+      const area = computeGraphReport(document, first!.id, "area-between", { ...settings, secondObjectId: second!.id, maxEvaluations });
+      expect(area.status).toBe("incomplete");
+      expect(area.rows[0]!.slice(0, 2)).toEqual([null, null]);
+      expect(area.rows[0]![4]).toBeLessThanOrEqual(maxEvaluations);
+      expect(area.publication?.publication.diagnostics[0]?.code).toBe(diagnostic);
+    }
+  });
+
+  it("checks the shifted grid before publishing an area for oscillations hidden on the uniform grid", () => {
+    const document = areaScene("x+sin(512*pi*x)"), [first, second] = document.source.objects;
+    const area = computeGraphReport(document, first!.id, "area-between", { ...settings, secondObjectId: second!.id });
+    if (area.status === "complete") expect(area.rows[0]![0]).toBeCloseTo(4 / Math.PI, 6);
+    else {
+      expect(area.status).toBe("incomplete");
+      expect(area.rows[0]!.slice(0, 2)).toEqual([null, null]);
+    }
+  });
+
+  it("preserves both function IDs, requested and effective x bounds, and area on Project reopen", () => {
+    const document = areaScene("x^2", 0), [first, second] = document.source.objects;
+    const configured = { ...settings, secondObjectId: second!.id };
+    const result = computeGraphReport(document, first!.id, "area-between", configured);
+    expect(result.status).toBe("complete");
+    expect(result.rows[0]![0]).toBeCloseTo(1 / 6, 6);
+    expect(result.rows[0]!.slice(2, 4)).toEqual([0, 1]);
+    const base = snapshot();
+    const report: ProjectGraphReport = { ...base, source: document.identity, settings: configured,
+      plan: { scope: "selected", objectIds: [first!.id], operations: ["area-between"] }, results: [result],
+      layout: { ...base.layout, resultIds: [result.id] } };
+    const project = upsertMath3DProjectGraphReport(createMath3DProject(createGraph2DWorkspaceProject(document), {
+      stableKey: "paired-area-project", title: "Area Project",
+    }), report);
+    const reopened = parseMath3DProject(serializeMath3DProject(project)).graphReports![0]!;
+    const evidence = reopened.results[0]!;
+    expect(evidence.rows).toEqual(result.rows);
+    expect(evidence.publication?.publication.provenance.operation.parameters).toMatchObject({
+      objectId: first!.id, secondObjectId: second!.id, requested: { min: -1, max: 1 }, interval: { min: 0, max: 1 },
+    });
+    expect(graphReportPublicationHtml(reopened)).toContain("Effective x min");
+  });
+
   it("reuses bounded analysis kernels and produces source linked plot targets", () => {
     const document = scene(), objectId = document.source.objects[0]!.id;
     const integral = computeGraphReport(document, objectId, "integral", settings);
