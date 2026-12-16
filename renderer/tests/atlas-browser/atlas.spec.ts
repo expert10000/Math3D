@@ -17,7 +17,7 @@ test("curve construction controls validate, create actual plotted copies and lea
   await expect.poll(async()=>JSON.parse((await receipt.textContent())!).id).not.toBe(first.id);
   await expect(page.getByLabel("Atlas representation")).toHaveValue("0");
 });
-test("surface construction, bounded contour projection, exact cube handoff and excluded singularities",async({page})=>{
+test("surface construction, bounded contour projection, exact cube handoff and conservative singularity masks",async({page})=>{
   await page.goto("/tests/atlas-browser/fixture.html");
   await page.getByRole("button",{name:"Surfaces",exact:true}).click();
   await page.getByLabel("Search atlas").fill("sphere");
@@ -36,6 +36,10 @@ test("surface construction, bounded contour projection, exact cube handoff and e
   await page.getByRole("button",{name:"Open native implicit editor copy"}).click();
   await expect(page.getByLabel("Launch receipt")).toContainText('"halfExtent":4');
   await page.getByLabel("Search atlas").fill("fresnel-wave-surface");
-  await expect(page.getByText(/Reference only:/)).toBeVisible();
-  await expect(page.getByRole("button",{name:"Generate implicit preview"})).toHaveCount(0);
+  await expect(page.getByText(/Bounded implicit contour available/)).toBeVisible();
+  await page.getByRole("button",{name:"Generate implicit preview"}).click();
+  await expect(page.getByLabel("Adaptive contour diagnostics")).toContainText("possible critical cells");
+  await expect(page.getByRole("button",{name:"Open native implicit editor copy"})).toHaveCount(0);
+  await page.getByLabel("Search atlas").fill("whitney-umbrella");
+  await page.getByRole("button",{name:"Generate implicit preview"}).waitFor({state:"detached"});
 });

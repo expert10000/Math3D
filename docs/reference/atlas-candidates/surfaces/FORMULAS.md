@@ -1,4 +1,4 @@
-# Math3D Surface Atlas — 95 mathematical definitions
+# Math3D Surface Atlas — 101 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -161,6 +161,36 @@ Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: equivalent.
 **Reference:** [MathCurve — Fresnel wave surface (3:2:1 ellipsoid)](https://mathcurve.com/surfaces.gb/ondes/ondes.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Kiss surface (quintic of revolution) — `kiss-surface`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$a^{3} \left(x^{2} + y^{2}\right) - z^{4} \left(a - z\right)=0$$
+
+`a**3*(x**2+y**2)-(a-z)*z**4 = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
+
+**Domain:** Whole bounded implicit locus with singular origin; negative-z branch included.
+
+**Geometry:** Revolution of the kiss quintic around its x-axis (renamed z).
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, singularity-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kiss surface (quintic of revolution)](https://mathcurve.com/courbes2d/bouche/bouche.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/KissSurface.html).
 
 ---
 
@@ -548,6 +578,36 @@ Specific independently derived example of the referenced surface family; not a g
 
 ---
 
+### Focal sheet of a parabolic cylinder — `focal-parabolic-cylinder`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a u^{3}\quad y=a v\quad z=a \left(\frac{3 u^{2}}{2} + 1\right)$$
+
+`x = -a*u**3; y = a*v; z = a*(1+3*u**2/2)`
+
+Display chart: u: [0.15, 2], v: [-2, 2].
+
+**Domain:** Positive regular branch, excludes the singular line of the evolute.
+
+**Geometry:** Locus of the finite principal curvature centers of z=x²/(2a), extruded along y.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Focal sheet of a parabolic cylinder](https://mathcurve.com/surfaces.gb/focale/focale.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Inversion of a plane (sphere chart) — `inverse-plane-sphere`
 
 **Parameters:** `a=1` (positive), `q=2` (positive).
@@ -667,6 +727,34 @@ Display chart: u: [0.06, pi-0.06], v: [0, 2*pi] (periodic).
 **Reference:** [MathCurve — Sine torus (first kind, regular sector)](https://mathcurve.com/surfaces.gb/klein/toredeklein.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Spherical catacaustic (parallel-line envelope patch) — `spherical-catacaustic-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(3 \cos{\left(u \right)} - \cos{\left(3 u \right)}\right)}{4}\quad y=\frac{a \left(3 \sin{\left(u \right)} - \sin{\left(3 u \right)}\right) \cos{\left(v \right)}}{4}\quad z=\frac{a \left(3 \sin{\left(u \right)} - \sin{\left(3 u \right)}\right) \sin{\left(v \right)}}{4}$$
+
+`x = a*(3*cos(u)-cos(3*u))/4; y = (a*(3*sin(u)-sin(3*u))/4)*cos(v); z = (a*(3*sin(u)-sin(3*u))/4)*sin(v)`
+
+Display chart: u: [0.15, 1.4], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular meridian patch of the reflected-line envelope, not a finite-distance optical simulation.
+
+**Geometry:** Envelope of the meridional reflected lines for a spherical mirror under parallel incidence, then rotated about the incidence axis. Related example, not all catacaustics.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Spherical catacaustic (parallel-line envelope patch)](https://mathcurve.com/surfaces.gb/caustic/caustic.shtml).
+
+Independent geometric reflected-line envelope example.
 
 ---
 
@@ -2432,6 +2520,34 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Tower with constant pressure (exponential radius) — `constant-pressure-tower`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a e^{- u} \cos{\left(v \right)}\quad y=a e^{- u} \sin{\left(v \right)}\quad z=a u$$
+
+`x = a*exp(-u)*cos(v); y = a*exp(-u)*sin(v); z = a*u`
+
+Display chart: u: [-1, 3], v: [0, 2*pi] (periodic).
+
+**Domain:** Finite height range; positive exponential radius.
+
+**Geometry:** Revolution of a logarithmic meridian about its asymptote. Cross-sectional area decays exponentially with height.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tower with constant pressure (exponential radius)](https://mathcurve.com/surfaces.gb/tour%20a%20pression%20constante/pressionconstante.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ## Ruled
 
 ### Catalan ruled surface (sinusoidal example) — `catalan-ruled`
@@ -2602,6 +2718,34 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Guimard-related sinusoidal ruled roof — `guimard-related-roof`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a v \cos{\left(u \right)}\quad y=a v \sin{\left(u \right)}\quad z=a \left(v \sin{\left(2 u \right)} + \left(1 - v\right) \sin{\left(u \right)}\right)$$
+
+`x = a*v*cos(u); y = a*v*sin(u); z = a*((1-v)*sin(u)+v*sin(2*u))`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0.12, 1].
+
+**Domain:** Positive radial parameter avoids the axis degeneracy.
+
+**Geometry:** Independent example of straight rulings from a sinusoidally moving axial point to a two-arch cylindrical sinusoid.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Guimard-related sinusoidal ruled roof](https://mathcurve.com/surfaces.gb/guimard/guimard.shtml).
+
+Related construction example, not a transcription of the historical roof formula.
+
+---
+
 ### Milk carton (ruled regular band) — `milk-carton`
 
 **Parameters:** `a=1` (positive).
@@ -2663,6 +2807,36 @@ Display chart: u: [-2*pi, 2*pi], v: [-a, a].
 **Reference:** [MathCurve — Normal surface along a helicoid helix](https://mathcurve.com/surfaces.gb/normalie/normalie.shtml).
 
 Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Oloid (regular supporting-ruling patch) — `oloid-support-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(v \left(1 + \frac{\cos{\left(u \right)}}{1 - \cos{\left(u \right)}}\right) + \left(1 - v\right) \cos{\left(u \right)}\right)\quad y=a \left(1 - v\right) \sin{\left(u \right)}\quad z=a v \sqrt{1 - \frac{\cos^{2}{\left(u \right)}}{\left(1 - \cos{\left(u \right)}\right)^{2}}}$$
+
+`x = a*((1-v)*cos(u)+v*(1+cos(u)/(1-cos(u)))); y = a*(1-v)*sin(u); z = a*v*sqrt(1-(cos(u)/(1-cos(u)))**2)`
+
+Display chart: u: [pi/2+0.1, pi-0.1], v: [0.04, 0.96].
+
+**Domain:** One interior developable patch; two equal circles in perpendicular planes, each through the other center. Boundary circles and endpoints excluded.
+
+**Geometry:** Each ruling joins a common supporting tangent-plane pair on the defining circles. No complete hull or seam claim.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Oloid (regular supporting-ruling patch)](https://mathcurve.com/surfaces.gb/orthobicycle/orthobicycle.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 

@@ -142,7 +142,7 @@ const at=(expression:string,scope:Record<string,number>)=>{
   return result.value;
 };
 describe("CA-05 / SA-05 and native construction operators",()=>{
-  it("accepts new bounded representations (except explicitly gated Fresnel singularities)",()=>{
+  it("accepts new bounded representations (Fresnel is adaptive-preview only)",()=>{
     for(const [registry,ids] of [[curveAtlasRegistry,["abdank-quadratrix","cayley-oval","radioid-pseudoelliptic","tangentoid","cyclic-harmonic","beetle-astroid-pedal","ophiuroid","sici-series"]],
       [surfaceAtlasRegistry,["gaudi-sinusoidal-conoid","jeener-enneper-degree-five","jorge-meeks-trinoid-patch"]]] as const){
       for(const id of ids){
@@ -154,7 +154,8 @@ describe("CA-05 / SA-05 and native construction operators",()=>{
       }
     }
     const e=surfaceAtlasRegistry.get("fresnel-wave-surface")!;
-    expect(checkAtlasImplicitSurface(e,e.representations[0]!,atlasParameters(e)).available).toBe(false);
+    expect(checkAtlasImplicitSurface(e,e.representations[0]!,atlasParameters(e)).available).toBe(true);
+    expect(atlasImplicitEditorSeed(createAtlasImplicitSurfaceDocument(e.id))).toBeNull();
   });
   it("constructs exact circle transformations and verifies algebraic and differential invariants",()=>{
     const input={x:"2*cos(t)",y:"2*sin(t)",intervals:[axis]};
@@ -216,10 +217,33 @@ describe("CA-05 / SA-05 and native construction operators",()=>{
       expect(atlasImplicitEditorSeed(reopened)===null,id).toBe(id==="scherk-second");
       expect(checkAtlasRepresentation("surface",entry,rep,atlasParameters(entry)).available).toBe(false);
     }
-    for(const id of ["horn-torus","whitney-umbrella","kummer-quartic-mu2","fresnel-wave-surface","pedal-ellipsoid"]){
+    for(const id of ["horn-torus","cassini-surface","cayley-nodal-cubic","kummer-quartic-mu2","fresnel-wave-surface","kiss-surface"]){
+      const {entry,rep}=get(id);
+      expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry)).available,id).toBe(true);
+      const d=parseSurfaceDocument(serializeSurfaceDocument(createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep))));
+      expect(d.source.parameters.adaptiveSingularityPreview).toBe(true);expect(atlasImplicitEditorSeed(d)).toBeNull();
+    }
+    for(const id of ["whitney-umbrella","pedal-ellipsoid"]){
       const {entry,rep}=get(id);
       expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry)).available,id).toBe(false);
       expect(()=>createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep))).toThrow();
+    }
+  });
+});
+
+describe("CA-08 / SA-08 native source additions",()=>{
+  it("launches new bounded canonical formulas, including the native integral curves",()=>{
+    for(const [registry,ids] of [[curveAtlasRegistry,["besace-viviani","catalan-roulette","jerabek-k2","divergent-parabola","chasles-homogeneous-cubic","kiss-quintic","holditch-ellipse","negative-pedal-ellipse","barycentric-circle","sici-native","cornu-spiral"]],
+      [surfaceAtlasRegistry,["oloid-support-patch","constant-pressure-tower","focal-parabolic-cylinder","guimard-related-roof","spherical-catacaustic-patch"]]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;
+        expect(checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,atlasParameters(e)),id).toEqual({available:true});
+        if(registry.mode==="curve"){
+          const document=createCurveAtlasPreset(id).template;
+          const result=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+          expect(result.some(r=>r.artifact.segments.some(seg=>seg.points.length>1)),id).toBe(true);
+        }else expect(normalizeSurfaceDocument(createSurfaceAtlasCandidateDocument(id)).ok,id).toBe(true);
+      }
     }
   });
 });

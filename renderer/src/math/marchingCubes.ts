@@ -10,9 +10,10 @@ export type MarchingCubesResult = {
 const EDGE_TABLE = edgeTable as unknown as Int32Array;
 const TRI_TABLE = triTable as unknown as Int32Array;
 
-export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCubesResult | null {
+export function marchingCubesVolume(grid: VolumeGrid, iso: number, activeCells?: Uint8Array): MarchingCubesResult | null {
   const [nx, ny, nz] = grid.dims;
   if (nx < 2 || ny < 2 || nz < 2) return null;
+  if(activeCells && activeCells.length !== (nx-1)*(ny-1)*(nz-1)) throw new TypeError("Invalid contour cell mask.");
 
   const total = nx * ny * nz;
   if (!total || !grid.scalars?.length) return null;
@@ -55,6 +56,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
       const y0 = origin[1] + spacing[1] * y;
       const y1 = y0 + spacing[1];
       for (let x = 0; x < nx - 1; x++) {
+        if(activeCells && !activeCells[x+(nx-1)*(y+(ny-1)*z)]) continue;
         const x0 = origin[0] + spacing[0] * x;
         const x1 = x0 + spacing[0];
 

@@ -100,3 +100,45 @@ npx playwright test --config playwright.atlas.config.ts --reporter=list
 The added independent invariants cover Abdank integration, astroid pedal, bounded Si–Ci truncation (101 high-precision probes), 162 conformal regular minimal-surface samples including chart boundaries, Gaudí rulings/rank, and 198 Fresnel branch witnesses computed using the restricted ellipsoid eigenproblem. Runtime regression covers all new canonical non-gated formulas, transformed curve invariants, signed polar/explicit launch, independent Graph IDs, derived Surface document serialization and editor restoration, singularity rejection, exact implicit bounds and sphere/torus mesh residual convergence. The targeted suite contains 31 tests. Two headless Chromium interaction tests exercise the real Atlas panel in a dedicated fixture: operator selection and invalid argument feedback, fresh Graph copy with real sampled segments, parametric Surface editor seed, implicit mesh preview/projection rotation, exact cube editor seed and gated Fresnel geometry. This is component-level browser interaction, not full application integration. The CI workflow runs the expanded qualification.
 
 Still outstanding: unlinked alphabetical references, exact special-function and higher-dimensional surfaces, complete trinoid ends, source equation-image audit, topology proof, adaptive singularity masks, full 3D implicit document Project persistence, full native/desktop/web interactive end-to-end and installed-app acceptance. The preview is a mesh projection; it is not a proof of topology or complete contour enumeration. No Sage/Wolfram dependency added.
+
+## CA-08 / SA-08 — additional A–Z entries, special functions and adaptive implicit preview
+
+This increment retains the original alphabetical inventories and records partial/related examples explicitly rather than counting them as exact source transcriptions.
+
+| Measure | Curve | Surface |
+|---|---:|---:|
+| Mathematical definitions | 126 | 101 |
+| Offline scenarios passed | 160/160 | 111/111 |
+| Sampled points | 3,841 | 2,425 |
+| Implicit checks | 2,072 | 1,187 |
+| Curvature comparisons | — | 1,454 |
+| Closure/seam comparisons | 60 | 330 |
+
+| Source inventory | Linked | Still unlinked |
+|---|---:|---:|
+| Curves (English) | 181/226 | 45 |
+| Surfaces (English) | 149/201 | 52 |
+| Surfaces (French) | 148/209 | 61 |
+
+Added ten curve definitions (including a native Si–Ci counterpart to the earlier series) and six surface definitions. Oloid, focal and reflected-ray surfaces are bounded regular patches; the Guimard-related roof is an independent example, not the original historical roof. Existing Cornu spiral is now a native numerical Fresnel chart. The batch generator and independent geometric checks are `extend_catalogues_batch08.py` and `verify_batch08_invariants.py`.
+
+### Native real numerical special-function contract
+
+| Function | Real argument window | Convention |
+|---|---|---|
+| `si` | [-64, 64] | integral of sin(t)/t, removable value at zero |
+| `ci` | (0, 64] | Euler constant plus log(x) plus integral of (cos(t)-1)/t |
+| `fresnelc`, `fresnels` | [-8, 8] | normalized phase pi*t²/2 |
+| `erf`, `erfc` | [-8, 8] | standard Gaussian integral and complementary upper tail |
+
+Shared bounded binary64 implementation uses composite 16-point Gauss–Legendre quadrature, compensated accumulation, cancellation-safe cosine integrand and direct positive erfc tail. Native Graph AST, legacy real expressions and portable real numerical plans use identical functions; AD provides first and second derivatives. Exact symbolic calculus, arbitrary higher-order Taylor series, complex evaluation and values outside the documented window are not qualified. The real-domain bounds are implementation limits, not the full mathematical domains. Unit tests compare 43 values and corresponding derivatives with independent 70-decimal mpmath references, including the small complementary tail. Graph-level analytic first derivative rules are available; downstream derivative analysis still depends on source validity.
+
+### Adaptive bounded singularity-aware implicit rendering
+
+- `supportsAdaptiveImplicitAst` and `encloseAtlasImplicit`: bounded arithmetic AST with numeric constants, x/y/z, +, −, ×, ÷ and integer powers −16 through 16; binary64 interval value bounds and forward interval-gradient propagation. Exact certified directed rounding is not claimed.
+- `extractAdaptiveAtlasImplicitMesh`: octree pruning for boxes whose interval excludes F=0, subdivision at uncertain boxes, cached field samples on a conforming finest grid (16, 32 or 64 cells per axis), and marching cubes only on finite, sign-bracketed cells. Shared finest-cell lattice prevents mixed-resolution cracks; ordinary marching-cubes ambiguities and holes at deliberately masked cells remain. The implementation uses bounded dense storage and sparse field evaluation, not a fully sparse mesh.
+- Candidate boxes with all gradient components containing zero and value interval containing zero are **possible critical cells**; domain risks are separate. Omit those cells from geometry, count unbracketed candidates, display a capped marker set (1024) and provide source hash, counts, depth and mesh residual. Empty output is distinguishable from undefined or unresolved geometry. Interval dependency can produce false positives; neither a marker nor its absence certifies a singularity or global topology.
+- Bounded preview enabled for horn torus, Cassini, Cayley nodal cubic, Kummer quartic, Fresnel wave surface and kiss surface. These references cannot be launched into the legacy uniform editor; the ordinary uniform estimator explicitly rejects them. Constraint-filtered and algebraic-consequence loci (e.g. Whitney umbrella), topology-dependent references, and unsupported adaptive expressions remain gated. Regular arithmetic loci can select the adaptive method; existing regular transcendental references retain the earlier uniform preview.
+- Interactive viewport remains a rotatable projected mesh with amber critical and red domain-risk markers, not a certified live 3D topology solver. Retained exact bounded source, no new Project export or installed-app acceptance claim.
+
+Qualification includes the offline formula/invariant gates, native unit tests and Chromium fixture interaction. Browser CI is pinned to Ubuntu 24.04 because Playwright's installed Chromium version is not supported on the newer Ubuntu 26.04 runner image.

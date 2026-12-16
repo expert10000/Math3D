@@ -1,3 +1,4 @@
+import {NATIVE_SPECIAL_FUNCTIONS,nativeSpecialFunctions,isNativeSpecialFunction,nativeSpecialFunctionInDomain} from "./nativeSpecialFunctions";
 export const GRAPH2D_EXPRESSION_AST_VERSION = 1 as const;
 export const GRAPH2D_EXPRESSION_MAX_BYTES = 2048;
 export const GRAPH2D_EXPRESSION_MAX_NODES = 256;
@@ -31,7 +32,7 @@ export type Graph2DEvaluationResult = Readonly<
 
 export const GRAPH2D_FUNCTIONS = ["sin", "cos", "tan", "asin", "acos", "atan", "sec", "csc", "cot",
   "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "sqrt", "cbrt", "abs", "exp", "ln", "log",
-  "log2", "sinc", "sign", "floor", "ceil", "round", "trunc"] as const;
+  "log2", "sinc", "sign", "floor", "ceil", "round", "trunc", ...NATIVE_SPECIAL_FUNCTIONS] as const;
 export type Graph2DFunctionName = (typeof GRAPH2D_FUNCTIONS)[number];
 const functionSet = new Set<string>(GRAPH2D_FUNCTIONS);
 const constants: Readonly<Record<string, number>> = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
@@ -41,7 +42,7 @@ const functions: Readonly<Record<Graph2DFunctionName, (value: number) => number>
   sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10,
   log2: Math.log2, sinc: value => value === 0 ? 1 : Math.sin(value) / value,
-  sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: Math.round, trunc: Math.trunc,
+  ...nativeSpecialFunctions, sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: Math.round, trunc: Math.trunc,
 };
 
 type Token = Readonly<{ kind: "number" | "identifier" | "operator" | "left" | "right" | "end"; text: string; start: number; end: number }>;
@@ -210,7 +211,8 @@ export const evaluateGraph2DExpression = (
       }
       case "call": {
         const argument = compute(node.argument, depth + 1);
-        if ((node.functionName === "sqrt" && argument < 0) ||
+        if ((isNativeSpecialFunction(node.functionName)&&!nativeSpecialFunctionInDomain(node.functionName,argument)) ||
+            (node.functionName === "sqrt" && argument < 0) ||
             ((node.functionName === "ln" || node.functionName === "log" || node.functionName === "log2") && argument <= 0) ||
             ((node.functionName === "asin" || node.functionName === "acos") && Math.abs(argument) > 1) ||
             (node.functionName === "acosh" && argument < 1) ||

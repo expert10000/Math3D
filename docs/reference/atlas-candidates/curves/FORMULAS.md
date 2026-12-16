@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — 116 mathematical definitions
+# Math3D Curve Atlas — 126 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -396,6 +396,32 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Chasles cubic (homogeneous example) — `chasles-homogeneous-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$- a^{2} y + x^{3} + y^{3}=0$$
+
+`x**3+y**3-a**2*y = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Fixed finite real viewport.
+
+**Geometry:** A member of the Chasles family: a homogeneous cubic in x,y equal to a linear y term.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Chasles cubic (homogeneous example)](https://mathcurve.com/courbes2d.gb/cubicdechasles/cubicdechasles.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Cissoid of Diocles — `cissoid-diocles`
 
 **Parameters:** `a=1` (positive).
@@ -649,6 +675,32 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Cubical hyperbola](https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Divergent parabola (nondegenerate cubic) — `divergent-parabola`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$- a^{3} - a^{2} x + a y^{2} - x^{3}=0$$
+
+`a*y**2-x**3-a**2*x-a**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Bounded plotting window on a real nonsingular cubic.
+
+**Geometry:** An example of the Newton family y²=P3(x), with three distinct roots over the complex numbers, one real.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Divergent parabola (nondegenerate cubic)](https://mathcurve.com/courbes2d.gb/paraboledivergente/paraboledivergente.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
 
@@ -979,6 +1031,42 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 Independent normalized definition of a named curve/surface or explicit subfamily.
 
 **Additional formula references:** [1](https://mathworld.wolfram.com/KeplersFolium.html).
+
+---
+
+### Kiss curve (quintic) — `kiss-quintic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(1 - t^{2}\right)\quad y=a t \left(1 - t^{2}\right)^{2}$$
+
+`x = a*(1-t**2); y = a*t*(1-t**2)**2`
+
+Display intervals: [-1.6, 1.6].
+
+**Implicit:**
+
+$$a y^{2} - \frac{x^{4} \left(a - x\right)}{a^{2}}=0$$
+
+`a*y**2-(a-x)*x**4/a**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Finite chart including the tangential closing point at x=0 and the unbounded branches truncated in t.
+
+**Geometry:** Normalized meridian of the kiss surface; y²=(1−x)x⁴ in unit coordinates.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kiss curve (quintic)](https://mathcurve.com/courbes2d.gb/bouche/bouche.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/KissSurface.html).
 
 ---
 
@@ -1776,6 +1864,32 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Barycentric curve of a uniformly traversed circle — `barycentric-circle`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \operatorname{sinc}{\left(t \right)}\quad y=\frac{a t \operatorname{sinc}^{2}{\left(\frac{t}{2} \right)}}{2}$$
+
+`x = a*sinc(t); y = a*t*sinc(t/2)**2/2`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Includes the continuous limit at t=0; one turn of the generating circle.
+
+**Geometry:** Centroid of the portion of a uniformly parametrized circular arc between 0 and t.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Barycentric curve of a uniformly traversed circle](https://mathcurve.com/courbes2d.gb/barycentric/barycentric.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Beetle (translated astroid pedal) — `beetle-astroid-pedal`
 
 **Parameters:** `a=1` (positive).
@@ -1799,6 +1913,32 @@ Display intervals: [0, 2*pi].
 **Reference:** [MathCurve — Beetle (translated astroid pedal)](https://mathcurve.com/courbes2d.gb/scarabee/scarabee.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Besace (oblique Viviani projection) — `besace-viviani`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{\sqrt{2} a \left(\sin{\left(t \right)} \cos{\left(t \right)} + \cos^{2}{\left(t \right)}\right)}{2}\quad y=a \sin{\left(t \right)}$$
+
+`x = a*(cos(t)**2+cos(t)*sin(t))/sqrt(2); y = a*sin(t)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Full periodic chart, horizontal projection at 45 degrees.
+
+**Geometry:** Projection of a Viviani curve onto a plane parallel to its cylinder axis; a specific besace member.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Besace (oblique Viviani projection)](https://mathcurve.com/courbes2d.gb/besace/besace.shtml).
+
+Specific projection constructed from the geometric definition.
 
 ---
 
@@ -1877,6 +2017,32 @@ Display intervals: [0, 2*pi].
 **Reference:** [MathCurve — Fish curve (oblique Viviani projection)](https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml).
 
 Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Holditch curve (ellipse chord midpoint) — `holditch-ellipse`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- 4 a \sqrt{\frac{- \frac{\sin^{2}{\left(t \right)}}{4} - \frac{\cos^{2}{\left(t \right)}}{16} + 1}{4 \sin^{2}{\left(t \right)} + \cos^{2}{\left(t \right)}}} \sin{\left(t \right)}\quad y=a \sqrt{\frac{- \frac{\sin^{2}{\left(t \right)}}{4} - \frac{\cos^{2}{\left(t \right)}}{16} + 1}{4 \sin^{2}{\left(t \right)} + \cos^{2}{\left(t \right)}}} \cos{\left(t \right)}$$
+
+`x = -4*a*sin(t)*sqrt((1-cos(t)**2/16-sin(t)**2/4)/(4*sin(t)**2+cos(t)**2)); y = a*cos(t)*sqrt((1-cos(t)**2/16-sin(t)**2/4)/(4*sin(t)**2+cos(t)**2))`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Ellipse semiaxes 2a,a; chord length a. Both endpoints exist at every direction.
+
+**Geometry:** The midpoint of a fixed-length chord sliding around an ellipse.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Holditch curve (ellipse chord midpoint)](https://mathcurve.com/courbes2d.gb/holditch/holditch.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1963,6 +2129,32 @@ Display intervals: [-2*pi, 2*pi].
 **Reference:** [MathCurve — Median of two trigonometric graphs](https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml).
 
 Specific independently derived example of the referenced construction; not a general operator.
+
+---
+
+### Negative pedal of an ellipse — `negative-pedal-ellipse`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(7 \sin^{2}{\left(t \right)} + 4 \cos^{2}{\left(t \right)}\right) \cos{\left(t \right)}}{2}\quad y=a \left(\sin^{2}{\left(t \right)} - 2 \cos^{2}{\left(t \right)}\right) \sin{\left(t \right)}$$
+
+`x = a*cos(t)*(4*cos(t)**2+7*sin(t)**2)/2; y = a*sin(t)*(sin(t)**2-2*cos(t)**2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Ellipse semiaxes 2a,a; pole at center. Envelope chart includes cusp limits.
+
+**Geometry:** Envelope of the lines through the ellipse points perpendicular to their radial vectors.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Negative pedal of an ellipse](https://mathcurve.com/courbes2d.gb/antipodaire/antipodaire.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -2598,11 +2790,11 @@ $$x=a C\left(t\right)\quad y=a S\left(t\right)$$
 
 Display intervals: [-3, 3].
 
-**Domain:** t is real; Fresnel C,S convention integrates cos(pi*u**2/2), sin(pi*u**2/2) respectively.
+**Domain:** Finite normalized Fresnel interval [-3,3] inside the native bounded special-function domain [-8,8].
 
-**Geometry:** Unit-rate arc length scaled by a; signed curvature pi*t/a.
+**Geometry:** Normalized Fresnel integrals evaluated by bounded native binary64 quadrature; not an asymptotic or complex backend.
 
-**Capabilities:** Fresnel-C, Fresnel-S, scientific-backend.
+**Capabilities:** native-special-functions.
 
 **Presets:** default.
 
@@ -2673,6 +2865,34 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Reference:** [MathCurve — Cardioid](https://mathcurve.com/courbes2d.gb/cardioid/cardioid.shtml).
 
 reference entry; independent normalized mathematical definition
+
+---
+
+### Catalan roulette curve — `catalan-roulette`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a}{1 - \theta^{2}}$$
+
+`r = a/(1-theta**2)`
+
+Display intervals: [-6, -1), (-1, 1), (1, 6].
+
+**Domain:** Three separated bounded signed-radius intervals; poles at ±1 are excluded.
+
+**Geometry:** Evolute of the tractrix spiral and inverse roulette for a circle tangent to its base.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Catalan roulette curve](https://mathcurve.com/courbes2d.gb/catalan/catalan.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/CatalanCurve.html).
 
 ---
 
@@ -2841,6 +3061,32 @@ Display intervals: [0, 4*pi].
 Independent normalized definition of a named curve/surface or explicit subfamily.
 
 **Additional formula references:** [1](https://mathworld.wolfram.com/FreethsNephroid.html).
+
+---
+
+### Jerabek curve (k=2) — `jerabek-k2`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a \left(2 \cos{\left(\theta \right)} - 1\right)}{2 - \cos{\left(\theta \right)}}$$
+
+`r = a*(2*cos(theta)-1)/(2-cos(theta))`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Signed radius, fixed ratio OP/OA=2.
+
+**Geometry:** With A=(a,0), P=2a(cos θ,sin θ), M lies on OP and (P−A)⋅(M−A)=0.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Jerabek curve (k=2)](https://mathcurve.com/courbes2d.gb/jerabek/jerabek.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -3425,6 +3671,32 @@ Display intervals: [0.2, 2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Si–Ci curve (bounded series approximation)](https://mathcurve.com/courbes2d.gb/sici/sici.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Si–Ci curve (native special functions) — `sici-native`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \operatorname{Ci}{\left(t \right)}\quad y=a \operatorname{Si}{\left(t \right)}$$
+
+`x = a*ci(t); y = a*si(t)`
+
+Display intervals: [0.02, 64].
+
+**Domain:** Positive bounded real parameter; Ci is singular at zero; native numerical range ends at 64.
+
+**Geometry:** Real cosine and sine integrals evaluated by bounded native binary64 quadrature; independent series approximation retained.
+
+**Capabilities:** native-special-functions.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Si–Ci curve (native special functions)](https://mathcurve.com/courbes2d.gb/sici/sici.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
 

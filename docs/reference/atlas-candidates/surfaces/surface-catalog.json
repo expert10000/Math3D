@@ -7674,6 +7674,420 @@
       "relatedSurfaceIds": [
         "ellipsoid"
       ]
+    },
+    {
+      "id": "oloid-support-patch",
+      "name": "Oloid (regular supporting-ruling patch)",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*((1-v)*cos(u)+v*(1+cos(u)/(1-cos(u))))",
+            "y": "a*(1-v)*sin(u)",
+            "z": "a*v*sqrt(1-(cos(u)/(1-cos(u)))**2)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "pi/2+0.1",
+              "max": "pi-0.1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0.04",
+              "max": "0.96",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(v \\left(1 + \\frac{\\cos{\\left(u \\right)}}{1 - \\cos{\\left(u \\right)}}\\right) + \\left(1 - v\\right) \\cos{\\left(u \\right)}\\right)\\quad y=a \\left(1 - v\\right) \\sin{\\left(u \\right)}\\quad z=a v \\sqrt{1 - \\frac{\\cos^{2}{\\left(u \\right)}}{\\left(1 - \\cos{\\left(u \\right)}\\right)^{2}}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One interior developable patch; two equal circles in perpendicular planes, each through the other center. Boundary circles and endpoints excluded.",
+      "geometryNotes": "Each ruling joins a common supporting tangent-plane pair on the defining circles. No complete hull or seam claim.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/orthobicycle/orthobicycle.shtml",
+        "indexLinkId": 166,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "K": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "constant-pressure-tower",
+      "name": "Tower with constant pressure (exponential radius)",
+      "category": "revolution",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*exp(-u)*cos(v)",
+            "y": "a*exp(-u)*sin(v)",
+            "z": "a*u"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-1",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a e^{- u} \\cos{\\left(v \\right)}\\quad y=a e^{- u} \\sin{\\left(v \\right)}\\quad z=a u"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Finite height range; positive exponential radius.",
+      "geometryNotes": "Revolution of a logarithmic meridian about its asymptote. Cross-sectional area decays exponentially with height.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/tour%20a%20pression%20constante/pressionconstante.shtml",
+        "indexLinkId": 112,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "focal-parabolic-cylinder",
+      "name": "Focal sheet of a parabolic cylinder",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "-a*u**3",
+            "y": "a*v",
+            "z": "a*(1+3*u**2/2)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.15",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=- a u^{3}\\quad y=a v\\quad z=a \\left(\\frac{3 u^{2}}{2} + 1\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive regular branch, excludes the singular line of the evolute.",
+      "geometryNotes": "Locus of the finite principal curvature centers of z=x²/(2a), extruded along y.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/focale/focale.shtml",
+        "indexLinkId": 110,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "parabolic-cylinder"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "K": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "guimard-related-roof",
+      "name": "Guimard-related sinusoidal ruled roof",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*v*cos(u)",
+            "y": "a*v*sin(u)",
+            "z": "a*((1-v)*sin(u)+v*sin(2*u))"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "0.12",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a v \\cos{\\left(u \\right)}\\quad y=a v \\sin{\\left(u \\right)}\\quad z=a \\left(v \\sin{\\left(2 u \\right)} + \\left(1 - v\\right) \\sin{\\left(u \\right)}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive radial parameter avoids the axis degeneracy.",
+      "geometryNotes": "Independent example of straight rulings from a sinusoidally moving axial point to a two-arch cylindrical sinusoid.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/guimard/guimard.shtml",
+        "indexLinkId": 121,
+        "relationship": "Related construction example, not a transcription of the historical roof formula.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "kiss-surface",
+      "name": "Kiss surface (quintic of revolution)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "a**3*(x**2+y**2)-(a-z)*z**4"
+          },
+          "plotBox": [
+            -4,
+            4,
+            -4,
+            4,
+            -4,
+            4
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "0",
+              "z": "a"
+            },
+            {
+              "x": "a*sqrt(2)",
+              "y": "0",
+              "z": "-a"
+            },
+            {
+              "x": "0",
+              "y": "a*sqrt(2)",
+              "z": "-a"
+            }
+          ],
+          "latex": "a^{3} \\left(x^{2} + y^{2}\\right) - z^{4} \\left(a - z\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Whole bounded implicit locus with singular origin; negative-z branch included.",
+      "geometryNotes": "Revolution of the kiss quintic around its x-axis (renamed z).",
+      "requiresCapabilities": [
+        "implicit-contouring",
+        "singularity-masks"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d/bouche/bouche.shtml",
+        "indexLinkId": 109,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/KissSurface.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "spherical-catacaustic-patch",
+      "name": "Spherical catacaustic (parallel-line envelope patch)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(3*cos(u)-cos(3*u))/4",
+            "y": "(a*(3*sin(u)-sin(3*u))/4)*cos(v)",
+            "z": "(a*(3*sin(u)-sin(3*u))/4)*sin(v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.15",
+              "max": "1.4",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{a \\left(3 \\cos{\\left(u \\right)} - \\cos{\\left(3 u \\right)}\\right)}{4}\\quad y=\\frac{a \\left(3 \\sin{\\left(u \\right)} - \\sin{\\left(3 u \\right)}\\right) \\cos{\\left(v \\right)}}{4}\\quad z=\\frac{a \\left(3 \\sin{\\left(u \\right)} - \\sin{\\left(3 u \\right)}\\right) \\sin{\\left(v \\right)}}{4}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Regular meridian patch of the reflected-line envelope, not a finite-distance optical simulation.",
+      "geometryNotes": "Envelope of the meridional reflected lines for a spherical mirror under parallel incidence, then rotated about the incidence axis. Related example, not all catacaustics.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/caustic/caustic.shtml",
+        "indexLinkId": 53,
+        "relationship": "Independent geometric reflected-line envelope example.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
     }
   ]
 }

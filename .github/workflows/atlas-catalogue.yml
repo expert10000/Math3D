@@ -5,6 +5,13 @@ on:
     paths:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
+      - "packages/core/src/nativeSpecialFunctions.ts"
+      - "packages/core/src/mathExpression*.ts"
+      - "packages/core/src/mathematical*.ts"
+      - "packages/core/src/graph2dDerivatives.ts"
+      - "renderer/src/graph2d/graph2dDerivatives.test.ts"
+      - "renderer/src/math/marchingCubes.ts"
+      - "tests/unit/nativeSpecialFunctions.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
@@ -16,6 +23,13 @@ on:
     paths:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
+      - "packages/core/src/nativeSpecialFunctions.ts"
+      - "packages/core/src/mathExpression*.ts"
+      - "packages/core/src/mathematical*.ts"
+      - "packages/core/src/graph2dDerivatives.ts"
+      - "renderer/src/graph2d/graph2dDerivatives.test.ts"
+      - "renderer/src/math/marchingCubes.ts"
+      - "tests/unit/nativeSpecialFunctions.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
@@ -46,6 +60,7 @@ jobs:
           python docs/reference/atlas-candidates/verify_batch03_invariants.py
           python docs/reference/atlas-candidates/verify_batch04_invariants.py
           python docs/reference/atlas-candidates/verify_batch05_invariants.py
+          python docs/reference/atlas-candidates/verify_batch08_invariants.py
           python docs/reference/atlas-candidates/validate_catalogues.py
       - name: Check generated registry and reference manuals
         run: |
@@ -57,7 +72,7 @@ jobs:
           name: atlas-mathematics-${{ github.sha }}
           path: docs/reference/atlas-candidates/*/verification-report.json
   native:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

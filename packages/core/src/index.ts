@@ -365,3 +365,7 @@ export * from "./atlas/atlasDocuments";
 
 export * from "./atlas/atlasConstructions";
 export * from "./atlas/atlasImplicit";
+
+export * from "./nativeSpecialFunctions";
+
+export * from "./atlas/atlasImplicitIntervals";
