@@ -4,8 +4,16 @@ const viewportControls = (target: Locator | Page) => target.getByTestId("geometr
 
 export async function openGeometryInspectorAdvancedTab(page: Page, tab: "selection" | "actions" | "diagnostics" | "geometry") {
   const advanced = page.getByTestId("geometry-inspector-advanced");
-  if ((await advanced.getAttribute("open")) === null) await advanced.locator("summary").click();
-  await advanced.getByTestId(`geometry-right-panel-tab-${tab}`).click();
+  // Focus the disclosure before activation, so any pending parameter edit is committed
+  // before the Inspector opens. Use its native keyboard activation and assert the open state.
+  const summary = advanced.locator("summary");
+  await expect(summary).toBeVisible();
+  await summary.focus();
+  if ((await advanced.getAttribute("open")) === null) await summary.press("Enter");
+  await expect(advanced).toHaveAttribute("open", "");
+  const button = advanced.getByTestId(`geometry-right-panel-tab-${tab}`);
+  await expect(button).toBeVisible();
+  await button.click();
 }
 
 export async function chooseGeometryOrientation(target: Locator | Page, value: "xy" | "free" | "iso") {

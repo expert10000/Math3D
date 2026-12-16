@@ -34,6 +34,11 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     const graphNav = page.getByTestId("workspace-nav-graphs");
     const compactNav = page.locator("button.graph2d-mobile-navigation");
     await expect(compactNav).toBeVisible();
+    // The imported Project can still occupy the narrow overlay; close it using its real control.
+    if (await panel.isVisible()) {
+      await panel.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    }
+    await expect(panel).not.toBeVisible();
     if (await compactNav.getAttribute("aria-expanded") !== "true") {
       await compactNav.click();
     }
