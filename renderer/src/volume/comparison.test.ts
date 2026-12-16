@@ -1,7 +1,7 @@
 import { describe,expect,it } from "vitest";
 import type { VolumeGrid } from "../scene/datasets";
 import { adaptDenseGridVolume } from "./infrastructure";
-import { compareVolumeLabels, compareVolumes, createVolumeComparisonResultStore, getVolumeComparisonResult, publishVolumeComparison } from "./comparison";
+import { compareVolumeLabels, compareVolumes, createVolumeComparisonResultStore, getVolumeComparisonResult, publishVolumeComparison, VOLUME_COMPARISON_CHANGE_MASK } from "./comparison";
 import { connectedComponentsLabelMap, thresholdVolumeMask } from "./segmentation";
 import { createVolumeTypedArrayStore } from "./typedArrayStore";
 import { publishVolumeComparisonEvidence } from "./comparisonPublication";
@@ -41,6 +41,51 @@ it("preserves valid pairs when resampling beside a missing corner", () => {
   expect(result.metrics).toMatchObject({ finitePairCount: 7, missingPairCount: 1, changedVoxelCount: 0, norms: { rmse: 0 } });
   expect(store.get(result.fields.alignedB)).toEqual(Float64Array.of(0, 0.5, 10, 10.5, 100, 100.5, 110, NaN));
   expect(store.get(result.fields.signedDifference)).toEqual(Float32Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
+  expect(store.get(result.fields.changeMask)).toEqual(Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 2));
+});
+
+describe("Volume Compare overlap coverage", () => {
+  const compareShift = (shift: number, identical = false) => {
+    const aGrid = grid([2, 2, 2], () => 10), bGrid = grid([2, 2, 2], (_x, y) => identical ? 10 : 10 + 2 * y, [shift, 0, 0]);
+    const a = volume("coverage-a", aGrid), b = volume("coverage-b", bGrid);
+    const store = createVolumeTypedArrayStore();
+    const summary = compareVolumes({ a: { volume: a, grid: aGrid }, b: { volume: b, grid: bGrid },
+      alignment: "resample-b-to-a", changeThreshold: 1, store });
+    const evidence = publishVolumeComparisonEvidence(a, b, { aKey: a.identity.key, bKey: b.identity.key, summary });
+    return { summary, evidence, mask: store.get(summary.fields.changeMask) };
+  };
+
+  it("exports zero coverage and withholds metrics when the aligned grids have no finite pairs", () => {
+    const { summary, evidence, mask } = compareShift(10);
+    expect(summary.metrics).toMatchObject({
+      finitePairCount: 0, missingPairCount: 8, finitePairFraction: 0,
+      norms: { l1: null, l2: null, linfinity: null, rmse: null },
+      changedFraction: null, unavailableReason: "No finite A/B pairs on the comparison grid.",
+    });
+    expect(mask).toEqual(new Uint8Array(8).fill(VOLUME_COMPARISON_CHANGE_MASK.unpaired));
+    expect(JSON.parse(evidence.reportJson!).comparison).toMatchObject({
+      metrics: summary.metrics, provenance: { changeMaskCodes: { unchanged: 0, changed: 1, unpaired: 2 } },
+    });
+    for (const field of ["l1", "l2", "linfinity", "rmse", "changedFraction"]) expect(evidence.csv).toContain(`"${field}",""`);
+    expect(evidence.csv).toContain('"finitePairFraction","0"');
+    expect(evidence.csv).toContain('"metricsUnavailableReason","No finite A/B pairs on the comparison grid."');
+  });
+
+  it("records the three mask classes and computes the change rate among finite pairs", () => {
+    const { summary, mask } = compareShift(1);
+    expect(summary.metrics).toMatchObject({ finitePairCount: 4, missingPairCount: 4, finitePairFraction: 0.5,
+      changedVoxelCount: 2, unchangedVoxelCount: 2, changedFraction: 0.5, unavailableReason: null });
+    expect(summary.metrics.norms.rmse).toBeCloseTo(Math.SQRT2);
+    expect(mask).toEqual(Uint8Array.of(2, 0, 2, 1, 2, 0, 2, 1));
+  });
+
+  it("preserves genuine zero differences when all pairs are finite", () => {
+    const { summary, mask } = compareShift(0, true);
+    expect(summary.metrics).toMatchObject({ finitePairCount: 8, missingPairCount: 0, finitePairFraction: 1,
+      changedVoxelCount: 0, unchangedVoxelCount: 8, changedFraction: 0, unavailableReason: null,
+      norms: { l1: 0, l2: 0, linfinity: 0, rmse: 0 } });
+    expect(mask).toEqual(new Uint8Array(8));
+  });
 });
 
 describe("Volume Compare Pearson correlation", () => {

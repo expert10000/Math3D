@@ -46,7 +46,7 @@ export function volumeReportCharts(report: VolumeScientificReport): VolumeReport
     const finitePairs = count("Finite pairs"), missing = count("Missing pairs"), changed = count("Changed voxels");
     const threshold = report.result.parameters.threshold;
     const thresholdNote = finite(threshold) ? ` Recorded threshold: ${threshold} ${row("Mean signed difference")?.unit ?? ""}.` : "";
-    if (finitePairs !== null && changed !== null && changed <= finitePairs) composition("comparison-change", "Changed vs unchanged", [
+    if (finitePairs !== null && finitePairs > 0 && changed !== null && changed <= finitePairs) composition("comparison-change", "Changed vs unchanged", [
       { label: "Changed", value: changed, color: "#c78c42" }, { label: "Unchanged", value: finitePairs - changed, color: "#159a95" },
     ], `Shares use finite A/B pairs only. Changed means |B − A| exceeds the recorded threshold.${thresholdNote}`);
     if (finitePairs !== null && missing !== null) composition("comparison-coverage", "Pair coverage", [

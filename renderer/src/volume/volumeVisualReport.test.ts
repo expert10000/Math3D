@@ -39,6 +39,19 @@ describe("portable Volume spatial previews", () => {
     expect(html).toContain('role="img"'); expect(html).toContain("&lt;u&gt;");
     expect(volumeReportMapsHtml([volumeConfusionMap([{ labelA: 0, labelB: 1, count: 17 }])!])).toContain(">17</td>");
   });
+  it("keeps all change-mask states in the legend even for all-unpaired data", () => {
+    const categories = [
+      { value: 0, label: "Unchanged", color: "#167d80" },
+      { value: 1, label: "Changed", color: "#ba6022" },
+      { value: 2, label: "Unpaired", color: "#d8dee5" },
+    ];
+    const maps = volumeFieldMaps("change-mask", "Change mask", Uint8Array.of(2, 2, 2, 2), [2, 2, 1], "", null, false, categories);
+    expect(maps[0]).toMatchObject({ values: [2, 2, 2, 2], range: [0, 2], categories });
+    const html = volumeReportMapsHtml(maps);
+    expect(html).toContain('<title>Unpaired</title>');
+    expect(html).toContain('background:#ba6022"></i>Changed');
+    expect(html).toContain('background:#167d80"></i>Unchanged');
+  });
 });
 
 describe("responsive slice fitting", () => {

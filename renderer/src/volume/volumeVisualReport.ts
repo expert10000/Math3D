@@ -1,23 +1,30 @@
 /** Bounded, portable samples of qualified fields. Values are sampled, never interpolated. */
+export type VolumeReportMapCategory = { value: number; label: string; color: string };
 export type VolumeReportMap = {
   id: string; title: string; caption: string; unit: string;
   width: number; height: number; values: (number | null)[];
   range: [number, number]; diverging: boolean;
   columns?: string[]; rows?: string[];
+  categories?: readonly VolumeReportMapCategory[];
 };
 const finite = (value: number) => Number.isFinite(value) ? value : null;
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const format = (value: number) => Number(value.toPrecision(5)).toLocaleString(undefined, { maximumSignificantDigits: 5 });
 
 export function volumeFieldMaps(id: string, title: string, field: ArrayLike<number>, dimensions: readonly number[],
-  unit: string, mask?: ArrayLike<number> | null, diverging = false): VolumeReportMap[] {
+  unit: string, mask?: ArrayLike<number> | null, diverging = false, categories?: readonly VolumeReportMapCategory[]): VolumeReportMap[] {
   const [nx, ny, nz] = dimensions;
   const count = nx * ny * nz;
   if (dimensions.length !== 3 || !dimensions.every(n => Number.isSafeInteger(n) && n > 0) ||
     field.length !== count || mask && mask.length !== count) return [];
   let low = Infinity; let high = -Infinity;
-  for (let i = 0; i < count; i++) if ((!mask || mask[i]) && Number.isFinite(field[i])) {
-    low = Math.min(low, field[i]); high = Math.max(high, field[i]);
+  if (categories) {
+    low = Math.min(...categories.map(category => category.value));
+    high = Math.max(...categories.map(category => category.value));
+  } else {
+    for (let i = 0; i < count; i++) if ((!mask || mask[i]) && Number.isFinite(field[i])) {
+      low = Math.min(low, field[i]); high = Math.max(high, field[i]);
+    }
   }
   if (!Number.isFinite(low)) return [];
   if (diverging) { high = Math.max(Math.abs(low), Math.abs(high)); low = -high; }
@@ -34,8 +41,9 @@ export function volumeFieldMaps(id: string, title: string, field: ArrayLike<numb
       values.push(mask && !mask[index] ? null : finite(field[index]));
     }
     return { id: `${id}-${plane.name.toLowerCase()}`, title: `${title} · ${plane.name}`, unit, width, height, values,
-      range: [low, high], diverging,
-      caption: `${"XYZ"[plane.axis]} slice ${slice + 1}/${dimensions[plane.axis]} · index-space axes · nearest samples (${width} × ${height}); full-field color range. Gray = invalid.` };
+      range: [low, high], diverging, ...(categories ? { categories } : {}),
+      caption: `${"XYZ"[plane.axis]} slice ${slice + 1}/${dimensions[plane.axis]} · index-space axes · nearest samples (${width} × ${height})` +
+        (categories ? "." : "; full-field color range. Gray = invalid.") };
   });
 }
 
@@ -69,12 +77,22 @@ export function volumeReportMapsHtml(maps: readonly VolumeReportMap[]) {
   return maps.map(map => {
     if (map.values.length !== map.width * map.height || map.width > 32 || map.height > 32) return "";
     const matrix = !!map.columns && !!map.rows;
+    const categories = new Map(map.categories?.map(category => [category.value, category]));
+    const legend = map.categories
+      ? `<div class="volume-map-categories" style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px">${map.categories.map(category =>
+        `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:10px;height:10px;background:${escape(category.color)}"></i>${escape(category.label)}</span>`).join("")}</div>`
+      : `<div class="volume-map-scale" style="--map-low:${volumeMapColor(map.range[0], map.range, map.diverging)};--map-mid:${volumeMapColor((map.range[0] + map.range[1]) / 2, map.range, map.diverging)};--map-high:${volumeMapColor(map.range[1], map.range, map.diverging)}"><span>${escape(format(map.range[0]))}</span><i></i><span>${escape(format(map.range[1]))} ${escape(map.unit)}</span></div>`;
     return `<figure class="volume-field-map" data-testid="volume-report-map-${escape(map.id)}"><figcaption><strong>${escape(map.title)}</strong></figcaption>${matrix
       ? `<div class="volume-confusion-scroll"><table><thead><tr><th>A / B</th>${map.columns!.map(label => `<th>${escape(label)}</th>`).join("")}</tr></thead><tbody>${map.rows!.map((label, y) => `<tr><th>${escape(label)}</th>${map.columns!.map((column, x) => {
         const value = map.values[x + y * map.width]; return `<td style="background:${volumeMapColor(value, map.range, false)};color:${value != null && map.range[1] > 0 && value / map.range[1] > .55 ? "white" : "#193f53"}" title="${escape(label)} → ${escape(column)}: ${escape(value)}">${escape(value)}</td>`;
       }).join("")}</tr>`).join("")}</tbody></table></div>`
-      : `<svg viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img" aria-label="${escape(map.title)}" style="image-rendering:pixelated">${map.values.map((value, i) => `<rect x="${i % map.width}" y="${map.height - 1 - Math.floor(i / map.width)}" width="1" height="1" fill="${volumeMapColor(value, map.range, map.diverging)}"><title>${value == null ? "Invalid sample" : escape(format(value))} ${escape(map.unit)}</title></rect>`).join("")}</svg>`}
-      <div class="volume-map-scale" style="--map-low:${volumeMapColor(map.range[0], map.range, map.diverging)};--map-mid:${volumeMapColor((map.range[0] + map.range[1]) / 2, map.range, map.diverging)};--map-high:${volumeMapColor(map.range[1], map.range, map.diverging)}"><span>${escape(format(map.range[0]))}</span><i></i><span>${escape(format(map.range[1]))} ${escape(map.unit)}</span></div><p>${escape(map.caption)}</p></figure>`;
+      : `<svg viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img" aria-label="${escape(map.title)}" style="image-rendering:pixelated">${map.values.map((value, i) => {
+        const category = value === null ? undefined : categories.get(value);
+        const color = category?.color ?? volumeMapColor(value, map.range, map.diverging);
+        const label = category?.label ?? (value === null ? "Invalid sample" : format(value));
+        return `<rect x="${i % map.width}" y="${map.height - 1 - Math.floor(i / map.width)}" width="1" height="1" fill="${escape(color)}"><title>${escape(label)}${map.unit ? ` ${escape(map.unit)}` : ""}</title></rect>`;
+      }).join("")}</svg>`}
+      ${legend}<p>${escape(map.caption)}</p></figure>`;
   }).join("");
 }
 

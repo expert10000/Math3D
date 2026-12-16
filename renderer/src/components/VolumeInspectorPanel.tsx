@@ -971,6 +971,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <button type="button" onClick={() => onExportComparison("json")} disabled={!comparisonSummary}>Export JSON</button>
             <button type="button" onClick={() => onExportComparison("csv")} disabled={!comparisonSummary}>Export CSV</button>
             <button type="button" onClick={() => onExportComparison("receipt")}>Receipt</button>
+            <button type="button" onClick={() => setActiveTab("reports")} disabled={!comparisonSummary}>Open Reports</button>
           </div>
           <DetailRow label="Volume A" value={comparisonBaselineLabel ?? "Not captured"} />
           <DetailRow label="Volume B" value={volumeObject.identity.label} />
@@ -1009,16 +1010,22 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
               <DetailRow label="Position scale to target" value={`A ×${comparisonSummary.provenance.coordinates.volumeA.scaleToTarget} · B ×${comparisonSummary.provenance.coordinates.volumeB.scaleToTarget}`} />
               <DetailRow label="Scalar units" value={comparisonSummary.provenance.coordinates.valueUnits} />
               <DetailRow label="Finite / missing pairs" value={`${comparisonSummary.metrics.finitePairCount.toLocaleString()} / ${comparisonSummary.metrics.missingPairCount.toLocaleString()}`} />
+              <DetailRow label="Pair coverage" value={`${(comparisonSummary.metrics.finitePairFraction * 100).toFixed(2)}% of target voxels`} />
+              {comparisonSummary.metrics.unavailableReason && (
+                <DetailRow label="Comparison metrics unavailable" value={comparisonSummary.metrics.unavailableReason} />
+              )}
               <DetailRow label="Mean signed Δ" value={formatNumber(comparisonSummary.metrics.signedMeanDifference ?? Number.NaN)} />
               <DetailRow label="Mean |Δ|" value={formatNumber(comparisonSummary.metrics.absoluteMeanDifference ?? Number.NaN)} />
-              <DetailRow label="L1 / L2 / L∞" value={`${formatNumber(comparisonSummary.metrics.norms.l1)} / ${formatNumber(comparisonSummary.metrics.norms.l2)} / ${formatNumber(comparisonSummary.metrics.norms.linfinity)}`} />
-              <DetailRow label="RMSE" value={formatNumber(comparisonSummary.metrics.norms.rmse)} />
+              <DetailRow label="L1 / L2 / L∞" value={`${formatNumber(comparisonSummary.metrics.norms.l1 ?? Number.NaN)} / ${formatNumber(comparisonSummary.metrics.norms.l2 ?? Number.NaN)} / ${formatNumber(comparisonSummary.metrics.norms.linfinity ?? Number.NaN)}`} />
+              <DetailRow label="RMSE" value={formatNumber(comparisonSummary.metrics.norms.rmse ?? Number.NaN)} />
               <DetailRow label="Correlation" value={formatNumber(comparisonSummary.metrics.correlation ?? Number.NaN)} />
               <DetailRow label="Correlation method" value={VOLUME_PEARSON_METHOD_LABEL} />
               {comparisonSummary.provenance.correlation.unavailableReason && (
                 <DetailRow label="Correlation unavailable" value={comparisonSummary.provenance.correlation.unavailableReason} />
               )}
-              <DetailRow label="Changed voxels" value={`${comparisonSummary.metrics.changedVoxelCount.toLocaleString()} · ${(comparisonSummary.metrics.changedFraction * 100).toFixed(2)}%`} />
+              <DetailRow label="Changed voxels" value={comparisonSummary.metrics.changedFraction === null ? "n/a"
+                : `${comparisonSummary.metrics.changedVoxelCount.toLocaleString()} · ${(comparisonSummary.metrics.changedFraction * 100).toFixed(2)}% of finite pairs`} />
+              <DetailRow label="Unchanged / unpaired voxels" value={`${comparisonSummary.metrics.unchangedVoxelCount.toLocaleString()} / ${comparisonSummary.metrics.missingPairCount.toLocaleString()}`} />
             </div>
           )}
           {comparisonError && <div role="alert" style={{ color: "#b42318", fontSize: 10 }}>{comparisonError}</div>}

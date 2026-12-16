@@ -788,6 +788,109 @@ test.describe("Volume v1 acceptance", () => {
     } finally { await closeSurfaceApp(ctx); }
   });
 
+  test("Volume Compare qualifies zero and partial coverage in the inspector, maps and exports", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      const details = (label: string) => compare.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const reports = inspector.getByTestId("volume-reports");
+      const mask = reports.getByTestId("volume-report-map-change-mask-xy");
+      const exportJson = compare.getByRole("button", { name: "Export JSON", exact: true });
+      const exportCsv = compare.getByRole("button", { name: "Export CSV", exact: true });
+      const importRaw = async (label: string, originX: number, identical = false) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(8 * 8);
+        for (let i = 0; i < 8; i++) {
+          const value = identical ? 10 : 10 + 2 * (Math.floor(i / 2) % 2);
+          payload.writeDoubleLE(value, i * 8);
+        }
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], origin: [originX, 0, 0], spacing: [1, 1, 1], scalarType: "float64",
+          components: 1, centering: "point", byteOrder: "little-endian", positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(`${label}.raw`);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("compare");
+      };
+      const download = async (filename: string, button: Locator) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await button.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+      const openReport = async () => {
+        await compare.getByRole("button", { name: "Open Reports", exact: true }).click();
+        await reports.getByTestId("volume-report-entry").filter({ hasText: "Volume A/B comparison" }).click();
+      };
+      const run = () => compare.getByTestId("volume-compare-run").click();
+
+      await importRaw("coverage-a", 0, true);
+      await compare.getByTestId("volume-compare-capture-a").click();
+      await importRaw("coverage-disjoint", 10);
+      await compare.getByLabel("Volume comparison alignment").selectOption("resample-b-to-a");
+      await compare.getByLabel("Change threshold").fill("1");
+      await run();
+      await expect(details("Finite / missing pairs")).toHaveText("0 / 8");
+      await expect(details("Pair coverage")).toHaveText("0.00% of target voxels");
+      await expect(details("L1 / L2 / L∞")).toHaveText("n/a / n/a / n/a");
+      await expect(details("Changed voxels")).toHaveText("n/a");
+      const disjoint = JSON.parse(await download("disjoint-compare.json", exportJson));
+      expect(disjoint.comparison.metrics).toMatchObject({
+        finitePairFraction: 0, norms: { l1: null, l2: null, linfinity: null, rmse: null }, changedFraction: null,
+        unavailableReason: "No finite A/B pairs on the comparison grid.",
+      });
+      const csv = await download("disjoint-compare.csv", exportCsv);
+      expect(csv).toContain('"finitePairFraction","0"');
+      expect(csv).toContain('"l1",""');
+      expect(csv).toContain('"changedFraction",""');
+      await openReport();
+      await expect(mask.locator("rect title")).toHaveText(Array(4).fill("Unpaired"));
+      await expect(reports.getByTestId("volume-report-map-difference-xy")).toHaveCount(0);
+
+      await importRaw("coverage-partial", 1);
+      await expect(exportJson).toBeDisabled();
+      await expect(exportCsv).toBeDisabled();
+      await run();
+      await expect(details("Finite / missing pairs")).toHaveText("4 / 4");
+      await expect(details("Pair coverage")).toHaveText("50.00% of target voxels");
+      await expect(details("Changed voxels")).toHaveText("2 · 50.00% of finite pairs");
+      await expect(details("Unchanged / unpaired voxels")).toHaveText("2 / 4");
+      await openReport();
+      await expect(mask.locator("rect title")).toHaveText(["Unpaired", "Unchanged", "Unpaired", "Changed"]);
+      const report = JSON.parse(await download("partial-compare-report.json", reports.getByRole("button", { name: "Export report JSON", exact: true })));
+      expect(report.measurements).toEqual(expect.arrayContaining([
+        { quantity: "Finite pair fraction", value: 0.5, unit: "dimensionless" },
+        { quantity: "Changed fraction", value: 0.5, unit: "dimensionless" },
+        { quantity: "Unchanged voxels", value: 2, unit: "count" },
+      ]));
+      expect(report.maps.find((map: { id: string }) => map.id === "change-mask-xy").values).toEqual([2, 0, 2, 1]);
+
+      await importRaw("coverage-identical", 0, true);
+      await run();
+      await expect(details("Pair coverage")).toHaveText("100.00% of target voxels");
+      await expect(details("L1 / L2 / L∞")).toHaveText("0 / 0 / 0");
+      await expect(details("Changed voxels")).toHaveText("0 · 0.00% of finite pairs");
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume exports a current cell label boundary and reopens it as a closed Mesh", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {
