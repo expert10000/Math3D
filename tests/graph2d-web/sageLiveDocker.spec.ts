@@ -86,40 +86,58 @@ test("web Number Theory runs GCD and modular inverse through live Docker", async
   }
 });
 
-test("browser Sage Docker cancel reaches the live service", async ({ page }) => {
+test("browser Sage Docker cancel reaches the live service", async ({ page, request }) => {
   await page.goto("/");
-  // Wait for the loaded workspace rather than racing the module startup on CI.
   await expect(page.getByTestId("workspace-nav-number_theory")).toBeVisible();
+  // Warm the actual /run connection and CORS preflight with a genuine Sage result.
+  const warmup = await page.evaluate(async () => {
+    const bridge = (window as unknown as Window & { sageService: {
+      run: (request: unknown) => Promise<{ success: boolean }>;
+    } }).sageService;
+    return bridge.run({ jobId: crypto.randomUUID(), backend: "docker", operation: "sage.symbolic.expand",
+      params: { expression: "(x+y)^2", variables: ["x", "y"] } });
+  });
+  expect(warmup.success).toBe(true);
+
   const jobId = await page.evaluate(() => crypto.randomUUID());
-  const isJobRequest = (request: import("@playwright/test").Request, path: string) =>
-    request.method() === "POST" && request.url() === `http://127.0.0.1:8767/${path}` &&
-    request.postDataJSON()?.jobId === jobId;
-  // Synchronize on the actual outgoing run request, not a renderer timer that
-  // can fire after Sage has already completed. Both requests go to real Docker.
-  const dispatched = page.waitForRequest(request => isJobRequest(request, "run"));
-  const running = page.evaluate(async (id) => {
-    const bridge = (window as unknown as Window & { sageService: {
-      run: (request: unknown) => Promise<unknown>;
-    } }).sageService;
-    try {
-      await bridge.run({ jobId: id, backend: "docker", operation: "sage.symbolic.expand",
-        params: { expression: "(x+y+z)^50", variables: ["x", "y", "z"] } });
-      return "";
-    } catch (caught) { return String(caught); }
-  }, jobId);
-  await dispatched;
-  const cancelResponse = page.waitForResponse(response => isJobRequest(response.request(), "cancel"));
-  const cancelled = await page.evaluate(async (id) => {
-    const bridge = (window as unknown as Window & { sageService: {
-      cancel: (jobId: string) => Promise<{ ok: boolean }>;
-    } }).sageService;
-    return bridge.cancel(id);
-  }, jobId);
-  const response = await cancelResponse;
+  const isJobRequest = (req: import("@playwright/test").Request, path: string) =>
+    req.method() === "POST" && req.url() === `http://127.0.0.1:8767/${path}` &&
+    req.postDataJSON()?.jobId === jobId;
+  // Initiate both real requests in the same renderer task. A separate Playwright
+  // evaluate can be queued behind a busy renderer until the job has already finished.
+  const [dispatched, response, outcome] = await Promise.all([
+    page.waitForRequest(req => isJobRequest(req, "run")),
+    page.waitForResponse(res => isJobRequest(res.request(), "cancel")),
+    page.evaluate(async (id) => {
+      const bridge = (window as unknown as Window & { sageService: {
+        run: (request: unknown) => Promise<unknown>;
+        cancel: (jobId: string) => Promise<{ ok: boolean }>;
+      } }).sageService;
+      const running = bridge.run({ jobId: id, backend: "docker", operation: "sage.symbolic.expand",
+        params: { expression: "(x+y+z)^50", variables: ["x", "y", "z"] } })
+        .then(() => "", (caught: unknown) => String(caught));
+      const cancelled = await bridge.cancel(id);
+      return { cancelled, error: await running };
+    }, jobId),
+  ]);
+  expect(dispatched.postDataJSON()).toMatchObject({ jobId, operation: "sage.symbolic.expand" });
   expect(response.ok()).toBe(true);
   expect(await response.json()).toMatchObject({ ok: true });
-  expect(cancelled.ok).toBe(true);
-  expect(await running).toContain("cancelled");
+  expect(outcome.cancelled.ok).toBe(true);
+  expect(outcome.error).toContain("cancelled");
+
+  // Prove the real worker also honors the supported early-cancel ordering, not
+  // just the browser's rejection of the result. No test-only operation or stub.
+  const earlyJobId = `${jobId}-early`;
+  const earlyCancel = await request.post("http://127.0.0.1:8767/cancel", { data: { jobId: earlyJobId } });
+  expect(earlyCancel.ok()).toBe(true);
+  expect(await earlyCancel.json()).toMatchObject({ ok: true });
+  const earlyRun = await request.post("http://127.0.0.1:8767/run", { data: {
+    jobId: earlyJobId, backend: "docker", operation: "sage.symbolic.expand",
+    params: { expression: "(x+y+z)^50", variables: ["x", "y", "z"] },
+  } });
+  expect(earlyRun.ok()).toBe(true);
+  expect(await earlyRun.json()).toMatchObject({ success: false, errorCode: "cancelled" });
 });
 
 // One live session retains all Compute records; the final audit runs two operations.
