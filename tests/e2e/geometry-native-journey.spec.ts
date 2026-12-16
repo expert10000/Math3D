@@ -75,6 +75,8 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     await expect(stages).toBeHidden();
     await expect(journey).toBeHidden();
     await expect(tools).toBeHidden();
+    await page.getByTestId("geometry-viewer-controls-mode-button").click();
+    await page.getByTestId("geometry-viewer-controls-mode-compact").click();
     const standardTop = await viewerTop();
     expect(standardTop).toBeLessThanOrEqual(180);
     const selection = page.getByTestId("geometry-selection-options");
@@ -94,6 +96,28 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     await page.keyboard.press("Escape");
     await expect(selection).toBeFocused();
     await expect(selection).toHaveAttribute("aria-expanded", "false");
+
+    await page.getByTestId("geometry-viewer-controls-mode-button").click();
+    await page.getByTestId("geometry-viewer-controls-mode-normal").click();
+    await expect(viewport).toHaveAttribute("data-presentation", "inline");
+    await expect(page.getByTestId("geometry-viewer-controls-mode")).toContainText("Controls: Inline");
+    const inlineTop = await viewerTop();
+    await selection.click();
+    await expect(page.getByTestId("geometry-object-quick-controls")).toBeVisible();
+    await expect.poll(viewerTop).toBeGreaterThan(inlineTop);
+    await selection.click();
+    await expect.poll(viewerTop).toBeCloseTo(inlineTop, 0);
+    const references = viewport.getByRole("button", { name: "References", exact: true });
+    await references.click();
+    await expect(viewport.getByTestId("geometry-reference-menu")).toBeVisible();
+    await expect.poll(viewerTop).toBeGreaterThan(inlineTop);
+    await camera.click();
+    await expect(viewport.getByTestId("geometry-reference-menu")).toBeHidden();
+    await camera.click();
+    await expect.poll(viewerTop).toBeCloseTo(inlineTop, 0);
+    await page.getByTestId("geometry-viewer-controls-mode-button").click();
+    await page.getByTestId("geometry-viewer-controls-mode-compact").click();
+    await expect(viewport).toHaveAttribute("data-presentation", "compact");
     await toolsToggle.click();
     await expect(tools).toBeVisible();
     await expect(journey).toBeHidden();
