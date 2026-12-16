@@ -10,7 +10,7 @@ const baseUrlRaw = (import.meta as any)?.env?.VITE_SAGE_SERVICE_URL as string | 
 const sageBaseUrl = (baseUrlRaw?.trim() || "http://127.0.0.1:8767").replace(/\/+$/, "");
 const localSageBaseUrl = "/api/sage";
 const privateSageBaseUrl = "/api/sage-private";
-const dockerJobs = new Map<string, AbortController>();
+const dockerJobs = new Map<string, { controller: AbortController; cancellationRequested: boolean }>();
 const privateJobs = new Map<string, AbortController>();
 
 const sageServiceUnavailableMessage =
@@ -93,12 +93,19 @@ async function requestJson<T>(
 const runDocker = async (request: SageRunRequest): Promise<SageRunResponse> => {
   const jobId = request.jobId;
   if (jobId && dockerJobs.has(jobId)) throw new Error("Sage Docker job ID is already running.");
-  const controller = new AbortController();
-  if (jobId) dockerJobs.set(jobId, controller);
+  const job = { controller: new AbortController(), cancellationRequested: false };
+  if (jobId) dockerJobs.set(jobId, job);
   try {
-    return normalizeSageRunResponse(await requestJson<unknown>(
-      "POST", "/run", request, sageBaseUrl, sageServiceUnavailableMessage, 45_000, controller.signal,
-    ));
+    const payload = await requestJson<unknown>(
+      "POST", "/run", request, sageBaseUrl, sageServiceUnavailableMessage, 45_000, job.controller.signal,
+    );
+    // A result may arrive while the real /cancel request is awaiting its acknowledgement.
+    // Once cancellation was requested for this active job, do not publish that result.
+    if (job.cancellationRequested) throw new Error("Sage job cancelled.");
+    return normalizeSageRunResponse(payload);
+  } catch (error) {
+    if (job.cancellationRequested) throw new Error("Sage job cancelled.");
+    throw error;
   } finally {
     if (jobId) dockerJobs.delete(jobId);
   }
@@ -127,10 +134,11 @@ const cancelSageJob = async (jobId: string): Promise<{ ok: boolean }> => {
   }
   const dockerJob = dockerJobs.get(jobId);
   if (dockerJob) {
+    dockerJob.cancellationRequested = true;
     try {
       await requestJson("POST", "/cancel", { jobId });
     } finally {
-      dockerJob.abort();
+      dockerJob.controller.abort();
     }
     return { ok: true };
   }
