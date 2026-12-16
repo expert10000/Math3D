@@ -29,5 +29,23 @@ test("CAS matrix explorer certifies a p-adic rank when sufficient digits are sup
     await explorer.getByLabel("Entry type").selectOption("finite");
     await explorer.getByLabel("Precision N").selectOption("2");
     await expect(results).toHaveText(["2 × 2", "2 (certified)", "O(5^2)", "2", "0", "1, 1"]);
+
+    await explorer.getByRole("checkbox", { name: "Solve Ax = b" }).check();
+    const firstRight = explorer.getByLabel("Right-hand side, row 1");
+    const secondRight = explorer.getByLabel("Right-hand side, row 2");
+    const solve = explorer.getByTestId("cas-matrix-residue-solution");
+    await firstRight.fill("10");
+    await secondRight.fill("15");
+    await expect(solve).toContainText("x ≡ (2, 3) (mod 5)");
+    await expect(solve).toContainText("1 certified digit per coordinate");
+    await firstRight.fill("1");
+    await expect(solve).toContainText("No integral solution");
+    await expect(solve).toContainText("valuation 0");
+
+    await explorer.getByLabel("Row 2, column 2").fill("25");
+    await firstRight.fill("10");
+    await secondRight.fill("0");
+    await expect(solve).toContainText("Rank unresolved at this precision");
+    await expect(solve).toContainText("1 of 2 pivots are certified");
   } finally { await closeSurfaceApp(ctx); }
 });

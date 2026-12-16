@@ -1,4 +1,4 @@
-import { padicIntegerValuation } from "@math3d/core";
+import { padicIntegerValuation, padicUnitInverse } from "@math3d/core";
 
 export const MATRIX_EXPLORER_MAX_SIZE = 8;
 export const MATRIX_EXPLORER_RESIDUE_MAX_SIZE = 3;
@@ -98,8 +98,11 @@ function minimumValuationPivot(matrix: readonly (readonly bigint[])[], start: nu
   return pivot;
 }
 
-function localSmithExponents(values: readonly (readonly bigint[])[], prime: bigint, precision: number, modulus: bigint) {
+function localSmithReduction(values: readonly (readonly bigint[])[], prime: bigint, precision: number, modulus: bigint,
+  rightHandSide: readonly bigint[] = values.map(() => 0n)) {
   const matrix = values.map((row) => [...row]);
+  const right = [...rightHandSide];
+  const columns = matrix[0].map((_, index) => index);
   // An exponent at the cutoff represents any lift with exponent at least N, including an exact zero factor.
   const exponents: number[] = Array(Math.min(matrix.length, matrix[0].length)).fill(precision);
   for (let index = 0; index < exponents.length; index++) {
@@ -107,6 +110,8 @@ function localSmithExponents(values: readonly (readonly bigint[])[], prime: bigi
     if (pivot === null) break;
     exponents[index] = pivot.valuation;
     [matrix[index], matrix[pivot.row]] = [matrix[pivot.row], matrix[index]];
+    [right[index], right[pivot.row]] = [right[pivot.row], right[index]];
+    [columns[index], columns[pivot.column]] = [columns[pivot.column], columns[index]];
     for (const row of matrix) {
       [row[index], row[pivot.column]] = [row[pivot.column], row[index]];
     }
@@ -120,10 +125,11 @@ function localSmithExponents(values: readonly (readonly bigint[])[], prime: bigi
       for (let column = index + 1; column < matrix[row].length; column++) {
         matrix[row][column] = residue(unit * matrix[row][column] - multiplier * matrix[index][column], modulus);
       }
+      right[row] = residue(unit * right[row] - multiplier * right[index], modulus);
       matrix[row][index] = 0n;
     }
   }
-  return exponents;
+  return { matrix, right, columns, exponents };
 }
 
 function determinantResidue(matrix: readonly (readonly bigint[])[], modulus: bigint): bigint {
@@ -131,7 +137,7 @@ function determinantResidue(matrix: readonly (readonly bigint[])[], modulus: big
   return exact.rank === matrix.length ? residue(exact.signedLastPivot, modulus) : 0n;
 }
 
-export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], prime: number, precision: number) {
+function parseMatrixResidues(matrix: readonly (readonly string[])[], prime: number, precision: number) {
   checkShape(matrix);
   const rows = matrix.length, columns = matrix[0].length;
   if (rows > MATRIX_EXPLORER_RESIDUE_MAX_SIZE || columns > MATRIX_EXPLORER_RESIDUE_MAX_SIZE) {
@@ -143,7 +149,12 @@ export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], pr
   const p = matrixPrime(prime);
   const modulus = p ** BigInt(precision);
   const values = matrix.map((row) => row.map((entry) => residue(exactEntry(entry), modulus)));
-  const smithExponents = localSmithExponents(values, p, precision, modulus);
+  return { rows, columns, p, modulus, values };
+}
+
+export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], prime: number, precision: number) {
+  const { rows, columns, p, modulus, values } = parseMatrixResidues(matrix, prime, precision);
+  const { exponents: smithExponents } = localSmithReduction(values, p, precision, modulus);
   const rankUpper = smithExponents.length;
   const rankLower = smithExponents.filter((exponent) => exponent < precision).length;
   const modularRank = smithExponents.filter((exponent) => exponent === 0).length;
@@ -153,4 +164,49 @@ export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], pr
     ? { kind: "exact" as const, value: totalValuation }
     : { kind: "lower-bound" as const, value: totalValuation };
   return { rows, columns, determinant, determinantValuation, modularRank, rankLower, rankUpper, smithExponents };
+}
+
+type MatrixResidueSolution =
+  | { kind: "solved"; precision: number; residues: bigint[] }
+  | { kind: "obstructed"; row: number; requiredExponent: number; rightValuation: number }
+  | { kind: "unresolved"; certifiedPivots: number };
+
+export function solveMatrixResidues(matrix: readonly (readonly string[])[], rightHandSide: readonly string[],
+  prime: number, precision: number): MatrixResidueSolution {
+  const { rows, columns, p, modulus, values } = parseMatrixResidues(matrix, prime, precision);
+  if (rows !== columns || rightHandSide.length !== rows) {
+    throw new RangeError("Use a square matrix with one right-hand side entry per row.");
+  }
+  const rhs = rightHandSide.map((entry) => residue(exactEntry(entry), modulus));
+  const reduced = localSmithReduction(values, p, precision, modulus, rhs);
+  const factors = reduced.exponents.map((exponent) => p ** BigInt(exponent));
+  // Every entry to the right of a pivot is divisible by its pivot factor.
+  // A zero row requires a zero right-hand side modulo the full input modulus.
+  for (let row = 0; row < rows; row++) {
+    if (reduced.right[row] % factors[row] !== 0n) {
+      return { kind: "obstructed", row: row + 1, requiredExponent: reduced.exponents[row],
+        rightValuation: padicIntegerValuation(reduced.right[row], p) };
+    }
+  }
+  const certifiedPivots = reduced.exponents.filter((exponent) => exponent < precision).length;
+  if (certifiedPivots < rows) return { kind: "unresolved", certifiedPivots };
+
+  const permuted: bigint[] = Array(rows).fill(0n);
+  for (let row = rows - 1; row >= 0; row--) {
+    let remaining = reduced.right[row];
+    for (let column = row + 1; column < columns; column++) {
+      remaining -= reduced.matrix[row][column] * permuted[column];
+    }
+    const factor = factors[row];
+    const cutoff = modulus / factor;
+    const unit = reduced.matrix[row][row] / factor;
+    permuted[row] = residue(remaining / factor * padicUnitInverse(unit, cutoff), cutoff);
+  }
+  const solutionPrecision = precision - Math.max(...reduced.exponents);
+  const solutionModulus = p ** BigInt(solutionPrecision);
+  const residues: bigint[] = Array(rows).fill(0n);
+  reduced.columns.forEach((column, index) => {
+    residues[column] = residue(permuted[index], solutionModulus);
+  });
+  return { kind: "solved", precision: solutionPrecision, residues };
 }

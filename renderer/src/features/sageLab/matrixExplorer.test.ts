@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeMatrixExplorer, analyzeMatrixResidues, parseMatrixExplorerPaste } from "./matrixExplorer";
+import { analyzeMatrixExplorer, analyzeMatrixResidues, parseMatrixExplorerPaste, solveMatrixResidues } from "./matrixExplorer";
 
 describe("p-adic matrix explorer", () => {
   it("distinguishes exact rank, determinant valuation and rank modulo p", () => {
@@ -39,6 +39,38 @@ describe("p-adic matrix explorer", () => {
     expect(() => parseMatrixExplorerPaste("\t1\n2\t3")).toThrow(/whole numbers/);
     expect(() => parseMatrixExplorerPaste("1, 1/5")).toThrow(/whole numbers/);
     expect(() => analyzeMatrixExplorer([["1"]], 4)).toThrow(/supported prime/);
+  });
+});
+
+describe("finite-precision p-adic linear systems", () => {
+  it("uses the largest Smith exponent to certify solution digits", () => {
+    const matrix = [["5", "0"], ["0", "5"]];
+    expect(solveMatrixResidues(matrix, ["10", "15"], 5, 2)).toEqual({
+      kind: "solved", precision: 1, residues: [2n, 3n],
+    });
+    expect(solveMatrixResidues(matrix, ["1", "15"], 5, 2)).toEqual({
+      kind: "obstructed", row: 1, requiredExponent: 1, rightValuation: 0,
+    });
+  });
+
+  it("returns coordinates in input order after both row and column pivot swaps", () => {
+    const matrix = [["0", "5"], ["5", "1"]];
+    expect(solveMatrixResidues(matrix, ["15", "13"], 5, 3)).toEqual({
+      kind: "solved", precision: 1, residues: [2n, 3n],
+    });
+    expect(solveMatrixResidues([["10", "0"], ["0", "15"]], ["-5", "45"], 5, 2)).toEqual({
+      kind: "solved", precision: 1, residues: [2n, 3n],
+    });
+  });
+
+  it("distinguishes unresolved rank from a divisibility obstruction at the cutoff", () => {
+    const matrix = [["1", "0"], ["0", "25"]];
+    expect(solveMatrixResidues(matrix, ["7", "0"], 5, 2)).toEqual({ kind: "unresolved", certifiedPivots: 1 });
+    expect(solveMatrixResidues(matrix, ["7", "5"], 5, 2)).toEqual({
+      kind: "obstructed", row: 2, requiredExponent: 2, rightValuation: 1,
+    });
+    expect(() => solveMatrixResidues([["1", "2"]], ["1"], 5, 2)).toThrow(/square matrix/);
+    expect(() => solveMatrixResidues(matrix, ["1"], 5, 2)).toThrow(/right-hand side/);
   });
 });
 
