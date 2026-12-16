@@ -613,6 +613,7 @@ test("MK-D08–D10 interactive native Atlas geometry study verifies maps, topolo
     await report.getByLabel("Principal directions", { exact: true }).check();
     await report.getByLabel("Geodesic trajectory", { exact: true }).check();
     const evidence = report.getByRole("region", { name: "Native geometry field and topology evidence" });
+    await expect(evidence).toHaveCount(1);
     await expect(evidence).toContainText("81/81 values");
     await evidence.getByLabel("Field", { exact: true }).selectOption("errorK");
     await expect(evidence).toContainText("49/81 values");
@@ -630,8 +631,9 @@ test("MK-D08–D10 interactive native Atlas geometry study verifies maps, topolo
     await expect(evidence).toContainText("χ=0");
     await expect(evidence).toContainText("genus 1");
     const qualification = report.getByRole("region", { name: "Scientific qualification of native geometry" });
+    await expect(qualification).toHaveCount(1);
     await qualification.getByRole("button", { name: "Run scientific qualification" }).click();
-    await expect(qualification.getByRole("status")).toContainText("qualified");
+    await expect(qualification.getByRole("status")).toContainText(/^qualified ·/);
     await expect(qualification.getByRole("table", { name: "Scientific qualification checks" })).toContainText("smooth-gauss-bonnet");
     const target = test.info().outputPath("native-geometry-qualification.json");
     await ctx.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), target);

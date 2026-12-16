@@ -1,0 +1,62 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+test("native Atlas rerenders one evidence panel and one qualification panel", async ({ page }) => {
+  await page.goto("/tests/atlas-browser/nativeGeometryFixture.html");
+  const atlas = page.getByTestId("native-surface-atlas");
+  await atlas.locator("summary").click();
+  await atlas.getByLabel("Reference surface", { exact: true }).selectOption("torus");
+  await atlas.getByRole("button", { name: "Open editable Surface" }).click();
+  const study = page.getByTestId("native-geometry-study");
+  await study.locator("summary").click();
+  await expect(study).toContainText("Torus (Surface Atlas)");
+  await study.getByLabel("Start u (%)", { exact: true }).fill("40");
+  await study.getByLabel("Velocity v (%/time)", { exact: true }).fill("3");
+  await study.getByRole("button", { name: "Run 9 → 17 → 33 study" }).click();
+
+  const report = study.getByRole("region", { name: "Native geometry scientific report" });
+  await expect(report).toBeVisible();
+  await expect(report.getByRole("table", { name: "Common qualified interior UV curvature errors" })).toContainText("33²");
+  await report.getByLabel("Grid", { exact: true }).selectOption("9");
+  await report.getByLabel("Projection", { exact: true }).selectOption("xy");
+  const projected = report.getByRole("img", { name: "Triangular mesh with geodesic trajectory and native principal-curvature lines" });
+  await expect.poll(() => projected.locator("line").count()).toBeGreaterThan(0);
+  await expect(projected.locator("polyline")).toHaveCount(1);
+  await report.getByLabel("Principal directions", { exact: true }).uncheck();
+  await report.getByLabel("Geodesic trajectory", { exact: true }).uncheck();
+  await expect(projected.locator("line")).toHaveCount(0);
+  await expect(projected.locator("polyline")).toHaveCount(0);
+  await report.getByLabel("Principal directions", { exact: true }).check();
+  await report.getByLabel("Geodesic trajectory", { exact: true }).check();
+
+  // Distinct React keys are required: changing controls must not leave the old chart mounted.
+  const evidence = report.getByRole("region", { name: "Native geometry field and topology evidence" });
+  const qualification = report.getByRole("region", { name: "Scientific qualification of native geometry" });
+  await expect(evidence).toHaveCount(1);
+  await expect(qualification).toHaveCount(1);
+  await expect(evidence).toContainText("81/81 values");
+  await evidence.getByLabel("Field", { exact: true }).selectOption("errorK");
+  await expect(evidence).toContainText("49/81 values");
+  await evidence.getByLabel("u sample", { exact: true }).fill("0");
+  await evidence.getByLabel("v sample", { exact: true }).fill("0");
+  await expect(evidence.getByRole("status")).toContainText("Unavailable");
+  await evidence.getByRole("img", { name: /Signed UV curvature field/ }).locator("rect").nth(40).click();
+  await expect(evidence.getByLabel("u sample", { exact: true })).toHaveValue("4");
+  await expect(evidence.getByLabel("v sample", { exact: true })).toHaveValue("4");
+  await evidence.getByRole("button", { name: "Analyze topology" }).click();
+  await expect(evidence).toContainText("χ=1");
+  await evidence.getByLabel("Analysis chart", { exact: true }).selectOption("atlas-periodic");
+  await expect(evidence.getByRole("table", { name: "Intrinsic topology and Gauss–Bonnet evidence" })).toHaveCount(0);
+  await evidence.getByRole("button", { name: "Analyze topology" }).click();
+  await expect(evidence).toContainText("χ=0");
+  await expect(evidence).toContainText("genus 1");
+  await qualification.getByRole("button", { name: "Run scientific qualification" }).click();
+  await expect(qualification.getByRole("status")).toContainText(/^qualified ·/);
+  await expect(qualification.getByRole("table", { name: "Scientific qualification checks" })).toContainText("smooth-gauss-bonnet");
+  const downloading = page.waitForEvent("download");
+  await qualification.getByRole("button", { name: "Export qualification JSON" }).click();
+  const file = (await (await downloading).path())!;
+  expect(JSON.parse(await readFile(file, "utf8")).report.status).toBe("qualified");
+  await study.getByLabel("Start u (%)", { exact: true }).fill("45");
+  await expect(report).toHaveCount(0);
+});

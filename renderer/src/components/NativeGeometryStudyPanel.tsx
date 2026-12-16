@@ -104,10 +104,10 @@ export function NativeGeometryStudyPanel({source,context,binding,onPromote,onOpe
           <label><input type="checkbox" checked={showGeodesic} onChange={e=>setShowGeodesic(e.target.checked)}/> Geodesic trajectory</label>
         </div>
         <StudyView study={current} side={side} view={view} showDirections={showDirections} showGeodesic={showGeodesic}/>
-        <NativeGeometryEvidencePanel key={current.reportHash} study={current} side={side}/>
+        <NativeGeometryEvidencePanel key={`evidence:${current.reportHash}`} study={current} side={side}/>
         <p>{current.report.directions.length} qualified principal direction pairs · {current.report.directionStatus}. Umbilics and unqualified vertices withheld.</p>
         {current.report.geodesic&&<p>Geodesic: {current.report.geodesic.status} · {current.report.geodesic.reason} · {current.report.geodesic.trajectory.length} accepted points · relative speed drift {fmt(current.report.geodesic.maxRelativeSpeedDrift)}</p>}
-        <NativeGeometryQualificationPanel key={current.reportHash} study={current} savedMeshMismatch={!!binding&&!meshVerified}
+        <NativeGeometryQualificationPanel key={`qualification:${current.reportHash}`} study={current} savedMeshMismatch={!!binding&&!meshVerified}
           onDownload={text=>download("math3d-native-geometry-qualification.json",text,"application/json")}/>
         <small>Report hash {current.reportHash} · open chart, no seam welding</small>
         <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
