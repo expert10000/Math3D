@@ -74,6 +74,63 @@
   font: 10px system-ui, sans-serif;
 }
 
+.graph2d-bifurcation {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.graph2d-bifurcation__actions,
+.graph2d-bifurcation__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+
+.graph2d-bifurcation__actions [aria-pressed="true"] {
+  background: color-mix(in srgb, #438bc5 23%, var(--panel, transparent));
+  border-color: #438bc5;
+}
+
+.graph2d-bifurcation__plot {
+  height: 236px;
+}
+
+.graph2d-bifurcation__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.graph2d-bifurcation__legend i {
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.graph2d-bifurcation__legend .graph2d-bifurcation__legend-boundary {
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.graph2d-bifurcation__frame,
+.graph2d-bifurcation__zero,
+.graph2d-bifurcation__boundary,
+.graph2d-bifurcation__hit {
+  fill: none;
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph2d-bifurcation__frame { pointer-events: none; opacity: .46; }
+.graph2d-bifurcation__zero { opacity: .3; stroke-dasharray: 2 3; }
+.graph2d-bifurcation__boundary { stroke-width: 1.65; }
+.graph2d-bifurcation__hit { stroke: transparent; stroke-width: 7; cursor: pointer; }
+.graph2d-bifurcation__three { opacity: .65; }
+.graph2d-bifurcation__cusp { fill: currentColor; cursor: pointer; }
+.graph2d-bifurcation__current { fill: #d54d0c; stroke: #fff; stroke-width: 1.4; pointer-events: none; }
+.graph2d-bifurcation__math { font: 15px Georgia, serif; }
+
 .graph2d-parameter-space__axis,
 .graph2d-parameter-space__zero,
 .graph2d-parameter-space__cursor {

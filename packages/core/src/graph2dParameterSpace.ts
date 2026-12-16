@@ -18,6 +18,7 @@ export type Graph2DParameterSpaceRequest = {
   xMin: number;
   xMax: number;
 };
+export type Graph2DParameterPlaneRequest = Graph2DParameterSpaceRequest & { secondParameterName: string };
 export type Graph2DParameterRoot = {
   x: number;
   residual: number;
@@ -54,11 +55,12 @@ export type Graph2DParameterSpaceResult = {
 };
 
 /** Vary the control value without invalidating the family. Derived values are recalculated per slice. */
-export function graph2DParameterSpaceFingerprint(document: Graph2DDocument, request: Graph2DParameterSpaceRequest): string {
+export function graph2DParameterSpaceFingerprint(document: Graph2DDocument, request: Graph2DParameterSpaceRequest | Graph2DParameterPlaneRequest): string {
   return structuralHash({
     documentId: document.identity.id,
     object: document.source.objects.find(object => object.id === request.objectId) ?? null,
-    variables: document.source.variables.map(variable => variable.expression || variable.name === request.parameterName
+    variables: document.source.variables.map(variable => variable.expression || variable.name === request.parameterName ||
+      ("secondParameterName" in request && variable.name === request.secondParameterName)
       ? { ...variable, value: 0 } : variable),
     request,
   });
@@ -73,7 +75,7 @@ export function graph2DParameterSpaceFunction(document: Graph2DDocument, object?
     expression: { source: object.expression.source, variable: "x", ast: parsed.ast } };
 }
 
-function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest) {
+export function prepareGraph2DParameterAnalysis(document: Graph2DDocument, request: Graph2DParameterSpaceRequest) {
   const selected = document.source.objects.find(entry => entry.id === request.objectId);
   const object = graph2DParameterSpaceFunction(document, selected);
   const parameter = document.source.variables.find(entry => entry.name === request.parameterName);
@@ -89,8 +91,9 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
   const control = parameter.control;
   const first = differentiateGraph2DExpression(object.expression.ast, 1);
   const hasDerived = document.source.variables.some(variable => variable.expression !== undefined);
-  const evaluateScope = (value: number) => {
-    const changed = document.source.variables.map(variable => variable.name === parameter.name ? { ...variable, value } : variable);
+  const evaluateScope = (value: number, overrides: Readonly<Record<string, number>> = {}) => {
+    const changed = document.source.variables.map(variable => variable.name === parameter.name ? { ...variable, value }
+      : Object.hasOwn(overrides, variable.name) ? { ...variable, value: overrides[variable.name] } : variable);
     return Object.fromEntries((hasDerived ? resolveGraph2DParameterExpressions(changed) : changed)
       .map(variable => [variable.name, variable.value]));
   };
@@ -107,10 +110,10 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     return "value" in result ? result.value : null;
   };
 
-  const slice = (value: number): Graph2DParameterSlice => {
+  const slice = (value: number, overrides: Readonly<Record<string, number>> = {}, maxEvaluations = 3200): Graph2DParameterSlice => {
     if (!Number.isFinite(value) || value < control.min || value > control.max) throw new RangeError("The value must be in the slider range.");
     let scope: Readonly<Record<string, number>>;
-    try { scope = evaluateScope(value); }
+    try { scope = evaluateScope(value, overrides); }
     catch { return { parameter: value, roots: [], status: "undefined", method: "numerical" }; }
     const coefficients = graph2DPolynomialCoefficients(object.expression.ast.root, scope);
     if (coefficients?.length === 1 && coefficients[0] === 0)
@@ -120,12 +123,12 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     let numerical;
     if (!isolated) {
       try {
-        const preview = previewGraph2DParameterValues(document, { [parameter.name]: value });
+        const preview = previewGraph2DParameterValues(document, { ...overrides, [parameter.name]: value });
         const current = isOde ? createGraph2DDocument({
           source: { objects: [object], variables: preview.source.variables, assumptions: preview.source.assumptions },
           stableKey: { documentId: document.identity.id, objectId: object.id },
         }) : preview;
-        numerical = analyzeGraph2DCriticalPoints({ document: current, objectId: object.id, interval, maxEvaluations: 3200 });
+        numerical = analyzeGraph2DCriticalPoints({ document: current, objectId: object.id, interval, maxEvaluations });
       } catch {
         return { parameter: value, roots: [], status: "undefined", method };
       }
@@ -138,7 +141,7 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     const lower = Math.max(control.min, value - h), upper = Math.min(control.max, value + h);
     let scopes: [Readonly<Record<string, number>>, Readonly<Record<string, number>>] | null = null;
     if (upper > lower && candidates.length) {
-      try { scopes = [evaluateScope(lower), evaluateScope(upper)]; } catch { /* Sensitivity is unavailable near this parameter. */ }
+      try { scopes = [evaluateScope(lower, overrides), evaluateScope(upper, overrides)]; } catch { /* Sensitivity is unavailable near this parameter. */ }
     }
     const roots: Graph2DParameterRoot[] = candidates.flatMap(candidate => {
       const residual = read(scope, candidate.x);
@@ -226,11 +229,11 @@ function setup(document: Graph2DDocument, request: Graph2DParameterSpaceRequest)
     return { parameter, root };
   };
 
-  return { slice, control, interval, refineFold };
+  return { slice, control, interval, refineFold, evaluateScope, object, contains };
 }
 
 export const analyzeGraph2DParameterSlice = (document: Graph2DDocument, request: Graph2DParameterSpaceRequest, value: number) =>
-  setup(document, request).slice(value);
+  prepareGraph2DParameterAnalysis(document, request).slice(value);
 
 function trackBranches(slices: readonly Graph2DParameterSlice[], xSpan: number) {
   const branches: Graph2DParameterSpaceResult["branches"] = [];
@@ -284,7 +287,7 @@ const multiple = (slice: Graph2DParameterSlice) =>
 
 /** Bounded slice sweep with predictor-assisted continuation and refined transition brackets. */
 export function analyzeGraph2DParameterSpace(document: Graph2DDocument, request: Graph2DParameterSpaceRequest): Graph2DParameterSpaceResult {
-  const { slice, control, interval, refineFold } = setup(document, request);
+  const { slice, control, interval, refineFold } = prepareGraph2DParameterAnalysis(document, request);
   const stepCount = Math.ceil((control.max - control.min) / control.step - 1e-10);
   const count = Math.min(stepCount + 1, GRAPH2D_PARAMETER_SPACE_MAX_SLICES);
   const slices = Array.from({ length: count }, (_, index) => {

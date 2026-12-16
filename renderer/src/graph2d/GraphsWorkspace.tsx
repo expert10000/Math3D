@@ -1573,13 +1573,14 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [linkedViewsOpen, setLinkedViewsOpen] = useState(false);
   const linkedProbeAnchor = useRef<{ documentId: string; sourceHash: string; probe: Graph2DProbe } | null>(null);
   const parameterPreviewActive = parameterPreview?.key === parameterKey;
+  const plottedParameterValue = (name: string) => (parameterPreviewActive ? parameterPreview.values[name] : undefined)
+    ?? document.source.variables.find(variable => variable.name === name)?.value;
   const parameterSpaceRoots = parameterSpaceOpen && !presentation && parameterSpacePlotSlice &&
     parameterSpacePlotSlice.documentId === document.identity.id &&
     parameterSpacePlotSlice.documentHash === document.identity.structuralHash &&
     parameterSpacePlotSlice.objectId === document.selection.objectId &&
-    parameterSpacePlotSlice.parameterValue === ((parameterPreviewActive
-      ? parameterPreview.values[parameterSpacePlotSlice.parameterName] : undefined)
-      ?? document.source.variables.find(variable => variable.name === parameterSpacePlotSlice.parameterName)?.value) &&
+    parameterSpacePlotSlice.parameterValue === plottedParameterValue(parameterSpacePlotSlice.parameterName) &&
+    (!parameterSpacePlotSlice.second || parameterSpacePlotSlice.second.value === plottedParameterValue(parameterSpacePlotSlice.second.name)) &&
     document.display.objects.some(style => style.objectId === parameterSpacePlotSlice.objectId && style.visible)
     ? parameterSpacePlotSlice.roots : undefined;
   const cancelParameter = () => { setParameterPreview(null); setPreviewAnalysisEnabled(false);
@@ -5600,6 +5601,35 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         onCommit={onAuthoringCommit ? (name, value, anchor) => {
           onAuthoringCommit({ type: "parameter-value", name, value, ...(anchor ? { anchor } : {}) });
           setParameterPreview(null);
+        } : undefined}
+        onCommitPair={onAuthoringCommit ? values => {
+          if (Object.entries(values).some(([name, value]) => document.source.variables.find(variable => variable.name === name)?.value !== value))
+            onAuthoringCommit({ type: "parameter-value", values });
+          setParameterPreview(null);
+        } : undefined}
+        onCuspDemo={onAuthoringCommit ? () => {
+          const used = new Set(document.source.variables.map(entry => entry.name));
+          const unique = (base: string) => {
+            let name = base;
+            for (let suffix = 2; used.has(name); suffix++) name = `${base}${suffix}`;
+            return name;
+          };
+          const a = unique("a"), b = unique("b");
+          const actions: Graph2DAuthoringAction[] = [
+            { type: "parameter-create", draft: { name: a, min: -2, max: 4, step: 0.1, value: 2, unit: "" } },
+            { type: "parameter-create", draft: { name: b, min: -3, max: 3, step: 0.1, value: 0, unit: "" } },
+            { type: "create", draft: {
+              label: "Cubic cusp family", expression: `x^3 - ${a}*x + ${b}`,
+              domain: { min: -3, max: 3, includeMin: true, includeMax: true },
+              style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+            } },
+          ];
+          let candidate = document;
+          for (const action of actions) candidate = { ...candidate, ...applyGraph2DAuthoring(candidate, action) };
+          for (const action of actions) onAuthoringCommit(action);
+          if (!document.source.objects.length) onViewportCommit?.({ xMin: -3.2, xMax: 3.2, yMin: -7, yMax: 7, aspect: "free" });
+          setParameterPreview(null);
+          return [a, b];
         } : undefined}
         onDemo={onAuthoringCommit ? () => {
           const used = new Set(document.source.variables.map(entry => entry.name));

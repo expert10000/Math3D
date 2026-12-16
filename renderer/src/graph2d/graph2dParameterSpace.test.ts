@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, applyGraph2DAuthoring,
+  analyzeGraph2DParameterPlane, analyzeGraph2DParameterPlaneSlice, analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, applyGraph2DAuthoring,
   createEmptyGraph2DDocument, graph2DParameterSpaceFingerprint, previewGraph2DParameterValues,
   type Graph2DAuthoringAction, type Graph2DParameterSpaceRequest,
 } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 
-function family(expression: string, controls = { min: -2, max: 4, step: 0.1, value: 1 }, dependent = false) {
+function family(expression: string, controls = { min: -2, max: 4, step: 0.1, value: 1 }, dependent = false, twoParameters = false) {
   const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("parameter-space"));
   const apply = (action: Graph2DAuthoringAction) => adapter.commitScene(applyGraph2DAuthoring(adapter.document(), action), action.type);
   apply({ type: "parameter-create", draft: { name: "a", ...controls, unit: "" } });
   if (dependent) adapter.commitMathInput("b = 2*a");
+  if (twoParameters) apply({ type: "parameter-create", draft: { name: "b", min: -3, max: 3, step: .1, value: 0, unit: "" } });
   apply({ type: "create", draft: {
     label: "Family", expression,
     domain: { min: -3, max: 3, includeMin: true, includeMax: true },
@@ -23,6 +24,42 @@ function family(expression: string, controls = { min: -2, max: 4, step: 0.1, val
 }
 
 describe("Parameter Space Explorer", () => {
+  it("classifies both cubic regions, double-root branches and the triple-root cusp", () => {
+    const { document, request } = family("x^3-a*x+b", undefined, false, true);
+    const plane = { ...request, secondParameterName: "b" };
+    expect(analyzeGraph2DParameterPlane(document, plane)).toMatchObject({ kind: "cusp", coefficientAxis: "a", sign: 1 });
+    expect(analyzeGraph2DParameterPlane(document, { ...plane, parameterName: "b", secondParameterName: "a" }))
+      .toMatchObject({ kind: "cusp", coefficientAxis: "b" });
+    const multiplicities = (a: number, b: number) => analyzeGraph2DParameterPlaneSlice(document, plane, a, b).roots.map(root => root.multiplicity);
+    expect(multiplicities(3, 0)).toEqual([1, 1, 1]);
+    expect(multiplicities(3, 2.1)).toEqual([1]);
+    expect(multiplicities(3, 2)).toEqual([1, 2]);
+    expect(multiplicities(3, -2)).toEqual([2, 1]);
+    expect(multiplicities(0, 0)).toEqual([3]);
+    expect(analyzeGraph2DParameterPlane(document, { ...plane, xMin: -.5, xMax: .5 }).kind).toBe("sampled");
+  });
+
+  it("traces actual quadratic mergers and excludes interval exits from the merger contour", () => {
+    const { document, request } = family("(x-b)^2-a", undefined, false, true);
+    const plane = analyzeGraph2DParameterPlane(document, { ...request, secondParameterName: "b", xMin: -.5, xMax: .5 });
+    expect(plane.kind).toBe("sampled");
+    if (plane.kind !== "sampled") return;
+    expect([...new Set(plane.counts)].sort()).toEqual([0, 1, 2]);
+    expect(plane.mergers.length).toBeGreaterThan(0);
+    plane.mergers.flat().forEach(point => {
+      expect(point.a).toBeCloseTo(0, 10);
+      expect(Math.abs(point.b)).toBeLessThan(.5);
+    });
+  });
+
+  it("moves two controls in one undoable command without invalidating the sweep", () => {
+    const { adapter, document, request, apply } = family("x^3-a*x+b", undefined, false, true);
+    const plane = { ...request, secondParameterName: "b" };
+    const updated = apply({ type: "parameter-value", values: { a: 2, b: 1 } });
+    expect(updated.source.variables.map(variable => variable.value)).toEqual([2, 1]);
+    expect(graph2DParameterSpaceFingerprint(updated, plane)).toEqual(graph2DParameterSpaceFingerprint(document, plane));
+    expect(adapter.undo()!.source.variables.map(variable => variable.value)).toEqual([1, 0]);
+  });
   it("finds the cubic pitchfork, its triple root and changes in stability", () => {
     const { document, request } = family("x^3-a*x");
     const result = analyzeGraph2DParameterSpace(document, request);
