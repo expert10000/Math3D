@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import type { Graph2DFunctionName } from "@math3d/core";
+import { NATIVE_SPECIAL_FUNCTIONS,NATIVE_BINARY_SPECIAL_FUNCTIONS,isNativeBinarySpecialFunction,type Graph2DFunctionName } from "@math3d/core";
 import { previewGraph2DFormula, type FormulaPreview, type FormulaPreviewContext, type FormulaPreviewMode,
   type FormulaPreviewFidelity, type FormulaRange } from "../graph2d/graph2dFormulaPreview";
 import { previewMathExpression, type MathExpressionProfile } from "./mathExpressionPipeline";
@@ -33,6 +33,7 @@ export const graph2DFormulaFunctionGroups = [
     { label: "sign", name: "sign" }, { label: "floor", name: "floor" }, { label: "ceil", name: "ceil" },
     { label: "round", name: "round" }, { label: "trunc", name: "trunc" },
   ] },
+  {title:"Native special functions",functions:[...NATIVE_SPECIAL_FUNCTIONS,...NATIVE_BINARY_SPECIAL_FUNCTIONS].map(name=>({label:name,name}))},
 ] as const satisfies readonly { title: string; functions: readonly { label: string; name: Graph2DFunctionName }[] }[];
 const constants = [
   { label: "π", text: "pi" }, { label: "e", text: "e" }, { label: "τ", text: "tau" },
@@ -44,13 +45,13 @@ const operators = [
 const defaultVariables = ["x"] as const;
 const defaultAxes = ["x"] as const;
 const realFunctions = [{ title: "Real functions", functions: ["sin", "cos", "tan", "sinh", "cosh", "tanh",
-  "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "min", "max"].map(name => ({ name, label: name })) }];
+  "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "min", "max",...NATIVE_SPECIAL_FUNCTIONS,...NATIVE_BINARY_SPECIAL_FUNCTIONS].map(name => ({ name, label: name })) }];
 const complexFunctions = [{ title: "Complex functions", functions: ["sin", "cos", "tan", "exp", "log", "sqrt", "abs"]
   .map(name => ({ name, label: name })) }];
 
 export function insertGraph2DFormulaFunction(value: string, start: number, end: number, name: string) {
   const selected = value.slice(start, end);
-  const replacement = `${name}(${selected})`;
+  const replacement = `${name}(${selected}${isNativeBinarySpecialFunction(name)?",":""})`;
   return {
     value: value.slice(0, start) + replacement + value.slice(end),
     cursor: start + name.length + 1 + selected.length,

@@ -3,6 +3,8 @@ import json, math, sys
 from pathlib import Path
 import numpy as np
 import sympy as sp
+sys.path.insert(0,str(Path(__file__).parent.parent))
+from native_reference_batch12 import funcs,locals_
 
 path=Path(__file__).parent
 data=json.loads((path/'curve-catalog.json').read_text())
@@ -11,7 +13,7 @@ for row in data['curves']:
     rid=row['id']; params=row['parameters']; reps=row['representations']
     names=list(params)+['x','y','t','theta']
     S={k:sp.Symbol(k,real=True) for k in names}
-    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'Mod':sp.Mod,'sinc':sp.sinc,'si':sp.Si,'ci':sp.Ci,'besselj0':lambda z:sp.besselj(0,z)}
+    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'Mod':sp.Mod,'sinc':sp.sinc,'si':sp.Si,'ci':sp.Ci,'besselj0':lambda z:sp.besselj(0,z),**locals_}
     def parse(x):
         e=sp.sympify(x,locals=loc)
         if not e.free_symbols.issubset(set(S.values())): raise ValueError(f'Undeclared symbol {e.free_symbols-set(S.values())}')
@@ -21,8 +23,10 @@ for row in data['curves']:
     for name,over in scenarios:
         vals={k:v['default'] for k,v in params.items()}; vals.update(over)
         sub={S[k]:v for k,v in vals.items()}
-        def calc(e): return float(sp.N(e.subs(sub)))
-        def value(e,updates): return float(sp.N(e.subs(sub).subs({S[k]:v for k,v in updates.items()})))
+        def calc(e):
+            e=e.subs(sub)
+            return float(sp.lambdify([],e,modules=[funcs,"mpmath"])()) if rid in ["elastica-jacobi-half","skipping-rope-jacobi","circular-coil-flux-line"] else float(sp.N(e))
+        def value(e,updates): return calc(e.subs({S[k]:v for k,v in updates.items()}))
         check={'curveId':rid,'preset':name,'finiteSamples':0,'implicitChecks':0,'maxScaledResidual':0.,'closureCheck':'not_applicable','status':'PASS','errors':[]}
         def assert_pass(x,msg):
             if not x: check['status']='FAIL';check['errors'].append(msg)

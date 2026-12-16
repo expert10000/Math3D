@@ -8436,6 +8436,215 @@
       "relatedSurfaceIds": [
         "revolution-paraboloid"
       ]
+    },
+    {
+      "id": "costa-minimal-patch",
+      "name": "Costa minimal surface (square-lattice chart)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*costax(u,v)",
+            "y": "a*costay(u,v)",
+            "z": "a*costaz(u,v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.075",
+              "max": "0.925",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0.075",
+              "max": "0.925",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\operatorname{costax}{\\left(u,v \\right)}\\quad y=a \\operatorname{costay}{\\left(u,v \\right)}\\quad z=a \\operatorname{costaz}{\\left(u,v \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Open rectangle inside the square lattice; all three punctures on the boundary excluded. Native square Weierstrass P and zeta.",
+      "geometryNotes": "Gray’s normalized Costa coordinates, with translation constants omitted. The complete surface is a punctured torus; this rectangular patch does not weld periods.",
+      "requiresCapabilities": [
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/costa/costa.shtml",
+        "indexLinkId": 74,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://gaceta.rsme.es/abrir.php?id=381"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Analytic full surface has genus one and three ends; this chart is not a closed torus or global embedding certificate.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "riemann-finite-lopez-ros",
+      "name": "Finite Riemann minimal surface (López–Ros chart)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(3*u/8+(u*(u*u+v*v-1)/((u*u-v*v-1)**2+4*u*u*v*v)))",
+            "y": "a*(-5*v/8+(-v*(u*u+v*v+1)/((u*u-v*v-1)**2+4*u*u*v*v)))",
+            "z": "a*(u+log(((u-1)**2+v*v)/((u+1)**2+v*v)))/2"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0.12",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(\\frac{3 u}{8} + \\frac{u \\left(u^{2} + v^{2} - 1\\right)}{4 u^{2} v^{2} + \\left(u^{2} - v^{2} - 1\\right)^{2}}\\right)\\quad y=a \\left(- \\frac{5 v}{8} - \\frac{v \\left(u^{2} + v^{2} + 1\\right)}{4 u^{2} v^{2} + \\left(u^{2} - v^{2} - 1\\right)^{2}}\\right)\\quad z=\\frac{a \\left(u + \\log{\\left(\\frac{v^{2} + \\left(u - 1\\right)^{2}}{v^{2} + \\left(u + 1\\right)^{2}} \\right)}\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Upper half-plane rectangle avoids the two finite punctures; rho=1/2. Full surface can self-intersect.",
+      "geometryNotes": "Real Weierstrass primitives for g=(z²+3)/(2(z²−1)), omega=dz. Catenoid-type and planar ends are truncated.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/weber/weber.shtml",
+        "indexLinkId": 189,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://home.hiroshima-u.ac.jp/fujimori/x3d-finiteriemann3.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "riemann-skew-catenoid",
+      "name": "Riemann minimal example (skew catenoid patch)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(sqrt(2)*(jacobisn((sqrt(2)*u),0.5)*jacobidn((sqrt(2)*u),0.5)/jacobicn((sqrt(2)*u),0.5)-jacobiepsilon((sqrt(2)*u),0.5)+(sqrt(2)*u)/2)+cos(v)/jacobicn((sqrt(2)*u),0.5))",
+            "y": "a*sin(v)/jacobicn((sqrt(2)*u),0.5)",
+            "z": "a*u"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-1",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(\\sqrt{2} \\left(\\frac{\\sqrt{2} u}{2} - \\operatorname{jacobiepsilon}{\\left(\\sqrt{2} u,0.5 \\right)} + \\frac{\\operatorname{jacobidn}{\\left(\\sqrt{2} u,0.5 \\right)} \\operatorname{jacobisn}{\\left(\\sqrt{2} u,0.5 \\right)}}{\\operatorname{jacobicn}{\\left(\\sqrt{2} u,0.5 \\right)}}\\right) + \\frac{\\cos{\\left(v \\right)}}{\\operatorname{jacobicn}{\\left(\\sqrt{2} u,0.5 \\right)}}\\right)\\quad y=\\frac{a \\sin{\\left(v \\right)}}{\\operatorname{jacobicn}{\\left(\\sqrt{2} u,0.5 \\right)}}\\quad z=a u"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Horizontal circles; bounded between asymptotic planes. Parameter m=1/2. The periodic continuation is not generated.",
+      "geometryNotes": "Circle radius r=1/cn(sqrt(2)u|1/2), center c with c′=r² and r′²=r⁴−1; these identities give H=0.",
+      "requiresCapabilities": [
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/catenoid/catenoidgauche.shtml",
+        "indexLinkId": 52,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
     }
   ]
 }

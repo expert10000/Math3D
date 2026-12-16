@@ -190,3 +190,77 @@ The opt-in native Three.js viewport uses the existing renderer pool, orbit contr
 ## CA-11 / SA-12 — reproducibility/export qualification increment
 
 A JSON receipt stores the exact validated SurfaceDocument, structural hash, formula, reference box, method/resolution and evidence. Import is size-limited, verifies the same source/hash and supported settings, and recomputes rather than trusting serialized evidence. OBJ exports the bounded preview mesh and sampled patch groups (limit 160,000 triangles), not a certified mesh or general project document. Existing Project integration, whole-application installed flows, exact topology and exhaustive scientific acceptance remain open. Dedicated source, numerical, construction, ambiguity, curvature, cold receipt restore, OBJ and browser interaction tests extend the Atlas CI gate.
+
+## CA-12 / SA-13 — alphabetical coverage increment
+
+| Measure | Curves | Surfaces |
+|---|---:|---:|
+| Native catalogue definitions | 148 | 109 |
+| Offline scenarios passed | 182/182 | 119/119 |
+| Sampled points | 4,301 | 2,600 |
+| Implicit residual comparisons | 2,176 | 1,192 |
+| Curvature comparisons | — | 1,504 |
+| Closure/seam comparisons | 68 | 355 |
+
+English curve source links: 225/226 (one unresolved: Right serpentine 2).
+English surface links: 182/201; French surface links: 181/209. A source
+link identifies a verified definition or explicitly marked related subexample,
+not necessarily an exact implementation of every object on that source page.
+Remaining image-only equations, families and higher-dimensional references are
+not silently treated as implemented.
+
+Costa uses a square-period Weierstrass chart with the three punctures excluded,
+not a globally stitched complete surface. Riemann includes an independent finite
+circle-foliated minimal patch and a Jacobi-parametrized skew catenoid patch.
+The new batch script and independent reaction, elastica, circle-foliation and Costa
+conformality/harmonicity checks are reproducible through the Atlas CI job.
+
+## CA-13 — bounded native binary numerical functions
+
+| Names | Qualified arguments |
+|---|---|
+| besselj, besseli | real 0 ≤ order ≤ 16, 0 ≤ x ≤ 8 |
+| ellipticf, ellipticeinc | real abs(phi) ≤ 2pi, -4 ≤ m ≤ .98 |
+| jacobisn, jacobicn, jacobidn, jacobiam, jacobiepsilon | real abs(u) ≤ 32, 0 ≤ m ≤ .98 |
+| costax, costay, costaz | square-period chart coordinates in [.05,.95], excluding singularities |
+
+Legendre and Jacobi use parameter m, not modulus k. Graph and legacy Real
+support the two-argument expression syntax, with arity and bounded-domain checks.
+The portable expression schema v1 and its symbolic/AD rules remain unary-only;
+binary special functions are not presented as supported portable symbolic calculus.
+Native general-order Bessel means the restricted nonnegative real window above,
+not all real or complex orders. Existing unary functions retain their windows.
+
+## SA-14 — exact isolation and multiresolution evidence
+
+The rational quadratic certificate solves an affine gradient exactly using BigInt
+rational elimination; nonsingular Hessian proves uniqueness of its stationary
+point and exact field value/box membership decides whether it is an isolated
+stationary zero. Unsupported expressions, degenerate Hessians and non-integer
+decimal AST literals withhold a certificate. Outward binary64 rounding replaces
+heuristic interval padding for bounded arithmetic. Independent conforming meshes
+at 16/32/64 cells per axis permit convergence comparisons; the UI compares
+16 and 32. This is not a certified arbitrary-polynomial isolation solver or a
+mixed-resolution stitched mesh. Masks and unresolved cells remain explicit.
+
+## SA-15 / SA-16 — interactive mesh topology and differential study
+
+Topology uses exact stored vertex-coordinate welding, edge incidences, vertex
+links, component connectivity, orientation propagation and boundary loops.
+Euler characteristic is reported on the sampled complex; genus/crosscaps are
+withheld unless the requisite manifold/orientation checks pass. No conclusion
+about the topology of the exact source surface follows solely from its mesh.
+The 3D viewport can display sampled native mean/Gaussian curvature and principal
+direction segments (withheld at umbilics). Dijkstra edge paths show length and
+endpoint snapping; they are discrete path approximations, not solved continuous geodesics.
+
+## CA-14 / SA-17 — scientific studies and persistence increment
+
+A downloadable JSON study includes the validated source/hash, quadratic
+certificate, mesh topology, resolution/error evidence and selected probe/path
+state. It is an evidence report, not a Project schema migration. Existing
+portable preview receipt import still recomputes from validated source/settings;
+normal Atlas copies continue through the existing Graph/Surface document launch
+and restore contract. Full persistence of interactive overlay state in Project
+packages, continuous geodesic solving and installed desktop acceptance remain
+open. Browser and native qualification extend rather than replace broader CI.

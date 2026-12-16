@@ -1,3 +1,4 @@
+import {nativeBinarySpecialFunctions,isNativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
 import {nativeSpecialFunctions,isNativeSpecialFunction} from "./nativeSpecialFunctions";
 // src/math/expression.ts
 type Tok =
@@ -11,7 +12,7 @@ type Tok =
 export type ExprError = { message: string; index: number; line: number; col: number };
 
 const FUNCS: Record<string, (...args: number[]) => number> = {
-  ...nativeSpecialFunctions,
+  ...nativeSpecialFunctions,...nativeBinarySpecialFunctions,
   sin: Math.sin,
   cos: Math.cos,
   tan: Math.tan,
@@ -223,6 +224,7 @@ export function compileExpression(
         const argc = (maybeArgc as any).n + 1; // commas + 1
         ops.pop(); // argc
         const fn = ops.pop() as any; // fn
+        if(isNativeBinarySpecialFunction(fn.name)&&argc!==2)return {error:err("Special function expects exactly two arguments",fn.i)};
         if(isNativeSpecialFunction(fn.name)&&argc!==1)return {error:err("Special function expects exactly one argument",fn.i)};
         output.push({ t: "call", fn: fn.name, argc });
       }
@@ -242,7 +244,7 @@ export function compileExpression(
   for (const instruction of output) {
     if (instruction.t === "num" || instruction.t === "var") { depth += 1; continue; }
     const inputs = instruction.t === "call" ? instruction.argc : instruction.op === "neg" ? 1 : 2;
-    if (instruction.t === "call" && (inputs < 1 || (instruction.fn !== "min" && instruction.fn !== "max" && inputs !== 1)))
+    if (instruction.t === "call" && (inputs < 1 || (instruction.fn !== "min" && instruction.fn !== "max" && inputs !== (isNativeBinarySpecialFunction(instruction.fn) ? 2 : 1))))
       return { error: err(`Invalid number of arguments for '${instruction.fn}'`, src.length) };
     if (depth < inputs) return { error: err("Incomplete expression", src.length) };
     depth += 1 - inputs;

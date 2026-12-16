@@ -368,7 +368,10 @@ export * from "./atlas/atlasConstructions";
 export * from "./atlas/atlasImplicit";
 
 export * from "./nativeSpecialFunctions";
+export * from "./nativeSpecialFunctionsBinary";
 
 export * from "./atlas/atlasImplicitIntervals";
 
 export * from "./atlas/atlasImplicitDifferential";
+
+export * from "./atlas/atlasQuadraticCertificate";

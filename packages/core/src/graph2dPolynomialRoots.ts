@@ -24,6 +24,7 @@ export function graph2DPolynomialCoefficients(root: Graph2DExpressionNode, scope
     return evaluated.ok ? [evaluated.value] : null;
   }
   if (root.kind === "call") {
+    if(root.secondArgument)return null;
     const child = graph2DPolynomialCoefficients(root.argument, scope);
     if (!child || child.length !== 1) return null;
     const folded = { ...root, argument: { kind: "number" as const, value: child[0], span: root.argument.span } };

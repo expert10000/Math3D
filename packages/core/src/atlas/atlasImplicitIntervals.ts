@@ -15,14 +15,16 @@ export function supportsAdaptiveImplicitAst(ast:Graph2DExpressionAst):boolean{
     (n.kind==="unary"&&walk(n.operand))||(n.kind==="binary"&&walk(n.left)&&(n.operator==="^"?exponent(n.right)!==null:walk(n.right)));
   return walk(ast.root);
 }
-/** Outward binary64 padding is deliberately conservative, not a certified interval arithmetic implementation. */
-function pad(lo:number,hi:number):AtlasFieldInterval{
-  if(!Number.isFinite(lo)||!Number.isFinite(hi))throw Error("Nonfinite interval");
-  const a=lo-Math.max(Number.MIN_VALUE,Math.abs(lo)*Number.EPSILON*4);
-  const b=hi+Math.max(Number.MIN_VALUE,Math.abs(hi)*Number.EPSILON*4);
-  if(!Number.isFinite(a)||!Number.isFinite(b))throw Error("Nonfinite padded interval");
-  return [a,b];
+/** Directed next-representable outward enclosure for IEEE-754 basic operations.
+ * Literals and constants refer to their stored binary64 approximations. */
+const bits=new DataView(new ArrayBuffer(8));
+function next(x:number,up:boolean):number{
+  if(!Number.isFinite(x))throw Error("Nonfinite interval");
+  if(x===0)return up?Number.MIN_VALUE:-Number.MIN_VALUE;
+  bits.setFloat64(0,x);const b=bits.getBigUint64(0);bits.setBigUint64(0,(x>0)===up?b+1n:b-1n);
+  const y=bits.getFloat64(0);if(!Number.isFinite(y))throw Error("Interval overflow");return y;
 }
+function pad(lo:number,hi:number):AtlasFieldInterval{return [next(lo,false),next(hi,true)];}
 export const intervalContainsZero=(a:AtlasFieldInterval)=>a[0]<=0&&a[1]>=0;
 const neg=(a:AtlasFieldInterval):AtlasFieldInterval=>[-a[1],-a[0]];
 const add=(a:AtlasFieldInterval,b:AtlasFieldInterval)=>pad(a[0]+b[0],a[1]+b[1]);
@@ -39,8 +41,9 @@ function div(a:AtlasFieldInterval,b:AtlasFieldInterval):AtlasFieldInterval{
 function pow(a:AtlasFieldInterval,n:number):AtlasFieldInterval{
   if(n===0)return one;
   if(n<0)return div(one,pow(a,-n));
-  const l=a[0]**n,h=a[1]**n;
-  return n%2?pad(l,h):pad(intervalContainsZero(a)?0:Math.min(l,h),Math.max(l,h));
+  const pointPower=(x:number)=>{let r:AtlasFieldInterval=one;for(let i=0;i<n;i++)r=mul(r,[x,x]);return r;};
+  const l=pointPower(a[0]),h=pointPower(a[1]);
+  return n%2?[l[0],h[1]]:[intervalContainsZero(a)?0:Math.max(0,Math.min(l[0],h[0])),Math.max(l[1],h[1])];
 }
 /** Bound F and optionally its gradient on a box via interval forward differentiation.
  * A null result is a domain/overflow risk, never an empty-cell certificate. */

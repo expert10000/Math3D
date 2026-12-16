@@ -104,7 +104,7 @@ function latexExpression(node: Graph2DExpressionNode, symbols: Set<string>, pare
       symbols.add(node.name);
       return node.name === "pi" ? "\\pi" : node.name === "tau" ? "\\tau" : latexName(node.name);
     case "call": {
-      const argument = latexExpression(node.argument, symbols);
+      const argument = latexExpression(node.argument, symbols)+(node.secondArgument?", "+latexExpression(node.secondArgument,symbols):"");
       if (node.functionName === "sqrt") return `\\sqrt{${argument}}`;
       if (node.functionName === "cbrt") return `\\sqrt[3]{${argument}}`;
       if (node.functionName === "abs") return `\\left|${argument}\\right|`;

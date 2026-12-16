@@ -35,6 +35,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Constant-slope surface (elliptic embankment)** — `constant-slope-ellipse` · ruled · [reference](https://mathcurve.com/surfaces.gb/talus/talus.shtml)
 - **Coons patch with sinusoidal boundaries** — `coons-patch` · design · [reference](https://mathcurve.com/surfaces.gb/patchcoons/patchcoons.shtml)
 - **Cornucopia (exponential spiral sections)** — `cornucopia` · construction · [reference](https://mathworld.wolfram.com/Cornucopia.html)
+- **Costa minimal surface (square-lattice chart)** — `costa-minimal-patch` · minimal · [reference](https://mathcurve.com/surfaces.gb/costa/costa.shtml)
 - **Cross-cap (hemisphere chart)** — `cross-cap-projective` · nonorientable · [reference](https://mathcurve.com/surfaces.gb/bonnetcroise/bonnetcroise.shtml)
 - **Cyclotomic surface (circle through origin)** — `cyclotomic-circle` · algebraic · [reference](https://mathcurve.com/surfaces.gb/cyclotomique/cyclotomique.shtml)
 
@@ -57,6 +58,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### F
 
+- **Finite Riemann minimal surface (López–Ros chart)** — `riemann-finite-lopez-ros` · minimal · [reference](https://mathcurve.com/surfaces.gb/weber/weber.shtml)
 - **Fixed axoid (composed rotations)** — `axoid-rotation-cone` · ruled · [reference](https://mathcurve.com/surfaces.gb/axoid/axoid.shtml)
 - **Focal sheet of a parabolic cylinder** — `focal-parabolic-cylinder` · construction · [reference](https://mathcurve.com/surfaces.gb/focale/focale.shtml)
 - **Fresnel wave surface (3:2:1 ellipsoid)** — `fresnel-wave-surface` · algebraic · [reference](https://mathcurve.com/surfaces.gb/ondes/ondes.shtml)
@@ -130,6 +132,7 @@ Candidate names are independently normalized; related examples are not claims of
 ### R
 
 - **Richmond minimal surface** — `richmond-minimal` · minimal · [reference](https://mathcurve.com/surfaces.gb/richmond/richmond.shtml)
+- **Riemann minimal example (skew catenoid patch)** — `riemann-skew-catenoid` · minimal · [reference](https://mathcurve.com/surfaces.gb/catenoid/catenoidgauche.shtml)
 - **Ring torus** — `torus` · revolution · [reference](https://mathcurve.com/surfaces.gb/tore/tore.shtml)
 - **Roman / Steiner surface** — `roman-surface` · singular-algebraic · [reference](https://mathcurve.com/surfaces.gb/romaine/romaine.shtml)
 - **Rotoid (circular spine, one full twist)** — `rotoid-full-twist` · ruled · [reference](https://mathcurve.com/surfaces.gb/rotoide/rotoide.shtml)
@@ -178,12 +181,12 @@ Candidate names are independently normalized; related examples are not claims of
 
 ## English alphabetical reference inventory
 
-201 source links; 171 linked to candidates or related examples, 30 pending editorial/mathematical review.
+201 source links; 182 linked to candidates or related examples, 19 pending editorial/mathematical review.
 
 ### #
 
 - [3-dimensional manifold](https://mathcurve.com/surfaces.gb/espace/espace.shtml) — theory or family review (link 152)
-- [3-sphere](https://mathcurve.com/surfaces.gb/S3/s3.shtml) — theory or family review (link 134)
+- [3-sphere](https://mathcurve.com/surfaces.gb/S3/s3.shtml) — related example: clifford-stereographic (link 134)
 
 ### A
 
@@ -231,7 +234,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Contour apparent](https://mathcurve.com/courbes2d/contourapparent/contourapparent.shtml) — related example: sphere;torus (link 168)
 - [Coons patch](https://mathcurve.com/surfaces.gb/patchcoons/patchcoons.shtml) — candidate definition: coons-patch (link 72)
 - [Cornucopia -- from Wolfram MathWorld](https://mathworld.wolfram.com/Cornucopia.html) — candidate definition: cornucopia (link 73)
-- [Costa's surface](https://mathcurve.com/surfaces.gb/costa/costa.shtml) — backlog reference resolved (link 74)
+- [Costa's surface](https://mathcurve.com/surfaces.gb/costa/costa.shtml) — candidate definition: costa-minimal-patch (link 74)
 - [Courbe de Rosillo](https://mathcurve.com/courbes2d/rosillo/rosillo.shtml) — backlog reference resolved (link 191)
 - [Courbe du blancmanger](https://mathcurve.com/fractals/blancmanger/blancmanger.shtml) — backlog reference resolved (link 211)
 - [Cross-cap](https://mathcurve.com/surfaces.gb/bonnetcroise/bonnetcroise.shtml) — candidate definition: cross-cap-projective (link 77)
@@ -317,19 +320,19 @@ Candidate names are independently normalized; related examples are not claims of
 - [Lampion de Schwarz](https://mathcurve.com/polyedres/lampion/lampion.shtml) — theory or family review (link 170)
 - [Lamé surface](https://mathcurve.com/surfaces.gb/lame/lame.shtml) — candidate definition: superellipsoid (link 143)
 - [Ligne asymptotique](https://mathcurve.com/courbes3d/lignes/asymptotic.shtml) — related example: hyperbolic-paraboloid (link 145)
-- [Ligne d'écoulement](https://mathcurve.com/courbes3d/topographic/ecoulement.shtml) — theory or family review (link 149)
+- [Ligne d'écoulement](https://mathcurve.com/courbes3d/topographic/ecoulement.shtml) — related example: elliptic-paraboloid (link 149)
 - [Ligne de courbure](https://mathcurve.com/courbes3d/lignes/courbure.shtml) — related example: torus (link 79)
-- [Ligne de crête, de talweg](https://mathcurve.com/courbes3d/topographic/faite.shtml) — theory or family review (link 148)
+- [Ligne de crête, de talweg](https://mathcurve.com/courbes3d/topographic/faite.shtml) — related example: hyperbolic-paraboloid (link 148)
 - [Ligne de niveau](https://mathcurve.com/courbes3d/topographic/niveau.shtml) — related example: sphere (link 139)
-- [Ligne de pente](https://mathcurve.com/courbes3d/topographic/pente.shtml) — theory or family review (link 147)
+- [Ligne de pente](https://mathcurve.com/courbes3d/topographic/pente.shtml) — related example: elliptic-paraboloid (link 147)
 - [Ligne de striction](https://mathcurve.com/courbes3d/striction/striction.shtml) — related example: helicoid (link 56)
 - [Ligne sur une surface](https://mathcurve.com/courbes3d/lignes/ligne.shtml) — related example: sphere;torus (link 144)
-- [Ligne topographique](https://mathcurve.com/courbes3d/topographic/topographic.shtml) — theory or family review (link 146)
+- [Ligne topographique](https://mathcurve.com/courbes3d/topographic/topographic.shtml) — related example: elliptic-paraboloid (link 146)
 - [Liouville surface](https://mathcurve.com/surfaces.gb/liouville/liouville.shtml) — related example: catenoid;sphere (link 150)
 
 ### M
 
-- [Manifold](https://mathcurve.com/surfaces.gb/variete/variete.shtml) — theory or family review (link 151)
+- [Manifold](https://mathcurve.com/surfaces.gb/variete/variete.shtml) — related example: sphere;torus;mobius-strip (link 151)
 - [Milk carton](https://mathcurve.com/surfaces.gb/berlingot/berlingot.shtml) — candidate definition: milk-carton (link 154)
 - [Minimal helicoid](https://mathcurve.com/surfaces.gb/helicoidminimal/helicoidminimal.shtml) — candidate definition: helicoid (link 128)
 - [Minimal surface](https://mathcurve.com/surfaces.gb/minimale/minimale.shtml) — related example: catenoid;helicoid;enneper (link 155)
@@ -342,9 +345,9 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### N
 
-- [n-dimensional torus](https://mathcurve.com/surfaces.gb/tore/tndim.shtml) — theory or family review (link 136)
+- [n-dimensional torus](https://mathcurve.com/surfaces.gb/tore/tndim.shtml) — related example: torus;clifford-stereographic (link 136)
 - [n-holed torus](https://mathcurve.com/surfaces.gb/tore/tn.shtml) — candidate definition: double-torus-thickened-region (link 99)
-- [n-sphere](https://mathcurve.com/surfaces.gb/Sn/Sn.shtml) — theory or family review (link 135)
+- [n-sphere](https://mathcurve.com/surfaces.gb/Sn/Sn.shtml) — related example: sphere (link 135)
 - [Nadirashvili surface - Wikipedia](https://en.wikipedia.org/wiki/Nadirashvili_surface) — backlog reference resolved (link 161)
 - [Neiloid](https://mathcurve.com/surfaces.gb/neiloide/neiloide.shtml) — candidate definition: neiloid-revolution (link 163)
 - [Neovius surface](https://mathcurve.com/surfaces.gb/neovius/neovius.shtml) — candidate definition: neovius-nodal (link 162)
@@ -386,7 +389,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Reciprocal polar of a surface](https://mathcurve.com/surfaces.gb/polaire/polaire.shtml) — related example: ellipsoid (link 182)
 - [Revolution of the sinusoid](https://mathcurve.com/surfaces.gb/revolution/revolsin.shtml) — candidate definition: sinusoid-revolution (link 187)
 - [Richmond surface](https://mathcurve.com/surfaces.gb/richmond/richmond.shtml) — candidate definition: richmond-minimal (link 188)
-- [Riemann finite minimal surface](https://mathcurve.com/surfaces.gb/weber/weber.shtml) — backlog reference resolved (link 189)
+- [Riemann finite minimal surface](https://mathcurve.com/surfaces.gb/weber/weber.shtml) — candidate definition: riemann-finite-lopez-ros (link 189)
 - [Right helicoid](https://mathcurve.com/surfaces.gb/helicoiddroit/helicoiddroit.shtml) — related example: helicoid (link 118)
 - [Roman surface](https://mathcurve.com/surfaces.gb/romaine/romaine.shtml) — candidate definition: roman-surface (link 190)
 - [Rotoid](https://mathcurve.com/surfaces.gb/rotoide/rotoide.shtml) — related example: rotoid-full-twist (link 192)
@@ -405,7 +408,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Sine surface](https://mathcurve.com/surfaces.gb/sinus/sinus.shtml) — candidate definition: sine-surface (link 202)
 - [Sine torus](https://mathcurve.com/surfaces.gb/klein/toredeklein.shtml) — candidate definition: sine-torus-sector (link 215)
 - [Sinusoidal cone](https://mathcurve.com/surfaces.gb/conesinusoidal/conesinusoidal.shtml) — candidate definition: sinusoidal-cone (link 66)
-- [Skew catenoid](https://mathcurve.com/surfaces.gb/catenoid/catenoidgauche.shtml) — backlog reference resolved (link 52)
+- [Skew catenoid](https://mathcurve.com/surfaces.gb/catenoid/catenoidgauche.shtml) — candidate definition: riemann-skew-catenoid (link 52)
 - [Smooth surface](https://mathcurve.com/surfaces.gb/lisse/lisse.shtml) — related example: sphere;elliptic-paraboloid (link 203)
 - [Solid of maximal attraction](https://mathcurve.com/surfaces.gb/attraction/attraction.shtml) — candidate definition: maximal-attraction-dipole (link 32)
 - [Sphere](https://mathcurve.com/surfaces.gb/sphere/sphere.shtml) — candidate definition: sphere (link 95)
@@ -458,7 +461,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ## French alphabetical reference inventory
 
-209 source links; 170 linked to candidates or related examples, 39 pending editorial/mathematical review.
+209 source links; 181 linked to candidates or related examples, 28 pending editorial/mathematical review.
 
 ### A
 
@@ -480,7 +483,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 - [Caractéristique d'Euler-Poincaré](https://mathcurve.com/surfaces/eulerpoincare/eulerpoincare.shtml) — related example translation path match: sphere;torus;double-torus-thickened-region (link 53)
 - [Casinienne 3d](https://mathcurve.com/surfaces/cassinienne3d/casinienne3d.shtml) — related example translation path match: cassini-surface (link 56)
-- [Catenoide gauche](https://mathcurve.com/surfaces/catenoid/catenoidgauche.shtml) — review needed (link 59)
+- [Catenoide gauche](https://mathcurve.com/surfaces/catenoid/catenoidgauche.shtml) — candidate translation path match: riemann-skew-catenoid (link 59)
 - [Caténoïde](https://mathcurve.com/surfaces/catenoid/catenoid.shtml) — candidate translation path match: catenoid (link 27)
 - [Citron (géométrie)](https://fr.wikipedia.org/wiki/Citron_(g%C3%A9om%C3%A9trie)) — review needed (link 68)
 - [Coin conique](https://mathcurve.com/surfaces/coinconic/coinconic.shtml) — candidate translation path match: conocuneus (link 71)
@@ -561,14 +564,14 @@ Candidate names are independently normalized; related examples are not claims of
 - [Lampion de Schwarz](https://mathcurve.com/polyedres/lampion/lampion.shtml) — review needed (link 191)
 - [Ligne asymptotique](https://mathcurve.com/courbes3d/lignes/asymptotic.shtml) — related example translation path match: hyperbolic-paraboloid (link 154)
 - [Ligne asymptotique](https://mathcurve.com/surfaces/asymptotic/asymptotic.shtml) — related example translation path match: hyperbolic-paraboloid (link 34)
-- [Ligne d'écoulement](https://mathcurve.com/courbes3d/topographic/ecoulement.shtml) — review needed (link 157)
+- [Ligne d'écoulement](https://mathcurve.com/courbes3d/topographic/ecoulement.shtml) — related example translation path match: elliptic-paraboloid (link 157)
 - [Ligne de courbure](https://mathcurve.com/courbes3d/lignes/courbure.shtml) — related example translation path match: torus (link 84)
-- [Ligne de crête, de talweg](https://mathcurve.com/courbes3d/topographic/faite.shtml) — review needed (link 89)
+- [Ligne de crête, de talweg](https://mathcurve.com/courbes3d/topographic/faite.shtml) — related example translation path match: hyperbolic-paraboloid (link 89)
 - [Ligne de niveau](https://mathcurve.com/courbes3d/topographic/niveau.shtml) — related example translation path match: sphere (link 147)
-- [Ligne de pente](https://mathcurve.com/courbes3d/topographic/pente.shtml) — review needed (link 156)
+- [Ligne de pente](https://mathcurve.com/courbes3d/topographic/pente.shtml) — related example translation path match: elliptic-paraboloid (link 156)
 - [Ligne de striction](https://mathcurve.com/courbes3d/striction/striction.shtml) — related example translation path match: helicoid (link 63)
 - [Ligne sur une surface](https://mathcurve.com/courbes3d/lignes/ligne.shtml) — related example translation path match: sphere;torus (link 153)
-- [Ligne topographique](https://mathcurve.com/courbes3d/topographic/topographic.shtml) — review needed (link 155)
+- [Ligne topographique](https://mathcurve.com/courbes3d/topographic/topographic.shtml) — related example translation path match: elliptic-paraboloid (link 155)
 
 ### M
 
@@ -628,8 +631,8 @@ Candidate names are independently normalized; related examples are not claims of
 - [Solide de Guthrie](https://mathcurve.com/surfaces/guthrie/guthrie.shtml) — review needed (link 129)
 - [Somme connexe de deux surfaces](https://mathcurve.com/surfaces/sommeconnexe/sommeconnexe.shtml) — related example translation path match: double-torus-thickened-region (link 214)
 - [Sphère](https://mathcurve.com/surfaces/sphere/sphere.shtml) — candidate translation path match: sphere (link 131)
-- [Sphère de dimension 3](https://mathcurve.com/surfaces/S3/s3.shtml) — review needed (link 143)
-- [Sphère de dimension n](https://mathcurve.com/surfaces/Sn/Sn.shtml) — review needed (link 144)
+- [Sphère de dimension 3](https://mathcurve.com/surfaces/S3/s3.shtml) — related example translation path match: clifford-stereographic (link 143)
+- [Sphère de dimension n](https://mathcurve.com/surfaces/Sn/Sn.shtml) — related example translation path match: sphere (link 144)
 - [Surface](https://mathcurve.com/surfaces/surface/surface.shtml) — related example translation path match: sphere;torus;plane (link 217)
 - [Surface algébrique](https://mathcurve.com/surfaces/algebricsu/algebricsu.shtml) — related example translation path match: cayley-nodal-cubic;kummer-quartic-mu2 (link 25)
 - [Surface anallagmatique](https://mathcurve.com/surfaces/anallagmaticsu/anallagmaticsu.shtml) — related example translation path match: sphere (link 28)
@@ -650,7 +653,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Surface de Catalan](https://mathcurve.com/surfaces/catalan/catalan.shtml) — related example translation path match: catalan-ruled (link 57)
 - [Surface de Cayley](https://mathcurve.com/surfaces/cayley/cayley.shtml) — candidate translation path match: cayley-nodal-cubic (link 61)
 - [Surface de Clebsch](https://mathcurve.com/surfaces/clebsch/clebsch.shtml) — candidate translation path match: clebsch-diagonal-cubic (link 69)
-- [Surface de Costa](https://mathcurve.com/surfaces/costa/costa.shtml) — review needed (link 83)
+- [Surface de Costa](https://mathcurve.com/surfaces/costa/costa.shtml) — candidate translation path match: costa-minimal-patch (link 83)
 - [Surface de Darboux](https://mathcurve.com/surfaces/darboux/darboux.shtml) — related example translation path match: darboux-screw-parabola (link 98)
 - [Surface de Delaunay](https://mathcurve.com/surfaces/delaunay/delaunay.shtml) — related example translation path match: catenoid (link 86)
 - [Surface de Dini](https://mathcurve.com/surfaces/dini/dini.shtml) — candidate translation path match: dini (link 102)
@@ -670,7 +673,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Surface de Möbius](https://mathcurve.com/surfaces/mobiussurface/mobiussurface.shtml) — related example translation path match: mobius-strip (link 164)
 - [Surface de Neovius](https://mathcurve.com/surfaces/neovius/neovius.shtml) — candidate translation path match: neovius-nodal (link 170)
 - [Surface de Richmond](https://mathcurve.com/surfaces/richmond/richmond.shtml) — candidate translation path match: richmond-minimal (link 200)
-- [Surface de Riemann finie](https://mathcurve.com/surfaces/weber/weber.shtml) — review needed (link 201)
+- [Surface de Riemann finie](https://mathcurve.com/surfaces/weber/weber.shtml) — candidate translation path match: riemann-finite-lopez-ros (link 201)
 - [Surface de révolution](https://mathcurve.com/surfaces/revolution/revolution.shtml) — related example translation path match: torus;sphere;sinusoid-revolution (link 162)
 - [Surface de révolution à courbure constante](https://mathcurve.com/surfaces/courbureconstante/courbure%20contsante.shtml) — related example translation path match: sphere;pseudosphere (link 85)
 - [Surface de Scherk](https://mathcurve.com/surfaces/scherk/scherk.shtml) — candidate translation path match: scherk-first;scherk-second (link 205)
@@ -709,7 +712,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 - [Tore](https://mathcurve.com/surfaces/tore/tore.shtml) — candidate translation path match: torus;horn-torus;spindle-torus (link 65)
 - [Tore de Clifford](https://mathcurve.com/surfaces/clifford/clifford.shtml) — candidate translation path match: clifford-stereographic (link 70)
-- [Tore de dimension n](https://mathcurve.com/surfaces/tore/tndim.shtml) — review needed (link 145)
+- [Tore de dimension n](https://mathcurve.com/surfaces/tore/tndim.shtml) — related example translation path match: torus;clifford-stereographic (link 145)
 - [Tore de Willmore](https://mathcurve.com/surfaces/willmore/willmore.shtml) — related example translation path match: clifford-stereographic (link 231)
 - [Tore sinusoïdal](https://mathcurve.com/surfaces/klein/toredeklein.shtml) — candidate translation path match: sine-torus-sector (link 224)
 - [Tore topologique](https://mathcurve.com/surfaces/tore/toretopologic.shtml) — related example translation path match: torus (link 223)
@@ -722,7 +725,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### V
 
-- [Variété](https://mathcurve.com/surfaces/variete/variete.shtml) — review needed (link 227)
+- [Variété](https://mathcurve.com/surfaces/variete/variete.shtml) — related example translation path match: sphere;torus;mobius-strip (link 227)
 - [Variété de dimension 3](https://mathcurve.com/surfaces/espace/espace.shtml) — review needed (link 117)
 
 ### W

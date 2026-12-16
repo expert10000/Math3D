@@ -10,14 +10,14 @@ export type AtlasImplicitProbe={
   point:AtlasPoint3;sourceHash:string;
   status:"regular-level"|"near-stationary"|"undefined";
   value:number|null;gradient:AtlasPoint3|null;gradientNorm:number|null;
-  normal:AtlasPoint3|null;principalCurvatures:readonly [number,number]|null;
+  normal:AtlasPoint3|null;principalDirections:readonly [AtlasPoint3,AtlasPoint3]|null;principalCurvatures:readonly [number,number]|null;
   mean:number|null;gaussian:number|null;distanceProxy:number|null;diagnostic:string;
 };
 /** Actual native AD gradient/Hessian; regular-point curvature is for the level through
  * the probe, not a purported zero-locus certification. Sign convention: Dn, outward sphere positive. */
 export function probeAtlasImplicitSurface(document:SurfaceDocument,point:AtlasPoint3):AtlasImplicitProbe{
   const {ast,bounds}=atlasImplicitSource(document);
-  const base={point,sourceHash:document.identity.structuralHash,normal:null,principalCurvatures:null,mean:null,gaussian:null,distanceProxy:null};
+  const base={point,sourceHash:document.identity.structuralHash,normal:null,principalDirections:null,principalCurvatures:null,mean:null,gaussian:null,distanceProxy:null};
   const missing=(diagnostic:string):AtlasImplicitProbe=>({...base,status:"undefined",value:null,gradient:null,gradientNorm:null,diagnostic});
   if(!inBox(point,bounds))return missing("Probe outside reference box.");
   const plan=compileGraph2DNumericPreview(ast,["x","y","z"]);
@@ -34,6 +34,9 @@ export function probeAtlasImplicitSurface(document:SurfaceDocument,point:AtlasPo
   const A=form(u,u),B=form(u,v),C=form(v,v),mean=(A+C)/2,delta=Math.hypot((A-C)/2,B),gaussian=A*C-B*B;
   const k1=mean-delta,k2=mean+delta,distanceProxy=Math.abs(result.value)/n;
   if(![mean,gaussian,k1,k2,distanceProxy].every(Number.isFinite))return {...common,status:"undefined",diagnostic:"Nonfinite local curvature or distance proxy."};
-  return {...common,status:"regular-level",normal,principalCurvatures:[k1,k2],mean,gaussian,distanceProxy,
+  const theta=.5*Math.atan2(2*B,A-C),direction=(a:number,b:number):AtlasPoint3=>[a*u[0]+b*v[0],a*u[1]+b*v[1],a*u[2]+b*v[2]];
+  const principalDirections=delta>64*Number.EPSILON*Math.max(Math.abs(A),Math.abs(B),Math.abs(C),Number.MIN_VALUE)?
+    [direction(-Math.sin(theta),Math.cos(theta)),direction(Math.cos(theta),Math.sin(theta))] as const:null;
+  return {...common,status:"regular-level",normal,principalDirections,principalCurvatures:[k1,k2],mean,gaussian,distanceProxy,
     diagnostic:"Native AD at this sample. Curvatures use Dn on the level through the point; |F|/|gradient| is a distance proxy, not a certified bound."};
 }
