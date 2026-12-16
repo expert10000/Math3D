@@ -1,11 +1,24 @@
 import {evaluateNativeLegendreIncomplete,evaluateNativeSpecialFunction} from "./nativeSpecialFunctions";
 import * as C from "./complexArithmetic";
 
-/** General real nonnegative Bessel order, bounded to avoid overflow and
- * cancellation. The convergent power series is restricted to x <= 8; existing
- * unary integer-order J0/J1/I0/I1 evaluators retain their larger windows. */
+/** Bounded real Bessel functions: nonnegative real order and x <= 8,
+ * plus signed integer orders and signed arguments through |x| <= 24.
+ * The positive I series avoids cancellation; large integer J uses quadrature. */
 export function evaluateNativeBessel(kind:"J"|"I",nu:number,x:number):number{
-  if(!Number.isFinite(nu)||!Number.isFinite(x)||nu<0||nu>16||x<0||x>8||!["J","I"].includes(kind))return NaN;
+  if(!Number.isFinite(nu)||!Number.isFinite(x)||Math.abs(nu)>16||!["J","I"].includes(kind))return NaN;
+  if(Number.isInteger(nu)&&Math.abs(x)<=24){
+    const n=Math.abs(nu),arg=Math.abs(x),sign=(kind==="J"&&nu<0&&n%2?-1:1)*(x<0&&n%2?-1:1);
+    // For small arguments use the series to avoid cancellation at high integer orders.
+    if(arg>8&&kind==="J"){
+      let sum=0;
+      const N=512;
+      for(let j=0;j<N;j++){const t=2*Math.PI*(j+.5)/N;
+        sum+=Math.cos(n*t-arg*Math.sin(t));}
+      return sign*sum/N;
+    }
+    if(x<0||nu<0)return sign*evaluateNativeBessel(kind,n,arg);
+  }
+  if(nu<0||x<0||x>8&&!(kind==="I"&&Number.isInteger(nu)&&x<=24))return NaN;
   if(x===0)return nu===0?1:0;
   let term=Math.exp(nu*Math.log(x/2)-evaluateNativeSpecialFunction("loggamma",nu+1)),sum=term,correction=0;
   const ratio=(kind==="J"?-1:1)*x*x/4;
@@ -20,7 +33,7 @@ export function evaluateNativeBessel(kind:"J"|"I",nu:number,x:number):number{
  * preserves signs and avoids computing a long integral in each Newton step. */
 const jacobiCache=new Map<string,Readonly<{sn:number;cn:number;dn:number;amplitude:number;epsilon:number}>>();
 export function evaluateNativeJacobi(u:number,m:number){
-  if(!Number.isFinite(u)||Math.abs(u)>32||!Number.isFinite(m)||m<0||m>.98)return null;
+  if(!Number.isFinite(u)||Math.abs(u)>128||!Number.isFinite(m)||m<0||m>.98)return null;
   const key=u+":"+m,old=jacobiCache.get(key);if(old)return old;
   const K=evaluateNativeSpecialFunction("elliptick",m),E=evaluateNativeSpecialFunction("elliptice",m);
   const periods=Math.floor((u+K)/(2*K)),r=u-2*K*periods;
@@ -59,7 +72,8 @@ export function evaluateNativeSquareWeierstrass(u:number,v:number){
  * origin changes); use exact square-lattice half-period invariant e1. */
 let lastCosta:{u:number;v:number;point:readonly [number,number,number]}|undefined;
 export function evaluateNativeCosta(u:number,v:number):readonly [number,number,number]|null{
-  if(!Number.isFinite(u)||!Number.isFinite(v)||u<.05||u>.95||v<.05||v>.95)return null;
+  if(!Number.isFinite(u)||!Number.isFinite(v)||Math.abs(u)>4||Math.abs(v)>4)return null;
+  u-=Math.floor(u);v-=Math.floor(v);
   if(lastCosta?.u===u&&lastCosta.v===v)return lastCosta.point;
   const z=evaluateNativeSquareWeierstrass(u,v),r=evaluateNativeSquareWeierstrass(u-.5,v),s=evaluateNativeSquareWeierstrass(u,v-.5);
   if(!z||!r||!s)return null;
@@ -89,3 +103,35 @@ export function evaluateNativeBinarySpecialFunction(name:NativeBinarySpecialFunc
   }
 }
 export const nativeBinarySpecialFunctions=Object.freeze(Object.fromEntries(NATIVE_BINARY_SPECIAL_FUNCTIONS.map(name=>[name,(a:number,b:number)=>evaluateNativeBinarySpecialFunction(name,a,b)])) as Record<NativeBinarySpecialFunction,(a:number,b:number)=>number>);
+
+/** Analytic first and second derivatives in the dominant variable only.
+ * Bessel: argument x at fixed order; Jacobi and Legendre: first argument at
+ * fixed parameter m. Other partials and Costa coordinate AD are withheld. */
+export function nativeBinarySpecialFunctionArgumentDerivatives(name:NativeBinarySpecialFunction,a:number,b:number):
+  {argument:0|1;first:number;second:number}|null{
+  const f=evaluateNativeBinarySpecialFunction(name,a,b);
+  if(!Number.isFinite(f))return null;
+  if(name==="ellipticf"||name==="ellipticeinc"){
+    const q=1-b*Math.sin(a)**2,d=Math.sqrt(q),t=b*Math.sin(a)*Math.cos(a);
+    return {argument:0,first:name==="ellipticf"?1/d:d,second:name==="ellipticf"?t/(q*d):-t/d};
+  }
+  if(name==="besselj"||name==="besseli"){
+    const nu=a,x=b,modified=name==="besseli";
+    if(x===0||Math.abs(nu)>15||Math.abs(x)>8&&!Number.isInteger(nu))return null;
+    const adjacent=evaluateNativeBessel(modified?"I":"J",nu+1,x);
+    const first=nu/x*f+(modified?adjacent:-adjacent);
+    return {argument:1,first,second:-first/x+(nu*nu/(x*x)+(modified?1:-1))*f};
+  }
+  if(name.startsWith("jacobi")){
+    const j=evaluateNativeJacobi(a,b);if(!j)return null;
+    const {sn:s,cn:c,dn:d}=j;
+    switch(name){
+      case "jacobisn":return {argument:0,first:c*d,second:-s*(d*d+b*c*c)};
+      case "jacobicn":return {argument:0,first:-s*d,second:c*(b*s*s-d*d)};
+      case "jacobidn":return {argument:0,first:-b*s*c,second:-b*d*(c*c-s*s)};
+      case "jacobiam":return {argument:0,first:d,second:-b*s*c};
+      case "jacobiepsilon":return {argument:0,first:d*d,second:-2*b*d*s*c};
+    }
+  }
+  return null;
+}

@@ -93,4 +93,21 @@ test("adaptive branch diagnostics, 3D view, local probe, portable receipt and OB
   const studyPromise=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export scientific study (JSON)"}).click();
   expect((await studyPromise).suggestedFilename()).toBe("math3d-surface-study.json");
+  await page.getByLabel("Continuous arc length").fill("0.5");
+  await page.getByRole("button",{name:"Integrate continuous geodesic"}).click();
+  await expect(page.getByLabel("Continuous geodesic result")).toContainText("completed");
+  const projectPromise=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export Atlas study Project"}).click();
+  const project=await projectPromise;expect(project.suggestedFilename()).toBe("math3d-atlas-study.math3d");
+  await page.getByLabel("Restore Atlas study Project").setInputFiles((await project.path())!);
+  await expect(page.getByLabel("Continuous geodesic result")).toContainText("completed");
+});
+
+
+test("Costa period identification and truncated mesh topology",async({page})=>{
+  await page.goto("/tests/atlas-browser/fixture.html");
+  await page.getByRole("button",{name:"Surfaces",exact:true}).click();
+  await page.getByLabel("Search atlas").fill("Costa");
+  await page.getByRole("button",{name:"Generate periodic Costa mesh"}).click();
+  await expect(page.getByLabel("Minimal surface period study")).toContainText("χ=-3; boundary loops=3; genus=1");
 });

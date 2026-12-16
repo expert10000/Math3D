@@ -13,7 +13,7 @@
 56,Casinienne 3d,https://mathcurve.com/surfaces/cassinienne3d/casinienne3d.shtml,related_example_translation_path_match,cassini-surface
 59,Catenoide gauche,https://mathcurve.com/surfaces/catenoid/catenoidgauche.shtml,candidate_translation_path_match,riemann-skew-catenoid
 27,Caténoïde,https://mathcurve.com/surfaces/catenoid/catenoid.shtml,candidate_translation_path_match,catenoid
-68,Citron (géométrie),https://fr.wikipedia.org/wiki/Citron_(g%C3%A9om%C3%A9trie),review_needed,
+68,Citron (géométrie),https://fr.wikipedia.org/wiki/Citron_(g%C3%A9om%C3%A9trie),candidate_definition,lemon-spindle-inner
 71,Coin conique,https://mathcurve.com/surfaces/coinconic/coinconic.shtml,candidate_translation_path_match,conocuneus
 66,Cone de révolution,https://mathcurve.com/surfaces/conederevolution/conederevolution.shtml,candidate_translation_path_match,cone
 77,Conoïde,https://mathcurve.com/surfaces/conoid/conoid.shtml,related_example_translation_path_match,plucker-conoid;parabolic-conoid
@@ -55,7 +55,7 @@
 127,Goutte d'eau pendante,https://mathcurve.com/surfaces/gouttedeau/gouttedeau.shtml,review_needed,
 130,Gyroide,https://mathcurve.com/surfaces/Gyroide/gyroide.shtml,candidate_translation_path_match,gyroid-nodal
 124,Géodésique,https://mathcurve.com/courbes3d/lignes/geodesic.shtml,related_example_translation_path_match,sphere
-123,Géoïde,https://mathcurve.com/surfaces/geoid/geoid.shtml,review_needed,
+123,Géoïde,https://mathcurve.com/surfaces/geoid/geoid.shtml,related_example,sphere;spheroid
 125,Gömböc — Wikipédia,https://fr.wikipedia.org/wiki/G%C3%B6mb%C3%B6c,review_needed,
 142,Hyperboloïde à 2 nappes,https://mathcurve.com/surfaces/hyperboloid/hyperboloid2.shtml,candidate_translation_path_match,hyperboloid-two-sheet
 141,Hyperboloïde à une nappe,https://mathcurve.com/surfaces/hyperboloid/hyperboloid1.shtml,candidate_translation_path_match,hyperboloid-one-sheet
@@ -105,11 +105,11 @@
 39,Pseudosphère,https://mathcurve.com/surfaces/pseudosphere/pseudosphere.shtml,candidate_translation_path_match,pseudosphere
 193,Quadrique,https://mathcurve.com/surfaces/quadric/quadric.shtml,related_example_translation_path_match,ellipsoid;hyperbolic-paraboloid
 148,Quartique de Klein,https://mathcurve.com/courbes2d/klein/klein.shtml,review_needed,
-196,Rembs' Surface -- from Wolfram MathWorld,https://mathworld.wolfram.com/RembsSurface.html,review_needed,
+196,Rembs' Surface -- from Wolfram MathWorld,https://mathworld.wolfram.com/RembsSurface.html,candidate_definition,rembs-positive-curvature
 199,Revolution de la sinusoïde,https://mathcurve.com/surfaces/revolution/revolsin.shtml,candidate_translation_path_match,sinusoid-revolution
 202,Rotoïde,https://mathcurve.com/surfaces/rotoide/rotoide.shtml,related_example_translation_path_match,rotoid-full-twist
 29,Ruban de Möbius,https://mathcurve.com/surfaces/mobius/mobius.shtml,candidate_translation_path_match,mobius-strip
-198,Révolution aux courbures proportionnelles,https://mathcurve.com/surfaces/revolpropor/revolpropor.shtml,review_needed,
+198,Révolution aux courbures proportionnelles,https://mathcurve.com/surfaces/revolpropor/revolpropor.shtml,related_example,sphere;catenoid;revolution-paraboloid
 208,Selle pour singe,https://mathcurve.com/surfaces/selle/selle.shtml,related_example_translation_path_match,monkey-saddle
 209,Serpentin,https://mathcurve.com/surfaces/serpentin/serpentin.shtml,related_example_translation_path_match,helix-tube
 38,Sextique de Barth,https://mathcurve.com/surfaces/barth/barth.shtml,candidate_translation_path_match,barth-sextic
@@ -155,7 +155,7 @@
 152,Surface de largeur constante,https://mathcurve.com/surfaces/largeur%20constante/largeur%20constante.shtml,related_example_translation_path_match,sphere
 158,Surface de Liouville,https://mathcurve.com/surfaces/liouville/liouville.shtml,related_example_translation_path_match,catenoid;sphere
 165,Surface de Monge,https://mathcurve.com/surfaces/monge/monge.shtml,related_example_translation_path_match,monge-ellipse-molding
-167,Surface de Morin,https://mathcurve.com/surfaces/morin/morin.shtml,review_needed,
+167,Surface de Morin,https://mathcurve.com/surfaces/morin/morin.shtml,candidate_definition,morin-apery-halfway
 164,Surface de Möbius,https://mathcurve.com/surfaces/mobiussurface/mobiussurface.shtml,related_example_translation_path_match,mobius-strip
 170,Surface de Neovius,https://mathcurve.com/surfaces/neovius/neovius.shtml,candidate_translation_path_match,neovius-nodal
 200,Surface de Richmond,https://mathcurve.com/surfaces/richmond/richmond.shtml,candidate_translation_path_match,richmond-minimal
@@ -184,13 +184,13 @@
 189,Surface polaire d'une courbe,https://mathcurve.com/surfaces/polaire/surface%20polaire.shtml,related_example_translation_path_match,polar-developable-helix
 176,Surface quartique,https://mathcurve.com/surfaces/quartic/quartic.shtml,related_example_translation_path_match,conocuneus;milk-carton;cyclotomic-circle
 194,Surface rationnelle,https://mathcurve.com/surfaces/rationnelle/rationnelle.shtml,related_example_translation_path_match,cartan-umbrella;cone
-197,Surface retournable,https://mathcurve.com/surfaces/retournable/retournable.shtml,review_needed,
+197,Surface retournable,https://mathcurve.com/surfaces/retournable/retournable.shtml,related_example,sphere;ellipsoid;hyperbolic-paraboloid;enneper
 203,Surface romaine,https://mathcurve.com/surfaces/romaine/romaine.shtml,candidate_translation_path_match,roman-surface
 195,Surface réglée,https://mathcurve.com/surfaces/reglee/reglee.shtml,related_example_translation_path_match,catalan-ruled;normal-surface-helicoid
 103,Surface réglée à directrice rectilgne,https://mathcurve.com/surfaces/reglee/regleedirectricerecti.shtml,related_example_translation_path_match,parabolic-conoid;plucker-conoid
-221,Surface tendue,https://mathcurve.com/surfaces/tendue/tendue.shtml,review_needed,
+221,Surface tendue,https://mathcurve.com/surfaces/tendue/tendue.shtml,related_example,sphere;torus
 177,Surface unilatère,https://mathcurve.com/surfaces/unilatere/unilatere.shtml,related_example_translation_path_match,mobius-strip;cross-cap-projective
-87,Surface à lignes de courbures planes,https://mathcurve.com/surfaces/courbures%20planes/courburesplanes.shtml,review_needed,
+87,Surface à lignes de courbures planes,https://mathcurve.com/surfaces/courbures%20planes/courburesplanes.shtml,related_example,sphere;ellipsoid;torus
 218,Surface à symetrie de rotation,https://mathcurve.com/surfaces/symetrierotation/symetrierotation.shtml,related_example_translation_path_match,sphere;torus;second-tractroid
 219,Système triple orthogonal,https://mathcurve.com/surfaces/tripleorthogonal/tripleorthog.shtml,related_example_translation_path_match,sphere;plane;cylinder
 65,Tore,https://mathcurve.com/surfaces/tore/tore.shtml,candidate_translation_path_match,torus;horn-torus;spindle-torus

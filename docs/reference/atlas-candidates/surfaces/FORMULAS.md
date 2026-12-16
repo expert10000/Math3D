@@ -1,4 +1,4 @@
-# Math3D Surface Atlas — 109 mathematical definitions
+# Math3D Surface Atlas — 112 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -870,6 +870,40 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+## Curvature
+
+### Rembs surface (C=1 regular patch) — `rembs-positive-curvature`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{\sqrt{2} a \left(- \sin{\left(u \right)} \sinh{\left(u \right)} + \cos{\left(u \right)} \cosh{\left(u \right)}\right) \cos{\left(\sqrt{2} v \right)}}{2 \left(- \frac{\cos^{2}{\left(\sqrt{2} v \right)}}{2} + \cosh^{2}{\left(u \right)}\right)}\quad y=- \frac{\sqrt{2} a \left(\sin{\left(u \right)} \cosh{\left(u \right)} + \cos{\left(u \right)} \sinh{\left(u \right)}\right) \cos{\left(\sqrt{2} v \right)}}{2 \left(- \frac{\cos^{2}{\left(\sqrt{2} v \right)}}{2} + \cosh^{2}{\left(u \right)}\right)}\quad z=a \left(v + \frac{\sqrt{2} \sin{\left(\sqrt{2} v \right)} \cos{\left(\sqrt{2} v \right)}}{2 \left(- \frac{\cos^{2}{\left(\sqrt{2} v \right)}}{2} + \cosh^{2}{\left(u \right)}\right)}\right)$$
+
+`x = a*(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*(cosh(u)*cos(u)-sinh(u)*sin(u)); y = -a*(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*(cosh(u)*sin(u)+sinh(u)*cos(u)); z = a*(v+(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*sin(sqrt(2)*v))`
+
+Display chart: u: [-1.5, 1.5], v: [-0.9, 0.9].
+
+**Domain:** C=1, scale a. The cleft endpoints v=±pi/(2sqrt(2)) are excluded.
+
+**Geometry:** Normalized positive constant Gaussian curvature chart; scaling changes K to 1/a².
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=1/a**2`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Rembs surface (C=1 regular patch)](https://mathworld.wolfram.com/RembsSurface.html).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/RembsSurface.html).
+
+---
+
 ## Derived
 
 ### Parallel offsets of a sphere — `parallel-sphere`
@@ -1377,6 +1411,36 @@ Independent example of a translation surface.
 ---
 
 ## Immersion
+
+### Morin / Apéry halfway model (bounded chart) — `morin-apery-halfway`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{\sqrt{3} a \left(2 v + 1\right) \cos{\left(u \right)}}{3 \left(v^{2} - v \left(\sin{\left(2 u \right)} - \cos{\left(2 u \right)}\right) + 1\right)}\quad y=\frac{\sqrt{3} a \left(1 - 2 v\right) \sin{\left(u \right)}}{3 \left(v^{2} - v \left(\sin{\left(2 u \right)} - \cos{\left(2 u \right)}\right) + 1\right)}\quad z=\frac{a}{v^{2} - v \left(\sin{\left(2 u \right)} - \cos{\left(2 u \right)}\right) + 1}$$
+
+`x = a*(1+2*v)*cos(u)/(sqrt(3)*(1+v*v-v*(sin(2*u)-cos(2*u)))); y = a*(1-2*v)*sin(u)/(sqrt(3)*(1+v*v-v*(sin(2*u)-cos(2*u)))); z = a/(1+v*v-v*(sin(2*u)-cos(2*u)))`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-4, 4].
+
+**Domain:** Finite tau strip; poles at infinity are not welded. D is strictly positive by completing the square.
+
+**Geometry:** Apéry closed halfway model coordinates on a bounded subchart; self-intersections are intrinsic to the immersion, not certified by the preview.
+
+**Topology:** Underlying complete parameter sphere has an immersion; the preview omits the end identifications.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Morin / Apéry halfway model (bounded chart)](https://mathcurve.com/surfaces.gb/morin/morin.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/SphereEversion.html).
+
+---
 
 ### Sine surface — `sine-surface`
 
@@ -2499,6 +2563,36 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Reference:** [MathCurve — Horn torus](https://mathcurve.com/surfaces.gb/tore/tore.shtml).
 
 Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Lemon (inner spindle torus patch) — `lemon-spindle-inner`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(2 \cos{\left(u \right)} - 1\right) \cos{\left(v \right)}\quad y=a \left(2 \cos{\left(u \right)} - 1\right) \sin{\left(v \right)}\quad z=2 a \sin{\left(u \right)}$$
+
+`x = a*(2*cos(u)-1)*cos(v); y = a*(2*cos(u)-1)*sin(v); z = 2*a*sin(u)`
+
+Display chart: u: [-pi/3+.02, pi/3-.02], v: [0, 2*pi] (periodic).
+
+**Domain:** Circle of radius 2a offset by a; regular open chart excludes both conical tips.
+
+**Geometry:** Revolving the shorter circular arc about its chord yields a lemon surface.
+
+**Topology:** Completed surface is sphere-like with two nonsmooth tips; no pole welding.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Lemon (inner spindle torus patch)](https://fr.wikipedia.org/wiki/Citron_(g%C3%A9om%C3%A9trie)).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/LemonSurface.html).
 
 ---
 

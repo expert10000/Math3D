@@ -1,3 +1,4 @@
+import {NATIVE_BINARY_SPECIAL_FUNCTIONS,isNativeBinarySpecialFunction,type NativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
 import {NATIVE_SPECIAL_FUNCTIONS} from "./nativeSpecialFunctions";
 import { canonicalJsonStringify, structuralHash } from "./documentIdentity";
 import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
@@ -8,11 +9,14 @@ export const MATHEMATICAL_AST_LIMITS = Object.freeze({
   maxDepth: 64, maxNodes: 2048, maxItems: 128, maxSymbols: 128,
   maxDigits: 256, maxJsonLength: 262144,
 });
-export const MATHEMATICAL_FUNCTIONS = Object.freeze([
+const MATHEMATICAL_UNARY_FUNCTIONS = Object.freeze([
   "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
   "sqrt", "abs", "exp", "ln", "log10", "log2", ...NATIVE_SPECIAL_FUNCTIONS,
 ] as const);
-export type MathematicalFunction = typeof MATHEMATICAL_FUNCTIONS[number];
+export type MathematicalFunction = typeof MATHEMATICAL_UNARY_FUNCTIONS[number];
+export type MathematicalCallName=MathematicalFunction|NativeBinarySpecialFunction;
+export const MATHEMATICAL_FUNCTIONS=Object.freeze([...MATHEMATICAL_UNARY_FUNCTIONS,...NATIVE_BINARY_SPECIAL_FUNCTIONS] as const);
+export const mathematicalCallArity=(name:string)=>isNativeBinarySpecialFunction(name)?2:1;
 export type MathematicalLiteral =
   | Readonly<{ kind: "integer"; value: string }>
   | Readonly<{ kind: "rational"; numerator: string; denominator: string }>
@@ -25,7 +29,7 @@ export type MathematicalNode =
   | Readonly<{ kind: "negate"; operand: MathematicalNode }>
   | Readonly<{ kind: "divide"; numerator: MathematicalNode; denominator: MathematicalNode }>
   | Readonly<{ kind: "power"; base: MathematicalNode; exponent: MathematicalNode }>
-  | Readonly<{ kind: "call"; name: MathematicalFunction; args: readonly [MathematicalNode] }>
+  | Readonly<{ kind: "call"; name: MathematicalCallName; args: readonly [MathematicalNode]|readonly [MathematicalNode,MathematicalNode] }>
   | Readonly<{ kind: "equation"; left: MathematicalNode; right: MathematicalNode }>;
 export type MathematicalSymbol = Readonly<{ id: string; name: string }>;
 export type MathematicalAst = Readonly<{
@@ -172,8 +176,9 @@ export function validateMathematicalAst(input: unknown): MathematicalAst {
         case "call": {
           fields(node, ["kind", "name", "args"]);
           if (typeof node.name !== "string" || !functionNames.has(node.name)) return invalid("Unknown mathematical function");
-          const args = array(node.args, 1, 1);
-          return Object.freeze({ kind, name: node.name as MathematicalFunction, args: Object.freeze([child(args[0])] as const) });
+          const arity=mathematicalCallArity(node.name),args=array(node.args,arity,arity);
+          const children:readonly [MathematicalNode]|readonly [MathematicalNode,MathematicalNode]=arity===2?[child(args[0]),child(args[1])]:[child(args[0])];
+          return Object.freeze({kind,name:node.name as MathematicalCallName,args:Object.freeze(children)});
         }
         default: return invalid("Unknown mathematical node");
       }

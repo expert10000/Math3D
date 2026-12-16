@@ -21,6 +21,7 @@ on:
       - "renderer/src/math/MathExpressionInput.tsx"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
+      - "tests/unit/atlasPhase15.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
   pull_request:
     paths:
@@ -42,6 +43,7 @@ on:
       - "renderer/src/math/MathExpressionInput.tsx"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
+      - "tests/unit/atlasPhase15.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
   workflow_dispatch:
 permissions:

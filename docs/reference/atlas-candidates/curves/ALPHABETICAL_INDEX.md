@@ -175,6 +175,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Radioid (pseudoelliptic)** — `radioid-pseudoelliptic` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/radioide/radioide.shtml)
 - **Rational quadratic Bézier curve** — `rational-bezier-quadratic` · spline · [reference](https://mathcurve.com/courbes2d.gb/bezierrationnelle/bezierrationnelle.shtml)
 - **Rectangular hyperbola (xy = a²)** — `rectangular-hyperbola` · conic · [reference](https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml)
+- **Right focal circular cubic (elliptic family example)** — `right-focal-elliptic-example` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml)
 - **Right parabolic folium (nodal example)** — `parabolic-folium` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/foliumparabolic/foliumparabolic.shtml)
 - **Right serpentine 1** — `right-serpentine-one` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml)
 - **Right strophoid** — `right-strophoid` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml)
@@ -220,7 +221,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ## English alphabetical reference inventory
 
-226 source links; 225 linked to candidates or related examples, 1 pending editorial/mathematical review.
+226 source links; 226 linked to candidates or related examples, 0 pending editorial/mathematical review.
 
 ### A
 
@@ -342,7 +343,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Fermat's curve](https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml) — candidate definition: fermat-quartic (link 148)
 - [Fish curve](https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml) — related example: fish-viviani-projection (link 150)
 - [Fixed and rolling curves, roulettes, in a rigid motion of a moving plane of a fixed plane](https://mathcurve.com/courbes2d.gb/base/base.shtml) — related example: cycloid;epicycloid;hypocycloid (link 49)
-- [Focal circular cubic](https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml) — related example: right-strophoid (link 152)
+- [Focal circular cubic](https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml) — related example: right-strophoid;right-focal-elliptic-example (link 152)
 - [Folium](https://mathcurve.com/courbes2d.gb/folium/folium.shtml) — candidate definition: folium-family (link 153)
 - [Freeth's nephroid](https://mathcurve.com/courbes2d.gb/freeth/nephroiddefreeth.shtml) — candidate definition: freeth-nephroid (link 156)
 
@@ -462,7 +463,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Regular trifolium](https://mathcurve.com/courbes2d.gb/trifoliumregulier/trifoliumregulier.shtml) — related example: rose (link 254)
 - [Ribaucour curve](https://mathcurve.com/courbes2d.gb/ribaucour/ribaucour.shtml) — related example: circle;cycloid;catenary;parabola (link 222)
 - [Right serpentine 1](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml) — candidate definition: right-serpentine-one (link 225)
-- [Right serpentine 2](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml) — backlog reference resolved (link 226)
+- [Right serpentine 2](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml) — related example: right-focal-elliptic-example (link 226)
 - [Right strophoid](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml) — candidate definition: right-strophoid (link 184)
 - [Rose](https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml) — candidate definition: rose (link 191)
 

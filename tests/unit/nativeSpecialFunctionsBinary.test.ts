@@ -4,6 +4,24 @@ import {evaluateGraph2DExpression,parseGraph2DExpression,formatGraph2DExpression
 import {compileExpression} from "../../packages/core/src/mathExpressionLegacyReal";
 import {compileGraph2DNumericPreview} from "../../packages/core/src/mathematicalNumericPreview";
 const fixtures:readonly (readonly [NativeBinarySpecialFunction,number,number,number])[]=[
+  ["besselj",-7,18,-0.05139927598217523],
+  ["besseli",-7,18,1561382.6055779022],
+  ["besselj",16,24,-0.1663094420610484],
+  ["besseli",16,24,11344828.379643027],
+  ["besselj",16,9,0.0003933009113770307],
+  ["besseli",16,9,0.004288175323505642],
+  ["besselj",-5,-19,0.0035723925109004853],
+  ["besseli",-5,-19,-8399710.749657227],
+  ["ellipticf",42,.98,88.75455157426276],
+  ["ellipticeinc",42,.98,27.666412854607263],
+  ["ellipticf",-55,.5,-64.92390566509508],
+  ["ellipticeinc",-55,.5,-47.28818436983142],
+  ["jacobisn",125,.98,0.9896379449837556],
+  ["jacobicn",125,.98,-0.14358529816220453],
+  ["jacobidn",125,.98,0.20051035656883814],
+  ["jacobisn",-119,.5,-0.3297607125047705],
+  ["jacobicn",-119,.5,0.944064548899251],
+  ["jacobidn",-119,.5,0.9724345408530968],
   ["besselj",0,0.125,0.9960975630419852],
   ["besseli",0,0.125,1.0039100663533544],
   ["besselj",0,2.4,0.002507683297243859],
@@ -184,7 +202,7 @@ const fixtures:readonly (readonly [NativeBinarySpecialFunction,number,number,num
   ["costay",0.5,0.5,-0.1794425027615325],
   ["costaz",0.5,0.5,0.0],
 ];
-describe("CA-13 bounded binary special functions (independent 70-digit references)",()=>{
+describe("CA-13/16 bounded binary special functions (independent high-precision references)",()=>{
   it("matches numerical references in native API, Graph and Real engines",()=>{
     for(const [name,a,b,expected] of fixtures){
       const v=evaluateNativeBinarySpecialFunction(name,a,b);
@@ -197,14 +215,17 @@ describe("CA-13 bounded binary special functions (independent 70-digit reference
       expect(compileExpression(source,[]).fn?.({}),source).toBe(v);
     }
   });
-  it("checks arity, domains, and preserves the unary portable AST v1 boundary",()=>{
+  it("checks arity, domains, and qualifies the extended portable AST arity",()=>{
     for(const src of ["jacobisn(1)","jacobisn(1,.5,2)","sin(1,2)"])expect(parseGraph2DExpression(src,[]).ok).toBe(false);
     expect(compileExpression("besselj(1)",[]).error).toBeTruthy();
     expect(evaluateNativeBinarySpecialFunction("jacobisn",1,1)).toBeNaN();
-    expect(evaluateNativeBinarySpecialFunction("besselj",-1,2)).toBeNaN();
+    expect(evaluateNativeBinarySpecialFunction("besselj",-1,2)).toBeCloseTo(-evaluateNativeBinarySpecialFunction("besselj",1,2),13);
     expect(evaluateNativeCosta(.01,.5)).toBeNull();
     const p=parseGraph2DExpression("jacobisn(x,0.5)");if(!p.ok)throw Error("parse");
-    expect(compileGraph2DNumericPreview(p.ast,["x"])).toBeNull();
+    const plan=compileGraph2DNumericPreview(p.ast,["x"])!;
+    expect(plan.evaluate({x:1})).toMatchObject({status:"value"});
+    const d=plan.differentiate({x:1},["x"],{order:2}),j=evaluateNativeJacobi(1,.5)!;
+    expect(d.status).toBe("value");if(d.status==="value"){expect(d.gradient[0]).toBeCloseTo(j.cn*j.dn,13);expect(d.hessian![0][0]).toBeCloseTo(-j.sn*(j.dn*j.dn+.5*j.cn*j.cn),13);}
   });
   it("checks Jacobi identities and Costa conformality/harmonicity",()=>{
     for(const u of [-12,-1,0,1,7,30]){const {sn,cn,dn}=evaluateNativeJacobi(u,.5)!;expect(sn*sn+cn*cn).toBeCloseTo(1,13);expect(dn*dn+.5*sn*sn).toBeCloseTo(1,13);}

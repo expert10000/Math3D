@@ -9402,6 +9402,69 @@
       },
       "closure": "open",
       "relatedCurveIds": []
+    },
+    {
+      "id": "right-focal-elliptic-example",
+      "name": "Right focal circular cubic (elliptic family example)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x*x+y*y)*(x-a)+a*a*x"
+          },
+          "plotWindow": [
+            -2,
+            2,
+            -4,
+            4
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "a/2",
+              "y": "sqrt(3)*a/2"
+            }
+          ],
+          "latex": "a^{2} x + \\left(- a + x\\right) \\left(x^{2} + y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a>0; bounded implicit window. It has a circular cubic with focus at the origin and vertical asymptote x=a.",
+      "geometryNotes": "At the cyclic points, the two projective tangent lines intersect at the origin, which belongs to the cubic. This independent family example is NOT the unavailable exact Right Serpentine II formula.",
+      "requiresCapabilities": [
+        "implicit-contouring"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml",
+        "indexLinkId": 226,
+        "relationship": "Related family example only; original Right Serpentine II equation remains unread.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
     }
   ]
 }

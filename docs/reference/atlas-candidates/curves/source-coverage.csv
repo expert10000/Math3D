@@ -102,7 +102,7 @@
 148,Fermat's curve,https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml,candidate_definition,fermat-quartic
 150,Fish curve,https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml,related_example,fish-viviani-projection
 49,"Fixed and rolling curves, roulettes, in a rigid motion of a moving plane of a fixed plane",https://mathcurve.com/courbes2d.gb/base/base.shtml,related_example,cycloid;epicycloid;hypocycloid
-152,Focal circular cubic,https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml,related_example,right-strophoid
+152,Focal circular cubic,https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml,related_example,right-strophoid;right-focal-elliptic-example
 153,Folium,https://mathcurve.com/courbes2d.gb/folium/folium.shtml,candidate_definition,folium-family
 156,Freeth's nephroid,https://mathcurve.com/courbes2d.gb/freeth/nephroiddefreeth.shtml,candidate_definition,freeth-nephroid
 157,Galilean spiral,https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml,candidate_definition,galilean-spiral
@@ -186,7 +186,7 @@
 254,Regular trifolium,https://mathcurve.com/courbes2d.gb/trifoliumregulier/trifoliumregulier.shtml,related_example,rose
 222,Ribaucour curve,https://mathcurve.com/courbes2d.gb/ribaucour/ribaucour.shtml,related_example,circle;cycloid;catenary;parabola
 225,Right serpentine 1,https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml,candidate_definition,right-serpentine-one
-226,Right serpentine 2,https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml,backlog_reference_resolved,
+226,Right serpentine 2,https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml,related_example,right-focal-elliptic-example
 184,Right strophoid,https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml,candidate_definition,right-strophoid
 191,Rose,https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml,candidate_definition,rose
 197,Sectrix curve,https://mathcurve.com/courbes2d.gb/sectrice/sectrice.shtml,related_example,maclaurin-trisectrix;ceva-trisectrix

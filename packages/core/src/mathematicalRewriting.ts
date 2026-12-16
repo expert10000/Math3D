@@ -1,6 +1,6 @@
 import { findExactRewrite } from "./mathematicalExactRewriteRules";
 import { MATHEMATICAL_AST_LIMITS, MATHEMATICAL_FUNCTIONS, validateMathematicalAst, serializeMathematicalAst,
-  type MathematicalAst, type MathematicalFunction, type MathematicalNode } from "./mathematicalAst";
+  type MathematicalAst, type MathematicalCallName, mathematicalCallArity, type MathematicalNode } from "./mathematicalAst";
 import { assertMathematicalAssumptionScope, checkMathematicalPredicate, createMathematicalAssumptions,
   type MathematicalAssumptionContext, type MathematicalPredicate, type MathematicalRelation, type MathematicalRuleCondition } from "./mathematicalAssumptions";
 import { makeExactInteger, validateExactMathematicalValue, type MathematicalExactValue } from "./mathematicalExactArithmetic";
@@ -12,7 +12,7 @@ type Leaf = Extract<MathematicalNode, {kind:"integer"|"rational"|"decimal"|"cons
 export type MathematicalRewritePattern =
   | Readonly<{ kind:"capture"; name:string }>
   | Readonly<{ kind:"literal"; node:Leaf }>
-  | Readonly<{ kind:"operator"; operator:Operator; args:readonly MathematicalRewritePattern[]; name?:MathematicalFunction }>;
+  | Readonly<{ kind:"operator"; operator:Operator; args:readonly MathematicalRewritePattern[]; name?:MathematicalCallName }>;
 export type MathematicalRewriteGuard =
   | Readonly<{kind:"scalar";capture:string}>
   | Readonly<{kind:"domain";capture:string;domain:MathematicalDomain;role:"required-assumption"|"source-domain"}>
@@ -71,7 +71,7 @@ const ops:readonly Operator[]=["add","multiply","list","negate","divide","power"
 function arity(op:Operator,n:number):boolean{
   return op==="list"?n<=MATHEMATICAL_AST_LIMITS.maxItems:
     op==="add"||op==="multiply"?n>=2&&n<=MATHEMATICAL_AST_LIMITS.maxItems:
-    op==="negate"||op==="call"?n===1:n===2;
+    op==="call"?(n===1||n===2):op==="negate"?n===1:n===2;
 }
 function checkedPattern(input:unknown,captures:Set<string>,replacement:boolean):MathematicalRewritePattern{
   let nodes=0;
@@ -97,11 +97,11 @@ function checkedPattern(input:unknown,captures:Set<string>,replacement:boolean):
         if(!ops.some(o=>o===x.operator))return bad("Unknown rewrite operator.");
         const operator=x.operator as Operator;
         const args=array(x.args,MATHEMATICAL_REWRITE_LIMITS.maxPatternNodes);
-        if(!arity(operator,args.length))return bad("Invalid rewrite pattern arity.");
+        if(!arity(operator,args.length)||operator==="call"&&typeof x.name==="string"&&args.length!==mathematicalCallArity(x.name))return bad("Invalid rewrite pattern arity.");
         if(operator==="call"?!MATHEMATICAL_FUNCTIONS.some(f=>f===x.name):Object.prototype.hasOwnProperty.call(x,"name"))
           return bad("Invalid rewrite function name.");
         return Object.freeze({kind:"operator",operator,args:Object.freeze(args.map(a=>visit(a,depth+1))),
-          ...(operator==="call"?{name:x.name as MathematicalFunction}:{})});
+          ...(operator==="call"?{name:x.name as MathematicalCallName}:{})});
       }
       default:return bad("Unknown rewrite pattern.");
     }
@@ -143,7 +143,7 @@ export function createMathematicalRuleRegistry(input:unknown):MathematicalRuleRe
 }
 const C=(name:string):MathematicalRewritePattern=>({kind:"capture",name});
 const I=(value:string):MathematicalRewritePattern=>({kind:"literal",node:makeExactInteger(value)});
-const O=(operator:Operator,args:readonly MathematicalRewritePattern[],name?:MathematicalFunction):MathematicalRewritePattern=>
+const O=(operator:Operator,args:readonly MathematicalRewritePattern[],name?:MathematicalCallName):MathematicalRewritePattern=>
   ({kind:"operator",operator,args,...(name?{name}:{})});
 const x=C("x"), zero=I("0"), one=I("1"), two=I("2");
 const scalar:MathematicalRewriteGuard={kind:"scalar",capture:"x"};
@@ -177,14 +177,14 @@ function children(n:MathematicalNode):readonly MathematicalNode[]{
     case "power":return [n.base,n.exponent];case "equation":return [n.left,n.right];default:return [];
   }
 }
-function construct(operator:Operator,args:readonly MathematicalNode[],name?:MathematicalFunction):MathematicalNode{
+function construct(operator:Operator,args:readonly MathematicalNode[],name?:MathematicalCallName):MathematicalNode{
   switch(operator){
     case "add":case "multiply":case "list":return {kind:operator,args};
     case "negate":return {kind:operator,operand:args[0]};
     case "divide":return {kind:operator,numerator:args[0],denominator:args[1]};
     case "power":return {kind:operator,base:args[0],exponent:args[1]};
     case "equation":return {kind:operator,left:args[0],right:args[1]};
-    case "call":return {kind:operator,name:name!,args:[args[0]]};
+    case "call":return {kind:operator,name:name!,args:args.length===2?[args[0],args[1]]:[args[0]]};
   }
 }
 const replaceAt=(node:MathematicalNode,path:readonly number[],replacement:MathematicalNode,depth=0):MathematicalNode=>

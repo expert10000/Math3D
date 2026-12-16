@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — 148 mathematical definitions
+# Math3D Curve Atlas — 149 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -1501,6 +1501,34 @@ Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 **Reference:** [MathCurve — Piriform quartic](https://mathcurve.com/courbes2d.gb/piriforme/piriforme.shtml).
 
 reference entry; independent normalized mathematical definition
+
+---
+
+### Right focal circular cubic (elliptic family example) — `right-focal-elliptic-example`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$a^{2} x + \left(- a + x\right) \left(x^{2} + y^{2}\right)=0$$
+
+`(x*x+y*y)*(x-a)+a*a*x = 0`
+
+Plot bounds: [-2, 2, -4, 4]; relation: equivalent.
+
+**Domain:** a>0; bounded implicit window. It has a circular cubic with focus at the origin and vertical asymptote x=a.
+
+**Geometry:** At the cyclic points, the two projective tangent lines intersect at the origin, which belongs to the cubic. This independent family example is NOT the unavailable exact Right Serpentine II formula.
+
+**Capabilities:** implicit-contouring.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Right focal circular cubic (elliptic family example)](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml).
+
+Related family example only; original Right Serpentine II equation remains unread.
+
+**Additional formula references:** [1](https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml).
 
 ---
 

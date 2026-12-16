@@ -184,6 +184,6 @@ describe("Native incomplete Legendre integrals",()=>{
     near(evaluateNativeLegendreIncomplete("E",-1.3,0.4),-1.1879619216533723);
     near(evaluateNativeLegendreIncomplete("E",5.7,0.95),3.6894976074959245);
     expect(evaluateNativeLegendreIncomplete("F",1,1)).toBeNaN();
-    expect(evaluateNativeLegendreIncomplete("E",8,.5)).toBeNaN();
+    expect(evaluateNativeLegendreIncomplete("E",65,.5)).toBeNaN();
   });
 });

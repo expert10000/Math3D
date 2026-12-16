@@ -302,7 +302,7 @@
     "ios": "npm --prefix apps/mobile run ios",
     "generate:graph2d:gallery:previews": "node scripts/graph2d-gallery-previews.mjs",
     "test:graph2d:gallery:previews": "node scripts/graph2d-gallery-previews.mjs --check",
-    "test:atlas:catalogue": "node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tests/unit/atlasCatalogue.test.ts tests/unit/nativeSpecialFunctions.test.ts tests/unit/nativeSpecialFunctionsBinary.test.ts renderer/src/graph2d/Graph2DFormulaInput.test.ts renderer/src/graph2d/graph2dDerivatives.test.ts renderer/src/components/AtlasCataloguePanel.test.tsx renderer/src/components/NativeSurfaceAtlasPanel.test.tsx renderer/src/math/mathematicalSurfaceAtlas.test.ts --maxWorkers=1",
+    "test:atlas:catalogue": "node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tests/unit/atlasCatalogue.test.ts tests/unit/atlasPhase15.test.ts tests/unit/nativeSpecialFunctions.test.ts tests/unit/nativeSpecialFunctionsBinary.test.ts renderer/src/graph2d/Graph2DFormulaInput.test.ts renderer/src/graph2d/graph2dDerivatives.test.ts renderer/src/components/AtlasCataloguePanel.test.tsx renderer/src/components/NativeSurfaceAtlasPanel.test.tsx renderer/src/math/mathematicalSurfaceAtlas.test.ts --maxWorkers=1",
     "test:graph2d:gallery:unit": "npm --prefix renderer test -- src/graph2d/graph2dPreset src/graph2d/graph2dGallery",
     "test:graph2d:gallery:typecheck": "tsc -p renderer/tsconfig.graph-gallery.json --noEmit",
     "test:graph2d:gallery:e2e": "playwright test tests/e2e/graph2d-gallery.spec.ts tests/e2e/graph2d-guided.spec.ts --reporter=list",

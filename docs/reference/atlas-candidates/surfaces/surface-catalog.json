@@ -8645,6 +8645,214 @@
       },
       "topologyNotes": "Local chart; global topology not asserted.",
       "relatedSurfaceIds": []
+    },
+    {
+      "id": "morin-apery-halfway",
+      "name": "Morin / Apéry halfway model (bounded chart)",
+      "category": "immersion",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(1+2*v)*cos(u)/(sqrt(3)*(1+v*v-v*(sin(2*u)-cos(2*u))))",
+            "y": "a*(1-2*v)*sin(u)/(sqrt(3)*(1+v*v-v*(sin(2*u)-cos(2*u))))",
+            "z": "a/(1+v*v-v*(sin(2*u)-cos(2*u)))"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "-4",
+              "max": "4",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{\\sqrt{3} a \\left(2 v + 1\\right) \\cos{\\left(u \\right)}}{3 \\left(v^{2} - v \\left(\\sin{\\left(2 u \\right)} - \\cos{\\left(2 u \\right)}\\right) + 1\\right)}\\quad y=\\frac{\\sqrt{3} a \\left(1 - 2 v\\right) \\sin{\\left(u \\right)}}{3 \\left(v^{2} - v \\left(\\sin{\\left(2 u \\right)} - \\cos{\\left(2 u \\right)}\\right) + 1\\right)}\\quad z=\\frac{a}{v^{2} - v \\left(\\sin{\\left(2 u \\right)} - \\cos{\\left(2 u \\right)}\\right) + 1}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Finite tau strip; poles at infinity are not welded. D is strictly positive by completing the square.",
+      "geometryNotes": "Apéry closed halfway model coordinates on a bounded subchart; self-intersections are intrinsic to the immersion, not certified by the preview.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/morin/morin.shtml",
+        "indexLinkId": 160,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/SphereEversion.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Underlying complete parameter sphere has an immersion; the preview omits the end identifications.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "rembs-positive-curvature",
+      "name": "Rembs surface (C=1 regular patch)",
+      "category": "curvature",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*(cosh(u)*cos(u)-sinh(u)*sin(u))",
+            "y": "-a*(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*(cosh(u)*sin(u)+sinh(u)*cos(u))",
+            "z": "a*(v+(cos(sqrt(2)*v)/sqrt(2)/(cosh(u)**2-cos(sqrt(2)*v)**2/2))*sin(sqrt(2)*v))"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-1.5",
+              "max": "1.5",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-0.9",
+              "max": "0.9",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{\\sqrt{2} a \\left(- \\sin{\\left(u \\right)} \\sinh{\\left(u \\right)} + \\cos{\\left(u \\right)} \\cosh{\\left(u \\right)}\\right) \\cos{\\left(\\sqrt{2} v \\right)}}{2 \\left(- \\frac{\\cos^{2}{\\left(\\sqrt{2} v \\right)}}{2} + \\cosh^{2}{\\left(u \\right)}\\right)}\\quad y=- \\frac{\\sqrt{2} a \\left(\\sin{\\left(u \\right)} \\cosh{\\left(u \\right)} + \\cos{\\left(u \\right)} \\sinh{\\left(u \\right)}\\right) \\cos{\\left(\\sqrt{2} v \\right)}}{2 \\left(- \\frac{\\cos^{2}{\\left(\\sqrt{2} v \\right)}}{2} + \\cosh^{2}{\\left(u \\right)}\\right)}\\quad z=a \\left(v + \\frac{\\sqrt{2} \\sin{\\left(\\sqrt{2} v \\right)} \\cos{\\left(\\sqrt{2} v \\right)}}{2 \\left(- \\frac{\\cos^{2}{\\left(\\sqrt{2} v \\right)}}{2} + \\cosh^{2}{\\left(u \\right)}\\right)}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "C=1, scale a. The cleft endpoints v=±pi/(2sqrt(2)) are excluded.",
+      "geometryNotes": "Normalized positive constant Gaussian curvature chart; scaling changes K to 1/a².",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathworld.wolfram.com/RembsSurface.html",
+        "indexLinkId": 196,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/RembsSurface.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "K": "1/a**2"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "lemon-spindle-inner",
+      "name": "Lemon (inner spindle torus patch)",
+      "category": "revolution",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(2*cos(u)-1)*cos(v)",
+            "y": "a*(2*cos(u)-1)*sin(v)",
+            "z": "2*a*sin(u)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-pi/3+.02",
+              "max": "pi/3-.02",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(2 \\cos{\\left(u \\right)} - 1\\right) \\cos{\\left(v \\right)}\\quad y=a \\left(2 \\cos{\\left(u \\right)} - 1\\right) \\sin{\\left(v \\right)}\\quad z=2 a \\sin{\\left(u \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Circle of radius 2a offset by a; regular open chart excludes both conical tips.",
+      "geometryNotes": "Revolving the shorter circular arc about its chord yields a lemon surface.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://fr.wikipedia.org/wiki/Citron_(g%C3%A9om%C3%A9trie)",
+        "indexLinkId": 68,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/LemonSurface.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Completed surface is sphere-like with two nonsmooth tips; no pole welding.",
+      "relatedSurfaceIds": []
     }
   ]
 }

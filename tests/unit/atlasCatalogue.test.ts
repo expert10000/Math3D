@@ -13,7 +13,7 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     expect(surfaceAtlasRegistry.sourceLinks.filter(x=>x.language==="en").length).toBe(201);
     expect(surfaceAtlasRegistry.sourceLinks.filter(x=>x.language==="fr").length).toBe(209);
     expect(curveAtlasRegistry.filter("Brachistochrone").some(x=>x.id==="cycloid")).toBe(true);
-    expect(curveAtlasRegistry.sourceLinks.some(x=>!x.atlasIds.length)).toBe(true);
+    expect(curveAtlasRegistry.sourceLinks.every(x=>x.atlasIds.length>0)).toBe(true);
   });
   it("binds exact identifiers and the natural logarithm without executable source",()=>{
     expect(atlasNumber("log(e)+R-r",{e:Math.E,R:5,r:2})).toBeCloseTo(4);
@@ -274,7 +274,7 @@ describe("CA-12 / SA-13 newly admitted definitions",()=>{
     for(const id of ["alain-juhel-quartic","atriphthaloid-sextic","gaichenkov-translating-line","double-heart-tangent-circles","elastica-jacobi-half","atzema-inverse-caustic","lhospital-reaction-quintic","right-serpentine-one","lemoine-concurrency-septic","skipping-rope-jacobi","circular-coil-flux-line"]){
       expect(createCurveAtlasPreset(id).template.source.objects.length,id).toBeGreaterThan(0);
     }
-    expect(curveAtlasRegistry.sourceLinks.filter(r=>!r.atlasIds.length).map(r=>r.name)).toEqual(["Right serpentine 2"]);
+    expect(curveAtlasRegistry.sourceLinks.find(r=>r.name==="Right serpentine 2")).toMatchObject({status:"related_example",atlasIds:["right-focal-elliptic-example"]});
   });
   it("opens and serializes Costa and both Riemann surface charts using native Real evaluation",()=>{
     for(const id of ["costa-minimal-patch","riemann-finite-lopez-ros","riemann-skew-catenoid"]){
