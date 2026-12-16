@@ -50,6 +50,10 @@ export function recordedSurfaceConvergenceCsv(snapshot: SavedSurfaceSnapshot): s
     coverage_curvature: row.coverage.curvature,
     coverage_mesh: row.coverage.mesh,
     mesh_triangles: row.meshTriangles,
+    ...(study.fluxField ? {
+      flux_fx: study.fluxField.x, flux_fy: study.fluxField.y, flux_fz: study.fluxField.z,
+      signed_flux: row.flux?.value ?? null, coverage_flux: row.flux?.covered ?? null,
+    } : {}),
     reference_area: study.reference?.area ?? null,
     reference_gaussian_integral: study.reference?.gaussian ?? null,
     reference_label: study.reference?.label ?? null,

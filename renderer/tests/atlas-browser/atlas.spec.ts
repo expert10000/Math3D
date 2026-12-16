@@ -75,8 +75,39 @@ test("adaptive branch diagnostics, 3D view, local probe, portable receipt and OB
   await page.getByLabel("Search atlas").fill("sphere");
   await page.getByLabel(/Alphabetical index/).selectOption("sphere");
   await page.getByLabel("Atlas representation").selectOption({label:"implicit"});
+  await page.getByLabel("Contour method").selectOption("adaptive");
   await page.getByRole("button",{name:"Generate implicit preview"}).click();
   await page.getByLabel("Preview view").selectOption("3d");
   await page.getByLabel("Interactive 3D implicit mesh").click();
   await expect(page.getByLabel("Implicit differential probe")).toContainText("Mesh sample");
+  await expect(page.getByLabel("Topology and singularity qualification")).toContainText("Preview mesh topology");
+  await page.getByLabel("Curvature overlay").selectOption("mean");
+  await expect(page.getByLabel("3D differential study")).toContainText("native curvature sample points");
+  await page.getByLabel("Curvature overlay").selectOption("directions");
+  await page.getByRole("button",{name:"Set geodesic start from probe"}).click();
+  await page.getByRole("button",{name:"Inspect mesh sample"}).click();
+  await page.getByRole("button",{name:"Compute mesh geodesic approximation to probe"}).click();
+  await expect(page.getByLabel("3D differential study")).toContainText("Mesh-edge path length");
+  await page.getByRole("button",{name:"Compare adaptive resolutions"}).click();
+  await expect(page.getByLabel("Adaptive resolution study")).toBeVisible();
+  const studyPromise=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export scientific study (JSON)"}).click();
+  expect((await studyPromise).suggestedFilename()).toBe("math3d-surface-study.json");
+  await page.getByLabel("Continuous arc length").fill("0.5");
+  await page.getByRole("button",{name:"Integrate continuous geodesic"}).click();
+  await expect(page.getByLabel("Continuous geodesic result")).toContainText("completed");
+  const projectPromise=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export Atlas study Project"}).click();
+  const project=await projectPromise;expect(project.suggestedFilename()).toBe("math3d-atlas-study.math3d");
+  await page.getByLabel("Restore Atlas study Project").setInputFiles((await project.path())!);
+  await expect(page.getByLabel("Continuous geodesic result")).toContainText("completed");
+});
+
+
+test("Costa period identification and truncated mesh topology",async({page})=>{
+  await page.goto("/tests/atlas-browser/fixture.html");
+  await page.getByRole("button",{name:"Surfaces",exact:true}).click();
+  await page.getByLabel("Search atlas").fill("Costa");
+  await page.getByRole("button",{name:"Generate periodic Costa mesh"}).click();
+  await expect(page.getByLabel("Minimal surface period study")).toContainText("χ=-3; boundary loops=3; genus=1");
 });

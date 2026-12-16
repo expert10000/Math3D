@@ -39,6 +39,16 @@ describe("portable Volume spatial previews", () => {
     expect(html).toContain('role="img"'); expect(html).toContain("&lt;u&gt;");
     expect(volumeReportMapsHtml([volumeConfusionMap([{ labelA: 0, labelB: 1, count: 17 }])!])).toContain(">17</td>");
   });
+  it.each([1e-170, 1e308])("retains finite diverging differences at scale %s in the report", offset => {
+    const maps = volumeFieldMaps("difference", "Difference", Float64Array.of(-offset, offset), [2, 1, 1], "K", null, true);
+    expect(maps[0].values).toEqual([-offset, offset]);
+    expect(maps[0].range).toEqual([-offset, offset]);
+    const html = volumeReportMapsHtml(maps);
+    expect(html).toContain("rgb(37,92,161)");
+    expect(html).toContain("rgb(185,49,67)");
+    expect(html).toContain(offset.toExponential(4));
+    expect(html).not.toMatch(/NaN|Infinity/);
+  });
   it("keeps all change-mask states in the legend even for all-unpaired data", () => {
     const categories = [
       { value: 0, label: "Unchanged", color: "#167d80" },

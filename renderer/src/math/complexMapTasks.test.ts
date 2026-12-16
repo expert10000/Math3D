@@ -352,7 +352,7 @@ describe('preimage counts in a saved circle', () => {
     expect(analyzeContour(reciprocal, DEFAULT_CONTOUR).integral.value.im).toBeCloseTo(2 * Math.PI, 7);
   });
 
-  it('withholds a count when the circle touches a pole, leaves the domain, or encloses a hole', () => {
+  it('withholds a count when the circle touches a pole or hole, leaves the domain, or has ambiguous cancellation', () => {
     const target = { re: 1, im: 0 };
     expect(countComplexContourPreimages(reciprocal, { ...circle, center: { re: .6, im: .8 } }, target)).toMatchObject({
       winding: null, windingIssue: 'pole', poleMultiplicity: null, count: null,
@@ -361,11 +361,64 @@ describe('preimage counts in a saved circle', () => {
     expect(countComplexContourPreimages({ ...reciprocal, uMax: .5 }, circle, target)).toMatchObject({
       winding: null, count: null, issue: 'The saved circle must lie inside the built domain.',
     });
-    expect(countComplexContourPreimages({ ...spec, fExpr: '(z^2-0.25)/(z-0.5)' }, circle, target)).toMatchObject({
-      winding: 1, count: null, issue: expect.stringContaining('removable point'),
+    expect(countComplexContourPreimages({ ...spec, fExpr: '(z^3-z^2)/(z-1)' }, circle, { re: .25, im: 0 })).toMatchObject({
+      winding: null, count: null, issue: 'A removable point lies on or near the saved circle.',
+    });
+    expect(countComplexContourPreimages({ ...spec, fExpr: '(z-0.50000000000001)/(z-0.5)' }, circle, target)).toMatchObject({
+      winding: null, count: null, issue: expect.stringContaining('could not be classified'),
     });
     expect(countComplexContourPreimages({ ...spec, fExpr: 'exp(z)' }, circle, target)).toMatchObject({
       winding: null, count: null, issue: expect.stringContaining('Rational pole information'),
+    });
+  });
+});
+
+describe('preimage counts with a certified removable hole', () => {
+  const source = { ...spec, fExpr: '(z^3-z^2)/(z-1)' };
+  const region = { kind: 'circle', center: { re: 0, im: 0 }, radius: 1.5 } as const;
+
+  it.each([[1, 1, [-1]], [.25, 0, [-.5, .5]]] as const)(
+    'counts and pins preimages of %s in the original domain', async (re, excludedHoleMultiplicity, roots) => {
+      const target = { re, im: 0 };
+      const { client, ports } = fixture();
+      const countPending = client.run({ kind: 'contour-preimages', source, region, target });
+      ports[0].send();
+      await expect(countPending).resolves.toMatchObject({ winding: 2, poleMultiplicity: 0, excludedHoleMultiplicity, count: roots.length });
+      const locationsPending = client.run({ kind: 'contour-preimage-locations', source, region, target, expectedCount: roots.length });
+      ports[1].send();
+      const { candidates, remaining } = await locationsPending;
+      expect(candidates).toHaveLength(roots.length);
+      expect(remaining).toBe(0);
+      for (const [i, root] of roots.entries()) {
+        expect(Math.hypot(candidates[i].u - root, candidates[i].v)).toBeLessThan(1e-6);
+        expect(candidates[i].count).toBe(1);
+      }
+    },
+  );
+
+  it('subtracts the full order at a matching hole, including a non-unit linear denominator', () => {
+    expect(countComplexContourPreimages({ ...source, fExpr: 'z^3/(2*z)' }, region, { re: 0, im: 0 })).toMatchObject({
+      winding: 2, excludedHoleMultiplicity: 2, count: 0,
+    });
+    expect(countComplexContourPreimages({ ...source, fExpr: '(8*z^3-1)/(2*z-1)' }, region, { re: 3, im: 0 })).toMatchObject({
+      winding: 2, excludedHoleMultiplicity: 1, count: 1,
+    });
+  });
+
+  it('withholds a pin where a valid root and a matching hole share its evidence disk', () => {
+    const closeRoot = {
+      ...source, fExpr: '(z^3-3.0009765625*z^2+3.001953125*z-1.0009765625)/(z-1)',
+    };
+    const target = { re: 0, im: 0 };
+    expect(countComplexContourPreimages(closeRoot, region, target)).toMatchObject({
+      winding: 2, excludedHoleMultiplicity: 1, count: 1,
+    });
+    expect(locateComplexContourPreimages(closeRoot, region, target, 1)).toMatchObject({ candidates: [], remaining: 1 });
+  });
+
+  it('keeps targets outside the certified scope unresolved when the contour surrounds the hole', () => {
+    expect(countComplexContourPreimages(source, region, { re: 1, im: .25 })).toMatchObject({
+      winding: 2, excludedHoleMultiplicity: null, count: null, issue: expect.stringContaining('removable point'),
     });
   });
 });

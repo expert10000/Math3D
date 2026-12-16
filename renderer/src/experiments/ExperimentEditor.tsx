@@ -39,7 +39,7 @@ export function ExperimentEditor({ draft, scenes, onChange }: Props) {
     while (draft.controls.some(control => control.name === `p${index}`)) index++;
     return `p${index}`;
   };
-  const sceneKey = (scene: ExperimentScene) => JSON.stringify([scene.projectId, scene.documentId]);
+  const sceneKey = (scene: ExperimentScene) => JSON.stringify([scene.projectId, scene.documentId, scene.source?.revision, scene.source?.structuralHash]);
   const sceneSelect = draft.scene ? sceneKey(draft.scene) : "";
   const selectedIsMissing = draft.scene && !scenes.some(scene => sceneKey(scene) === sceneSelect);
   return <div className="experiment-editor">
@@ -127,8 +127,10 @@ export function ExperimentEditor({ draft, scenes, onChange }: Props) {
       patch("scene", link ?? null);
     }}>
       <option value="">No scene</option>
-      {selectedIsMissing && <option value={sceneSelect}>{draft.scene?.label} (open its Project to view)</option>}
-      {scenes.map(scene => <option key={sceneKey(scene)} value={sceneKey(scene)}>{scene.label}</option>)}
+      {selectedIsMissing && <option value={sceneSelect}>{draft.scene?.label}
+        {draft.scene?.source ? ` (recorded revision ${draft.scene.source.revision})` : " (unverified link)"}</option>}
+      {scenes.map(scene => <option key={sceneKey(scene)} value={sceneKey(scene)}>{scene.label}
+        {scene.source ? ` (revision ${scene.source.revision})` : ""}</option>)}
     </select></label>
   </div>;
 }

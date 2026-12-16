@@ -110,8 +110,10 @@ details**.
   multiplicity for standard rational maps. Use a saved circle or simple polygon
   with up to 64 vertices. The count combines counterclockwise image winding and
   enclosed pole multiplicity. A clockwise polygon keeps its original signed
-  integral and vertex order. Boundary contact or unresolved winding leaves the
-  count unavailable.
+  integral and vertex order. For real targets and a certified cancellation of a
+  single linear denominator, the count subtracts any multiplicity at the
+  excluded point in the original map. Boundary contact or unresolved winding or
+  hole evidence leaves the count unavailable.
   After a positive count, **Locate preimages** searches within the contour's
   bounding rectangle and checks disjoint disks inside the saved shape with local
   winding. Each reported disk has a radius and an estimated count with

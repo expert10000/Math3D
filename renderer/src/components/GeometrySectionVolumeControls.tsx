@@ -71,7 +71,7 @@ export function GeometrySectionVolumeControls({ result, view, onMeasure, onView,
         {(100 * result.volume.positive / (result.volume.positive + result.volume.negative)).toFixed(4)}%
       </dd>
     </dl>
-    <p>Display mesh volumes in cubic scene units. Positive follows the plane normal.</p>
+    <p>Display mesh volumes in cubic scene units. Positive follows the plane normal. Use Measure section to record the split in the Geometry Report.</p>
     {"componentCount" in result && <p>Volumes combine {result.componentCount} separate solids.</p>}
     {"shell" in result && <>
       <label>Section view{" "}

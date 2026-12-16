@@ -124,9 +124,10 @@ export function nativeSpecialFunctionDerivatives(name:NativeSpecialFunction,x:nu
 
 /** Incomplete Legendre F(phi|m) and E(phi|m). Amplitude is in radians;
  * m is the parameter (not modulus); the real kernel domain avoids turning points.
- * This two-argument API is native kernel-only, not an expression-parser overload. */
+ * The binary native API is also exposed through registered portable calls. */
 export function evaluateNativeLegendreIncomplete(kind:"F"|"E",phi:number,m:number):number{
-  if(!Number.isFinite(phi)||Math.abs(phi)>2*Math.PI||!Number.isFinite(m)||m< -4||m>.98)return NaN;
+  if(!Number.isFinite(phi)||Math.abs(phi)>64||!Number.isFinite(m)||m< -4||m>.98)return NaN;
   if(kind!=="F"&&kind!=="E")return NaN;
-  return integrate(t=>{const q=Math.sqrt(1-m*Math.sin(t)**2);return kind==="F"?1/q:q;},0,phi,.0625);
+  const n=Math.round(phi/Math.PI),r=phi-n*Math.PI;
+  return (n?2*n*elliptic(kind==="F"?"elliptick":"elliptice",m,0):0)+integrate(t=>{const q=Math.sqrt(1-m*Math.sin(t)**2);return kind==="F"?1/q:q;},0,r,.0625);
 }

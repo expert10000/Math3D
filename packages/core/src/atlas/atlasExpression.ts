@@ -1,3 +1,4 @@
+import {isNativeBinarySpecialFunction} from "../nativeSpecialFunctionsBinary";
 import { evaluateGraph2DExpression, parseGraph2DExpression, type Graph2DExpressionNode } from "../graph2dExpression";
 import { prepareMathExpressionWithPortableAst } from "../mathematicalLegacyBridge";
 export type AtlasExpressionProfile = "graph" | "surface";
@@ -41,7 +42,7 @@ export function bindAtlasExpression(input:string,parameters:Readonly<Record<stri
         return Object.hasOwn(rename,n.name)?rename[n.name]!:n.name;
       case "unary":return `(${n.operator}${serialize(n.operand)})`;
       case "binary":return `(${serialize(n.left)}${n.operator}${serialize(n.right)})`;
-      case "call":return `${profile==="surface"&&n.functionName==="ln"?"log":n.functionName}(${serialize(n.argument)})`;
+      case "call":return `${profile==="surface"&&n.functionName==="ln"?"log":n.functionName}(${serialize(n.argument)}${n.secondArgument?","+serialize(n.secondArgument):""})`;
     }
   };
   const formatted=serialize(parsed.ast.root),scope=variables.map(k=>rename[k]??k);
@@ -50,7 +51,10 @@ export function bindAtlasExpression(input:string,parameters:Readonly<Record<stri
     if(!parseGraph2DExpression(formatted,scope).ok)throw new TypeError("Bound Graph expression could not be parsed.");
   }else{
     const bridge=prepareMathExpressionWithPortableAst(formatted,"real",scope,true);
-    if(!bridge.legacy.ast||!bridge.portable)throw new TypeError(bridge.reason??"Surface expression is unsupported by the native editor.");
+    // Only explicitly registered native binary calls may use the real legacy
+    // evaluator; portable AST v1 remains unary-only.
+    const containsBinary=(n:Graph2DExpressionNode):boolean=>n.kind==="call"?isNativeBinarySpecialFunction(n.functionName)||containsBinary(n.argument):n.kind==="unary"?containsBinary(n.operand):n.kind==="binary"?containsBinary(n.left)||containsBinary(n.right):false;
+    if(!bridge.legacy.ast||(!bridge.portable&&!containsBinary(parsed.ast.root)))throw new TypeError(bridge.reason??"Surface expression is unsupported by the native editor.");
   }
   return formatted;
 }

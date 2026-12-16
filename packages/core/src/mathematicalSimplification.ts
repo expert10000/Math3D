@@ -87,7 +87,7 @@ export function substituteMathematicalExpression(input:unknown,bindingsInput:unk
       case "divide":return {...n,numerator:replace(n.numerator),denominator:replace(n.denominator)};
       case "power":return {...n,base:replace(n.base),exponent:replace(n.exponent)};
       case "equation":return {...n,left:replace(n.left),right:replace(n.right)};
-      case "call":return {...n,args:[replace(n.args[0])]};
+      case "call":return {...n,args:n.args.length===2?[replace(n.args[0]),replace(n.args[1])]:[replace(n.args[0])]};
       default:return n;
     }
   }

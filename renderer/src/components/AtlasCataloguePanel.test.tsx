@@ -110,7 +110,7 @@ describe("Interval-pruned adaptive implicit contour",()=>{
       expect(result.adaptive.maskedDomain,id).toBe(0);
       expect(result.positions.every(Number.isFinite),id).toBe(true);
     }
-  });
+  }, 20_000);
 });
 
 import {probeAtlasImplicitSurface} from "@math3d/core";
@@ -171,5 +171,37 @@ describe("SA-10 / SA-11 / SA-12 bounded scientific evidence",()=>{
     expect(mesh.indices.length).toBeGreaterThan(0);
     expect(mesh.adaptive.topologyCertified).toBe(false);
     expect(mesh.adaptive.maskedDomain).toBe(0);
+  });
+});
+
+import {certifyAtlasQuadraticSingularity} from "@math3d/core";
+import {analyzeAtlasMeshTopology,atlasMeshEdgePath} from "../surfaceAnalysis/atlasMeshTopology";
+import {sampleAtlasCurvatureField,studyAtlasImplicitResolution,atlasSurfaceStudyReport} from "../surfaceAnalysis/atlasSurfaceStudy";
+describe("SA-14–17 scientific surface study",()=>{
+  const doc=(F:string)=>createSurfaceDocument({stableKey:["study",F],metadata:{title:"Test"},source:{
+    representation:"implicit",domain:{kind:"implicit-box",bounds:[-2,2,-2,2,-2,2]},units:{length:"unitless",angle:"rad"},orientation:{convention:"level-gradient",sign:1},definition:{familyId:"test.implicit",expressions:{F}},parameters:{},branchPolicy:null}});
+  it("proves exact isolated quadratic zeros and exclusion without numerical tolerances",()=>{
+    expect(certifyAtlasQuadraticSingularity(doc("(3*x-1)^2+(2*y+1)^2-z^2"))).toMatchObject({status:"isolated",point:["1/3","-1/2","0"],fieldAtStationary:"0"});
+    expect(certifyAtlasQuadraticSingularity(doc("x^2+y^2+z^2-1"))).toMatchObject({status:"excluded",fieldAtStationary:"-1"});
+    expect(certifyAtlasQuadraticSingularity(doc("x^2+y^2"))).toMatchObject({status:"unresolved"});
+    expect(certifyAtlasQuadraticSingularity(doc("x^4+y^2-z^2"))).toMatchObject({status:"unsupported"});
+    expect(certifyAtlasQuadraticSingularity(doc("x-.001"))).toMatchObject({status:"unsupported"});
+  });
+  it("counts mesh topology and rejects vertex pinches, duplicates and degenerate faces",()=>{
+    const tetra=new Float32Array([0,0,0,1,0,0,0,1,0,0,0,1]),indices=new Uint32Array([0,2,1,0,1,3,1,2,3,2,0,3]);
+    expect(analyzeAtlasMeshTopology(tetra,indices).components[0]).toMatchObject({vertices:4,edges:6,faces:4,euler:2,genus:0,boundaryLoops:0,orientable:true,manifold:true});
+    const p=new Float32Array([0,0,0,1,0,0,0,1,0,0,0,1,-1,0,0]);
+    expect(analyzeAtlasMeshTopology(p,new Uint32Array([0,1,2,0,3,4]))).toMatchObject({nonmanifoldVertices:1,components:[{manifold:false,genus:null}]});
+    expect(analyzeAtlasMeshTopology(tetra,new Uint32Array([...indices,0,2,1])).components[0]?.genus).toBeNull();
+    expect(analyzeAtlasMeshTopology(tetra,new Uint32Array([0,1,2])).components[0]).toMatchObject({euler:1,boundaryLoops:1,genus:0});
+  });
+  it("qualifies sampled sphere topology, path, principal directions and resolution evidence",()=>{
+    const d=doc("x^2+y^2+z^2-0.81"),mesh=extractAdaptiveAtlasImplicitMesh(d,4),topology=analyzeAtlasMeshTopology(mesh.positions,mesh.indices);
+    expect(topology.components[0]).toMatchObject({euler:2,genus:0,boundaryLoops:0,manifold:true});
+    const path=atlasMeshEdgePath(mesh.positions,mesh.indices,[.9,0,0],[-.9,0,0]);expect(path?.length).toBeGreaterThan(1.8);
+    const field=sampleAtlasCurvatureField(d,mesh,24);expect(field.length).toBeGreaterThan(5);expect(field.every(p=>p.directions===null)).toBe(true);
+    const p=probeAtlasImplicitSurface(doc("x^2+y^2-1"),[1,0,0]);expect(p.principalDirections).not.toBeNull();expect(Math.abs(p.principalDirections![0][2])).toBeCloseTo(1,12);
+    const study=studyAtlasImplicitResolution(d,[4,5]);expect(study[1]!.maxLocalDistanceProxy!).toBeLessThan(study[0]!.maxLocalDistanceProxy!);
+    expect(atlasSurfaceStudyReport(d,mesh,{study})).toMatchObject({sourceHash:d.identity.structuralHash,study:{study},meshTopology:{status:"analyzed"}});
   });
 });

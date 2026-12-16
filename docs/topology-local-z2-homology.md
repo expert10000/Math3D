@@ -67,3 +67,9 @@ edges. **Compare assignments** verifies whether the same cover can be obtained
 by swapping the sheet labels at listed vertices. If the covers differ over the
 source, the result gives a signed closed walk and the sheet-change parity for
 each assignment. The reference clears when the source changes.
+
+**List cover classes** finds one edge assignment per cover over the current
+connected source when mod-2 β₁ is at most four. Each representative has
+coefficient zero on the edges of a spanning tree. The zero representative
+gives two components, and each other representative gives a connected cover.
+Select a representative to preview its cover. Source edits clear the list.

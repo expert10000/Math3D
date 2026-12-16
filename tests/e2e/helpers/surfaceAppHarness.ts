@@ -50,7 +50,7 @@ export async function launchSurfaceApp(
 export async function closeSurfaceApp(ctx: LaunchedSurfaceApp | null): Promise<void> {
   if (!ctx) return;
   await ctx.app.close();
-  rmSync(ctx.profileDir, { recursive: true, force: true });
+  rmSync(ctx.profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 }
 
 export async function resetSurfaceAppState(page: Page): Promise<void> {

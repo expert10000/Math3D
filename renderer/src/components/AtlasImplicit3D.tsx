@@ -4,13 +4,15 @@ import {OrbitControls} from "three/examples/jsm/controls/OrbitControls.js";
 import {acquireViewerRenderer,releaseViewerRenderer,setViewerRendererSize,setViewerRendererPixelRatio} from "./viewerRendererPool";
 import {disposeOrbitControls} from "../utils/disposeOrbitControls";
 import type {AdaptiveMask} from "../surfaceAnalysis/atlasImplicitMesh";
+import type {AtlasCurvatureSample} from "../surfaceAnalysis/atlasSurfaceStudy";
 import type {AtlasPoint3,ImplicitBox} from "@math3d/core";
-type Props={positions:Float32Array;indices:Uint32Array;bounds:ImplicitBox;masks:readonly AdaptiveMask[];branchIds?:Uint32Array;onProbe:(point:AtlasPoint3,label:string)=>void};
+type Props={positions:Float32Array;indices:Uint32Array;bounds:ImplicitBox;masks:readonly AdaptiveMask[];branchIds?:Uint32Array;onProbe:(point:AtlasPoint3,label:string)=>void;field?:readonly AtlasCurvatureSample[];fieldMode?:"mean"|"gaussian"|"directions";path?:readonly AtlasPoint3[]};
 const colors=[0x72aee6,0x45bba5,0xb38dea,0xe3aa63,0x75b879,0xdb80a7,0x8db6ce];
 const maskColor=(reason:AdaptiveMask["reason"])=>reason==="possible-critical"?0xf59e0b:reason==="domain-risk"?0xef4444:0xd946ef;
+function disposeOverlay(group:THREE.Group){for(const child of [...group.children]){const obj=child as THREE.Mesh;obj.geometry?.dispose();(obj.material as THREE.Material|undefined)?.dispose();group.remove(child);}}
 /** Opt-in interactive native mesh view. Markers are candidates, not point singularity certificates. */
-export default function AtlasImplicit3D({positions,indices,bounds,masks,branchIds,onProbe}:Props){
-  const host=useRef<HTMLDivElement>(null),callback=useRef(onProbe),[error,setError]=useState("");
+export default function AtlasImplicit3D({positions,indices,bounds,masks,branchIds,onProbe,field,fieldMode,path}:Props){
+  const host=useRef<HTMLDivElement>(null),callback=useRef(onProbe),overlayRef=useRef<{group:THREE.Group;render:()=>void;span:number}|undefined>(undefined),[error,setError]=useState("");
   useEffect(()=>{callback.current=onProbe;},[onProbe]);
   useEffect(()=>{
     const element=host.current;if(!element)return;
@@ -39,9 +41,11 @@ export default function AtlasImplicit3D({positions,indices,bounds,masks,branchId
     markerGeometry.setAttribute("position",new THREE.BufferAttribute(markerPositions,3));markerGeometry.setAttribute("color",new THREE.BufferAttribute(markerColors,3));
     const markerMaterial=new THREE.PointsMaterial({vertexColors:true,size:7,sizeAttenuation:false,depthTest:false});
     const markers=new THREE.Points(markerGeometry,markerMaterial);markers.renderOrder=10;scene.add(markers);
+    const group=new THREE.Group();scene.add(group);
     scene.add(new THREE.HemisphereLight(0xffffff,0x555d70,2));
     const light=new THREE.DirectionalLight(0xffffff,2);light.position.copy(camera.position);scene.add(light);
     const render=()=>{light.position.copy(camera.position);renderer.render(scene,camera);};
+    overlayRef.current={group,render,span};
     const resize=()=>{const w=Math.max(160,element.clientWidth),h=Math.max(220,element.clientHeight);setViewerRendererPixelRatio(renderer,Math.min(window.devicePixelRatio||1,2));setViewerRendererSize(renderer,w,h);camera.aspect=w/h;camera.updateProjectionMatrix();render();};
     controls.addEventListener("change",render);const observer=new ResizeObserver(resize);observer.observe(element);resize();
     let down:[number,number]|null=null;
@@ -55,7 +59,24 @@ export default function AtlasImplicit3D({positions,indices,bounds,masks,branchId
       const hit=ray.intersectObject(mesh)[0];if(hit)callback.current([hit.point.x,hit.point.y,hit.point.z],"Mesh sample");
     };
     canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointerup",onUp);
-    return ()=>{observer.disconnect();canvas.removeEventListener("pointerdown",onDown);canvas.removeEventListener("pointerup",onUp);controls.removeEventListener("change",render);disposeOrbitControls(controls);geometry.dispose();material.dispose();markerGeometry.dispose();markerMaterial.dispose();canvas.removeAttribute("aria-label");canvas.removeAttribute("tabindex");releaseViewerRenderer(renderer);};
+    return ()=>{overlayRef.current=undefined;disposeOverlay(group);observer.disconnect();canvas.removeEventListener("pointerdown",onDown);canvas.removeEventListener("pointerup",onUp);controls.removeEventListener("change",render);disposeOrbitControls(controls);geometry.dispose();material.dispose();markerGeometry.dispose();markerMaterial.dispose();canvas.removeAttribute("aria-label");canvas.removeAttribute("tabindex");releaseViewerRenderer(renderer);};
   },[positions,indices,bounds,masks,branchIds]);
+  useEffect(()=>{
+    const current=overlayRef.current;if(!current)return;const {group,span,render}=current;disposeOverlay(group);
+    if(field?.length&&fieldMode){
+      if(fieldMode==="directions"){
+        const lines:number[] = [],rgb:number[]=[];
+        for(const sample of field)sample.directions?.forEach((d,i)=>{const c=new THREE.Color(i?0xf8c66b:0x58ccdc);for(const sign of [-1,1]){lines.push(...sample.point.map((v,j)=>v+sign*d[j]!*span*.017));rgb.push(c.r,c.g,c.b);}});
+        const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(rgb,3));
+        group.add(new THREE.LineSegments(geo,new THREE.LineBasicMaterial({vertexColors:true,depthTest:false})));
+      }else{
+        const vals=field.map(s=>s[fieldMode]),max=Math.max(...vals.map(Math.abs),1e-12),positions=field.flatMap(s=>[...s.point]),rgb=vals.flatMap(v=>{const c=new THREE.Color().setHSL(.6*(1-(v/max+1)/2),.9,.55);return [c.r,c.g,c.b];});
+        const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(rgb,3));
+        group.add(new THREE.Points(geo,new THREE.PointsMaterial({vertexColors:true,size:6,sizeAttenuation:false,depthTest:false})));
+      }
+    }
+    if(path&&path.length>1){const geo=new THREE.BufferGeometry().setFromPoints(path.map(p=>new THREE.Vector3(...p)));group.add(new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xffffff,depthTest:false})));}
+    render();return ()=>{disposeOverlay(group);};
+  },[positions,indices,bounds,masks,branchIds,field,fieldMode,path]);
   return <><div ref={host} className="atlas-implicit-3d" aria-label="3D singularity viewer"/>{error&&<p role="alert">{error}</p>}</>;
 }

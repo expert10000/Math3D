@@ -38,9 +38,13 @@ type GeometryTopologyCounts = {
 };
 export type GeometryAnalysisTopologySummary=GeometryTopologyCounts & {geometric?:GeometryTopologyCounts};
 
+export const SECTION_SIDE_VOLUMES_WITHHELD = "Section side volumes withheld.";
+export const SECTION_VOLUME_OUTPUT_ID = { positive: "section-positive-volume", negative: "section-negative-volume" } as const;
+
 export type GeometrySectionAnalysisSummary = {
   sectionLength: number;
   sectionEnclosedArea: number | null;
+  sideVolumes?: { positive: number; negative: number } | { reason: string };
   areaProperties?: SectionAreaProperties;
   areaUnavailableReason?: string;
   faceAligned?: boolean;

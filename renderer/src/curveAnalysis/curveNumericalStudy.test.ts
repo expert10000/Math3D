@@ -28,7 +28,55 @@ const pair = (a: ReturnType<typeof recorded>, b: ReturnType<typeof recorded>, bu
     return result;
 };
 
+const self = (input: ReturnType<typeof recorded>) => {
+    const result = executeCurveNumericalStudy({
+        kind: "contacts", contactMode: "self", refine: true, tolerance: 1e-5, budget: 65, sources: [input],
+    });
+    if (result.kind !== "contacts") throw new Error("Expected contact study.");
+    return result;
+};
+
 describe("Curve laboratory worker", () => {
+    it("finds the narrow recorded self-crossing missed by a 65-sample grid", () => {
+        const points = [
+            ...Array.from({ length: 1025 }, (_, i) => [i, i === 511 ? 2 : 0, 0]),
+            [1024, 3, 0], [510.25, 3, 0], [510.25, .25, 0],
+        ];
+        const input = recorded("Narrow return", points, false, 3);
+        const result = self(input);
+        const tA = 510.25 / 1027, tB = (1026 + 10 / 11) / 1027;
+        const point = { x: expect.closeTo(510.25, 9), y: expect.closeTo(.5, 9), z: 0 };
+        for (const run of [result.requested, result.study]) {
+            expect(run?.contacts).toEqual([expect.objectContaining({
+                kind: "crossing", tA: expect.closeTo(tA, 12), tB: expect.closeTo(tB, 12),
+                a: point, b: point, residual: expect.closeTo(0, 9),
+            })]);
+        }
+        const evidence = parseWorkflowEvidence(result.evidence);
+        expect(evidence.settings).toMatchObject({ geometry: "recorded-edges", mode: "self" });
+        expect(evidence.settings).not.toHaveProperty("budget");
+        expect(evidence.summary["Recorded edges"]).toBe(1027);
+        expect(evidence.sources.map(({ id, revision, fingerprint }) => [id, revision, fingerprint]))
+            .toEqual([["Narrow return", 3, input.definition.fingerprint]]);
+        expect(evidence.rows.map(row => row.slice(0, 2))).toEqual([["requested", "crossing"], ["refined", "crossing"]]);
+    });
+
+    it("excludes ordinary joints and the closed seam, including repeated stored vertices", () => {
+        const square = [[0, 0], [2, 0], [2, 2], [0, 2]];
+        for (const points of [square, [...square, square[0]], [square[0], ...square, square[0], square[0]]]) {
+            expect(self(recorded("Square", points, true)).study.contacts).toEqual([]);
+        }
+    });
+
+    it("uses 3D separation for self-contacts and refuses an oversized recorded study", () => {
+        const skew = recorded("Skew return", [[0, 0, 0], [1, 1, 0], [0, 1, 2], [1, 0, 2]], false, 3);
+        const result = self(skew);
+        expect(result.study.contacts).toEqual([]);
+        expect(result.study.closest?.residual).toBe(2);
+        const long = recorded("Long path", Array.from({ length: 1417 }, (_, i) => [i, 0]));
+        expect(() => self(long)).toThrow(/1,000,000 edge-pair limit/);
+    });
+
     it("finds both spike crossings in the recorded edges at either sample budget", () => {
         const spike = recorded("Spike", Array.from({ length: 1025 }, (_, i) => [i, i === 1 ? 2 : 0]));
         const line = recorded("Gauge", [[0, 1], [2, 1]]);

@@ -20,7 +20,7 @@ export async function chooseGeometryOrientation(target: Locator | Page, value: "
 export async function setGeometryViewportQuality(target: Locator | Page, quality: "Draft" | "Auto" | "High" | "Publication") {
   const toolbar = viewportControls(target);
   const option = toolbar.getByRole("button", { name: quality, exact: true });
-  const menu = toolbar.locator("summary").filter({ hasText: /^Quality/ });
+  const menu = toolbar.getByRole("button", { name: "Quality", exact: true });
   if (!(await option.isVisible())) await menu.click();
   await option.click();
   await menu.click();
@@ -35,8 +35,9 @@ export async function fitGeometryViewport(target: Locator | Page) {
 
 export async function expectGeometryWireframe(page: Page) {
   const toolbar = viewportControls(page);
-  const display = toolbar.locator("summary").filter({ hasText: /^Display$/ });
-  await display.click();
-  await expect(toolbar.getByRole("button", { name: "Wireframe", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await display.click();
+  const display = toolbar.getByRole("button", { name: "Display", exact: true });
+  const wireframe = toolbar.getByRole("button", { name: "Wireframe", exact: true });
+  if (!(await wireframe.isVisible())) await display.click();
+  await expect(wireframe).toHaveAttribute("aria-pressed", "true");
+  if (await wireframe.isVisible()) await display.click();
 }

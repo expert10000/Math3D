@@ -1,4 +1,4 @@
-import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity } from "../surfaceAnalysis/contracts";
+import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceFluxField } from "../surfaceAnalysis/contracts";
 import { surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain, type SurfaceChartSeamAxis, type TorusSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
 import { SurfaceChartBoundsForm } from "./SurfaceChartBoundsForm";
 import { SurfaceConvergenceRegion } from "./SurfaceConvergenceRegion";
@@ -8,7 +8,7 @@ export type SurfaceConvergenceControls = {
   status?: "current" | "historical" | "unavailable";
   wholeAvailable: boolean;
   selectionAvailable: boolean;
-  chartPatch?: { sourceKey: string; domain: SurfaceChartDomain; torusSeams: Record<SurfaceChartSeamAxis, TorusSeamAvailability>; onRun: (bounds: SurfaceChartBounds) => void };
+  chartPatch?: { sourceKey: string; domain: SurfaceChartDomain; torusSeams: Record<SurfaceChartSeamAxis, TorusSeamAvailability>; onRun: (bounds: SurfaceChartBounds, fluxField?: SurfaceFluxField) => void };
   availability: string;
   progress: number | null;
   error?: string | null;
@@ -49,7 +49,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
-  const { domain, patchGaussBonnet, torusVolumeReference, areaQualification } = result;
+  const { domain, patchGaussBonnet, torusVolumeReference, areaQualification, fluxField } = result;
   const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
     ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
@@ -77,6 +77,10 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
           : "Offset samples did not cover all checked cells."}{" "}
         Area values and coverage are shown as sampled. Area changes and Mesh − chart comparisons are withheld.
       </p>}
+    {fluxField && <p data-testid="surface-convergence-flux-field">
+      <strong>Vector field</strong> <code>F(x,y,z) = ({fluxField.x}, {fluxField.y}, {fluxField.z})</code>.
+      {" "}Uses the oriented chart normal. Whole-patch flux requires complete coverage and a resolved area.
+    </p>}
     <div className="surface-convergence-table">
       <table aria-label="Surface convergence by resolution">
         <thead><tr><th scope="col">Intervals / axis</th>{result.rows.map((row) => <th key={row.resolution} scope="col">{row.resolution}</th>)}</tr></thead>
@@ -88,6 +92,16 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
               {row.change[quantity] !== null && <small>Δ {delta(row.change[quantity])}</small>}
             </td>)}
           </tr>)}
+          {fluxField && <>
+            <tr data-testid="surface-convergence-flux">
+              <th scope="row">Signed flux<small>Field units × {areaUnit}</small></th>
+              {result.rows.map(row => <td key={row.resolution}>{number(row.flux?.value ?? null)}</td>)}
+            </tr>
+            <tr data-testid="surface-convergence-flux-coverage">
+              <th scope="row">Flux cells</th>
+              {result.rows.map(row => <td key={row.resolution}>{coverage(row.flux?.covered ?? null, row.coverage.requested)}</td>)}
+            </tr>
+          </>}
           {torusVolumeReference !== undefined && <>
             <tr data-testid="surface-convergence-mesh-volume">
               <th scope="row">Signed mesh volume<small>{lengthUnit}³</small></th>

@@ -245,29 +245,48 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
 
 export const RECORDED_CONTACT_EDGE_PAIR_LIMIT = 1_000_000;
 
-export function analyzeRecordedPairContacts(a: AnyCurve, b: AnyCurve,
-    aPath: readonly (readonly number[])[], bPath: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
+function checkRecordedContactInputs(tolerance: number, comparisons: number) {
     if (!Number.isFinite(tolerance) || tolerance <= 0)
         throw new Error("Enter a positive finite geometric tolerance.");
-    if ((aPath.length - 1) * (bPath.length - 1) > RECORDED_CONTACT_EDGE_PAIR_LIMIT)
-        throw new Error(`The recorded paths exceed the ${RECORDED_CONTACT_EDGE_PAIR_LIMIT.toLocaleString("en-US")} edge-pair limit. Shorten or simplify one of the curves.`);
-    const grid = (path: readonly (readonly number[])[], { tMin, tMax }: AnyCurve["domain"]): ContactGrid => ({
-        nodes: path.map(([x, y, z], i) => ({
-            t: i === path.length - 1 ? tMax : tMin + (i / (path.length - 1)) * (tMax - tMin),
-            p: { x, y, z: z ?? 0 }, valid: true,
-        })),
-        coverage: 1, samplingLimited: false, warnings: [],
-    });
-    return scanCurveContacts(a, b, grid(aPath, a.domain), grid(bPath, b.domain), tolerance, "pair", true);
+    if (comparisons > RECORDED_CONTACT_EDGE_PAIR_LIMIT)
+        throw new Error(`The ${RECORDED_CONTACT_EDGE_PAIR_LIMIT.toLocaleString("en-US")} edge-pair limit was exceeded. Shorten or simplify the input.`);
 }
 
 type ContactGrid = Pick<ReturnType<typeof workflowSamples>, "nodes" | "coverage" | "samplingLimited" | "warnings">;
 
+const recordedContactGrid = (path: readonly (readonly number[])[], { tMin, tMax }: AnyCurve["domain"]): ContactGrid => ({
+    nodes: path.map(([x, y, z], i) => ({
+        t: i === path.length - 1 ? tMax : tMin + (i / (path.length - 1)) * (tMax - tMin),
+        p: { x, y, z: z ?? 0 }, valid: true,
+    })),
+    coverage: 1, samplingLimited: false, warnings: [],
+});
+
+export function analyzeRecordedPairContacts(a: AnyCurve, b: AnyCurve,
+    aPath: readonly (readonly number[])[], bPath: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
+    checkRecordedContactInputs(tolerance, (aPath.length - 1) * (bPath.length - 1));
+    return scanCurveContacts(a, b, recordedContactGrid(aPath, a.domain), recordedContactGrid(bPath, b.domain), tolerance, "pair", true);
+}
+
+export function analyzeRecordedSelfContacts(curve: AnyCurve, path: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
+    const edgeCount = path.length - 1;
+    // Each unordered pair is compared once, excluding adjacent edges.
+    checkRecordedContactInputs(tolerance, (edgeCount - 1) * (edgeCount - 2) / 2);
+    const grid = recordedContactGrid(path, curve.domain);
+    return scanCurveContacts(curve, curve, grid, grid, tolerance, "self", true);
+}
+
 function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: ContactGrid,
     tolerance: number, mode: CurveContactStudy["mode"], recordedEdges: boolean): CurveContactStudy {
-    const aseg = segments(as.nodes), bseg = segments(bs.nodes);
-    if (recordedEdges && [...aseg, ...bseg].some(edge => !Number.isFinite(norm(edgeVector(edge))) || !(edge.a.t < edge.b.t)))
+    const aSpans = segments(as.nodes), bSpans = as === bs ? aSpans : segments(bs.nodes);
+    if (recordedEdges && [...aSpans, ...bSpans].some(edge => !Number.isFinite(norm(edgeVector(edge))) || !(edge.a.t < edge.b.t)))
         throw new Error("The recorded edges exceed the supported coordinate or parameter precision.");
+    const recordedSelf = recordedEdges && mode === "self";
+    const selfDomain = recordedSelf && a.domain.closed && distance(as.nodes[0].p, as.nodes.at(-1)!.p) !== 0
+        ? { ...a.domain, closed: false } : a.domain;
+    // Repeated coordinates do not create an edge between the two neighboring real edges.
+    const aseg = recordedSelf ? aSpans.filter(edge => distance(edge.a.p, edge.b.p) > 0) : aSpans;
+    const bseg = recordedSelf ? aseg : bSpans;
     const solveClosest = recordedEdges ? recordedSegmentClosest : segmentClosest;
     const locate = (sa: Segment, sb: Segment, s: number, t: number) => {
         if (!recordedEdges)
@@ -285,9 +304,12 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
     } | null = null;
     const overlapIntervals: CurveContact[] = [];
     let overlapsLimited = false;
-    for (const sa of aseg)
-        for (const sb of bseg) {
-            if (mode === "self" && (sb.index <= sa.index + 1 || a.domain.closed && sa.index === 0 && sb.index >= as.nodes.length - 2))
+    for (const [indexA, sa] of aseg.entries())
+        for (let indexB = recordedSelf ? indexA + 2 : 0; indexB < bseg.length; indexB++) {
+            const sb = bseg[indexB];
+            if (recordedSelf && selfDomain.closed && indexA === 0 && indexB === bseg.length - 1)
+                continue;
+            if (mode === "self" && !recordedSelf && (sb.index <= sa.index + 1 || a.domain.closed && sa.index === 0 && sb.index >= as.nodes.length - 2))
                 continue;
             if (boxDistance(sa, sb) > Math.max(tolerance, best?.d ?? Infinity))
                 continue;
@@ -353,8 +375,8 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
                 }
             }
             const previous = contacts.findIndex(({ contact, spanA, spanB }) =>
-                sameContactParameter(hit.tA, sa, contact.tA, spanA, a.domain)
-                && sameContactParameter(hit.tB, sb, contact.tB, spanB, b.domain)
+                sameContactParameter(hit.tA, sa, contact.tA, spanA, selfDomain)
+                && sameContactParameter(hit.tB, sb, contact.tB, spanB, recordedSelf ? selfDomain : b.domain)
                 && distance(contact.a, hit.a) < tolerance * 4 && distance(contact.b, hit.b) < tolerance * 4);
             if (previous < 0 && contacts.length < 256)
                 contacts.push({ contact: { ...hit, kind }, spanA: sa, spanB: sb });
@@ -371,7 +393,7 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
     return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length, samplingLimited: as.samplingLimited || bs.samplingLimited,
         ...(recordedEdges ? { recordedEdges: true as const } : {}),
         method: recordedEdges
-            ? "Compared recorded polyline edges with segment bounds and linear closest-point parameters. Duplicate and overlap checks use both source parameters."
+            ? `Compared ${recordedSelf ? "nonadjacent " : ""}recorded polyline edges with segment bounds and linear closest-point parameters. Duplicate and overlap checks use both source parameters.`
             : "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Duplicate and overlap checks use both source parameters. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
         warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), recordedEdges
             ? "Contact classes use the requested tolerance and floating-point edge geometry. Vertex contacts carry no smooth tangent classification."

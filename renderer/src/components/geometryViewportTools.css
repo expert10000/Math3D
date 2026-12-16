@@ -9,12 +9,7 @@
   font: 500 12px/1.35 system-ui, sans-serif;
 }
 
-.geometry-viewport-tools > details {
-  position: relative;
-  min-width: 0;
-}
-
-.geometry-viewport-tools :is(summary, button, select, input[type="number"]),
+.geometry-viewport-tools :is(button, select, input[type="number"]),
 .geometry-selection-label-button {
   box-sizing: border-box;
   min-width: 0;
@@ -26,35 +21,36 @@
   font: inherit;
 }
 
-.geometry-viewport-tools > button,
-.geometry-viewport-tools summary {
+.geometry-viewport-tools button {
   min-height: 28px;
 }
 
-.geometry-viewport-tools summary {
+.geometry-viewport-tools button:enabled {
   cursor: pointer;
 }
 
-.geometry-viewport-tools :is(button, summary):hover,
+.geometry-viewport-tools button:enabled:hover,
+.geometry-viewport-tools button[aria-expanded="true"],
 .geometry-viewport-tools button[aria-pressed="true"] {
   border-color: var(--workspace-control-active-border);
   background: var(--workspace-control-active-bg);
 }
 
-.geometry-viewport-tools summary small {
+.geometry-viewport-tools button small {
   color: var(--muted);
 }
 
-.geometry-viewport-menu {
+.geometry-toolstrip:not([hidden]) {
   position: absolute;
   z-index: 75;
-  top: calc(100% + 3px);
-  inset-inline-start: 0;
-  min-width: 114px;
-  max-width: min(87vw, 305px);
-  max-height: min(68vh, 500px);
+  top: 100%;
+  inset-inline: 4px;
+  box-sizing: border-box;
+  max-height: min(45vh, 400px);
   overflow: auto;
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 5px;
   padding: 7px;
   border: 1px solid var(--workspace-control-border);
@@ -63,26 +59,26 @@
   box-shadow: var(--shadow-soft);
 }
 
-.geometry-viewport-menu button { text-align: left; }
-.geometry-viewport-menu button:disabled { opacity: .55; }
-.geometry-viewport-menu label:has(select),
-.geometry-viewport-menu label:has(input[type="number"]) {
+.geometry-toolstrip button { text-align: left; }
+.geometry-toolstrip button:disabled { opacity: .55; }
+.geometry-toolstrip label:has(select),
+.geometry-toolstrip label:has(input[type="number"]) {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
-.geometry-viewport-menu label:has(input[type="checkbox"]) {
+.geometry-toolstrip label:has(input[type="checkbox"]) {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-.geometry-viewport-menu input[type="checkbox"] { margin: 0; }
+.geometry-toolstrip input[type="checkbox"] { margin: 0; }
 
-.geometry-reference-menu { width: min(76vw, 288px); }
+.geometry-reference-menu { display: grid; width: 100%; gap: 6px; min-width: 0; }
 .geometry-reference-columns,
 .geometry-reference-numerics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 5px;
 }
 .geometry-reference-numerics { border-top: 1px solid var(--workspace-control-border); padding-top: 5px; }
@@ -158,15 +154,6 @@
 }
 
 @media (max-width: 650px) {
-  .geometry-viewport-tools details:nth-last-child(-n+4) .geometry-viewport-menu {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
-  }
-  .geometry-viewport-tools .geometry-reference-menu {
-    position: fixed;
-    top: 72px;
-    inset-inline: 8px auto;
-  }
   .geometry-scene-selection-readout { max-width: calc(100% - 135px); }
 }
 

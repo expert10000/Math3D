@@ -1,5 +1,5 @@
 import { MATHEMATICAL_AST_LIMITS as L, MATHEMATICAL_FUNCTIONS, validateMathematicalAst,
-  type MathematicalAst, type MathematicalNode, type MathematicalSymbol, type MathematicalFunction } from "./mathematicalAst";
+  type MathematicalAst, type MathematicalNode, type MathematicalSymbol, type MathematicalCallName, mathematicalCallArity } from "./mathematicalAst";
 import { makeExactInteger, makeExactRational } from "./mathematicalExactArithmetic";
 
 export type MathematicalSourceSpan = Readonly<{ start: number; end: number }>;
@@ -130,8 +130,11 @@ class Parser {
       left = this.locate({kind:"list",args:args.map(a=>a.node)},t.start,end,args);
     } else if (t.kind === "name") {
       if (functions.has(t.text)) {
-        this.expect("("); const arg = this.equation(depth+1), close = this.expect(")");
-        left = this.locate({kind:"call",name:t.text as MathematicalFunction,args:[arg.node]},t.start,close.end,[arg]);
+        this.expect("("); const arg=this.equation(depth+1),arity=mathematicalCallArity(t.text);
+        let args:readonly [MathematicalNode]|readonly [MathematicalNode,MathematicalNode]=[arg.node],located=[arg];
+        if(arity===2){this.expect(",");const b=this.equation(depth+1);args=[arg.node,b.node];located.push(b);}
+        const close=this.expect(")");
+        left=this.locate({kind:"call",name:t.text as MathematicalCallName,args},t.start,close.end,located);
       } else if (constructors.has(t.text)) {
         this.expect("(");
         if (t.text === "symbol") {
@@ -224,7 +227,7 @@ export function formatMathematicalExpression(input: unknown): string {
       case "divide": return "("+print(n.numerator)+"/"+print(n.denominator)+")";
       case "power": return "("+print(n.base)+"^"+print(n.exponent)+")";
       case "equation": return "("+print(n.left)+"="+print(n.right)+")";
-      case "call": return n.name+"("+print(n.args[0])+")";
+      case "call": return n.name+"("+n.args.map(print).join(",")+")";
       case "list": return "["+n.args.map(print).join(",")+"]";
       case "add": case "multiply": return n.args.length === 2 ? "("+n.args.map(print).join(n.kind==="add"?"+":"*")+")" : n.kind+"("+n.args.map(print).join(",")+")";
     }
@@ -249,7 +252,7 @@ export function formatMathematicalLatex(input: unknown): string {
       case "power": return "{"+wrap(print(n.base))+"}^{"+print(n.exponent)+"}";
       case "equation": return wrap(print(n.left)+"="+print(n.right));
       case "list": return "\\left["+n.args.map(print).join(",")+"\\right]";
-      case "call": {const a=print(n.args[0]); return n.name==="sqrt"?"\\sqrt{"+a+"}":n.name==="abs"?"\\left|"+a+"\\right|":
+      case "call": {const a=n.args.map(print).join(","); return n.name==="sqrt"?"\\sqrt{"+a+"}":n.name==="abs"?"\\left|"+a+"\\right|":
         (n.name==="log10"?"\\log_{10}":n.name==="log2"?"\\log_{2}":"\\operatorname{"+n.name+"}")+wrap(a);}
     }
   };

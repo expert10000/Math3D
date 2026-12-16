@@ -110,7 +110,7 @@ function substitute(ast: Graph2DExpressionAst, variables: Readonly<Record<string
       }
       case "unary": return { ...node, operand: bind(node.operand) };
       case "binary": return { ...node, left: bind(node.left), right: bind(node.right) };
-      case "call": return { ...node, argument: bind(node.argument) };
+      case "call": return { ...node, argument: bind(node.argument),...(node.secondArgument?{secondArgument:bind(node.secondArgument)}:{}) };
       default: return node;
     }
   };

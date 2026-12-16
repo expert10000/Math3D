@@ -29,6 +29,7 @@ export function graph2DExpressionInterval(ast: Graph2DExpressionAst, x: Interval
       return !value ? null : node.operator === "-" ? widen(-value[1], -value[0]) : value;
     }
     if (node.kind === "call") {
+      if(node.secondArgument)return null;
       const value = walk(node.argument);
       if (!value) return null;
       if (node.functionName === "abs") return widen(value[0] <= 0 && value[1] >= 0 ? 0 :
@@ -79,7 +80,7 @@ export function graph2DExpressionPossibleDomainBoundary(ast: Graph2DExpressionAs
           (node.functionName === "atanh" && (argument[0] <= -1 || argument[1] >= 1)) ||
           (["tan", "sec"].includes(node.functionName) && crossesTanPole(argument)) ||
           (["csc", "cot"].includes(node.functionName) && crossesSinZero(argument)))) return true;
-      return visit(node.argument);
+      return visit(node.argument)||!!node.secondArgument;
     }
     if (node.kind !== "binary") return false;
     const denominator = node.operator === "/" ? bound(node.right) : null;

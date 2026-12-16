@@ -912,6 +912,90 @@ test.describe("Volume v1 acceptance", () => {
     } finally { await closeSurfaceApp(ctx); }
   });
 
+  test("Volume Compare preserves Float64 difference norms and report maps across scales", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      const details = (label: string) => compare.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const exportJson = compare.getByRole("button", { name: "Export JSON", exact: true });
+      const exportCsv = compare.getByRole("button", { name: "Export CSV", exact: true });
+      const reports = inspector.getByTestId("volume-reports");
+      const map = reports.getByTestId("volume-report-map-difference-xy");
+      const run = () => compare.getByTestId("volume-compare-run").click();
+      const importRaw = async (label: string, value: number) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(8 * 8);
+        for (let index = 0; index < 8; index++) payload.writeDoubleLE(value, index * 8);
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
+          positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(`${label}.raw`);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("compare");
+      };
+      const download = async (filename: string, button: Locator) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await button.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+
+      await importRaw("float64-baseline", 0);
+      await compare.getByTestId("volume-compare-capture-a").click();
+      for (const [label, offset] of [["tiny", 1e-170], ["large", 1e200], ["limited-l2", 1e308]] as const) {
+        await importRaw(`float64-${label}`, offset);
+        await expect(exportJson).toBeDisabled();
+        await expect(exportCsv).toBeDisabled();
+        await run();
+        await expect(details("RMSE")).toHaveText(offset.toExponential(4));
+        await expect(details("Finite / missing pairs")).toHaveText("8 / 0");
+        const json = JSON.parse(await download(`${label}-compare.json`, exportJson));
+        const csv = await download(`${label}-compare.csv`, exportCsv);
+        expect(json.comparison.metrics.norms.rmse).toBe(offset);
+        expect(csv).toContain(`"rmse","${offset}"`);
+        if (label === "limited-l2") {
+          await expect(details("Norms outside Float64 range")).toHaveText("L1, L2");
+          expect(json.comparison.metrics.norms.l2).toBeNull();
+          expect(csv).toContain('"l2",""');
+        } else {
+          expect(json.comparison.metrics.norms.l2 / offset).toBeCloseTo(Math.sqrt(8), 14);
+        }
+
+        await compare.getByRole("button", { name: "Open Reports", exact: true }).click();
+        await reports.getByTestId("volume-report-entry").filter({ hasText: "Volume A/B comparison" }).click();
+        await expect(map.locator("rect title")).toHaveText(Array(4).fill(`${offset.toExponential(4)} K`));
+        const report = JSON.parse(await download(`${label}-report.json`, reports.getByRole("button", { name: "Export report JSON", exact: true })));
+        expect(report.measurements).toContainEqual({ quantity: "rmse", value: offset, unit: "K" });
+        expect(report.maps.find((candidate: { id: string }) => candidate.id === "difference-xy").values).toEqual(Array(4).fill(offset));
+      }
+
+      await importRaw("float64-identical", 0);
+      await expect(exportJson).toBeDisabled();
+      await run();
+      await expect(details("RMSE")).toHaveText("0");
+      await expect(details("L1 / L2 / L∞")).toHaveText("0 / 0 / 0");
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume exports a current cell label boundary and reopens it as a closed Mesh", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

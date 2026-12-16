@@ -7,11 +7,14 @@ Candidate names are independently normalized; related examples are not claims of
 ### A
 
 - **Abdank quadratrix** — `abdank-quadratrix` · construction · [reference](https://mathcurve.com/courbes2d.gb/abdank/abdank.shtml)
+- **Alain (Juhel) quartic, bounded lobes** — `alain-juhel-quartic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/alain/alain.shtml)
 - **Alysoid (parabolic Mannheim example)** — `alysoid-parabolic-mannheim` · differential-equation · [reference](https://mathcurve.com/courbes2d.gb/alysoid/alysoid.shtml)
 - **Anguinea (serpentine cubic)** — `anguinea` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/anguinee/anguinee.shtml)
 - **Archimedean spiral** — `archimedean-spiral` · spiral · [reference](https://mathcurve.com/courbes2d.gb/archimede/archimede.shtml)
 - **Articulated antiparallelogram (crossed rod midpoint)** — `antiparallelogram-crossed-midpoint` · construction · [reference](https://mathcurve.com/courbes2d.gb/antiparallelogramme/antiparallelogramme.shtml)
 - **Astroid** — `astroid` · cycloidal · [reference](https://mathcurve.com/courbes2d.gb/astroid/astroid.shtml)
+- **Atriphthaloid (circular sextic)** — `atriphthaloid-sextic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/atriphtaloid/atriphtaloid.shtml)
+- **Atzema spiral (circular inverse caustic)** — `atzema-inverse-caustic` · construction · [reference](https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml)
 
 ### B
 
@@ -41,6 +44,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Ceva trisectrix** — `ceva-trisectrix` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/trisectricedeceva/trisectricedeceva.shtml)
 - **Chasles cubic (homogeneous example)** — `chasles-homogeneous-cubic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/cubicdechasles/cubicdechasles.shtml)
 - **Circle** — `circle` · conic · [reference](https://mathcurve.com/courbes2d.gb/cercle/cercle.shtml)
+- **Circular coil magnetic flux level (meridian patch)** — `circular-coil-flux-line` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/magneticcirculaire/magneticcirculaire.shtml)
 - **Circular mirror anamorphosis (normal-reflected circle)** — `circular-mirror-anamorphosis` · construction · [reference](https://mathcurve.com/courbes2d.gb/anamorphose/anamorphose.shtml)
 - **Cissoid of Diocles** — `cissoid-diocles` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/cissoiddroite/cissoiddroite.shtml)
 - **Clinoid (asymmetric exponential sum)** — `clinoid` · differential-equation · [reference](https://mathcurve.com/courbes2d.gb/clinoid/clinoid.shtml)
@@ -63,6 +67,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Deltoid** — `deltoid` · cycloidal · [reference](https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml)
 - **Dinostratus quadratrix (arc)** — `dinostratus-quadratrix` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml)
 - **Divergent parabola (nondegenerate cubic)** — `divergent-parabola` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/paraboledivergente/paraboledivergente.shtml)
+- **Double-heart (internally tangent circles median branch)** — `double-heart-tangent-circles` · construction · [reference](https://mathcurve.com/courbes2d.gb/doublecoeur/doublecoeur.shtml)
 - **Duplicatrix cubic (toxoid)** — `duplicatrix-cubic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/cubicduplicatrice/cubicduplicatrice.shtml)
 - **Dürer folium** — `durer-folium` · polar · [reference](https://mathcurve.com/courbes2d.gb/foliumdedurer/foliumdedurer.shtml)
 - **Dürer shell curve** — `durer-shell` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/durer/durer.shtml)
@@ -76,6 +81,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Epitrochoid** — `epitrochoid` · cycloidal · [reference](https://mathcurve.com/courbes2d.gb/epitrochoid/epitrochoid.shtml)
 - **Equilateral trefoil (Longchamps trisectrix)** — `equilateral-trefoil` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/trefleequilatere/trefleequilatere.shtml)
 - **Euler / Cornu spiral** — `cornu-spiral` · intrinsic · [reference](https://mathcurve.com/courbes2d.gb/cornu/cornu.shtml)
+- **Euler elastica (Jacobi m=1/2)** — `elastica-jacobi-half` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/linteaire/linteaire.shtml)
 - **Evolute of an ellipse** — `evolute-ellipse` · construction · [reference](https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml)
 
 ### F
@@ -89,6 +95,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### G
 
+- **Gaichenkov (uniformly translating line example)** — `gaichenkov-translating-line` · construction · [reference](https://mathcurve.com/courbes2d.gb/gaichenkov/gaichenkov.shtml)
 - **Galilean spiral (quadratic-radius case)** — `galilean-spiral` · spiral · [reference](https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml)
 - **Gaussian curve** — `gaussian` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml)
 - **Gerono lemniscate** — `lemniscate-gerono` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/gerono/gerono.shtml)
@@ -126,11 +133,13 @@ Candidate names are independently normalized; related examples are not claims of
 ### L
 
 - **Lamé cubic** — `lame-cubic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/cubiclame/cubiclame.shtml)
+- **Lemoine concurrency septic** — `lemoine-concurrency-septic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/septic/septic.shtml)
 - **Limaçon of Pascal** — `limacon` · polar · [reference](https://mathcurve.com/courbes2d.gb/limacon/limacon.shtml)
 - **Lissajous figure** — `lissajous` · parametric · [reference](https://mathcurve.com/courbes2d.gb/lissajous/lissajous.shtml)
 - **Lituus** — `lituus` · spiral · [reference](https://mathcurve.com/courbes2d.gb/lituus/lituus.shtml)
 - **Logarithmic curve** — `logarithmic-curve` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml)
 - **Logarithmic spiral** — `logarithmic-spiral` · spiral · [reference](https://mathcurve.com/courbes2d.gb/logarithmic/logarithmic.shtml)
+- **L’Hospital constant reaction quintic** — `lhospital-reaction-quintic` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/quintique%20de%20l%27hospital/quintique%20de%20l%27hospital.shtml)
 
 ### M
 
@@ -166,7 +175,9 @@ Candidate names are independently normalized; related examples are not claims of
 - **Radioid (pseudoelliptic)** — `radioid-pseudoelliptic` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/radioide/radioide.shtml)
 - **Rational quadratic Bézier curve** — `rational-bezier-quadratic` · spline · [reference](https://mathcurve.com/courbes2d.gb/bezierrationnelle/bezierrationnelle.shtml)
 - **Rectangular hyperbola (xy = a²)** — `rectangular-hyperbola` · conic · [reference](https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml)
+- **Right focal circular cubic (elliptic family example)** — `right-focal-elliptic-example` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml)
 - **Right parabolic folium (nodal example)** — `parabolic-folium` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/foliumparabolic/foliumparabolic.shtml)
+- **Right serpentine 1** — `right-serpentine-one` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml)
 - **Right strophoid** — `right-strophoid` · algebraic · [reference](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml)
 
 ### S
@@ -177,6 +188,7 @@ Candidate names are independently normalized; related examples are not claims of
 - **Sinusoidal spiral (n=3 sector)** — `sinusoidal-spiral-three` · polar · [reference](https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml)
 - **Si–Ci curve (bounded series approximation)** — `sici-series` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/sici/sici.shtml)
 - **Si–Ci curve (native special functions)** — `sici-native` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/sici/sici.shtml)
+- **Skipping rope (Jacobi sn arch)** — `skipping-rope-jacobi` · transcendental · [reference](https://mathcurve.com/courbes2d.gb/cordeasauter/cordeasauter.shtml)
 - **Slider-crank midpoint (inline example)** — `slider-crank-midpoint` · construction · [reference](https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml)
 - **Straight line** — `line` · elementary · [reference](https://mathcurve.com/courbes2d.gb/droite/droite.shtml)
 - **Straight-line pursuit (equal speeds)** — `equal-speed-pursuit` · differential-equation · [reference](https://mathcurve.com/courbes2d.gb/poursuite/poursuite.shtml)
@@ -209,12 +221,12 @@ Candidate names are independently normalized; related examples are not claims of
 
 ## English alphabetical reference inventory
 
-226 source links; 209 linked to candidates or related examples, 17 pending editorial/mathematical review.
+226 source links; 226 linked to candidates or related examples, 0 pending editorial/mathematical review.
 
 ### A
 
 - [Abdank-Abakanowicz's Quadratix](https://mathcurve.com/courbes2d.gb/abdank/abdank.shtml) — candidate definition: abdank-quadratrix (link 30)
-- [Alain's Curve](https://mathcurve.com/courbes2d.gb/alain/alain.shtml) — backlog reference resolved (link 32)
+- [Alain's Curve](https://mathcurve.com/courbes2d.gb/alain/alain.shtml) — candidate definition: alain-juhel-quartic (link 32)
 - [Algebraic Curve](https://mathcurve.com/courbes2d.gb/algebric/algebric.shtml) — related example: circle;folium-descartes;fermat-quartic (link 33)
 - [Alysoid](https://mathcurve.com/courbes2d.gb/alysoid/alysoid.shtml) — related example: alysoid-parabolic-mannheim (link 34)
 - [Anallagmatic curve](https://mathcurve.com/courbes2d.gb/anallagmatic/anallagmatic.shtml) — related example: circle;right-strophoid;cassini-oval (link 35)
@@ -224,7 +236,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Archimedean spiral](https://mathcurve.com/courbes2d.gb/archimede/archimede.shtml) — candidate definition: archimedean-spiral (link 45)
 - [Articuled antiparallelogram](https://mathcurve.com/courbes2d.gb/antiparallelogramme/antiparallelogramme.shtml) — candidate definition: antiparallelogram-crossed-midpoint (link 39)
 - [Astroid](https://mathcurve.com/courbes2d.gb/astroid/astroid.shtml) — candidate definition: astroid (link 46)
-- [Atriphthaloid](https://mathcurve.com/courbes2d.gb/atriphtaloid/atriphtaloid.shtml) — backlog reference resolved (link 47)
+- [Atriphthaloid](https://mathcurve.com/courbes2d.gb/atriphtaloid/atriphtaloid.shtml) — candidate definition: atriphthaloid-sextic (link 47)
 
 ### B
 
@@ -280,10 +292,10 @@ Candidate names are independently normalized; related examples are not claims of
 - [Cornoid](https://mathcurve.com/courbes2d.gb/cornoid/cornoid.shtml) — candidate definition: cornoid (link 105)
 - [Cornu spiral](https://mathcurve.com/courbes2d.gb/cornu/cornu.shtml) — candidate definition: cornu-spiral (link 96)
 - [Courbe algébrique](https://mathcurve.com/courbes2d/algebric/algebric.shtml) — related example: ellipse;elliptic-cubic;fermat-quartic (link 251)
-- [Courbe de Gaichenkov](https://mathcurve.com/courbes2d.gb/gaichenkov/gaichenkov.shtml) — backlog reference resolved (link 104)
+- [Courbe de Gaichenkov](https://mathcurve.com/courbes2d.gb/gaichenkov/gaichenkov.shtml) — candidate definition: gaichenkov-translating-line (link 104)
 - [Courbe de Holditch](https://mathcurve.com/courbes2d.gb/holditch/holditch.shtml) — candidate definition: holditch-ellipse (link 164)
 - [Courbe du blancmanger](https://mathcurve.com/fractals/blancmanger/blancmanger.shtml) — candidate definition: takagi-finite (link 62)
-- [Courbes ornementales](https://mathcurve.com/courbes2d/ornementales/ornementales.shtml) — backlog reference resolved (link 241)
+- [Courbes ornementales](https://mathcurve.com/courbes2d/ornementales/ornementales.shtml) — related example: rose;lissajous;epitrochoid (link 241)
 - [Crosscurve](https://mathcurve.com/courbes2d.gb/cruciforme/cruciforme.shtml) — candidate definition: crosscurve (link 108)
 - [Cubic](https://mathcurve.com/courbes2d.gb/cubic/cubic.shtml) — related example: cissoid-diocles;nodal-cubic;elliptic-cubic (link 109)
 - [Cubical hyperbola](https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml) — candidate definition: cubical-hyperbola (link 167)
@@ -291,21 +303,21 @@ Candidate names are independently normalized; related examples are not claims of
 - [Cubique circulaire focale](https://mathcurve.com/courbes2d/focaledevanrees/focaledevanrees.shtml) — related example: right-strophoid (link 43)
 - [Curve](https://mathcurve.com/courbes2d.gb/courbe/courbe.shtml) — related example: line;circle;ellipse (link 107)
 - [Curve of constant width](https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml) — candidate definition: constant-width-harmonic (link 84)
-- [Curve of the tightrope walker](https://mathcurve.com/courbes2d.gb/danseur/danseur.shtml) — backlog reference resolved (link 246)
+- [Curve of the tightrope walker](https://mathcurve.com/courbes2d.gb/danseur/danseur.shtml) — related example: right-strophoid (link 246)
 - [Cyclic curve](https://mathcurve.com/courbes2d.gb/cyclic/cyclic.shtml) — candidate definition: cyclic-concentric-envelope (link 123)
 - [Cyclic-harmonic curves](https://mathcurve.com/courbes2d.gb/conchoidderosace/conchoidderosace.shtml) — candidate definition: cyclic-harmonic (link 102)
 - [Cycloid](https://mathcurve.com/courbes2d.gb/cycloid/cycloid.shtml) — candidate definition: cycloid (link 124)
 - [Cycloidal curve](https://mathcurve.com/courbes2d.gb/cycloidale/cycloidale.shtml) — related example: cycloid;trochoid (link 125)
-- [Cycloïde à centre](https://mathcurve.com/courbes2d.gb/cycloidacentre/cycloidacentre.shtml) — backlog reference resolved (link 126)
+- [Cycloïde à centre](https://mathcurve.com/courbes2d.gb/cycloidacentre/cycloidacentre.shtml) — related example: epicycloid;hypocycloid (link 126)
 
 ### D
 
-- [Decorative curves](https://mathcurve.com/courbes2d.gb/ornementales/ornementales.shtml) — backlog reference resolved (link 127)
+- [Decorative curves](https://mathcurve.com/courbes2d.gb/ornementales/ornementales.shtml) — related example: rose;lissajous;epitrochoid (link 127)
 - [Delaunay roulette](https://mathcurve.com/courbes2d.gb/delaunay/delaunay.shtml) — related example: catenary (link 83)
 - [Deltoid](https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml) — candidate definition: deltoid (link 128)
 - [Dinostratus quadratrix](https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml) — candidate definition: dinostratus-quadratrix (link 129)
 - [Divergent parabola](https://mathcurve.com/courbes2d.gb/paraboledivergente/paraboledivergente.shtml) — candidate definition: divergent-parabola (link 130)
-- [Double-heart curve](https://mathcurve.com/courbes2d.gb/doublecoeur/doublecoeur.shtml) — backlog reference resolved (link 133)
+- [Double-heart curve](https://mathcurve.com/courbes2d.gb/doublecoeur/doublecoeur.shtml) — candidate definition: double-heart-tangent-circles (link 133)
 - [Duplicatrix](https://mathcurve.com/courbes2d.gb/duplicatrice/duplicatrice.shtml) — related example: duplicatrix-cubic (link 135)
 - [Duplicatrix cubic](https://mathcurve.com/courbes2d.gb/cubicduplicatrice/cubicduplicatrice.shtml) — candidate definition: duplicatrix-cubic (link 114)
 - [Dürer folium](https://mathcurve.com/courbes2d.gb/foliumdedurer/foliumdedurer.shtml) — candidate definition: durer-folium (link 136)
@@ -314,7 +326,7 @@ Candidate names are independently normalized; related examples are not claims of
 ### E
 
 - [Elastic catenary](https://mathcurve.com/courbes2d.gb/chainette/chainetteelastique.shtml) — candidate definition: elastic-catenary-hooke (link 138)
-- [Elastic curve](https://mathcurve.com/courbes2d.gb/linteaire/linteaire.shtml) — backlog reference resolved (link 139)
+- [Elastic curve](https://mathcurve.com/courbes2d.gb/linteaire/linteaire.shtml) — candidate definition: elastica-jacobi-half (link 139)
 - [Ellipse](https://mathcurve.com/courbes2d.gb/ellipse/ellipse.shtml) — candidate definition: ellipse (link 140)
 - [Elliptic cubic](https://mathcurve.com/courbes2d.gb/cubicelliptique/cubicelliptique.shtml) — candidate definition: elliptic-cubic (link 115)
 - [Elliptic curve](https://mathcurve.com/courbes2d.gb/elliptic/elliptic.shtml) — related example: elliptic-cubic (link 141)
@@ -331,7 +343,7 @@ Candidate names are independently normalized; related examples are not claims of
 - [Fermat's curve](https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml) — candidate definition: fermat-quartic (link 148)
 - [Fish curve](https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml) — related example: fish-viviani-projection (link 150)
 - [Fixed and rolling curves, roulettes, in a rigid motion of a moving plane of a fixed plane](https://mathcurve.com/courbes2d.gb/base/base.shtml) — related example: cycloid;epicycloid;hypocycloid (link 49)
-- [Focal circular cubic](https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml) — related example: right-strophoid (link 152)
+- [Focal circular cubic](https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml) — related example: right-strophoid;right-focal-elliptic-example (link 152)
 - [Folium](https://mathcurve.com/courbes2d.gb/folium/folium.shtml) — candidate definition: folium-family (link 153)
 - [Freeth's nephroid](https://mathcurve.com/courbes2d.gb/freeth/nephroiddefreeth.shtml) — candidate definition: freeth-nephroid (link 156)
 
@@ -339,7 +351,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 - [Galilean spiral](https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml) — candidate definition: galilean-spiral (link 157)
 - [Gaussian curve](https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml) — candidate definition: gaussian (link 158)
-- [Genus of an algebraic curve](https://mathcurve.com/courbes2d.gb/genre/genre.shtml) — theory or family review (link 159)
+- [Genus of an algebraic curve](https://mathcurve.com/courbes2d.gb/genre/genre.shtml) — related example: ellipse;elliptic-cubic;fermat-quartic (link 159)
 - [Glissette](https://mathcurve.com/courbes2d.gb/glissette/glissette.shtml) — candidate definition: glissette-ellipse-rod (link 160)
 - [Golden spiral](https://mathcurve.com/courbes2d.gb/logarithmic/spiraledor.shtml) — candidate definition: golden-spiral (link 161)
 
@@ -353,7 +365,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### I
 
-- [Inverse caustic](https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml) — construction operator review (link 170)
+- [Inverse caustic](https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml) — candidate definition: atzema-inverse-caustic (link 170)
 - [Inverse of a curve](https://mathcurve.com/courbes2d.gb/inverse/inverse.shtml) — related example: inverse-ellipse (link 171)
 - [Involute](https://mathcurve.com/courbes2d.gb/developpante/developpante.shtml) — related example: circle-involute (link 172)
 - [Involute of a circle](https://mathcurve.com/courbes2d.gb/developpantedecercle/developpantedecercle.shtml) — candidate definition: circle-involute (link 40)
@@ -374,7 +386,7 @@ Candidate names are independently normalized; related examples are not claims of
 
 ### L
 
-- [L'Hospital quintic](https://mathcurve.com/courbes2d.gb/quintique%20de%20l%27hospital/quintique%20de%20l%27hospital.shtml) — backlog reference resolved (link 182)
+- [L'Hospital quintic](https://mathcurve.com/courbes2d.gb/quintique%20de%20l%27hospital/quintique%20de%20l%27hospital.shtml) — candidate definition: lhospital-reaction-quintic (link 182)
 - [La Hire line](https://mathcurve.com/courbes2d.gb/lahire/lahire.shtml) — related example: hypocycloid;line (link 163)
 - [Lamé cubic](https://mathcurve.com/courbes2d.gb/cubiclame/cubiclame.shtml) — candidate definition: lame-cubic (link 116)
 - [Lamé curve](https://mathcurve.com/courbes2d.gb/lame/lame.shtml) — candidate definition: superellipse (link 179)
@@ -390,7 +402,7 @@ Candidate names are independently normalized; related examples are not claims of
 ### M
 
 - [Maclaurin trisectrix](https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml) — candidate definition: maclaurin-trisectrix (link 186)
-- [Magnetic field line induced by a circular coil](https://mathcurve.com/courbes2d.gb/magneticcirculaire/magneticcirculaire.shtml) — backlog reference resolved (link 187)
+- [Magnetic field line induced by a circular coil](https://mathcurve.com/courbes2d.gb/magneticcirculaire/magneticcirculaire.shtml) — candidate definition: circular-coil-flux-line (link 187)
 - [Maltese cross](https://mathcurve.com/courbes2d.gb/croixdemalte/croixdemalte.shtml) — candidate definition: maltese-cross-sextic (link 185)
 - [Mannheim curve](https://mathcurve.com/courbes2d.gb/mannheim/mannheim.shtml) — related example: alysoid-parabolic-mannheim (link 188)
 - [Median curve of two curves](https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml) — related example: median-wave-graphs (link 189)
@@ -450,8 +462,8 @@ Candidate names are independently normalized; related examples are not claims of
 - [Regular bifolium](https://mathcurve.com/courbes2d.gb/bifoliumregulier/bifoliumregulier.shtml) — related example: bifolium (link 60)
 - [Regular trifolium](https://mathcurve.com/courbes2d.gb/trifoliumregulier/trifoliumregulier.shtml) — related example: rose (link 254)
 - [Ribaucour curve](https://mathcurve.com/courbes2d.gb/ribaucour/ribaucour.shtml) — related example: circle;cycloid;catenary;parabola (link 222)
-- [Right serpentine 1](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml) — backlog reference resolved (link 225)
-- [Right serpentine 2](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml) — backlog reference resolved (link 226)
+- [Right serpentine 1](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml) — candidate definition: right-serpentine-one (link 225)
+- [Right serpentine 2](https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml) — related example: right-focal-elliptic-example (link 226)
 - [Right strophoid](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml) — candidate definition: right-strophoid (link 184)
 - [Rose](https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml) — candidate definition: rose (link 191)
 
@@ -459,14 +471,14 @@ Candidate names are independently normalized; related examples are not claims of
 
 - [Sectrix curve](https://mathcurve.com/courbes2d.gb/sectrice/sectrice.shtml) — related example: maclaurin-trisectrix;ceva-trisectrix (link 197)
 - [Semicubical parabola](https://mathcurve.com/courbes2d.gb/parabolesemicubic/parabolesemicubic.shtml) — candidate definition: semicubical-parabola (link 193)
-- [Septic](https://mathcurve.com/courbes2d.gb/septic/septic.shtml) — theory or family review (link 224)
+- [Septic](https://mathcurve.com/courbes2d.gb/septic/septic.shtml) — candidate definition: lemoine-concurrency-septic (link 224)
 - [Sextic](https://mathcurve.com/courbes2d.gb/sextic/sextic.shtml) — related example: ceva-trisectrix;teardrop-sextic (link 227)
 - [Shadowing curve](https://mathcurve.com/courbes2d.gb/filature/filature.shtml) — related example: line;circle (link 229)
 - [Sici spiral](https://mathcurve.com/courbes2d.gb/sici/sici.shtml) — candidate definition: sici-native;sici-series (link 230)
 - [Simple folium](https://mathcurve.com/courbes2d.gb/foliumsimple/foliumsimple.shtml) — candidate definition: simple-folium (link 155)
 - [Sinusoid](https://mathcurve.com/courbes2d.gb/sinusoid/sinusoid.shtml) — candidate definition: sinusoid (link 231)
 - [Sinusoidal spiral](https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml) — candidate definition: sinusoidal-spiral-three (link 181)
-- [Skipping rope curve](https://mathcurve.com/courbes2d.gb/cordeasauter/cordeasauter.shtml) — backlog reference resolved (link 232)
+- [Skipping rope curve](https://mathcurve.com/courbes2d.gb/cordeasauter/cordeasauter.shtml) — candidate definition: skipping-rope-jacobi (link 232)
 - [Slider-crank mechanism](https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml) — related example: slider-crank-midpoint (link 223)
 - [Sluze cubic](https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml) — candidate definition: sluze-conchoid (link 119)
 - [Spiral](https://mathcurve.com/courbes2d.gb/spirale/spirale.shtml) — related example: archimedean-spiral;logarithmic-spiral (link 234)

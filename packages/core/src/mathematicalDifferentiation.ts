@@ -1,3 +1,4 @@
+import {isNativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
 import {isNativeSpecialFunction} from "./nativeSpecialFunctions";
 import { validateMathematicalAst, type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
 import { assertMathematicalAssumptionScope, checkMathematicalPredicate, createMathematicalAssumptions,
@@ -153,7 +154,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
     }
     if(n.kind==="call"){
       const a=n.args[0];
-      if(isNativeSpecialFunction(n.name))stop("unsupported","unsupported-node","Bounded numerical special functions use native AD; exact symbolic calculus is not certified.",path);
+      if(isNativeSpecialFunction(n.name)||isNativeBinarySpecialFunction(n.name))stop("unsupported","unsupported-node","Bounded numerical special functions use native AD; exact symbolic calculus is not certified.",path);
       switch(n.name){
         case "tan":require(call("cos",a),"nonzero","source-domain",[...path,0]);break;
         case "ln":case "log2":case "log10":require(a,"positive","source-domain",[...path,0]);break;
@@ -205,6 +206,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
         return mul([e,pow(n.base,exponent),db]);
       }
       case "call":{
+        if(isNativeBinarySpecialFunction(n.name))return stop("unsupported","unsupported-node","Binary special-function symbolic rule is not certified.",path);
         const a=n.args[0],da=d(a,0);
         // Do not infer extra derivative-domain conditions merely from a zero derivative; an
         // apparently stationary compound argument may still cross a cusp or branch boundary.
