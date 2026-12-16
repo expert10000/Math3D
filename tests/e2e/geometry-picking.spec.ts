@@ -940,7 +940,7 @@ test("Geometry contextual strip switches to face picking and runs extrude", asyn
     await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
     await expect(page.getByTestId("geometry-viewer-controls-strip")).toBeVisible();
     await expect(page.getByTestId("geometry-viewer-controls-mode")).toHaveAttribute("data-mode", "normal");
-    await expect(page.getByTestId("geometry-viewer-controls-mode")).toContainText("Controls: Full");
+    await expect(page.getByTestId("geometry-viewer-controls-mode")).toContainText("Controls: Inline");
     await expectViewerControlsResponsiveLayout(page, "geometry", "normal");
     await page.getByTestId("geometry-viewer-controls-mode-button").click();
     await page.getByTestId("geometry-viewer-controls-mode-compact").click();
