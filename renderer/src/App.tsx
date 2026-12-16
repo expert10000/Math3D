@@ -246,7 +246,7 @@ import {DEFAULT_GEOMETRY_STUDY_SETTINGS,serializeGeometryStudy,restoreGeometrySt
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
-  restorableGeometryReportSection, type GeometryReportEvidence } from "./geometry/geometryReport";
+  hasRecordedSectionSideVolumes, restorableGeometryReportSection, type GeometryReportEvidence } from "./geometry/geometryReport";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
 import {
@@ -47173,6 +47173,9 @@ const App: React.FC = () => {
     const sectionSummary: GeometrySectionAnalysisSummary = {
       sectionLength: geometrySectionPreview.section.curveLength,
       sectionEnclosedArea: geometrySectionPreview.section.area,
+      ...(geometrySectionVolumes ? {
+        sideVolumes: "reason" in geometrySectionVolumes ? { reason: geometrySectionVolumes.reason } : geometrySectionVolumes.volume,
+      } : {}),
       ...(geometrySectionPreview.areaProperties ? { areaProperties: geometrySectionPreview.areaProperties } : {}),
       ...(geometrySectionPreview.section.faceAligned ? { faceAligned: true } : {}),
       ...(geometrySectionPreview.section.areaUnavailableReason ? { areaUnavailableReason: geometrySectionPreview.section.areaUnavailableReason } : {}),
@@ -47184,6 +47187,7 @@ const App: React.FC = () => {
       parameters: {
         planePreset: geometrySectionPlanePreset,
         planeOffset: geometrySectionPlaneOffset,
+        ...(geometrySectionVolumes ? { includeSideVolumes: true, reportBasis: "mesh" } : {}),
         planeOrigin: [
           geometrySectionPreview.planeOrigin.x,
           geometrySectionPreview.planeOrigin.y,
@@ -47205,6 +47209,7 @@ const App: React.FC = () => {
     geometrySectionPlaneOffset,
     geometrySectionPlanePreset,
     geometrySectionPreview,
+    geometrySectionVolumes,
     runGeometryQuickAnalysis,
   ]);
   const handleRunGeometryQuickDifferential = useCallback(
@@ -79611,7 +79616,7 @@ case "mobius":
     setGeometryQuickAnalysisSelectedResultId(id);
     applyGeometrySectionPlaneControls(controls.normal, controls.offset);
     setGeometrySectionSourceDerivedId(null);
-    setGeometrySectionVolumeView(null);
+    setGeometrySectionVolumeView(hasRecordedSectionSideVolumes(result) ? { sourceId, view: "whole" } : null);
     setGeometrySectionSaveStatus(`Restored measured cut on ${source.object.name}.`);
     setGeometryRightPanelTab("analysis");
     updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));

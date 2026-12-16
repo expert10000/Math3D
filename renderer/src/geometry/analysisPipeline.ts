@@ -30,6 +30,8 @@ import { compareAnalyticGeometryToDiscrete, type GeometryAnalyticDiscreteCompari
 import {
   computeGeometryAnalysisBasicMetrics,
   computeGeometryAnalysisTopologySummary,
+  SECTION_SIDE_VOLUMES_WITHHELD,
+  SECTION_VOLUME_OUTPUT_ID,
   type GeometryAnalysisBasicMetrics,
   type GeometryAnalysisSnapshot,
   type GeometryAnalysisTopologySummary,
@@ -377,6 +379,12 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
     const sectionSummary = context.sectionSummary;
     const positiveArea = sectionSummary.sectionEnclosedArea !== null && sectionSummary.sectionEnclosedArea > 0;
     const properties = positiveArea ? sectionSummary.areaProperties : undefined;
+    const volumes = sectionSummary.sideVolumes;
+    const qualifiedVolumes = volumes && !("reason" in volumes) &&
+      [volumes.positive, volumes.negative].every(value => Number.isFinite(value) && value >= 0) ? volumes : null;
+    const volumeWarning = volumes && !qualifiedVolumes
+      ? `${SECTION_SIDE_VOLUMES_WITHHELD} ${"reason" in volumes ? volumes.reason : "The measured values are invalid."}`
+      : null;
     return {
       algorithm: `geometry-section-measurement-v${GEOMETRY_SECTION_IMPLEMENTATION_VERSION}`,
       outputs: [
@@ -384,6 +392,12 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
         ...(sectionSummary.sectionEnclosedArea === null ? [] : [
           { id: "section-area", label: "Section enclosed area", kind: "scalar" as const, value: sectionSummary.sectionEnclosedArea, unit: "scene-unit²" },
         ]),
+        ...(qualifiedVolumes ? [
+          { id: SECTION_VOLUME_OUTPUT_ID.positive, label: "Positive-side volume",
+            kind: "scalar" as const, value: qualifiedVolumes.positive, unit: "scene-unit³" },
+          { id: SECTION_VOLUME_OUTPUT_ID.negative, label: "Negative-side volume",
+            kind: "scalar" as const, value: qualifiedVolumes.negative, unit: "scene-unit³" },
+        ] : []),
         ...(properties ? [
           { id: "section-centroid", label: "Section material centroid", kind: "point" as const, value: tuple(properties.centroid), unit: "scene-unit" },
           { id: "section-principal-moment-min", label: "Minimum principal second moment", kind: "scalar" as const, value: properties.principalMoments[0], unit: "scene-unit⁴" },
@@ -393,6 +407,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       summary: { sectionLength: sectionSummary.sectionLength, sectionEnclosedArea: sectionSummary.sectionEnclosedArea,
         ...(sectionSummary.faceAligned ? { faceAligned: true } : {}) },
       warnings: [
+        ...(volumeWarning ? [volumeWarning] : []),
         ...(sectionSummary.areaUnavailableReason ? [sectionSummary.areaUnavailableReason] : []),
         ...(positiveArea && !properties ? [SECTION_AREA_PROPERTIES_UNAVAILABLE] : []),
         ...snapshot.readiness.notes,
