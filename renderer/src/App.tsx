@@ -571,7 +571,7 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceChartPatchMesh, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
-import { torusUSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
+import { torusSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset, surfaceAnalysisPresetUnavailableReason } from "./surfaceAnalysis/presets";
@@ -85190,7 +85190,8 @@ case "mobius":
     selectionAvailable: !!convergenceFootprint,
     chartPatch: convergenceAvailability.selection && (convergenceDomain.kind === "graph" || convergenceDomain.kind === "parameter")
       ? { sourceKey: activeCanonicalSurfaceDefinition.identity.key, domain: convergenceDomain,
-        torusUSeam: torusUSeamAvailability(activeCanonicalSurfaceDefinition), onRun: runSurfaceConvergence } : undefined,
+        torusSeams: { u: torusSeamAvailability(activeCanonicalSurfaceDefinition, "u"),
+          v: torusSeamAvailability(activeCanonicalSurfaceDefinition, "v") }, onRun: runSurfaceConvergence } : undefined,
     availability: convergenceAvailability.selection && !convergenceFootprint
       ? "Run the whole chart, enter chart bounds, or select mapped samples in the chart or curvature histogram."
       : convergenceAvailability.reason,

@@ -8,10 +8,11 @@ export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
 
 export function measuredChartPatchMeshSummary({ identity }: DerivedSurfaceMeshRecord): string | undefined {
   if (identity.tessellation.method !== MEASURED_CHART_PATCH_MESH_METHOD) return;
-  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals, stitchedU, stitchedV } = identity.tessellation.settings;
+  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, crossVSeam, intervals, stitchedU, stitchedV } = identity.tessellation.settings;
   const u = crossUSeam ? `u start ${horizontalMin} → end ${horizontalMax} (crosses u seam)` : `u [${horizontalMin}, ${horizontalMax}]`;
   const stitched = stitchedV === true ? " · u and v seams stitched" : stitchedU === true ? " · u seam stitched" : "";
-  return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis${stitched}`;
+  const v = crossVSeam ? "v start " + verticalMin + " → end " + verticalMax + " (crosses v seam)" : "v [" + verticalMin + ", " + verticalMax + "]";
+  return u + " · " + v + " · " + intervals + " intervals per axis" + stitched;
 }
 
 export function createMeasuredChartPatchMesh(definition: CanonicalSurfaceDefinition, mesh: SurfaceChartPatchMesh, meshId?: string) {

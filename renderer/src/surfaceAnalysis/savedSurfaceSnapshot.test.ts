@@ -278,18 +278,22 @@ describe("Exact saved Surface snapshots", () => {
       .toBe(false);
   });
 
-  it.each(["band", "seam disk", "closed shell"] as const)("round-trips an exact Torus %s mesh and protects the saved grid from edits", (shape) => {
+  it.each(["band", "seam disk", "v-seam disk", "closed shell"] as const)("round-trips an exact Torus %s mesh and protects the saved grid from edits", (shape) => {
     const closed = shape === "closed shell";
+    const vSeam = shape === "v-seam disk";
+    const fullV = closed || vSeam;
     const vBounds = closed ? Math.PI : Math.PI / 6;
     const torus = adaptSurfaceDefinition({ id: "snapshot-torus", revision: 3, representation: "parametric", label: "Torus",
       familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" },
       // The old Torus band incorrectly recorded the partial v extent as periodic.
       domain: { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true },
-        v: { min: closed ? -Math.PI : -1, max: closed ? Math.PI : 1, periodic: shape !== "seam disk" } } });
+        v: { min: fullV ? -Math.PI : -1, max: fullV ? Math.PI : 1, periodic: shape !== "seam disk" } } });
     const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
       sections: [], recordedSections: 1, omittedSections: 8 }, undefined, torus);
     const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
-    const chartBounds = {
+    const chartBounds = vSeam ? {
+      horizontalMin: 0, horizontalMax: Math.PI / 2, verticalMin: 5 * Math.PI / 6, verticalMax: -5 * Math.PI / 6, crossVSeam: true as const,
+    } : {
       verticalMin: -vBounds, verticalMax: vBounds,
       ...(shape === "seam disk" ? { horizontalMin: 5 * Math.PI / 6, horizontalMax: -5 * Math.PI / 6, crossUSeam: true as const }
         : { horizontalMin: -Math.PI, horizontalMax: Math.PI }),
@@ -309,7 +313,12 @@ describe("Exact saved Surface snapshots", () => {
     expect(saved.definition).toEqual(torus);
     expect(saved.report?.definition.domain).toEqual(torus.domain);
     const archived = saved.report!.recordedPatchMesh!;
-    expect(archived.stitchedU).toBe(shape === "seam disk" ? undefined : true);
+    expect(archived.stitchedU).toBe(shape === "seam disk" || vSeam ? undefined : true);
+    if (vSeam) {
+      expect(saved.report?.convergence?.seam).toEqual({ axis: "v", start: 5 * Math.PI / 6, end: -5 * Math.PI / 6, period: 2 * Math.PI });
+      expect(archived.bounds.crossVSeam).toBe(true);
+      expect(() => save({ ...mesh, bounds: { ...mesh.bounds, crossVSeam: undefined } })).toThrow(/inconsistent/i);
+    }
     expect(archived.stitchedV).toBe(closed ? true : undefined);
     expect(() => save({ ...mesh, stitchedV: closed ? undefined : true })).toThrow(/inconsistent/i);
     if (closed) {
