@@ -21,6 +21,7 @@ import { nativeDocumentEditable } from "../projects/nativeProjectRestore";
 import { kernelGeometrySceneEditable } from "../projects/nativeGeometryRestore";
 import { kernelComplexCircleEditable } from "../projects/nativeScientificRestore";
 import { openKernelVolumeArchive, serializeKernelVolumeArchiveBinding, type KernelVolumeArchiveBinding, type KernelVolumeArchiveOpen } from "../projects/kernelVolumeArchive";
+import { openKernelMeshArchive, serializeKernelMeshArchiveBinding, type KernelMeshArchiveBinding, type KernelMeshArchiveOpen } from "../projects/kernelMeshArchive";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import { ArchitectureExplorerPanel } from "./ArchitectureExplorerPanel";
 import { readArchitectureLink } from "./architectureNavigation";
@@ -32,6 +33,7 @@ import type { QuantumStudySelectionTarget } from "../projects/quantumStudyWorkbo
 
 const STORAGE_KEY = "math3d.mixed-workspace.v1";
 const VOLUME_ARCHIVE_KEY = `${STORAGE_KEY}.volume-archive.v1`;
+const MESH_ARCHIVE_KEY = `${STORAGE_KEY}.mesh-archive.v1`;
 const HANDOFF_KEY = "math3d.graph2d-handoff.v2";
 
 export type KernelWorkspacePanelProps = {
@@ -64,6 +66,7 @@ export type KernelWorkspacePanelProps = {
   capture: () => MixedWorkspaceDocument;
   captureForSave: () => MixedWorkspaceDocument;
   bindVolumeArchive: (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => KernelVolumeArchiveBinding | null;
+  bindMeshArchive: (workspace: MixedWorkspaceDocument) => KernelMeshArchiveBinding | null;
   activeModule: KernelWorkspaceModule | null;
   activeProjectDocumentId?: string | null;
   activeEvidence: ViewerProvenanceEvidence | null;
@@ -77,13 +80,14 @@ export type KernelWorkspacePanelProps = {
   onOpenAnalysis?: (id: string, module: KernelWorkspaceModule, route: ProjectAnalysisRoute, workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources) => void;
   canNavigateDocument?: (id: string, module: KernelWorkspaceModule) => boolean;
   onReopen?: (workspace: MixedWorkspaceDocument) => void;
-  onReopenMixedWorkspace: (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>, archive: KernelVolumeArchiveOpen | null) => ReadonlyMap<string, string>;
+  onReopenMixedWorkspace: (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>,
+    archives: { volume: KernelVolumeArchiveOpen | null; mesh: KernelMeshArchiveOpen | null }) => ReadonlyMap<string, string>;
   resourceReader?: ProjectResourceReader;
   onRestoreProject?: (workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources, owner?: Math3DProject) => void;
   graphDocumentId?: string;
 };
 
-export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock, projectNavigation, projectsOpen, onProjectsOpenChange, onOpenScientificComputation, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, bindVolumeArchive, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
+export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock, projectNavigation, projectsOpen, onProjectsOpenChange, onOpenScientificComputation, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, bindVolumeArchive, bindMeshArchive, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
   const [open, setOpen] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(() => typeof window !== "undefined" && readArchitectureLink(window.location.href).present);
   useEffect(() => {
@@ -148,7 +152,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
         const replayEntries = new Map(workspace.entries.filter((entry) => {
           const document = resolved.get(entry.expected.id);
-          return entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve" ||
+          return entry.module === "volume" || entry.module === "mesh" || entry.module === "graph2d" || entry.module === "curve" ||
             entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint) ||
             entry.checkpoint.format === "math3d.geometry-document" && kernelGeometrySceneEditable(entry.checkpoint) ||
             document?.format === "math3d.complex-analysis-document" && kernelComplexCircleEditable(document);
@@ -157,21 +161,29 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
           entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });
       }
-      const binding = bindVolumeArchive(workspace, resolved);
+      const volume = bindVolumeArchive(workspace, resolved), mesh = bindMeshArchive(workspace);
+      const bindings = [
+        [VOLUME_ARCHIVE_KEY, volume && serializeKernelVolumeArchiveBinding(workspace, volume)],
+        [MESH_ARCHIVE_KEY, mesh && serializeKernelMeshArchiveBinding(workspace, mesh)],
+      ] as const;
       const text = serializeMixedWorkspaceDocument(workspace);
-      if (binding) {
-        const previous = localStorage.getItem(VOLUME_ARCHIVE_KEY);
-        localStorage.setItem(VOLUME_ARCHIVE_KEY, serializeKernelVolumeArchiveBinding(workspace, binding));
-        try { localStorage.setItem(STORAGE_KEY, text); }
-        catch (error) {
-          if (previous === null) localStorage.removeItem(VOLUME_ARCHIVE_KEY);
-          else localStorage.setItem(VOLUME_ARCHIVE_KEY, previous);
-          throw error;
+      const previous = new Map<string, string | null>();
+      try {
+        for (const [key, value] of bindings) {
+          if (value === null) continue;
+          const old = localStorage.getItem(key);
+          localStorage.setItem(key, value);
+          previous.set(key, old);
         }
-      } else {
         localStorage.setItem(STORAGE_KEY, text);
-        localStorage.removeItem(VOLUME_ARCHIVE_KEY);
+      } catch (error) {
+        for (const [key, value] of [...previous].reverse()) {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        }
+        throw error;
       }
+      for (const [key, value] of bindings) if (value === null) localStorage.removeItem(key);
       setRestoreIssues(new Map());
       setReopened(workspace);
       setMessage(`Saved ${workspace.entries.length} canonical document(s) and ${workspace.relations.length} relation(s).`);
@@ -183,15 +195,19 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
       if (!text) { setMessage("No mixed workspace has been saved in this runtime."); return; }
       const workspace = parseMixedWorkspaceDocument(text);
       const resolved = verifyMixedWorkspaceReplay(workspace);
-      const binding = localStorage.getItem(VOLUME_ARCHIVE_KEY);
-      let archive = null;
-      if (binding) {
+      const volumeBinding = localStorage.getItem(VOLUME_ARCHIVE_KEY), meshBinding = localStorage.getItem(MESH_ARCHIVE_KEY);
+      let volume = null, mesh = null;
+      if (volumeBinding || meshBinding) {
         setReopening(true);
-        archive = await openKernelVolumeArchive(binding, workspace, resolved);
-        if (localStorage.getItem(STORAGE_KEY) !== text || localStorage.getItem(VOLUME_ARCHIVE_KEY) !== binding)
-          throw new Error("The saved workspace changed while checking its Volume archive. Reopen it again.");
+        [volume, mesh] = await Promise.all([
+          volumeBinding ? openKernelVolumeArchive(volumeBinding, workspace, resolved) : null,
+          meshBinding ? openKernelMeshArchive(meshBinding, workspace, resolved) : null,
+        ]);
+        if (localStorage.getItem(STORAGE_KEY) !== text || localStorage.getItem(VOLUME_ARCHIVE_KEY) !== volumeBinding ||
+          localStorage.getItem(MESH_ARCHIVE_KEY) !== meshBinding)
+          throw new Error("The saved workspace changed while checking its resource archives. Reopen it again.");
       }
-      setRestoreIssues(onReopenMixedWorkspace(workspace, resolved, archive));
+      setRestoreIssues(onReopenMixedWorkspace(workspace, resolved, { volume, mesh }));
       setReopened(workspace);
       setMessage(`Reopened and replay-verified ${workspace.entries.length} canonical document(s). Domain artifacts remain external.`);
     } catch (error) { setMessage(`Reopen failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -240,7 +256,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
           <button type="button" data-testid="kernel-workspace-save" disabled={reopening} onClick={save}>Save mixed workspace</button>
           <button type="button" data-testid="kernel-workspace-reopen" disabled={reopening} onClick={reopen}>Reopen and replay</button>
         </div>
-        <div data-testid="kernel-workspace-message">{reopening ? "Checking the saved Volume archive…" : message}</div>
+        <div data-testid="kernel-workspace-message">{reopening ? "Checking saved Project resources…" : message}</div>
         <div style={{ display: "grid", gap: 5 }}>
           <button type="button" data-testid="graph2d-handoff-export" onClick={exportGraph}>Export Graph handoff</button>
           <label>Open Graph handoff <input type="file" accept="application/json,.json" data-testid="graph2d-handoff-import" disabled={reopening}

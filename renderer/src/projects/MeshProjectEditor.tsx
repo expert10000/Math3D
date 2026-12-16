@@ -3,7 +3,7 @@ import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { subdivideWithRetainedMeshCheckpoint, transformWithRetainedMeshSnapshot } from "./retainedMeshGeneration";
 
-export const MeshProjectEditor: React.FC<{ adapter: MeshDocumentAdapter; onRestore: () => void }> = ({ adapter, onRestore }) => {
+export const MeshProjectEditor: React.FC<{ adapter: MeshDocumentAdapter; onRestore: () => void; kernelWorkspace?: boolean }> = ({ adapter, onRestore, kernelWorkspace }) => {
   const topology = computeMeshTopologyInspector(adapter.mesh());
   const weldLineage = adapter.weldLineage();
   const [translation, setTranslation] = useState(["0", "0", "0"]), [scale, setScale] = useState("1");
@@ -36,17 +36,19 @@ export const MeshProjectEditor: React.FC<{ adapter: MeshDocumentAdapter; onResto
       if (!positions.every(Number.isFinite)) throw new TypeError("Transform exceeds the mesh coordinate range.");
       adapter.replaceMesh({ ...mesh, positions }, "object-edit", { translation: offsets, scale: factor });
     })}>Apply transform</button>
-    <button type="button" data-testid="project-mesh-retain-subdivide" onClick={() => run(() => {
-      const { before, after } = subdivideWithRetainedMeshCheckpoint(adapter);
-      setComparisonStatus(`Retained Mesh r${before.identity.revision} (${before.identity.structuralHash}) and current r${after.identity.revision} (${after.identity.structuralHash}). Open Projects → Compare saved documents and choose two generations of this Mesh. Save the composition and Project to keep the sidecars.`);
-    })}>Retain before and subdivide once</button>
-    <button type="button" data-testid="project-mesh-retain-transform" onClick={() => run(() => {
-      const offsets = translation.map(Number);
-      if (translation.some(value => !value.trim()) || !scale.trim()) throw new TypeError("Enter finite translation values and a positive scale.");
-      const { before, after } = transformWithRetainedMeshSnapshot(adapter,
-        offsets as [number, number, number], Number(scale));
-      setComparisonStatus(`Retained Mesh r${before.identity.revision} (${before.identity.structuralHash}) and current r${after.identity.revision} (${after.identity.structuralHash}). Open Projects → Compare saved documents and choose two generations of this Mesh.`);
-    })}>Retain before and apply transform</button>
+    {!kernelWorkspace && <>
+      <button type="button" data-testid="project-mesh-retain-subdivide" onClick={() => run(() => {
+        const { before, after } = subdivideWithRetainedMeshCheckpoint(adapter);
+        setComparisonStatus(`Retained Mesh r${before.identity.revision} (${before.identity.structuralHash}) and current r${after.identity.revision} (${after.identity.structuralHash}). Open Projects → Compare saved documents and choose two generations of this Mesh. Save the composition and Project to keep the sidecars.`);
+      })}>Retain before and subdivide once</button>
+      <button type="button" data-testid="project-mesh-retain-transform" onClick={() => run(() => {
+        const offsets = translation.map(Number);
+        if (translation.some(value => !value.trim()) || !scale.trim()) throw new TypeError("Enter finite translation values and a positive scale.");
+        const { before, after } = transformWithRetainedMeshSnapshot(adapter,
+          offsets as [number, number, number], Number(scale));
+        setComparisonStatus(`Retained Mesh r${before.identity.revision} (${before.identity.structuralHash}) and current r${after.identity.revision} (${after.identity.structuralHash}). Open Projects → Compare saved documents and choose two generations of this Mesh.`);
+      })}>Retain before and apply transform</button>
+    </>}
     <button type="button" data-testid="project-mesh-undo" disabled={!adapter.history().undoDepth} onClick={() => run(() => { adapter.undo(); })}>Undo</button>
     <button type="button" data-testid="project-mesh-redo" disabled={!adapter.history().redoDepth} onClick={() => run(() => { adapter.redo(); })}>Redo</button>
     <details style={{ maxWidth: "100%" }}><summary>Saved selection</summary>
@@ -55,6 +57,7 @@ export const MeshProjectEditor: React.FC<{ adapter: MeshDocumentAdapter; onResto
     </details>
     {error && <span role="alert" data-testid="project-mesh-error">{error}</span>}
     {comparisonStatus && <small role="status" data-testid="project-mesh-retained-status">{comparisonStatus}</small>}
-      <small>Retain before a supported edit to make that exact revision selectable in Projects → Compare saved documents. At most eight generations can be retained. Projects → Save project keeps their checked sidecars.</small>
+    {kernelWorkspace ? <small>Save the Project before saving the mixed workspace to retain new Mesh buffers.</small> :
+      <small>Retain before a supported edit to make that exact revision selectable in Projects → Compare saved documents. At most eight generations can be retained. Projects → Save project keeps their checked sidecars.</small>}
   </div>;
 };

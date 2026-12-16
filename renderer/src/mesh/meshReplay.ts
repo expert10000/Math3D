@@ -1,9 +1,21 @@
-import { canonicalJsonStringify, createMeshCommandState, meshCommandDefinitions, projectCommandTransaction, type MeshCommandState } from "@math3d/core";
+import { canonicalJsonStringify, createMeshCommandState, MESH_COMMAND_TYPES, meshCommandDefinitions, projectCommandTransaction, type MeshCommandState, type MeshDocumentSource } from "@math3d/core";
 import { createInMemoryDocumentKernel } from "@math3d/kernel";
 import type { MeshReplayPackage } from "./meshDocumentAdapter";
 
 /** Replay verification is independent of buffer availability. Activation checks sidecars separately. */
 export type MeshReplayBundle = Omit<MeshReplayPackage, "resources">;
+export const meshReplayResourceReferences = (bundle: MeshReplayBundle) => {
+  const checkpoint = bundle.checkpoint.document.source.resource;
+  const references = new Map([[checkpoint.id, checkpoint]]);
+  for (const transaction of bundle.transactions) for (const command of [...transaction.commands, ...transaction.inverseCommands]) {
+    if (command.command.type === MESH_COMMAND_TYPES.commitResource) {
+      const { resource } = (command.command.payload as unknown as { source: MeshDocumentSource }).source;
+      references.set(resource.id, resource);
+    }
+  }
+  return [...references.values()];
+};
+
 export const restoreMeshReplayKernel = (bundle: MeshReplayBundle) => {
   if (!bundle || !Array.isArray(bundle.transactions) || bundle.transactions.length > 100 ||
     !Number.isSafeInteger(bundle.cursor) || bundle.cursor < 0 || bundle.cursor > bundle.transactions.length)

@@ -18,7 +18,7 @@ import {
 } from "@math3d/core";
 import { createInMemoryDocumentKernel, type InMemoryDocumentKernel } from "@math3d/kernel";
 import type { SurfaceMeshData, SurfaceMeshSource } from "./surfaceMesh";
-import { restoreMeshReplayKernel, type MeshReplayBundle } from "./meshReplay";
+import { meshReplayResourceReferences, restoreMeshReplayKernel, type MeshReplayBundle } from "./meshReplay";
 import { MeshResourceStore } from "./meshResourceStore";
 
 export type MeshDocumentPackage = Readonly<{
@@ -209,15 +209,7 @@ export class MeshDocumentAdapter {
 
   exportReplay(): MeshReplayPackage {
     const bundle = this.replayBundle();
-    const references = new Map<string, MeshDocumentSource["resource"]>();
-    references.set(bundle.checkpoint.document.source.resource.id, bundle.checkpoint.document.source.resource);
-    for (const transaction of bundle.transactions) for (const command of [...transaction.commands, ...transaction.inverseCommands]) {
-      if (command.command.type === MESH_COMMAND_TYPES.commitResource) {
-        const reference = (command.command.payload as unknown as { source: MeshDocumentSource }).source.resource;
-        references.set(reference.id, reference);
-      }
-    }
-    const resources = [...references.values()].map((reference) => {
+    const resources = meshReplayResourceReferences(bundle).map((reference) => {
       const bytes = this.resources.bytes(reference);
       if (!bytes) throw new TypeError(`Mesh replay resource '${reference.id}' is unavailable.`);
       return { reference, bytes };

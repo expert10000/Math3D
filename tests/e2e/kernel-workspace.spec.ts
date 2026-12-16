@@ -2,14 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { ComplexReplayBundle, MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
+import type { ComplexReplayBundle, MeshDocumentSource, MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
 import type { CurveReplayBundle, Graph2DReplayBundle, SurfaceReplayBundle } from "@math3d/kernel";
 import type { GeometryReplayBundle } from "../../renderer/src/geometry/geometryDocumentAdapter";
+import type { MeshReplayBundle } from "../../renderer/src/mesh/meshReplay";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { exerciseMultipleGraphs } from "./helpers/projectContinuation";
-import { rotatedScalarVolumeResourceFixture } from "./helpers/meshProjectResources";
+import { meshResourceFixture, rotatedScalarVolumeResourceFixture } from "./helpers/meshProjectResources";
 
 const graphExpression = (page: Page) => page.getByLabel("Graph functions").locator(".graph2d-function-summary code").first();
 
@@ -41,6 +42,122 @@ async function openMixedDocumentRow(page: Page, entry: MixedWorkspaceEntry, revi
   await expect(evidence).toContainText(new RegExp(`${entry.module} · current · revision ${revision}(?!\\d)`));
   await page.getByTestId("kernel-workspace-toggle").click();
 }
+
+test("mixed workspace reopens a Project-backed Mesh with its redo buffer", async () => {
+  test.setTimeout(180_000);
+  const fixture = meshResourceFixture();
+  const documentId: string = fixture.docs[0]!.identity.id;
+  const projectId: string = fixture.project.identity.id;
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1680, 1050);
+    const projects = page.getByTestId("project-explorer-panel");
+    const showProjects = async () => {
+      if (!await projects.isVisible()) await page.getByTestId("projects-toggle").click();
+      if (await projects.getAttribute("data-project-placement")) await projects.getByTestId("project-gallery-layout-toggle").click();
+    };
+    const closeProjects = async () => {
+      if (await projects.isVisible()) await projects.getByRole("button", { name: "Close project explorer" }).click();
+    };
+    await showProjects();
+    await projects.getByTestId("project-import-file").setInputFiles({
+      name: "mesh.resources.json", mimeType: "application/json", buffer: Buffer.from(fixture.raw),
+    });
+    await expect(projects.getByTestId("project-import-open")).toBeEnabled();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-mesh-study-view")).toBeVisible();
+    await closeProjects();
+    const study = async () => {
+      await page.getByTestId("project-mesh-study-view").click();
+      await page.getByRole("tab", { name: "Source/Object" }).click();
+      await expect(page.getByTestId("project-mesh-editor")).toContainText("First saved triangle");
+    };
+    await study();
+    await page.getByTestId("project-mesh-translate-0").fill("5");
+    await page.getByTestId("project-mesh-apply").click();
+    await study();
+    await page.getByTestId("project-mesh-undo").click();
+    await showProjects();
+    await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved");
+    await closeProjects();
+
+    await page.getByTestId("workspace-nav-graphs").click();
+    await openGraphType(page, "Function");
+    await graphEditor(page).getByLabel("Function name").fill("f");
+    await graphEditor(page).getByLabel("Function expression").fill("x^2");
+    await saveGraphEditor(page);
+    await saveMixedWorkspace(page);
+    const saved: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    const mesh = saved.entries.find(entry => entry.expected.id === documentId);
+    const graph = saved.entries.find(entry => entry.module === "graph2d");
+    if (!mesh?.replay || !graph) throw new Error("The authored Graph or Mesh replay is missing from the snapshot.");
+    const replay = mesh.replay.payload as unknown as MeshReplayBundle;
+    const redo = replay.transactions[replay.cursor]?.commands.find(command => command.command.type === "mesh.resource.commit");
+    if (!redo) throw new Error("Missing transform in the saved Mesh redo history.");
+    const redoBuffer = (redo.command.payload as unknown as { source: MeshDocumentSource }).source.resource.id;
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await resizeSurfaceAppWindow(ctx, 1680, 1050);
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, mesh);
+    const editor = page.getByTestId("project-mesh-editor");
+    await expect(editor).toContainText(`First saved triangle · revision ${mesh.expected.revision}`);
+    const expectFirstVertex = async (label: string, expectedPosition: number[]) => {
+      const path = test.info().outputPath(`kernel-mesh-${label}.obj`);
+      await ctx!.app.evaluate(({ Menu, BrowserWindow, session }, filename) => {
+        const command = Menu.getApplicationMenu()?.items.find(item => item.label === "File")
+          ?.submenu?.items.find(item => item.label === "Export mesh");
+        const window = BrowserWindow.getAllWindows()[0];
+        if (!command || !window) throw new Error("File → Export mesh is unavailable.");
+        session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+        command.click({}, window, window.webContents);
+      }, path);
+      await expect.poll(() => {
+        try { return readFileSync(path, "utf8").match(/^v\s+([^\r\n]+)/m)?.[1]?.trim().split(/\s+/).map(Number); }
+        catch { return undefined; }
+      }).toEqual(expectedPosition);
+    };
+    await expectFirstVertex("reopened", [2, 0, 0]);
+    await expect(editor.getByTestId("project-mesh-redo")).toBeEnabled();
+    await editor.getByTestId("project-mesh-redo").click();
+    await expect(editor).toContainText(`revision ${mesh.expected.revision + 1}`);
+    await expectFirstVertex("redone", [7, 0, 0]);
+
+    // Drop the buffer used only by the future transaction, while preserving the current source.
+    await page.evaluate(({ projectId, redoBuffer }) => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("math3d.project-resources.v1", 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("projects", "readwrite");
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error ?? new Error("Could not remove the redo buffer.")); };
+        const store = tx.objectStore("projects"), read = store.get(projectId);
+        read.onsuccess = () => {
+          const record = read.result;
+          if (!record?.resources.some((item: { id: string }) => item.id === redoBuffer)) { tx.abort(); return; }
+          record.resources = record.resources.filter((item: { id: string }) => item.id !== redoBuffer);
+          store.put(record);
+        };
+      };
+    }), { projectId, redoBuffer });
+    await reopenMixedWorkspace(page);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    const row = page.getByTestId("kernel-workspace-entry-mesh").filter({ hasText: documentId });
+    await expect(row.getByRole("button")).toBeDisabled();
+    await expect(row).toContainText(`Missing Mesh source resource '${redoBuffer}'.`);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await openMixedDocumentRow(page, graph);
+    await expect(graphExpression(page)).toContainText("x^2");
+  } finally { if (ctx) await closeSurfaceApp(ctx); }
+});
 
 test("mixed workspace Graph reopens the saved redo cursor after Electron restart and rejects tampering", async () => {
   let ctx: LaunchedSurfaceApp | null = null;

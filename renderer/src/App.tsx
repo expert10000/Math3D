@@ -47,7 +47,7 @@ import { ScientificScenePreview, type ScientificSceneOpenResponse } from "./comp
 import { QuantumSceneExamples } from "./components/QuantumSceneExamples";
 import { quantumFieldDocumentFromVerifiedOpen, quantumSceneDocumentFromVerifiedOpen } from "./projects/quantumSceneAdmission";
 import { addQuantumFieldDerivation, updateQuantumFieldView } from "@math3d/core";
-import { meshDocumentEditable } from "./projects/nativeMeshRestore";
+import { meshDocumentEditable, restoreNativeMeshAdapter } from "./projects/nativeMeshRestore";
 import { createMeshDocument, canonicalJsonStringify, parseMath3DProject, upsertMath3DProjectAlgebraObject,
   addMath3DProjectAlgebraEvidence, upsertMath3DProjectAlgebraRecipe, installAlgebraGalleryExample,
   type ProjectScientificSceneReference } from "@math3d/core";
@@ -66,6 +66,7 @@ import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
 import { bindKernelVolumeArchive, type KernelVolumeArchiveOpen, type KernelVolumeArchiveOwner } from "./projects/kernelVolumeArchive";
+import type { KernelMeshArchiveBinding, KernelMeshArchiveOpen } from "./projects/kernelMeshArchive";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
 import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
@@ -11942,6 +11943,7 @@ const App: React.FC = () => {
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
   const reopenedKernelVolumesRef = useRef(new Map<string, VolumeDocumentAdapter>());
   const reopenedKernelVolumeArchiveRef = useRef<(KernelVolumeArchiveOwner & { documentId: string; adapter: VolumeDocumentAdapter }) | null>(null);
+  const reopenedKernelMeshRef = useRef<(KernelMeshArchiveBinding & { adapter: MeshDocumentAdapter }) | null>(null);
   const [restoredVolumeRevision, setRestoredVolumeRevision] = useState(0);
   const [additionalActiveId, setAdditionalActiveId] = useState<string | null>(null);
   const [activeProjectDocumentId, setActiveProjectDocumentId] = useState<string | null>(null);
@@ -82771,7 +82773,11 @@ case "mobius":
     const geometryReplay = geometryAdapter.exportReplay();
     add("geometry", geometryAdapter.document(), geometryReplay.checkpoint.document, MIXED_REPLAY_FORMATS.geometry, geometryReplay as unknown as CanonicalJsonValue);
     const meshAdapter = meshDocumentAdapterRef.current;
-    if (meshAdapter) { const replay = meshAdapter.replayBundle(); add("mesh", meshAdapter.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue); }
+    for (const adapter of new Set([meshAdapter, reopenedKernelMeshRef.current?.adapter])) {
+      if (!adapter) continue;
+      const replay = adapter.replayBundle();
+      add("mesh", adapter.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue);
+    }
     for (const mesh of liveProjectMeshCopies()?.values() ?? []) {
       if (mesh === meshAdapter) continue;
       const replay = mesh.replayBundle();
@@ -82907,6 +82913,26 @@ case "mobius":
       if (!owner) continue;
       const binding = bindKernelVolumeArchive(workspace, resolved, owner, id);
       if (binding) return binding;
+    }
+    return null;
+  };
+  const bindSavedKernelMesh = (workspace: MixedWorkspaceDocument): KernelMeshArchiveBinding | null => {
+    const mesh = meshDocumentAdapterRef.current;
+    const documentId = mesh?.document().identity.id;
+    const restored = restoredProjectRef.current, reopened = reopenedKernelMeshRef.current;
+    const activeProject = activeNotebookProjectRef.current, live = liveProjectMeshCopies();
+    const ids = new Set([documentId, reopened?.documentId, ...workspace.entries.filter(entry => entry.module === "mesh").map(entry => entry.expected.id)]);
+    for (const id of ids) {
+      if (!id) continue;
+      const entry = workspace.entries.find(candidate => candidate.module === "mesh" && candidate.expected.id === id);
+      if (!entry) continue;
+      const sameGeneration = (adapter: MeshDocumentAdapter | undefined) => {
+        const identity = adapter?.document().identity;
+        return identity?.structuralHash === entry.expected.structuralHash && identity.revision === entry.expected.revision;
+      };
+      if (reopened?.documentId === id && sameGeneration(reopened.adapter)) return { documentId: id, projectId: reopened.projectId };
+      if (restored?.owner && sameGeneration(restored.meshes.get(id))) return { documentId: id, projectId: restored.owner.identity.id };
+      if (activeProject && sameGeneration(live?.get(id))) return { documentId: id, projectId: activeProject.identity.id };
     }
     return null;
   };
@@ -84082,6 +84108,7 @@ case "mobius":
           reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
           reopenedKernelVolumeArchiveRef.current = null;
+          reopenedKernelMeshRef.current = null;
           reopenedKernelGeometryRef.current = null;
           reopenedKernelComplexRef.current = null;
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
@@ -84152,7 +84179,8 @@ case "mobius":
     setSurfacesPanelState("work"); setSurfacesLeftTab("object");
   };
 
-  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>, archive: KernelVolumeArchiveOpen | null) => {
+  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>,
+    { volume: archive, mesh }: { volume: KernelVolumeArchiveOpen | null; mesh: KernelMeshArchiveOpen | null }) => {
     const graphs = new Map<string, Graph2DCommandAdapter>();
     const curves = new Map<string, CurveDocumentAdapter>();
     const surfaces = new Map<string, SurfaceDocumentAdapter>();
@@ -84207,6 +84235,10 @@ case "mobius":
     reopenedKernelCurvesRef.current = curves;
     reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
+    if (mesh) {
+      if ("error" in mesh) restoreIssues.set(mesh.documentId, mesh.error);
+      else reopenedKernelMeshRef.current = mesh;
+    }
     if (archive && "resources" in archive) {
       const adapter = volumes.get(archive.documentId);
       if (adapter) reopenedKernelVolumeArchiveRef.current = { ...archive, adapter };
@@ -84382,8 +84414,14 @@ case "mobius":
     const kernelComplex = reopenedKernelComplexRef.current;
     const complex = module === "complex" ? restored?.complexes.get(id) ??
       (kernelComplex?.document().identity.id === id ? kernelComplex : null) : null;
-    const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
+    const kernelMesh = reopenedKernelMeshRef.current;
+    const mesh = restored?.meshes.get(id) ?? (kernelMesh?.documentId === id ? kernelMesh.adapter : liveMeshCopy);
     if (mesh) {
+      if (mesh === kernelMesh?.adapter) {
+        if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+        setSurfacesWorkGalleryOpen(false);
+        setActiveProjectDocumentId(null);
+      }
       setSavedMeshModuleView(true);
       // Consume any pending Surface-presentation restore before setting the
       // Mesh's clean view; its effect would otherwise re-enable old overlays.
@@ -84616,21 +84654,11 @@ case "mobius":
       const document = resolved.get(entry.expected.id)!;
       if (document.format === "math3d.graph2d-document") graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
       if (document.format === "math3d.mesh-document" && meshDocumentEditable(document)) {
-        const references = new Map<string, import("@math3d/core").MeshResourceReference>([[document.source.resource.id, document.source.resource]]);
         const replay = entry.replay?.payload as unknown as MeshReplayBundle | undefined;
-        if (replay) {
-          references.set(replay.checkpoint.document.source.resource.id, replay.checkpoint.document.source.resource);
-          for (const transaction of replay.transactions) for (const command of [...transaction.commands, ...transaction.inverseCommands]) if (command.command.type === "mesh.resource.commit") {
-            const reference = (command.command.payload as unknown as { source: { resource: import("@math3d/core").MeshResourceReference } }).source.resource;
-            references.set(reference.id, reference);
-          }
-        }
-        const buffers = [...references.values()].map((reference) => {
-          const bytes = resources?.bytes({ kind: "mesh-buffers", id: reference.id }) ?? restoredProjectRef.current?.meshes.get(document.identity.id)?.resources.bytes(reference) ?? meshDocumentAdapterRef.current?.resources.bytes(reference);
-          if (!bytes) throw new TypeError(`Missing Mesh source resource '${reference.id}'.`);
-          return { reference, bytes };
-        });
-        meshes.set(document.identity.id, replay ? MeshDocumentAdapter.restoreReplay({ ...replay, resources: buffers }) : MeshDocumentAdapter.restore({ document, resourceBytes: buffers[0]!.bytes }));
+        meshes.set(document.identity.id, restoreNativeMeshAdapter(document, replay, reference =>
+          resources?.bytes({ kind: "mesh-buffers", id: reference.id }) ??
+          restoredProjectRef.current?.meshes.get(document.identity.id)?.resources.bytes(reference) ??
+          meshDocumentAdapterRef.current?.resources.bytes(reference)));
       }
       if (document.format === "math3d.volume-document" && volumeDocumentEditable(document)) {
         volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1], resources));
@@ -84987,6 +85015,8 @@ case "mobius":
   };
 
   const savedMeshActive = activeKernelModule === "mesh" && !additionalActiveId && Boolean(activeProjectDocumentId && meshDocumentAdapterRef.current && activeProjectDocumentId === meshDocumentAdapterRef.current.document().identity.id && restoredProjectRef.current?.meshes.has(activeProjectDocumentId));
+  const kernelMeshEditor = activeKernelModule === "mesh" &&
+    reopenedKernelMeshRef.current?.adapter === meshDocumentAdapterRef.current ? reopenedKernelMeshRef.current : null;
   const savedMeshModuleActive = savedMeshActive && savedMeshModuleView;
   const hasSavedDocumentViewport = (Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView);
   const catenoidJourneyProject = activeNotebookProjectRef.current;
@@ -87129,7 +87159,7 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) ||
+        canNavigateDocument={(id, module) => (module === "mesh" && (liveProjectMeshCopies()?.has(id) || reopenedKernelMeshRef.current?.documentId === id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) ||
           (module === "surface" && reopenedKernelSurfacesRef.current.has(id)) ||
           restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
@@ -87222,6 +87252,7 @@ case "mobius":
         onReopenMixedWorkspace={reopenMixedKernelWorkspace}
         captureForSave={captureKernelWorkspaceForSave}
         bindVolumeArchive={bindSavedKernelVolume}
+        bindMeshArchive={bindSavedKernelMesh}
         onRestoreProject={reopenProjectWorkspace}
         resourceReader={readCurrentProjectResource}
         graphDocumentId={graph2dDocument.identity.id}
@@ -89979,6 +90010,8 @@ case "mobius":
       </div>}
       {restoredTopologyAdapter && mode === "topology" && <div data-testid="project-topology-editor" style={{ padding: "6px 14px" }}>Saved Topology · {restoredTopologyAdapter.current().name} · {restoredTopologyAdapter.document().identity.id} · Projects → Save project keeps these edits.</div>}
       {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={(restoreSettings = false) => activateRestoredVolume(restoredVolumeAdapter!, restoreSettings)} />}
+      {kernelMeshEditor && <MeshProjectEditor key={kernelMeshEditor.documentId} adapter={kernelMeshEditor.adapter} kernelWorkspace
+        onRestore={() => navigateRestoredDocument(kernelMeshEditor.documentId, "mesh")} />}
       {restoredComplexAdapter && activeKernelModule === "complex" && <ScientificProjectEditor adapter={restoredComplexAdapter} spec={complexMapSpec} onChange={updateComplexMapSpec}
         kernelWorkspace={restoredComplexAdapter === reopenedKernelComplexRef.current}
         onRestore={() => navigateRestoredDocument(restoredComplexAdapter.document().identity.id, "complex")} />}
