@@ -324,6 +324,78 @@ test("Surface measures signed patch flux and reopens its portable report", async
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface withholds aliased patch flux and preserves its warning after portable reopen", async () => {
+  test.setTimeout(300_000);
+  const env = { MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  const aliased = "1-cos(256*pi*x)";
+  const finest = (view: Locator, field: string) => view.getByTestId("surface-convergence-" + field).locator("td").last();
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    await page.getByRole("button", { name: "Edit custom σ(u,v)", exact: true }).first().click();
+    const editor = await openSamplingEditor(page);
+    for (const [label, value] of [["x(u,v)", "u"], ["y(u,v)", "v"], ["z(u,v)", "0"]]) {
+      await editor.getByRole("textbox", { name: label, exact: true }).fill(value);
+    }
+    for (const [label, value] of [["U min", "0"], ["U max", "1"], ["V min", "0"], ["V max", "1"]]) {
+      await editor.getByRole("spinbutton", { name: label, exact: true }).fill(value);
+    }
+    await setDisplaySampling(page, 20);
+    const convergence = await openIntegrals(page);
+    const form = await enterBounds(convergence, [0, 1, 0, 1]);
+    await form.getByRole("checkbox", { name: "Measure signed flux", exact: true }).check();
+    for (const [field, expected] of [["x-0.5", 0], ["x+y", 1]] as const) {
+      await form.getByRole("textbox", { name: "Fz(x,y,z)", exact: true }).fill(field);
+      await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+      await expect(convergence.getByTestId("surface-convergence-flux-field")).toContainText(field, { timeout: 60_000 });
+      expect(Number(await finest(convergence, "flux").innerText())).toBeCloseTo(expected, 8);
+      await expect(convergence.getByTestId("surface-convergence-flux-qualification")).toHaveCount(0);
+    }
+    await form.getByRole("textbox", { name: "Fz(x,y,z)", exact: true }).fill(aliased);
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-convergence-flux-qualification")).toContainText("Offset samples disagreed", { timeout: 60_000 });
+    await expect(finest(convergence, "flux")).toHaveText("—");
+    await expect(finest(convergence, "flux-coverage")).toHaveText(/4[^\d]?096 \/ 4[^\d]?096/);
+    await expect(convergence.getByTestId("surface-convergence-area").locator("td strong").last()).toHaveText("1.00000");
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    await page.getByTestId("surface-report-viewer-bar").getByRole("button", { name: "Close report", exact: true }).click();
+    const list = page.getByTestId("surface-saved-results");
+    if (await list.getAttribute("open") === null) await list.locator(":scope > summary").click();
+    await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const portablePath = test.info().outputPath("aliased-patch-flux-portable.json");
+    await captureDownload(ctx, page.getByRole("button", { name: "Export portable snapshot", exact: true }), portablePath);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const jobs: string[] = [];
+    ctx.page.on("worker", worker => { if (/surfaceConvergenceWorker/.test(worker.url())) jobs.push(worker.url()); });
+    await openSavedResultsOnImplicit(ctx.page);
+    await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles(portablePath);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
+    const recorded = ctx.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await expect(recorded.getByTestId("surface-convergence-flux-field")).toContainText(aliased);
+    await expect(recorded.getByTestId("surface-convergence-flux-qualification")).toContainText("Offset samples disagreed");
+    await expect(finest(recorded, "flux")).toHaveText("—");
+    const csv = await captureDownload(ctx, recorded.getByRole("button", { name: "Download convergence CSV", exact: true }),
+      test.info().outputPath("aliased-patch-flux.csv"));
+    const [header, ...rows] = csv.trim().split("\r\n");
+    const columns = header.split(","), fine = rows.at(-1)!.split(",");
+    expect(fine[columns.indexOf("flux_qualification")]).toBe("offset-disagreement");
+    expect(fine[columns.indexOf("signed_flux")]).toBe("");
+    expect(Number(fine[columns.indexOf("coverage_flux")])).toBe(4096);
+    expect(jobs).toEqual([]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface measures a curved Torus chart patch in the native Integrals tool", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

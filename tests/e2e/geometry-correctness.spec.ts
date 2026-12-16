@@ -232,6 +232,66 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry measures analytic sections of a rotated ellipsoid", async () => {
+  test.setTimeout(180_000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const { page } = app, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd sphere as ellipsoid radius=1 widthSegments=7 heightSegments=4 x=3 y=-2 z=5 sx=2 rz=90 name=Ellipsoid\nselect ellipsoid");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    await clickGeometryControl(page, "geometry-professional-panel-analysis");
+    const section = page.getByTestId("geometry-section-controls");
+    const plane = section.getByLabel("Section plane", { exact: true });
+    const offset = section.getByLabel("Section offset", { exact: true });
+    const analytic = section.getByRole("region", { name: "Analytic section", exact: true });
+    const meshArea = section.getByTestId("geometry-section-area");
+    const area = analytic.getByTestId("geometry-analytic-section-area");
+    const expectVolumes = async (positive: number, negative: number) => {
+      const format = (value: number) => value === 0 ? "0" : value.toPrecision(7);
+      await expect(analytic.getByTestId("geometry-analytic-section-positive-volume")).toHaveText(`${format(positive)} scene units³`);
+      await expect(analytic.getByTestId("geometry-analytic-section-negative-volume")).toHaveText(`${format(negative)} scene units³`);
+    };
+
+    await plane.selectOption("xz");
+    await offset.fill("1");
+    const expectedArea = (3 * Math.PI / 4).toPrecision(7) + " scene units²";
+    await expect(area).toHaveText(expectedArea);
+    await expectVolumes(5 * Math.PI / 12, 9 * Math.PI / 4);
+    const coarse = await meshArea.innerText();
+
+    await clickGeometryControl(page, "geometry-professional-panel-object");
+    await page.getByTestId("geometry-object-param-widthSegments").fill("32");
+    await page.getByTestId("geometry-object-param-heightSegments").fill("20");
+    await clickGeometryControl(page, "geometry-professional-panel-analysis");
+    await expect(meshArea).not.toHaveText(coarse);
+    await expect(area).toHaveText(expectedArea);
+    await expectVolumes(5 * Math.PI / 12, 9 * Math.PI / 4);
+
+    await plane.selectOption("custom");
+    await section.getByRole("spinbutton", { name: "ny", exact: true }).fill("-1");
+    await section.getByRole("spinbutton", { name: "nz", exact: true }).fill("0");
+    await offset.fill("-1");
+    await expect(area).toHaveText(expectedArea);
+    await expectVolumes(9 * Math.PI / 4, 5 * Math.PI / 12);
+
+    await plane.selectOption("xz");
+    await offset.fill("2");
+    await expect(analytic.getByText("Tangent contact", { exact: true })).toBeVisible();
+    await expect(area).toHaveText("0 scene units²");
+    await expectVolumes(0, 8 * Math.PI / 3);
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry creates a slice between offsets and reopens its editable mesh and planes", async () => {
   test.setTimeout(240_000);
   let app: LaunchedSurfaceApp | null = null;

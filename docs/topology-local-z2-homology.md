@@ -73,3 +73,9 @@ connected source when mod-2 β₁ is at most four. Each representative has
 coefficient zero on the edges of a spanning tree. The zero representative
 gives two components, and each other representative gives a connected cover.
 Select a representative to preview its cover. Source edits clear the list.
+
+With a cover preview open, **Compute projection on H₁** gives the integral
+homology image of each cover generator. The worker verifies that lifted
+faces project with the same signed attachments. For the connected cover of
+the `a a a a` complex, the nonzero cover generator maps to 2 mod 4.
+Changing the assignment clears the result.

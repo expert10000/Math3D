@@ -5,7 +5,8 @@ import { buildFiniteSourceDiagram } from "./finiteSourceAuthoring";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge } from "./types";
 
 export type CocycleCoverIssue = { kind: "odd-face"; faceId: string } | { kind: "unavailable"; reason: string };
-export type CocycleDoubleCoverPreview = { kind: "ready"; diagram: FundamentalDiagram } | CocycleCoverIssue;
+type CoverProjection = { vertices: Record<string, string>; edges: Record<string, string>; faces: Record<string, string> };
+export type CocycleDoubleCoverPreview = { kind: "ready"; diagram: FundamentalDiagram; projection: CoverProjection } | CocycleCoverIssue;
 
 export const sheetChangeParity = (walk: readonly HalfEdge[], selected: ReadonlySet<string>) =>
   walk.reduce((parity, { edgeId }) => parity ^ Number(selected.has(edgeId)), 0);
@@ -93,5 +94,11 @@ export const previewCocycleDoubleCover = (
     edges: liftedEdges.join("\n"),
     faces: liftedFaces.join("\n"),
   });
-  return { kind: "ready", diagram };
+  // The authoring builder keeps the order of the two consecutive lifts of each cell.
+  const baseIds = (lifts: readonly { id: string }[], base: readonly { id: string }[]) =>
+    Object.fromEntries(lifts.map(({ id }, index) => [id, base[Math.floor(index / 2)]!.id]));
+  return {
+    kind: "ready", diagram,
+    projection: { vertices: baseIds(diagram.vertices, vertices), edges: baseIds(diagram.edges, edges), faces: baseIds(diagram.faces, faces) },
+  };
 };

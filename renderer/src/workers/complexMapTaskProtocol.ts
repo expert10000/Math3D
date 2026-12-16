@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/15';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/16';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -50,6 +50,11 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
         && data.winding !== null && data.poleMultiplicity !== null
         && data.count === data.winding + data.poleMultiplicity - (data.excludedHoleMultiplicity ?? 0)))
       && (data.issue === undefined || typeof data.issue === 'string');
+    case 'contour-boundary-approach': return Number.isSafeInteger(data.samples) && data.samples > 0
+      && Number.isSafeInteger(data.unavailableSamples) && data.unavailableSamples >= 0 && data.unavailableSamples <= data.samples
+      && (data.closest === null ? data.unavailableSamples === data.samples : data.unavailableSamples < data.samples
+        && Number.isFinite(data.closest?.gap) && data.closest.gap >= 0
+        && [data.closest.z?.re, data.closest.z?.im, data.closest.w?.re, data.closest.w?.im].every(Number.isFinite));
     case 'contour-preimage-locations': return Array.isArray(data.candidates)
       && typeof data.limited === 'boolean' && typeof data.precisionLimited === 'boolean' && typeof data.boundaryUncertain === 'boolean'
       && typeof data.evidenceConflict === 'boolean' && Number.isSafeInteger(data.remaining) && data.remaining >= 0

@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applyGraph2DAuthoring, createEmptyGraph2DDocument, graph2DProfileJet, replaceSurfaceDocumentSource,
-  type Graph2DDocument, type MixedWorkspaceEntry } from "@math3d/core";
+import { applyGraph2DAuthoring, createEmptyGraph2DDocument, graph2DProfileJet, replaceSurfaceDocumentSource, structuralHash,
+  type CanonicalJsonValue, type Graph2DDocument, type MixedWorkspaceEntry } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import { buildGraphRevolutionStudy, torusProfileActions } from "./graphRevolutionStudy";
+import { resolveRevolutionGraphSource } from "./revolutionGraphSource";
+import { MIXED_REPLAY_FORMATS } from "../kernel/mixedWorkspaceReplay";
 import { inspectProjectDependencies } from "./projectDependencies";
+import { inspectProjectCompatibility } from "./projectTransfer";
+import { captureProjectResources } from "./projectResources";
+import { additionalRepresentationView } from "./additionalProjectRepresentations";
+import { capturedCurveSources } from "./capturedCurveSources";
 import { surfaceDocumentBinding } from "../workspace/surfaceDocumentBinding";
 import { revolutionSections } from "../surfaceAnalysis/RevolutionSections";
 
@@ -64,12 +70,57 @@ describe("linked Graph revolution study", () => {
     const first = buildGraphRevolutionStudy({ graph, graphEntry: checkpoint(graph), objectId, options, stableKey: "first" });
     expect(buildGraphRevolutionStudy({ graph, graphEntry: checkpoint(graph), objectId, options, stableKey: "same", previous: first.project }).unchanged).toBe(true);
     const edited = adapter.commitScene(applyGraph2DAuthoring(graph, { type: "parameter-value", name: "radius", value: .65 }), "parameter-value");
-    const second = buildGraphRevolutionStudy({ graph: edited, graphEntry: checkpoint(edited), objectId, options, stableKey: "second", previous: first.project });
+    const replay = adapter.exportReplay();
+    const graphEntry: MixedWorkspaceEntry = { ...checkpoint(edited), checkpoint: replay.checkpoint.document,
+      replay: { format: MIXED_REPLAY_FORMATS.graph2d, payload: replay as unknown as CanonicalJsonValue } };
+    const second = buildGraphRevolutionStudy({ graph: edited, graphEntry, objectId, options, stableKey: "second", previous: first.project });
     expect(second.project.identity.id).toBe(first.project.identity.id);
     expect(second.surfaceId).not.toBe(first.surfaceId);
     const freshness = inspectProjectDependencies(second.project);
     expect(freshness.documents.find(document => document.id === first.surfaceId)?.freshness).toBe("stale");
     expect(freshness.documents.find(document => document.id === second.surfaceId)?.freshness).toBe("current");
     expect(second.project.workspace.results).toHaveLength(2);
+    const workspace = second.project.workspace;
+    if (first.unchanged || second.unchanged) throw new Error("Missing regenerated Mesh resources.");
+    const resources = captureProjectResources(second.project, item => {
+      for (const { adapter: mesh } of [first, second]) {
+        const reference = mesh.document().source.resource;
+        if (reference.id === item.id) return mesh.resources.bytes(reference);
+      }
+      return null;
+    });
+    const compatibility = inspectProjectCompatibility(second.project, { resources });
+    expect(compatibility.reasons).toEqual([]);
+    expect(compatibility.canOpenWorkspace).toBe(true);
+    const firstCurveId = first.project.workspace.entries.find(entry => entry.module === "curve")!.expected.id;
+    const firstCurve = compatibility.resolved.get(firstCurveId);
+    if (firstCurve?.format !== "math3d.curve-document") throw new Error("Missing first captured Curve.");
+    const curveView = additionalRepresentationView(firstCurve, {
+      documents: compatibility.resolved, resources, capturedCurves: capturedCurveSources(workspace),
+    });
+    expect(curveView.scene.segments?.[0]?.a).toEqual({ x: 1, y: 2, z: 0 });
+    const relationFor = (id: string) => workspace.relations.find(relation =>
+      relation.operation === "graph2d.revolve-surface" && relation.target.type === "document" &&
+      relation.target.generation.documentId === id)!;
+    const oldRelation = relationFor(first.surfaceId), newRelation = relationFor(second.surfaceId);
+    const historical = resolveRevolutionGraphSource(workspace, oldRelation, adapter.document());
+    if (historical.status !== "historical") throw new Error("Missing readable historical Graph.");
+    expect(historical.graph.identity).toEqual(graph.identity);
+    expect(graph2DProfileJet(historical.graph, historical.profile, 0)?.position).toEqual([1, 2]);
+    expect(resolveRevolutionGraphSource(workspace, newRelation, adapter.document())).toEqual({ status: "current", objectId });
+    const currentProfile = adapter.document().source.objects.find(object => object.id === objectId);
+    if (currentProfile?.kind !== "parametric") throw new Error("Missing current torus profile.");
+    expect(graph2DProfileJet(adapter.document(), currentProfile, 0)?.position).toEqual([.65, 2]);
+    expect(adapter.document()).toEqual(edited);
+    expect(adapter.exportReplay()).toEqual(replay);
+
+    const withGraph = (entry: MixedWorkspaceEntry) => ({ ...workspace, entries: workspace.entries.map(candidate =>
+      candidate.expected.id === entry.expected.id ? entry : candidate) });
+    expect(resolveRevolutionGraphSource(withGraph(checkpoint(edited)), oldRelation, edited)).toEqual({ status: "unavailable" });
+    const tampered = { ...replay, transactions: replay.transactions.map((transaction, index) =>
+      index === replay.transactions.length - 1 ? { ...transaction, stateHash: structuralHash("invalid transaction") } : transaction) };
+    expect(resolveRevolutionGraphSource(withGraph({ ...graphEntry, replay: {
+      format: MIXED_REPLAY_FORMATS.graph2d, payload: tampered as unknown as CanonicalJsonValue,
+    } }), oldRelation, edited)).toEqual({ status: "unavailable" });
   });
 });

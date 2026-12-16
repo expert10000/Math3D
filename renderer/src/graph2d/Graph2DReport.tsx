@@ -21,7 +21,8 @@ const download = (name: string, value: string, mime: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema and inflections", integral: "Integral / polar swept area",
-  "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections", sweep: "Parameter sweep",
+  "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections",
+  "area-between": "Area between functions", sweep: "Parameter sweep",
   derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
   "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area",
   "parametric-self-crossings": "Parametric self-crossings", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
@@ -29,7 +30,7 @@ const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema 
 const family = (r: GraphReportResult) => {
   if (r.label.includes("pinned probe")) return "Probes";
   const key = `${r.operation} ${r.publication?.publication.provenance.operation.type ?? ""}`;
-  return /regression|fitting/.test(key) ? "Fitting" : /ode|phase|trajectory/.test(key) ? "Dynamics" : /sweep|comparison|intersections|convergence|study-map/.test(key) ? "Studies" :
+  return /regression|fitting/.test(key) ? "Fitting" : /ode|phase|trajectory/.test(key) ? "Dynamics" : /sweep|comparison|intersections|area-between|convergence|study-map/.test(key) ? "Studies" :
     /parametric|polar|differential/.test(key) ? "Curves" : "Calculus";
 };
 const compatible = (kind: string): GraphReportOperation[] => kind === "explicit-cartesian" ? ["critical", "derivatives", "intervals", "differential", "integral", "arc-length"] :
@@ -266,6 +267,10 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
           r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
         }
+        if (r.operation === "area-between" && r.publication) {
+          rows.push([r.label, r.source.structuralHash, status, "area settings", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
+          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
       });
         const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
         if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
@@ -291,7 +296,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         <button disabled={queue.busy} onClick={runCompatible}>Compute compatible analyses</button></section>
       <div className="graph2d-report-families">{["All evidence", "Calculus", "Curves", "Fitting", "Dynamics", "Studies", "Probes"].map(name => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name} <b>{name === "All evidence" ? current.length : current.filter(r => family(r) === name).length}</b></button>)}</div>
       {tab === "Compare" && <section><h3>Function measurement summary</h3><p>Each row retains its own interval, units and status. Bounded root candidates are observations, not a proof of all roots.</p><div className="graph2d-report-table"><table><thead><tr><th>Function / measurement</th><th>Requested interval</th><th>Value / candidates</th><th>Estimated error</th><th>Status</th></tr></thead><tbody>
-        {current.filter(r => ["integral", "arc-length", "parametric-length", "critical"].includes(r.operation)).map(r => <tr key={r.id}><td>{r.label}</td><td>[{r.settings.min}, {r.settings.max}]</td><td>{r.operation === "critical" ? r.rows.filter(row => row[0] === "zero").length : String(r.rows[0]?.[r.operation === "parametric-length" ? 2 : 0] ?? "Unavailable")}</td><td>{r.operation === "critical" ? "Residuals in evidence" : String(r.rows[0]?.[r.operation === "parametric-length" ? 3 : 1] ?? "Unavailable")}</td><td>{graphReportAlgorithmWarning(r) ? "recorded — rerun required" : r.status}</td></tr>)}
+        {current.filter(r => ["integral", "arc-length", "parametric-length", "critical", "area-between"].includes(r.operation)).map(r => <tr key={r.id}><td>{r.label}</td><td>[{r.settings.min}, {r.settings.max}]</td><td>{r.operation === "critical" ? r.rows.filter(row => row[0] === "zero").length : String(r.rows[0]?.[r.operation === "parametric-length" ? 2 : 0] ?? "Unavailable")}</td><td>{r.operation === "critical" ? "Residuals in evidence" : String(r.rows[0]?.[r.operation === "parametric-length" ? 3 : 1] ?? "Unavailable")}</td><td>{graphReportAlgorithmWarning(r) ? "recorded — rerun required" : r.status}</td></tr>)}
       </tbody></table></div></section>}
       <section className="graph2d-report-results"><h3>Analysis evidence <small>{visibleResults.length} cards · source r{document.identity.revision}</small></h3>
       {visibleResults.map(result => {
@@ -302,6 +307,8 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
+            {result.operation === "area-between" && result.status === "incomplete" &&
+              <p className="graph2d-report-attention">{result.publication?.publication.diagnostics[0]?.message}</p>}
             {family(result) === "Fitting" && <div className="graph2d-report-fit-metrics">{["n", "sse", "residualSD", "rSquared", "excluded"].map(key => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined; const value = summary?.[key]; return typeof value === "number" || value === null ? <div key={key}><small>{({ n: "Observations", sse: "SSE", residualSD: "Residual SD", rSquared: "R²", excluded: "Excluded rows" })[key]}</small><strong>{typeof value === "number" ? Number(value.toPrecision(6)) : "Unavailable"}</strong></div> : null; })}</div>}
             {family(result) === "Fitting" && (() => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined;
               return Array.isArray(summary?.coefficients) ? <details className="graph2d-report-provenance"><summary>Model and coefficients · {String(summary.model ?? "fit")}</summary>
@@ -331,6 +338,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
             onChange={e => setSettings(s => ({ ...s, closureTolerance: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
         </>}
         {operations.includes("parametric-self-crossings") && <p>Self-crossings use t bounds and the numerical tolerance as a maximum coordinate residual. The search compares separate branches within the chosen interval and reports where the scan is incomplete.</p>}
+        {operations.includes("area-between") && <p>Area between functions integrates the absolute vertical gap between the selected graph and the second function. The x bounds are trimmed to their shared domain. Choose included endpoints.</p>}
         <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({
           min: operations.includes("parametric-self-crossings") ? "From x / t / θ" : "From x / θ",
           max: operations.includes("parametric-self-crossings") ? "To x / t / θ" : "To x / θ",
@@ -347,7 +355,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         </>}
         {operations.includes("regression") && <div className="graph2d-report-options"><label>Fitting model<select aria-label="Fitting model" value={settings.regressionModel ?? "linear"} onChange={e => setSettings(s => ({ ...s, regressionModel: e.target.value as GraphReportSettings["regressionModel"] }))}>{["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].map(m => <option key={m}>{m}</option>)}</select></label>
           {(["smoothing", "fitAmplitude", "fitRate", "fitMidpoint"] as const).map(key => <label key={key}>{({ smoothing: "Spline smoothing", fitAmplitude: "Initial amplitude / capacity", fitRate: "Initial rate", fitMidpoint: "Initial midpoint" })[key]}<input type="number" step="any" value={settings[key] ?? (key === "smoothing" ? .001 : key === "fitMidpoint" ? 0 : 1)} onChange={e => setSettings(s => ({ ...s, [key]: e.target.valueAsNumber }))} /></label>)}</div>}
-        {(tab === "Compare" || operations.some(o => o === "comparison" || o === "intersections" || o === "sweep" || o === "sweep-metrics" || o === "study-map")) && <div className="graph2d-report-options">
+        {(tab === "Compare" || operations.some(o => ["comparison", "intersections", "area-between", "sweep", "sweep-metrics", "study-map"].includes(o))) && <div className="graph2d-report-options">
           <label>Second function<select aria-label="Second function" value={settings.secondObjectId} onChange={e => setSettings(s => ({ ...s, secondObjectId: e.target.value }))}><option value="">Choose a second function</option>
             {document.source.objects.filter(o => o.kind === "explicit-cartesian").map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
           <label>Sweep parameter<select aria-label="Sweep parameter" value={settings.parameter} onChange={e => setSettings(s => ({ ...s, parameter: e.target.value }))}><option value="">Choose a saved parameter</option>{document.source.variables.filter(p => p.control).map(p => <option key={p.name}>{p.name}</option>)}</select></label>

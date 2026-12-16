@@ -5,6 +5,7 @@ import type { CurveContactInspection } from "../curveAnalysis/curveContactInspec
 import { splitSceneContact } from "../curveAnalysis/curveContactSplit";
 import { extractClosedSceneArc, trimSceneCurveByDistance } from "../curveAnalysis/curveDistanceTrim";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
+import { extractRecordedSelfContactLoop } from "../curveAnalysis/curveSelfContactLoop";
 import { CurveSceneNumerics } from "./CurveSceneNumerics";
 import { CurveScenePlaneCrossings } from "./CurveScenePlaneCrossings";
 import { CurveSceneSplineTools } from "./CurveSceneSplineTools";
@@ -23,6 +24,7 @@ export function CurveSceneLab({ workspace, onChange, onPreview, onProbe, onInspe
     {(tab === "contacts" || tab === "distance") && <CurveSceneNumerics key={tab} mode={tab} visible={expanded} workspace={workspace}
       onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))}
       onSplitContact={(result, run, index) => onChange(splitSceneContact(workspace, result, run, index))}
+      onExtractLoop={(result, run, index) => onChange(extractRecordedSelfContactLoop(workspace, result, run, index))}
       onTrimDistance={(result, start, end) => onChange(trimSceneCurveByDistance(workspace, result, start, end))}
       onExtractClosedArc={(result, start, span) => onChange(extractClosedSceneArc(workspace, result, start, span))}
       onProbe={onProbe} onInspectContact={onInspectContact}/>}

@@ -274,6 +274,53 @@ function preparePreimageBoundary(spec: ComplexMapSweepSpec, region: PreimageRegi
   return polygonPreimageBoundary(vertices);
 }
 
+const BOUNDARY_APPROACH_GRID = 256;
+const BOUNDARY_APPROACH_REFINEMENTS = 32;
+
+/** Estimate one close approach using the actual circle and the mathematical image. */
+export function findCircleBoundaryApproach(spec: ComplexMapSweepSpec, circle: Extract<PreimageRegion, { kind: 'circle' }>,
+  target: Complex) {
+  const boundary = preparePreimageBoundary(spec, circle, target);
+  if (typeof boundary === 'string') throw new Error(boundary);
+  const fn = mapFunction(spec);
+  let samples = 0, unavailableSamples = 0;
+  const sample = (turn: number) => {
+    samples++;
+    const z = add(circle.center, circleOffset(circle.radius, turn));
+    const w = fn(z);
+    if (w) {
+      const gap = abs(sub(w, target));
+      if (Number.isFinite(gap)) return { z, w, gap };
+    }
+    unavailableSamples++;
+    return null;
+  };
+  let closest: ReturnType<typeof sample> = null;
+  let closestStep = 0;
+  for (let step = 0; step < BOUNDARY_APPROACH_GRID; step++) {
+    const point = sample(step / BOUNDARY_APPROACH_GRID);
+    if (point && (!closest || point.gap < closest.gap)) {
+      closest = point;
+      closestStep = step;
+    }
+  }
+  if (closest) {
+    // The arc parameter is periodic, so the bracket can cross turn zero.
+    let left = (closestStep - 1) / BOUNDARY_APPROACH_GRID;
+    let right = (closestStep + 1) / BOUNDARY_APPROACH_GRID;
+    for (let i = 0; i < BOUNDARY_APPROACH_REFINEMENTS; i++) {
+      const third = (right - left) / 3;
+      const first = sample(left + third), second = sample(right - third);
+      if (first && first.gap < closest.gap) closest = first;
+      if (second && second.gap < closest.gap) closest = second;
+      if (!first || !second) break;
+      if (first.gap <= second.gap) right -= third;
+      else left += third;
+    }
+  }
+  return { closest, samples, unavailableSamples };
+}
+
 /** Estimate the argument-principle count on a fixed, counterclockwise boundary. */
 export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex): ContourPreimageCount {
   const boundary = preparePreimageBoundary(spec, region, target);

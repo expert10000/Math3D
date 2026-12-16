@@ -53,6 +53,7 @@ export function recordedSurfaceConvergenceCsv(snapshot: SavedSurfaceSnapshot): s
     ...(study.fluxField ? {
       flux_fx: study.fluxField.x, flux_fy: study.fluxField.y, flux_fz: study.fluxField.z,
       signed_flux: row.flux?.value ?? null, coverage_flux: row.flux?.covered ?? null,
+      ...(study.fluxQualification ? { flux_qualification: study.fluxQualification } : {}),
     } : {}),
     reference_area: study.reference?.area ?? null,
     reference_gaussian_integral: study.reference?.gaussian ?? null,

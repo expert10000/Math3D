@@ -115,6 +115,13 @@ export function createVolumeScientificReport(store: VolumeAnalysisResultStore, v
       add("Threshold high", p.threshold.high, volume.spatial.valueUnits);
       add("Selected voxels", p.voxelCount); add("Physical volume", p.physicalVolume, `${positionUnit}³`);
       add("Surface contact area", p.surfaceContactArea, `${positionUnit}²`); add("Components", p.components.length);
+      if (p.boundaryAreas) {
+        method += " Exposed grid faces are classified by finite unselected neighbors, non-finite neighbors, or the grid exterior.";
+        add("Against known unselected cells", p.boundaryAreas.known, `${positionUnit}²`);
+        add("Against missing samples", p.boundaryAreas.missing, `${positionUnit}²`);
+        add("At loaded grid exterior", p.boundaryAreas.exterior, `${positionUnit}²`);
+        warnings.push("Exterior includes the boundary of a loaded crop.");
+      }
       add("Centroid", p.centroid, positionUnit); add("Bounds", p.bounds, positionUnit);
       add("Connected regions (first 64)", p.components.slice(0, 64), `${positionUnit}; ${positionUnit}²; ${positionUnit}³`);
       if (p.components.length > 64) warnings.push(`${p.components.length - 64} component details omitted; totals cover all components.`);

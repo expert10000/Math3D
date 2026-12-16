@@ -114,6 +114,10 @@ details**.
   single linear denominator, the count subtracts any multiplicity at the
   excluded point in the original map. Boundary contact or unresolved winding or
   hole evidence leaves the count unavailable.
+  After submitting a target for a saved circle, **Find closest boundary approach**
+  samples the circle and refines one promising arc. Squares mark the corresponding
+  Z and W points, and the panel reports the sampled image-to-target gap. Exact
+  contact and other minima may remain unresolved.
   After a positive count, **Locate preimages** searches within the contour's
   bounding rectangle and checks disjoint disks inside the saved shape with local
   winding. Each reported disk has a radius and an estimated count with

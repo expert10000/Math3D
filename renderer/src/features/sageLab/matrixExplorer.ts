@@ -102,7 +102,7 @@ function localSmithReduction(values: readonly (readonly bigint[])[], prime: bigi
   rightHandSide: readonly bigint[] = values.map(() => 0n)) {
   const matrix = values.map((row) => [...row]);
   const right = [...rightHandSide];
-  const columns = matrix[0].map((_, index) => index);
+  const basis: bigint[][] = matrix[0].map((_, column) => matrix[0].map((_, row) => row === column ? 1n : 0n));
   // An exponent at the cutoff represents any lift with exponent at least N, including an exact zero factor.
   const exponents: number[] = Array(Math.min(matrix.length, matrix[0].length)).fill(precision);
   for (let index = 0; index < exponents.length; index++) {
@@ -111,7 +111,7 @@ function localSmithReduction(values: readonly (readonly bigint[])[], prime: bigi
     exponents[index] = pivot.valuation;
     [matrix[index], matrix[pivot.row]] = [matrix[pivot.row], matrix[index]];
     [right[index], right[pivot.row]] = [right[pivot.row], right[index]];
-    [columns[index], columns[pivot.column]] = [columns[pivot.column], columns[index]];
+    [basis[index], basis[pivot.column]] = [basis[pivot.column], basis[index]];
     for (const row of matrix) {
       [row[index], row[pivot.column]] = [row[pivot.column], row[index]];
     }
@@ -128,8 +128,18 @@ function localSmithReduction(values: readonly (readonly bigint[])[], prime: bigi
       right[row] = residue(unit * right[row] - multiplier * right[index], modulus);
       matrix[row][index] = 0n;
     }
+
+    const cutoff = modulus / factor;
+    const inverse = padicUnitInverse(unit, cutoff);
+    for (let column = index + 1; column < matrix[index].length; column++) {
+      const multiplier = residue(matrix[index][column] / factor * inverse, cutoff);
+      // Subtracting a pivot column leaves the trailing block and RHS unchanged.
+      // The basis columns carry these invertible changes back to the original coordinates.
+      basis[column] = basis[column].map((value, row) => residue(value - multiplier * basis[index][row], modulus));
+      matrix[index][column] = 0n;
+    }
   }
-  return { matrix, right, columns, exponents };
+  return { matrix, right, basis, exponents };
 }
 
 function determinantResidue(matrix: readonly (readonly bigint[])[], modulus: bigint): bigint {
@@ -166,10 +176,17 @@ export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], pr
   return { rows, columns, determinant, determinantValuation, modularRank, rankLower, rankUpper, smithExponents };
 }
 
+type MatrixResidueFamily = {
+  modulus: bigint;
+  particular: bigint[];
+  generators: { direction: bigint[]; order: bigint }[];
+  solutionCount: bigint;
+};
+
 type MatrixResidueSolution =
-  | { kind: "solved"; precision: number; residues: bigint[] }
+  | { kind: "solved"; precision: number; residues: bigint[]; family: MatrixResidueFamily }
   | { kind: "obstructed"; row: number; requiredExponent: number; rightValuation: number }
-  | { kind: "unresolved"; certifiedPivots: number };
+  | { kind: "unresolved"; certifiedPivots: number; family: MatrixResidueFamily };
 
 export function solveMatrixResidues(matrix: readonly (readonly string[])[], rightHandSide: readonly string[],
   prime: number, precision: number): MatrixResidueSolution {
@@ -188,25 +205,34 @@ export function solveMatrixResidues(matrix: readonly (readonly string[])[], righ
         rightValuation: padicIntegerValuation(reduced.right[row], p) };
     }
   }
-  const certifiedPivots = reduced.exponents.filter((exponent) => exponent < precision).length;
-  if (certifiedPivots < rows) return { kind: "unresolved", certifiedPivots };
-
-  const permuted: bigint[] = Array(rows).fill(0n);
-  for (let row = rows - 1; row >= 0; row--) {
-    let remaining = reduced.right[row];
-    for (let column = row + 1; column < columns; column++) {
-      remaining -= reduced.matrix[row][column] * permuted[column];
-    }
+  const particular: bigint[] = Array(rows).fill(0n);
+  const generators: MatrixResidueFamily["generators"] = [];
+  let certifiedPivots = 0;
+  let solutionCount = 1n;
+  for (let row = 0; row < rows; row++) {
     const factor = factors[row];
     const cutoff = modulus / factor;
+    const direction = reduced.basis[row];
+    // In a diagonal coordinate, admissible values are spaced by p^(N-e).
+    // For a zero row with zero RHS, cutoff is one and that coordinate is fully free.
+    if (factor > 1n) {
+      generators.push({ direction: direction.map((entry) => residue(entry * cutoff, modulus)), order: factor });
+      solutionCount *= factor;
+    }
+    if (cutoff === 1n) continue;
+    certifiedPivots++;
     const unit = reduced.matrix[row][row] / factor;
-    permuted[row] = residue(remaining / factor * padicUnitInverse(unit, cutoff), cutoff);
+    const value = residue(reduced.right[row] / factor * padicUnitInverse(unit, cutoff), cutoff);
+    direction.forEach((entry, index) => {
+      particular[index] = residue(particular[index] + entry * value, modulus);
+    });
   }
+
+  const family = { modulus, particular, generators, solutionCount };
+  if (certifiedPivots < rows) return { kind: "unresolved", certifiedPivots, family };
+
   const solutionPrecision = precision - Math.max(...reduced.exponents);
   const solutionModulus = p ** BigInt(solutionPrecision);
-  const residues: bigint[] = Array(rows).fill(0n);
-  reduced.columns.forEach((column, index) => {
-    residues[column] = residue(permuted[index], solutionModulus);
-  });
-  return { kind: "solved", precision: solutionPrecision, residues };
+  return { kind: "solved", precision: solutionPrecision,
+    residues: particular.map((entry) => residue(entry, solutionModulus)), family };
 }
