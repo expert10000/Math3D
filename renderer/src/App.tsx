@@ -64,6 +64,7 @@ import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
+import { bindKernelVolumeArchive, type KernelVolumeArchiveOpen, type KernelVolumeArchiveOwner } from "./projects/kernelVolumeArchive";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
 import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
@@ -11937,6 +11938,7 @@ const App: React.FC = () => {
   const reopenedKernelComplexRef = useRef<ComplexAnalysisCommandAdapter | null>(null);
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
   const reopenedKernelVolumesRef = useRef(new Map<string, VolumeDocumentAdapter>());
+  const reopenedKernelVolumeArchiveRef = useRef<(KernelVolumeArchiveOwner & { documentId: string; adapter: VolumeDocumentAdapter }) | null>(null);
   const [restoredVolumeRevision, setRestoredVolumeRevision] = useState(0);
   const [additionalActiveId, setAdditionalActiveId] = useState<string | null>(null);
   const [activeProjectDocumentId, setActiveProjectDocumentId] = useState<string | null>(null);
@@ -11951,7 +11953,7 @@ const App: React.FC = () => {
   const [savedMeshModuleView, setSavedMeshModuleView] = useState(true);
   const derivedProjectSurfaceRef = useRef<string | null>(null);
   const restoreNormalSurfacePresentationRef = useRef<(() => void) | null>(null);
-  const restoredProjectRef = useRef<{ graphs: Map<string, Graph2DCommandAdapter>; additional: Map<string, AdditionalProjectSession>; workspace: MixedWorkspaceDocument; curves: Map<string, CurveDocumentAdapter>; surfaces: Map<string, SurfaceDocumentAdapter>; geometries: Map<string, GeometryDocumentAdapter>; topologies: Map<string, TopologyDiagramCommandAdapter>; complexes: Map<string, ComplexAnalysisCommandAdapter>; volumes: Map<string, VolumeDocumentAdapter>; meshes: Map<string, MeshDocumentAdapter>; resources?: VerifiedProjectResources; projectTags: readonly string[]; context: () => import("./projects/additionalProjectRepresentations").RepresentationContext } | null>(null);
+  const restoredProjectRef = useRef<{ graphs: Map<string, Graph2DCommandAdapter>; additional: Map<string, AdditionalProjectSession>; workspace: MixedWorkspaceDocument; curves: Map<string, CurveDocumentAdapter>; surfaces: Map<string, SurfaceDocumentAdapter>; geometries: Map<string, GeometryDocumentAdapter>; topologies: Map<string, TopologyDiagramCommandAdapter>; complexes: Map<string, ComplexAnalysisCommandAdapter>; volumes: Map<string, VolumeDocumentAdapter>; meshes: Map<string, MeshDocumentAdapter>; resources?: VerifiedProjectResources; owner?: Math3DProject; projectTags: readonly string[]; context: () => import("./projects/additionalProjectRepresentations").RepresentationContext } | null>(null);
   const verifiedCurveTemporalTransfersRef = useRef<import("@math3d/core").VerifiedTemporalTransfers | undefined>(undefined);
   useEffect(() => {
     const withholdOnReturn = () => { verifiedCurveTemporalTransfersRef.current = undefined; setAdditionalVersion(v => v + 1); };
@@ -35347,15 +35349,17 @@ const App: React.FC = () => {
     }),
     [volumeAppliedCentering, volumeAppliedSamplingBounds, volumeAppliedSamplingClamped.dims, volumePresetId, volumeParamsResolved, volumeCustomCompiled.fn]
   );
+  const kernelVolumeArchive = reopenedKernelVolumeArchiveRef.current;
+  const restoredVolumeResources = kernelVolumeArchive && kernelVolumeArchive.adapter === restoredVolumeAdapter ?
+    kernelVolumeArchive.resources : restoredProjectRef.current?.resources;
   const restoredVolumeInput = useMemo(() => {
     if (!restoredVolumeAdapter) return null;
     const document = restoredVolumeAdapter.document();
-    const resources = restoredProjectRef.current?.resources;
-    const dataset = buildNativeVolumeDataset(document, resources);
+    const dataset = buildNativeVolumeDataset(document, restoredVolumeResources);
     const payload = document.source.representation === "dense-scalar-grid" ? document.source.payload : null;
-    const sourcePayloadChecksum = payload ? resources?.checksum({ kind: "volume-payload", id: payload.handle }) ?? null : null;
+    const sourcePayloadChecksum = payload ? restoredVolumeResources?.checksum({ kind: "volume-payload", id: payload.handle }) ?? null : null;
     return { dataset, sourcePayloadChecksum };
-  }, [restoredVolumeAdapter, restoredVolumeRevision]);
+  }, [restoredVolumeAdapter, restoredVolumeRevision, restoredVolumeResources]);
   const sdfPreviewSettings = { operation: volumeSdfOperation, amount: volumeSdfAmount, smoothness: volumeSdfSmoothness, presetId: volumePresetId };
   const sdfPreviewCheck = useMemo(() => qualifySdfPreview(volumeSdfPreviewPin, volumeDatasetOverride,
     sdfNeedsOperand(volumeSdfOperation) ? volumeDatasetPreset.grid : null, sdfPreviewSettings),
@@ -35374,7 +35378,7 @@ const App: React.FC = () => {
   const volumeHistoryReplayRef = useRef(false);
   const canonicalVolumeObject = useMemo(() => {
     if (volumeRestoredSourceRef.current?.dataset === volumeDataset) return volumeRestoredSourceRef.current.volume;
-    if (nativeVolumeActive) return nativeVolumeObject(restoredVolumeAdapter!.document(), volumeDataset, volumeRevisionTrackerRef.current, restoredProjectRef.current?.resources);
+    if (nativeVolumeActive) return nativeVolumeObject(restoredVolumeAdapter!.document(), volumeDataset, volumeRevisionTrackerRef.current, restoredVolumeResources);
     const common = {
       dataset: volumeDataset,
       grid: volumeDataset.grid,
@@ -35449,7 +35453,7 @@ const App: React.FC = () => {
       parameters: volumeParamsResolved,
     });
   }, [
-    nativeVolumeActive, restoredVolumeAdapter, restoredVolumeRevision,
+    nativeVolumeActive, restoredVolumeAdapter, restoredVolumeRevision, restoredVolumeResources,
     volumeAppliedCentering,
     volumeDataset,
     volumeDatasetOverride,
@@ -82847,6 +82851,21 @@ case "mobius":
     }
     return captureMixedKernelWorkspace({ captureGraphHistory: true });
   };
+  const bindSavedKernelVolume = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+    const restoredArchive = reopenedKernelVolumeArchiveRef.current;
+    const restored = restoredProjectRef.current;
+    const project = restored?.owner, resources = restored?.resources;
+    const activeId = activeVolumeKernelAdapter.document().identity.id;
+    const ids = new Set([activeId, ...workspace.entries.filter(entry => entry.module === "volume").map(entry => entry.expected.id)]);
+    for (const id of ids) {
+      const owner = restoredArchive?.documentId === id ? restoredArchive :
+        project && resources && restored?.volumes.has(id) ? { project, resources } : null;
+      if (!owner) continue;
+      const binding = bindKernelVolumeArchive(workspace, resolved, owner, id);
+      if (binding) return binding;
+    }
+    return null;
+  };
   getWorkbookDependencyProjectRef.current = () => {
     try {
       return readNotebookProjectContext(activeNotebookProjectRef.current,
@@ -84018,6 +84037,7 @@ case "mobius":
           reopenedKernelCurvesRef.current.clear();
           reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
+          reopenedKernelVolumeArchiveRef.current = null;
           reopenedKernelGeometryRef.current = null;
           reopenedKernelComplexRef.current = null;
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
@@ -84088,7 +84108,7 @@ case "mobius":
     setSurfacesPanelState("work"); setSurfacesLeftTab("object");
   };
 
-  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>, archive: KernelVolumeArchiveOpen | null) => {
     const graphs = new Map<string, Graph2DCommandAdapter>();
     const curves = new Map<string, CurveDocumentAdapter>();
     const surfaces = new Map<string, SurfaceDocumentAdapter>();
@@ -84129,7 +84149,9 @@ case "mobius":
       }
       if (document?.format !== "math3d.volume-document") continue;
       try {
-        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1]));
+        const source = archive?.documentId === document.identity.id ? archive : null;
+        if (source && "error" in source) throw new Error(source.error);
+        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1], source?.resources));
       } catch (error) {
         restoreIssues.set(document.identity.id, error instanceof Error ? error.message : String(error));
       }
@@ -84141,6 +84163,10 @@ case "mobius":
     reopenedKernelCurvesRef.current = curves;
     reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
+    if (archive && "resources" in archive) {
+      const adapter = volumes.get(archive.documentId);
+      if (adapter) reopenedKernelVolumeArchiveRef.current = { ...archive, adapter };
+    }
     reopenedKernelGeometryRef.current = geometry;
     reopenedKernelComplexRef.current = complex;
     const volume = focusId ? volumes.get(focusId) : undefined;
@@ -84581,7 +84607,7 @@ case "mobius":
     const checkpoint = createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => ({ ...entry, checkpoint: resolved.get(entry.expected.id)!, replay: null })) });
     projectNavigationRef.current = new ProjectNavigation();
     reopenGraphWorkspace(checkpoint); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null);
-    restoredProjectRef.current = { workspace, graphs, curves, surfaces, geometries, topologies, complexes, volumes, meshes, resources,
+    restoredProjectRef.current = { workspace, graphs, curves, surfaces, geometries, topologies, complexes, volumes, meshes, resources, owner,
       projectTags: owner?.metadata.tags ?? [], additional, context };
     liveProjectMeshCopiesRef.current = null;
     const linked = [...meshes.values()].filter(adapter =>
@@ -87113,6 +87139,7 @@ case "mobius":
         onReopen={reopenGraphWorkspace}
         onReopenMixedWorkspace={reopenMixedKernelWorkspace}
         captureForSave={captureKernelWorkspaceForSave}
+        bindVolumeArchive={bindSavedKernelVolume}
         onRestoreProject={reopenProjectWorkspace}
         resourceReader={readCurrentProjectResource}
         graphDocumentId={graph2dDocument.identity.id}

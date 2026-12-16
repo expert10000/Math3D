@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ComplexReplayBundle, MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
 import type { CurveReplayBundle, Graph2DReplayBundle, SurfaceReplayBundle } from "@math3d/kernel";
@@ -7,6 +9,7 @@ import { clickGeometryControl } from "../helpers/geometryControl";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { exerciseMultipleGraphs } from "./helpers/projectContinuation";
+import { rotatedScalarVolumeResourceFixture } from "./helpers/meshProjectResources";
 
 const graphExpression = (page: Page) => page.getByLabel("Graph functions").locator(".graph2d-function-summary code").first();
 
@@ -832,5 +835,125 @@ test("mixed workspace Volume reopen installs the saved editor, settings and undo
     await expect(editor).toContainText(/× 61 ×/);
     await expect(editor.getByTestId("project-volume-undo")).toBeEnabled();
     await expect(editor.getByTestId("project-volume-redo")).toBeDisabled();
+  } finally { if (ctx) await closeSurfaceApp(ctx); }
+});
+
+test("mixed workspace reopens a Project-backed dense Volume only with its pinned archive", async () => {
+  test.setTimeout(180_000);
+  const fixture = rotatedScalarVolumeResourceFixture();
+  const documentId = fixture.document.identity.id;
+  const projectId = fixture.project.identity.id;
+  const spatial = fixture.document.source.spatial;
+  const reflectedSpacing = { ...spatial, spacing: [-1, 2, 3] };
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1680, 1050);
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    if (await projects.getAttribute("data-project-placement")) await projects.getByTestId("project-gallery-layout-toggle").click();
+    await projects.getByTestId("project-import-file").setInputFiles({
+      name: "oriented-volume.resources.json", mimeType: "application/json", buffer: Buffer.from(fixture.raw),
+    });
+    await expect(projects.getByTestId("project-import-open")).toBeEnabled();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-volume-payload")).toContainText("float32");
+    await projects.getByRole("button", { name: "Close project explorer" }).click();
+
+    const editorFor = (page: Page) => page.getByTestId("project-volume-editor");
+    let editor = editorFor(page);
+    await editor.locator("summary").click();
+    await editor.getByTestId("project-volume-spatial").fill(JSON.stringify(reflectedSpacing));
+    await editor.getByTestId("project-volume-apply").click();
+    await expect(editor).toContainText(`revision ${fixture.document.identity.revision + 1}`);
+    await saveMixedWorkspace(page);
+    const readSaved = (page: Page): Promise<MixedWorkspaceDocument> =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    const saved = await readSaved(page);
+    const volume = saved.entries.find(entry => entry.expected.id === documentId)!;
+    const graph = saved.entries.find(entry => entry.module === "graph2d")!;
+    expect(volume.expected.revision).toBe(fixture.document.identity.revision + 1);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await resizeSurfaceAppWindow(ctx, 1680, 1050);
+    await reopenMixedWorkspace(page);
+    // Select each row explicitly, including a return to the Volume after switching modules.
+    await openMixedDocumentRow(page, graph);
+    await openMixedDocumentRow(page, volume);
+    editor = editorFor(page);
+    await expect(editor).toContainText("4 × 3 × 2");
+    await editor.locator("summary").click();
+    const placement = editor.getByTestId("project-volume-spatial");
+    expect(JSON.parse(await placement.inputValue())).toEqual(reflectedSpacing);
+    await editor.getByTestId("project-volume-undo").click();
+    expect(JSON.parse(await placement.inputValue())).toEqual(spatial);
+    await expect(editor.getByTestId("project-volume-redo")).toBeEnabled();
+    await editor.getByTestId("project-volume-redo").click();
+    expect(JSON.parse(await placement.inputValue())).toEqual(reflectedSpacing);
+    await expect(editor).toContainText(`revision ${volume.expected.revision + 2}`);
+    await editor.locator("summary").click();
+
+    await page.getByTestId("shared-inspector-tab-analysis").click();
+    const inspector = page.getByTestId("volume-inspector");
+    await inspector.getByLabel("Analysis view").selectOption("analysis");
+    const analysis = inspector.getByTestId("volume-analysis-card");
+    await analysis.getByTestId("volume-run-analysis").click();
+    await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
+    await expect(analysis).toContainText("2 voxels · 12 mm³");
+    await expect(analysis).toContainText(/Boundary area\s*32 mm²/);
+    const reportPath = test.info().outputPath("kernel-volume-analysis.json");
+    await ctx.app.evaluate(({ session }, filename) => {
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+    }, reportPath);
+    await analysis.getByRole("button", { name: "Export JSON", exact: true }).click();
+    await expect.poll(() => {
+      try { return JSON.parse(readFileSync(reportPath, "utf8")).analysis.region.centroid; } catch { return null; }
+    }).toEqual([10, 19.5, 30]);
+    await saveMixedWorkspace(page);
+    const redone = (await readSaved(page)).entries.find(entry => entry.expected.id === documentId)!;
+    expect(redone.expected.structuralHash).toBe(volume.expected.structuralHash);
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, redone);
+
+    // Change a below-threshold voxel. The new archive passes its own checksum check.
+    const altered = Buffer.alloc(fixture.values.length * 4);
+    fixture.values.forEach((value, i) => altered.writeFloatLE(i === 2 ? 0.25 : value, i * 4));
+    const checksum = `sha256:${createHash("sha256").update(altered).digest("hex")}`;
+    const damageArchive = async (missing: boolean) => page.evaluate(({ projectId, missing, bytes, checksum }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("math3d.project-resources.v1", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction("projects", "readwrite");
+          transaction.oncomplete = () => { db.close(); resolve(); };
+          transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error("Archive test setup failed.")); };
+          const store = transaction.objectStore("projects");
+          if (missing) { store.delete(projectId); return; }
+          const read = store.get(projectId);
+          read.onsuccess = () => {
+            const record = read.result;
+            if (record?.schemaVersion !== 2 || record.resources.length !== 1) { transaction.abort(); return; }
+            record.resources[0].bytes = Uint8Array.from(bytes);
+            record.resources[0].checksum = checksum;
+            store.put(record);
+          };
+        };
+      }), { projectId, missing, bytes: Array.from(altered), checksum });
+    for (const [missing, message] of [[false, "checksum differs"], [true, "Missing or invalid Volume source resource"]] as const) {
+      await damageArchive(missing);
+      await reopenMixedWorkspace(page);
+      await page.getByTestId("kernel-workspace-toggle").click();
+      const row = page.getByTestId("kernel-workspace-entry-volume").filter({ hasText: documentId });
+      await expect(row.getByRole("button")).toBeDisabled();
+      await expect(row).toContainText(message);
+      await page.getByTestId("kernel-workspace-toggle").click();
+      await openMixedDocumentRow(page, graph);
+    }
   } finally { if (ctx) await closeSurfaceApp(ctx); }
 });

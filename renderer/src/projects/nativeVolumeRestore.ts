@@ -113,14 +113,18 @@ export const readNativeVolumeValues = (document: VolumeDocument, resources?: Vol
   }
   return values;
 };
-/** A later undo must not activate an unqualified or missing historical source. */
-export const validateNativeVolumeReplay = (document: VolumeDocument, replay?: VolumeReplayBundle, resources?: VolumeResourceReader) => {
+export const nativeVolumeReplaySources = (document: VolumeDocument, replay?: VolumeReplayBundle): VolumeDocumentSource[] => {
   const sources = [document.source, ...(replay ? [replay.checkpoint.source] : [])];
   for (const transaction of replay?.transactions ?? []) for (const command of [transaction.forward, transaction.inverse])
     if (command.command.type === "volume.source.replace") sources.push(command.command.payload as VolumeDocumentSource);
+  return sources;
+};
+
+/** A later undo must not activate an unqualified or missing historical source. */
+export const validateNativeVolumeReplay = (document: VolumeDocument, replay?: VolumeReplayBundle, resources?: VolumeResourceReader) => {
   const checked = new Set<string>();
   const checkedPayloads = new Set<string>();
-  for (const source of sources) {
+  for (const source of nativeVolumeReplaySources(document, replay)) {
     const key = canonicalJsonStringify(source); if (checked.has(key)) continue; checked.add(key);
     const candidate = createVolumeDocument({ source });
     if (volumeEditorSeed(candidate).kind === "payload") {
