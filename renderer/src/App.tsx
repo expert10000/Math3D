@@ -100985,11 +100985,6 @@ case "mobius":
                         </button>
                       );
                     })}
-                    {geometryProceduralPanelTab === "scene" && geometryExplorerIsolation && (
-                      <button type="button" className="geometry-end-isolation" onClick={showGeometryExplorerObjects}>
-                        End isolation
-                      </button>
-                    )}
                   </nav>
                 )}
 
@@ -101476,6 +101471,9 @@ case "mobius":
                     <>
                     <div className="geometry-button-row">
                       <button type="button" onClick={openGeometryAddObjectPanel}>Add object</button>
+                      {geometryExplorerIsolation && (
+                        <button type="button" onClick={showGeometryExplorerObjects}>End isolation</button>
+                      )}
                     </div>
                     <GeometrySceneExplorer
                       entries={geometryExplorerEntries}
