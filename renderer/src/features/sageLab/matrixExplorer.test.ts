@@ -47,6 +47,10 @@ describe("finite-precision p-adic linear systems", () => {
     const matrix = [["5", "0"], ["0", "5"]];
     expect(solveMatrixResidues(matrix, ["10", "15"], 5, 2)).toEqual({
       kind: "solved", precision: 1, residues: [2n, 3n],
+      family: {
+        modulus: 25n, particular: [2n, 3n], solutionCount: 25n,
+        generators: [{ direction: [5n, 0n], order: 5n }, { direction: [0n, 5n], order: 5n }],
+      },
     });
     expect(solveMatrixResidues(matrix, ["1", "15"], 5, 2)).toEqual({
       kind: "obstructed", row: 1, requiredExponent: 1, rightValuation: 0,
@@ -55,22 +59,52 @@ describe("finite-precision p-adic linear systems", () => {
 
   it("returns coordinates in input order after both row and column pivot swaps", () => {
     const matrix = [["0", "5"], ["5", "1"]];
-    expect(solveMatrixResidues(matrix, ["15", "13"], 5, 3)).toEqual({
+    expect(solveMatrixResidues(matrix, ["15", "13"], 5, 3)).toMatchObject({
       kind: "solved", precision: 1, residues: [2n, 3n],
     });
-    expect(solveMatrixResidues([["10", "0"], ["0", "15"]], ["-5", "45"], 5, 2)).toEqual({
+    expect(solveMatrixResidues([["10", "0"], ["0", "15"]], ["-5", "45"], 5, 2)).toMatchObject({
       kind: "solved", precision: 1, residues: [2n, 3n],
     });
   });
 
   it("distinguishes unresolved rank from a divisibility obstruction at the cutoff", () => {
     const matrix = [["1", "0"], ["0", "25"]];
-    expect(solveMatrixResidues(matrix, ["7", "0"], 5, 2)).toEqual({ kind: "unresolved", certifiedPivots: 1 });
+    expect(solveMatrixResidues(matrix, ["7", "0"], 5, 2)).toEqual({
+      kind: "unresolved", certifiedPivots: 1,
+      family: { modulus: 25n, particular: [7n, 0n], solutionCount: 25n,
+        generators: [{ direction: [0n, 1n], order: 25n }] },
+    });
     expect(solveMatrixResidues(matrix, ["7", "5"], 5, 2)).toEqual({
       kind: "obstructed", row: 2, requiredExponent: 2, rightValuation: 1,
     });
     expect(() => solveMatrixResidues([["1", "2"]], ["1"], 5, 2)).toThrow(/square matrix/);
     expect(() => solveMatrixResidues(matrix, ["1"], 5, 2)).toThrow(/right-hand side/);
+  });
+  it("maps generators back to the original coordinates and describes all 125 residues", () => {
+    const matrix = [["5", "5"], ["0", "0"]];
+    expect(solveMatrixResidues(matrix, ["10", "0"], 5, 2)).toEqual({
+      kind: "unresolved", certifiedPivots: 1,
+      family: {
+        modulus: 25n, particular: [2n, 0n], solutionCount: 125n,
+        generators: [{ direction: [5n, 0n], order: 5n }, { direction: [24n, 1n], order: 25n }],
+      },
+    });
+  });
+
+  it("keeps the count exact for large fully free residue systems", () => {
+    const zero = ["0", "0", "0"];
+    const modulus = 31n ** 12n;
+    expect(solveMatrixResidues([zero, zero, zero], zero, 31, 12)).toEqual({
+      kind: "unresolved", certifiedPivots: 0,
+      family: {
+        modulus, particular: [0n, 0n, 0n], solutionCount: modulus ** 3n,
+        generators: [
+          { direction: [1n, 0n, 0n], order: modulus },
+          { direction: [0n, 1n, 0n], order: modulus },
+          { direction: [0n, 0n, 1n], order: modulus },
+        ],
+      },
+    });
   });
 });
 
