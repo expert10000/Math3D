@@ -25,10 +25,11 @@ import { GeometryRepresentationInspector } from "./components/GeometryRepresenta
 import type { CameraOrientation } from "./components/cameraOrientation";
 import {
   buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
-  normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane, spherePlaneContact,
+  normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane, spherePlaneContact, viewportTuple,
   type BoardCell, type ViewportDisplay, type ViewportProjection,
 } from "./geometry/viewportReferences";
 import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
+import { GeometryRelativePlacement } from "./components/GeometryRelativePlacement";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
 import { DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "./math/complexMapPresentation";
@@ -111,6 +112,8 @@ import { freezeWorkbookSnapshot, workbookSnapshotQualification } from "@math3d/w
 import { rerunNotebookAnalysis } from "./workbook/notebookRerun";
 import { analyzeSavedMesh, appendSavedMeshAnalysis, type SavedMeshAnalysisKind } from "./projects/savedMeshAnalysis";
 import { buildGraphRevolutionStudy, linkedRevolutionStudyOptions, previewTorusProfile, torusProfileActions } from "./projects/graphRevolutionStudy";
+import { resolveRevolutionGraphSource, type RevolutionGraphSource } from "./projects/revolutionGraphSource";
+import { RevolutionGraphSourcePanel } from "./components/RevolutionGraphSourcePanel";
 import { RevolutionSections } from "./surfaceAnalysis/RevolutionSections";
 import { appendProjectAnalysisResult } from "./projects/projectAnalysisResult";
 import { createSavedVolumeThresholdMeasurement, type VolumeThresholdAnalysisSnapshot } from "./projects/savedVolumeThresholdMeasurement";
@@ -225,6 +228,11 @@ import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/Geometry
 import { deriveGeometryInteraction } from "./geometry/interactionState";
 import { buildGeometryPlacementFeatureEdges, nearestPointOnSegments } from "./geometry/placementFeatureEdges";
 import { primitiveSeatingHeight, seatPrimitiveOnPlane, type PrimitivePlacementPose } from "./geometry/primitiveFacePlacement";
+import { boardPlacementVertex, constrainSpherePlaneContact, DEFAULT_SPHERE_PLACEMENT, nearestPlacementAxis,
+  placementEdgeIntersection, placementEdgeMidpoint, placementEdgePairIntersection, placementLocalGrid,
+  primitivePlacementFaceCentre, primitivePlacementNormal,
+  projectToPlacementPlane, readSpherePlaneContact, spherePlacementPosition, SPHERE_PLANE_CONTACT_PARAM,
+  type SpherePlacement } from "./geometry/precisePlacement";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
@@ -246,7 +254,7 @@ import {DEFAULT_GEOMETRY_STUDY_SETTINGS,serializeGeometryStudy,restoreGeometrySt
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
-  restorableGeometryReportSection, type GeometryReportEvidence } from "./geometry/geometryReport";
+  hasRecordedSectionSideVolumes, restorableGeometryReportSection, type GeometryReportEvidence } from "./geometry/geometryReport";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
 import {
@@ -738,7 +746,8 @@ import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsFo
 import { SECTION_AREA_PROPERTIES_UNAVAILABLE } from "./geometry/meshSectionRegions";
 import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
 import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProfile";
-import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { GeometryAnalyticSection, GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
+import { measureAnalyticSphereSection } from "./geometry/analyticSphereSection";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
@@ -1176,8 +1185,9 @@ import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { removeMeshFaceComponent, type MeshFaceComponent } from "./mesh/meshFaceComponents";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
-import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
+import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair, type MeshFacePair } from "./mesh/meshComponentCrossings";
 import { matchesMeshSelfCrossingSource } from "./mesh/meshReportBundle";
+import { readProjectRecordedMeshCrossingSource } from "./projects/projectRecordedMeshCrossing";
 import type { MeshSelfCrossingEvidence } from "@math3d/core";
 import {
   canRepairMeshShellWinding, prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
@@ -2384,9 +2394,21 @@ type GeometryWorkflowStepId = "create" | "place" | "transform" | "analyze" | "ex
 type GeometryCreatePlacementTarget =
   | "click-viewer"
   | "on-grid"
+  | "on-origin"
+  | "on-axis"
   | "on-selected-face"
   | "on-selected-vertex"
-  | "along-selected-edge";
+  | "along-selected-edge"
+  | "on-edge-midpoint"
+  | "on-face-centre"
+  | "on-object-centre"
+  | "on-plane-intersection"
+  | "on-edge-intersection"
+  | "on-construction-plane"
+  | "on-perpendicular-foot"
+  | "on-nearest-surface"
+  | "on-surface-normal"
+  | "on-local-grid";
 type WorkflowActionOverlayKind = "mesh" | "promote" | "save";
 type WorkflowActionOverlayStatus = "running" | "success" | "error" | "info";
 const SURFACE_WORKFLOW_STEPS: Array<{ id: SurfaceWorkflowStepId; label: string }> = [
@@ -2415,15 +2437,28 @@ const GEOMETRY_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacementTarget; label: string }> = [
   { id: "click-viewer", label: "Free" },
   { id: "on-grid", label: "Grid" },
+  { id: "on-origin", label: "Origin" },
+  { id: "on-axis", label: "Coordinate axes" },
   { id: "on-selected-face", label: "Face" },
   { id: "on-selected-vertex", label: "Vertex" },
   { id: "along-selected-edge", label: "Edge" },
+  { id: "on-edge-midpoint", label: "Edge midpoint" },
+  { id: "on-face-centre", label: "Face centre" },
+  { id: "on-object-centre", label: "Object centre" },
+  { id: "on-plane-intersection", label: "Edge × construction plane" },
+  { id: "on-edge-intersection", label: "Intersection with selected edge" },
+  { id: "on-construction-plane", label: "Construction plane" },
+  { id: "on-perpendicular-foot", label: "Perpendicular foot on face plane" },
+  { id: "on-nearest-surface", label: "Nearest surface point" },
+  { id: "on-surface-normal", label: "Align to surface normal" },
+  { id: "on-local-grid", label: "Object-local grid" },
 ];
 const GEOMETRY_PRIMITIVE_SEATING_OPTIONS = [
   ...GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS,
   { id: "seat-on-face", label: "Seat on face" } as const,
 ];
-type GeometryPrimitiveTarget = PrimitivePlacementPose | { face: SurfaceViewerPlacementPick; revision: number };
+type GeometryPrimitivePose = PrimitivePlacementPose & { snap?: GeometrySnapPreviewKind };
+type GeometryPrimitiveTarget = GeometryPrimitivePose | { pick: SurfaceViewerPlacementPick } | { face: SurfaceViewerPlacementPick; revision: number };
 
 type WorkbookReplayPayload = {
   workbooks: Workbook[];
@@ -8881,7 +8916,38 @@ type GeometrySnapPreviewKind =
   | "object_origin"
   | "bbox_corner"
   | "face_plane"
-  | "ground_plane";
+  | "ground_plane"
+  | "origin"
+  | "axis"
+  | "midpoint"
+  | "triangle_center"
+  | "intersection"
+  | "construction_plane"
+  | "perpendicular"
+  | "surface_normal"
+  | "local_grid"
+  | "cell_center"
+  | "tangent"
+  | "nearest";
+const GEOMETRY_SNAP_LABELS: Record<GeometrySnapPreviewKind, string> = {
+  grid: "Grid", vertex: "Vertex", edge: "Edge", face_center: "Face centre", surface: "Face",
+  object_center: "Object centre", object_origin: "Object origin", bbox_corner: "Bounding box corner",
+  face_plane: "Face plane", ground_plane: "Ground plane", origin: "Origin", axis: "Coordinate axis",
+  midpoint: "Edge midpoint", triangle_center: "Display triangle centre", intersection: "Intersection",
+  construction_plane: "Construction plane", perpendicular: "Perpendicular foot", surface_normal: "Surface normal",
+  local_grid: "Object-local grid", cell_center: "Board cell centre", tangent: "Plane tangency", nearest: "Nearest surface point",
+};
+const GEOMETRY_PRECISE_DRAG_TARGETS = [
+  ["none", "None"],
+  ["origin", "Origin"],
+  ["axis", "Coordinate axes"],
+  ["edge", "Nearest feature edge"],
+  ["intersection", "Edge × construction plane"],
+  ["construction_plane", "Construction plane"],
+  ["perpendicular", "Perpendicular foot on selected face"],
+  ["local_grid", "Local grid at custom pivot"],
+] as const;
+type GeometryPreciseDragTarget = typeof GEOMETRY_PRECISE_DRAG_TARGETS[number][0];
 
 const vecDistSq3 = (a: SnapPoint3, b: SnapPoint3) => {
   const dx = a.x - b.x;
@@ -10074,6 +10140,19 @@ function inflateBBox(b: BBox3, padFrac = 0.05): BBox3 {
     min: [b.min[0] - pad, b.min[1] - pad, b.min[2] - pad],
     max: [b.max[0] + pad, b.max[1] + pad, b.max[2] + pad],
   };
+}
+
+function geometrySectionFrameCenter(object: GeometryObject | GeometryDatasetMeshObject | null, bounds: BBox3 | null): Vec3 {
+  // A sphere's sampled extrema can make the display bounds asymmetric.
+  if (object && "type" in object && object.type === "sphere" && !isGeometryScenePoint(object)) {
+    const { x, y, z } = object.transform.position;
+    if ([x, y, z].every(Number.isFinite)) return { x, y, z };
+  }
+  return bounds ? {
+    x: (bounds.min[0] + bounds.max[0]) / 2,
+    y: (bounds.min[1] + bounds.max[1]) / 2,
+    z: (bounds.min[2] + bounds.max[2]) / 2,
+  } : { x: 0, y: 0, z: 0 };
 }
 
 function boundsFromPositions(positions: ArrayLike<number> | null | undefined): BBox3 | null {
@@ -13884,6 +13963,7 @@ const App: React.FC = () => {
   const [geometryPrimitiveHover, setGeometryPrimitiveHover] = useState<SurfaceViewerPlacementPick | null>(null);
   const [geometryPrimitiveTarget, setGeometryPrimitiveTarget] = useState<GeometryPrimitiveTarget | null>(null);
   const [geometryPrimitiveSeatOnFace, setGeometryPrimitiveSeatOnFace] = useState(false);
+  const [geometrySpherePlacement, setGeometrySpherePlacement] = useState<SpherePlacement>(DEFAULT_SPHERE_PLACEMENT);
   const [geometryPrimitivePlacementMessage, setGeometryPrimitivePlacementMessage] = useState("");
   const geometryPrimitiveDroppedRef = useRef(false);
   const cancelGeometryPrimitivePlacement = useCallback(() => {
@@ -13891,6 +13971,7 @@ const App: React.FC = () => {
     setGeometryPrimitiveHover(null);
     setGeometryPrimitiveTarget(null);
     setGeometryPrimitiveSeatOnFace(false);
+    setGeometrySpherePlacement(DEFAULT_SPHERE_PLACEMENT);
     setGeometryPrimitivePlacementMessage("");
   }, []);
   useEffect(() => {
@@ -14050,6 +14131,7 @@ const App: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [cancelGeometryPrimitivePlacement]);
   const [geometryAdvancedSnapOpen, setGeometryAdvancedSnapOpen] = useState(false);
+  const [geometryPreciseDragTarget, setGeometryPreciseDragTarget] = useState<GeometryPreciseDragTarget>("none");
   const [geometryGridSnapEnabled, setGeometryGridSnapEnabled] = useState(false);
   const [geometrySurfaceSnapEnabled, setGeometrySurfaceSnapEnabled] = useState(false);
   const [geometryVertexSnapEnabled, setGeometryVertexSnapEnabled] = useState(false);
@@ -16223,8 +16305,9 @@ const App: React.FC = () => {
       const material = normalizeGeometryMaterial((next as { material?: unknown })?.material);
       next.material = { ...material, opacity: Math.min(Number(material.opacity ?? 1), 0.55) };
     }
-    setGeometryObjects((prev) => [next, ...prev]);
-    geometryJourneyCreatedRef.current(next);
+    const placed = constrainSpherePlaneContact(next);
+    setGeometryObjects((prev) => [placed, ...prev]);
+    geometryJourneyCreatedRef.current(placed);
     if (geometryAddSelectNewObject) {
       setGeometrySelectedObjectId(id);
     }
@@ -16683,6 +16766,7 @@ const App: React.FC = () => {
     setGeometryPrimitiveTarget(null);
     setGeometryPrimitiveHover(null);
     setGeometryPrimitiveSeatOnFace(false);
+    setGeometrySpherePlacement(DEFAULT_SPHERE_PLACEMENT);
     setGeometryPrimitivePlacementMessage("");
   }, [handleSelectGeometryGalleryCard]);
 
@@ -16836,7 +16920,7 @@ const App: React.FC = () => {
       destructive: false,
     });
     setGeometryObjects((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, params: { ...o.params, ...patch } } : o))
+      prev.map((o) => o.id === id ? constrainSpherePlaneContact({ ...o, params: { ...o.params, ...patch } }) : o)
     );
   }, [geometryLockedObjectIds, geometryObjects, queueGeometryHistoryIntent]);
   const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
@@ -17275,10 +17359,10 @@ const App: React.FC = () => {
       setGeometryObjects((prev) =>
         prev.map((o) =>
           o.id === id
-            ? {
+            ? constrainSpherePlaneContact({
                 ...o,
                 transform: applyTransformPatch(o.transform),
-              }
+              })
             : o
         )
       );
@@ -17488,6 +17572,8 @@ const App: React.FC = () => {
     objectCenters: SnapPoint3[];
     objectOrigins: SnapPoint3[];
     bboxCorners: SnapPoint3[];
+    featureEdges: SnapSegment3[];
+    intersections: SnapPoint3[];
   }>({
     vertices: [],
     edgePoints: [],
@@ -17496,6 +17582,8 @@ const App: React.FC = () => {
     objectCenters: [],
     objectOrigins: [],
     bboxCorners: [],
+    featureEdges: [],
+    intersections: [],
   });
   const geometrySelectedPivotPointRef = useRef<SnapPoint3 | null>(null);
   const handleProceduralDragStart = useCallback(
@@ -17547,6 +17635,7 @@ const App: React.FC = () => {
   const handleProceduralGizmoTransform = useCallback(
     (info: {
       meshKey?: string;
+      dragging?: boolean;
       position: { x: number; y: number; z: number };
       rotation: { x: number; y: number; z: number };
       scale: { x: number; y: number; z: number };
@@ -17563,8 +17652,9 @@ const App: React.FC = () => {
         setGeometrySnapPreview(null);
         return;
       }
+      const proceduralTarget = geometryObjects.find(obj => obj.id === info.meshKey);
       const targetObj =
-        geometryObjects.find((obj) => obj.id === info.meshKey) ??
+        proceduralTarget ??
         geometryDatasetMeshObjects.find((obj) => obj.id === info.meshKey) ??
         null;
       const currentPosition = targetObj?.transform.position ?? { x: 0, y: 0, z: 0 };
@@ -17711,13 +17801,45 @@ const App: React.FC = () => {
             snapPreviewCandidate = { point: { ...snappedPivot }, kind: "ground_plane" };
           }
         }
+        let precisePoint: SnapPoint3 | null = null;
+        switch (geometryPreciseDragTarget) {
+          case "origin": precisePoint = GEOMETRY_ORIGIN; break;
+          case "axis": precisePoint = nearestPlacementAxis(nextPivot); break;
+          case "edge": precisePoint = nearestPointOnSegments(nextPivot, snapCandidates.featureEdges).point; break;
+          case "intersection": precisePoint = nearestPointFromList(nextPivot, snapCandidates.intersections).point; break;
+          case "construction_plane":
+            precisePoint = projectToPlacementPlane(nextPivot, geometryConstructionPlane.origin, geometryConstructionPlane.normal);
+            break;
+          case "perpendicular":
+            if (probeSelectionDetails?.mode === "face" && !probeSelectionDetails.stale)
+              precisePoint = projectToPlacementPlane(nextPivot, probeSelectionDetails.point, probeSelectionDetails.normal);
+            break;
+          case "local_grid":
+            if (targetObj) precisePoint = placementLocalGrid(nextPivot, geometryTransformPivotCustom,
+              targetObj.transform.rotation, Math.max(1e-6, geometrySnapMoveStep));
+            break;
+        }
+        if (geometryPreciseDragTarget !== "none" && precisePoint &&
+            (geometryPreciseDragTarget === "local_grid" || vecDistSq3(nextPivot, precisePoint) <= snapDistanceLimitSq)) {
+          snappedPivot = precisePoint;
+          snapPreviewCandidate = { point: precisePoint, kind: geometryPreciseDragTarget };
+        }
 
         nextPosition = {
           x: nextPosition.x + (snappedPivot.x - nextPivot.x),
           y: nextPosition.y + (snappedPivot.y - nextPivot.y),
           z: nextPosition.z + (snappedPivot.z - nextPivot.z),
         };
-        setGeometrySnapPreview(snapPreviewCandidate);
+        const contact = proceduralTarget?.type === "sphere" &&
+          readSpherePlaneContact(proceduralTarget.params[SPHERE_PLANE_CONTACT_PARAM]);
+        if (contact && proceduralTarget) {
+          nextPosition = constrainSpherePlaneContact({
+            ...proceduralTarget, transform: { ...proceduralTarget.transform, position: nextPosition },
+          }).transform.position;
+          const plane = geometryConstructionFrame(contact.axis, contact.offset);
+          snapPreviewCandidate = { point: plane.point(nextPosition[plane.uKey], nextPosition[plane.vKey]), kind: "tangent" };
+        }
+        setGeometrySnapPreview(info.dragging === false ? null : snapPreviewCandidate);
       } else {
         setGeometrySnapPreview(null);
       }
@@ -17795,6 +17917,9 @@ const App: React.FC = () => {
       geometryBboxCornerSnapEnabled,
       geometryFacePlaneSnapEnabled,
       geometryGroundPlaneSnapEnabled,
+      geometryPreciseDragTarget,
+      geometryConstructionPlane,
+      geometryTransformPivotCustom,
       geometryUniformScaleLock,
       handleUpdateGeometryTransform,
     ]
@@ -18320,13 +18445,7 @@ const App: React.FC = () => {
   const geometrySectionPreview = useMemo(() => {
     if (!geometrySectionMesh) return null;
     const bounds = boundsFromPositions(geometrySectionMesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(geometrySelectedSceneObject, bounds);
     const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
     const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
     const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -18368,7 +18487,13 @@ const App: React.FC = () => {
       planeFrameLines,
       tolerance,
     };
-  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh]);
+  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh, geometrySelectedSceneObject]);
+  const geometryAnalyticSection = useMemo(() => {
+    if (!geometrySectionPreview || !geometrySelectedObject ||
+        (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))) return null;
+    const { planeOrigin, normal } = geometrySectionPreview;
+    return measureAnalyticSphereSection(geometrySelectedObject, { origin: planeOrigin, normal });
+  }, [geometrySectionCustomNormal, geometrySectionPlanePreset, geometrySectionPreview, geometrySelectedObject]);
   const sectionAreaProfile = useSectionAreaProfile(
     geometryMode === "procedural" ? geometrySectionMesh : null,
     geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal) ? null : geometrySectionPreview,
@@ -18421,13 +18546,7 @@ const App: React.FC = () => {
       const resolved = resolveGeometrySceneMeshById(objectId);
       if (!resolved) return null;
       const bounds = boundsFromPositions(resolved.mesh.positions);
-      const center = bounds
-        ? {
-            x: 0.5 * (bounds.min[0] + bounds.max[0]),
-            y: 0.5 * (bounds.min[1] + bounds.max[1]),
-            z: 0.5 * (bounds.min[2] + bounds.max[2]),
-          }
-        : { x: 0, y: 0, z: 0 };
+      const center = geometrySectionFrameCenter(resolved.object, bounds);
       const dx = bounds ? bounds.max[0] - bounds.min[0] : 1;
       const dy = bounds ? bounds.max[1] - bounds.min[1] : 1;
       const dz = bounds ? bounds.max[2] - bounds.min[2] : 1;
@@ -23140,11 +23259,23 @@ const App: React.FC = () => {
       return byMesh.get(mesh);
     };
   }, []);
+  const getGeometryPlacementObjectCentre = useMemo(() => {
+    type PlacementMesh = (typeof proceduralMeshSet.meshes)[number];
+    const centres = new WeakMap<PlacementMesh, Vec3 | null>();
+    return (mesh: PlacementMesh) => {
+      if (!centres.has(mesh)) {
+        centres.set(mesh, computeSurfaceMeshFocus(transformSurfaceMeshByGeometryTransform(mesh, mesh.transform))?.center ?? null);
+      }
+      return centres.get(mesh) ?? null;
+    };
+  }, []);
 
   const resolveGeometryPlacementTarget = useCallback(
     (pick: {
       point: { x: number; y: number; z: number };
       meshKey?: string;
+      faceNormal?: Vec3;
+      triangleCentre?: Vec3;
       modifiers?: SurfaceViewerPickModifiers;
     }, requireFeature = false, forceFree = false): { point: SnapPoint3; kind: GeometrySnapPreviewKind } | null => {
       const target = forceFree ? "click-viewer" : pick.modifiers?.ctrlKey
@@ -23155,9 +23286,16 @@ const App: React.FC = () => {
         y: pick.point.y,
         z: pick.point.z,
       };
+      const board = geometryViewportReferences.board;
+      const step = Math.max(1e-6, Number(geometrySnapMoveStep) || 0.25);
+      if (target === "on-origin") return { point: GEOMETRY_ORIGIN, kind: "origin" };
+      if (target === "on-axis") return { point: nearestPlacementAxis(pickPoint), kind: "axis" };
+      if (target === "on-construction-plane") return {
+        point: geometryConstructionPlane.point(pickPoint[geometryConstructionPlane.uKey], pickPoint[geometryConstructionPlane.vKey]),
+        kind: "construction_plane",
+      };
 
       const snapToGrid = (point: SnapPoint3): SnapPoint3 => {
-        const step = Math.max(1e-6, Number(geometrySnapMoveStep) || 0.25);
         return {
           x: Math.round(point.x / step) * step,
           y: Math.round(point.y / step) * step,
@@ -23167,10 +23305,12 @@ const App: React.FC = () => {
 
       if (target === "on-grid" || target === "click-viewer") {
         if (requireFeature) {
+          const usesBoard = target === "on-grid" && board.enabled && board.snap &&
+            !pick.modifiers?.shiftKey && !!getBoardCell(geometryConstructionPlane, board, pickPoint);
           return {
-            point: snapOnConstructionPlane(geometryConstructionPlane, geometryViewportReferences.board, pickPoint,
-              GEOMETRY_ORIGIN, Math.max(1e-6, Number(geometrySnapMoveStep) || 0.25), target === "on-grid", !!pick.modifiers?.shiftKey),
-            kind: target === "on-grid" ? "grid" : "surface",
+            point: snapOnConstructionPlane(geometryConstructionPlane, board, pickPoint,
+              GEOMETRY_ORIGIN, step, target === "on-grid", !!pick.modifiers?.shiftKey),
+            kind: usesBoard ? "cell_center" : target === "on-grid" ? "grid" : "construction_plane",
           };
         }
         const point = target === "on-grid" ? snapToGrid(pickPoint) : pickPoint;
@@ -23186,7 +23326,14 @@ const App: React.FC = () => {
         ? pick.meshKey
         : null;
       const selection = geometryProbeSelectionDetails;
-      if (target === "along-selected-edge" && requireFeature) {
+      if (target === "on-selected-vertex" && !referenceMeshId) {
+        if (selection?.mode === "vertex" && !selection.stale && selection.meshKey !== geometryPendingPlacementObjectId) {
+          return { point: selection.point, kind: "vertex" };
+        }
+        const vertex = boardPlacementVertex(geometryConstructionPlane, board, pickPoint);
+        if (vertex) return { point: vertex, kind: "vertex" };
+      }
+      if (target === "on-edge-midpoint" || target === "on-plane-intersection" || (target === "along-selected-edge" && requireFeature)) {
         const selectedEdge = !referenceMeshId && selection?.mode === "edge" && !selection.stale &&
           selection.meshKey !== geometryPendingPlacementObjectId && selection.edgeVertexPair ? selection : null;
         const meshId = referenceMeshId ?? selectedEdge?.meshKey;
@@ -23195,6 +23342,16 @@ const App: React.FC = () => {
         if (!features) return null;
         const pair = selectedEdge?.edgeVertexPair;
         const segment = pair && features.edgeForVertices(...pair);
+        if (target !== "along-selected-edge") {
+          const edges = selectedEdge ? (segment ? [segment] : []) : features.segments;
+          const candidates = edges.flatMap(edge => {
+            const point = target === "on-edge-midpoint" ? placementEdgeMidpoint(edge)
+              : placementEdgeIntersection(edge, geometryConstructionPlane);
+            return point ? [point] : [];
+          });
+          const nearest = nearestPointFromList(pickPoint, candidates);
+          return nearest.point ? { point: nearest.point, kind: target === "on-edge-midpoint" ? "midpoint" : "intersection" } : null;
+        }
         const point = selectedEdge
           ? segment && nearestPointOnSegments(selectedEdge.point, [segment]).point
           : nearestPointOnSegments(pickPoint, features.segments).point;
@@ -23206,15 +23363,47 @@ const App: React.FC = () => {
         if (target === "along-selected-edge" && selection.mode === "edge") return { point: selection.point, kind: "edge" };
       }
       const referenceMesh = referenceMeshId ? proceduralMeshSet.meshes.find((entry) => entry.id === referenceMeshId) : null;
+      const referenceObject = geometryObjects.find(object => object.id === referenceMeshId);
+      if (target === "on-edge-intersection") {
+        if (!referenceMesh || selection?.mode !== "edge" || selection.stale || !selection.edgePoints) return null;
+        const [a, b] = selection.edgePoints;
+        const intersections = getGeometryPlacementFeatureEdges(referenceMesh)?.segments.flatMap(edge => {
+          const point = placementEdgePairIntersection({ a, b }, edge);
+          return point ? [point] : [];
+        }) ?? [];
+        const nearest = nearestPointFromList(pickPoint, intersections);
+        return nearest.point ? { point: nearest.point, kind: "intersection" } : null;
+      }
+      if (target === "on-local-grid") {
+        const owner = referenceMesh ?? proceduralMeshSet.meshes.find(mesh => mesh.id === geometrySelectedObjectId);
+        return owner ? { point: placementLocalGrid(pickPoint, owner.transform.position, owner.transform.rotation, step), kind: "local_grid" } : null;
+      }
+      if (target === "on-perpendicular-foot") {
+        const face = referenceMeshId && pick.faceNormal ? { origin: pickPoint, normal: pick.faceNormal }
+          : selection?.mode === "face" && !selection.stale ? { origin: selection.point, normal: selection.normal } : null;
+        const from = geometryObjects.find(object => object.id === geometrySelectedObjectId)?.transform.position ?? GEOMETRY_ORIGIN;
+        const perpendicular = face && projectToPlacementPlane(from, face.origin, face.normal);
+        return perpendicular ? { point: perpendicular, kind: "perpendicular" } : null;
+      }
       if (referenceMesh) {
         // The ray hit is already on the displayed face.
         if (target === "on-selected-face") return { point: pickPoint, kind: "surface" };
-        const primitives = getGeometryPlacementSnapPrimitives(referenceMesh);
+        if (target === "on-nearest-surface") return { point: pickPoint, kind: "nearest" };
+        if (target === "on-surface-normal") return pick.faceNormal ? { point: pickPoint, kind: "surface_normal" } : null;
+        if (target === "on-object-centre") {
+          const centre = getGeometryPlacementObjectCentre(referenceMesh);
+          return centre ? { point: centre, kind: "object_center" } : null;
+        }
+        if (target === "on-face-centre") {
+          const centre = primitivePlacementFaceCentre(referenceObject, pickPoint);
+          return centre ? { point: centre, kind: "face_center" }
+            : pick.triangleCentre ? { point: pick.triangleCentre, kind: "triangle_center" } : null;
+        }
         if (target === "on-selected-vertex") {
-          const nearest = nearestPointFromList(pickPoint, primitives.vertices);
+          const nearest = nearestPointFromList(pickPoint, getGeometryPlacementSnapPrimitives(referenceMesh).vertices);
           if (nearest.point) return { point: nearest.point, kind: "vertex" };
-        } else {
-          const nearest = nearestPointOnSegments(pickPoint, primitives.edgeSegments);
+        } else if (target === "along-selected-edge") {
+          const nearest = nearestPointOnSegments(pickPoint, getGeometryPlacementSnapPrimitives(referenceMesh).edgeSegments);
           if (nearest.point) return { point: nearest.point, kind: "edge" };
         }
       }
@@ -23229,7 +23418,10 @@ const App: React.FC = () => {
       geometryProbeSelectionDetails,
       geometrySnapMoveStep,
       getGeometryPlacementFeatureEdges,
+      getGeometryPlacementObjectCentre,
       getGeometryPlacementSnapPrimitives,
+      geometryObjects,
+      geometrySelectedObjectId,
       proceduralMeshSet.meshes,
     ]
   );
@@ -23269,22 +23461,38 @@ const App: React.FC = () => {
   ]);
   const seatingHeight = primitiveSeatingHeight(geometryGalleryPreviewRecipe);
   const seatingGuidance = seatingHeight === null ? GEOMETRY_SEATING_RECIPE_GUIDANCE : GEOMETRY_SEATING_GUIDANCE;
-  const resolveGeometrySeatedPose = useCallback((pick: SurfaceViewerPlacementPick): PrimitivePlacementPose | null => {
+  const resolveGeometrySeatedPose = useCallback((pick: SurfaceViewerPlacementPick): GeometryPrimitivePose | null => {
     if (!pick.meshKey || !pick.faceNormal || seatingHeight === null) return null;
     const reference = geometryObjects.find(object => object.id === pick.meshKey);
     if (reference?.type !== "box" || !reference.visible) return null;
     const { width, height, depth } = reference.params;
     if (![width, height, depth].every(value => Number.isFinite(Number(value)) && Number(value) > 0)) return null;
-    return seatPrimitiveOnPlane(pick.point, pick.faceNormal, seatingHeight);
+    const pose = seatPrimitiveOnPlane(pick.point, pick.faceNormal, seatingHeight);
+    return pose ? { ...pose, snap: "face_plane" } : null;
   }, [geometryObjects, seatingHeight]);
-  const resolveGeometryPrimitivePose = useCallback((pick: SurfaceViewerPlacementPick): PrimitivePlacementPose | null => {
+  const resolveGeometryPrimitivePose = useCallback((pick: SurfaceViewerPlacementPick): GeometryPrimitivePose | null => {
     if (geometryPrimitiveSeatOnFace && !pick.modifiers.ctrlKey) return resolveGeometrySeatedPose(pick);
     const resolved = resolveGeometryPlacementTarget(pick, true, geometryPrimitiveSeatOnFace);
-    return resolved ? { position: resolved.point } : null;
-  }, [geometryPrimitiveSeatOnFace, resolveGeometryPlacementTarget, resolveGeometrySeatedPose]);
+    if (!resolved) return null;
+    const alignedRotation = resolved.kind === "surface_normal" && pick.faceNormal
+      ? primitivePlacementNormal(pick.faceNormal) : undefined;
+    if (geometryGalleryPreviewRecipe?.type !== "sphere") return {
+      position: resolved.point, snap: resolved.kind, rotation: alignedRotation,
+    };
+    const radius = Number(geometryGalleryPreviewRecipe.params?.radius ?? GEOMETRY_OBJECT_REGISTRY.sphere.defaultParams.radius);
+    const position = spherePlacementPosition(resolved.point, geometryConstructionPlane, geometryViewportReferences.board, radius, geometrySpherePlacement);
+    if (!position || !Object.values(position).every(Number.isFinite)) return null;
+    const sphereSnap = geometrySpherePlacement.mode === "tangent-to-plane" ? "tangent"
+      : geometrySpherePlacement.mode === "centre-on-plane" ? "construction_plane"
+      : geometrySpherePlacement.mode === "above-cell" ? "cell_center" : resolved.kind;
+    return { position, snap: sphereSnap, rotation: geometrySpherePlacement.align
+      ? primitivePlacementNormal(geometryConstructionPlane.normal) : alignedRotation };
+  }, [geometryConstructionPlane, geometryGalleryPreviewRecipe, geometryPrimitiveSeatOnFace, geometrySpherePlacement,
+    geometryViewportReferences.board, resolveGeometryPlacementTarget, resolveGeometrySeatedPose]);
   const geometryPrimitivePreviewPose = useMemo(() => {
     if (!geometryPrimitiveTarget)
       return geometryPrimitiveHover ? resolveGeometryPrimitivePose(geometryPrimitiveHover) : null;
+    if ("pick" in geometryPrimitiveTarget) return resolveGeometryPrimitivePose(geometryPrimitiveTarget.pick);
     if (!("face" in geometryPrimitiveTarget)) return geometryPrimitiveTarget;
     const { face, revision } = geometryPrimitiveTarget;
     return face.meshKey && (geometryObjectRevisionById[face.meshKey] ?? 0) === revision
@@ -23295,17 +23503,20 @@ const App: React.FC = () => {
     if (fromDrop) geometryPrimitiveDroppedRef.current = true;
     const pose = pick && resolveGeometryPrimitivePose(pick);
     if (!pick || !pose) {
+      setGeometryPrimitiveTarget(null);
+      setGeometryPrimitiveHover(pick);
       if (geometryPrimitiveSeatOnFace || geometryCreatePlacementTarget === "along-selected-edge") {
-        setGeometryPrimitiveTarget(null);
-        setGeometryPrimitiveHover(pick);
         setGeometryPrimitivePlacementMessage(geometryPrimitiveSeatOnFace ? seatingGuidance : GEOMETRY_EDGE_PLACEMENT_GUIDANCE);
+      } else if (geometryGalleryPreviewRecipe?.type === "sphere" && geometrySpherePlacement.mode === "above-cell") {
+        setGeometryPrimitivePlacementMessage("Choose a point within the enabled board and enter a nonnegative height.");
       } else {
-        setGeometryPrimitivePlacementMessage("Choose a visible surface or use free placement.");
+        setGeometryPrimitivePlacementMessage("No eligible target at this point. Choose a visible feature or another snap target.");
       }
       return;
     }
     setGeometryPrimitiveTarget(geometryPrimitiveSeatOnFace && !pick.modifiers.ctrlKey && pick.meshKey
-      ? { face: pick, revision: geometryObjectRevisionById[pick.meshKey] ?? 0 } : pose);
+      ? { face: pick, revision: geometryObjectRevisionById[pick.meshKey] ?? 0 }
+      : geometryGalleryPreviewRecipe?.type === "sphere" ? { pick } : pose);
     if (geometryViewportReferences.board.enabled && !pick.meshKey) {
       setGeometryBoardCell(getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, pose.position));
     }
@@ -23313,9 +23524,15 @@ const App: React.FC = () => {
   };
   const confirmGeometryPrimitivePlacement = useCallback(() => {
     if (!geometryPrimitivePreviewPose || geometryGallerySelectedCard?.id !== geometryPrimitivePlacement || !geometryGalleryPreviewRecipe) return;
-    createGeometryGalleryRecipe(geometryGallerySelectedCard, geometryGalleryPreviewRecipe,
+    const maintain = geometryGalleryPreviewRecipe.type === "sphere" && geometrySpherePlacement.mode === "tangent-to-plane" &&
+      geometrySpherePlacement.maintain;
+    const recipe = maintain ? { ...geometryGalleryPreviewRecipe, params: { ...geometryGalleryPreviewRecipe.params,
+      [SPHERE_PLANE_CONTACT_PARAM]: JSON.stringify({ axis: geometryViewportReferences.axis, offset: geometryConstructionPlane.offset }),
+    } } : geometryGalleryPreviewRecipe;
+    createGeometryGalleryRecipe(geometryGallerySelectedCard, recipe,
       geometryPrimitivePreviewPose.position, geometryPrimitivePreviewPose.rotation);
-  }, [createGeometryGalleryRecipe, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePlacement, geometryPrimitivePreviewPose]);
+  }, [createGeometryGalleryRecipe, geometryConstructionPlane.offset, geometryGalleryPreviewRecipe, geometryGallerySelectedCard,
+    geometryPrimitivePlacement, geometryPrimitivePreviewPose, geometrySpherePlacement, geometryViewportReferences.axis]);
   useEffect(() => {
     if (!geometryPrimitivePlacement) return;
     const updateModifier = (event: KeyboardEvent, pressed: boolean) => {
@@ -23326,7 +23543,7 @@ const App: React.FC = () => {
     const onKeyDown = (event: KeyboardEvent) => {
       updateModifier(event, true);
       const target = event.target as HTMLElement | null;
-      const canUseEnter = !target?.closest("button, select, summary, textarea, [contenteditable=true]");
+      const canUseEnter = !target?.closest("button, input, select, summary, textarea, [contenteditable=true]");
       if (event.key !== "Escape" && !(event.key === "Enter" && canUseEnter && !event.repeat)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -23368,13 +23585,14 @@ const App: React.FC = () => {
       geometryObjectOriginSnapEnabled ||
       geometryBboxCornerSnapEnabled ||
       geometryFacePlaneSnapEnabled ||
-      geometryGroundPlaneSnapEnabled,
+      geometryGroundPlaneSnapEnabled || geometryPreciseDragTarget === "edge" || geometryPreciseDragTarget === "intersection",
     [
       geometryBboxCornerSnapEnabled,
       geometryEdgeSnapEnabled,
       geometryFaceCenterSnapEnabled,
       geometryFacePlaneSnapEnabled,
       geometryGroundPlaneSnapEnabled,
+      geometryPreciseDragTarget,
       geometryObjectCenterSnapEnabled,
       geometryObjectOriginSnapEnabled,
       geometrySurfaceSnapEnabled,
@@ -23390,6 +23608,8 @@ const App: React.FC = () => {
       objectCenters: [] as SnapPoint3[],
       objectOrigins: [] as SnapPoint3[],
       bboxCorners: [] as SnapPoint3[],
+      featureEdges: [] as SnapSegment3[],
+      intersections: [] as SnapPoint3[],
     };
     if (!geometryAdvancedSnapActive) return empty;
 
@@ -23400,6 +23620,8 @@ const App: React.FC = () => {
     const objectCenters: SnapPoint3[] = [];
     const objectOrigins: SnapPoint3[] = [];
     const bboxCorners: SnapPoint3[] = [];
+    const featureEdges: SnapSegment3[] = [];
+    const intersections: SnapPoint3[] = [];
     const sceneObjectById = new Map<string, GeometryObject | GeometryDatasetMeshObject>();
     for (const object of geometryObjects) sceneObjectById.set(object.id, object);
     for (const object of geometryDatasetMeshObjects) sceneObjectById.set(object.id, object);
@@ -23411,6 +23633,19 @@ const App: React.FC = () => {
 
     for (const mesh of proceduralMeshSet.meshes) {
       if (mesh.id === geometrySelectedObjectId) continue;
+      if (geometryPreciseDragTarget === "edge" || geometryPreciseDragTarget === "intersection") {
+        const segments = getGeometryPlacementFeatureEdges(mesh)?.segments ?? [];
+        for (const edge of segments) {
+          if (geometryPreciseDragTarget === "edge") {
+            if (featureEdges.length >= 8000) break;
+            featureEdges.push(edge);
+          } else {
+            if (intersections.length >= 8000) break;
+            const hit = placementEdgeIntersection(edge, geometryConstructionPlane);
+            if (hit) intersections.push(hit);
+          }
+        }
+      }
       const worldMesh = transformSurfaceMeshByGeometryTransform(
         mesh,
         (mesh.transform as GeometryObjectTransform | undefined) ?? identityTransform
@@ -23526,9 +23761,12 @@ const App: React.FC = () => {
       }
     }
 
-    return { vertices, edgePoints, facePoints, surfaceTriangles, objectCenters, objectOrigins, bboxCorners };
+    return { vertices, edgePoints, facePoints, surfaceTriangles, objectCenters, objectOrigins, bboxCorners, featureEdges, intersections };
   }, [
     geometryAdvancedSnapActive,
+    geometryConstructionPlane,
+    geometryPreciseDragTarget,
+    getGeometryPlacementFeatureEdges,
     geometryBboxCornerSnapEnabled,
     geometryEdgeSnapEnabled,
     geometryFaceCenterSnapEnabled,
@@ -30086,13 +30324,7 @@ const App: React.FC = () => {
       return;
     }
     const bounds = boundsFromPositions(resolved.mesh.positions);
-    const center = bounds
-      ? {
-          x: 0.5 * (bounds.min[0] + bounds.max[0]),
-          y: 0.5 * (bounds.min[1] + bounds.max[1]),
-          z: 0.5 * (bounds.min[2] + bounds.max[2]),
-        }
-      : { x: 0, y: 0, z: 0 };
+    const center = geometrySectionFrameCenter(resolved.object, bounds);
     const controls = sectionControlsForWorldPlane({ origin: selected.origin, normal: selected.direction }, center);
     if (!controls) {
       setGeometryCreateActionStatus("Derived plane is invalid.");
@@ -33127,7 +33359,7 @@ const App: React.FC = () => {
   ]);
   const geometryProceduralSnapPreviewPointSet = useMemo<OverlayPointSet[] | null>(() => {
     if (geometryMode !== "procedural" || !geometrySnapPreview) return null;
-    const colorByKind: Record<GeometrySnapPreviewKind, number> = {
+    const colorByKind: Partial<Record<GeometrySnapPreviewKind, number>> = {
       grid: 0x1d4ed8,
       vertex: 0x16a34a,
       edge: 0xf59e0b,
@@ -33142,7 +33374,7 @@ const App: React.FC = () => {
     return [
       {
         points: [geometrySnapPreview.point],
-        color: colorByKind[geometrySnapPreview.kind],
+        color: colorByKind[geometrySnapPreview.kind] ?? 0x155a9d,
         size: 0.1,
         opacity: 0.98,
       },
@@ -37263,7 +37495,7 @@ const App: React.FC = () => {
     const { min, max } = volumeScalarRange;
     if (!Number.isFinite(min) || !Number.isFinite(max)) return;
     const hasZero = min <= 0 && max >= 0;
-    const fallback = hasZero ? 0 : (min + max) * 0.5;
+    const fallback = hasZero ? 0 : min + (max - min) * 0.5;
     if (!Number.isFinite(volumeIsoValue) || volumeIsoValue < min || volumeIsoValue > max) {
       setVolumeIsoValue(fallback);
     }
@@ -47173,6 +47405,9 @@ const App: React.FC = () => {
     const sectionSummary: GeometrySectionAnalysisSummary = {
       sectionLength: geometrySectionPreview.section.curveLength,
       sectionEnclosedArea: geometrySectionPreview.section.area,
+      ...(geometrySectionVolumes ? {
+        sideVolumes: "reason" in geometrySectionVolumes ? { reason: geometrySectionVolumes.reason } : geometrySectionVolumes.volume,
+      } : {}),
       ...(geometrySectionPreview.areaProperties ? { areaProperties: geometrySectionPreview.areaProperties } : {}),
       ...(geometrySectionPreview.section.faceAligned ? { faceAligned: true } : {}),
       ...(geometrySectionPreview.section.areaUnavailableReason ? { areaUnavailableReason: geometrySectionPreview.section.areaUnavailableReason } : {}),
@@ -47184,6 +47419,7 @@ const App: React.FC = () => {
       parameters: {
         planePreset: geometrySectionPlanePreset,
         planeOffset: geometrySectionPlaneOffset,
+        ...(geometrySectionVolumes ? { includeSideVolumes: true, reportBasis: "mesh" } : {}),
         planeOrigin: [
           geometrySectionPreview.planeOrigin.x,
           geometrySectionPreview.planeOrigin.y,
@@ -47205,6 +47441,7 @@ const App: React.FC = () => {
     geometrySectionPlaneOffset,
     geometrySectionPlanePreset,
     geometrySectionPreview,
+    geometrySectionVolumes,
     runGeometryQuickAnalysis,
   ]);
   const handleRunGeometryQuickDifferential = useCallback(
@@ -68616,11 +68853,13 @@ case "mobius":
   const canRepairMeshTopology = !surfaceInspectorTopologyFastPreview && !!exactActiveMesh?.indices &&
     topologyInspectionMesh === exactActiveMesh;
   const [reportedMeshCrossing, setReportedMeshCrossing] = useState<{
-    mesh: SurfaceMeshData;
+    mesh: Pick<SurfaceMeshData, "positions" | "indices">;
+    activeMesh: SurfaceMeshData;
     document: MeshDocument;
     pair: MeshCrossingPair;
+    recordedRevision: number | null;
   } | null>(null);
-  const activeReportedMeshCrossing = canRepairMeshTopology && reportedMeshCrossing?.mesh === exactActiveMesh &&
+  const activeReportedMeshCrossing = canRepairMeshTopology && reportedMeshCrossing?.activeMesh === exactActiveMesh &&
     reportedMeshCrossing.document === meshKernelDocument ? reportedMeshCrossing : null;
   const currentTopologyAdapter = useCallback((mesh: SurfaceMeshData, expected: MeshDocument) => {
     const boundSource = meshDocumentSourceRef.current;
@@ -68697,20 +68936,20 @@ case "mobius":
   useEffect(() => {
     setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
   }, [inspectedMeshComponent]);
-  const focusMeshCrossing = useCallback((mesh: SurfaceMeshData, pair: MeshCrossingPair) => {
+  const focusMeshCrossing = useCallback((mesh: Pick<SurfaceMeshData, "positions" | "indices">, pair: MeshFacePair) => {
     if (!mesh.indices) return;
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     setMeshWindingPreview(null);
     setMeshVertexSplit(null);
     setReportedMeshCrossing(null);
-    const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
-    const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
-      const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
-      return [0, 3, 6].map(offset => Math.hypot(
+    const patches = [pair.firstFace, pair.secondFace].map(face => meshCrossingFacePatch(mesh.positions, mesh.indices!, face));
+    const target = pair.segment
+      ? new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5)
+      : new THREE.Box3().setFromArray(patches[0]).union(new THREE.Box3().setFromArray(patches[1])).getCenter(new THREE.Vector3());
+    const radius = Math.max(...patches.flatMap(patch => [0, 3, 6].map(offset => Math.hypot(
         patch[offset] - target.x, patch[offset + 1] - target.y, patch[offset + 2] - target.z,
-      ));
-    }));
+    ))));
     frameMeshTopologyTarget(target, radius);
   }, [frameMeshTopologyTarget]);
   const meshCrossings = useMeshComponentCrossings(meshComponents.current, inspectedMeshComponent?.component, currentTopologyAdapter, focusMeshCrossing);
@@ -68720,21 +68959,28 @@ case "mobius":
   useEffect(() => clearMeshCrossingHighlight(), [inspectedMeshComponent, clearMeshCrossingHighlight]);
   useEffect(() => {
     setReportedMeshCrossing(current =>
-      canRepairMeshTopology && current?.mesh === exactActiveMesh && current.document === meshKernelDocument ? current : null);
+      canRepairMeshTopology && current?.activeMesh === exactActiveMesh && current.document === meshKernelDocument ? current : null);
   }, [canRepairMeshTopology, exactActiveMesh, meshKernelDocument]);
   const handleShowReportedMeshCrossing = useCallback((
     source: MeshSelfCrossingEvidence["source"], recorded: MeshSelfCrossingEvidence["examples"][number],
+    history?: { project: Math3DProject; read: ProjectResourceReader },
   ): string | null => {
     setReportedMeshCrossing(null);
     clearMeshCrossingHighlight();
-    const mesh = meshComponentSource;
+    const activeMesh = meshComponentSource;
     const document = meshKernelDocument;
-    if (!mesh?.indices || !document || !currentTopologyAdapter(mesh, document) ||
-        !matchesMeshSelfCrossingSource(source, document.identity, document.source.resource.checksum)) {
+    if (!activeMesh?.indices || !document || !currentTopologyAdapter(activeMesh, document)) {
+      return "Open the report's full indexed Mesh to show a crossing.";
+    }
+    const current = matchesMeshSelfCrossingSource(source, document.identity, document.source.resource.checksum);
+    if (!current && (!history || source.id !== document.identity.id)) {
       return "The active Mesh revision or checksum differs from the report. Open the recorded revision to show a crossing.";
     }
+    let mesh: Pick<SurfaceMeshData, "positions" | "indices"> = activeMesh;
     let pair: MeshCrossingPair | null;
     try {
+      if (!current && history) mesh = readProjectRecordedMeshCrossingSource(history.project, source, history.read);
+      if (!mesh.indices) return "The recorded Mesh is not indexed.";
       pair = verifyRecordedMeshCrossing(mesh.positions, mesh.indices, recorded);
     } catch (error) {
       return error instanceof Error ? error.message : "The reported crossing could not be checked.";
@@ -68742,7 +68988,7 @@ case "mobius":
     if (!pair) return "The reported face pair has no verified proper crossing on this Mesh.";
     selectMeshComponent(null);
     focusMeshCrossing(mesh, pair);
-    setReportedMeshCrossing({ mesh, document, pair });
+    setReportedMeshCrossing({ mesh, activeMesh, document, pair, recordedRevision: current ? null : source.revision });
     setSurfacesLeftTab("scene");
     setMeshWorkspaceLeftTab("scene");
     setRightPanelTab("inspector");
@@ -68767,7 +69013,9 @@ case "mobius":
         { positions: meshCrossingFacePatch(positions, indices, activeMeshCrossing.secondFace), color: 0xf59e0b,
           opacity: 0.66, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 221 },
       ];
-      const lines: OverlayPolylineGroup[] = [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
+      const lines: OverlayPolylineGroup[] = activeMeshCrossing.segment
+        ? [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }]
+        : [];
       return { lines, patches };
     }
     if (windingResult?.kind === "repair") {
@@ -69086,11 +69334,12 @@ case "mobius":
     const testWindow = window as Window & { __MATH3D_E2E_MESH_CROSSING__?: () => unknown };
     testWindow.__MATH3D_E2E_MESH_CROSSING__ = () => activeMeshCrossing ? {
       ...activeMeshCrossing,
+      recordedRevision: activeReportedMeshCrossing?.recordedRevision ?? null,
       patches: meshTopologyInspectionOverlays?.patches.map(patch => Array.from(patch.positions)),
       cameraTarget: viewportDebugPrimary?.camera.target ?? null,
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_CROSSING__; };
-  }, [activeMeshCrossing, meshTopologyInspectionOverlays, viewportDebugPrimary]);
+  }, [activeMeshCrossing, activeReportedMeshCrossing, meshTopologyInspectionOverlays, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_VERTEX_SPLIT__?: () => unknown };
@@ -79596,11 +79845,7 @@ case "mobius":
       setGeometryReportNotice("The recorded source mesh is unavailable.");
       return;
     }
-    const controls = sectionControlsForWorldPlane(plane, {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    });
+    const controls = sectionControlsForWorldPlane(plane, geometrySectionFrameCenter(source.object, bounds));
     if (!controls) {
       setGeometryReportNotice("The recorded section plane is invalid.");
       return;
@@ -79611,7 +79856,7 @@ case "mobius":
     setGeometryQuickAnalysisSelectedResultId(id);
     applyGeometrySectionPlaneControls(controls.normal, controls.offset);
     setGeometrySectionSourceDerivedId(null);
-    setGeometrySectionVolumeView(null);
+    setGeometrySectionVolumeView(hasRecordedSectionSideVolumes(result) ? { sourceId, view: "whole" } : null);
     setGeometrySectionSaveStatus(`Restored measured cut on ${source.object.name}.`);
     setGeometryRightPanelTab("analysis");
     updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
@@ -85054,14 +85299,18 @@ case "mobius":
   const linkedRevolutionSource = additionalSurface?.format === "math3d.surface-document" &&
     additionalSurface.source.definition.settings?.linkedRevolutionStudy === true
     ? restoredProjectRef.current?.workspace.relations.find(relation => relation.operation === "graph2d.revolve-surface" &&
-      relation.target.type === "document" && relation.target.generation.documentId === additionalSurface.identity.id)
+      relation.target.type === "document" &&
+      matchesScientificSourceGeneration(relation.target.generation, viewerSourceFromDocument(additionalSurface)))
     : undefined;
-  const openLinkedRevolutionGraph = () => {
+  const openLinkedRevolutionGraph = (): RevolutionGraphSource => {
+    const restored = restoredProjectRef.current;
     const graphId = linkedRevolutionSource?.sources[0]?.documentId;
-    const objectId = (linkedRevolutionSource?.parameters as Record<string, unknown> | undefined)?.sourceObjectId;
-    if (!graphId || typeof objectId !== "string" || !navigateRestoredDocument(graphId, "graph2d")) return;
-    if (graph2dAdapterRef.current?.document().source.objects.some(object => object.id === objectId))
-      commitGraph2DSelection({ objectId, probe: null });
+    if (!restored || !linkedRevolutionSource || !graphId) return { status: "unavailable" };
+    const source = resolveRevolutionGraphSource(restored.workspace, linkedRevolutionSource, restored.graphs.get(graphId)?.document());
+    if (source.status !== "current") return source;
+    if (!navigateRestoredDocument(graphId, "graph2d")) return { status: "unavailable" };
+    commitGraph2DSelection({ objectId: source.objectId, probe: null });
+    return source;
   };
   const nativeSavedSurface = !additionalActiveId && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter && restoredProjectRef.current?.surfaces.has(restoredSurfaceAdapter.document().identity.id) ? restoredSurfaceAdapter.document() : null;
   const savedSurfaceMeshChoices = useMemo(() => {
@@ -85187,11 +85436,11 @@ case "mobius":
     }
     return { parameterCoordinates, selected: selectionMask.selected.slice() };
   }, [convergenceAvailability.selection, selectionMask, surfaceChartSamples, surfaceSampleSet?.samples]);
-  const runSurfaceConvergence = (scope: "whole" | "selection" | SurfaceChartBounds) => {
+  const runSurfaceConvergence = (scope: "whole" | "selection" | SurfaceChartBounds, fluxField?: SurfaceConvergenceInput["fluxField"]) => {
     if (surfaceConvergenceJob.current || !convergenceAvailability.whole || (scope === "selection" && !convergenceFootprint)) return;
     const definition = activeCanonicalSurfaceDefinition;
     const chartBounds = typeof scope === "object" ? scope : undefined;
-    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null, chartBounds };
+    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null, chartBounds, fluxField };
     const job: { worker: Worker | null } = { worker: null };
     const started = performance.now();
     surfaceConvergenceJob.current = job;
@@ -85209,8 +85458,8 @@ case "mobius":
       const method = result.method === "implicit-isosurface" ? "mesh-approximation" : "composite";
       const request = createSurfaceAnalysisRequest({ requestId: `surface-convergence:${definition.identity.key}:${Date.now()}`,
         kind: "surface-convergence", definition, domain: "surface", method,
-        parameters: { scope: result.scope, resolutionCount: result.rows.length, ...chartBounds },
-        requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison"] });
+        parameters: { scope: result.scope, resolutionCount: result.rows.length, ...chartBounds, ...(fluxField ? { fluxField } : {}) },
+        requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison", ...(fluxField ? ["signed flux"] : [])] });
       const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
         surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
         method, units: definition.units, orientation: definition.orientation, warnings: [...definition.warnings], data: result };
@@ -86165,7 +86414,8 @@ case "mobius":
     ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector>
     : <>
       {linkedRevolutionSource && activeSavedSurfaceBinding && <section aria-label="Linked revolution study">
-        <button type="button" onClick={openLinkedRevolutionGraph}>Open source Graph</button>
+        <RevolutionGraphSourcePanel key={linkedRevolutionSource.relationId}
+          revision={linkedRevolutionSource.sources[0]!.revision} onOpen={openLinkedRevolutionGraph} />
         <button type="button" onClick={() => {
           const profile = restoredProjectRef.current?.workspace.relations.find(relation =>
             relation.operation === "surface.revolve-captured-curve" && relation.target.type === "document" &&
@@ -86521,7 +86771,8 @@ case "mobius":
                             selfCrossingsIncluded: meshCrossings.selfCrossingsIncluded,
                             onChoose: meshCrossings.choose,
                             onRun: meshCrossings.run,
-                            onRunSelf: meshCrossings.runSelf,
+                            onRunSelf: () => meshCrossings.runSelf(),
+                            onRunCoplanarOverlaps: () => meshCrossings.runSelf(true),
                             onIncludeSelfCrossings: meshCrossings.includeSelfCrossings,
                             onCancel: meshCrossings.cancel,
                             onInspect: meshCrossings.inspect,
@@ -86552,6 +86803,7 @@ case "mobius":
                         reportedCrossing: activeReportedMeshCrossing ? {
                           firstFace: activeReportedMeshCrossing.pair.firstFace,
                           secondFace: activeReportedMeshCrossing.pair.secondFace,
+                          recordedRevision: activeReportedMeshCrossing.recordedRevision,
                           onClear: () => setReportedMeshCrossing(null),
                         } : undefined,
                         vertexSplit: {
@@ -86900,8 +87152,275 @@ case "mobius":
   };
   const geometryUseFullViewportStrip = !geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
     geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout;
+  const geometryDisplayOptions = geometryUseFullViewportStrip && (
+    <ViewerControlGroup
+      label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
+      density={geometryViewerControlsDensity}
+      style={{ flex: geometryViewerControlsDensity === "compact" ? "2 1 390px" : "2 1 520px" }}
+    >
+    <label style={viewerControlCheckStyle}>
+      <input
+        type="checkbox"
+        checked={geometryWireframe}
+        onChange={(e) => setGeometryWireframe(e.target.checked)}
+      />
+      Wireframe
+    </label>
+    <label style={viewerControlCheckStyle}>
+      <input
+        type="checkbox"
+        checked={geometryShowPlanes}
+        onChange={(e) => setGeometryShowPlanes(e.target.checked)}
+      />
+      {geometryViewerControlsDensity === "compact" ? "Coords" : "Coordinates"}
+    </label>
+    {geometryShowPlanes && (
+      <>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showXY}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showXY: e.target.checked,
+          }))
+        }
+      />
+      XY
+    </label>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showXZ}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showXZ: e.target.checked,
+          }))
+        }
+      />
+      XZ
+    </label>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showYZ}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showYZ: e.target.checked,
+          }))
+        }
+      />
+      YZ
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showGrid}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showGrid: e.target.checked,
+          }))
+        }
+      />
+      Major
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes && planeGridSettings.showGrid ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showMinorGrid}
+        disabled={!geometryShowPlanes || !planeGridSettings.showGrid}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showMinorGrid: e.target.checked,
+          }))
+        }
+      />
+      Minor
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showLabels}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showLabels: e.target.checked,
+          }))
+        }
+      />
+      Labels
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes && planeGridSettings.showLabels ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showAxisLabels}
+        disabled={!geometryShowPlanes || !planeGridSettings.showLabels}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showAxisLabels: e.target.checked,
+          }))
+        }
+      />
+      Axes
+    </label>
+      </>
+    )}
+    {geometryMode === "procedural" && (
+      <>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={geometryShowViewportBadges}
+            onChange={(e) => setGeometryShowViewportBadges(e.target.checked)}
+          />
+          Badges
+        </label>
+        <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
+          Notes
+          <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
+            value={geometryNoteDisplayMode}
+            onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
+            style={{ fontSize: 11 }}>
+            <option value="off">Off</option>
+            <option value="pins">Pins</option>
+            <option value="labels">Labels</option>
+            <option value="all">All</option>
+          </select>
+          <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
+        </label>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={showGeometryDependencyOverlay}
+            onChange={(e) => setShowGeometryDependencyOverlay(e.target.checked)}
+          />
+          {geometryViewerControlsDensity === "compact" ? "Deps" : "Dependencies"}
+        </label>
+        <label
+          title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
+          style={viewerControlCheckStyle}
+        >
+          <input
+            type="checkbox"
+            data-testid="geometry-display-command-preview-overlays-toggle"
+            checked={commandPreviewOverlaysVisible}
+            onChange={(event) => setCommandPreviewOverlaysVisible(event.target.checked)}
+          />
+          {geometryViewerControlsDensity === "compact" ? "Preview" : "Command preview"}
+        </label>
+      </>
+    )}
+    <label style={{ ...viewerControlCheckStyle, gap: 5 }}>
+      Opacity
+      <input
+        type="range"
+        min={0.2}
+        max={1}
+        step={0.05}
+        value={geometryOpacity}
+        onChange={(e) => setGeometryOpacity(Math.max(0.2, Math.min(1, Number(e.target.value))))}
+      />
+    </label>
+    {(geometryMode === "scratch" || geometryMode === "workbook") && (
+      <>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionEnabled(e.target.checked)}
+          />
+          Projections
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionXY}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionXY(e.target.checked)}
+          />
+          P-XY
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionYZ}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionYZ(e.target.checked)}
+          />
+          P-YZ
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionZX}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionZX(e.target.checked)}
+          />
+          P-ZX
+        </label>
+      </>
+    )}
+    </ViewerControlGroup>
+  );
   const geometryViewportTools = (
     <GeometryViewportTools
+      displayOptions={geometryViewerControlsDensity === "compact" && geometryDisplayOptions}
+      selectionOptions={geometryUseFullViewportStrip && geometryInlineObjectControls && geometryObjectControls}
       projection={geometryViewportProjection}
       onProjection={setGeometryViewportProjection}
       direction={geometryViewportOrientation === "free" && geometryViewPreset === "planar" ? "xy" : geometryViewportOrientation}
@@ -87015,11 +87534,7 @@ case "mobius":
   const handleGeometryInspectorSection = () => {
     const bounds = geometryInspectedMesh?.bounds;
     if (!bounds) return;
-    const centre = {
-      x: (bounds.min[0] + bounds.max[0]) / 2,
-      y: (bounds.min[1] + bounds.max[1]) / 2,
-      z: (bounds.min[2] + bounds.max[2]) / 2,
-    };
+    const centre = geometrySectionFrameCenter(geometryInspectedObject, bounds);
     const controls = sectionControlsForWorldPlane(geometryConstructionPlane, centre);
     if (!controls) return;
     openGeometryToolbarPanel("analysis", { prepareComparison: false });
@@ -92220,6 +92735,10 @@ case "mobius":
                     resourceChecksum={meshKernelDocument?.source.resource.checksum}
                     selfCrossingEvidence={meshCrossings.selfCrossingEvidence}
                     onShowReportedCrossing={meshComponentSource ? handleShowReportedMeshCrossing : undefined}
+                    onShowRecordedCrossing={meshComponentSource && activeNotebookProjectRef.current ? (source, pair) => {
+                      const project = activeNotebookProjectRef.current;
+                      return handleShowReportedMeshCrossing(source, pair, project ? { project, read: readCurrentProjectResource } : undefined);
+                    } : undefined}
                     store={meshAnalysisResultStore}
                     resolveResult={resolveMeshReportResult}
                     snapshots={activeNotebookProjectRef.current?.meshReports}
@@ -100985,6 +101504,11 @@ case "mobius":
                         </button>
                       );
                     })}
+                    {geometryProceduralPanelTab === "scene" && geometryExplorerIsolation && (
+                      <button type="button" className="geometry-end-isolation" onClick={showGeometryExplorerObjects}>
+                        End isolation
+                      </button>
+                    )}
                   </nav>
                 )}
 
@@ -101471,9 +101995,6 @@ case "mobius":
                     <>
                     <div className="geometry-button-row">
                       <button type="button" onClick={openGeometryAddObjectPanel}>Add object</button>
-                      {geometryExplorerIsolation && (
-                        <button type="button" onClick={showGeometryExplorerObjects}>End isolation</button>
-                      )}
                     </div>
                     <GeometrySceneExplorer
                       entries={geometryExplorerEntries}
@@ -105140,6 +105661,13 @@ case "mobius":
                             <label><input type="checkbox" checked={geometryObjectOriginSnapEnabled} onChange={(e) => setGeometryObjectOriginSnapEnabled(e.target.checked)} style={{ marginRight: 6 }} />Object origin snap</label>
                             <label><input type="checkbox" checked={geometryBboxCornerSnapEnabled} onChange={(e) => setGeometryBboxCornerSnapEnabled(e.target.checked)} style={{ marginRight: 6 }} />Bounding box corner snap</label>
                             <label><input type="checkbox" checked={geometryGroundPlaneSnapEnabled} onChange={(e) => setGeometryGroundPlaneSnapEnabled(e.target.checked)} style={{ marginRight: 6 }} />Ground plane snap (Z=0)</label>
+                            <label>Additional move snap <select value={geometryPreciseDragTarget}
+                              onChange={event => {
+                                setGeometryPreciseDragTarget(event.currentTarget.value as GeometryPreciseDragTarget);
+                                setGeometrySnapPreview(null);
+                              }}>
+                              {GEOMETRY_PRECISE_DRAG_TARGETS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                            </select></label>
                             <div style={{ fontSize: 10, color: "#64748b" }}>
                               Snap candidates are computed from visible scene objects (excluding the selected object).
                             </div>
@@ -105242,6 +105770,28 @@ case "mobius":
                               />
                               Uniform scale lock
                             </label>
+                            <GeometryRelativePlacement key={geometrySelectedSceneObject.id}
+                              references={[...geometryObjects, ...geometryDatasetMeshObjects].filter(object =>
+                                object.visible && object.id !== geometrySelectedSceneObject.id)}
+                              resolve={id => {
+                                const mesh = proceduralMeshSet.meshes.find(entry => entry.id === id);
+                                const centre = mesh && getGeometryPlacementObjectCentre(mesh);
+                                return mesh && centre ? { centre, rotation: mesh.transform.rotation } : null;
+                              }}
+                              onPlace={position => handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position })}
+                              disabled={geometryLockedObjectIds.has(geometrySelectedSceneObject.id)} />
+                            {geometrySelectedObject?.type === "sphere" && (() => {
+                              const contact = readSpherePlaneContact(geometrySelectedObject.params[SPHERE_PLANE_CONTACT_PARAM]);
+                              const frame = contact ? geometryConstructionFrame(contact.axis, contact.offset) : geometryConstructionPlane;
+                              const id = geometrySelectedObject.id;
+                              return <div className="geometry-precise-controls" aria-label="Sphere plane contact">
+                                <span>{contact ? `Maintaining contact · ${frame.label}` : frame.label}</span>
+                                <button type="button" disabled={geometryLockedObjectIds.has(id)}
+                                  onClick={() => handleUpdateGeometryParam(id, SPHERE_PLANE_CONTACT_PARAM, contact ? "" : JSON.stringify({
+                                    axis: geometryViewportReferences.axis, offset: geometryConstructionPlane.offset,
+                                  }))}>{contact ? "Release plane contact" : "Maintain tangent contact"}</button>
+                              </div>;
+                            })()}
                           </div>
 
                           <div
@@ -109718,6 +110268,7 @@ case "mobius":
                               {geometrySectionPreview.areaProperties
                                 ? <GeometrySectionAreaProperties properties={geometrySectionPreview.areaProperties} />
                                 : (geometrySectionPreview.section.area ?? 0) > 0 && <div role="status">{SECTION_AREA_PROPERTIES_UNAVAILABLE}</div>}
+                              {geometryAnalyticSection && <GeometryAnalyticSection section={geometryAnalyticSection} />}
                               <GeometrySectionAreaProfile
                                 offset={geometrySectionPlaneOffset}
                                 result={sectionAreaProfile.result}
@@ -112288,280 +112839,7 @@ case "mobius":
                     )}
                   </ViewerControlGroup>
                 )}
-                <details className={geometryViewerControlsDensity === "compact" ? "geometry-compact-display" : undefined} open={geometryViewerControlsDensity === "normal"}>
-                  <summary hidden={geometryViewerControlsDensity === "normal"}>Display options</summary>
-                  <div className="geometry-display-options">
-                <ViewerControlGroup
-                  label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
-                  density={geometryViewerControlsDensity}
-                  style={{ flex: geometryViewerControlsDensity === "compact" ? "2 1 390px" : "2 1 520px" }}
-                >
-                <label style={viewerControlCheckStyle}>
-                  <input
-                    type="checkbox"
-                    checked={geometryWireframe}
-                    onChange={(e) => setGeometryWireframe(e.target.checked)}
-                  />
-                  Wireframe
-                </label>
-                <label style={viewerControlCheckStyle}>
-                  <input
-                    type="checkbox"
-                    checked={geometryShowPlanes}
-                    onChange={(e) => setGeometryShowPlanes(e.target.checked)}
-                  />
-                  {geometryViewerControlsDensity === "compact" ? "Coords" : "Coordinates"}
-                </label>
-                {geometryShowPlanes && (
-                  <>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showXY}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showXY: e.target.checked,
-                      }))
-                    }
-                  />
-                  XY
-                </label>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showXZ}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showXZ: e.target.checked,
-                      }))
-                    }
-                  />
-                  XZ
-                </label>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showYZ}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showYZ: e.target.checked,
-                      }))
-                    }
-                  />
-                  YZ
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showGrid}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showGrid: e.target.checked,
-                      }))
-                    }
-                  />
-                  Major
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes && planeGridSettings.showGrid ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showMinorGrid}
-                    disabled={!geometryShowPlanes || !planeGridSettings.showGrid}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showMinorGrid: e.target.checked,
-                      }))
-                    }
-                  />
-                  Minor
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showLabels}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showLabels: e.target.checked,
-                      }))
-                    }
-                  />
-                  Labels
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes && planeGridSettings.showLabels ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showAxisLabels}
-                    disabled={!geometryShowPlanes || !planeGridSettings.showLabels}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showAxisLabels: e.target.checked,
-                      }))
-                    }
-                  />
-                  Axes
-                </label>
-                  </>
-                )}
-                {geometryMode === "procedural" && (
-                  <>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={geometryShowViewportBadges}
-                        onChange={(e) => setGeometryShowViewportBadges(e.target.checked)}
-                      />
-                      Badges
-                    </label>
-                    <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
-                      Notes
-                      <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
-                        value={geometryNoteDisplayMode}
-                        onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
-                        style={{ fontSize: 11 }}>
-                        <option value="off">Off</option>
-                        <option value="pins">Pins</option>
-                        <option value="labels">Labels</option>
-                        <option value="all">All</option>
-                      </select>
-                      <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
-                    </label>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={showGeometryDependencyOverlay}
-                        onChange={(e) => setShowGeometryDependencyOverlay(e.target.checked)}
-                      />
-                      {geometryViewerControlsDensity === "compact" ? "Deps" : "Dependencies"}
-                    </label>
-                    <label
-                      title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
-                      style={viewerControlCheckStyle}
-                    >
-                      <input
-                        type="checkbox"
-                        data-testid="geometry-display-command-preview-overlays-toggle"
-                        checked={commandPreviewOverlaysVisible}
-                        onChange={(event) => setCommandPreviewOverlaysVisible(event.target.checked)}
-                      />
-                      {geometryViewerControlsDensity === "compact" ? "Preview" : "Command preview"}
-                    </label>
-                  </>
-                )}
-                <label style={{ ...viewerControlCheckStyle, gap: 5 }}>
-                  Opacity
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={1}
-                    step={0.05}
-                    value={geometryOpacity}
-                    onChange={(e) => setGeometryOpacity(Math.max(0.2, Math.min(1, Number(e.target.value))))}
-                  />
-                </label>
-                {(geometryMode === "scratch" || geometryMode === "workbook") && (
-                  <>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionEnabled(e.target.checked)}
-                      />
-                      Projections
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionXY}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionXY(e.target.checked)}
-                      />
-                      P-XY
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionYZ}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionYZ(e.target.checked)}
-                      />
-                      P-YZ
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionZX}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionZX(e.target.checked)}
-                      />
-                      P-ZX
-                    </label>
-                  </>
-                )}
-                </ViewerControlGroup>
-                  </div>
-                </details>
-                {geometryInlineObjectControls && (
-                  <details className="geometry-compact-display geometry-selection-options">
-                    <summary data-testid="geometry-selection-options">Selection</summary>
-                    <div className="geometry-display-options">{geometryObjectControls}</div>
-                  </details>
-                )}
+                {geometryViewerControlsDensity === "normal" && geometryDisplayOptions}
                 <ViewerControlsModeSelect
                   testId="geometry-viewer-controls-mode"
                   value={geometryViewerControlsDensity}
@@ -113780,7 +114058,9 @@ case "mobius":
                   placement={geometryPrimitivePlacement ? {
                     dragType: GEOMETRY_PRIMITIVE_DRAG_TYPE,
                     preferReferencePlane: modifiers => modifiers.ctrlKey || (!geometryPrimitiveSeatOnFace &&
-                      (geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid")),
+                      (geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid" ||
+                        geometryCreatePlacementTarget === "on-origin" || geometryCreatePlacementTarget === "on-axis" ||
+                        geometryCreatePlacementTarget === "on-construction-plane")),
                     onHover: setGeometryPrimitiveHover,
                     onTarget: handleGeometryPrimitiveTarget,
                   } : undefined}
@@ -113800,6 +114080,11 @@ case "mobius":
                         <GeometrySelectionReadout key={geometrySelectedObjectId} selection={geometryViewportSelection.readout} />
                       )}
                       {geometryViewportNotice && <div className="geometry-viewport-notice" role="status">{geometryViewportNotice}</div>}
+                      {geometrySnapPreview && !geometryPrimitivePlacement && (
+                        <div className="geometry-snap-readout" data-testid="geometry-snap-readout">
+                          Snap · {GEOMETRY_SNAP_LABELS[geometrySnapPreview.kind]} · {viewportTuple(geometrySnapPreview.point)}
+                        </div>
+                      )}
                     </>
                   )}
                   {geometryPrimitivePlacement && geometryGallerySelectedCard && (
@@ -113813,12 +114098,17 @@ case "mobius":
                       targets={geometryGalleryPreviewRecipe?.type === "box" || geometryGalleryPreviewRecipe?.type === "cylinder"
                         ? GEOMETRY_PRIMITIVE_SEATING_OPTIONS : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
                       position={geometryPrimitivePreviewPoint ? fmt3(geometryPrimitivePreviewPoint) : null}
+                      snapLabel={geometryPrimitivePreviewPose?.snap ? GEOMETRY_SNAP_LABELS[geometryPrimitivePreviewPose.snap] : null}
+                      sphere={geometryGalleryPreviewRecipe?.type === "sphere" ? {
+                        settings: geometrySpherePlacement,
+                        onChange: settings => { setGeometrySpherePlacement(settings); setGeometryPrimitivePlacementMessage(""); },
+                      } : undefined}
                       previewDetails={geometryViewportSelection?.readout.relation ?? null}
                       constructionReference={geometryPrimitiveSeatOnFace && !geometryPrimitiveHover?.modifiers.ctrlKey ? "Box face"
                         : geometryPrimitiveSeatOnFace || geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid"
                           ? geometryConstructionPlane.label
                           : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.find(option => option.id === geometryCreatePlacementTarget)?.label ?? null}
-                      message={geometryPrimitiveSeatOnFace ? (geometryPrimitivePreviewPose ? "" : seatingGuidance)
+                      message={geometryPrimitivePreviewPose ? "" : geometryPrimitiveSeatOnFace ? seatingGuidance
                         : geometryPrimitivePlacementMessage ||
                           (geometryCreatePlacementTarget === "along-selected-edge" && geometryPrimitiveHover &&
                             !geometryPrimitiveHover.modifiers?.ctrlKey && !geometryPrimitivePreviewPose
@@ -114234,7 +114524,7 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
-                        {geometryInspectorMeshSource}
+                        {geometryInspectedObject && geometryInspectorMeshSource}
                         {geometryInspectorActions}
                       </>
                     ) : geometryRightPanelTab === "transform" ? (

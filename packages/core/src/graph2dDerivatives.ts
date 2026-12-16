@@ -75,10 +75,12 @@ const derivativeNode = (node: Node, variable = "x"): Node | null => {
       }
     }
     case "call": {
+      if(node.secondArgument)return null;
       const d = derivativeNode(node.argument, variable);
       if (!d) return null;
       const u = node.argument;
       switch (node.functionName) {
+        case "besselj":case "besseli":case "ellipticf":case "ellipticeinc":case "jacobisn":case "jacobicn":case "jacobidn":case "jacobiam":case "jacobiepsilon":case "costax":case "costay":case "costaz":return null;
         case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma": return null;
         case "si": return mul(call("sinc",u),d);
         case "ci": return div(mul(call("cos",u),d),u);
@@ -113,7 +115,7 @@ const withinSymbolicBudget = (node: Node): boolean => {
   const walk = (current: Node, depth: number): boolean => {
     if (++count > 1024 || depth > 30) return false;
     if (current.kind === "unary") return walk(current.operand, depth + 1);
-    if (current.kind === "call") return walk(current.argument, depth + 1);
+    if (current.kind === "call") return walk(current.argument, depth + 1)&&(!current.secondArgument||walk(current.secondArgument,depth+1));
     if (current.kind === "binary") return walk(current.left, depth + 1) && walk(current.right, depth + 1);
     return true;
   };

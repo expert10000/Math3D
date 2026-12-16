@@ -3,8 +3,9 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
   formatSagePadicEntry, formatSagePadicHensel, parsePadicRationalText, parseProjectAlgebraEvidence,
-  sagePadicHenselEntry, serializeMath3DProject, structuralHash,
-  upsertMath3DProjectAlgebraObject, type SagePadicEntry, type SagePadicSingularRoots } from "../../packages/core/src/index";
+  sagePadicHenselEntry, scanHenselSeeds, serializeMath3DProject, structuralHash,
+  upsertMath3DProjectAlgebraObject, type SagePadicEntry, type SagePadicResult,
+  type SagePadicSingularRoots } from "../../packages/core/src/index";
 import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
 import examples from "../../renderer/src/features/sageLab/examples/sage-padic-examples-sage109.json";
 import qp from "../fixtures/sage-padic-qp-sage95.json";
@@ -20,6 +21,34 @@ const setup = (kind: "integer-ring" | "rational-field") => {
 };
 
 describe("SAGE-G02 precision-explicit p-adic studies", () => {
+  it("finds all simple and singular residue classes of one polynomial", () => {
+    expect(scanHenselSeeds(["0", "0", "-1", "1"], 3, 3)).toEqual([
+      { seed: 0, kind: "singular", checkedPrecision: 3, modulus: "27", rootResidues: ["0", "9", "18"] },
+      { seed: 1, kind: "simple", checkedPrecision: 3, modulus: "27", rootResidues: ["1"] },
+    ]);
+  });
+
+  it("reports the last complete capped level and the first complete level with no lift", () => {
+    expect(scanHenselSeeds(["0", "0", "1"], 31, 6)).toEqual([{
+      seed: 0, kind: "capped", checkedPrecision: 3, modulus: "29791",
+      rootResidues: Array.from({ length: 31 }, (_, index) => String(index * 961)),
+    }]);
+    expect(scanHenselSeeds(["-3", "0", "1"], 3, 6)).toEqual([
+      { seed: 0, kind: "no-lift", checkedPrecision: 2, modulus: "9", rootResidues: [] },
+    ]);
+    expect(scanHenselSeeds(["1", "0", "1"], 3, 6)).toEqual([]);
+  });
+
+  it("keeps the existing polynomial and precision bounds without rounding large moduli", () => {
+    expect(scanHenselSeeds(["-1", "1"], 31, 16)).toEqual([
+      { seed: 1, kind: "simple", checkedPrecision: 16, modulus: String(31n ** 16n), rootResidues: ["1"] },
+    ]);
+    expect(() => scanHenselSeeds(["0", "1"], 9, 3)).toThrow(/prime/);
+    expect(() => scanHenselSeeds(["0", "1"], 3, 17)).toThrow(/precision/);
+    expect(() => scanHenselSeeds(["0", "0"], 3, 3)).toThrow(/leading coefficient/);
+    expect(() => scanHenselSeeds(["1000000", "1"], 3, 3)).toThrow(/6 digits/);
+  });
+
   it.each(Object.entries(examples))("validates the bundled %s example", (name, example) => {
     const { project, record, target } = setup(example.domain === "Zp" ? "integer-ring" : "rational-field");
     const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
@@ -152,9 +181,11 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
       { engine: "sagemath", version: "10.10", backend: "docker", jobId: "display-text",
         elapsedMs: 1, warnings: [] });
     const saved = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
-    expect(saved.algebraEvidence![0].result).toEqual(result);
-    expect(formatSagePadicEntry(result.entries.sum, 7)).toBe("7 + O(7^6)");
-    expect(formatSagePadicHensel(result.hensel, 7)).toBe(zp.hensel.text);
+    const checked = saved.algebraEvidence![0].result as SagePadicResult;
+    expect(checked).toEqual(result);
+    expect(formatSagePadicEntry(checked.entries.sum, 7)).toBe("7 + O(7^6)");
+    if (!checked.hensel || !("rootResidue" in checked.hensel)) throw new Error("Expected a saved simple Hensel lift.");
+    expect(formatSagePadicHensel(checked.hensel, 7)).toBe(zp.hensel.text);
     expect(formatSagePadicEntry(qp.entries.a as SagePadicEntry, 5)).toBe("5^-1 + O(5^7)");
     expect(formatSagePadicEntry(qp.entries.sum as SagePadicEntry, 5)).toBe("O(5^7)");
     expect(formatSagePadicEntry(examples["exact-zero"].entries.a as SagePadicEntry, 7)).toBe("0");

@@ -174,7 +174,7 @@ export const VOLUME_REPORT_CHART_STYLES = `
 `;
 
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-const format = (value: number) => value !== 0 && Math.abs(value) < .0001 ? value.toExponential(4)
+const format = (value: number) => value !== 0 && (Math.abs(value) < .0001 || Math.abs(value) >= 1e9) ? value.toExponential(4)
   : value.toLocaleString("en-US", Number.isSafeInteger(value) ? {} : { maximumSignificantDigits: 6 });
 const share = (value: number, total: number) => !total ? "—" : value > 0 && value / total * 100 < .1 ? "&lt;0.1%" : `${(value / total * 100).toFixed(1)}%`;
 const percent = (value: number) => Math.max(0, Math.min(100, value)).toFixed(5);

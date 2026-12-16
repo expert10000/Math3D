@@ -8762,6 +8762,709 @@
       "relatedCurveIds": [
         "catenary"
       ]
+    },
+    {
+      "id": "alain-juhel-quartic",
+      "name": "Alain (Juhel) quartic, bounded lobes",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*cos(t)/(1-sin(t)**2/4)",
+            "y": "a*cos(t)*sin(t)/(2*(1-sin(t)**2/4))"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a \\cos{\\left(t \\right)}}{1 - \\frac{\\sin^{2}{\\left(t \\right)}}{4}}\\quad y=\\frac{a \\sin{\\left(t \\right)} \\cos{\\left(t \\right)}}{2 - \\frac{\\sin^{2}{\\left(t \\right)}}{2}}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x*x-y*y)**2-a*a*x*x+4*a*a*y*y"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "a",
+              "y": "0"
+            },
+            {
+              "x": "0",
+              "y": "0"
+            }
+          ],
+          "latex": "- a^{2} x^{2} + 4 a^{2} y^{2} + \\left(x^{2} - y^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Alpha=a, beta=2a; bounded real lobes pass through an ordinary node.",
+      "geometryNotes": "The quartic obtained by an elliptic cone and hyperbolic paraboloid projection.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/alain/alain.shtml",
+        "indexLinkId": 32,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/AlainsCurve.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "atriphthaloid-sextic",
+      "name": "Atriphthaloid (circular sextic)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x**4*(x*x+y*y)-(2*a*x*x-a**3)**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "a",
+              "y": "0"
+            },
+            {
+              "x": "a/2",
+              "y": "sqrt(15)*a/2"
+            }
+          ],
+          "latex": "x^{4} \\left(x^{2} + y^{2}\\right) - \\left(- a^{3} + 2 a x^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Normalized positive constants 2a and a³. Bounded implicit window only; no global branch count.",
+      "geometryNotes": "Sextic from a radial equation x² r = ±(2a x²−a³).",
+      "requiresCapabilities": [
+        "implicit-contouring"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/atriphtaloid/atriphtaloid.shtml",
+        "indexLinkId": 47,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/Atriphtaloid.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "gaichenkov-translating-line",
+      "name": "Gaichenkov (uniformly translating line example)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t",
+            "y": "a*(t*sqrt(t*t-1)-acosh(t))/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "1",
+              "max": "4",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a t\\quad y=\\frac{a \\left(t \\sqrt{t^{2} - 1} - \\operatorname{acosh}{\\left(t \\right)}\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Uniform line translation along x; t≥1; speed at t is a t. Bounded example of the second construction on the source page.",
+      "geometryNotes": "Integrate dy/dt=a sqrt(t²−1). Scalar acceleration is constant; the uniformly rotating original problem is distinct.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/gaichenkov/gaichenkov.shtml",
+        "indexLinkId": 104,
+        "relationship": "Second, translating-line construction; the rotating initial-value problem remains unimplemented.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "double-heart-tangent-circles",
+      "name": "Double-heart (internally tangent circles median branch)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*cos(t)",
+            "y": "a*(sin(t)+sqrt(4-(cos(t)-1)**2))/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "0.02",
+              "max": "pi-.02",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\cos{\\left(t \\right)}\\quad y=\\frac{a \\left(\\sqrt{4 - \\left(\\cos{\\left(t \\right)} - 1\\right)^{2}} + \\sin{\\left(t \\right)}\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Circle centers (0,0),(a,0), radii a,2a; upper-upper median branch with tangency endpoint excluded.",
+      "geometryNotes": "Average the ordinates of two internally tangent circles over their shared abscissa interval.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/doublecoeur/doublecoeur.shtml",
+        "indexLinkId": 133,
+        "relationship": "Explicit subexample of the tangent-circle polyzomal construction, not a transcription of the original quartic.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "elastica-jacobi-half",
+      "name": "Euler elastica (Jacobi m=1/2)",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(2*jacobiepsilon(t,0.5)-t)",
+            "y": "-sqrt(2)*a*jacobicn(t,0.5)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-6",
+              "max": "6",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(- t + 2 \\operatorname{jacobiepsilon}{\\left(t,0.5 \\right)}\\right)\\quad y=- \\sqrt{2} a \\operatorname{jacobicn}{\\left(t,0.5 \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Arc coordinate t; librational elastica at m=1/2; directrix y=0 after rotation. Native Jacobi functions.",
+      "geometryNotes": "Unit-speed (up to a) planar rod satisfying curvature proportional to the signed distance from the directrix.",
+      "requiresCapabilities": [
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/linteaire/linteaire.shtml",
+        "indexLinkId": 139,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "atzema-inverse-caustic",
+      "name": "Atzema spiral (circular inverse caustic)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(sin(t)/t-2*cos(t)-t*sin(t))",
+            "y": "a*(-cos(t)/t-2*sin(t)+t*cos(t))"
+          },
+          "plotIntervals": [
+            {
+              "min": "1",
+              "max": "1+2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(- t \\sin{\\left(t \\right)} - 2 \\cos{\\left(t \\right)} + \\frac{\\sin{\\left(t \\right)}}{t}\\right)\\quad y=a \\left(t \\cos{\\left(t \\right)} - 2 \\sin{\\left(t \\right)} - \\frac{\\cos{\\left(t \\right)}}{t}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "t≥1, one bounded branch. Reflected rays envelope the circle of radius 2a.",
+      "geometryNotes": "Inverse reflection caustic of a circle centered at the radiant point.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml",
+        "indexLinkId": 170,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathworld.wolfram.com/AtzemaSpiral.html"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "lhospital-reaction-quintic",
+      "name": "L’Hospital constant reaction quintic",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(t**5/10-t/2)",
+            "y": "a*(1+t*t)**2/4"
+          },
+          "plotIntervals": [
+            {
+              "min": "-2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(\\frac{t^{5}}{10} - \\frac{t}{2}\\right)\\quad y=\\frac{a \\left(t^{2} + 1\\right)^{2}}{4}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Downward vertical coordinate; energy convention speed²=2gy. Bounded polynomial chart.",
+      "geometryNotes": "The normal reaction divided by mg equals −1 with the oriented normal, hence its magnitude is constant.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/quintique%20de%20l%27hospital/quintique%20de%20l%27hospital.shtml",
+        "indexLinkId": 182,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "right-serpentine-one",
+      "name": "Right serpentine 1",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t**3/(1+t*t)",
+            "y": "a*t/(1+t*t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-5",
+              "max": "5",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a t^{3}}{t^{2} + 1}\\quad y=\\frac{a t}{t^{2} + 1}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "y*(x+y)**2-a*a*x"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "a/2",
+              "y": "a/2"
+            }
+          ],
+          "latex": "- a^{2} x + y \\left(x + y\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Normalized rational cubic with parameter t=(x+y)/a.",
+      "geometryNotes": "A rational shear of Newton’s serpentine; the projective isolated point is not part of this real affine trace.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite1.shtml",
+        "indexLinkId": 225,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://dspace.univ-bba.dz/server/api/core/bitstreams/8a2879c5-55a6-40d1-b8c9-c96692962fe4/content"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "lemoine-concurrency-septic",
+      "name": "Lemoine concurrency septic",
+      "category": "algebraic",
+      "parameters": {},
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x*(x*x+y*y)**3-(3*x*x-7*y*y)*(x*x+y*y)**2+x*(3*x*x-19*y*y)*(x*x+y*y)-(x**4-18*x*x*y*y-5*y**4)-7*x*y*y+y*y"
+          },
+          "plotWindow": [
+            -2,
+            3,
+            -2,
+            2
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "1",
+              "y": "0"
+            }
+          ],
+          "latex": "- x^{4} + 18 x^{2} y^{2} - 7 x y^{2} + x \\left(x^{2} + y^{2}\\right)^{3} + x \\left(x^{2} + y^{2}\\right) \\left(3 x^{2} - 19 y^{2}\\right) + 5 y^{4} + y^{2} - \\left(x^{2} + y^{2}\\right)^{2} \\left(3 x^{2} - 7 y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Published degree-seven equation, bounded implicit contour; concurrency degeneracies not filtered.",
+      "geometryNotes": "Algebraic locus associated with concurrency of triangle altitude, median and bisector.",
+      "requiresCapabilities": [
+        "implicit-contouring"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/septic/septic.shtml",
+        "indexLinkId": 224,
+        "relationship": "The source gives the polynomial as text; independently checked exact witnesses.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "skipping-rope-jacobi",
+      "name": "Skipping rope (Jacobi sn arch)",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t",
+            "y": "a*jacobisn(t,0.5)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*1.8540746773013719",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a t\\quad y=a \\operatorname{jacobisn}{\\left(t,0.5 \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Normalized arch with parameter m=1/2 and endpoints at zeros of sn (numerical K).",
+      "geometryNotes": "Troposkein satisfies the elliptic rod rotation equation; this is one fixed-amplitude arch.",
+      "requiresCapabilities": [
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cordeasauter/cordeasauter.shtml",
+        "indexLinkId": 232,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "circular-coil-flux-line",
+      "name": "Circular coil magnetic flux level (meridian patch)",
+      "category": "transcendental",
+      "parameters": {},
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "sqrt(x/(4*x/((1+x)**2+y*y)))*((1-(4*x/((1+x)**2+y*y))/2)*elliptick((4*x/((1+x)**2+y*y)))-elliptice((4*x/((1+x)**2+y*y))))-sqrt((1/2)/(8/9))*((1-(8/9)/2)*elliptick((8/9))-elliptice((8/9)))"
+          },
+          "plotWindow": [
+            0.2,
+            0.65,
+            -0.5,
+            0.5
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "1/2",
+              "y": "0"
+            }
+          ],
+          "latex": "\\sqrt{\\frac{y^{2}}{4} + \\frac{\\left(x + 1\\right)^{2}}{4}} \\left(\\left(- \\frac{2 x}{y^{2} + \\left(x + 1\\right)^{2}} + 1\\right) \\operatorname{elliptick}{\\left(\\frac{4 x}{y^{2} + \\left(x + 1\\right)^{2}} \\right)} - \\operatorname{elliptice}{\\left(\\frac{4 x}{y^{2} + \\left(x + 1\\right)^{2}} \\right)}\\right) + \\frac{3 \\operatorname{elliptice}{\\left(\\frac{8}{9} \\right)}}{4} - \\frac{5 \\operatorname{elliptick}{\\left(\\frac{8}{9} \\right)}}{12}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Unit coil; positive radius x and axial coordinate y. Box excludes wire and m>.98. One bounded flux contour.",
+      "geometryNotes": "Level of cylindrical flux r A_phi yields a meridian magnetic field line.",
+      "requiresCapabilities": [
+        "implicit-contouring",
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/magneticcirculaire/magneticcirculaire.shtml",
+        "indexLinkId": 187,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7085578/"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "right-focal-elliptic-example",
+      "name": "Right focal circular cubic (elliptic family example)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x*x+y*y)*(x-a)+a*a*x"
+          },
+          "plotWindow": [
+            -2,
+            2,
+            -4,
+            4
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "a/2",
+              "y": "sqrt(3)*a/2"
+            }
+          ],
+          "latex": "a^{2} x + \\left(- a + x\\right) \\left(x^{2} + y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a>0; bounded implicit window. It has a circular cubic with focus at the origin and vertical asymptote x=a.",
+      "geometryNotes": "At the cyclic points, the two projective tangent lines intersect at the origin, which belongs to the cubic. This independent family example is NOT the unavailable exact Right Serpentine II formula.",
+      "requiresCapabilities": [
+        "implicit-contouring"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/serpentinedroite/serpentinedroite2.shtml",
+        "indexLinkId": 226,
+        "relationship": "Related family example only; original Right Serpentine II equation remains unread.",
+        "equationImageAudit": "not performed",
+        "formulaReferences": [
+          "https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml"
+        ]
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
     }
   ]
 }

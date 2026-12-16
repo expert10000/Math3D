@@ -6,6 +6,7 @@ import { MAX_SAGE_PADIC_PRECISION, buildAlgebraOperationRequest, createAlgebraOb
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { exactFraction, padicComparisonBaselines } from "./numberTheoryStudy";
 import SagePadicDigits from "./SagePadicDigits";
+import SageHenselSeedScan from "./SageHenselSeedScan";
 import SageSingularHenselResult from "./SageSingularHenselResult";
 import { padicExamples, type PadicExampleId } from "./examples/padicExamples";
 
@@ -233,6 +234,8 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
         </fieldset>
         <small id="padic-hensel-hint">Use 2–5 comma-separated integer coefficients, up to 6 digits each, and a root from 0 to p − 1.
           Singular seeds give candidate residues. Leave the coefficients blank for arithmetic only.</small>
+        <SageHenselSeedScan key={JSON.stringify([prime, precision, polynomial])} polynomial={polynomial}
+          prime={prime} precision={precision} busy={busy} onChooseSeed={(chosen) => updateDraft("seed", String(chosen))} />
       </details>
       <div className="sage-study-actions">
         <button type="submit" className="sage-study-primary" disabled={!!runBlock || busy}

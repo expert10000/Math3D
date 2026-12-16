@@ -26,6 +26,69 @@ const formulaDefinition = (z: string, min = 0, max = 1) => adaptSurfaceDefinitio
 });
 
 describe("Surface convergence", () => {
+  it("withholds flux aliased on a fully covered flat chart, while preserving smooth and cancelling flux", () => {
+    const definition = formulaDefinition("0");
+    const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
+    const measure = (z: string) => computeSurfaceConvergence({ definition, footprint: null, chartBounds, fluxField: { x: "0", y: "0", z } });
+    const aliased = measure("1-cos(256*pi*x)");
+    expect(aliased.areaQualification).toBe("offset-checked");
+    expect(aliased.fluxQualification).toBe("offset-disagreement");
+    for (const row of aliased.rows) {
+      expect(row.measured.area).toBeCloseTo(1, 10);
+      expect(row.chartMeshDifference).toBeCloseTo(0, 10);
+      expect(row.flux).toEqual({ value: null, covered: row.coverage.requested });
+    }
+    for (const [field, expected] of [["x-0.5", 0], ["x+y", 1]] as const) {
+      const result = measure(field);
+      expect(result.fluxQualification).toBe("offset-checked");
+      for (const row of result.rows) expect(row.flux?.value).toBeCloseTo(expected, 10);
+    }
+    // The thin invalid interval falls between midpoints but contains a shifted sample.
+    const incomplete = measure("sqrt((y-0.033203125)^2-0.00000001)");
+    expect(incomplete.areaQualification).toBe("offset-checked");
+    expect(incomplete.fluxQualification).toBe("offset-incomplete");
+    for (const row of incomplete.rows) expect(row.flux).toEqual({ value: null, covered: row.coverage.requested });
+  });
+
+  it("integrates the signed world-coordinate flux and reverses it with the chart orientation", () => {
+    const definition = formulaDefinition("u+2*v");
+    const reversed = { ...definition, source: { ...definition.source, expressions: { x: "v", y: "u", z: "v+2*u" } } };
+    const fluxField = { x: "0", y: "0", z: "x+y" };
+    const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
+    const input = { footprint: null, chartBounds, fluxField };
+    for (const [source, expected] of [[definition, 1], [reversed, -1]] as const) {
+      const study = computeSurfaceConvergence({ ...input, definition: source });
+      expect(study.fluxField).toEqual(fluxField);
+      for (const row of study.rows) {
+        expect(row.measured.area).toBeCloseTo(Math.sqrt(6), 8);
+        expect(row.flux?.value).toBeCloseTo(expected, 8);
+        expect(row.flux?.covered).toBe(row.coverage.requested);
+      }
+    }
+    expect(() => computeSurfaceConvergence({ definition, footprint: null, fluxField })).toThrow(/requires chart bounds/);
+    expect(() => computeSurfaceConvergence({ ...input, definition, fluxField: { ...fluxField, x: "u" } })).toThrow(/valid Fx expression/);
+  });
+
+  it("withholds the whole-patch flux when the field is undefined in half the cells", () => {
+    const result = computeSurfaceConvergence({ definition: formulaDefinition("u+2*v"), footprint: null,
+      chartBounds: { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 },
+      fluxField: { x: "0", y: "0", z: "sqrt(x-0.5)" },
+    });
+    for (const row of result.rows) {
+      expect(row.coverage.chart).toBe(row.coverage.requested);
+      expect(row.flux).toEqual({ value: null, covered: row.coverage.requested / 2 });
+    }
+  });
+
+  it("withholds flux totals when the chart area is unresolved", () => {
+    const result = computeSurfaceConvergence({ definition: formulaDefinition("1-cos(256*pi*u)"), footprint: null,
+      chartBounds: { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 },
+      fluxField: { x: "0", y: "0", z: "1" },
+    });
+    expect(result.areaQualification).toBe("offset-disagreement");
+    for (const row of result.rows) expect(row.flux).toEqual({ value: null, covered: row.coverage.requested });
+  });
+
   it("captures the finest indexed disk for a measured custom tilted-plane rectangle", () => {
     const definition = formulaDefinition("u+2*v");
     const chartBounds = { horizontalMin: 0.25, horizontalMax: 0.75, verticalMin: 0.2, verticalMax: 0.6 };

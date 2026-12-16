@@ -1,5 +1,6 @@
 import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING, GEOMETRY_BASIC_METRICS_ALGORITHM } from "./analysisInfrastructure";
-import { CENTER_OF_MASS_WITHHELD, ENCLOSED_VOLUME_WITHHELD } from "./analysisBridge";
+import { CENTER_OF_MASS_WITHHELD, ENCLOSED_VOLUME_WITHHELD, SECTION_SIDE_VOLUMES_WITHHELD,
+  SECTION_VOLUME_OUTPUT_ID } from "./analysisBridge";
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
@@ -76,6 +77,13 @@ export function restorableGeometryReportSection(
   if (result?.kind !== "section-analysis" || result.status !== "current" || result.sourceRevision !== currentRevision)
     return null;
   return result.sectionPlane ?? null;
+}
+
+export function hasRecordedSectionSideVolumes(result: GeometryReportResult): boolean {
+  return result.kind === "section-analysis" && result.status === "current" &&
+    Object.values(SECTION_VOLUME_OUTPUT_ID).every(id =>
+      result.outputs.some(output => output.id === id && output.kind === "scalar" &&
+        Number.isFinite(output.value) && output.value >= 0));
 }
 
 const measurementScalar = (result: GeometryReportResult | undefined, id: "area" | "volume"): number | null => {
@@ -277,6 +285,11 @@ export function geometryReportEvidenceCsv(recordedEvidence: GeometryReportEviden
         if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
           result.status, label, "", "", result.method, withheld]);
       }
+    }
+    if (result.kind === "section-analysis" && result.status === "current") {
+      const withheld = result.warnings.find(warning => warning.startsWith(SECTION_SIDE_VOLUMES_WITHHELD));
+      if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
+        result.status, "Section side volumes", "", "", result.method, withheld]);
     }
     if (result.sectionPlane?.origin && result.sectionPlane.normal) {
       const { origin, normal } = result.sectionPlane;

@@ -5,7 +5,7 @@ import {
   nextGraph2DConstructionId, type Graph2DConstructionObject,
 } from "./graph2dConstructions";
 import {
-  graph2DDerivedConstructionFromPoint, graph2DOsculatingCircleConstructionFromPoint,
+  graph2DCurvatureConstructionFromPoint, graph2DDerivedConstructionFromPoint, graph2DOsculatingCircleConstructionFromPoint,
   graph2DPointConstructionAt,
 } from "./graph2dConstructionResolution";
 import type { Graph2DDocument } from "./graph2dDocument";
@@ -23,6 +23,10 @@ export const GRAPH2D_MATH_INPUT_COMMANDS = [
     description: "Save a point on a function at a constant x-coordinate." },
   { name: "Tangent", args: ["point", "function"], example: "T = Tangent(A, f)",
     description: "Draw the tangent to the function at its saved point." },
+  { name: "Normal", args: ["point", "function"], example: "N = Normal(A, f)",
+    description: "Draw the normal to the function at its saved point." },
+  { name: "Curvature", args: ["point", "function"], example: "K = Curvature(A, f)",
+    description: "Measure the signed curvature at a saved point, with the current method and uncertainty status." },
   { name: "Roots", args: ["function"], example: "R = Roots(f)",
     description: "Find numerical candidates for isolated roots across the function’s saved domain." },
   { name: "Integral", args: ["function", "number", "number"], example: "I = Integral(f, −2, 2)",
@@ -104,7 +108,7 @@ function latexExpression(node: Graph2DExpressionNode, symbols: Set<string>, pare
       symbols.add(node.name);
       return node.name === "pi" ? "\\pi" : node.name === "tau" ? "\\tau" : latexName(node.name);
     case "call": {
-      const argument = latexExpression(node.argument, symbols);
+      const argument = latexExpression(node.argument, symbols)+(node.secondArgument?", "+latexExpression(node.secondArgument,symbols):"");
       if (node.functionName === "sqrt") return `\\sqrt{${argument}}`;
       if (node.functionName === "cbrt") return `\\sqrt[3]{${argument}}`;
       if (node.functionName === "abs") return `\\left|${argument}\\right|`;
@@ -219,13 +223,18 @@ export function parseGraph2DMathInput(document: Graph2DDocument, input: string):
             [sourceName, x.latex]);
         }
         case "Tangent":
+        case "Normal":
+        case "Curvature":
         case "OsculatingCircle": {
           const point = resolveReference(geometry.filter(item => item.kind === "point-on-curve"), args[0]!, "saved point");
           if (point.inputs[0]?.objectId !== source.id) fail("Choose the function that the point is on.", args[1]!);
           dependencies.unshift(point.label);
-          return construction(command.name === "Tangent"
-            ? graph2DDerivedConstructionFromPoint(document, point.id, "tangent")
-            : graph2DOsculatingCircleConstructionFromPoint(document, point.id), [latexName(args[0]!.text), sourceName]);
+          const object = command.name === "Tangent" || command.name === "Normal"
+            ? graph2DDerivedConstructionFromPoint(document, point.id, command.name === "Tangent" ? "tangent" : "normal")
+            : command.name === "Curvature"
+              ? graph2DCurvatureConstructionFromPoint(document, point.id)
+              : graph2DOsculatingCircleConstructionFromPoint(document, point.id);
+          return construction(object, [latexName(args[0]!.text), sourceName]);
         }
         case "Roots":
           return construction({ id: nextGraph2DConstructionId(document.source), kind: "root-set", label: name,

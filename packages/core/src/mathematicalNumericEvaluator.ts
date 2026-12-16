@@ -1,3 +1,4 @@
+import {isNativeBinarySpecialFunction,evaluateNativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
 import {NATIVE_SPECIAL_FUNCTIONS,nativeSpecialFunctions,isNativeSpecialFunction,nativeSpecialFunctionInDomain} from "./nativeSpecialFunctions";
 import { validateMathematicalAst, type MathematicalNode, type MathematicalFunction, type MathematicalLiteral } from "./mathematicalAst";
 import { createMathematicalAssumptions, type MathematicalPredicate } from "./mathematicalAssumptions";
@@ -230,6 +231,10 @@ export function compileMathematicalNumericExpression(input: unknown, options: Ma
       case "divide": emit(n.numerator); emit(n.denominator); code.push({ kind: "divide" }); break;
       case "power": emit(n.base); emit(n.exponent); code.push({ kind: "power" }); break;
       case "call":
+        if(isNativeBinarySpecialFunction(n.name)){
+          if(domain==="complex")return fail("unsupported","Complex binary special function is not implemented.");
+          emit(n.args[0]);emit(n.args[1]!);code.push({kind:"binary-call",name:n.name});break;
+        }
         if (domain === "complex" && unsupportedComplex.has(n.name)) fail("unsupported", "Complex " + n.name + " is not implemented.");
         emit(n.args[0]); code.push({ kind: "call", name: n.name }); break;
       default: fail("unsupported", "Numeric scalar evaluation does not support " + n.kind + ".");
@@ -266,6 +271,11 @@ export function compileMathematicalNumericExpression(input: unknown, options: Ma
           const a = stack.pop()!;
           value = typeof a === "number" ? ins.kind === "negate" ? -a : realCall(ins.name, a) :
             ins.kind === "negate" ? cx.scale(a, -1) : complexCall(ins.name, a);
+        } else if(ins.kind==="binary-call"){
+          const b=stack.pop()!,a=stack.pop()!;
+          if(typeof a!=="number"||typeof b!=="number")return fail("unsupported","Complex binary special function.");
+          value=evaluateNativeBinarySpecialFunction(ins.name,a,b);
+          if(!Number.isFinite(value))return fail("domain","Outside bounded real binary special-function domain: "+ins.name);
         } else {
           const b = stack.pop()!, a = stack.pop()!;
           value = typeof a === "number" ? realBinary(ins.kind, a, b as number) : complexBinary(ins.kind, a, b as cx.Complex);
@@ -304,12 +314,14 @@ export function compileMathematicalNumericExpression(input: unknown, options: Ma
       const machine = createMathematicalJetMachine(names.length, order, realCall, realBinary);
       const stack: ReturnType<typeof machine.seed>[] = [];
       for (let i = 0; i < code.length; i++) {
-        const ins = code[i]!; instruction = i; operation = ins.kind === "call" ? ins.name : ins.kind;
+        const ins = code[i]!; instruction = i; operation = ins.kind === "call" || ins.kind==="binary-call" ? ins.name : ins.kind;
         tick(width);
         if (ins.kind === "constant") stack.push(machine.seed(ins.value));
         else if (ins.kind === "symbol") stack.push(machine.seed(values[ins.slot]!, names.indexOf(symbolIds[ins.slot]!)));
         else if (ins.kind === "negate" || ins.kind === "call") {
           const a = stack.pop()!; stack.push(ins.kind === "negate" ? machine.negate(a) : machine.call(ins.name, a));
+        } else if(ins.kind==="binary-call"){
+          const b=stack.pop()!,a=stack.pop()!;stack.push(machine.binaryCall(ins.name,a,b));
         } else {
           const b = stack.pop()!, a = stack.pop()!; stack.push(machine.binary(ins.kind, a, b));
         }

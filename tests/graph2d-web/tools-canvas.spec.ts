@@ -53,4 +53,13 @@ test("G2D43 pins retain labels and visibility through undo/save and parameter ca
   await expect(cards).toContainText("Frame 15 / 15", { timeout: 20_000 });
   await cards.getByRole("button", { name: "Reset preview", exact: true }).click(); await expect(cards).toContainText("a = 1.9");
   await page.screenshot({ path: info.outputPath("parameter-cards.png") });
+  // The actual plot bounds change independently of the configured dock widths.
+  for (const width of [900, 620]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect.poll(async () => {
+      const plot = await page.getByTestId("main-viewer").boundingBox(), card = await cards.boundingBox();
+      return !!plot && !!card && card.x >= plot.x && card.x + card.width <= plot.x + plot.width &&
+        card.y >= plot.y && card.y + card.height <= plot.y + plot.height;
+    }).toBe(true);
+  }
 });

@@ -5,6 +5,7 @@ import { validClosedEdgeArcRange } from "../curveAnalysis/curveRecordedEdgeDista
 import { isDirectRecordedPolyline } from "../curveAnalysis/curveScene";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
+import { recordedSelfContactLoopCandidate } from "../curveAnalysis/curveSelfContactLoop";
 import { distanceTrimProblem, retainedDistanceProbe, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
 import { workflowSeriesSvg, type CurveWorkflowEvidence } from "../curveAnalysis/curveWorkflowEvidence";
 import type { CurveNumericalRequest, CurveNumericalResult, CurveNumericalSource } from "../curveAnalysis/curveNumericalStudy";
@@ -15,10 +16,11 @@ const generation = ({ definition }: CurveNumericalSource) =>
 const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
 const contactPoint = ({ x, y, z }: Point3) => `(${[x, y, z].map(value => Number(value.toPrecision(7))).join(", ")})`;
 
-export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTrimDistance, onExtractClosedArc, onProbe, onInspectContact, mode, visible }: {
+export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onExtractLoop, onTrimDistance, onExtractClosedArc, onProbe, onInspectContact, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onEvidence: (e: CurveWorkflowEvidence) => void;
     onSplitContact: (result: ContactResult, run: ContactRun, index: number) => void;
+    onExtractLoop: (result: ContactResult, run: ContactRun, index: number) => void;
     onTrimDistance: (result: DistanceResult, start: number, end: number) => void;
     onExtractClosedArc: (result: DistanceResult, start: number, span: number) => void;
     onProbe?: (u: number) => void;
@@ -49,10 +51,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
         const entry = scene.entries.find(candidate => candidate.id === id);
         return entry ? [entry] : [];
     });
-    const recordedPair = mode === "contacts" && contactMode === "pair" && sources.length === 2
+    const recordedContacts = mode === "contacts" && contactMode !== "closest" && sources.length === (contactMode === "self" ? 1 : 2)
         && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
     const key = JSON.stringify(mode === "contacts"
-        ? [mode, tolerance, recordedPair ? null : budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
+        ? [mode, tolerance, recordedContacts ? null : budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
         : [mode, recordedDistance ? null : [tolerance, budget], count, active && [generation(active), active.name]]);
     const latest = useRef({ key, onEvidence, visible });
     latest.current = { key, onEvidence, visible };
@@ -123,6 +125,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const contactRows = contactRun === "requested" && requestedContacts ? requestedContacts.contacts : contacts?.contacts;
     const splitIndex = inspection && contactResult && selectedContact
         && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
+    const loopIndex = inspection && contactResult && selectedContact
+        && recordedSelfContactLoopCandidate(workspace, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
     const adaptive = arc?.study.kind === "adaptive-chords" ? arc.study : null;
     const distanceMax = arc && Number.isFinite(arc.study.length) ? arc.study.length : undefined;
@@ -142,10 +146,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     return <section className="curve-scene-tool" data-testid={`curve-scene-${mode}`}><h4>{mode === "contacts" ? "Contacts and closest points" : "Arc length, equal-distance samples and probes"}</h4>
     {!recordedDistance && <>
       <label>{mode === "contacts" ? "Geometric tolerance" : "Arc-length refinement target"}<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
-      {!recordedPair && <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>}
+      {!recordedContacts && <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>}
     </>}
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
-      {recordedPair && <p>Pair analysis uses the recorded polyline edges.</p>}
+      {recordedContacts && <p>{contactMode === "self" ? "Self-intersection analysis compares nonadjacent recorded edges." : "Pair analysis uses the recorded polyline edges."}</p>}
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
       {contacts && contactResult && <>
         {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.contacts.length} candidates
@@ -156,7 +160,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
           {" · "}closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"}
           {" · "}coverage {percent(contacts.coverageA)} / {percent(contacts.coverageB)}
           {contacts.recordedEdges
-              ? <>{" · "}recorded edges {contacts.samplesA - 1} / {contacts.samplesB - 1}</>
+              ? <>{" · "}recorded edges {contacts.samplesA - 1}{contacts.mode === "pair" && ` / ${contacts.samplesB - 1}`}</>
               : <>{" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</>}</p>
         {requestedContacts && <label>Contact run<select value={contactRun} onChange={event => {
             setContactRun(event.target.value === "requested" ? "requested" : "refined");
@@ -189,6 +193,15 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
                 setNotice(error instanceof Error ? error.message : String(error));
             }
         }}>Split both at crossing</button>}
+        {loopIndex !== null && <button type="button" onClick={() => {
+            try {
+                onExtractLoop(contactResult, contactRun, loopIndex);
+                setSelectedContact(null);
+                setNotice("Created an editable closed loop from the inspected crossing.");
+            } catch (error) {
+                setNotice(error instanceof Error ? error.message : String(error));
+            }
+        }}>Extract loop</button>}
       </>}</> : <>
       <label>Equal-distance count<input aria-label="Equal-distance count" type="number" min="2" max="512" value={count} onChange={e => setCount(Number(e.target.value))}/></label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain arc length</button>
       {distanceUnavailable && <fieldset disabled>

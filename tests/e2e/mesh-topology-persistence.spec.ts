@@ -729,12 +729,9 @@ test.describe("Mesh topology persistence and handoff", () => {
       await page.reload();
       await page.waitForLoadState("domcontentloaded");
       await selectSection(page, "Geometry");
-      const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
-      if (await expandWorkflow.isVisible()) await expandWorkflow.click();
-      await clickGeometryControl(page, "geometry-workflow-step-create");
-      await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
+      // Saved presets now live in the Geometry Library rather than the Add Object workspace.
+      await page.getByTestId("geometry-primary-library").click();
       await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toBeVisible({ timeout: 15_000 });
-      await page.getByText("Scene tools and saved presets", { exact: true }).click();
       await expect(page.getByTestId("geometry-create-open-selected-object-details")).toBeVisible();
       await expect(page.getByTestId("geometry-create-object-preset-roundtrip-badge").first()).toBeVisible({
         timeout: 15_000,

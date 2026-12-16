@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import type { SurfaceFluxField } from "../surfaceAnalysis/contracts";
 import { surfaceChartAxes, surfaceChartBoundsErrors, torusSeamUnavailable,
   type SurfaceChartBounds, type SurfaceChartDomain, type SurfaceChartSeamAxis, type TorusSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
 
@@ -6,7 +7,7 @@ export function SurfaceChartBoundsForm({ domain, torusSeams, busy, onRun }: {
   domain: SurfaceChartDomain;
   torusSeams: Record<SurfaceChartSeamAxis, TorusSeamAvailability>;
   busy: boolean;
-  onRun: (bounds: SurfaceChartBounds) => void;
+  onRun: (bounds: SurfaceChartBounds, fluxField?: SurfaceFluxField) => void;
 }) {
   const { horizontal, vertical } = surfaceChartAxes(domain);
   const [values, setValues] = useState({
@@ -14,6 +15,8 @@ export function SurfaceChartBoundsForm({ domain, torusSeams, busy, onRun }: {
     verticalMin: String(vertical.min), verticalMax: String(vertical.max),
   });
   const [submitted, setSubmitted] = useState(false);
+  const [measureFlux, setMeasureFlux] = useState(false);
+  const [fluxField, setFluxField] = useState<SurfaceFluxField>({ x: "0", y: "0", z: "0" });
   const [crossedAxis, setCrossedAxis] = useState<SurfaceChartSeamAxis>();
   const id = useId();
   const parse = (value: string) => value.trim() ? Number(value) : NaN;
@@ -39,7 +42,7 @@ export function SurfaceChartBoundsForm({ domain, torusSeams, busy, onRun }: {
       (event.currentTarget.elements.namedItem(invalid[0]) as HTMLInputElement | null)?.focus();
     } else {
       setSubmitted(false);
-      onRun(bounds);
+      onRun(bounds, measureFlux ? fluxField : undefined);
     }
   }
 
@@ -74,6 +77,15 @@ export function SurfaceChartBoundsForm({ domain, torusSeams, busy, onRun }: {
           </div>;
         })}
       </div>
+      <label><input type="checkbox" checked={measureFlux} disabled={busy}
+        onChange={event => setMeasureFlux(event.target.checked)} /> Measure signed flux</label>
+      {measureFlux && <div className="surface-chart-bounds-fields" role="group" aria-label="Vector field in world coordinates">
+        {(["x", "y", "z"] as const).map(axis => <label key={axis}>
+          F{axis}(x,y,z)
+          <input type="text" value={fluxField[axis]} disabled={busy}
+            onChange={event => setFluxField(previous => ({ ...previous, [axis]: event.target.value }))} />
+        </label>)}
+      </div>}
       <div className="surface-convergence-actions"><button type="submit" disabled={busy}>Measure patch</button></div>
     </form>
   </details>;

@@ -47,16 +47,45 @@ describe("Graph formula preview", () => {
   });
 
   it("draws the zero contour with the Graph contour sampler", () => {
-    const preview = previewGraph2DFormula("x^2+y^2-4", ["x", "y"], ["x", "y"], {},
-      [{ min: -3, max: 3 }, { min: -3, max: 3 }], "implicit");
-    expect(preview.kind).toBe("contour");
-    if (preview.kind !== "contour") return;
-    expect(preview.segments.length).toBeGreaterThan(0);
-    expect(preview.segments.flat().some(point => Math.abs(point.x - 2) < .2)).toBe(true);
-    expect(preview.samplesEvaluated).toBeLessThanOrEqual(2400);
-    expect(preview.cellsVisited).toBeGreaterThan(0);
-    expect(preview.closedBranches).toBeGreaterThan(0);
-    expect(preview.durationMs).toBeGreaterThanOrEqual(0);
+    // Verify mathematical closure independently of host CPU load. The production
+    // deadline remains exercised separately by the incomplete-preview test.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const preview = previewGraph2DFormula("x^2+y^2-4", ["x", "y"], ["x", "y"], {},
+        [{ min: -3, max: 3 }, { min: -3, max: 3 }], "implicit");
+      expect(preview.kind).toBe("contour");
+      if (preview.kind !== "contour") return;
+      expect(preview.segments.length).toBeGreaterThan(0);
+      expect(preview.segments.flat().some(point => Math.abs(point.x - 2) < .2)).toBe(true);
+      expect(preview.samplesEvaluated).toBeLessThanOrEqual(2400);
+      expect(preview.cellsVisited).toBeGreaterThan(0);
+      expect(preview.closedBranches).toBeGreaterThan(0);
+      expect(preview.durationMs).toBeGreaterThanOrEqual(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("does not claim a closed branch when the contour deadline interrupts sampling", () => {
+    // Advance only after enough evaluations to draw part of the circle. This
+    // reproduces the observed partial contour without real-time scheduling.
+    let calls = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => ++calls > 5_500 ? 1_100 : 1_000);
+    try {
+      const preview = previewGraph2DFormula("x^2+y^2-4", ["x", "y"], ["x", "y"], {},
+        [{ min: -3, max: 3 }, { min: -3, max: 3 }], "implicit");
+      expect(preview.kind).toBe("contour");
+      if (preview.kind !== "contour") return;
+      expect(preview.segments.length).toBeGreaterThan(0);
+      expect(preview.segments.flat().some(point => Math.abs(point.x - 2) < .2)).toBe(true);
+      expect(preview.samplesEvaluated).toBeLessThanOrEqual(2400);
+      expect(preview.cellsVisited).toBeGreaterThan(0);
+      expect(preview.incomplete).toBe(true);
+      expect(preview.closedBranches).toBe(0);
+      expect(preview.openBranches).toBeGreaterThan(0);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("distinguishes no contour from an undefined formula", () => {

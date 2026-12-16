@@ -8,6 +8,7 @@ import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLo
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { formatIntegralElement, formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
 import SageLocalElementEvaluation from "./SageLocalElementEvaluation";
+import SageImaginaryIdealClasses from "./SageImaginaryIdealClasses";
 
 type Props = { project: Math3DProject | null;
   selected: ProjectAlgebraEvidence | null;
@@ -289,6 +290,9 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
         <h3>Prime splitting</h3>
         <p>Exact splitting from field discriminant {preview.table.fieldDiscriminant} for {record?.label}@{record?.revision}.
           Saved models match the field revision and precision in the form.</p>
+        {canFindPrincipalPower && project && record?.definition.kind === "number-field" &&
+          <SageImaginaryIdealClasses key={`${record.id}@${record.revision}:${record.contentHash}`} project={project} field={record}
+            generator={record.definition.generator} />}
         {idealResult && record?.definition.kind === "number-field" && <section className="sage-study"
           id="quadratic-prime-inspection" ref={idealInspection} tabIndex={-1} aria-label="Prime ideal inspection">
           <h4>Prime ideals above {inspectedPrime} · {record.label}@{record.revision}</h4>
@@ -339,7 +343,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
               const saved = savedByPrime.has(rowPrime);
               return <tr key={rowPrime}>
                 <th scope="row">{rowPrime}</th><td>{splitting}</td>
-                <td>{branchDegrees.map(([e, f]) => `(${e}, ${f})`).join(", ")}</td>
+                <td>{branchDegrees.map(([e, f]: readonly [number, number]) => `(${e}, ${f})`).join(", ")}</td>
                 <td>{localModelAvailable
                   ? <><button type="button" disabled={busy} onClick={() => selectPrime(rowPrime)}
                     aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>

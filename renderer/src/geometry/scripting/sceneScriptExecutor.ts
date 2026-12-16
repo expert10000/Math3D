@@ -4,6 +4,7 @@ import {
   type GeometryObject,
   type GeometryObjectType,
 } from "../proceduralObjects";
+import { constrainSpherePlaneContact, readSpherePlaneContact, SPHERE_PLANE_CONTACT_PARAM } from "../precisePlacement";
 import { createSceneScriptDiagnostic } from "./sceneScriptDiagnostics";
 import { parseSceneScript } from "./sceneScriptParser";
 import type {
@@ -131,6 +132,12 @@ const applyAssignment = (
   }
   if (keyLower === "group") {
     object.group = value || "default";
+    return null;
+  }
+  if (keyLower === SPHERE_PLANE_CONTACT_PARAM.toLowerCase() && object.type === "sphere") {
+    if (value !== "" && !readSpherePlaneContact(value))
+      return createSceneScriptDiagnostic(line, "unknown-field", "invalid sphere plane contact");
+    object.params[SPHERE_PLANE_CONTACT_PARAM] = value;
     return null;
   }
 
@@ -266,7 +273,7 @@ export const executeSceneScript = ({
     selectedId = command.id;
   }
 
-  const nextObjects = Array.from(objectMap.values());
+  const nextObjects = Array.from(objectMap.values(), constrainSpherePlaneContact);
   return {
     ok: true,
     commands: parsed.commands,

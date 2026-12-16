@@ -1,0 +1,96 @@
+name: Architecture Explorer Qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "renderer/src/architecture*"
+      - "renderer/src/components/Architecture*"
+      - "renderer/src/components/architecture*"
+      - "renderer/src/components/NativeSurfaceAtlasPanel.tsx"
+      - "renderer/src/components/KernelWorkspacePanel.tsx"
+      - "renderer/src/projects/projectWorkbookBinding.ts"
+      - "renderer/src/math/mathematical*Atlas*"
+      - "renderer/src/math/mathematical*Intrinsic*"
+      - "renderer/src/scientificWorkflowStorage.ts"
+      - "renderer/src/App.tsx"
+      - "playwright.web.config.ts"
+      - "packages/core/**"
+      - "packages/workbook/**"
+      - "tests/e2e/architecture-explorer-*.spec.ts"
+      - ".github/workflows/architecture-explorer-qualification.yml"
+  push:
+    branches: [main]
+    paths:
+      - "renderer/src/architecture*"
+      - "renderer/src/components/Architecture*"
+      - "renderer/src/components/architecture*"
+      - "renderer/src/components/NativeSurfaceAtlasPanel.tsx"
+      - "renderer/src/components/KernelWorkspacePanel.tsx"
+      - "renderer/src/projects/projectWorkbookBinding.ts"
+      - "renderer/src/math/mathematical*Atlas*"
+      - "renderer/src/math/mathematical*Intrinsic*"
+      - "renderer/src/scientificWorkflowStorage.ts"
+      - "renderer/src/App.tsx"
+      - "playwright.web.config.ts"
+      - "packages/core/**"
+      - "packages/workbook/**"
+      - "tests/e2e/architecture-explorer-*.spec.ts"
+      - ".github/workflows/architecture-explorer-qualification.yml"
+permissions:
+  contents: read
+jobs:
+  source-windows:
+    name: Windows source build, browser and Electron evidence
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ELECTRON_DOWNLOAD_TIMEOUT_MS: "600000"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            renderer/package-lock.json
+      - name: Record exact source identity
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force architecture-evidence | Out-Null
+          $identity = @{ schemaVersion = 1; qualification = "source-built"; checkedOutSha = (git rev-parse HEAD); eventHead = "${{ github.event.pull_request.head.sha || github.sha }}"; runner = "${{ runner.os }}"; runId = "${{ github.run_id }}" }
+          $identity | ConvertTo-Json | Set-Content architecture-evidence/identity.json
+      - name: Install root dependencies
+        run: npm ci
+      - name: Install renderer dependencies
+        run: npm --prefix renderer ci
+      - name: Install Electron runtime
+        run: npm run ensure:electron
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Architecture, native surface and Project resource regressions
+        run: npm --prefix renderer test -- src/architectureExplorer.test.ts src/architectureImplementationIndex.test.ts src/architectureDependencies.test.ts src/components/ArchitectureExplorerPanel.test.tsx src/components/ArchitectureAdvancedViews.test.tsx src/components/architectureNavigation.test.ts src/components/architectureBackendMatrix.test.ts src/components/architectureExecution.test.ts src/components/architectureEvidence.test.ts src/components/architectureExamples.test.ts src/components/architectureIntegration.test.tsx src/components/NativeSurfaceAtlasPanel.test.tsx src/math/mathematicalSurfaceAtlas.test.ts src/math/mathematicalIntrinsicDifferential.test.ts src/scientificWorkflowStorage.test.ts src/components/ScientificCapabilitiesPanel.test.tsx src/scientificCapabilityInventory.test.ts --reporter=default --reporter=json --outputFile.json=../architecture-evidence/vitest.json
+      - name: Full TypeScript
+        run: npm run typecheck:noemit
+      - name: Source build
+        id: build
+        run: npm run build:core
+      - name: Web browser acceptance
+        run: npx playwright test --config playwright.web.config.ts architecture-explorer-browser.spec.ts --workers=1 --trace=retain-on-failure --output=architecture-evidence/browser-traces --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: architecture-evidence/browser.json
+      - name: Electron source-built acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx playwright test tests/e2e/architecture-explorer-desktop.spec.ts --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: architecture-evidence/desktop-source.json
+      - name: Retain evidence, even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-source-evidence-${{ github.run_id }}
+          path: |
+            architecture-evidence/
+            dist/build-identity.json
+            test-results/
+          if-no-files-found: warn

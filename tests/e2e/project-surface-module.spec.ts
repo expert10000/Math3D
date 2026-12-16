@@ -18,6 +18,7 @@ test("saved Surface opens the real module and dock switching does not recapture 
     await page.screenshot({ path: test.info().outputPath("surface-module-default.png") });
     const saved = await page.evaluate(() => localStorage.getItem("math3d.project.v1"));
     await page.evaluate(() => {
+      performance.clearMarks("project-open:backup-capture");
       const reads: string[] = []; (window as any).projectSwitchReads = reads;
       const get = Storage.prototype.getItem;
       Storage.prototype.getItem = function(key: string) { if (key === "math3d.project.v1" || key.includes("project.library")) reads.push(key); return get.call(this, key); };
@@ -37,7 +38,11 @@ test("saved Surface opens the real module and dock switching does not recapture 
     writeFileSync(test.info().outputPath("project-inspector-switch-cpu.json"), JSON.stringify(profile.profile));
     writeFileSync(test.info().outputPath("project-inspector-switch-times.json"), JSON.stringify(timings));
     expect(await page.evaluate(() => (window as any).projectSwitchReads)).toEqual([]);
+    expect(await page.evaluate(() => performance.getEntriesByName("project-open:backup-capture").length)).toBe(0);
     expect(Math.max(...timings)).toBeLessThan(1500);
+    // The final timed switch leaves Project occupying the left dock. Restore the tools first.
+    await panel.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    await expect(panel).toHaveCount(0);
     await page.getByTestId("surfaces-left-tab-analysis").click();
     await page.getByTestId("surface-computation-curvature-field").click(); await page.getByTestId("surface-curvature-compute-button").click();
     await expect(page.getByTestId("surface-curvature-execution-state")).toHaveText(/Execution: (ready|cached)/);

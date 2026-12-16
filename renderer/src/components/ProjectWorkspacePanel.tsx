@@ -18,9 +18,9 @@ import { adoptMixedWorkspaceProject, buildProjectExplorer, createMath3DProject, 
   type ProjectComposition, type ProjectSavedMeshComparison,
   type ProjectNote,
   type Math3DProject, type MixedWorkspaceDocument, type KernelWorkspaceModule, type QuantumSceneDocument, type ViewerProvenanceEvidence } from "@math3d/core";
-import { deriveProjectOpenIn, deriveProjectMeshGeometry, linkProjectFieldProfileGraph,
+import { deriveProjectOpenIn, deriveProjectMeshGeometry, linkProjectFieldProfileGraph, qualifyExperimentScene,
   projectOpenInActions, projectOpenInReturn,
-  matchesScientificSourceGeneration, type ProjectOpenInAction } from "@math3d/core";
+  matchesScientificSourceGeneration, type ExperimentScene, type ExperimentSceneSource, type ProjectOpenInAction } from "@math3d/core";
 import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { findProjectStarterCopy, importLibraryProject, loadLibraryProject, MAX_PROJECT_THUMBNAIL_BYTES, orderProjectLibrary, parseProjectLibrary, PROJECT_LIBRARY_KEY,
   PROJECT_STORAGE_KEY, projectPayloadKey, readProjectThumbnail, isAutomaticProjectThumbnail, saveLibraryProject, updateLibraryActivity, type ProjectLibrary } from "../projects/projectLibrary";
@@ -941,7 +941,10 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     return projectOpenBackup(workspace, current && !preview && !managed ? current : null);
   };
   useEffect(() => {
-    if (!open) return;
+    // Switching the inspector/Project dock for an already opened document is presentation
+    // only. Stage a speculative backup for the full gallery, not on every dock reveal.
+    // The actual open/import path still captures and checks the live workspace.
+    if (!open || (hasOpenProject && viewerCompanion)) return;
     const sequence = ++backupStageSequence.current;
     const timer = window.setTimeout(() => {
       const earlier = backupStaging.current;
@@ -949,6 +952,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
         try {
           await earlier;
           if (sequence !== backupStageSequence.current) return;
+          performance.clearMarks("project-open:backup-capture");
+          performance.mark("project-open:backup-capture");
           const workspace = currentCapture.current(), snapshot = canonicalJsonStringify(workspace);
           const inputToken = workspaceInputSequence.current, session = resourceSession.current;
           if (stagedBackup.current?.snapshot === snapshot && stagedBackup.current.session === session && stagedBackup.current.inputToken === inputToken) return;
@@ -965,7 +970,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       backupStaging.current = work();
     }, 200);
     return () => { window.clearTimeout(timer); backupStageSequence.current++; };
-  }, [open]);
+  }, [open, hasOpenProject, viewerCompanion]);
   const collectResources = (next: Math3DProject, extra = resourceSession.current, allowMissing = false, workbook?: { id: string; bytes: Uint8Array }) => captureProjectResources(next, resourceBytes(extra, workbook), allowMissing);
   const promoteQuantumScene = async (reference: ProjectQuantumSceneReference, target: QuantumNativeTarget,
     expectedSource?: ProjectOpenInAction["source"]): Promise<string | null> => {
@@ -2200,6 +2205,40 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     ["geometry", "mesh", "surface", "curve", "volume", "vector3d", "field", "quantum"].includes(document.module)) : [];
   const dashboardDocuments = explorer?.groups.flatMap(group => group.documents).filter(document => !document.archived) ?? [];
   const savedProjectEntry = project ? library.entries.find(entry => entry.id === project.identity.id) : undefined;
+  const savedExperimentProject = useMemo(() => {
+    if (!open || collection !== "Experiments" || !project || !savedProjectEntry || preview || managed) return null;
+    try { return loadLibraryProject(localStorage, project.identity.id); }
+    catch { return null; }
+  }, [open, collection, project, savedProjectEntry, preview, managed]);
+  const geometryExperimentSource = (workspace: MixedWorkspaceDocument | undefined, id: string): ExperimentSceneSource | undefined => {
+    const identity = workspace?.entries.find(entry => entry.module === "geometry" && entry.expected.id === id)?.expected;
+    return identity && { revision: identity.revision, structuralHash: identity.structuralHash };
+  };
+  const experimentScenes: ExperimentScene[] = project && collection === "Experiments" ? experimentDocuments.flatMap(document => {
+    const scene = { projectId: project.identity.id, documentId: document.id, label: document.title };
+    if (document.module !== "geometry") return [scene];
+    const source = geometryExperimentSource(savedExperimentProject?.workspace, document.id);
+    return source ? [{ ...scene, source }] : [];
+  }) : [];
+  const openExperimentScene = (scene: ExperimentScene) => {
+    const target = project?.identity.id === scene.projectId && experimentDocuments.find(document => document.id === scene.documentId);
+    if (!target || !onNavigateDocument) throw new Error("The linked scene is unavailable in the open Project.");
+    if (target.module === "geometry") {
+      if (!scene.source) throw new Error("Select the saved Geometry scene again to verify this link.");
+      const saved = loadLibraryProject(localStorage, scene.projectId);
+      const savedSource = geometryExperimentSource(saved.workspace, target.id);
+      const liveSource = geometryExperimentSource(capture(), target.id);
+      if (!qualifyExperimentScene(scene, { ...scene, source: savedSource }).canOpen ||
+        !qualifyExperimentScene(scene, { ...scene, source: liveSource }).canOpen) {
+        throw new Error(`The linked scene has changed since revision ${scene.source.revision}.`);
+      }
+    } else if (scene.source) throw new Error("The recorded Geometry scene is unavailable.");
+    onNavigateDocument(target.id, target.module);
+    setViewingDocumentId(target.id);
+    setDetailView(false);
+    setViewerCompanion(false);
+    setQuick(true);
+  };
   const projectNotesView = open && notesOpen && notesPlacement === "project";
   const placeProject = (placement: ProjectPlacement) => {
     setProjectPlacement(placement);
@@ -2515,19 +2554,9 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
           </div>}
         </div>
         {collection === "Experiments" && <React.Suspense fallback={<p role="status">Opening experiments…</p>}>
-          <MathExperimentGallery resume={resumeExperiment}
-            scenes={project ? experimentDocuments.map(document => ({
-              projectId: project.identity.id, documentId: document.id, label: document.title,
-            })) : []}
-            onOpenScene={scene => {
-              const target = project?.identity.id === scene.projectId && experimentDocuments.find(document => document.id === scene.documentId);
-              if (!target) return;
-              onNavigateDocument?.(target.id, target.module);
-              setViewingDocumentId(target.id);
-              setDetailView(false);
-              setViewerCompanion(false);
-              setQuick(true);
-            }} />
+          <MathExperimentGallery resume={resumeExperiment} scenes={experimentScenes}
+            activeSource={activeModule === "geometry" ? activeEvidence?.source : undefined}
+            onOpenScene={openExperimentScene} />
         </React.Suspense>}
         {collection === "Journeys" && moduleFilter === "All modules" &&
           "scientific computation torus curvature matrix eigenproblem ode".includes(query.trim().toLowerCase()) &&

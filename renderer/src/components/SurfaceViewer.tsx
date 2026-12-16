@@ -545,6 +545,7 @@ export type SurfaceViewerPlacementPick = {
   meshKey?: string;
   /** Geometric face normal in world space, when the ray hit a mesh face. */
   faceNormal?: { x: number; y: number; z: number };
+  triangleCentre?: { x: number; y: number; z: number };
   modifiers: SurfaceViewerPickModifiers;
 };
 
@@ -1881,6 +1882,7 @@ type Props = {
   gizmoScaleSnap?: number | null;
   onGizmoTransform?: (info: {
     meshKey?: string;
+    dragging: boolean;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number };
     scale: { x: number; y: number; z: number };
@@ -4407,6 +4409,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const meshKey = (target as any)?.userData?.__surfaceMeshOverrideId;
       cb({
         meshKey: meshKey != null ? String(meshKey) : undefined,
+        dragging: tc?.dragging === true,
         position: {
           x: target.position.x,
           y: target.position.y,
@@ -5568,10 +5571,20 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (!point) return null;
       const meshId = surfaceHit?.object.userData.__surfaceMeshOverrideId;
       const normal = surfaceHit?.face?.normal.clone().applyNormalMatrix(placementNormalMatrix.getNormalMatrix(surfaceHit.object.matrixWorld));
+      const mesh = surfaceHit?.object;
+      const face = surfaceHit?.face;
+      const positions = mesh instanceof THREE.Mesh ? mesh.geometry.getAttribute("position") : undefined;
+      const triangleCentre = positions && face && mesh
+        ? new THREE.Vector3().fromBufferAttribute(positions, face.a)
+          .add(new THREE.Vector3().fromBufferAttribute(positions, face.b))
+          .add(new THREE.Vector3().fromBufferAttribute(positions, face.c))
+          .multiplyScalar(1 / 3).applyMatrix4(mesh.matrixWorld)
+        : undefined;
       return {
         point: { x: point.x, y: point.y, z: point.z },
         meshKey: meshId == null ? undefined : String(meshId),
         faceNormal: normal ? { x: normal.x, y: normal.y, z: normal.z } : undefined,
+        triangleCentre: triangleCentre ? { x: triangleCentre.x, y: triangleCentre.y, z: triangleCentre.z } : undefined,
         modifiers,
       };
     };

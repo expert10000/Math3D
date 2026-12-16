@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS,
-  type ArchitectureNodeId } from "@math3d/core";
+  atlasSurfaceReferenceFromSearch, type ArchitectureNodeId, type AtlasSurfaceReference } from "@math3d/core";
 import { architectureBack, architectureLink, architectureNavigate, architectureUp,
   DEFAULT_ARCHITECTURE_SELECTION, matchingArchitectureEntries, readArchitectureLink,
   type ArchitectureSelection, type ArchitectureNavigation } from "./architectureNavigation";
+import type { Workbook } from "@math3d/workbook";
 import { ArchitectureBackendMatrix } from "./ArchitectureBackendMatrix";
 import { ArchitectureCapabilityInspector } from "./ArchitectureCapabilityInspector";
 import "./ArchitectureExplorerPanel.css";
@@ -52,9 +53,13 @@ const getInitialLocation = () => typeof window === "undefined"
   ? { selection: DEFAULT_ARCHITECTURE_SELECTION, invalid: false }
   : readArchitectureLink(window.location.href);
 
-export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) {
+export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAtlas, onOpenWorkbook }: { onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
   const [initial] = useState(getInitialLocation);
-  const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initial.selection,history:[]}));
+  const [linkedAtlas]=useState<AtlasSurfaceReference|undefined>(()=>{
+    if(initialAtlas)return initialAtlas;
+    try{return typeof window==="undefined"?undefined:atlasSurfaceReferenceFromSearch(window.location.search)??undefined;}catch{return undefined;}
+  });
+  const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
   const [view,setView] = useState<"architecture"|"backends">("architecture");
   const [backendsOpened,setBackendsOpened]=useState(false);
@@ -112,7 +117,7 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
         </div>
         {initial.invalid&&<p role="status">Unknown or invalid architecture link. Opened the Mathematical Kernel.</p>}
         {linkUnavailable&&<p role="status">This host does not support URL selection persistence.</p>}
-        {capability ? <ArchitectureCapabilityInspector key={capability.id} capability={capability} onOpenWorkflow={close} onNavigateCapability={id=>{
+        {capability ? <ArchitectureCapabilityInspector key={capability.id} capability={capability} initialAtlas={capability.id===(initialSelection??initial.selection).capability?linkedAtlas:undefined} onOpenWorkflow={close} onOpenWorkbook={onOpenWorkbook?workbook=>{onOpenWorkbook(workbook);close();}:undefined} onNavigateCapability={id=>{
           const target=model.entries.find(e=>e.id===id);
           if(!target)return;
           const scope=entries.some(e=>e.id===id)?selected.node:"mathematical-kernel";

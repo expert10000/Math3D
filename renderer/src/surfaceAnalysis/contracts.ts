@@ -405,6 +405,7 @@ export type SurfaceIntegralPayload = {
 };
 
 export type SurfaceConvergenceQuantity = "area" | "gaussian" | "mean" | "meshArea";
+export type SurfaceFluxField = Readonly<Record<"x" | "y" | "z", string>>;
 export type SurfaceConvergenceRow = {
   resolution: number;
   measured: Record<SurfaceConvergenceQuantity, number | null>;
@@ -413,6 +414,7 @@ export type SurfaceConvergenceRow = {
   meshTriangles: number;
   chartMeshDifference: number | null;
   signedMeshVolume?: number | null;
+  flux?: { value: number | null; covered: number };
 };
 export type SurfaceTorusPatchGaussBonnet =
   | { status: "unavailable"; reason: "periodic-span" }
@@ -426,7 +428,7 @@ export type SurfaceTorusPatchGaussBonnet =
     /** One residual per convergence row, with null for incomplete curvature coverage. */
     residuals: Array<number | null>;
   };
-export type SurfaceConvergenceAreaQualification = "offset-checked" | "offset-disagreement" | "offset-incomplete";
+export type SurfaceConvergenceOffsetQualification = "offset-checked" | "offset-disagreement" | "offset-incomplete";
 export type SurfaceConvergencePayload = {
   kind: "convergence";
   scope: "whole" | "selection" | "chart-bounds";
@@ -435,7 +437,9 @@ export type SurfaceConvergencePayload = {
   seam?: { axis: "u" | "v"; start: number; end: number; period: number };
   patchGaussBonnet?: SurfaceTorusPatchGaussBonnet;
   torusVolumeReference?: number;
-  areaQualification?: SurfaceConvergenceAreaQualification;
+  areaQualification?: SurfaceConvergenceOffsetQualification;
+  fluxField?: SurfaceFluxField;
+  fluxQualification?: SurfaceConvergenceOffsetQualification;
   footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
   method: "chart-midpoint" | "implicit-isosurface";
   rows: SurfaceConvergenceRow[];
