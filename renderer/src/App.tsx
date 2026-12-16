@@ -112,6 +112,8 @@ import { freezeWorkbookSnapshot, workbookSnapshotQualification } from "@math3d/w
 import { rerunNotebookAnalysis } from "./workbook/notebookRerun";
 import { analyzeSavedMesh, appendSavedMeshAnalysis, type SavedMeshAnalysisKind } from "./projects/savedMeshAnalysis";
 import { buildGraphRevolutionStudy, linkedRevolutionStudyOptions, previewTorusProfile, torusProfileActions } from "./projects/graphRevolutionStudy";
+import { resolveRevolutionGraphSource, type RevolutionGraphSource } from "./projects/revolutionGraphSource";
+import { RevolutionGraphSourcePanel } from "./components/RevolutionGraphSourcePanel";
 import { RevolutionSections } from "./surfaceAnalysis/RevolutionSections";
 import { appendProjectAnalysisResult } from "./projects/projectAnalysisResult";
 import { createSavedVolumeThresholdMeasurement, type VolumeThresholdAnalysisSnapshot } from "./projects/savedVolumeThresholdMeasurement";
@@ -85295,14 +85297,18 @@ case "mobius":
   const linkedRevolutionSource = additionalSurface?.format === "math3d.surface-document" &&
     additionalSurface.source.definition.settings?.linkedRevolutionStudy === true
     ? restoredProjectRef.current?.workspace.relations.find(relation => relation.operation === "graph2d.revolve-surface" &&
-      relation.target.type === "document" && relation.target.generation.documentId === additionalSurface.identity.id)
+      relation.target.type === "document" &&
+      matchesScientificSourceGeneration(relation.target.generation, viewerSourceFromDocument(additionalSurface)))
     : undefined;
-  const openLinkedRevolutionGraph = () => {
+  const openLinkedRevolutionGraph = (): RevolutionGraphSource => {
+    const restored = restoredProjectRef.current;
     const graphId = linkedRevolutionSource?.sources[0]?.documentId;
-    const objectId = (linkedRevolutionSource?.parameters as Record<string, unknown> | undefined)?.sourceObjectId;
-    if (!graphId || typeof objectId !== "string" || !navigateRestoredDocument(graphId, "graph2d")) return;
-    if (graph2dAdapterRef.current?.document().source.objects.some(object => object.id === objectId))
-      commitGraph2DSelection({ objectId, probe: null });
+    if (!restored || !linkedRevolutionSource || !graphId) return { status: "unavailable" };
+    const source = resolveRevolutionGraphSource(restored.workspace, linkedRevolutionSource, restored.graphs.get(graphId)?.document());
+    if (source.status !== "current") return source;
+    if (!navigateRestoredDocument(graphId, "graph2d")) return { status: "unavailable" };
+    commitGraph2DSelection({ objectId: source.objectId, probe: null });
+    return source;
   };
   const nativeSavedSurface = !additionalActiveId && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter && restoredProjectRef.current?.surfaces.has(restoredSurfaceAdapter.document().identity.id) ? restoredSurfaceAdapter.document() : null;
   const savedSurfaceMeshChoices = useMemo(() => {
@@ -86406,7 +86412,8 @@ case "mobius":
     ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector>
     : <>
       {linkedRevolutionSource && activeSavedSurfaceBinding && <section aria-label="Linked revolution study">
-        <button type="button" onClick={openLinkedRevolutionGraph}>Open source Graph</button>
+        <RevolutionGraphSourcePanel key={linkedRevolutionSource.relationId}
+          revision={linkedRevolutionSource.sources[0]!.revision} onOpen={openLinkedRevolutionGraph} />
         <button type="button" onClick={() => {
           const profile = restoredProjectRef.current?.workspace.relations.find(relation =>
             relation.operation === "surface.revolve-captured-curve" && relation.target.type === "document" &&
