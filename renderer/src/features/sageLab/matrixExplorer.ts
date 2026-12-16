@@ -102,7 +102,7 @@ function localSmithReduction(values: readonly (readonly bigint[])[], prime: bigi
   rightHandSide: readonly bigint[] = values.map(() => 0n)) {
   const matrix = values.map((row) => [...row]);
   const right = [...rightHandSide];
-  const basis = matrix[0].map((_, column) => matrix[0].map((_, row) => row === column ? 1n : 0n));
+  const basis: bigint[][] = matrix[0].map((_, column) => matrix[0].map((_, row) => row === column ? 1n : 0n));
   // An exponent at the cutoff represents any lift with exponent at least N, including an exact zero factor.
   const exponents: number[] = Array(Math.min(matrix.length, matrix[0].length)).fill(precision);
   for (let index = 0; index < exponents.length; index++) {
