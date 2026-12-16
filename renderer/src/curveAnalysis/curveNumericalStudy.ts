@@ -1,5 +1,5 @@
 import { curveFromSceneDefinition, isDirectRecordedPolyline, retainedCurveJoinGap, scenePolylinePath } from "./curveScene";
-import { analyzeArcLengthWorkflow, analyzeCurveContacts, analyzeRecordedPairContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
+import { analyzeArcLengthWorkflow, analyzeCurveContacts, analyzeRecordedPairContacts, analyzeRecordedSelfContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalCurveDefinition } from "./contracts";
 import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
@@ -62,14 +62,17 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             throw new Error("Choose the active source for self-intersections, or select exactly two sources in order.");
         if (sources.some(s => s.definition.units.position !== sources[0].definition.units.position || s.definition.coordinateSystem !== sources[0].definition.coordinateSystem))
             throw new Error("Contact sources must share position units and coordinates.");
-        const recorded = contactMode === "pair" && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
+        const recorded = contactMode !== "closest" && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
         progress(recorded ? "Comparing recorded polyline edges" : "Computing contacts");
         const a = curveFromSceneDefinition(sources[0].definition);
         const b = contactMode === "self" ? a : curveFromSceneDefinition(sources[1].definition);
-        const paths = recorded ? [scenePolylinePath(sources[0].definition), scenePolylinePath(sources[1].definition)] as const : null;
-        const analyze = (target: number) => paths
-            ? analyzeRecordedPairContacts(a, b, paths[0], paths[1], target)
-            : analyzeCurveContacts(a, b, { mode: contactMode, tolerance: target, budget });
+        const aPath = recorded ? scenePolylinePath(sources[0].definition) : null;
+        const bPath = recorded && contactMode === "pair" ? scenePolylinePath(sources[1].definition) : null;
+        const analyze = (target: number) => {
+            if (!aPath) return analyzeCurveContacts(a, b, { mode: contactMode, tolerance: target, budget });
+            return bPath ? analyzeRecordedPairContacts(a, b, aPath, bPath, target)
+                : analyzeRecordedSelfContacts(a, aPath, target);
+        };
         const study = analyze(tolerance);
         if (refine) progress("Checking contacts at one quarter of the tolerance");
         const fine = refine ? analyze(tolerance / 4) : null;
@@ -85,7 +88,9 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
                 "Requested closest distance": study.closest?.residual ?? null, "Refined closest distance": fine?.closest?.residual ?? null,
                 "Requested valid coverage A": study.coverageA, "Requested valid coverage B": study.coverageB,
                 "Refined valid coverage A": fine?.coverageA ?? null, "Refined valid coverage B": fine?.coverageB ?? null,
-                ...(recorded ? { "Recorded edges A": study.samplesA - 1, "Recorded edges B": study.samplesB - 1 } : {
+                ...(recorded ? contactMode === "self" ? { "Recorded edges": study.samplesA - 1 } : {
+                    "Recorded edges A": study.samplesA - 1, "Recorded edges B": study.samplesB - 1,
+                } : {
                     "Requested samples A": study.samplesA, "Requested samples B": study.samplesB,
                     "Refined samples A": fine?.samplesA ?? null, "Refined samples B": fine?.samplesB ?? null,
                     "Requested sampling limited": study.samplingLimited, "Refined sampling limited": fine?.samplingLimited ?? null,
