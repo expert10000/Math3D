@@ -80,6 +80,8 @@ export type VolumeConnectedRegion = {
   touchesDomainBoundary: boolean;
 };
 
+export type VolumeBoundaryAreas = { known: number; missing: number; exterior: number };
+
 export type VolumeRegionMeasurements = {
   threshold: { low: number; high: number };
   neighborhood: 6 | 18 | 26;
@@ -88,6 +90,7 @@ export type VolumeRegionMeasurements = {
   centroid: [number, number, number] | null;
   bounds: { min: [number, number, number]; max: [number, number, number] } | null;
   surfaceContactArea: number;
+  boundaryAreas: VolumeBoundaryAreas;
   components: VolumeConnectedRegion[];
   mask: Uint8Array;
   labels: Uint32Array;
@@ -124,7 +127,11 @@ export type VolumeIsoStatistics = {
 export type VolumeAnalysisSummary = {
   statistics: VolumeStatistics;
   derivatives: VolumeDerivativeFieldRefs;
-  region: Omit<VolumeRegionMeasurements, "mask" | "labels"> & { mask: VolumeStorageRef; labels: VolumeStorageRef };
+  region: Omit<VolumeRegionMeasurements, "mask" | "labels" | "boundaryAreas"> & {
+    mask: VolumeStorageRef;
+    labels: VolumeStorageRef;
+    boundaryAreas?: VolumeBoundaryAreas;
+  };
   criticalPoints: VolumeCriticalPoint[];
   iso: VolumeIsoStatistics;
   criticalTolerance?: number;
@@ -432,6 +439,11 @@ export const measureThresholdRegion = (
   const plane = nx * ny, count = plane * nz;
   const mask = new Uint8Array(count), labels = new Uint32Array(count);
   const values = grid.scalars;
+  const knownFaces = [0, 0, 0], missingFaces = [0, 0, 0], exteriorFaces = [0, 0, 0];
+  const countFace = (axis: number, hasNeighbor: boolean, neighbor: number) => {
+    const faces = !hasNeighbor ? exteriorFaces : Number.isFinite(values[neighbor]) ? knownFaces : missingFaces;
+    faces[axis]++;
+  };
   let selected = 0;
   for (let i = 0; i < count; i++) {
     const value = values[i];
@@ -479,12 +491,12 @@ export const measureThresholdRegion = (
       const fillLowerY = hasLowerY && mask[lowerY], fillUpperY = hasUpperY && mask[upperY];
       const fillLowerZ = hasLowerZ && mask[lowerZ], fillUpperZ = hasUpperZ && mask[upperZ];
       // Preserve face-area addition order for the published floating-point result.
-      if (!fillLeft) contact += areaX;
-      if (!fillRight) contact += areaX;
-      if (!fillLowerY) contact += areaY;
-      if (!fillUpperY) contact += areaY;
-      if (!fillLowerZ) contact += areaZ;
-      if (!fillUpperZ) contact += areaZ;
+      if (!fillLeft) { contact += areaX; countFace(0, hasLeft, left); }
+      if (!fillRight) { contact += areaX; countFace(0, hasRight, right); }
+      if (!fillLowerY) { contact += areaY; countFace(1, hasLowerY, lowerY); }
+      if (!fillUpperY) { contact += areaY; countFace(1, hasUpperY, upperY); }
+      if (!fillLowerZ) { contact += areaZ; countFace(2, hasLowerZ, lowerZ); }
+      if (!fillUpperZ) { contact += areaZ; countFace(2, hasUpperZ, upperZ); }
 
       if (neighborhood === 6) {
         // Same breadth-first order as the general offset walk. The adjacency
@@ -515,9 +527,15 @@ export const measureThresholdRegion = (
   }
   const physicalVolume = voxelCount * voxelVolume;
   const surfaceContactArea = components.reduce((sum, component) => sum + component.surfaceContactArea, 0);
-  if (!Number.isFinite(physicalVolume) || !Number.isFinite(surfaceContactArea))
+  const areaFor = ([x, y, z]: number[]) => x * areaX + y * areaY + z * areaZ;
+  const boundaryAreas = {
+    known: areaFor(knownFaces),
+    missing: areaFor(missingFaces),
+    exterior: areaFor(exteriorFaces),
+  };
+  if (![physicalVolume, surfaceContactArea, boundaryAreas.known, boundaryAreas.missing, boundaryAreas.exterior].every(Number.isFinite))
     throw new RangeError("Volume region measurements exceed the finite numeric range.");
-  return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume, centroid, bounds, surfaceContactArea, components, mask, labels };
+  return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume, centroid, bounds, surfaceContactArea, boundaryAreas, components, mask, labels };
 };
 
 function classifyHessian(h: Float32Array, offset: number): VolumeCriticalPoint["classification"] {

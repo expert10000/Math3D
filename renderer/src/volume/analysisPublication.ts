@@ -15,6 +15,7 @@ export const publishVolumeAnalysisEvidence = (
     snapshot?.summary.region.threshold.low === settings.threshold && snapshot?.summary.iso.isoValue === settings.isoValue &&
     volume.state === "current";
   const summary = current ? snapshot.summary : null;
+  const boundaryAreas = summary?.region.boundaryAreas;
   const publication = createResultPublication({
     module: "volume",
     resultId: `${volume.identity.volumeId}:analysis`,
@@ -34,6 +35,7 @@ export const publishVolumeAnalysisEvidence = (
       region: {
         threshold: summary.region.threshold, voxelCount: summary.region.voxelCount, physicalVolume: summary.region.physicalVolume,
         surfaceContactArea: summary.region.surfaceContactArea, components: summary.region.components.length,
+        ...(boundaryAreas && { boundaryAreas }),
       },
       criticalPointCount: summary.criticalPoints.length,
       ...(summary.criticalClassification && { criticalClassification: summary.criticalClassification }),
@@ -54,6 +56,11 @@ export const publishVolumeAnalysisEvidence = (
     ["regionVoxelCount", summary.region.voxelCount],
     ["regionPhysicalVolume", summary.region.physicalVolume],
     ["regionSurfaceContactArea", summary.region.surfaceContactArea],
+    ...(boundaryAreas ? [
+      ["regionBoundaryKnownArea", boundaryAreas.known],
+      ["regionBoundaryMissingArea", boundaryAreas.missing],
+      ["regionBoundaryExteriorArea", boundaryAreas.exterior],
+    ] as const : []),
     ["regionComponentCount", summary.region.components.length],
     ["criticalPointCount", summary.criticalPoints.length],
     ["isoCrossingEdgeCount", summary.iso.crossingEdgeCount],

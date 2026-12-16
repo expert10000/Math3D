@@ -81,6 +81,92 @@ test.describe("Volume v1 acceptance", () => {
     } finally { await closeSurfaceApp(ctx); }
   });
 
+  test("Volume separates threshold boundary area by neighboring sample status", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const analysis = inspector.getByTestId("volume-analysis-card");
+      const exportJson = analysis.getByRole("button", { name: "Export JSON", exact: true });
+      const exportCsv = analysis.getByRole("button", { name: "Export CSV", exact: true });
+      const download = async (name: string, button: Locator) => {
+        const target = test.info().outputPath(name);
+        await app.evaluate(({ session }, filename) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+        }, target);
+        await button.click();
+        await expect.poll(async () => {
+          try { return (await readFile(target)).length; } catch { return 0; }
+        }).toBeGreaterThan(0);
+        return readFile(target, "utf8");
+      };
+
+      for (const neighbor of [NaN, 0]) {
+        const missing = Number.isNaN(neighbor);
+        const name = missing ? "missing-neighbor" : "known-neighbor";
+        const raw = test.info().outputPath(`${name}.raw`);
+        const sidecar = test.info().outputPath(`${name}.json`);
+        const bytes = Buffer.alloc(27 * 8);
+        bytes.writeDoubleLE(2, 12 * 8);
+        bytes.writeDoubleLE(neighbor, 13 * 8);
+        await writeFile(raw, bytes);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [3, 3, 3], spacing: [2, 3, 4], centering: "cell", positionUnits: "mm",
+          scalarType: "float64", components: 1, byteOrder: "little-endian",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(`${name}.raw`);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("analysis");
+        await expect(exportJson).toBeDisabled();
+        await analysis.getByLabel("Volume analysis threshold").fill("1");
+        await analysis.getByTestId("volume-run-analysis").click();
+        await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
+
+        const boundaryAreas = { known: missing ? 28 : 40, missing: missing ? 12 : 0, exterior: 12 };
+        const areas = [
+          ["Against known unselected cells", boundaryAreas.known],
+          ["Against missing samples", boundaryAreas.missing],
+          ["At loaded grid exterior", boundaryAreas.exterior],
+        ] as const;
+        const rowValue = (label: string) => analysis.locator(".volume-inspector-row")
+          .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+        await expect(rowValue("Region")).toContainText("24 mm³");
+        await expect(rowValue("Boundary area")).toHaveText("52 mm²");
+        for (const [label, value] of areas) await expect(rowValue(label)).toHaveText(`${value} mm²`);
+
+        const report = JSON.parse(await download(`${name}.analysis.json`, exportJson));
+        expect(report.analysis.region).toMatchObject({ physicalVolume: 24, surfaceContactArea: 52, boundaryAreas });
+        expect(report.publication.summary.region.boundaryAreas).toEqual(boundaryAreas);
+        const csv = await download(`${name}.analysis.csv`, exportCsv);
+        expect(csv).toContain(`"regionBoundaryKnownArea","${boundaryAreas.known}"`);
+        expect(csv).toContain(`"regionBoundaryMissingArea","${boundaryAreas.missing}"`);
+        expect(csv).toContain('"regionBoundaryExteriorArea","12"');
+
+        await analysis.getByTestId("volume-open-reports").click();
+        const reports = page.getByTestId("volume-reports");
+        await reports.getByTestId("volume-report-entry").filter({ hasText: "Threshold region" })
+          .and(reports.locator('[data-status="current"]')).click();
+        const detail = reports.getByTestId("volume-report-detail");
+        await expect(detail).toHaveAttribute("data-evidence-status", "current");
+        const table = detail.getByTestId("volume-report-measurements");
+        for (const [label, value] of areas) {
+          const row = table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
+          await expect(row.getByRole("cell").nth(0)).toHaveText(String(value));
+          await expect(row.getByRole("cell").nth(1)).toHaveText("mm²");
+        }
+      }
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume reports a mixed-curvature saddle on a rotated sampled grid", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

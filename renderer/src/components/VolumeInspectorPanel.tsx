@@ -850,6 +850,11 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
               <DetailRow label="Region" value={`${analysisSummary.region.voxelCount.toLocaleString()} voxels · ${formatNumber(analysisSummary.region.physicalVolume)} ${spatial.positionUnits}³`} />
               <DetailRow label="Components" value={analysisSummary.region.components.length} />
               <DetailRow label="Boundary area" value={`${formatNumber(analysisSummary.region.surfaceContactArea)} ${spatial.positionUnits}²`} />
+              {analysisSummary.region.boundaryAreas && <>
+                <DetailRow label="Against known unselected cells" value={`${formatNumber(analysisSummary.region.boundaryAreas.known)} ${spatial.positionUnits}²`} />
+                <DetailRow label="Against missing samples" value={`${formatNumber(analysisSummary.region.boundaryAreas.missing)} ${spatial.positionUnits}²`} />
+                <DetailRow label="At loaded grid exterior" value={`${formatNumber(analysisSummary.region.boundaryAreas.exterior)} ${spatial.positionUnits}²`} />
+              </>}
               <DetailRow label="Critical candidates" value={analysisSummary.criticalPoints.length} />
               <DetailRow label="Iso crossings" value={analysisSummary.iso.crossingEdgeCount.toLocaleString()} />
               <DetailRow label="Managed fields" value="gradient · magnitude · Hessian · Laplacian · masks" />
