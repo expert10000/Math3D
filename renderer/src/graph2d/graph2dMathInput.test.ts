@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  createEmptyGraph2DDocument, evaluateGraph2DExpression, parseGraph2DDocument,
+  createEmptyGraph2DDocument, evaluateGraph2DExpression, GRAPH2D_MATH_INPUT_COMMANDS, parseGraph2DDocument,
   parseGraph2DMathInput, resolveGraph2DConstructions, serializeGraph2DDocument,
 } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 
 const example = [
   "a = 2", "f(x) = x³ − a×x", "g(x) = Derivative(f)", "A = Point(f, 1)",
-  "T = Tangent(A, f)", "R = Roots(f)", "I = Integral(f, −2, 2)", "C = OsculatingCircle(A, f)",
+  "T = Tangent(A, f)", "N = Normal(A, f)", "K = Curvature(A, f)",
+  "R = Roots(f)", "I = Integral(f, −2, 2)", "C = OsculatingCircle(A, f)",
 ];
 
 describe("Graph mathematical input", () => {
@@ -27,6 +28,14 @@ describe("Graph mathematical input", () => {
     const initial = resolveGraph2DConstructions(document).objects;
     expect(initial.find(item => item.label === "A")?.point).toEqual({ x: 1, y: -1 });
     expect(initial.find(item => item.label === "T")?.direction?.y).toBeCloseTo(1);
+    const normal = initial.find(item => item.label === "N");
+    const curvature = initial.find(item => item.label === "K");
+    expect(normal).toMatchObject({ kind: "normal", state: "ready", point: { x: 1, y: -1 } });
+    expect(Math.hypot(normal!.direction!.x, normal!.direction!.y)).toBeGreaterThan(0);
+    expect(normal!.direction!.x + normal!.direction!.y).toBeCloseTo(0);
+    expect(curvature).toMatchObject({ kind: "curvature", state: "ready", confidence: "approximate",
+      measurement: { quantity: "signed-curvature", convention: "increasing-x", certifiedErrorBound: null } });
+    expect(curvature?.measurement?.value).toBeCloseTo(6 / Math.pow(2, 1.5));
     expect(initial.find(item => item.label === "C")?.circle?.radius).toBeCloseTo(Math.SQRT2 / 3);
     expect(initial.find(item => item.label === "I")?.integral?.value).toBeCloseTo(0);
     const roots = initial.find(item => item.label === "R")?.roots;
@@ -38,6 +47,12 @@ describe("Graph mathematical input", () => {
     const updated = resolveGraph2DConstructions(adapter.document()).objects;
     expect(updated.find(item => item.label === "A")?.point).toEqual({ x: 1, y: 2 });
     expect(updated.find(item => item.label === "T")?.direction?.y).toBeCloseTo(4);
+    const updatedNormal = updated.find(item => item.label === "N");
+    expect(updatedNormal).toMatchObject({ id: normal?.id, state: "ready", point: { x: 1, y: 2 } });
+    expect(updatedNormal!.direction!.x + 4 * updatedNormal!.direction!.y).toBeCloseTo(0);
+    const updatedCurvature = updated.find(item => item.label === "K");
+    expect(updatedCurvature).toMatchObject({ id: curvature?.id, state: "ready" });
+    expect(updatedCurvature?.measurement?.value).toBeCloseTo(6 / Math.pow(17, 1.5));
     expect(updated.find(item => item.label === "R")?.roots).toEqual([{ x: 0, y: 0 }]);
     const updatedSource = adapter.document().source;
     adapter.commitMathInput("f(x) = x² + 2x");
@@ -48,6 +63,28 @@ describe("Graph mathematical input", () => {
     expect(adapter.undo()?.source).toEqual(updatedSource);
     expect(adapter.undo()?.source).toEqual(document.source);
     expect(adapter.redo()?.source.variables[0]?.value).toBe(-1);
+  });
+
+  it("keeps every registered command example executable and validates point-source relations", () => {
+    const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("math-input-registry"));
+    adapter.commitMathInput("a = 2");
+    adapter.commitMathInput("f(x) = x^3 - a*x");
+    expect(new Set(GRAPH2D_MATH_INPUT_COMMANDS.map(command => command.name)).size)
+      .toBe(GRAPH2D_MATH_INPUT_COMMANDS.length);
+    for (const command of GRAPH2D_MATH_INPUT_COMMANDS) {
+      expect(parseGraph2DMathInput(adapter.document(), command.example)).toMatchObject({ ok: true });
+      adapter.commitMathInput(command.example);
+    }
+    const before = adapter.document();
+    const history = adapter.exportReplay().transactions.length;
+    expect(parseGraph2DMathInput(before, "N2 = normal(A, f)"))
+      .toMatchObject({ ok: true, dependencies: ["A", "f"] });
+    expect(() => adapter.commitMathInput("N2 = Normal(A, g)")).toThrow(/function that the point is on/i);
+    expect(() => adapter.commitMathInput("K2 = Curvature(missing, f)")).toThrow(/unknown saved point/i);
+    expect(() => adapter.commitMathInput("N2 = Normal(A)")).toThrow(/expects 2 argument/i);
+    expect(() => adapter.commitMathInput("K(x) = Curvature(A, f)")).toThrow(/name without/i);
+    expect(adapter.document()).toEqual(before);
+    expect(adapter.exportReplay().transactions).toHaveLength(history);
   });
 
   it("maps errors through notation, resolves scalar dependencies, and rejects invalid input atomically", () => {

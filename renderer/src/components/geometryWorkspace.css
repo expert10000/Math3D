@@ -19,6 +19,10 @@
   background: var(--panel);
 }
 
+.geometry-primary-navigation > .geometry-end-isolation {
+  grid-column: 1 / -1;
+}
+
 .geometry-primary-navigation button,
 .geometry-bottom-bar button,
 .geometry-placement-toolbar button,

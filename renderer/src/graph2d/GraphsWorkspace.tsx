@@ -89,7 +89,7 @@ import {
   graph2DParameterStudyStatus,
   matchesScientificSourceGeneration, viewerSourceFromDocument,
 } from "@math3d/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { resolveWorkbookSageFreshness } from "@math3d/workbook";
 import type { WorkspaceDockLayout } from "../workspaceDocks";
@@ -1744,6 +1744,35 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   }, []);
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
   const showRight = !presentation && !calculusOpen && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
+  // Dock preferences are not the actual plot bounds at responsive breakpoints.
+  // Keep the panel mounted across compact/full changes so an active preview survives expansion.
+  useLayoutEffect(() => {
+    if (!parameterCards || parametersOpen) return;
+    const plot = viewerRef.current, workspace = plot?.closest<HTMLElement>(".graph2d-workspace");
+    if (!plot || !workspace) return;
+    const update = () => {
+      const view = plot.getBoundingClientRect(), outer = workspace.getBoundingClientRect();
+      const inset = 12;
+      const right = outer.left + workspace.clientLeft + workspace.clientWidth - view.right + inset;
+      const top = view.top - outer.top - workspace.clientTop + inset;
+      workspace.style.setProperty("--graph2d-cards-right", `${right}px`);
+      workspace.style.setProperty("--graph2d-cards-top", `${top}px`);
+      workspace.style.setProperty("--graph2d-cards-width", `${Math.max(0, view.width - 2 * inset)}px`);
+      workspace.style.setProperty("--graph2d-cards-height", `${Math.max(0, view.height - 2 * inset)}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(plot);
+    observer?.observe(workspace);
+    window.addEventListener("resize", update);
+    workspace.addEventListener("scroll", update, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+      workspace.removeEventListener("scroll", update, true);
+      for (const property of ["right", "top", "width", "height"]) workspace.style.removeProperty(`--graph2d-cards-${property}`);
+    };
+  }, [parameterCards, parametersOpen, showLeft, showRight, toolsOpen, calculusOpen, parameterSpaceOpen, scienceLab]);
   const guided = getGraph2DGuidedDocumentGuidance(document);
   const viewport = viewportPreview?.viewport ?? document.display.viewport;
   const hasBufferedCurves = useMemo(() => graph2DVisibleCurveDomains(document).length > 0, [document]);

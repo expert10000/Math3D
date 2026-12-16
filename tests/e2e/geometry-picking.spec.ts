@@ -138,6 +138,7 @@ const configureGeometryViewerForConstructionPicking = async (page: Page) => {
   }
 
   const modeControl = page.getByTestId("geometry-viewer-controls-mode");
+  await expect(modeControl).toHaveCount(1);
   await expect(modeControl).toBeVisible();
   if ((await modeControl.getAttribute("data-mode").catch(() => null)) !== "normal") {
     await page.getByTestId("geometry-viewer-controls-mode-button").click();
