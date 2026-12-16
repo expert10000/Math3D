@@ -5,9 +5,13 @@ import { isDirectRecordedPolyline, scenePolylinePath } from "./curveScene";
 export type CurveDatumPlane = { normal: [number, number, number]; offset: number };
 type SignedDatumPoint = { point: Vec3; signed: number };
 
-export function isOpenRecordedDatumPolyline(definition: CanonicalCurveDefinition) {
+export function isRecordedDatumPolyline(definition: CanonicalCurveDefinition) {
     return definition.dimension === 3 && isDirectRecordedPolyline(definition)
-        && !definition.domain.closed && !definition.domain.periodic;
+        && (definition.domain.closed || !definition.domain.periodic);
+}
+
+export function isOpenRecordedDatumPolyline(definition: CanonicalCurveDefinition) {
+    return !definition.domain.closed && isRecordedDatumPolyline(definition);
 }
 
 export function datumPlaneSignedDistance({ normal, offset }: CurveDatumPlane) {

@@ -64,15 +64,54 @@ describe("Curve plane crossing studies", () => {
         expect(result.evidence.rows.map(row => row[0])).toEqual(["Crossing", "Near-plane vertex"]);
     });
 
-    it("limits retained rows explicitly and keeps closed recorded curves on the sampled path", () => {
+    it("limits retained rows explicitly", () => {
         const alternating = Array.from({ length: 301 }, (_, i) => [i, 0, i % 2 ? 1 : -1]);
         const result = measure(recorded(alternating));
         expect(result.evidence.rows).toHaveLength(256);
         expect(result.evidence.summary["Omitted rows"]).toBe(44);
         expect(result.evidence.warnings).toContain("The 256-row limit omitted 44 additional results.");
-        const closed = measure(recorded([[0, 0, -1], [1, 0, 1], [2, 0, -1]], true));
-        expect(closed.recorded).toBeNull();
-        expect(closed.evidence.summary["Grid samples"]).toBe(xy.samples);
+    });
+
+    it.each([false, true])("counts the seam and the interior crossing once with explicit closure %s", explicit => {
+        const points = [[0, 0, 0], [1, 0, 1], [0, 1, -1], ...(explicit ? [[0, 0, 0]] : [])];
+        const result = measure(recorded(points, true), { ...xy, samples: 65 });
+        expect(result.crossings).toEqual([
+            { t: 0, point: { x: 0, y: 0, z: 0 }, direction: "Negative to positive", residual: 0 },
+            { t: .5, point: { x: .5, y: .5, z: 0 }, direction: "Positive to negative", residual: 0 },
+        ]);
+        expect(result.recorded).toMatchObject({ closed: true, edgeCount: 3 });
+        const evidence = parseWorkflowEvidence(structuredClone(result.evidence));
+        expect(evidence.rows.map(row => row.slice(0, 2))).toEqual([["Seam crossing", 0], ["Crossing", .5]]);
+        expect(evidence.summary).toMatchObject({ "Accepted crossings": 2, "Seam crossings": 1 });
+        expect(evidence.settings).toEqual({ geometry: "recorded-edges", normal: xy.normal, offset: xy.offset, tolerance: xy.tolerance });
+    });
+
+    it("merges the coplanar runs at both ends of a loop into one wrapping interval", () => {
+        const result = measure(recorded([[0, 0, 0], [1, 0, 0], [2, 1, 1], [0, 2, 0]], true));
+        expect(result.crossings).toEqual([]);
+        expect(result.evidence.rows).toEqual([
+            ["Coplanar or near-plane interval (wraps at seam)", .75, .25, null, null, null, null, null],
+        ]);
+        expect(result.evidence.summary["Coplanar or near-plane intervals"]).toBe(1);
+        const full = measure(recorded([[0, 0, 0], [1, 0, 0], [0, 1, 0]], true));
+        expect(full.evidence.rows.map(row => row.slice(0, 3))).toEqual([["Coplanar or near-plane interval", 0, 1]]);
+    });
+
+    it("merges repeated seam vertices once and measures the closing edge against the parameter maximum", () => {
+        const repeated = recorded([[0, 0, 0], [0, 0, 0], [1, 0, 1], [0, 1, 1], [0, 0, 0], [0, 0, 0]], true);
+        expect(measure(repeated).evidence.rows).toEqual([["Vertex touch", 0, null, 0, 0, 0, null, 0]]);
+        const closing = measure(recorded([[0, 0, 1e-9], [1, 0, 1], [0, 1, -1]], true));
+        expect(closing.crossings).toHaveLength(2);
+        expect(closing.crossings[1]).toMatchObject({ direction: "Negative to positive", residual: expect.closeTo(0, 12) });
+        expect(closing.crossings[1].t).toBeGreaterThan(2 / 3);
+        expect(closing.crossings[1].t).toBeLessThan(1);
+    });
+
+    it("withholds the seam classification when the recorded endpoints do not meet", () => {
+        const result = measure(recorded([[0, 0, 0], [1, 0, 1], [0, 1, -1], [0, 0, -1e-13]], true));
+        expect(result.crossings).toHaveLength(1);
+        expect(result.recorded?.closed).toBe(false);
+        expect(result.evidence.warnings).toContain("The recorded endpoints differ. The study scanned the stored edges without joining the seam.");
     });
 
     it("resolves both oblique crossings off the grid and preserves their source revision", () => {

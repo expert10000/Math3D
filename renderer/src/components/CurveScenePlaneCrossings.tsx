@@ -3,8 +3,8 @@ import { createCurveWorkspaceAttachment } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curvePlainJson } from "../curveAnalysis/curveScene";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
-import { isOpenRecordedDatumPolyline, type CurveDatumPlane } from "../curveAnalysis/curveDatumPlane";
-import { PLANE_CROSSING_SAMPLES, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
+import { isOpenRecordedDatumPolyline, isRecordedDatumPolyline, type CurveDatumPlane } from "../curveAnalysis/curveDatumPlane";
+import { PLANE_CROSSING_SAMPLES, recordedPlaneRowLabel, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
 import { clipActiveScenePolyline, type DatumClipSide } from "../curveAnalysis/curvePolylineDatumClip";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
 
@@ -29,7 +29,8 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     const active = workspace.scene.entries.find(entry => entry.id === workspace.scene.activeId);
     const definition = active?.definition;
     const canStudy = visible && active?.visible && definition?.dimension === 3;
-    const recorded = !!definition && isOpenRecordedDatumPolyline(definition);
+    const recorded = !!definition && isRecordedDatumPolyline(definition);
+    const canClip = canStudy && !!definition && isOpenRecordedDatumPolyline(definition);
     const { samples, ...planeForm } = form;
     const key = JSON.stringify([active?.id, definition?.identity.curveRevision, definition?.fingerprint, active?.visible,
         planeForm, recorded ? null : samples]);
@@ -81,7 +82,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     };
 
     const clip = () => {
-        if (!canStudy || !recorded || !active || pending.current) return;
+        if (!canClip || !active || pending.current) return;
         setNotice("");
         try {
             const result = clipActiveScenePolyline(workspace, datum(), side);
@@ -121,7 +122,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
             {normalFields.map(axis => field(axis, `Plane normal ${axis}`))}
             {field("offset", "Plane offset d")}
         </fieldset>
-        {canStudy && recorded && <fieldset>
+        {canClip && <fieldset>
             <legend>Clip recorded polyline</legend>
             <label>Keep side<select value={side} onChange={event => { setSide(event.target.value as DatumClipSide); setClipNotice(""); }}>
                 <option value="positive">Positive · n · p ≥ d</option>
@@ -138,7 +139,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
         </div>
         {!canStudy && <p>Activate a visible 3D Curve to measure its plane crossings.</p>}
         {result && <>
-            <p>{result.crossings.length} interior crossings · {result.recorded
+            <p>{result.crossings.length} {result.recorded?.closed ? "crossings" : "interior crossings"} · {result.recorded
                 ? `${result.recorded.edgeCount} recorded edges` : `${(100 * Number(result.evidence.summary["Valid grid coverage"])).toFixed(1)}% valid grid coverage`}</p>
             {result.evidence.warnings.map(warning => <p key={warning}>{warning}</p>)}
             {!!rows.length && <div className="curve-contact-table"><table aria-label="Plane crossing results">
@@ -146,7 +147,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
                     {result.recorded && <th scope="col">Interval end</th>}
                     <th scope="col">Direction</th><th scope="col">Residual ({unit})</th><th scope="col">Probe</th></tr></thead>
                 <tbody>{rows.map((row, index) => <tr key={index}>
-                    {result.recorded && <td>{row.kind}</td>}<td>{display(row.t)}</td>
+                    {result.recorded && <td>{recordedPlaneRowLabel(row, result.domain[0])}</td>}<td>{display(row.t)}</td>
                     {result.recorded && <td>{"end" in row ? display(row.end) : "—"}</td>}
                     <td>{"direction" in row ? row.direction : "—"}</td>
                     <td>{"residual" in row ? row.residual.toExponential(3) : "—"}</td>
