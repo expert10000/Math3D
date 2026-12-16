@@ -86900,8 +86900,275 @@ case "mobius":
   };
   const geometryUseFullViewportStrip = !geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
     geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout;
+  const geometryDisplayOptions = geometryUseFullViewportStrip && (
+    <ViewerControlGroup
+      label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
+      density={geometryViewerControlsDensity}
+      style={{ flex: geometryViewerControlsDensity === "compact" ? "2 1 390px" : "2 1 520px" }}
+    >
+    <label style={viewerControlCheckStyle}>
+      <input
+        type="checkbox"
+        checked={geometryWireframe}
+        onChange={(e) => setGeometryWireframe(e.target.checked)}
+      />
+      Wireframe
+    </label>
+    <label style={viewerControlCheckStyle}>
+      <input
+        type="checkbox"
+        checked={geometryShowPlanes}
+        onChange={(e) => setGeometryShowPlanes(e.target.checked)}
+      />
+      {geometryViewerControlsDensity === "compact" ? "Coords" : "Coordinates"}
+    </label>
+    {geometryShowPlanes && (
+      <>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showXY}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showXY: e.target.checked,
+          }))
+        }
+      />
+      XY
+    </label>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showXZ}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showXZ: e.target.checked,
+          }))
+        }
+      />
+      XZ
+    </label>
+    <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showYZ}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showYZ: e.target.checked,
+          }))
+        }
+      />
+      YZ
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showGrid}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showGrid: e.target.checked,
+          }))
+        }
+      />
+      Major
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes && planeGridSettings.showGrid ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showMinorGrid}
+        disabled={!geometryShowPlanes || !planeGridSettings.showGrid}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showMinorGrid: e.target.checked,
+          }))
+        }
+      />
+      Minor
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showLabels}
+        disabled={!geometryShowPlanes}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showLabels: e.target.checked,
+          }))
+        }
+      />
+      Labels
+    </label>
+    <label
+      style={{
+        ...viewerControlCheckStyle,
+        opacity: geometryShowPlanes && planeGridSettings.showLabels ? 1 : 0.6,
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={planeGridSettings.showAxisLabels}
+        disabled={!geometryShowPlanes || !planeGridSettings.showLabels}
+        onChange={(e) =>
+          setPlaneGridSettings((prev) => ({
+            ...prev,
+            showAxisLabels: e.target.checked,
+          }))
+        }
+      />
+      Axes
+    </label>
+      </>
+    )}
+    {geometryMode === "procedural" && (
+      <>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={geometryShowViewportBadges}
+            onChange={(e) => setGeometryShowViewportBadges(e.target.checked)}
+          />
+          Badges
+        </label>
+        <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
+          Notes
+          <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
+            value={geometryNoteDisplayMode}
+            onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
+            style={{ fontSize: 11 }}>
+            <option value="off">Off</option>
+            <option value="pins">Pins</option>
+            <option value="labels">Labels</option>
+            <option value="all">All</option>
+          </select>
+          <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
+        </label>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={showGeometryDependencyOverlay}
+            onChange={(e) => setShowGeometryDependencyOverlay(e.target.checked)}
+          />
+          {geometryViewerControlsDensity === "compact" ? "Deps" : "Dependencies"}
+        </label>
+        <label
+          title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
+          style={viewerControlCheckStyle}
+        >
+          <input
+            type="checkbox"
+            data-testid="geometry-display-command-preview-overlays-toggle"
+            checked={commandPreviewOverlaysVisible}
+            onChange={(event) => setCommandPreviewOverlaysVisible(event.target.checked)}
+          />
+          {geometryViewerControlsDensity === "compact" ? "Preview" : "Command preview"}
+        </label>
+      </>
+    )}
+    <label style={{ ...viewerControlCheckStyle, gap: 5 }}>
+      Opacity
+      <input
+        type="range"
+        min={0.2}
+        max={1}
+        step={0.05}
+        value={geometryOpacity}
+        onChange={(e) => setGeometryOpacity(Math.max(0.2, Math.min(1, Number(e.target.value))))}
+      />
+    </label>
+    {(geometryMode === "scratch" || geometryMode === "workbook") && (
+      <>
+        <label style={viewerControlCheckStyle}>
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionEnabled(e.target.checked)}
+          />
+          Projections
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionXY}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionXY(e.target.checked)}
+          />
+          P-XY
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionYZ}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionYZ(e.target.checked)}
+          />
+          P-YZ
+        </label>
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12,
+            opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={geometryPrincipalProjectionZX}
+            disabled={!geometryPrincipalProjectionEnabled}
+            onChange={(e) => setGeometryPrincipalProjectionZX(e.target.checked)}
+          />
+          P-ZX
+        </label>
+      </>
+    )}
+    </ViewerControlGroup>
+  );
   const geometryViewportTools = (
     <GeometryViewportTools
+      displayOptions={geometryViewerControlsDensity === "compact" && geometryDisplayOptions}
+      selectionOptions={geometryUseFullViewportStrip && geometryInlineObjectControls && geometryObjectControls}
       projection={geometryViewportProjection}
       onProjection={setGeometryViewportProjection}
       direction={geometryViewportOrientation === "free" && geometryViewPreset === "planar" ? "xy" : geometryViewportOrientation}
@@ -111969,280 +112236,7 @@ case "mobius":
                     )}
                   </ViewerControlGroup>
                 )}
-                <details className={geometryViewerControlsDensity === "compact" ? "geometry-compact-display" : undefined} open={geometryViewerControlsDensity === "normal"}>
-                  <summary hidden={geometryViewerControlsDensity === "normal"}>Display options</summary>
-                  <div className="geometry-display-options">
-                <ViewerControlGroup
-                  label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
-                  density={geometryViewerControlsDensity}
-                  style={{ flex: geometryViewerControlsDensity === "compact" ? "2 1 390px" : "2 1 520px" }}
-                >
-                <label style={viewerControlCheckStyle}>
-                  <input
-                    type="checkbox"
-                    checked={geometryWireframe}
-                    onChange={(e) => setGeometryWireframe(e.target.checked)}
-                  />
-                  Wireframe
-                </label>
-                <label style={viewerControlCheckStyle}>
-                  <input
-                    type="checkbox"
-                    checked={geometryShowPlanes}
-                    onChange={(e) => setGeometryShowPlanes(e.target.checked)}
-                  />
-                  {geometryViewerControlsDensity === "compact" ? "Coords" : "Coordinates"}
-                </label>
-                {geometryShowPlanes && (
-                  <>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showXY}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showXY: e.target.checked,
-                      }))
-                    }
-                  />
-                  XY
-                </label>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showXZ}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showXZ: e.target.checked,
-                      }))
-                    }
-                  />
-                  XZ
-                </label>
-                <label style={{ ...viewerControlCheckStyle, opacity: geometryShowPlanes ? 1 : 0.6 }}>
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showYZ}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showYZ: e.target.checked,
-                      }))
-                    }
-                  />
-                  YZ
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showGrid}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showGrid: e.target.checked,
-                      }))
-                    }
-                  />
-                  Major
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes && planeGridSettings.showGrid ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showMinorGrid}
-                    disabled={!geometryShowPlanes || !planeGridSettings.showGrid}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showMinorGrid: e.target.checked,
-                      }))
-                    }
-                  />
-                  Minor
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showLabels}
-                    disabled={!geometryShowPlanes}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showLabels: e.target.checked,
-                      }))
-                    }
-                  />
-                  Labels
-                </label>
-                <label
-                  style={{
-                    ...viewerControlCheckStyle,
-                    opacity: geometryShowPlanes && planeGridSettings.showLabels ? 1 : 0.6,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={planeGridSettings.showAxisLabels}
-                    disabled={!geometryShowPlanes || !planeGridSettings.showLabels}
-                    onChange={(e) =>
-                      setPlaneGridSettings((prev) => ({
-                        ...prev,
-                        showAxisLabels: e.target.checked,
-                      }))
-                    }
-                  />
-                  Axes
-                </label>
-                  </>
-                )}
-                {geometryMode === "procedural" && (
-                  <>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={geometryShowViewportBadges}
-                        onChange={(e) => setGeometryShowViewportBadges(e.target.checked)}
-                      />
-                      Badges
-                    </label>
-                    <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
-                      Notes
-                      <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
-                        value={geometryNoteDisplayMode}
-                        onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
-                        style={{ fontSize: 11 }}>
-                        <option value="off">Off</option>
-                        <option value="pins">Pins</option>
-                        <option value="labels">Labels</option>
-                        <option value="all">All</option>
-                      </select>
-                      <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
-                    </label>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={showGeometryDependencyOverlay}
-                        onChange={(e) => setShowGeometryDependencyOverlay(e.target.checked)}
-                      />
-                      {geometryViewerControlsDensity === "compact" ? "Deps" : "Dependencies"}
-                    </label>
-                    <label
-                      title="Show or hide viewport command preview badges and ghost overlays. Strip preview text remains visible."
-                      style={viewerControlCheckStyle}
-                    >
-                      <input
-                        type="checkbox"
-                        data-testid="geometry-display-command-preview-overlays-toggle"
-                        checked={commandPreviewOverlaysVisible}
-                        onChange={(event) => setCommandPreviewOverlaysVisible(event.target.checked)}
-                      />
-                      {geometryViewerControlsDensity === "compact" ? "Preview" : "Command preview"}
-                    </label>
-                  </>
-                )}
-                <label style={{ ...viewerControlCheckStyle, gap: 5 }}>
-                  Opacity
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={1}
-                    step={0.05}
-                    value={geometryOpacity}
-                    onChange={(e) => setGeometryOpacity(Math.max(0.2, Math.min(1, Number(e.target.value))))}
-                  />
-                </label>
-                {(geometryMode === "scratch" || geometryMode === "workbook") && (
-                  <>
-                    <label style={viewerControlCheckStyle}>
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionEnabled(e.target.checked)}
-                      />
-                      Projections
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionXY}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionXY(e.target.checked)}
-                      />
-                      P-XY
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionYZ}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionYZ(e.target.checked)}
-                      />
-                      P-YZ
-                    </label>
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        fontSize: 12,
-                        opacity: geometryPrincipalProjectionEnabled ? 1 : 0.6,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={geometryPrincipalProjectionZX}
-                        disabled={!geometryPrincipalProjectionEnabled}
-                        onChange={(e) => setGeometryPrincipalProjectionZX(e.target.checked)}
-                      />
-                      P-ZX
-                    </label>
-                  </>
-                )}
-                </ViewerControlGroup>
-                  </div>
-                </details>
-                {geometryInlineObjectControls && (
-                  <details className="geometry-compact-display geometry-selection-options">
-                    <summary data-testid="geometry-selection-options">Selection</summary>
-                    <div className="geometry-display-options">{geometryObjectControls}</div>
-                  </details>
-                )}
+                {geometryViewerControlsDensity === "normal" && geometryDisplayOptions}
                 <ViewerControlsModeSelect
                   testId="geometry-viewer-controls-mode"
                   value={geometryViewerControlsDensity}

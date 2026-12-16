@@ -20,7 +20,7 @@ export async function chooseGeometryOrientation(target: Locator | Page, value: "
 export async function setGeometryViewportQuality(target: Locator | Page, quality: "Draft" | "Auto" | "High" | "Publication") {
   const toolbar = viewportControls(target);
   const option = toolbar.getByRole("button", { name: quality, exact: true });
-  const menu = toolbar.locator("summary").filter({ hasText: /^Quality/ });
+  const menu = toolbar.getByRole("button", { name: "Quality", exact: true });
   if (!(await option.isVisible())) await menu.click();
   await option.click();
   await menu.click();
