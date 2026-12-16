@@ -29,7 +29,25 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
       mimeType: "application/json", buffer: bytes });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    await page.getByTestId("workspace-nav-graphs").click();
+    // Importing the vector field opens Graphs with compact navigation at 760px.
+    // Use the real accessible navigation toggle rather than clicking a hidden desktop button.
+    const graphNav = page.getByTestId("workspace-nav-graphs");
+    const compactNav = page.locator("button.graph2d-mobile-navigation");
+    await expect(compactNav).toBeVisible();
+    // The imported Project can still occupy the narrow overlay; close it using its real control.
+    if (await panel.isVisible()) {
+      await panel.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    }
+    await expect(panel).not.toBeVisible();
+    if (await compactNav.getAttribute("aria-expanded") !== "true") {
+      await compactNav.click();
+    }
+    await expect(graphNav).toBeVisible();
+    await graphNav.click();
+    if (await compactNav.isVisible() && await compactNav.getAttribute("aria-expanded") === "true") {
+      await compactNav.click();
+    }
+    await expect(panel).not.toBeVisible();
     const explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (!await explorer.isVisible()) {
       await page.locator(".graph2d-toolbar-menu > summary").click();

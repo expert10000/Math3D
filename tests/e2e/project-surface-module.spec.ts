@@ -38,6 +38,9 @@ test("saved Surface opens the real module and dock switching does not recapture 
     writeFileSync(test.info().outputPath("project-inspector-switch-times.json"), JSON.stringify(timings));
     expect(await page.evaluate(() => (window as any).projectSwitchReads)).toEqual([]);
     expect(Math.max(...timings)).toBeLessThan(1500);
+    // The final timed switch leaves Project occupying the left dock. Restore the tools first.
+    await panel.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    await expect(panel).toHaveCount(0);
     await page.getByTestId("surfaces-left-tab-analysis").click();
     await page.getByTestId("surface-computation-curvature-field").click(); await page.getByTestId("surface-curvature-compute-button").click();
     await expect(page.getByTestId("surface-curvature-execution-state")).toHaveText(/Execution: (ready|cached)/);
