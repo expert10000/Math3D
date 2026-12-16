@@ -391,7 +391,7 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
         await expect(second).toContainText("48147663/11 + O(11^7)");
       } else {
         await expect(first).toContainText("O(3^4)");
-        await expect(first).toContainText("v3 ≥ 4");
+        await expect(first).toContainText("v3 = 4");
         await expect(second).toContainText("36 + O(3^4)");
       }
     }
@@ -836,6 +836,93 @@ async function startNumberFieldTestWorker(operation = "sage.numberField.elementD
     close: () => new Promise<void>((done) => proxy.close(() => done())),
   };
 }
+
+test("live Sage proves split valuations from saved models offline", async () => {
+  test.setTimeout(300_000);
+  const workspace = core.createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
+    artifacts: [], relations: [], committedSelection: null, constructions: [] });
+  let project = core.createMath3DProject(workspace,
+    { stableKey: "split-valuation-proof", title: "Split valuation proof" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const examples = [
+    { generator: "a", constant: "-5", prime: 11 },
+    { generator: "b", constant: "-1053", prime: 3 },
+  ].map((example) => {
+    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.generator, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: [example.constant, "0", "1"], generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, field);
+    return { ...example, id: field.id };
+  });
+  const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
+  let ctx: LaunchedSurfaceApp | null = null;
+  const open = async (raw: string) => {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: worker.url });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, raw, false);
+    const numberTheory = ctx.page.getByTestId("number-theory-workspace");
+    await numberTheory.getByRole("button", { name: "Local extensions", exact: true }).click();
+    return numberTheory;
+  };
+  const choose = async (local: Locator, id: string, buttonName: string) => {
+    await local.getByLabel("Saved quadratic field").selectOption(id);
+    await local.getByLabel("ℚₚ precision digits").fill("2");
+    await local.getByRole("table", { name: "Quadratic prime splitting" })
+      .getByRole("button", { name: buttonName, exact: true }).click();
+  };
+  const verify = async (local: Locator, { u, d, first, second, cutoff, norm }: {
+    u: string; d: string; first: string; second: string; cutoff: string; norm: string;
+  }) => {
+    const form = local.getByRole("region", { name: "Evaluate field element" });
+    await form.getByLabel("Constant coefficient u").fill(u);
+    await form.getByLabel("Generator coefficient v").fill("1");
+    await form.getByLabel("Denominator d").fill(d);
+    await form.getByRole("button", { name: "Evaluate in both branches" }).click();
+    const table = form.getByRole("table", { name: "Split branch evaluations" });
+    const firstBranch = table.getByRole("row", { name: /^P1 / });
+    await expect(firstBranch.getByRole("cell", { name: cutoff, exact: true })).toBeVisible();
+    await expect(firstBranch).toContainText(first);
+    await expect(firstBranch).toContainText(norm);
+    await expect(table.getByRole("row", { name: /^P2 / })).toContainText(second);
+  };
+  const readSaved = (numberTheory: Locator) => numberTheory.page().evaluate(
+    (id: string) => localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
+  try {
+    const online = await open(core.serializeMath3DProject(project));
+    const local = online.getByTestId("number-theory-local-extensions");
+    for (const { id, prime } of examples) {
+      await choose(local, id, `Use prime ${prime}`);
+      await local.getByRole("button", { name: "Run and save local extensions", exact: true }).click();
+      await expect(local.getByTestId("local-extension-run-status"))
+        .toContainText("Saved local-extension evidence", { timeout: 60_000 });
+    }
+    const raw = await readSaved(online);
+    if (!raw) throw new Error("The saved split studies are missing.");
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    const scaled = saved.algebraEvidence.find((study: { request: { target: { objectId: string } } }) =>
+      study.request.target.objectId === examples[1].id);
+    expect(scaled?.result.branches).toMatchObject([{ rootResidue: "0" }, { rootResidue: "0" }]);
+    expect(worker.runs()).toBe(2);
+    await closeSurfaceApp(ctx); ctx = null;
+    worker.disconnect();
+    const reopened = await open(raw);
+    await expect(reopened.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
+    const offline = reopened.getByTestId("number-theory-local-extensions");
+    await choose(offline, examples[0].id, "Open saved study for prime 11");
+    await verify(offline, { u: "-1258", d: "1", cutoff: "O(11^2)", first: "v11 = 3", second: "v11 = 0",
+      norm: "From norm 1582559. Subtract the other branch's valuation 0 from the norm valuation 3." });
+    await verify(offline, { u: "-1258", d: "1331", cutoff: "O(11^-1)", first: "v11 = 0", second: "v11 = -3",
+      norm: "From norm 1189/1331. Subtract the other branch's valuation -3 from the norm valuation -3." });
+    await choose(offline, examples[1].id, "Open saved study for prime 3");
+    await verify(offline, { u: "-144", d: "1", cutoff: "O(3^4)", first: "v3 = 7", second: "v3 = 2",
+      norm: "From norm 19683. Subtract the other branch's valuation 2 from the norm valuation 9." });
+    expect(worker.runs()).toBe(2);
+    expect(core.parseMath3DProject(await readSaved(reopened)).algebraEvidence).toEqual(saved.algebraEvidence);
+  } finally { await closeSurfaceApp(ctx); await worker.close(); }
+});
 
 test("live Sage verifies split, inert and ramified local models offline", async () => {
   test.setTimeout(300_000);

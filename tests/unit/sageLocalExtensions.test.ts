@@ -405,6 +405,12 @@ describe("SAGE-G03 quadratic local extensions", () => {
           { representative: { numerator: "7", denominator: "1" }, absolutePrecision: 2 },
           { representative: { numerator: "2", denominator: "1" }, absolutePrecision: 2 },
         ]);
+      expect(evaluateSageSplitLocalElement(savedResult, { coefficients: ["-144", "1"], denominator: "1" }))
+        .toMatchObject([
+          { representative: { numerator: "0" }, absolutePrecision: 4, valuation: { kind: "exact", value: 7,
+            normProof: { norm: { numerator: "19683", denominator: "1" }, normValuation: 9, conjugateValuation: 2 } } },
+          { representative: { numerator: "36" }, absolutePrecision: 4, valuation: { kind: "exact", value: 2 } },
+        ]);
     }
   });
 
@@ -433,23 +439,30 @@ describe("SAGE-G03 quadratic local extensions", () => {
       .toThrow(/denominator/);
   });
 
-  it("reports a valuation lower bound when the known residue vanishes, including at a negative cutoff", () => {
+  it("uses the exact norm to prove either split valuation beyond the saved cutoff", () => {
     const { project, k, target } = setup();
     const input = buildSageLocalExtensionInput(project, target, 11, 2);
     const model = parseSageLocalExtensionResult({ ...split, target, targetHash: k.contentHash, precision: 2,
       branches: split.branches.map((branch, index) => ({ ...branch, rootResidue: index === 0 ? "48" : "73", rootPrecision: 2 })),
     }, input);
-    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1" }))
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-1258", "1"], denominator: "1" }))
       .toMatchObject([
         { representative: { numerator: "0", denominator: "1" }, absolutePrecision: 2,
-          valuation: { kind: "lower-bound", value: 2 } },
+          valuation: { kind: "exact", value: 3,
+            normProof: { norm: { numerator: "1582559", denominator: "1" }, normValuation: 3, conjugateValuation: 0 } } },
         { representative: { numerator: "25", denominator: "1" }, absolutePrecision: 2,
           valuation: { kind: "exact", value: 0 } },
       ]);
-    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1331" }))
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-1258", "1"], denominator: "1331" }))
       .toMatchObject([
-        { absolutePrecision: -1, valuation: { kind: "lower-bound", value: -1 } },
+        { representative: { numerator: "0" }, absolutePrecision: -1, valuation: { kind: "exact", value: 0,
+          normProof: { norm: { numerator: "1189", denominator: "1331" }, normValuation: -3, conjugateValuation: -3 } } },
         { absolutePrecision: -1, valuation: { kind: "exact", value: -3 } },
+      ]);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["1258", "1"], denominator: "1" }))
+      .toMatchObject([
+        { absolutePrecision: 2, valuation: { kind: "exact", value: 0 } },
+        { representative: { numerator: "0" }, absolutePrecision: 2, valuation: { kind: "exact", value: 3 } },
       ]);
   });
 
