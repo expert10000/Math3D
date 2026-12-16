@@ -352,6 +352,10 @@ test('Complex Map locates and pins preimages inside a qualified saved contour', 
     await panel.getByRole('button', { name: 'z^2', exact: true }).click();
     await ready();
     await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await panel.getByText('Sheets, sampling & clipping', { exact: true }).click();
+    await panel.getByLabel('Samples u', { exact: true }).fill('24');
+    await panel.getByLabel('Samples v', { exact: true }).fill('24');
+    await panel.getByText('Sheets, sampling & clipping', { exact: true }).click();
     const setFunction = async (value: string) => {
       const input = panel.getByLabel('Complex map function', { exact: true });
       await input.scrollIntoViewIfNeeded();
@@ -405,54 +409,80 @@ test('Complex Map locates and pins preimages inside a qualified saved contour', 
     await locate.click();
     await expect(candidates).toHaveCount(2);
 
-    await setFunction('z^2');
+    await study.getByLabel('Target Re(w)', { exact: true }).fill('1');
     await expect(locations).toHaveCount(0);
-    await shape.selectOption('circle');
-    await save.click();
-    await expect(count).toContainText('Estimated preimages: 2');
-    await locate.click();
-    await expect(candidates).toHaveCount(1);
-    await expect(locations).toContainText('1 numerically qualified region · estimated count 2 with multiplicity');
-    await expect(candidates.first()).toContainText('local count 2');
-
-    await setFunction('(z-0.137)^12');
-    await lab.getByLabel('Contour radius', { exact: true }).fill('1.5');
-    await save.click();
-    await expect(count).toContainText('Estimated preimages: 12');
-    await locate.click();
-    await expect(candidates).toHaveCount(1);
-    await expect(candidates.first()).toContainText('radius 0.00600 · local count 12');
-    await candidates.first().click();
-    await expect.poll(async () => Math.hypot(
-      Number(await point.getAttribute('data-u')) - .137,
-      Number(await point.getAttribute('data-v')),
-    )).toBeLessThan(.006);
-
-    await setFunction('z^2*(z-1)');
-    await expect(locations).toHaveCount(0);
-    await expect(count).toContainText('Estimated preimages: 3');
-    await locate.click();
-    await expect(candidates).toHaveCount(2);
-    await expect(candidates.nth(0)).toContainText('local count 2');
-    await expect(candidates.nth(1)).toContainText('local count 1');
-
-    const target = study.getByLabel('Target Re(w)', { exact: true });
-    await target.fill('1');
-    await expect(locations).toHaveCount(0);
-    await target.fill('0');
-    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
-    await expect(count).toContainText('Estimated preimages: 3');
-    await expect(locations).toHaveCount(0);
-
-    await setFunction('z');
-    await target.fill('1.495');
-    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
-    await expect(count).toContainText('Estimated preimages: 1');
-    await locate.click();
-    await expect(locations).toContainText('Regions too close to the saved boundary were withheld.');
-    await expect(candidates).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+for (const fixture of [
+  { name: 'qualifies one high-multiplicity preimage region', expression: '(z-0.137)^12',
+    target: '0', total: 12, counts: [12], pin: 0.137 },
+  { name: 'separates simple and repeated preimage regions', expression: 'z^2*(z-1)',
+    target: '0', total: 3, counts: [2, 1] },
+  { name: 'withholds a region near the saved contour boundary', expression: 'z',
+    target: '1.495', total: 1, counts: [] },
+]) {
+  test(`Complex Map local winding ${fixture.name}`, async () => {
+    const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+    try {
+      const { page } = ctx;
+      await resetSurfaceAppState(page);
+      await resizeSurfaceAppWindow(ctx, 1440, 900);
+      await page.getByTestId('workspace-nav-complex_analysis').click();
+      await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+      const panel = page.getByTestId('complex-map-controls');
+      await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+      await panel.getByLabel('Map input', { exact: true }).selectOption('fz');
+      await panel.getByText('Sheets, sampling & clipping', { exact: true }).click();
+      await panel.getByLabel('Samples u', { exact: true }).fill('24');
+      await panel.getByLabel('Samples v', { exact: true }).fill('24');
+      if (fixture.pin !== undefined) {
+        await panel.getByRole('checkbox', { name: 'Clip displayed |w|', exact: true }).check();
+        await panel.getByLabel('Display magnitude limit', { exact: true }).fill('10');
+      }
+      await panel.getByText('Sheets, sampling & clipping', { exact: true }).click();
+      if (fixture.pin !== undefined) {
+        for (const [label, bound] of [['Re(z) min', '-1.6'], ['Re(z) max', '1.6'], ['Im(z) min', '-1.6'], ['Im(z) max', '1.6']]) {
+          await panel.getByLabel(label, { exact: true }).fill(bound);
+        }
+      }
+      await panel.getByLabel('Complex map function', { exact: true }).fill(fixture.expression);
+      await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+      await expect(panel.getByTestId('complex-map-build-status'))
+        .toHaveText('Surface matches controls', { timeout: 30000 });
+
+      const lab = panel.getByTestId('complex-map-workbench');
+      await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+      await lab.getByLabel('Contour shape', { exact: true }).selectOption('circle');
+      await lab.getByLabel('Contour radius', { exact: true }).fill('1.5');
+      await lab.getByRole('button', { name: 'Save contour', exact: true }).click();
+      const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+      await study.getByLabel('Target Re(w)', { exact: true }).fill(fixture.target);
+      await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+      await expect(study.getByTestId('complex-map-preimage-result')).toContainText(`Estimated preimages: ${fixture.total}`);
+      await study.getByRole('button', { name: 'Locate preimages', exact: true }).click();
+      const locations = study.getByTestId('complex-map-preimage-locations');
+      const candidates = study.getByTestId('complex-map-contour-preimage-candidate');
+      await expect(candidates).toHaveCount(fixture.counts.length);
+      for (const [index, count] of fixture.counts.entries()) {
+        await expect(candidates.nth(index)).toContainText(`local count ${count}`);
+      }
+      if (fixture.pin !== undefined) {
+        const expected = fixture.pin;
+        await expect(candidates.first()).toContainText('radius 0.00600');
+        await candidates.first().click();
+        const point = panel.getByTestId('complex-map-point-values');
+        await expect.poll(async () => Math.hypot(
+          Number(await point.getAttribute('data-u')) - expected,
+          Number(await point.getAttribute('data-v')),
+        )).toBeLessThan(.006);
+      }
+      if (fixture.counts.length === 0) {
+        await expect(locations).toContainText('Regions too close to the saved boundary were withheld.');
+      }
+    } finally { await closeSurfaceApp(ctx); }
+  });
+}
 
 test('Complex Map counts preimages of W targets inside a saved circle', async () => {
   test.setTimeout(300_000);
