@@ -29,7 +29,7 @@ export function Graph2DComplexFunctionExplorer({ document, onOpen, onPlace, onCl
     try { onOpen?.(current ? null : createGraphComplexLabDocument(recipe), view); setError(""); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  return <aside className="graph2d-tools-panel graph2d-science-lab" aria-label="Complex Function Explorer" data-testid="graph2d-complex-explorer">
+  return <aside id="graph2d-complex-explorer" className="graph2d-tools-panel graph2d-science-lab" aria-label="Complex Function Explorer" data-testid="graph2d-complex-explorer">
     <header><h2>Complex Function Explorer</h2><button type="button" onClick={onClose}>Close explorer</button></header>
     <div className="graph2d-science-lab__form">
       <label>Example<select value={example} onChange={event => {

@@ -67,9 +67,32 @@ describe("p-adic matrix residues", () => {
     });
   });
 
+  it("certifies full rank and the determinant valuation even when the determinant residue is zero", () => {
+    expect(analyzeMatrixResidues([["5", "0"], ["0", "5"]], 5, 2)).toMatchObject({
+      determinant: 0n, determinantValuation: { kind: "exact", value: 2 },
+      smithExponents: [1, 1], rankLower: 2, rankUpper: 2, modularRank: 0,
+    });
+  });
+
+  it("preserves local Smith exponents under row and column swaps and bounds factors at the cutoff", () => {
+    const matrix = [["10", "5", "0"], ["5", "15", "0"], ["0", "0", "1"]];
+    const permuted = [matrix[1], matrix[2], matrix[0]].map(([first, second, third]) => [third, second, first]);
+    for (const entries of [matrix, permuted]) {
+      expect(analyzeMatrixResidues(entries, 5, 3)).toMatchObject({
+        determinant: 0n, determinantValuation: { kind: "exact", value: 3 },
+        smithExponents: [0, 1, 2], rankLower: 3, rankUpper: 3, modularRank: 1,
+      });
+      expect(analyzeMatrixResidues(entries, 5, 2)).toMatchObject({
+        determinant: 0n, determinantValuation: { kind: "lower-bound", value: 3 },
+        smithExponents: [0, 1, 2], rankLower: 2, rankUpper: 3, modularRank: 1,
+      });
+    }
+  });
+
   it("allows all ranks for a zero residue matrix and checks the precision and shape limits", () => {
     expect(analyzeMatrixResidues([["0", "0"], ["0", "0"]], 2, 1)).toMatchObject({
-      determinant: 0n, determinantValuation: { kind: "lower-bound", value: 1 },
+      determinant: 0n, determinantValuation: { kind: "lower-bound", value: 2 },
+      smithExponents: [1, 1],
       rankLower: 0, rankUpper: 2, modularRank: 0,
     });
     expect(() => analyzeMatrixResidues([["1"]], 5, 13)).toThrow(/precision/);

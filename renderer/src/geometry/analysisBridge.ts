@@ -183,7 +183,7 @@ function pointFromMoment(moment: Vec3, weight: number, origin: Vec3): Vec3 | nul
 type GeometrySolidMetrics = { volume: number; centerOfMass: Vec3 | null };
 const MAX_COMPONENT_BOUNDS_CHECKS = 200_000;
 
-function integrateSolidTriangles(
+export function integrateSolidTriangles(
   positions: SurfaceMeshData["positions"], triangles: readonly MeshTriangle[], origin: Vec3, withMoment: boolean,
 ): GeometrySolidMetrics | null {
   let signedVolume = 0;
@@ -219,10 +219,13 @@ function integrateSolidTriangles(
   };
 }
 
-function measureDisjointSolids(
-  positions: SurfaceMeshData["positions"], triangles: readonly MeshTriangle[],
-  componentIds: Int32Array, componentCount: number, origin: Vec3,
-): GeometrySolidMetrics | { reason: string } {
+export function getDisjointSolidComponents(
+  mesh: Pick<SurfaceMeshData, "positions" | "indices">,
+  componentIds: Int32Array,
+  componentCount: number,
+  triangles: readonly MeshTriangle[] = enumerateTriangles(mesh),
+): { components: { triangles: MeshTriangle[]; bounds: Box3 }[] } | { reason: string } {
+  const { positions } = mesh;
   const components = Array.from({ length: componentCount }, () => ({
     triangles: [] as MeshTriangle[],
     bounds: new Box3(),
@@ -252,10 +255,20 @@ function measureDisjointSolids(
         return { reason: "Closed component bounds touch or overlap. Their enclosed volumes cannot be combined reliably." };
     }
   }
+  return { components };
+}
+
+function measureDisjointSolids(
+  mesh: Pick<SurfaceMeshData, "positions" | "indices">, triangles: readonly MeshTriangle[],
+  componentIds: Int32Array, componentCount: number, origin: Vec3,
+): GeometrySolidMetrics | { reason: string } {
+  const grouped = getDisjointSolidComponents(mesh, componentIds, componentCount, triangles);
+  if ("reason" in grouped) return grouped;
+  const { positions } = mesh;
 
   let volume = 0;
   const moment = { x: 0, y: 0, z: 0 };
-  for (const component of components) {
+  for (const component of grouped.components) {
     const solid = integrateSolidTriangles(positions, component.triangles, component.bounds.min, true);
     if (!solid?.centerOfMass) return { reason: "A component volume moment could not be measured reliably on this mesh." };
     volume += solid.volume;
@@ -341,7 +354,7 @@ export const computeGeometryAnalysisBasicMetrics = (
   let solid: GeometrySolidMetrics | null = null;
   if (!volumeReason) {
     if (boundary?.disconnectedComponentIds) {
-      const combined = measureDisjointSolids(positions, triangles, boundary.disconnectedComponentIds, boundary.componentCount, origin);
+      const combined = measureDisjointSolids(mesh, triangles, boundary.disconnectedComponentIds, boundary.componentCount, origin);
       if ("reason" in combined) volumeReason = combined.reason;
       else solid = combined;
     } else {

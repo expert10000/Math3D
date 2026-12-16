@@ -11,7 +11,7 @@ for row in data['curves']:
     rid=row['id']; params=row['parameters']; reps=row['representations']
     names=list(params)+['x','y','t','theta']
     S={k:sp.Symbol(k,real=True) for k in names}
-    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'Mod':sp.Mod,'sinc':sp.sinc}
+    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'Mod':sp.Mod,'sinc':sp.sinc,'si':sp.Si,'ci':sp.Ci,'besselj0':lambda z:sp.besselj(0,z)}
     def parse(x):
         e=sp.sympify(x,locals=loc)
         if not e.free_symbols.issubset(set(S.values())): raise ValueError(f'Undeclared symbol {e.free_symbols-set(S.values())}')

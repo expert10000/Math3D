@@ -1,0 +1,4 @@
+# Versions used for CA-04 / SA-04 offline verification (Python 3.12).
+sympy==1.14.0
+numpy==2.3.5
+jsonschema==4.26.0

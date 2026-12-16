@@ -11,12 +11,16 @@ export type AtlasRepresentation=Readonly<{kind:AtlasKind;expressions:Readonly<Re
 export type AtlasEntry=Readonly<{id:string;name:string;category:string;parameters:Readonly<Record<string,AtlasParameter>>;
   representations:readonly AtlasRepresentation[];canonicalRepresentation:number;domainNotes:string;geometryNotes:string;topologyNotes?:string;
   closure?:string;requiresCapabilities:readonly string[];presets:readonly Readonly<{name:string;values:Readonly<Record<string,number>>}>[];
-  source:Readonly<{url:string;indexLinkId:number;relationship:string}>;existingNativeAtlasId?:string;relatedIds:readonly string[];
+  source:Readonly<{url:string;indexLinkId:number;relationship:string;formulaReferences?:readonly string[]}>;existingNativeAtlasId?:string;relatedIds:readonly string[];
   verification:Readonly<{status:string;math3dRuntimeQualified:boolean;scenarioCount:number}>}>;
 type Rule=(value:number,p:Readonly<Record<string,number>>)=>boolean;
 const own=(x:object,k:string)=>Object.hasOwn(x,k);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const text=(v:unknown,max=2048):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
+const secureUrl=(v:unknown):v is string=>{
+  if(!text(v,1000))return false;
+  try {const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}
+};
 const safeId=(v:unknown):v is string=>text(v,65)&&/^[a-z][a-z0-9-]*$/.test(v);
 const finite=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<=1e6;
 const fail=(msg:string):never=>{throw new TypeError("Atlas registry: "+msg);};
@@ -53,7 +57,8 @@ export function createAtlasRegistry(mode:AtlasMode,input:unknown,sourceInput:unk
       Object.keys(raw.parameters).length>16||!Array.isArray(raw.representations)||!raw.representations.length||raw.representations.length>8||
       !Number.isInteger(raw.canonicalRepresentation)||Number(raw.canonicalRepresentation)<0||Number(raw.canonicalRepresentation)>=raw.representations.length||
       !text(raw.domainNotes)||!text(raw.geometryNotes)||!Array.isArray(raw.requiresCapabilities)||!raw.requiresCapabilities.every(x=>text(x,80))||
-      !Array.isArray(raw.presets)||!record(raw.source)||!text(raw.source.url,500)||!/^https:\/\//.test(raw.source.url)||
+      !Array.isArray(raw.presets)||!record(raw.source)||!secureUrl(raw.source.url)||
+      (raw.source.formulaReferences!==undefined&&(!Array.isArray(raw.source.formulaReferences)||raw.source.formulaReferences.length>8||!raw.source.formulaReferences.every(secureUrl)))||
       !text(raw.source.relationship)||!Number.isInteger(raw.source.indexLinkId)||
       !record(raw.verification)||!text(raw.verification.status,64)||raw.verification.math3dRuntimeQualified!==false||
       !Number.isInteger(raw.verification.scenarioCount))fail("Malformed catalogue entry.");
@@ -130,7 +135,7 @@ export function resolveCurveIntervals(entry:AtlasEntry,rep:AtlasRepresentation,p
 }
 export type AtlasAvailability=Readonly<{available:true}|{available:false;reason:string}>;
 export const atlasUnavailable=(reason:string):AtlasAvailability=>({available:false,reason});
-const allowedCurveCapabilities=new Set(["implicit-contouring","editable-control-points","abs","sign","real-power","signed-radius","Mod","sinc-removable-limit","rational-basis","domain-filter","dynamic-domain-splitting"]);
+const allowedCurveCapabilities=new Set(["implicit-contouring","editable-control-points","abs","sign","real-power","signed-radius","Mod","sinc-removable-limit","rational-basis","domain-filter","dynamic-domain-splitting","native-special-functions"]);
 const allowedSurfaceCapabilities=new Set(["editable-control-points","boundary-curve-editor"]);
 export function checkAtlasRepresentation(mode:AtlasMode,e:AtlasEntry,rep:AtlasRepresentation,p:Readonly<Record<string,number>>):AtlasAvailability{
   try {

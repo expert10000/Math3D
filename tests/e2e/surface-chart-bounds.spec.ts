@@ -363,6 +363,72 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface measures, bakes, and cold-reopens the inner Torus patch across the v seam", async () => {
+  test.setTimeout(300_000);
+  const env = { MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const convergence = await openIntegrals(page);
+    const initial = await enterBounds(convergence, [0, Math.PI / 2, -0.5, 0.5]);
+    const cross = (form: Locator) => form.getByRole("checkbox", { name: "Cross v seam", exact: true });
+    await expect(cross(initial)).toBeDisabled();
+    await expect(cross(initial)).toHaveAccessibleDescription("Crossing the v seam requires a full-turn Torus v domain.");
+
+    const editor = await openSamplingEditor(page);
+    await editor.getByRole("spinbutton", { name: "V min", exact: true }).fill(String(-Math.PI));
+    await editor.getByRole("spinbutton", { name: "V max", exact: true }).fill(String(Math.PI));
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    const form = await enterBounds(convergence, [0, Math.PI / 2, -0.5, 0.5]);
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    await cross(form).check();
+    await form.getByRole("spinbutton", { name: "v start", exact: true }).fill(String(start));
+    await form.getByRole("spinbutton", { name: "v end", exact: true }).fill(String(end));
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    const boundsText = "u [0, " + Math.PI / 2 + "] · v start " + start + " → end " + end + " (crosses v seam)";
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText, { timeout: 60_000 });
+    const finestText = (view: Locator, quantity: string) => view.getByTestId("surface-convergence-" + quantity).locator("td strong").last().innerText();
+    const area = await finestText(convergence, "area"), gaussian = await finestText(convergence, "gaussian");
+    expect(Math.abs(Number(area) - 0.7587547650950344)).toBeLessThan(5e-5);
+    expect(Math.abs(Number(gaussian) + Math.PI / 2)).toBeLessThan(5e-5);
+    await convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true }).click();
+    const source = page.getByTestId("surface-mesh-source-handoff");
+    await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText(boundsText + " · 64 intervals per axis");
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+    await source.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+    await openIntegrals(page);
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    const json = await exportReport(ctx, report, test.info().outputPath("torus-v-seam.json"));
+    expect(json.data?.convergence?.seam).toEqual({ axis: "v", start, end, period: 2 * Math.PI });
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+
+    ctx = await launchSurfaceApp(env, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const workerUrls: string[] = [];
+    ctx.page.on("worker", worker => workerUrls.push(worker.url()));
+    const list = await openSavedResultsOnImplicit(ctx.page);
+    await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recorded = ctx.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await expect(recorded.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText);
+    expect(await finestText(recorded, "area")).toBe(area);
+    expect(await finestText(recorded, "gaussian")).toBe(gaussian);
+    await recorded.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-mesh-patch-bounds")).toHaveText(boundsText + " · 64 intervals per axis");
+    await ctx.page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(ctx.page.getByTestId("mesh-topology-indexed-source")).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+    expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface bakes a full-turn Torus band with two rims and keeps a nearly full turn open", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

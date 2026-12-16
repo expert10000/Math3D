@@ -1,8 +1,76 @@
-# Math3D Surface Atlas — 67 mathematical definitions
+# Math3D Surface Atlas — 106 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
 ## Algebraic
+
+### Bouligand pillow (distance-sum locus) — `bouligand-pillow`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$- 2 a + \sqrt{x^{2} + z^{2}} + \sqrt{y^{2} + z^{2}}=0$$
+
+`sqrt(y**2+z**2)+sqrt(x**2+z**2)-2*a = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
+
+**Domain:** Two fixed perpendicular coordinate axes in z=0; sum of distances equals 2a.
+
+**Geometry:** Un-squared distance equation selects the pillow alone, not the difference-of-distances components.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, implicit-domain-filter.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Bouligand pillow (distance-sum locus)](https://mathcurve.com/surfaces.gb/coussin/coussin.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Cartan umbrella (regular conical patch) — `cartan-umbrella`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u \cos{\left(v \right)}\quad y=a u \sin{\left(v \right)}\quad z=a u \sin^{3}{\left(v \right)}$$
+
+`x = a*u*cos(v); y = a*u*sin(v); z = a*u*sin(v)**3`
+
+Display chart: u: [0.1, 2], v: [0, 2*pi] (periodic).
+
+**Implicit:**
+
+$$- y^{3} + z \left(x^{2} + y^{2}\right)=0$$
+
+`z*(x**2+y**2)-y**3 = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
+
+**Domain:** u>0; full angle. Implicit polynomial includes the entire isolated z-axis, not just the conical sheet.
+
+**Geometry:** The graph z=y³/(x²+y²) is homogeneous of degree one; K=0 on the regular chart.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cartan umbrella (regular conical patch)](https://mathcurve.com/surfaces.gb/cartan/cartan.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://planetmath.org/cartansumbrella).
+
+---
 
 ### Clebsch diagonal cubic (affine chart) — `clebsch-diagonal-cubic`
 
@@ -27,6 +95,160 @@ Plot bounds: [-3, 3, -3, 3, -3, 3]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Clebsch diagonal cubic (affine chart)](https://mathcurve.com/surfaces.gb/clebsch/clebsch.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Cyclotomic surface (circle through origin) — `cyclotomic-circle`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \cos^{2}{\left(u \right)} \cos{\left(v \right)}\quad y=a \sin{\left(u \right)} \cos{\left(u \right)} \cos{\left(v \right)}\quad z=a \sin{\left(v \right)} \cos{\left(u \right)}$$
+
+`x = a*cos(u)**2*cos(v); y = a*cos(u)*sin(u)*cos(v); z = a*cos(u)*sin(v)`
+
+Display chart: u: [-pi/2+0.12, pi/2-0.12], v: [-pi/2+0.12, pi/2-0.12].
+
+**Implicit:**
+
+$$- a^{2} x^{2} + \left(x^{2} + y^{2}\right) \left(x^{2} + y^{2} + z^{2}\right)=0$$
+
+`(x**2+y**2+z**2)*(x**2+y**2)-a**2*x**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Open nondegenerate chart; excludes the polar axis and zero-radius directrix point.
+
+**Geometry:** Circles in planes through the z-axis, centered at the origin, radius a cos(u). The quartic also includes the z-axis.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cyclotomic surface (circle through origin)](https://mathcurve.com/surfaces.gb/cyclotomique/cyclotomique.shtml).
+
+Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Fresnel wave surface (3:2:1 ellipsoid) — `fresnel-wave-surface`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$36 a^{4} - a^{2} \left(45 x^{2} + 40 y^{2} + 13 z^{2}\right) + \left(x^{2} + y^{2} + z^{2}\right) \left(9 x^{2} + 4 y^{2} + z^{2}\right)=0$$
+
+`(x**2+y**2+z**2)*(9*x**2+4*y**2+z**2)-a**2*(45*x**2+40*y**2+13*z**2)+36*a**4 = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Two radial branches obtained from central plane sections; optic-axis degeneracies require singularity handling.
+
+**Geometry:** Quartic derived from the eigenvalues of the restricted ellipsoid quadratic form.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, singularity-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Fresnel wave surface (3:2:1 ellipsoid)](https://mathcurve.com/surfaces.gb/ondes/ondes.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Kiss surface (quintic of revolution) — `kiss-surface`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$a^{3} \left(x^{2} + y^{2}\right) - z^{4} \left(a - z\right)=0$$
+
+`a**3*(x**2+y**2)-(a-z)*z**4 = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
+
+**Domain:** Whole bounded implicit locus with singular origin; negative-z branch included.
+
+**Geometry:** Revolution of the kiss quintic around its x-axis (renamed z).
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, singularity-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kiss surface (quintic of revolution)](https://mathcurve.com/courbes2d/bouche/bouche.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/KissSurface.html).
+
+---
+
+### Kummer quartic (mu²=2 affine slice) — `kummer-quartic-mu2`
+
+**Parameters:** none.
+
+**Implicit (canonical):**
+
+$$- \left(- 10 x^{2} + 5 \left(1 - z\right)^{2}\right) \left(- 2 y^{2} + \left(z + 1\right)^{2}\right) + \left(x^{2} + y^{2} + z^{2} - 2\right)^{2}=0$$
+
+`(x**2+y**2+z**2-2)**2-5*((1-z)**2-2*x**2)*((1+z)**2-2*y**2) = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
+
+**Domain:** Affine w=1, mu²=2 and lambda=5; finite implicit box. Avoids the mu²=1 Roman-surface special case.
+
+**Geometry:** Quartic algebraic surface; singularity topology is not inferred from the equation.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** implicit-contouring, singularity-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kummer quartic (mu²=2 affine slice)](https://mathcurve.com/surfaces.gb/kummer/kummer.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/KummerSurface.html).
+
+---
+
+### Two-handled torus (double of a twice-punctured disk) — `double-torus-thickened-region`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$16 a^{4} z^{2} - \left(- \frac{a^{2}}{9} + y^{2} + \left(- a + x\right)^{2}\right) \left(- \frac{a^{2}}{9} + y^{2} + \left(a + x\right)^{2}\right) \left(4 a^{2} - x^{2} - y^{2}\right)=0$$
+
+`16*a**4*z**2-(4*a**2-x**2-y**2)*((x-a)**2+y**2-a**2/9)*((x+a)**2+y**2-a**2/9) = 0`
+
+Plot bounds: [-3, 3, -3, 3, -3, 3]; relation: equivalent.
+
+**Domain:** For a>0, the positive product lies inside the radius-2a disk outside two disjoint radius-a/3 holes. Entire default chart inside reference box.
+
+**Geometry:** The upper and lower graphs glue along three disjoint smooth circles. The analytic surface is the double of a disk with two holes.
+
+**Topology:** Analytic model of genus two; sampled contour is not a topology certificate.
+
+**Capabilities:** implicit-contouring.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Two-handled torus (double of a twice-punctured disk)](https://mathcurve.com/surfaces.gb/tore/tn.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -64,6 +286,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Astroidal ellipsoid](https://mathcurve.com/surfaces.gb/astroidal/astroidal.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Lamé superellipsoid — `superellipsoid`
@@ -97,6 +321,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** Ellipsoid {"p": 2}; Octahedral {"p": 1}; Concave {"p": 0.7}.
 
 **Reference:** [MathCurve — Lamé superellipsoid](https://mathcurve.com/surfaces.gb/lame/lame.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -134,6 +360,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Țițeica affine sphere (positive octant)](https://mathcurve.com/surfaces.gb/titeica/titeica.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ## Constant-Curvature
@@ -164,6 +392,8 @@ Display chart: u: [0, 4*pi], v: [.1, pi/2).
 
 **Reference:** [MathCurve — Dini surface](https://mathcurve.com/surfaces.gb/dini/dini.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Kuen pseudospherical surface — `kuen`
@@ -191,6 +421,40 @@ Display chart: u: [-3, 3], v: [.2, pi-.2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Kuen pseudospherical surface](https://mathcurve.com/surfaces.gb/kuen/kuen.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Sievert surface (C=1, regular patch) — `sievert-positive-curvature`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{2 a \sqrt{2 \sin^{2}{\left(u \right)} + 2} \sin{\left(v \right)} \cos{\left(\frac{\sqrt{2} u}{2} - \operatorname{atan}{\left(\sqrt{2} \tan{\left(u \right)} \right)} \right)}}{- \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} + 2}\quad y=- \frac{2 a \sqrt{2 \sin^{2}{\left(u \right)} + 2} \sin{\left(v \right)} \sin{\left(\frac{\sqrt{2} u}{2} - \operatorname{atan}{\left(\sqrt{2} \tan{\left(u \right)} \right)} \right)}}{- \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} + 2}\quad z=a \left(\log{\left(\tan{\left(\frac{v}{2} \right)} \right)} + \frac{4 \cos{\left(v \right)}}{- \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} + 2}\right)$$
+
+`x = a*((2/(2-sin(v)**2*cos(u)**2))*sqrt(2*(1+sin(u)**2))*sin(v))*cos((-u/sqrt(2)+atan(sqrt(2)*tan(u)))); y = a*((2/(2-sin(v)**2*cos(u)**2))*sqrt(2*(1+sin(u)**2))*sin(v))*sin((-u/sqrt(2)+atan(sqrt(2)*tan(u)))); z = a*(log(tan(v/2))+2*(2/(2-sin(v)**2*cos(u)**2))*cos(v))`
+
+Display chart: u: [-1.2, 1.2], v: [0.18, 1.38].
+
+**Domain:** Restricted away from angular endpoints and the v=pi/2 rank-degenerate locus.
+
+**Geometry:** Analytical constant Gaussian curvature local patch; uniform coordinate scale a.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=1/a**2`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Sievert surface (C=1, regular patch)](https://mathcurve.com/surfaces.gb/sievert/sievert.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/SievertsSurface.html).
 
 ---
 
@@ -220,9 +484,69 @@ Display chart: u: [0, 2*pi] (periodic), v: [.12, 3].
 
 **Reference:** [MathCurve — Tractricoid / pseudosphere](https://mathcurve.com/surfaces.gb/pseudosphere/pseudosphere.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ## Construction
+
+### Cornucopia (exponential spiral sections) — `cornucopia`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(e^{\frac{v}{5}} + e^{\frac{v}{2}} \cos{\left(u \right)}\right) \cos{\left(v \right)}\quad y=a \left(e^{\frac{v}{5}} + e^{\frac{v}{2}} \cos{\left(u \right)}\right) \sin{\left(v \right)}\quad z=a e^{\frac{v}{2}} \sin{\left(u \right)}$$
+
+`x = a*(exp(v/5)+exp(v/2)*cos(u))*cos(v); y = a*(exp(v/5)+exp(v/2)*cos(u))*sin(v); z = a*exp(v/2)*sin(u)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-6, -0.35].
+
+**Domain:** Finite interval v<0 keeps the section radius less than its radial center distance; no global embedding claim.
+
+**Geometry:** Exponential circular sections following a planar logarithmic spiral.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cornucopia (exponential spiral sections)](https://mathworld.wolfram.com/Cornucopia.html).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/Cornucopia.html).
+
+---
+
+### Darboux surface (screw-swept parabola) — `darboux-screw-parabola`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(u + 2\right) \cos{\left(v \right)}\quad y=a \left(u + 2\right) \sin{\left(v \right)}\quad z=a \left(u^{2} + v\right)$$
+
+`x = a*(u+2)*cos(v); y = a*(u+2)*sin(v); z = a*(u**2+v)`
+
+Display chart: u: [-1, 1], v: [-pi, pi].
+
+**Domain:** Finite regular screw sweep; no periodic height identification.
+
+**Geometry:** Rigid motions preserve the generating parabola as it rotates and translates.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Darboux surface (screw-swept parabola)](https://mathcurve.com/surfaces.gb/darboux/darboux.shtml).
+
+Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
 
 ### Dupin cyclide (inverted ring torus) — `dupin-cyclide-inverse-torus`
 
@@ -247,6 +571,68 @@ Display chart: u: [0, 2*pi] (periodic), v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Dupin cyclide (inverted ring torus)](https://mathcurve.com/surfaces.gb/cycliddedupin/cyclidededupin.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Equidistance surface of a sphere and plane — `equidistance-sphere-plane`
+
+**Parameters:** `a=1` (positive).
+
+**Height (canonical):**
+
+$$z=\frac{a}{2} + \frac{x^{2} + y^{2}}{6 a}$$
+
+`z = a/2+(x**2+y**2)/(6*a)`
+
+Display chart: x: [-2*a, 2*a], y: [-2*a, 2*a].
+
+**Domain:** Plane z=0 and sphere radius a centred at (0,0,2a); select external equal-distance centres above the plane.
+
+**Geometry:** Solving sqrt(x²+y²+(z-2a)²)=z+a gives this paraboloid.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=1/(9*a**2*(1+(x**2+y**2)/(9*a**2))**2)`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Equidistance surface of a sphere and plane](https://mathcurve.com/surfaces.gb/equidistance/equidistance.shtml).
+
+Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Focal sheet of a parabolic cylinder — `focal-parabolic-cylinder`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a u^{3}\quad y=a v\quad z=a \left(\frac{3 u^{2}}{2} + 1\right)$$
+
+`x = -a*u**3; y = a*v; z = a*(1+3*u**2/2)`
+
+Display chart: u: [0.15, 2], v: [-2, 2].
+
+**Domain:** Positive regular branch, excludes the singular line of the evolute.
+
+**Geometry:** Locus of the finite principal curvature centers of z=x²/(2a), extruded along y.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Focal sheet of a parabolic cylinder](https://mathcurve.com/surfaces.gb/focale/focale.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -276,6 +662,184 @@ Display chart: u: [-3, 3], v: [-3, 3].
 
 **Reference:** [MathCurve — Inversion of a plane (sphere chart)](https://mathcurve.com/surfaces.gb/inverse/inverse.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Monge molding (elliptic tube example) — `monge-ellipse-molding`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=2 a \cos{\left(u \right)} + \frac{a \cos{\left(u \right)} \cos{\left(v \right)}}{5 \sqrt{4 \sin^{2}{\left(u \right)} + \cos^{2}{\left(u \right)}}}\quad y=a \sin{\left(u \right)} + \frac{2 a \sin{\left(u \right)} \cos{\left(v \right)}}{5 \sqrt{4 \sin^{2}{\left(u \right)} + \cos^{2}{\left(u \right)}}}\quad z=\frac{a \sin{\left(v \right)}}{5}$$
+
+`x = 2*a*cos(u)+a*cos(v)*cos(u)/(5*sqrt(cos(u)**2+4*sin(u)**2)); y = a*sin(u)+2*a*cos(v)*sin(u)/(5*sqrt(cos(u)**2+4*sin(u)**2)); z = a*sin(v)/5`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0, 2*pi] (periodic).
+
+**Domain:** Elliptic planar directrix with a circular normal-plane profile of radius a/5.
+
+**Geometry:** The profile is swept without twisting around a planar ellipse. Fixed radius below its minimum radius of curvature.
+
+**Topology:** Doubly periodic local chart; welding is not performed.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Monge molding (elliptic tube example)](https://mathcurve.com/surfaces.gb/monge/monge.shtml).
+
+Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Pedal of an ellipsoid (3:2:1 axes) — `pedal-ellipsoid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sqrt{4 \sin^{2}{\left(u \right)} \cos^{2}{\left(v \right)} + \sin^{2}{\left(v \right)} + 9 \cos^{2}{\left(u \right)} \cos^{2}{\left(v \right)}} \cos{\left(u \right)} \cos{\left(v \right)}\quad y=a \sqrt{4 \sin^{2}{\left(u \right)} \cos^{2}{\left(v \right)} + \sin^{2}{\left(v \right)} + 9 \cos^{2}{\left(u \right)} \cos^{2}{\left(v \right)}} \sin{\left(u \right)} \cos{\left(v \right)}\quad z=a \sqrt{4 \sin^{2}{\left(u \right)} \cos^{2}{\left(v \right)} + \sin^{2}{\left(v \right)} + 9 \cos^{2}{\left(u \right)} \cos^{2}{\left(v \right)}} \sin{\left(v \right)}$$
+
+`x = a*sqrt(9*cos(u)**2*cos(v)**2+4*sin(u)**2*cos(v)**2+sin(v)**2)*cos(u)*cos(v); y = a*sqrt(9*cos(u)**2*cos(v)**2+4*sin(u)**2*cos(v)**2+sin(v)**2)*sin(u)*cos(v); z = a*sqrt(9*cos(u)**2*cos(v)**2+4*sin(u)**2*cos(v)**2+sin(v)**2)*sin(v)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-pi/2+0.05, pi/2-0.05].
+
+**Implicit:**
+
+$$- a^{2} \left(9 x^{2} + 4 y^{2} + z^{2}\right) + \left(x^{2} + y^{2} + z^{2}\right)^{2}=0$$
+
+`(x**2+y**2+z**2)**2-a**2*(9*x**2+4*y**2+z**2) = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Unit-normal chart excluding the coordinate poles. Implicit equation adds the isolated origin.
+
+**Geometry:** Support distance times unit normal is the orthogonal projection of the origin onto its tangent plane.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Pedal of an ellipsoid (3:2:1 axes)](https://mathcurve.com/surfaces.gb/podaire/podaire.shtml).
+
+Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Seifert surface (twisted annulus for a Hopf link) — `seifert-hopf-annulus`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(v \cos{\left(u \right)} + 3\right) \cos{\left(u \right)}\quad y=a \left(v \cos{\left(u \right)} + 3\right) \sin{\left(u \right)}\quad z=a v \sin{\left(u \right)}$$
+
+`x = a*(3+v*cos(u))*cos(u); y = a*(3+v*cos(u))*sin(u); z = a*v*sin(u)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-1, 1].
+
+**Domain:** One full twist of an embedded orientable annulus; both boundary curves are retained.
+
+**Geometry:** A band about a circular core, with full rotation of its perpendicular ruling. Its boundary is a pair of singly linked torus curves.
+
+**Topology:** Analytic annulus with two boundary components; mesh linking and orientation not certified.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Seifert surface (twisted annulus for a Hopf link)](https://mathcurve.com/surfaces.gb/seifert/seifert.shtml).
+
+Independently constructed Seifert surface for a Hopf link, not a general knot algorithm.
+
+---
+
+### Sine torus (first kind, regular sector) — `sine-torus-sector`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\cos{\left(v \right)} + 3\right) \cos{\left(u \right)}\quad y=a \left(\cos{\left(v \right)} + 3\right) \sin{\left(u \right)}\quad z=a \sin{\left(u \right)} \sin{\left(v \right)}$$
+
+`x = a*(3+cos(v))*cos(u); y = a*(3+cos(v))*sin(u); z = a*sin(u)*sin(v)`
+
+Display chart: u: [0.06, pi-0.06], v: [0, 2*pi] (periodic).
+
+**Domain:** One sector of the k=1 sine torus; vanishing ellipse axes at u=0 and pi are excluded.
+
+**Geometry:** Variable normal-plane ellipse with one semiaxis a and signed sinusoidal second semiaxis; only the regular sector is launched.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Sine torus (first kind, regular sector)](https://mathcurve.com/surfaces.gb/klein/toredeklein.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Spherical catacaustic (parallel-line envelope patch) — `spherical-catacaustic-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(3 \cos{\left(u \right)} - \cos{\left(3 u \right)}\right)}{4}\quad y=\frac{a \left(3 \sin{\left(u \right)} - \sin{\left(3 u \right)}\right) \cos{\left(v \right)}}{4}\quad z=\frac{a \left(3 \sin{\left(u \right)} - \sin{\left(3 u \right)}\right) \sin{\left(v \right)}}{4}$$
+
+`x = a*(3*cos(u)-cos(3*u))/4; y = (a*(3*sin(u)-sin(3*u))/4)*cos(v); z = (a*(3*sin(u)-sin(3*u))/4)*sin(v)`
+
+Display chart: u: [0.15, 1.4], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular meridian patch of the reflected-line envelope, not a finite-distance optical simulation.
+
+**Geometry:** Envelope of the meridional reflected lines for a spherical mirror under parallel incidence, then rotated about the incidence axis. Related example, not all catacaustics.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Spherical catacaustic (parallel-line envelope patch)](https://mathcurve.com/surfaces.gb/caustic/caustic.shtml).
+
+Independent geometric reflected-line envelope example.
+
+---
+
+### Triple orthogonal system (paraboloidal coordinate sheet) — `paraboloidal-coordinate-sheet`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u \cos{\left(v \right)}\quad y=a u \sin{\left(v \right)}\quad z=\frac{a \left(u^{2} - 1\right)}{2}$$
+
+`x = a*u*cos(v); y = a*u*sin(v); z = a*(u**2-1)/2`
+
+Display chart: u: [0.1, 2], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular constant first-coordinate sheet of the orthogonal parabolic-coordinate map; axis excluded.
+
+**Geometry:** For (p q cos v,p q sin v,(q²−p²)/2), the three coordinate directions are orthogonal. This sheet is p=1, with scale a.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Triple orthogonal system (paraboloidal coordinate sheet)](https://mathcurve.com/surfaces.gb/tripleorthogonal/tripleorthog.shtml).
+
+One sheet from a triple orthogonal system, not a representation of the whole system.
+
 ---
 
 ### Tube around a circular helix — `helix-tube`
@@ -301,6 +865,8 @@ Display chart: u: [-2*pi, 2*pi], v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Tube around a circular helix](https://mathcurve.com/surfaces.gb/tube/tube.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -340,6 +906,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Parallel offsets of a sphere](https://mathcurve.com/surfaces.gb/parallele/parallele.shtml).
 
+Explicit special case of the referenced parallel-surface operator.
+
 ---
 
 ## Design
@@ -368,6 +936,8 @@ Display chart: u: [0, 1], v: [0, 1].
 
 **Reference:** [MathCurve — Bilinear Bézier surface patch](https://mathcurve.com/surfaces.gb/beziersu/beziersu.shtml).
 
+Bilinear special case of the referenced Bézier surface family.
+
 ---
 
 ### Coons patch with sinusoidal boundaries — `coons-patch`
@@ -393,6 +963,8 @@ Display chart: u: [0, 1], v: [0, 1].
 **Presets:** default.
 
 **Reference:** [MathCurve — Coons patch with sinusoidal boundaries](https://mathcurve.com/surfaces.gb/patchcoons/patchcoons.shtml).
+
+Independent example of a Coons boundary interpolation.
 
 ---
 
@@ -436,6 +1008,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Circular cone](https://mathcurve.com/surfaces.gb/conederevolution/conederevolution.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Circular cylinder — `cylinder`
@@ -473,6 +1047,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Circular cylinder](https://mathcurve.com/surfaces.gb/cylindrederevolution/cylindrederevolution.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -512,6 +1088,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Elliptic cone](https://mathcurve.com/surfaces.gb/coneelliptique/coneelliptique.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Elliptic cylinder — `elliptic-cylinder`
@@ -548,6 +1126,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Elliptic cylinder](https://mathcurve.com/surfaces.gb/cylindreelliptique/cylindreelliptique.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Helix tangent developable — `tangent-developable`
@@ -575,6 +1155,8 @@ Display chart: u: [-2*pi, 2*pi], v: [.1, 2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Helix tangent developable](https://mathcurve.com/surfaces.gb/devellopabledestangentes/devellopabledestangentes.shtml).
+
+Independent tangent-developable example constructed from a circular helix.
 
 ---
 
@@ -612,6 +1194,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: both_branches.
 
 **Reference:** [MathCurve — Hyperbolic cylinder](https://mathcurve.com/surfaces.gb/cylindrehyperbolic/cylindrehyperbolic.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Parabolic cylinder — `parabolic-cylinder`
@@ -647,6 +1231,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Parabolic cylinder](https://mathcurve.com/surfaces.gb/cylindreparabolic/cylindreparabolic.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -688,6 +1274,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Inclined plane](https://mathcurve.com/surfaces.gb/plan/plan.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ## Height-Graph
@@ -715,6 +1303,8 @@ Display chart: x: [-2*pi*b, 2*pi*b], y: [-2*pi*b, 2*pi*b].
 **Presets:** default.
 
 **Reference:** [MathCurve — Egg-box periodic graph](https://mathcurve.com/surfaces.gb/boiteaoeufs/boiteaoeufs.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -752,6 +1342,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Monkey saddle](https://mathcurve.com/surfaces.gb/selle/selle.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Translation surface (two sinusoidal curves) — `translation-wave`
@@ -780,6 +1372,48 @@ Display chart: x: [-2*pi, 2*pi], y: [-2*pi, 2*pi].
 
 **Reference:** [MathCurve — Translation surface (two sinusoidal curves)](https://mathcurve.com/surfaces.gb/translation/translation.shtml).
 
+Independent example of a translation surface.
+
+---
+
+## Immersion
+
+### Sine surface — `sine-surface`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(u \right)}\quad y=a \sin{\left(v \right)}\quad z=a \sin{\left(u + v \right)}$$
+
+`x = a*sin(u); y = a*sin(v); z = a*sin(u+v)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0, 2*pi] (periodic).
+
+**Implicit:**
+
+$$a^{2} \left(x - y - z\right) \left(x - y + z\right) \left(x + y - z\right) \left(x + y + z\right) + 4 x^{2} y^{2} z^{2}=0$$
+
+`4*x**2*y**2*z**2+a**2*(x-y-z)*(x+y-z)*(x-y+z)*(x+y+z) = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
+
+**Domain:** Doubly periodic chart. Multiple points may share XYZ; the implicit polynomial alone is not used as a topology certificate.
+
+**Geometry:** Immersed periodic sine surface, not a single-valued height graph.
+
+**Topology:** Parametric torus; coincident spatial samples are not merged.
+
+**Capabilities:** immersion-aware-mesh.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Sine surface](https://mathcurve.com/surfaces.gb/sinus/sinus.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/SineSurface.html).
+
 ---
 
 ## Implicit-Family
@@ -807,6 +1441,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** Two components {"b": 0.7}; Pinch {"b": 1}.
 
 **Reference:** [MathCurve — Cassini surface of revolution](https://mathcurve.com/surfaces.gb/cassini/cassini.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -838,6 +1474,8 @@ Display chart: u: [0.2, 1.3], v: [0, 2*pi] (periodic).
 
 **Reference:** [MathCurve — Bour-type minimal surface (m=3 example)](https://mathcurve.com/surfaces.gb/bour/bour.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Catalan minimal surface — `catalan-minimal`
@@ -865,6 +1503,8 @@ Display chart: u: [0, 4*pi], v: [-1.2, 1.2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Catalan minimal surface](https://mathcurve.com/surfaces.gb/minimale/minimale-catalan.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -904,6 +1544,38 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Catenoid](https://mathcurve.com/surfaces.gb/catenoid/catenoid.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Degree-five Enneper (Jeener-related example) — `jeener-enneper-degree-five`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(- \frac{u^{5}}{5} + 2 u^{3} v^{2} - u v^{4} + u\right)\quad y=a \left(- u^{4} v + 2 u^{2} v^{3} - \frac{v^{5}}{5} - v\right)\quad z=\frac{2 a \left(u^{3} - 3 u v^{2}\right)}{3}$$
+
+`x = a*(u-(u**5-10*u**3*v**2+5*u*v**4)/5); y = a*(-v-(5*u**4*v-10*u**2*v**3+v**5)/5); z = 2*a*(u**3-3*u*v**2)/3`
+
+Display chart: u: [-1, 1], v: [-1, 1].
+
+**Domain:** Bounded regular chart; immersion need not be globally embedded.
+
+**Geometry:** Generalized Enneper example with Weierstrass data f=1, g=w²; degree five and H=0.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `H=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Degree-five Enneper (Jeener-related example)](https://mathcurve.com/surfaces.gb/jeener/jeener.shtml).
+
+Independently derived degree-five Weierstrass example related to the referenced minimal flower.
+
 ---
 
 ### Enneper surface — `enneper`
@@ -931,6 +1603,8 @@ Display chart: u: [-2, 2], v: [-2, 2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Enneper surface](https://mathcurve.com/surfaces.gb/enneper/enneper.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -960,6 +1634,38 @@ Display chart: u: [0.25, 1], v: [0, 2*pi] (periodic).
 
 **Reference:** [MathCurve — Henneberg minimal surface (regular chart)](https://mathcurve.com/surfaces.gb/henneberg/henneberg.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Jorge–Meeks trinoid (regular central patch) — `jorge-meeks-trinoid-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(- \frac{2 \log{\left(v^{2} + \left(u - 1\right)^{2} \right)}}{9} + \frac{\log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{\log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{\frac{u}{6} - \frac{\sqrt{3} \left(v + \frac{\sqrt{3}}{2}\right)}{18} + \frac{1}{12}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{\frac{u}{6} + \frac{\sqrt{3} \left(v - \frac{\sqrt{3}}{2}\right)}{18} + \frac{1}{12}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)\quad y=a \left(- \frac{2 v}{9 v^{2} + 9 \left(u - 1\right)^{2}} + \frac{\sqrt{3} \log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} - \frac{\sqrt{3} \log{\left(\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2} \right)}}{9} + \frac{- \frac{v}{18} + \frac{\sqrt{3} \left(u + \frac{1}{2}\right)}{18} - \frac{\sqrt{3}}{36}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{- \frac{v}{18} - \frac{\sqrt{3} \left(u + \frac{1}{2}\right)}{18} + \frac{\sqrt{3}}{36}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)\quad z=a \left(\frac{\frac{2}{9} - \frac{2 u}{9}}{v^{2} + \left(u - 1\right)^{2}} + \frac{\frac{u}{9} + \frac{\sqrt{3} \left(v + \frac{\sqrt{3}}{2}\right)}{9} + \frac{1}{18}}{\left(u + \frac{1}{2}\right)^{2} + \left(v + \frac{\sqrt{3}}{2}\right)^{2}} + \frac{\frac{u}{9} - \frac{\sqrt{3} \left(v - \frac{\sqrt{3}}{2}\right)}{9} + \frac{1}{18}}{\left(u + \frac{1}{2}\right)^{2} + \left(v - \frac{\sqrt{3}}{2}\right)^{2}}\right)$$
+
+`x = a*(-2*log(v**2 + (u - 1)**2)/9 + log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 + log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (u/6 - sqrt(3)*(v + sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/6 + sqrt(3)*(v - sqrt(3)/2)/18 + 1/12)/((u + 1/2)**2 + (v - sqrt(3)/2)**2)); y = a*(-2*v/(9*(v**2 + (u - 1)**2)) + sqrt(3)*log((u + 1/2)**2 + (v - sqrt(3)/2)**2)/9 - sqrt(3)*log((u + 1/2)**2 + (v + sqrt(3)/2)**2)/9 + (-v/18 + sqrt(3)*(u + 1/2)/18 - sqrt(3)/36)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (-v/18 - sqrt(3)*(u + 1/2)/18 + sqrt(3)/36)/((u + 1/2)**2 + (v - sqrt(3)/2)**2)); z = a*((2/9 - 2*u/9)/(v**2 + (u - 1)**2) + (u/9 + sqrt(3)*(v + sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v + sqrt(3)/2)**2) + (u/9 - sqrt(3)*(v - sqrt(3)/2)/9 + 1/18)/((u + 1/2)**2 + (v - sqrt(3)/2)**2))`
+
+Display chart: u: [-0.4, 0.7], v: [-0.7, 0.7].
+
+**Domain:** Rectangular complex-coordinate patch excludes all three poles w³=1; not a complete three-ended rendering.
+
+**Geometry:** Real primitive of the Jorge–Meeks Weierstrass differential; minimal regular patch with H=0.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `H=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Jorge–Meeks trinoid (regular central patch)](https://mathcurve.com/surfaces.gb/trinoide/trinoide.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Minimal helicoid — `helicoid`
@@ -988,6 +1694,8 @@ Display chart: u: [-2, 2], v: [-2*pi, 2*pi].
 
 **Reference:** [MathCurve — Minimal helicoid](https://mathcurve.com/surfaces.gb/helicoidminimal/helicoidminimal.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Richmond minimal surface — `richmond-minimal`
@@ -1015,6 +1723,8 @@ Display chart: u: [0.4, 2], v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Richmond minimal surface](https://mathcurve.com/surfaces.gb/richmond/richmond.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1054,6 +1764,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Scherk minimal graph](https://mathcurve.com/surfaces.gb/scherk/scherk.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Scherk singly periodic implicit surface — `scherk-second`
@@ -1081,6 +1793,70 @@ Plot bounds: [-3, 3, -3, 3, -6, 6]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Scherk singly periodic implicit surface](https://mathcurve.com/surfaces.gb/scherk/scherk.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+## Nonorientable
+
+### Boy surface (Apéry polynomial chart) — `boy-apery`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(\left(\sin^{2}{\left(u \right)} \sin^{2}{\left(v \right)} - \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)}\right) \sin{\left(u \right)} \sin^{2}{\left(v \right)} \cos{\left(u \right)} + 2 \left(\sin^{2}{\left(u \right)} \sin^{2}{\left(v \right)} - \cos^{2}{\left(v \right)}\right) \sin{\left(u \right)} \sin{\left(v \right)} \cos{\left(v \right)} + \left(\sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} - \cos^{2}{\left(v \right)}\right) \sin{\left(v \right)} \cos{\left(u \right)} \cos{\left(v \right)} - \sin^{2}{\left(u \right)} \sin^{2}{\left(v \right)} + 2 \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} - \cos^{2}{\left(v \right)}\right)}{2}\quad y=\frac{\sqrt{3} a \left(\left(\sin^{2}{\left(u \right)} \sin^{2}{\left(v \right)} - \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)}\right) \sin{\left(u \right)} \sin^{2}{\left(v \right)} \cos{\left(u \right)} + \left(- \sin^{2}{\left(v \right)} \cos^{2}{\left(u \right)} + \cos^{2}{\left(v \right)}\right) \sin{\left(v \right)} \cos{\left(u \right)} \cos{\left(v \right)} + \sin^{2}{\left(u \right)} \sin^{2}{\left(v \right)} - \cos^{2}{\left(v \right)}\right)}{2}\quad z=\frac{a \left(\left(- \sin{\left(u \right)} \sin{\left(v \right)} + \cos{\left(v \right)}\right) \left(4 \sin{\left(u \right)} \sin{\left(v \right)} - 4 \sin{\left(v \right)} \cos{\left(u \right)}\right) \left(\sin{\left(v \right)} \cos{\left(u \right)} - \cos{\left(v \right)}\right) + \left(\sin{\left(u \right)} \sin{\left(v \right)} + \sin{\left(v \right)} \cos{\left(u \right)} + \cos{\left(v \right)}\right)^{3}\right) \left(\sin{\left(u \right)} \sin{\left(v \right)} + \sin{\left(v \right)} \cos{\left(u \right)} + \cos{\left(v \right)}\right)}{8}$$
+
+`x = a*((2*(sin(v)*cos(u))**2-(sin(v)*sin(u))**2-cos(v)**2)+2*(sin(v)*sin(u))*cos(v)*((sin(v)*sin(u))**2-cos(v)**2)+cos(v)*(sin(v)*cos(u))*((sin(v)*cos(u))**2-cos(v)**2)+(sin(v)*cos(u))*(sin(v)*sin(u))*((sin(v)*sin(u))**2-(sin(v)*cos(u))**2))/2; y = a*sqrt(3)*(((sin(v)*sin(u))**2-cos(v)**2)+cos(v)*(sin(v)*cos(u))*(cos(v)**2-(sin(v)*cos(u))**2)+(sin(v)*cos(u))*(sin(v)*sin(u))*((sin(v)*sin(u))**2-(sin(v)*cos(u))**2))/2; z = a*((sin(v)*cos(u))+(sin(v)*sin(u))+cos(v))*(((sin(v)*cos(u))+(sin(v)*sin(u))+cos(v))**3+4*((sin(v)*sin(u))-(sin(v)*cos(u)))*(cos(v)-(sin(v)*sin(u)))*((sin(v)*cos(u))-cos(v)))/8`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0, pi/2].
+
+**Domain:** Unit hemisphere; antipodal equatorial points map to equal positions. Chart coordinates themselves may degenerate at the pole.
+
+**Geometry:** Polynomial immersion of the projective plane. No global numerical rank or self-intersection certification is claimed.
+
+**Topology:** Immersed real projective plane; reference only because global identification and immersion-aware mesh are required.
+
+**Capabilities:** immersion-aware-mesh, projective-identification, rank-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Boy surface (Apéry polynomial chart)](https://mathcurve.com/surfaces.gb/boy/boy.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/BoySurface.html).
+
+---
+
+### Cross-cap (hemisphere chart) — `cross-cap-projective`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(u \right)} \sin{\left(v \right)} \cos{\left(v \right)}\quad y=a \sin{\left(2 u \right)} \sin^{2}{\left(v \right)}\quad z=a \sin^{2}{\left(v \right)} \cos{\left(2 u \right)}$$
+
+`x = a*sin(u)*sin(v)*cos(v); y = a*sin(2*u)*sin(v)**2; z = a*cos(2*u)*sin(v)**2`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0, pi/2].
+
+**Domain:** A hemisphere chart with equatorial antipodal identification. The pole and rank loss require special handling.
+
+**Geometry:** A projective-plane image with self-intersection and singular points.
+
+**Topology:** Real projective-plane parametrization; distinct sheets and boundary identification are not welded.
+
+**Capabilities:** immersion-aware-mesh, projective-identification, rank-masks.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cross-cap (hemisphere chart)](https://mathcurve.com/surfaces.gb/bonnetcroise/bonnetcroise.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://mathworld.wolfram.com/Cross-Cap.html).
 
 ---
 
@@ -1110,6 +1886,8 @@ Display chart: u: [0, 2*pi] (periodic), v: [0, 2*pi] (periodic).
 
 **Reference:** [MathCurve — Bohemian dome](https://mathcurve.com/surfaces.gb/boheme/boheme.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Logarithmic spiral shell — `seashell`
@@ -1135,6 +1913,8 @@ Display chart: u: [0, 4*pi], v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Logarithmic spiral shell](https://mathcurve.com/surfaces.gb/coquillage/coquillage.shtml).
+
+Independent shell-family construction inspired by the referenced sea-shell class.
 
 ---
 
@@ -1164,6 +1944,8 @@ Plot bounds: [-6.283, 6.283, -6.283, 6.283, -6.283, 6.283]; relation: equivalent
 
 **Reference:** [MathCurve — Gyroid trigonometric level-set approximation](https://mathcurve.com/surfaces.gb/Gyroide/gyroide.shtml).
 
+Trigonometric approximation to the referenced gyroid, not its exact minimal parameterization.
+
 ---
 
 ### Neovius trigonometric level-set approximation — `neovius-nodal`
@@ -1189,6 +1971,8 @@ Plot bounds: [-6.283, 6.283, -6.283, 6.283, -6.283, 6.283]; relation: equivalent
 **Presets:** default.
 
 **Reference:** [MathCurve — Neovius trigonometric level-set approximation](https://mathcurve.com/surfaces.gb/neovius/neovius.shtml).
+
+Trigonometric approximation to the referenced surface.
 
 ---
 
@@ -1216,6 +2000,8 @@ Plot bounds: [-6.283, 6.283, -6.283, 6.283, -6.283, 6.283]; relation: equivalent
 
 **Reference:** [MathCurve — Schwarz D trigonometric level-set approximation](https://mathcurve.com/surfaces.gb/schwarz/schwarz.shtml).
 
+Nodal approximation of a referenced Schwarz family member.
+
 ---
 
 ### Schwarz P trigonometric level-set approximation — `schwarz-p-nodal`
@@ -1241,6 +2027,8 @@ Plot bounds: [-6.283, 6.283, -6.283, 6.283, -6.283, 6.283]; relation: equivalent
 **Presets:** default.
 
 **Reference:** [MathCurve — Schwarz P trigonometric level-set approximation](https://mathcurve.com/surfaces.gb/schwarz/schwarz.shtml).
+
+Nodal approximation of a referenced Schwarz family member.
 
 ---
 
@@ -1278,6 +2066,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Ellipsoid of revolution](https://mathcurve.com/surfaces.gb/ellipsoid/ellipsoidrevol.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Elliptic paraboloid — `elliptic-paraboloid`
@@ -1313,6 +2103,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Elliptic paraboloid](https://mathcurve.com/surfaces.gb/paraboloidelliptic/paraboloidelliptic.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -1352,6 +2144,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Hyperbolic paraboloid](https://mathcurve.com/surfaces.gb/paraboloidhyperbolic/paraboloidhyperbolic.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### One-sheet hyperboloid — `hyperboloid-one-sheet`
@@ -1385,6 +2179,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — One-sheet hyperboloid](https://mathcurve.com/surfaces.gb/hyperboloid/hyperboloid1.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -1421,6 +2217,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Paraboloid of revolution](https://mathcurve.com/surfaces.gb/paraboloidrevolution/paraboloidrevolution.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -1460,6 +2258,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Sphere](https://mathcurve.com/surfaces.gb/sphere/sphere.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Triaxial ellipsoid — `ellipsoid`
@@ -1494,6 +2294,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Triaxial ellipsoid](https://mathcurve.com/surfaces.gb/ellipsoid/ellipsoid.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Two-sheet hyperboloid — `hyperboloid-two-sheet`
@@ -1527,6 +2329,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: both_branches.
 **Presets:** Lower sheet {"s": -1}.
 
 **Reference:** [MathCurve — Two-sheet hyperboloid](https://mathcurve.com/surfaces.gb/hyperboloid/hyperboloid2.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -1566,6 +2370,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Gabriel horn](https://mathcurve.com/surfaces.gb/trompette/gabriel.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Horn torus — `horn-torus`
@@ -1602,6 +2408,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Horn torus](https://mathcurve.com/surfaces.gb/tore/tore.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Neiloid of revolution — `neiloid-revolution`
@@ -1627,6 +2435,8 @@ Display chart: u: [0, 2*pi] (periodic), v: (0, 2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Neiloid of revolution](https://mathcurve.com/surfaces.gb/neiloide/neiloide.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1666,6 +2476,36 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Ring torus](https://mathcurve.com/surfaces.gb/tore/tore.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Second tractroid — `second-tractroid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(v - \tanh{\left(v \right)}\right) \cos{\left(u \right)}\quad y=a \left(v - \tanh{\left(v \right)}\right) \sin{\left(u \right)}\quad z=\frac{a}{\cosh{\left(v \right)}}$$
+
+`x = a*(v-tanh(v))*cos(u); y = a*(v-tanh(v))*sin(u); z = a/cosh(v)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0.15, 4].
+
+**Domain:** Rotate the positive-x tractrix branch about its perpendicular symmetry axis; exclude the limiting apex and unbounded tail.
+
+**Geometry:** Radial coordinate grows while height decreases. Distinct from rotation about the tractrix asymptote.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Second tractroid](https://mathcurve.com/surfaces.gb/tractroide/tractroid.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Sinusoidal surface of revolution — `sinusoid-revolution`
@@ -1691,6 +2531,36 @@ Display chart: u: [0, 2*pi] (periodic), v: [-2*pi, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Sinusoidal surface of revolution](https://mathcurve.com/surfaces.gb/revolution/revolsin.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Solid of maximal attraction (dipole boundary patch) — `maximal-attraction-dipole`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \cos^{\frac{3}{2}}{\left(u \right)}\quad y=a \sin{\left(u \right)} \sqrt{\cos{\left(u \right)}} \cos{\left(v \right)}\quad z=a \sin{\left(u \right)} \sin{\left(v \right)} \sqrt{\cos{\left(u \right)}}$$
+
+`x = a*cos(u)**(3/2); y = a*sqrt(cos(u))*sin(u)*cos(v); z = a*sqrt(cos(u))*sin(u)*sin(v)`
+
+Display chart: u: [0.05, pi/2-.05], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular portion of the dipole meridian; axis points and origin excluded.
+
+**Geometry:** Boundary r²=a² cos(u) is a level set of the axial Newtonian attraction density cos(u)/r²; rotation gives the stated boundary.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Solid of maximal attraction (dipole boundary patch)](https://mathcurve.com/surfaces.gb/attraction/attraction.shtml).
+
+Independently derived dipole meridian with positive axial direction.
 
 ---
 
@@ -1726,9 +2596,99 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Spindle torus](https://mathcurve.com/surfaces.gb/tore/tore.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Tannery pear (regular meridian patch) — `tannery-pear`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(u \right)} \cos{\left(v \right)}\quad y=a \sin{\left(u \right)} \sin{\left(v \right)}\quad z=4 \sqrt{2} a \sin{\left(\frac{u}{2} \right)}$$
+
+`x = a*sin(u)*cos(v); y = a*sin(u)*sin(v); z = 4*sqrt(2)*a*sin(u/2)`
+
+Display chart: u: [0.06, pi-0.06], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular patch excluding the cone point u=0 and spherical coordinate pole u=pi.
+
+**Geometry:** The metric is a²(2+cos u)² du²+a²sin²u dv²; no geodesic-closure verification is implied.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=2/(a**2*(2+cos(u))**3)`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tannery pear (regular meridian patch)](https://mathcurve.com/surfaces.gb/tannery/tannery.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+**Additional formula references:** [1](https://orbifolds.com/Publications/Publication%20PDFs/oninfinitely.pdf).
+
+---
+
+### Tower with constant pressure (exponential radius) — `constant-pressure-tower`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a e^{- u} \cos{\left(v \right)}\quad y=a e^{- u} \sin{\left(v \right)}\quad z=a u$$
+
+`x = a*exp(-u)*cos(v); y = a*exp(-u)*sin(v); z = a*u`
+
+Display chart: u: [-1, 3], v: [0, 2*pi] (periodic).
+
+**Domain:** Finite height range; positive exponential radius.
+
+**Geometry:** Revolution of a logarithmic meridian about its asymptote. Cross-sectional area decays exponentially with height.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tower with constant pressure (exponential radius)](https://mathcurve.com/surfaces.gb/tour%20a%20pression%20constante/pressionconstante.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ## Ruled
+
+### Catalan ruled surface (sinusoidal example) — `catalan-ruled`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a v\quad y=a \left(v \cos{\left(u \right)} + \sin{\left(u \right)}\right)\quad z=a u$$
+
+`x = a*v; y = a*(sin(u)+v*cos(u)); z = a*u`
+
+Display chart: u: [-pi, pi], v: [-2, 2].
+
+**Domain:** Generators are parallel to the xy-plane; u identifies a horizontal plane.
+
+**Geometry:** A ruled Catalan surface, not Catalan’s minimal surface.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Catalan ruled surface (sinusoidal example)](https://mathcurve.com/surfaces.gb/catalan/catalan.shtml).
+
+Specific independently derived example of the referenced surface family; not a general operator.
+
+---
 
 ### Cayley ruled cubic (affine graph) — `cayley-ruled-cubic`
 
@@ -1764,6 +2724,262 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 
 **Reference:** [MathCurve — Cayley ruled cubic (affine graph)](https://mathcurve.com/surfaces.gb/cubic/cubique_reglee.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Conocuneus (regular circular-directrix patch) — `conocuneus`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u\quad y=a u \cos{\left(v \right)}\quad z=a \sin{\left(v \right)}$$
+
+`x = a*u; y = a*u*cos(v); z = a*sin(v)`
+
+Display chart: u: [0.15, 2], v: [0, 2*pi] (periodic).
+
+**Implicit:**
+
+$$- a^{2} y^{2} + x^{2} \left(a^{2} - z^{2}\right)=0$$
+
+`x**2*(a**2-z**2)-a**2*y**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Positive radial chart; at u=0 the directrix collapses onto the z-axis and is excluded.
+
+**Geometry:** Conoid joining the z-axis to the circle in x=a, with horizontal generators.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Conocuneus (regular circular-directrix patch)](https://mathcurve.com/surfaces.gb/coinconic/coinconic.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Constant-slope surface (elliptic embankment) — `constant-slope-ellipse`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=2 a \cos{\left(u \right)} + \frac{v \cos{\left(u \right)}}{\sqrt{8 \sin^{2}{\left(u \right)} + 2 \cos^{2}{\left(u \right)}}}\quad y=a \sin{\left(u \right)} + \frac{2 v \sin{\left(u \right)}}{\sqrt{8 \sin^{2}{\left(u \right)} + 2 \cos^{2}{\left(u \right)}}}\quad z=\frac{\sqrt{2} v}{2}$$
+
+`x = 2*a*cos(u)+v*cos(u)/sqrt(2*(cos(u)**2+4*sin(u)**2)); y = a*sin(u)+2*v*sin(u)/sqrt(2*(cos(u)**2+4*sin(u)**2)); z = v/sqrt(2)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0, 2*a].
+
+**Domain:** Outward normals to a planar ellipse, with straight generators at 45° to the horizontal.
+
+**Geometry:** Regular outward patch, constant slope and developable K=0.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Constant-slope surface (elliptic embankment)](https://mathcurve.com/surfaces.gb/talus/talus.shtml).
+
+Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Fixed axoid (composed rotations) — `axoid-rotation-cone`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a v \sin{\left(u \right)}\quad y=a v \cos{\left(u \right)}\quad z=a v$$
+
+`x = -a*v*sin(u); y = a*v*cos(u); z = a*v`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0.1, 2].
+
+**Domain:** Positive regular chart of instantaneous axes, with cone apex excluded.
+
+**Geometry:** For Rz(u)Ry(u), the spatial angular velocity is (−sin u,cos u,1); the instantaneous rotation axes pass through the origin.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Fixed axoid (composed rotations)](https://mathcurve.com/surfaces.gb/axoid/axoid.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Gaudí sinusoidal conoid — `gaudi-sinusoidal-conoid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u\quad y=a v\quad z=a v \sin{\left(u \right)}$$
+
+`x = a*u; y = a*v; z = a*v*sin(u)`
+
+Display chart: u: [-pi, pi], v: [-1, 1].
+
+**Height:**
+
+$$z=y \sin{\left(\frac{x}{a} \right)}$$
+
+`z = y*sin(x/a)`
+
+Display chart: x: [-pi*a, pi*a], y: [-a, a].
+
+**Domain:** Local rectangular roof chart; axis is the x-axis.
+
+**Geometry:** Straight transverse rulings between a horizontal axis and a sinusoidal directrix.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Gaudí sinusoidal conoid](https://mathcurve.com/surfaces.gb/gaudi/gaudi.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Guimard-related sinusoidal ruled roof — `guimard-related-roof`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a v \cos{\left(u \right)}\quad y=a v \sin{\left(u \right)}\quad z=a \left(v \sin{\left(2 u \right)} + \left(1 - v\right) \sin{\left(u \right)}\right)$$
+
+`x = a*v*cos(u); y = a*v*sin(u); z = a*((1-v)*sin(u)+v*sin(2*u))`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0.12, 1].
+
+**Domain:** Positive radial parameter avoids the axis degeneracy.
+
+**Geometry:** Independent example of straight rulings from a sinusoidally moving axial point to a two-arch cylindrical sinusoid.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Guimard-related sinusoidal ruled roof](https://mathcurve.com/surfaces.gb/guimard/guimard.shtml).
+
+Related construction example, not a transcription of the historical roof formula.
+
+---
+
+### Milk carton (ruled regular band) — `milk-carton`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(u + 1\right) \cos{\left(v \right)}\quad y=a \left(1 - u\right) \sin{\left(v \right)}\quad z=a u$$
+
+`x = a*(1+u)*cos(v); y = a*(1-u)*sin(v); z = a*u`
+
+Display chart: u: [-0.95, 0.95], v: [0, 2*pi] (periodic).
+
+**Implicit:**
+
+$$x^{2} \left(a - z\right)^{2} + y^{2} \left(a + z\right)^{2} - \left(a^{2} - z^{2}\right)^{2}=0$$
+
+`(a-z)**2*x**2+(a+z)**2*y**2-(a**2-z**2)**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Restricted to -a<z<a; endpoint line segments and pinch geometry are excluded.
+
+**Geometry:** Straight generators through perpendicular skew lines z=±a and the midplane circle; horizontal sections are ellipses.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Milk carton (ruled regular band)](https://mathcurve.com/surfaces.gb/berlingot/berlingot.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Normal surface along a helicoid helix — `normal-surface-helicoid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \cos{\left(u \right)} + \frac{\sqrt{2} v \sin{\left(u \right)}}{2}\quad y=a \sin{\left(u \right)} - \frac{\sqrt{2} v \cos{\left(u \right)}}{2}\quad z=a u + \frac{\sqrt{2} v}{2}$$
+
+`x = a*cos(u)+v*sin(u)/sqrt(2); y = a*sin(u)-v*cos(u)/sqrt(2); z = a*u+v/sqrt(2)`
+
+Display chart: u: [-2*pi, 2*pi], v: [-a, a].
+
+**Domain:** Helicoid radius a, pitch parameter a; v is signed displacement along its unit normal.
+
+**Geometry:** Ruled by the normals of the helicoid along its fixed-radius helix; not a general normal-surface constructor.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Normal surface along a helicoid helix](https://mathcurve.com/surfaces.gb/normalie/normalie.shtml).
+
+Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Oloid (regular supporting-ruling patch) — `oloid-support-patch`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(v \left(1 + \frac{\cos{\left(u \right)}}{1 - \cos{\left(u \right)}}\right) + \left(1 - v\right) \cos{\left(u \right)}\right)\quad y=a \left(1 - v\right) \sin{\left(u \right)}\quad z=a v \sqrt{1 - \frac{\cos^{2}{\left(u \right)}}{\left(1 - \cos{\left(u \right)}\right)^{2}}}$$
+
+`x = a*((1-v)*cos(u)+v*(1+cos(u)/(1-cos(u)))); y = a*(1-v)*sin(u); z = a*v*sqrt(1-(cos(u)/(1-cos(u)))**2)`
+
+Display chart: u: [pi/2+0.1, pi-0.1], v: [0.04, 0.96].
+
+**Domain:** One interior developable patch; two equal circles in perpendicular planes, each through the other center. Boundary circles and endpoints excluded.
+
+**Geometry:** Each ruling joins a common supporting tangent-plane pair on the defining circles. No complete hull or seam claim.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Oloid (regular supporting-ruling patch)](https://mathcurve.com/surfaces.gb/orthobicycle/orthobicycle.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Parabolic conoid (ruled example) — `parabolic-conoid`
@@ -1789,6 +3005,8 @@ Display chart: x: [-2, 2], y: [-2, 2].
 **Presets:** default.
 
 **Reference:** [MathCurve — Parabolic conoid (ruled example)](https://mathcurve.com/surfaces.gb/conoide_parabolique/conoide_parabolique.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1826,6 +3044,66 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Plücker conoid](https://mathcurve.com/surfaces.gb/plucker/plucker.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
+---
+
+### Polar developable of a circular helix — `polar-developable-helix`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a \cos{\left(u \right)} + \frac{\sqrt{2} v \sin{\left(u \right)}}{2}\quad y=- a \sin{\left(u \right)} - \frac{\sqrt{2} v \cos{\left(u \right)}}{2}\quad z=a u + \frac{\sqrt{2} v}{2}$$
+
+`x = -a*cos(u)+v*sin(u)/sqrt(2); y = -a*sin(u)-v*cos(u)/sqrt(2); z = a*u+v/sqrt(2)`
+
+Display chart: u: [-2*pi, 2*pi], v: [a/5, 2*a].
+
+**Domain:** Helix radius and pitch parameter both a. Positive rulings exclude the cuspidal edge.
+
+**Geometry:** Lines through curvature centers in binormal directions; regular developable chart.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Polar developable of a circular helix](https://mathcurve.com/surfaces.gb/polaire/surface%20polaire.shtml).
+
+Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Rotoid (circular spine, one full twist) — `rotoid-full-twist`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\left(3 a + v \cos{\left(u \right)}\right) \cos{\left(u \right)}\quad y=\left(3 a + v \cos{\left(u \right)}\right) \sin{\left(u \right)}\quad z=v \sin{\left(u \right)}$$
+
+`x = (3*a+v*cos(u))*cos(u); y = (3*a+v*cos(u))*sin(u); z = v*sin(u)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-a, a].
+
+**Domain:** One full rotation of a normal-plane line about the tangent to a circle of radius 3a. Periodic open chart.
+
+**Geometry:** Ordinary full-turn seam, not a Möbius half-twist; general rotoid construction remains separate.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Rotoid (circular spine, one full twist)](https://mathcurve.com/surfaces.gb/rotoide/rotoide.shtml).
+
+Specific independently derived example of the referenced construction or family; not a general operator.
+
 ---
 
 ### Sinusoidal cone (harmonic directrix) — `sinusoidal-cone`
@@ -1851,6 +3129,44 @@ Display chart: u: [0.05, 3], v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Sinusoidal cone (harmonic directrix)](https://mathcurve.com/surfaces.gb/conesinusoidal/conesinusoidal.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Zindler conoid (tangent-wave sector) — `zindler-conoid-sector`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u \cos{\left(v \right)}\quad y=a u \sin{\left(v \right)}\quad z=a \tan{\left(2 v \right)}$$
+
+`x = a*u*cos(v); y = a*u*sin(v); z = a*tan(2*v)`
+
+Display chart: u: [0.1, 2], v: [-pi/4+0.06, pi/4-0.06].
+
+**Implicit:**
+
+$$- 2 a x y + z \left(x^{2} - y^{2}\right)=0$$
+
+`z*(x**2-y**2)-2*a*x*y = 0`
+
+Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
+
+**Domain:** One sector of the tangent wave z=a tan(2v), with positive radius and excluded asymptotes.
+
+**Geometry:** Right conoid with horizontal generators. The full cubic includes the double axis; the visible chart is only one sector.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Zindler conoid (tangent-wave sector)](https://mathcurve.com/surfaces.gb/zindler/zindler.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1880,6 +3196,8 @@ Display chart: u: [-2*pi, 2*pi], v: [0, 2*pi] (periodic).
 
 **Reference:** [MathCurve — Circled helicoid (screw-swept circle)](https://mathcurve.com/surfaces.gb/helicoidcercle/helicoidcercle.shtml).
 
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
 ---
 
 ### Helico-conical surface (example) — `helico-conical-example`
@@ -1905,6 +3223,8 @@ Display chart: u: [0.2, 2], v: [-2*pi, 2*pi].
 **Presets:** default.
 
 **Reference:** [MathCurve — Helico-conical surface (example)](https://mathcurve.com/surfaces.gb/helicoconique/helicoconique.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -1934,6 +3254,8 @@ Plot bounds: [-2, 2, -2, 2, -2, 2]; relation: equivalent.
 
 **Reference:** [MathCurve — Barth sextic (affine chart)](https://mathcurve.com/surfaces.gb/barth/barth.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Cayley nodal cubic — `cayley-nodal-cubic`
@@ -1959,6 +3281,8 @@ Plot bounds: [-2, 2, -2, 2, -2, 2]; relation: equivalent.
 **Presets:** default.
 
 **Reference:** [MathCurve — Cayley nodal cubic](https://mathcurve.com/surfaces.gb/cayley/cayley.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -1993,6 +3317,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 **Presets:** default.
 
 **Reference:** [MathCurve — Roman / Steiner surface](https://mathcurve.com/surfaces.gb/romaine/romaine.shtml).
+
+Independent normalized definition of a named surface or explicit subfamily.
 
 ---
 
@@ -2030,6 +3356,8 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: algebraic_consequence.
 
 **Reference:** [MathCurve — Whitney umbrella](https://mathcurve.com/surfaces.gb/whitney/whitney.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ## Topological
@@ -2060,6 +3388,8 @@ Display chart: u: [0, 2*pi], v: [0, 2*pi] (periodic).
 
 **Reference:** [MathCurve — Klein bottle (figure-eight immersion)](https://mathcurve.com/surfaces.gb/klein/klein.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ### Möbius strip — `mobius-strip`
@@ -2088,6 +3418,8 @@ Display chart: u: [0, 2*pi], v: [-w, w].
 
 **Reference:** [MathCurve — Möbius strip](https://mathcurve.com/surfaces.gb/mobius/mobius.shtml).
 
+Independent normalized definition of a named surface or explicit subfamily.
+
 ---
 
 ## Torus-Family
@@ -2115,5 +3447,7 @@ Display chart: u: [0, 2*pi] (periodic), v: [0, 2*pi] (periodic).
 **Presets:** default.
 
 **Reference:** [MathCurve — Clifford torus (stereographic image)](https://mathcurve.com/surfaces.gb/clifford/clifford.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---

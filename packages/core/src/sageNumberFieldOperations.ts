@@ -183,7 +183,7 @@ const integerValuation = (value: bigint, p: bigint): number => {
   return multiplicity;
 };
 
-const quadraticNorm = (coefficients: readonly [string, string], polynomial: readonly string[]): bigint => {
+export const quadraticNorm = (coefficients: readonly [string, string], polynomial: readonly string[]): bigint => {
   const [u, v] = coefficients.map(BigInt);
   const [c, b] = polynomial.map(BigInt);
   return u * u - b * u * v + c * v * v;

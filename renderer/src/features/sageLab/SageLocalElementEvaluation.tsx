@@ -77,9 +77,15 @@ export default function SageLocalElementEvaluation({ study, request, generator, 
           const cutoff = branch.absolutePrecision === null ? null : `O(${study.prime}^${branch.absolutePrecision})`;
           const value = cutoff ? numerator === "0" ? cutoff : `${representative} + ${cutoff}` : `${representative} (exact)`;
           const order = branch.valuation.value === "infinity" ? "∞" : branch.valuation.value;
+          const proof = branch.valuation.kind === "exact" ? branch.valuation.normProof : undefined;
           return <tr key={branch.ideal}>
             <th scope="row">P{index + 1} · {branch.ideal}</th><td>{value}</td>
-            <td>v<sub>{study.prime}</sub> {branch.valuation.kind === "lower-bound" ? "≥" : "="} {order}</td>
+            <td>v<sub>{study.prime}</sub> {branch.valuation.kind === "lower-bound" ? "≥" : "="} {order}
+              {proof && <div>
+                <small>From norm {exactFraction(proof.norm)}. Subtract the other branch's valuation {proof.conjugateValuation}
+                  {" "}from the norm valuation {proof.normValuation}.</small>
+              </div>}
+            </td>
           </tr>;
         })}</tbody>
       </table>

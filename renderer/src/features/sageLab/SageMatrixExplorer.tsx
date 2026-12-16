@@ -140,7 +140,13 @@ export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenF
           <dt>Determinant valuation at {prime}</dt><dd>{residueAnalysis.determinantValuation === null ? "Square matrices only"
             : `${residueAnalysis.determinantValuation.kind === "lower-bound" ? "≥ " : ""}${residueAnalysis.determinantValuation.value}`}</dd>
           <dt>Rank modulo {prime}</dt><dd>{residueAnalysis.modularRank}</dd>
+          <dt>Local Smith exponents</dt>
+          <dd>{residueAnalysis.smithExponents.map((exponent) =>
+            exponent === precision ? `≥ ${precision}` : String(exponent)).join(", ")}</dd>
         </dl>}
+        {residueAnalysis && <p className="sage-study-note">
+          A Smith exponent e gives a factor {prime}<sup>e</sup>. When the determinant residue vanishes, these factors can still determine its valuation.
+        </p>}
         {!finite && <>
           <button type="button" disabled={!hasProject || !formsInput || opening} onClick={() => { void openForms(); }}>
             {opening ? "Opening…" : hasProject && !hasIntegerRing ? "Save ℤ and open Smith and Hermite forms" : "Open Smith and Hermite forms"}

@@ -1,6 +1,7 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { boundaryPositionKey, SurfaceColorSpatial } from "./surfaceColorSpatial";
-import type { MeshSectionResult, SectionPlane } from "./meshSection";
+import { computeMeshSection, type MeshSectionResult, type SectionPlane } from "./meshSection";
+import { getDisjointSolidComponents, integrateSolidTriangles } from "./analysisBridge";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import type { Vec3 } from "./types";
 
@@ -10,6 +11,11 @@ type QualifiedSolid = { mesh: SurfaceMeshData };
 type Unavailable = { reason: string };
 
 export type SectionSolid = QualifiedSolid | Unavailable;
+type SectionVolumeSource = SectionSolid | { components: (QualifiedSolid & { volume: number })[] };
+export type SectionSideMeasurement = SectionVolumeResult | {
+  volume: Record<SectionSide, number>;
+  componentCount: number;
+};
 export type SectionVolumeResult = Unavailable | {
   volume: Record<SectionSide, number>;
   sourceWinding: 1 | -1;
@@ -21,7 +27,9 @@ const SIDES = ["positive", "negative"] as const;
 const MAX_VERTICES = 30_000;
 const MAX_TRIANGLES = 30_000;
 
-export function qualifySectionSolid(mesh: SurfaceMeshData): SectionSolid {
+export function qualifySectionSolid(mesh: SurfaceMeshData): SectionSolid;
+export function qualifySectionSolid(mesh: SurfaceMeshData, allowSeparateSolids: true): SectionVolumeSource;
+export function qualifySectionSolid(mesh: SurfaceMeshData, allowSeparateSolids = false): SectionVolumeSource {
   const count = mesh.positions.length / 3;
   const triangleCount = (mesh.indices?.length ?? count) / 3;
   if (!Number.isInteger(count) || !Number.isInteger(triangleCount) || triangleCount < 4)
@@ -31,8 +39,8 @@ export function qualifySectionSolid(mesh: SurfaceMeshData): SectionSolid {
   const spatial = new SurfaceColorSpatial(mesh, { countComponents: true });
   if (!spatial.closedOriented)
     return { reason: `Side volumes are unavailable. ${spatial.boundaryReason}` };
-  if (spatial.componentCount !== 1)
-    return { reason: "Side volumes currently require one connected solid boundary." };
+  if (spatial.componentCount !== 1 && (!allowSeparateSolids || !spatial.disconnectedComponentIds))
+    return { reason: "This operation requires one connected solid boundary." };
   // Clip from the same vertex identities used to qualify the boundary. This closes render seams
   // such as periodic UV edges without enlarging the verification tolerance.
   const positions = mesh.positions.slice();
@@ -43,7 +51,32 @@ export function qualifySectionSolid(mesh: SurfaceMeshData): SectionSolid {
     if (first === undefined) representative.set(key, i);
     else for (let axis = 0; axis < 3; axis++) positions[i + axis] = positions[first + axis];
   }
-  return { mesh: { ...mesh, positions } };
+  if (!spatial.disconnectedComponentIds) return { mesh: { ...mesh, positions } };
+  const grouped = getDisjointSolidComponents(mesh, spatial.disconnectedComponentIds, spatial.componentCount);
+  if ("reason" in grouped) return grouped;
+  const components: { mesh: SurfaceMeshData; volume: number }[] = [];
+  for (const { triangles, bounds } of grouped.components) {
+    const metrics = integrateSolidTriangles(positions, triangles, bounds.min, true);
+    if (!metrics?.centerOfMass) return { reason: "A component volume could not be measured reliably." };
+    const vertices: number[] = [], indices: number[] = [];
+    const vertexMap = new Map<number, number>();
+    for (const { a, b, c } of triangles) {
+      for (const vertex of [a, b, c]) {
+        let local = vertexMap.get(vertex);
+        if (local === undefined) {
+          local = vertices.length / 3;
+          vertexMap.set(vertex, local);
+          vertices.push(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]);
+        }
+        indices.push(local);
+      }
+    }
+    components.push({
+      mesh: { label: mesh.label, source: mesh.source, positions: Float32Array.from(vertices), indices: Uint32Array.from(indices) },
+      volume: metrics.volume,
+    });
+  }
+  return { components };
 }
 
 type PlanePoint = { x: number; y: number; z: number; distance: number };
@@ -68,6 +101,44 @@ function clipTriangle(triangle: PlanePoint[], sign: number): PlanePoint[] {
 const tetrahedronSixVolume = (a: Vec3, b: Vec3, c: Vec3) =>
   a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x);
 
+function validSectionPlane({ origin, normal }: SectionPlane, tolerance: number): boolean {
+  return [origin.x, origin.y, origin.z, normal.x, normal.y, normal.z, tolerance].every(Number.isFinite) &&
+    Math.abs(Math.hypot(normal.x, normal.y, normal.z) - 1) <= 1e-12 && tolerance > 0;
+}
+
+export function measureSectionSideVolumes(
+  source: SectionVolumeSource, plane: SectionPlane, section: MeshSectionResult, tolerance: number,
+): SectionSideMeasurement {
+  if (!("components" in source)) return measureSectionVolumes(source, plane, section, tolerance);
+  if (!validSectionPlane(plane, tolerance))
+    return { reason: "Side volumes require a valid section plane." };
+
+  const volume = { positive: 0, negative: 0 };
+  const { origin, normal } = plane;
+  for (const component of source.components) {
+    const { mesh } = component;
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const distance = (mesh.positions[i] - origin.x) * normal.x +
+        (mesh.positions[i + 1] - origin.y) * normal.y + (mesh.positions[i + 2] - origin.z) * normal.z;
+      min = Math.min(min, distance);
+      max = Math.max(max, distance);
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max))
+      return { reason: "A component could not be classified against the section plane." };
+    if (min > tolerance) volume.positive += component.volume;
+    else if (max < -tolerance) volume.negative += component.volume;
+    else {
+      const cut = measureSectionVolumes(component, plane, computeMeshSection(mesh, plane, tolerance), tolerance);
+      if ("reason" in cut) return cut;
+      volume.positive += cut.volume.positive;
+      volume.negative += cut.volume.negative;
+    }
+  }
+
+  return { volume, componentCount: source.components.length };
+}
+
 export function measureSectionVolumes(
   source: SectionSolid,
   plane: SectionPlane,
@@ -81,11 +152,10 @@ export function measureSectionVolumes(
 
   const cap = triangulateSectionCap(section.regions);
   if (!cap) return { reason: "The section cap could not be triangulated reliably." };
-  const { origin, normal } = plane;
-  if (![origin.x, origin.y, origin.z, normal.x, normal.y, normal.z, tolerance].every(Number.isFinite) ||
-      Math.abs(Math.hypot(normal.x, normal.y, normal.z) - 1) > 1e-12 || tolerance <= 0)
+  if (!validSectionPlane(plane, tolerance))
     return { reason: "Side volumes require a valid section plane." };
 
+  const { origin, normal } = plane;
   const { positions, indices } = source.mesh;
   const count = positions.length / 3;
   const points = Array.from({ length: count }, (_, i) => {

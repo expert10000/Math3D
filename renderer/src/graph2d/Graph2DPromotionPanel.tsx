@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { promoteGraph2DToCurve, promoteGraph2DToGeometry, revolveGraph2DProfile, extrudeGraph2DProfile,
   graph2DPromotionStatus, isGraph2DPromotionTargetEdited, evaluateGraph2DPromotionGeometry,
-  type Graph2DDocument, type Graph2DAnyPromotion, type Graph2DExtrudeOptions } from "@math3d/core";
+  graph2DProfileJet, type Graph2DDocument, type Graph2DAnyPromotion, type Graph2DExtrudeOptions, type Graph2DRevolveOptions } from "@math3d/core";
 import { PromotionGeometryView } from "./PromotionGeometryView";
 
-export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate, onRegenerate }: {
+export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate, onRegenerate, onRevolutionSave, existingStudy }: {
   document: Graph2DDocument; promotions: readonly Graph2DAnyPromotion[];
   onCreate: (promotion: Graph2DAnyPromotion) => void;
   onLocate: (id: string) => void;
   onRegenerate: (id: string, mode: "replace" | "fork") => void;
+  onRevolutionSave?: (id: string, options: Graph2DRevolveOptions) => Promise<string>;
+  existingStudy?: Graph2DRevolveOptions;
 }) {
   const [operation, setOperation] = useState<"curve" | "geometry" | "revolve" | "extrude">("curve");
   const [axis, setAxis] = useState<"x" | "y">("x");
@@ -17,8 +19,13 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const [direction, setDirection] = useState("0,0,1"), [length, setLength] = useState("3");
   const [caps, setCaps] = useState<Graph2DExtrudeOptions["caps"]>("none");
   const [preview, setPreview] = useState<Graph2DAnyPromotion | null>(null), [error, setError] = useState("");
+  const [sample, setSample] = useState<{ id: string; value: string } | null>(null);
+  const [studyBusy, setStudyBusy] = useState(false), [studyMessage, setStudyMessage] = useState("");
   const source = document.source.objects.find((object) => object.id === document.selection.objectId);
   const allowed = source?.kind === "explicit-cartesian" || source?.kind === "parametric";
+  const sampleValue = allowed ? sample?.id === source.id ? sample.value : String(source.domain.min / 2 + source.domain.max / 2) : "";
+  const jet = allowed && sampleValue.trim() ? graph2DProfileJet(document, source, Number(sampleValue)) : null;
+  const format = (value: number) => Number(value.toPrecision(7));
   const createPreview = () => {
     try {
       const id = source!.id;
@@ -63,6 +70,33 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
       </div>}
     </> : <p>Select an explicit or parametric graph to promote.</p>}
     {error && <p role="alert">{error}</p>}
+    {allowed && onRevolutionSave && <details open={operation === "revolve" || !!existingStudy || source.label === "Torus profile" || undefined}>
+      <summary>Linked revolution study</summary>
+      <p>Save the current Graph, its Curve, the Surface of revolution, and a Mesh with numerical curvature evidence in one Project.</p>
+      <label>Profile parameter {source.kind === "parametric" ? "t" : "x"}
+        <input aria-label="Profile parameter" type="number" step="any" value={sampleValue}
+          onChange={event => setSample({ id: source.id, value: event.currentTarget.value })} /></label>
+      {jet ? <dl data-testid="graph-profile-derivatives">
+        <dt>First derivative</dt><dd>({jet.tangent.map(format).join(", ")})</dd>
+        <dt>Second derivative</dt><dd>({jet.acceleration.map(format).join(", ")})</dd>
+        <dt>Signed planar curvature</dt><dd>{jet.signedCurvature === null ? "Undefined" : format(jet.signedCurvature)}</dd>
+      </dl> : <small>Derivatives are unavailable at this parameter.</small>}
+      {!existingStudy && operation !== "revolve" && <label>Rotation axis <select aria-label="Study rotation axis" value={axis}
+        onChange={event => update(() => setAxis(event.target.value as typeof axis))}>
+        <option value="x">X</option><option value="y">Y</option>
+      </select></label>}
+      {existingStudy ? <small>Regeneration uses the saved {existingStudy.axis.toUpperCase()} axis, orientation and angle bounds.</small>
+        : operation !== "revolve" && <small>Full revolution. Choose Revolve to Surface above to set an angular range.</small>}
+      <button type="button" disabled={studyBusy} onClick={async () => {
+        setStudyBusy(true); setStudyMessage(""); setError("");
+        try {
+          setStudyMessage(await onRevolutionSave(source.id, existingStudy ?? (operation === "revolve"
+            ? { axis, orientation, angleMin: Number(angleMin), angleMax: Number(angleMax) } : { axis, orientation: "positive" })));
+        } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+        finally { setStudyBusy(false); }
+      }}>{studyBusy ? "Saving linked study…" : existingStudy ? "Regenerate linked study" : "Save linked revolution project"}</button>
+      {studyMessage && <p role="status">{studyMessage}</p>}
+    </details>}
     {promotions.filter((item) => item.trace.sourceObjectId === source?.id).map((item) => <div key={item.document.identity.id} data-testid="graph2d-promotion-record">
       <p>{item.document.metadata.title} · <span data-testid="promotion-source-status">{graph2DPromotionStatus(item, document)}</span>
         {isGraph2DPromotionTargetEdited(item) && " · target edited"}</p>

@@ -104,3 +104,24 @@ export function copyMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array,
     adjacency: null, meanEdgeLength: null, validation: null,
   };
 }
+
+/** Remove a component's source-ordered face ordinals and retain the other faces in source order. */
+export function removeMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array): SurfaceMeshData {
+  const { indices } = mesh;
+  if (!indices || indices.length % 3 !== 0 || !faces.length) throw new Error("Select an indexed face component first.");
+  const faceCount = indices.length / 3;
+  let previous = -1;
+  for (const face of faces) {
+    if (face <= previous || face >= faceCount) throw new Error("The selected component no longer matches the source.");
+    previous = face;
+  }
+  if (faces.length === faceCount) throw new Error("The last component cannot be removed.");
+
+  const retained = new Uint32Array(faceCount - faces.length);
+  let removed = 0, written = 0;
+  for (let face = 0; face < faceCount; face++) {
+    if (faces[removed] === face) removed++;
+    else retained[written++] = face;
+  }
+  return copyMeshFaceComponent(mesh, retained, mesh.label);
+}

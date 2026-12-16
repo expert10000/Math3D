@@ -11,11 +11,16 @@ export type Graph2DParameterAction =
   | { type: "parameter-expression-configure"; name: string; expression: string }
   | { type: "parameter-value"; name: string; value: number;
       anchor?: Readonly<{ objectId: string; x: number }> }
+  | { type: "parameter-value"; values: Readonly<Record<string, number>> }
   | { type: "parameter-delete"; name: string };
 export const isGraph2DParameterAction = (action: { type: string }): action is Graph2DParameterAction =>
   ["parameter-create", "parameter-configure", "parameter-expression-create", "parameter-expression-configure", "parameter-value", "parameter-delete"].includes(action.type);
 
 export const applyGraph2DParameterAction = (document: Graph2DDocument, action: Graph2DParameterAction): Pick<Graph2DDocument, "source" | "display" | "selection"> => {
+  if ("values" in action) {
+    const { source, display, selection } = previewGraph2DParameterValues(document, action.values);
+    return { source, display, selection };
+  }
   let variables = [...document.source.variables];
   const creating = action.type === "parameter-create" || action.type === "parameter-expression-create";
   const index = !creating ? variables.findIndex(parameter => parameter.name === action.name) : -1;

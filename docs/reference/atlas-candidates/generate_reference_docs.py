@@ -41,7 +41,10 @@ for mode in ('curve','surface'):
             if e.get('curvatureReference'):
                 cr=e['curvatureReference'];lines += ["**Curvature reference:** "+", ".join(f"`{k}={v}`" for k,v in cr['expressions'].items())+"; "+cr['normalConvention']+"; "+cr['applies']+".",""]
             if e.get('existingNativeAtlasId'):lines += ["**Existing Atlas v1 ID:** `"+e['existingNativeAtlasId']+"`.",""]
-            lines += ["**Capabilities:** "+(", ".join(e['requiresCapabilities']) or "standard expressions and plotting")+".","","**Presets:** "+("; ".join(q['name']+" "+json.dumps(q['values']) for q in e['presets']) or "default")+".","",f"**Reference:** [MathCurve — {e['name']}]({e['source']['url']}).","","---",""]
+            lines += ["**Capabilities:** "+(", ".join(e['requiresCapabilities']) or "standard expressions and plotting")+".","","**Presets:** "+("; ".join(q['name']+" "+json.dumps(q['values']) for q in e['presets']) or "default")+".","",f"**Reference:** [MathCurve — {e['name']}]({e['source']['url']}).","",e["source"]["relationship"],""]
+            if e["source"].get("formulaReferences"):
+                lines += ["**Additional formula references:** "+", ".join(f"[{i+1}]({url})" for i,url in enumerate(e["source"]["formulaReferences"]))+".",""]
+            lines += ["---",""]
     write(p/'FORMULAS.md',lines)
     lines=["# A–Z atlas index","","Candidate names are independently normalized; related examples are not claims of family equivalence. Links are discovery identifiers, not native recipe IDs.","","## Mathematical candidates (offline-tested; native availability checked per representation)",""]
     for letter,entries in groups(ordered,lambda e:alphabet(e['name'])):

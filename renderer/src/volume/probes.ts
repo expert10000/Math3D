@@ -204,6 +204,14 @@ export const comparePinnedVolumeProbes = (
 export const VOLUME_LINE_PROFILE_MIN_SAMPLES = 2;
 export const VOLUME_LINE_PROFILE_MAX_SAMPLES = 256;
 
+type VolumeLineIntegral = {
+  value: number | null;
+  coveredDistance: number;
+  missingDistance: number;
+  status: "complete" | "missing" | "unrepresentable";
+  method: "trilinear-cell-gauss-legendre-2";
+};
+
 export type VolumeLineProfile = {
   first: PinnedVolumeProbe;
   second: PinnedVolumeProbe;
@@ -212,8 +220,62 @@ export type VolumeLineProfile = {
   positionUnits: string;
   valueUnits: string;
   distance: number;
+  integral: VolumeLineIntegral;
   samples: { distance: number; world: VolumePoint3; value: number | null }[];
 };
+
+function integrateVolumeProfile(grid: VolumeDataset["grid"], first: VolumePoint3, second: VolumePoint3, distance: number): VolumeLineIntegral {
+  // Traverse in the same order if the user swaps the two pins.
+  const firstDifference = first.findIndex((value, axis) => value !== second[axis]);
+  const [start, end] = first[firstDifference] < second[firstDifference] ? [first, second] : [second, first];
+  const delta = end.map((value, axis) => value - start[axis]);
+  const step = delta.map(Math.sign);
+  const plane = start.map((value, axis) => step[axis] > 0 ? Math.floor(value) + 1 : Math.ceil(value) - 1);
+  const nextCrossing = (axis: number) => step[axis] === 0 ? Infinity : (plane[axis] - start[axis]) / delta[axis];
+  const crossings = step.map((_, axis) => nextCrossing(axis));
+  const sample = (fraction: number) => sampleVolumeGridAtIndex(grid,
+    start.map((value, axis) => value + delta[axis] * fraction) as VolumePoint3, "linear", "clamp");
+
+  let from = 0, covered = 0, missing = 0, scale = 0, weightedMean = 0;
+  while (from < 1) {
+    const to = Math.min(1, ...crossings);
+    const span = to - from;
+    // Inside one cell the restriction of the trilinear field is at most cubic.
+    // Two interior Gauss–Legendre samples integrate that cubic exactly in real arithmetic.
+    const midpoint = from + span / 2;
+    const offset = span / (2 * Math.sqrt(3));
+    const lower = sample(midpoint - offset), upper = sample(midpoint + offset);
+    if (Number.isFinite(lower) && Number.isFinite(upper)) {
+      covered += span;
+      const sum = lower + upper;
+      const mean = Number.isFinite(sum) ? sum / 2 : lower / 2 + upper / 2;
+      const magnitude = Math.abs(mean);
+      if (magnitude > scale) {
+        weightedMean *= scale / magnitude;
+        scale = magnitude;
+      }
+      if (scale > 0) weightedMean += (mean / scale) * span;
+    } else {
+      missing += span;
+    }
+    for (let axis = 0; axis < crossings.length; axis++) {
+      if (crossings[axis] !== to) continue;
+      plane[axis] += step[axis];
+      crossings[axis] = nextCrossing(axis);
+    }
+    from = to;
+  }
+  const scaleDistance = scale * distance;
+  const value = Number.isFinite(scaleDistance) && scaleDistance > 0
+    ? weightedMean * scaleDistance : (weightedMean * scale) * distance;
+  return {
+    value: missing === 0 && Number.isFinite(value) ? value : null,
+    coveredDistance: missing === 0 ? distance : Math.min(1, covered) * distance,
+    missingDistance: Math.min(1, missing) * distance,
+    status: missing > 0 ? "missing" : Number.isFinite(value) ? "complete" : "unrepresentable",
+    method: "trilinear-cell-gauss-legendre-2",
+  };
+}
 
 export function sampleVolumeLineProfile(
   grid: VolumeDataset["grid"], volume: VolumeObject, first: PinnedVolumeProbe, second: PinnedVolumeProbe, count: number,
@@ -245,8 +307,9 @@ export function sampleVolumeLineProfile(
     samples.push({ distance: distance * fraction, world, value: Number.isFinite(value) ? value : null });
   }
   const { coordinateSystem, positionUnits, valueUnits } = volume.spatial;
+  const integral = integrateVolumeProfile(grid, start, end, distance);
   return { profile: { first, second, sourceFingerprint: volume.provenance.sampledGridFingerprint,
-    coordinateSystem, positionUnits, valueUnits, distance, samples }, reason: null };
+    coordinateSystem, positionUnits, valueUnits, distance, integral, samples }, reason: null };
 }
 
 export const formatVolumeProbeText = (probe: VolumeProbeReading | PinnedVolumeProbe): string =>
@@ -279,13 +342,15 @@ const csvCell = (value: unknown): string => {
 };
 
 export function volumeLineProfileToCsv(profile: VolumeLineProfile): string {
-  const { first, second, samples } = profile;
+  const { first, second, samples, integral } = profile;
   const header = ["sample", "distance", "worldX", "worldY", "worldZ", "value", "status", "positionUnits", "valueUnits",
-    "coordinateSystem", "volumeId", "volumeRevision", "sampledGridRevision", "sampledGridFingerprint", "startProbeId", "endProbeId", "interpolation"];
+    "coordinateSystem", "volumeId", "volumeRevision", "sampledGridRevision", "sampledGridFingerprint", "startProbeId", "endProbeId", "interpolation",
+    "lineIntegral", "lineIntegralUnits", "coveredDistance", "missingDistance", "integralStatus", "integrationMethod"];
   const rows = samples.map(({ distance, world, value }, i) => [
     i + 1, distance, ...world, value ?? "", value === null ? "missing" : "finite", profile.positionUnits, profile.valueUnits,
     profile.coordinateSystem, first.volumeId, first.volumeRevision, first.sampledGridRevision, profile.sourceFingerprint,
     first.id, second.id, "trilinear",
+    integral.value ?? "", `${profile.valueUnits}·${profile.positionUnits}`, integral.coveredDistance, integral.missingDistance, integral.status, integral.method,
   ]);
   return [header, ...rows].map(row => row.map(csvCell).join(",")).join("\n") + "\n";
 }

@@ -31,6 +31,16 @@ describe("Graph2D derivatives", () => {
     expect(isAnalysisResultCurrent(first.publication, first.publication.provenance.source)).toBe(true);
   });
 
+  it("does not extrapolate symbolic derivatives beyond bounded native special-function domains", () => {
+    const doc=documentFor("erf(x)");
+    expect(analyzeGraph2DDerivatives(doc,"function_1",1)[0].value).toBeCloseTo(2/Math.sqrt(Math.PI)*Math.exp(-1),12);
+    for(const result of analyzeGraph2DDerivatives(doc,"function_1",9)){
+      expect(result.status).toBe("unavailable");
+      expect(result.diagnostics[0]?.code).toBe("undefined-at-probe");
+    }
+    expect(analyzeGraph2DDerivatives(documentFor("ci(x)"),"function_1",-1)[0].status).toBe("unavailable");
+  });
+
   it("uses convergent finite differences for unsupported smooth local rules", () => {
     const document = documentFor("abs(x)");
     const [first, second] = analyzeGraph2DDerivatives(document, "function_1", 2);

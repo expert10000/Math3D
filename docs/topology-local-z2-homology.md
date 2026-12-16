@@ -61,3 +61,9 @@ dimension and integral homology `Z, Z/2Z, Z`. With every edge unselected, the
 cover is two separate copies of the input. Editing the assignment or source
 clears the preview. Lifted cell counts and signed occurrences must stay within
 the existing exact analysis limits.
+
+Use **Set reference** to keep one valid assignment while editing the selected
+edges. **Compare assignments** verifies whether the same cover can be obtained
+by swapping the sheet labels at listed vertices. If the covers differ over the
+source, the result gives a signed closed walk and the sheet-change parity for
+each assignment. The reference clears when the source changes.

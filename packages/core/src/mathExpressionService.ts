@@ -1,3 +1,4 @@
+import {NATIVE_SPECIAL_FUNCTIONS} from "./nativeSpecialFunctions";
 import { canonicalJsonStringify, structuralHash, type CanonicalJsonValue } from "./documentIdentity";
 import { parseGraph2DExpression, evaluateGraph2DExpression, formatGraph2DExpressionAst,
   GRAPH2D_FUNCTIONS, type Graph2DExpressionAst, type Graph2DExpressionNode } from "./mathExpressionRealAst";
@@ -46,7 +47,7 @@ export type MathExpressionSymbolTable = Readonly<{
 const issue = (kind: MathExpressionDiagnostic["kind"], message: string, start = 0, end = start + 1): MathExpressionDiagnostic =>
   ({ kind, message, start, end });
 const allowedName = /^[a-z][a-z0-9_]{0,31}$/;
-const REAL_FUNCTIONS = ["sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "min", "max"] as const;
+const REAL_FUNCTIONS = ["sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "min", "max", ...NATIVE_SPECIAL_FUNCTIONS] as const;
 
 export const normalizeGraphMathExpressionNode = (node: Graph2DExpressionNode): MathExpressionNode => {
   switch (node.kind) {

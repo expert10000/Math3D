@@ -10,18 +10,21 @@ export type SurfaceChartBounds = {
   verticalMin: number;
   verticalMax: number;
   crossUSeam?: true;
+  crossVSeam?: true;
 };
 
 export const SURFACE_PATCH_MESH_RESOLUTION = 64;
 
-export const TORUS_U_SEAM_UNAVAILABLE = "Crossing the u seam requires a full-turn Torus u domain.";
+export type SurfaceChartSeamAxis = "u" | "v";
+export type TorusSeamAvailability = "full-turn" | "trimmed" | null;
 
-export type TorusUSeamAvailability = "full-turn" | "trimmed" | null;
+export const torusSeamUnavailable = (axis: SurfaceChartSeamAxis) =>
+  "Crossing the " + axis + " seam requires a full-turn Torus " + axis + " domain.";
 
-export function torusUSeamAvailability(definition: CanonicalSurfaceDefinition): TorusUSeamAvailability {
+export function torusSeamAvailability(definition: CanonicalSurfaceDefinition, axis: SurfaceChartSeamAxis): TorusSeamAvailability {
   if (definition.domain.kind !== "parameter" || !presetMarkerMatches(definition, "torus")) return null;
-  const { u } = definition.domain;
-  return u.periodic && isFullTorusTurn(u.min, u.max) ? "full-turn" : "trimmed";
+  const { min, max, periodic } = definition.domain[axis];
+  return periodic && isFullTorusTurn(min, max) ? "full-turn" : "trimmed";
 }
 
 export type SurfaceChartPatchMeshTopology = "disk" | "u-band" | "closed-torus";
@@ -82,31 +85,30 @@ export function surfaceChartAxes(domain: SurfaceChartDomain) {
     : { horizontal: { ...domain.u, label: "u" }, vertical: { ...domain.v, label: "v" } };
 }
 
-export function surfaceChartBoundsErrors(domain: SurfaceChartDomain, bounds: SurfaceChartBounds, canCrossU = false) {
+export function surfaceChartBoundsErrors(domain: SurfaceChartDomain, bounds: SurfaceChartBounds, certifiedSeam?: SurfaceChartSeamAxis) {
   const { horizontal, vertical } = surfaceChartAxes(domain);
   const rangeError = (value: number, axis: SurfaceAxisDomain) => {
     if (!Number.isFinite(value)) return "Enter a finite number.";
     if (value < axis.min || value > axis.max) return `Enter a value between ${axis.min} and ${axis.max}.`;
   };
   const orderError = (min: number, max: number) => min >= max ? "Maximum must be greater than minimum." : undefined;
-  const uError = () => {
-    if (!bounds.crossUSeam) return orderError(bounds.horizontalMin, bounds.horizontalMax);
-    if (!canCrossU || domain.kind !== "parameter") return TORUS_U_SEAM_UNAVAILABLE;
-    if (bounds.horizontalMax >= bounds.horizontalMin) return "u end must be less than u start when crossing the seam.";
-    if (bounds.horizontalMax + (horizontal.max - horizontal.min) <= bounds.horizontalMin) {
-      return "Enter endpoints with a positive interval across the seam.";
-    }
+  const intervalError = (axis: SurfaceChartSeamAxis, start: number, end: number, source: SurfaceAxisDomain, cross?: true) => {
+    if (!cross) return orderError(start, end);
+    if (bounds.crossUSeam && bounds.crossVSeam) return "Choose one seam to cross.";
+    if (certifiedSeam !== axis || domain.kind !== "parameter") return torusSeamUnavailable(axis);
+    if (end >= start) return axis + " end must be less than " + axis + " start when crossing the seam.";
+    if (end + (source.max - source.min) <= start) return "Enter endpoints with a positive interval across the seam.";
   };
   return {
     horizontalMin: rangeError(bounds.horizontalMin, horizontal),
-    horizontalMax: rangeError(bounds.horizontalMax, horizontal) ?? uError(),
+    horizontalMax: rangeError(bounds.horizontalMax, horizontal) ?? intervalError("u", bounds.horizontalMin, bounds.horizontalMax, horizontal, bounds.crossUSeam),
     verticalMin: rangeError(bounds.verticalMin, vertical),
-    verticalMax: rangeError(bounds.verticalMax, vertical) ?? orderError(bounds.verticalMin, bounds.verticalMax),
+    verticalMax: rangeError(bounds.verticalMax, vertical) ?? intervalError("v", bounds.verticalMin, bounds.verticalMax, vertical, bounds.crossVSeam),
   };
 }
 
-export function restrictSurfaceChartDomain(domain: SurfaceChartDomain, bounds: SurfaceChartBounds, canCrossU = false): SurfaceChartDomain {
-  const problem = Object.values(surfaceChartBoundsErrors(domain, bounds, canCrossU)).find(Boolean);
+export function restrictSurfaceChartDomain(domain: SurfaceChartDomain, bounds: SurfaceChartBounds, certifiedSeam?: SurfaceChartSeamAxis): SurfaceChartDomain {
+  const problem = Object.values(surfaceChartBoundsErrors(domain, bounds, certifiedSeam)).find(Boolean);
   if (problem) throw new Error(problem);
   const trimAxis = (axis: SurfaceAxisDomain, min: number, max: number) =>
     min === axis.min && max === axis.max ? axis : { ...axis, min, max, periodic: false };
@@ -115,5 +117,6 @@ export function restrictSurfaceChartDomain(domain: SurfaceChartDomain, bounds: S
       y: trimAxis(domain.y, bounds.verticalMin, bounds.verticalMax) }
     : { kind: "parameter", u: trimAxis(domain.u, bounds.horizontalMin,
       bounds.crossUSeam ? bounds.horizontalMax + (domain.u.max - domain.u.min) : bounds.horizontalMax),
-      v: trimAxis(domain.v, bounds.verticalMin, bounds.verticalMax) };
+      v: trimAxis(domain.v, bounds.verticalMin,
+      bounds.crossVSeam ? bounds.verticalMax + (domain.v.max - domain.v.min) : bounds.verticalMax) };
 }

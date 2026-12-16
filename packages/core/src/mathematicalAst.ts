@@ -1,3 +1,4 @@
+import {NATIVE_SPECIAL_FUNCTIONS} from "./nativeSpecialFunctions";
 import { canonicalJsonStringify, structuralHash } from "./documentIdentity";
 import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
 
@@ -9,7 +10,7 @@ export const MATHEMATICAL_AST_LIMITS = Object.freeze({
 });
 export const MATHEMATICAL_FUNCTIONS = Object.freeze([
   "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
-  "sqrt", "abs", "exp", "ln", "log10", "log2",
+  "sqrt", "abs", "exp", "ln", "log10", "log2", ...NATIVE_SPECIAL_FUNCTIONS,
 ] as const);
 export type MathematicalFunction = typeof MATHEMATICAL_FUNCTIONS[number];
 export type MathematicalLiteral =

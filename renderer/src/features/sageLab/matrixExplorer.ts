@@ -84,13 +84,46 @@ function residue(value: bigint, modulus: bigint): bigint {
   return remainder < 0n ? remainder + modulus : remainder;
 }
 
-function indexSubsets(length: number, size: number, first = 0): number[][] {
-  if (size === 0) return [[]];
-  const subsets: number[][] = [];
-  for (let index = first; index <= length - size; index++) {
-    for (const tail of indexSubsets(length, size - 1, index + 1)) subsets.push([index, ...tail]);
+function minimumValuationPivot(matrix: readonly (readonly bigint[])[], start: number, prime: bigint) {
+  let pivot: { row: number; column: number; valuation: number } | null = null;
+  for (let row = start; row < matrix.length; row++) {
+    for (let column = start; column < matrix[row].length; column++) {
+      const value = matrix[row][column];
+      if (value === 0n) continue;
+      const valuation = padicIntegerValuation(value, prime);
+      if (valuation === 0) return { row, column, valuation };
+      if (pivot === null || valuation < pivot.valuation) pivot = { row, column, valuation };
+    }
   }
-  return subsets;
+  return pivot;
+}
+
+function localSmithExponents(values: readonly (readonly bigint[])[], prime: bigint, precision: number, modulus: bigint) {
+  const matrix = values.map((row) => [...row]);
+  // An exponent at the cutoff represents any lift with exponent at least N, including an exact zero factor.
+  const exponents: number[] = Array(Math.min(matrix.length, matrix[0].length)).fill(precision);
+  for (let index = 0; index < exponents.length; index++) {
+    const pivot = minimumValuationPivot(matrix, index, prime);
+    if (pivot === null) break;
+    exponents[index] = pivot.valuation;
+    [matrix[index], matrix[pivot.row]] = [matrix[pivot.row], matrix[index]];
+    for (const row of matrix) {
+      [row[index], row[pivot.column]] = [row[pivot.column], row[index]];
+    }
+
+    const factor = prime ** BigInt(pivot.valuation);
+    const unit = matrix[index][index] / factor;
+    for (let row = index + 1; row < matrix.length; row++) {
+      const multiplier = matrix[row][index] / factor;
+      // Scaling by a unit and subtracting a row multiple are invertible modulo p^N.
+      // Clearing below the pivot leaves the same trailing block when the pivot row is cleared by column operations.
+      for (let column = index + 1; column < matrix[row].length; column++) {
+        matrix[row][column] = residue(unit * matrix[row][column] - multiplier * matrix[index][column], modulus);
+      }
+      matrix[row][index] = 0n;
+    }
+  }
+  return exponents;
 }
 
 function determinantResidue(matrix: readonly (readonly bigint[])[], modulus: bigint): bigint {
@@ -110,24 +143,14 @@ export function analyzeMatrixResidues(matrix: readonly (readonly string[])[], pr
   const p = matrixPrime(prime);
   const modulus = p ** BigInt(precision);
   const values = matrix.map((row) => row.map((entry) => residue(exactEntry(entry), modulus)));
-  const modularRank = eliminate(values, p).rank;
-  const rankUpper = Math.min(rows, columns);
+  const smithExponents = localSmithExponents(values, p, precision, modulus);
+  const rankUpper = smithExponents.length;
+  const rankLower = smithExponents.filter((exponent) => exponent < precision).length;
+  const modularRank = smithExponents.filter((exponent) => exponent === 0).length;
   const determinant = rows === columns ? determinantResidue(values, modulus) : null;
-  let rankLower = modularRank;
-  // Every nonzero minor modulo p^N guarantees a nonzero minor of every compatible lift.
-  for (let size = rankUpper; size > modularRank; size--) {
-    const hasNonzeroMinor = rows === size && columns === size
-      ? determinant !== 0n
-      : indexSubsets(rows, size).some((rowIndices) =>
-        indexSubsets(columns, size).some((columnIndices) =>
-          determinantResidue(rowIndices.map((i) => columnIndices.map((j) => values[i][j])), modulus) !== 0n));
-    if (hasNonzeroMinor) {
-      rankLower = size;
-      break;
-    }
-  }
-  const determinantValuation = determinant === null ? null : determinant === 0n
-    ? { kind: "lower-bound" as const, value: precision }
-    : { kind: "exact" as const, value: padicIntegerValuation(determinant, p) };
-  return { rows, columns, determinant, determinantValuation, modularRank, rankLower, rankUpper };
+  const totalValuation = smithExponents.reduce((sum, exponent) => sum + exponent, 0);
+  const determinantValuation = determinant === null ? null : rankLower === rankUpper
+    ? { kind: "exact" as const, value: totalValuation }
+    : { kind: "lower-bound" as const, value: totalValuation };
+  return { rows, columns, determinant, determinantValuation, modularRank, rankLower, rankUpper, smithExponents };
 }

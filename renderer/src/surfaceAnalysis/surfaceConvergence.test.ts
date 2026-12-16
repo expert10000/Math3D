@@ -242,6 +242,40 @@ describe("Surface convergence", () => {
     expect(Math.abs(area - finest.measured.meshArea!)).toBeLessThan(1e-6);
   });
 
+  it("measures and bakes the inner Torus rectangle across the certified v seam", () => {
+    const u = { min: -2, max: 2, periodic: false };
+    const v = { min: -Math.PI, max: Math.PI, periodic: true };
+    const definition = preset("torus", { u, v });
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    const chartBounds = { horizontalMin: 0, horizontalMax: Math.PI / 2, verticalMin: start, verticalMax: end, crossVSeam: true } as const;
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const study = computeSurfaceConvergence({ definition, footprint: null, chartBounds }, undefined, capture);
+    const finest = study.rows.at(-1)!;
+    expect(study).toMatchObject({
+      seam: { axis: "v", start, end, period: 2 * Math.PI },
+      domain: { kind: "parameter", v: { min: start, max: end + 2 * Math.PI, periodic: false } },
+    });
+    expect(finest.coverage).toEqual({ requested: 4096, chart: 4096, curvature: 4096, mesh: 4096 });
+    expect(Math.abs(finest.measured.area! - 0.7587547650950344)).toBeLessThan(5e-5);
+    expect(Math.abs(finest.measured.gaussian! + Math.PI / 2)).toBeLessThan(5e-5);
+    if (study.patchGaussBonnet?.status !== "measured") throw new Error("Missing disk check");
+    expect(Math.abs(study.patchGaussBonnet.residuals.at(-1)!)).toBeLessThan(5e-5);
+    expect(capture).toHaveBeenCalledTimes(1);
+    const [[mesh]] = capture.mock.calls;
+    expect(mesh.bounds).toEqual(chartBounds);
+    expect(mesh.parameterCoordinates[1]).toBe(start);
+    expect(mesh.parameterCoordinates.at(-1)).toBeCloseTo(end, 14);
+    expect(mesh.parameterCoordinates.at(-2)).toBe(Math.PI / 2);
+    const topology = computeMeshTopologyInspector(mesh)!;
+    expect(topology).toMatchObject({ vertexCount: 4225, faceCount: 8192, boundaryEdgeCount: 256, nonManifoldEdgeCount: 0 });
+    expect(topology.boundaryLoops).toHaveLength(1);
+
+    const trimmed = preset("torus", { u, v: { ...v, min: -3, max: 3 } });
+    expect(() => computeSurfaceConvergence({ definition: trimmed, footprint: null, chartBounds })).toThrow(/full-turn Torus v domain/);
+    expect(() => computeSurfaceConvergence({ definition, footprint: null, chartBounds: { ...chartBounds, crossUSeam: true } }))
+      .toThrow(/Choose one seam/);
+  });
+
   it("stitches a complete Torus u period into one annular mesh and keeps a nearly full turn open", () => {
     const u = { min: -Math.PI, max: Math.PI, periodic: true };
     const definition = preset("torus", { u, v: { min: -1, max: 1 } });

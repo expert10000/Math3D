@@ -1,16 +1,19 @@
 import { createAnalysisResultEnvelope, type AnalysisResultEnvelope } from "./analysisResults";
 import { structuralHash } from "./documentIdentity";
 import type { Graph2DDocument } from "./graph2dDocument";
-import { sampleGraph2DTimeOde, type Graph2DTimeOdeStop } from "./graph2dTimeOde";
+import { GRAPH2D_ODE_BOUNDARY_TIME_TOLERANCE, sampleGraph2DTimeOde,
+  type Graph2DTimeOdeStateBoundary, type Graph2DTimeOdeStop } from "./graph2dTimeOde";
 import type { Graph2DSampleSegment } from "./graph2dSampling";
 import type { ScientificSourceGeneration } from "./scientificJobs";
 
-export const GRAPH2D_TIME_ODE_EVENTS_VERSION = "1" as const;
+export const GRAPH2D_TIME_ODE_EVENTS_VERSION = "2" as const;
 export type Graph2DTimeOdeEventDirection = "both" | "rising" | "falling";
 type Interval = Readonly<{ min: number; max: number }>;
+type StateBoundary = Graph2DTimeOdeStateBoundary & { integrationDirection: "backward" | "forward" };
 export type Graph2DTimeOdeEvent = Readonly<{
   t: number; state: number; direction: "rising" | "falling";
   bracket: Interval; quality: "interpolated" | "sample-hit" | "one-sided";
+  stateBoundary?: "min" | "max";
 }>;
 export type Graph2DTimeOdeEvents = Readonly<{
   resultId: string; objectId: string; source: ScientificSourceGeneration;
@@ -18,10 +21,11 @@ export type Graph2DTimeOdeEvents = Readonly<{
   requestedInterval: Interval; effectiveInterval: Interval | null; achievedInterval: Interval | null;
   coveredInterval: Interval | null; uncoveredIntervals: readonly Interval[];
   backwardStop: Graph2DTimeOdeStop | "not-run"; forwardStop: Graph2DTimeOdeStop | "not-run";
+  stateBoundaries: readonly StateBoundary[];
   direction: Graph2DTimeOdeEventDirection; level: number; evaluations: number;
   events: readonly Graph2DTimeOdeEvent[]; matchingCrossings: number; eventLimitReached: boolean;
   nonIsolatedLevelIntervals: readonly Interval[]; segments: readonly Graph2DSampleSegment[];
-  method: "rk4-linear-level-crossings-with-coverage"; publication: AnalysisResultEnvelope;
+  method: "rk4-level-crossings-with-boundary-refinement"; publication: AnalysisResultEnvelope;
 }>;
 
 /** One physical scalar IVP: join its two integration directions before extracting level events. */
@@ -45,8 +49,13 @@ export function analyzeGraph2DTimeOdeEvents(input: Readonly<{
   };
   const effectiveInterval = intersect(requestedInterval, object.domain);
   const artifact = effectiveInterval ? sampleGraph2DTimeOde({ object, variables: Object.fromEntries(input.document.source.variables.map(v => [v.name, v.value])),
-    viewport: { ...input.document.display.viewport, xScale: undefined, yScale: undefined }, maxSamples: maxEvaluations }) : null;
+    viewport: { ...input.document.display.viewport, xScale: undefined, yScale: undefined },
+    maxSamples: maxEvaluations, locateStateBoundary: true }) : null;
   const backwardStop = artifact?.backward?.stop ?? "not-run", forwardStop = artifact?.forward?.stop ?? "not-run";
+  const stateBoundaries: StateBoundary[] = (["backward", "forward"] as const).flatMap(integrationDirection => {
+    const boundary = artifact?.[integrationDirection]?.stateBoundary;
+    return boundary ? [{ ...boundary, integrationDirection }] : [];
+  });
   const achievedInterval = artifact ? { min: artifact.backward?.last.t ?? object.seed.t, max: artifact.forward?.last.t ?? object.seed.t } : null;
   // The integrator declares a time boundary complete within its documented floating-point endpoint proximity.
   const reached = achievedInterval ? { min: backwardStop === "time-boundary" ? object.domain.min : achievedInterval.min,
@@ -69,8 +78,10 @@ export function analyzeGraph2DTimeOdeEvents(input: Readonly<{
   const allowed = (t: number) => t >= requestedInterval.min && t <= requestedInterval.max &&
     (t > object.domain.min || t === object.domain.min && object.domain.includeMin) &&
     (t < object.domain.max || t === object.domain.max && object.domain.includeMax);
-  const add = (t: number, eventDirection: "rising" | "falling", bracket: Interval, quality: Graph2DTimeOdeEvent["quality"]) => {
-    if (allowed(t)) candidates.push({ t, state: level, direction: eventDirection, bracket, quality });
+  const add = (t: number, eventDirection: "rising" | "falling", bracket: Interval, quality: Graph2DTimeOdeEvent["quality"],
+    stateBoundary?: Graph2DTimeOdeEvent["stateBoundary"]) => {
+    if (allowed(t)) candidates.push({ t, state: level, direction: eventDirection, bracket, quality,
+      ...(stateBoundary ? { stateBoundary } : {}) });
   };
   for (let i = 0; i + 1 < points.length; i++) {
     const a = points[i]!, b = points[i + 1]!, da = a.state - level, db = b.state - level;
@@ -93,19 +104,22 @@ export function analyzeGraph2DTimeOdeEvents(input: Readonly<{
     } else if (left || right) {
       // Initial/end hits have one-sided direction evidence and are labelled, never presented as a two-sided bracket.
       const neighbor = right ?? left!;
+      const stateBoundary = stateBoundaries.find(boundary => boundary.t === first.t && boundary.state === level);
       add(first.t, (right ? neighbor.state > level : neighbor.state < level) ? "rising" : "falling",
-        { min: Math.min(first.t, neighbor.t), max: Math.max(first.t, neighbor.t) }, "one-sided");
+        stateBoundary?.bracket ?? { min: Math.min(first.t, neighbor.t), max: Math.max(first.t, neighbor.t) },
+        "one-sided", stateBoundary?.bound);
     }
     i = end;
   }
   const matching = candidates.sort((a, b) => a.t - b.t).filter(e => direction === "both" || e.direction === direction);
   const eventLimitReached = matching.length > maxEvents, events = matching.slice(0, maxEvents);
   const status = !artifact ? "unsupported" : uncoveredIntervals.length || nonIsolatedLevelIntervals.length || eventLimitReached ? "incomplete" : "complete";
-  const method = "rk4-linear-level-crossings-with-coverage" as const, evaluations = artifact?.samplesEvaluated ?? 0;
+  const method = "rk4-level-crossings-with-boundary-refinement" as const, evaluations = artifact?.samplesEvaluated ?? 0;
   const warnings = ["One scalar IVP is one trajectory. Backward and forward integration share the seed; level crossings are unique and ordered by increasing time.",
     `Crossing filter: ${direction}; state level x(t)=${level}; ${events.length} of ${matching.length} matching sampled crossings published.`,
     "Events are interpolated sampled observations. Crossings or tangencies between samples may be missed; bracket width is not a certified event-time error. RK4 retains its local 1e-6 policy; Report tolerance does not refine event times.",
     "Isolated one-sided initial/end hits are included with a one-sided quality label. Tangential contacts are omitted from crossing counts; constant level intervals are non-isolated and make the search incomplete.",
+    ...(stateBoundaries.length ? ["State boundary estimates use accepted RK4 substeps in the evaluation budget. Their brackets describe the numerical exit and do not certify its physical time. Coverage ends at the estimate."] : []),
     `Requested t [${requestedInterval.min}, ${requestedInterval.max}]; achieved t ${achievedInterval ? `[${achievedInterval.min}, ${achievedInterval.max}]` : "unavailable"}. Termination: backward ${backwardStop}; forward ${forwardStop}.`,
     ...(tangentialContacts ? [`${tangentialContacts} sampled tangential contacts omitted from directional crossings.`] : [])];
   const diagnostics = [
@@ -114,15 +128,16 @@ export function analyzeGraph2DTimeOdeEvents(input: Readonly<{
     ...(eventLimitReached ? [{ code: "event-limit", severity: "warning" as const, message: `Only the first ${maxEvents} matching sampled crossings are retained; the event table is incomplete.` }] : []),
     ...(nonIsolatedLevelIntervals.length ? [{ code: "non-isolated-level", severity: "warning" as const, message: "The sampled solution stays on the event level over an interval; discrete crossings cannot be isolated there." }] : [])];
   const summary = { status, requestedInterval, effectiveInterval, achievedInterval, coveredInterval, uncoveredIntervals,
-    authoredDomain: object.domain, backwardStop, forwardStop, level, direction, evaluations, sampledCrossings: candidates.length,
+    authoredDomain: object.domain, backwardStop, forwardStop, stateBoundaries, level, direction, evaluations, sampledCrossings: candidates.length,
     matchingCrossings: matching.length, publishedCrossings: events.length, eventLimitReached, nonIsolatedLevelIntervals, tangentialContacts, events };
   const publication = createAnalysisResultEnvelope({ resultId, status: status === "complete" ? "numerical" : status === "unsupported" ? "unsupported" : "heuristic",
     provenance: { source, operation: { type: "graph2d.time-ode-events", algorithm: method, algorithmVersion: GRAPH2D_TIME_ODE_EVENTS_VERSION,
-      parameters: { objectId: object.id, requestedInterval, level, direction, maxEvaluations, maxEvents } },
+      parameters: { objectId: object.id, requestedInterval, level, direction, maxEvaluations, maxEvents,
+        stateBoundaryAbsoluteTimeTolerance: GRAPH2D_ODE_BOUNDARY_TIME_TOLERANCE } },
       numericContext: { precision: { binaryBits: 53 }, tolerance: { absolute: 1e-6, relative: 1e-6 } },
       engine: { name: "math3d-core", version: GRAPH2D_TIME_ODE_EVENTS_VERSION }, elapsedMs: Math.max(0, Date.now() - started) },
     summary, warnings, diagnostics, artifacts: [] });
   return { resultId, objectId: object.id, source, status, requestedInterval, effectiveInterval, achievedInterval, coveredInterval, uncoveredIntervals,
-    backwardStop, forwardStop, direction, level, evaluations, events, matchingCrossings: matching.length, eventLimitReached,
+    backwardStop, forwardStop, stateBoundaries, direction, level, evaluations, events, matchingCrossings: matching.length, eventLimitReached,
     nonIsolatedLevelIntervals, segments: artifact?.segments ?? [], method, publication };
 }

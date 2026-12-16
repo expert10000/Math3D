@@ -288,7 +288,7 @@ export type ComplexMapTask =
  | {kind:'tools'; input:ComplexMapToolInput}
  | {kind:'contour-comparison'; source:ComplexMapSweepSpec; a:ContourConfig; b:ContourConfig}
  | {kind:'contour-preimages'; source:ComplexMapSweepSpec; region:PreimageRegion; target:MapValue}
- | {kind:'contour-preimage-locations'; source:ComplexMapSweepSpec; region:PreimageRegion; target:MapValue}
+ | {kind:'contour-preimage-locations'; source:ComplexMapSweepSpec; region:PreimageRegion; target:MapValue; expectedCount:number}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
  | {kind:'snapshot-slice'; sources:SnapshotSliceSource[]; imaginary:number}
  | {kind:'inverse'; spec:ComplexMapSweepSpec; target:MapValue; allSheets:boolean};
@@ -331,7 +331,7 @@ export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults
  case 'tools':return computeComplexMapTools(task.input);
  case 'contour-comparison':return compareComplexMapContours(task.source,task.a,task.b);
  case 'contour-preimages':return countComplexContourPreimages(task.source,task.region,task.target);
- case 'contour-preimage-locations':return locateComplexContourPreimages(task.source,task.region,task.target);
+ case 'contour-preimage-locations':return locateComplexContourPreimages(task.source,task.region,task.target,task.expectedCount);
  case 'overlays':return computeComplexMapOverlays(task.input);
  case 'snapshot-slice':return computeComplexMapSnapshotSlice(task.sources,task.imaginary);
  case 'inverse':return findComplexMapPreimages(task.spec,task.target,{allVisibleSheets:task.allSheets});

@@ -1,4 +1,5 @@
 import { previewCocycleDoubleCover, type CocycleDoubleCoverPreview } from "./cocycleDoubleCover";
+import { CocycleCoverComparisonPanel, type CocycleCoverComparisonDraft } from "./CocycleCoverComparisonPanel";
 import type { CellularBoundaryOperators } from "./core/cellularBoundary";
 import type { CanonicalTopologyComplex } from "./core/contracts";
 import { checkIntegralCocycleLift, type IntegralCocycleLiftResult } from "./core/integralCocycleLift";
@@ -11,6 +12,7 @@ export type IntegralCocycleLiftDraft = {
   result?: IntegralCocycleLiftResult;
   error?: string;
   cover?: CocycleDoubleCoverPreview;
+  comparison?: CocycleCoverComparisonDraft;
 };
 
 type Props = {
@@ -20,8 +22,8 @@ type Props = {
   onApplyCover: (diagram: FundamentalDiagram) => void;
   draft?: IntegralCocycleLiftDraft;
   onChange: (draft: IntegralCocycleLiftDraft) => void;
-  sourceCellId: (dimension: 1 | 2, id: string) => string | undefined;
-  onInspectCell: (dimension: 1 | 2, id: string) => void;
+  sourceCellId: (dimension: 0 | 1 | 2, id: string) => string | undefined;
+  onInspectCell: (dimension: 0 | 1 | 2, id: string) => void;
 };
 
 export const IntegralCocycleLiftPanel = ({
@@ -31,15 +33,15 @@ export const IntegralCocycleLiftPanel = ({
   const selected = new Set(edges);
   const result = draft?.result;
   const cover = draft?.cover;
-  const label = (dimension: 1 | 2, id: string) => {
+  const label = (dimension: 0 | 1 | 2, id: string) => {
     const source = sourceCellId(dimension, id);
     return source && source !== id ? `${id} · ${source}` : id;
   };
   const check = () => {
     try {
-      onChange({ edges, cover, result: checkIntegralCocycleLift(operators, smith, edges) });
+      onChange({ ...draft, edges, error: undefined, result: checkIntegralCocycleLift(operators, smith, edges) });
     } catch (reason) {
-      onChange({ edges, cover, error: reason instanceof Error ? reason.message : String(reason) });
+      onChange({ ...draft, edges, result: undefined, error: reason instanceof Error ? reason.message : String(reason) });
     }
   };
   const previewCover = () => {
@@ -66,7 +68,10 @@ export const IntegralCocycleLiftPanel = ({
       <legend>Canonical edges</legend>
       {operators.chainCellIds.c1.map((id) => <label key={id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
         <input type="checkbox" checked={selected.has(id)} onChange={(event) =>
-          onChange({ edges: event.currentTarget.checked ? [...edges, id] : edges.filter((entry) => entry !== id) })} />
+          onChange({
+            edges: event.currentTarget.checked ? [...edges, id] : edges.filter((entry) => entry !== id),
+            comparison: { reference: draft?.comparison?.reference },
+          })} />
         {label(1, id)}
       </label>)}
     </fieldset>}
@@ -106,5 +111,7 @@ export const IntegralCocycleLiftPanel = ({
         <div><button type="button" onClick={() => onApplyCover(cover.diagram)}>Apply double cover</button></div>
       </>}
     </section>
+    <CocycleCoverComparisonPanel complex={complex} edges={edges} comparison={draft?.comparison}
+      onChange={(comparison) => onChange({ ...draft, edges, comparison })} label={label} onInspectCell={onInspectCell} />
   </section>;
 };

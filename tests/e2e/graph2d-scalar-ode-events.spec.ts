@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { readFileSync } from "node:fs";
+import { launchSurfaceApp, closeSurfaceApp, openLastSavedProject, resetSurfaceAppState,
+  type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { openGraphType, graphEditor, saveGraphEditor } from "./helpers/graphAuthoring";
 const report = (page: Page) => page.getByTestId("graph2d-report");
 const card = (page: Page, direction: string) => report(page).locator(".graph2d-report-evidence").filter({ has: page.locator(`[data-scalar-direction="${direction}"]`) });
@@ -70,19 +72,66 @@ test("scalar IVP has one rising seed crossing, no falling crossing, and matching
     await expect(limited).toBeVisible(); await expect(limited.getByRole("region", { name: "Scalar ODE search coverage" })).toContainText("sample-limit");
   } finally { await closeSurfaceApp(app); }
 });
-test("state-limited scalar report exposes uncovered time and preserves termination in publication", async ({}, info) => {
-  const app = await launchSurfaceApp();
+test("refines scalar state boundaries and preserves the endpoint event and coverage in a reopened report", async ({}, info) => {
+  test.setTimeout(6 * 60 * 1000);
+  let app: LaunchedSurfaceApp | null = await launchSurfaceApp();
   try {
-    const page = app.page; await setup(page, .25);
-    await report(page).getByLabel("Event horizontal level y", { exact: true }).fill("0.5"); await compute(page, "incomplete");
+    let page = app.page; await setup(page, .25);
+    await report(page).getByLabel("Event horizontal level y", { exact: true }).fill("0.25");
+    await compute(page, "incomplete");
     const result = card(page, "both"); await expect(result).toHaveAttribute("data-status", "incomplete");
     const coverage = result.getByRole("region", { name: "Scalar ODE search coverage", exact: true });
-    await expect(coverage).toContainText("[-1, 1]"); await expect(coverage).toContainText("[-0.234375, 0.234375]"); await expect(coverage).toContainText("state-boundary");
-    await expect(result.getByRole("row").filter({ hasText: "Crossing estimate" })).toHaveCount(0);
-    await result.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("scalar-uncovered-time.png") });
-    await report(page).getByRole("tab", { name: "Publication", exact: true }).click();
+    await expect(coverage).toContainText("[-1, 1]");
+    await expect(coverage).toContainText("[-0.25, 0.25]");
+    await expect(coverage).toContainText("state-boundary");
+    await expect(result.getByRole("row").filter({ hasText: "State boundary estimate" })).toHaveCount(2);
+    const crossing = result.getByRole("row").filter({ hasText: "Crossing estimate" });
+    await expect(crossing).toHaveCount(1);
+    await expect(crossing.getByRole("cell", { name: "rising", exact: true })).toBeVisible();
+    await expect(crossing.getByRole("cell", { name: "one-sided state boundary", exact: true })).toBeVisible();
+    await result.getByRole("button", { name: /Locate Upper state boundary at t=/ }).click();
+    await expect(page.getByTestId("graph2d-report-plot-overlay")).toBeVisible();
+    await result.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("scalar-state-boundaries.png") });
+
+    await report(page).getByLabel("Report name", { exact: true }).fill("Located state bounds");
+    await report(page).getByRole("button", { name: "Save to Project", exact: true }).click();
+    await expect(report(page)).toContainText("Named report saved inside the Project");
+    const profile = app.profileDir;
+    await app.app.close();
+    app = null;
+    app = await launchSurfaceApp({}, profile);
+    page = app.page;
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await openLastSavedProject(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    await page.getByTestId("graph2d-report-open").click();
+    await report(page).getByRole("tab", { name: "Saved", exact: true }).click();
+    await report(page).getByRole("button", { name: "Open saved report Located state bounds", exact: true }).click();
     const frame = page.frameLocator('[data-testid="graph2d-report-layout-preview"]');
-    await expect(frame.locator("body")).toContainText("state-boundary"); await expect(frame.locator("body")).toContainText("uncovered t [-1, -0.234375], [0.234375, 1]");
+    await expect(frame.locator("body")).toContainText("Upper state bound · rk4-bracket · bracket t [0.25,");
+    await expect(frame.locator("body")).toContainText("one-sided state boundary");
+    await expect(frame.locator("body")).toContainText("uncovered t [-1, -0.25], [0.25, 1]");
     await expect(frame.locator("body")).toContainText("incomplete");
+
+    const downloadPath = info.outputPath("state-boundaries.csv");
+    await app.app.evaluate(({ session }, target) => {
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target));
+    }, downloadPath);
+    await report(page).getByRole("button", { name: "CSV", exact: true }).click();
+    const expectedRows = [
+      "Upper state bound · rk4-bracket · bracket t [0.25,",
+      "one-sided state boundary / rising",
+      "uncovered t [-1, -0.25], [0.25, 1]",
+    ];
+    await expect.poll(() => {
+      try {
+        const csv = readFileSync(downloadPath, "utf8");
+        return expectedRows.filter((row) => !csv.includes(row));
+      } catch (error) {
+        if (!["ENOENT", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        return expectedRows;
+      }
+    }).toEqual([]);
   } finally { await closeSurfaceApp(app); }
 });

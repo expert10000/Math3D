@@ -1,5 +1,6 @@
-import type { MeshDocument } from "@math3d/core";
-import type { MeshReplayBundle } from "../mesh/meshReplay";
+import { MESH_COMMAND_TYPES, type MeshDocument, type MeshResourceReference } from "@math3d/core";
+import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
+import { meshReplayResourceReferences, type MeshReplayBundle } from "../mesh/meshReplay";
 
 const kinds = new Set(["import", "bakedFromImplicit", "bakedFromExplicit", "bakedFromParam", "bakedFromWeierstrass", "detachedMesh", "geometryObject", "polyhedronPreset", "halfspaceIntersection", "convexHull", "csg", "proceduralObjects", "derivedSurface", "derivedCurve", "derivedVolume", "derivedVectorFieldIsosurface", "derivedScalarFieldIsosurface", "surface-tessellation"]);
 /** The resource-backed viewer consumes the saved buffers, never regenerating their originating recipe. */
@@ -72,9 +73,21 @@ export const meshDocumentEditable = (document: MeshDocument): boolean => {
 /** Undo/redo must not activate an origin the host cannot consume. */
 export const meshReplayEditable = (document: MeshDocument, replay?: MeshReplayBundle): boolean => {
   if (!meshDocumentEditable(document) || replay && !meshDocumentEditable(replay.checkpoint.document)) return false;
-  for (const transaction of replay?.transactions ?? []) for (const command of [...transaction.commands, ...transaction.inverseCommands]) if (command.command.type === "mesh.resource.commit") {
+  for (const transaction of replay?.transactions ?? []) for (const command of [...transaction.commands, ...transaction.inverseCommands]) if (command.command.type === MESH_COMMAND_TYPES.commitResource) {
     const source = (command.command.payload as unknown as { source: MeshDocument["source"] }).source;
     if (!meshDocumentEditable({ ...document, source })) return false;
   }
   return true;
+};
+
+export const restoreNativeMeshAdapter = (document: MeshDocument, replay: MeshReplayBundle | undefined,
+  read: (reference: MeshResourceReference) => Uint8Array | null | undefined) => {
+  const load = (reference: MeshResourceReference) => {
+    const bytes = read(reference);
+    if (!bytes) throw new TypeError(`Missing Mesh source resource '${reference.id}'.`);
+    return bytes;
+  };
+  if (!replay) return MeshDocumentAdapter.restore({ document, resourceBytes: load(document.source.resource) });
+  const resources = meshReplayResourceReferences(replay).map(reference => ({ reference, bytes: load(reference) }));
+  return MeshDocumentAdapter.restoreReplay({ ...replay, resources });
 };

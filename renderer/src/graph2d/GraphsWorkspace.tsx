@@ -125,7 +125,7 @@ import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenance
 import { useDerivedProfileProvenance } from "./useDerivedProfileProvenance";
 import { loadVerifiedVectorFieldTransfer } from "../vectorfield3d/loadVerifiedVectorFieldTransfer";
 import { Graph2DParameterStudyPanel } from "./Graph2DParameterStudyPanel";
-import { Graph2DParameterSpace } from "./Graph2DParameterSpace";
+import { Graph2DParameterSpace, type ParameterSpacePlotSlice } from "./Graph2DParameterSpace";
 import { Graph2DOdeLab } from "./Graph2DOdeLab";
 import { Graph2DComplexFunctionExplorer, type GraphComplexView } from "./Graph2DComplexFunctionExplorer";
 import type { LinkedExplorerProbe } from "../vectorfield3d/linkedFieldProbe";
@@ -207,6 +207,11 @@ const linkedVerified = (origin: import("@math3d/core").Graph2DLinkedOverlayOrigi
     "Verified source." : "Verified both sources.";
 
 const GRAPH2D_LEFT_PALETTE_KEY = "math3d.graphs.leftPalette.v1";
+const GRAPH2D_SCIENCE_LABS = [
+  { id: "ode", label: "Differential Equations Lab", panelId: "graph2d-ode-lab" },
+  { id: "complex", label: "Complex Function Explorer", panelId: "graph2d-complex-explorer" },
+] as const;
+type GraphScienceLab = (typeof GRAPH2D_SCIENCE_LABS)[number]["id"];
 const EXPLORER_SCENE_SESSION_KEY = "math3d.scientific-field-explorer.scene.v1";
 const EMPTY_SCIENTIFIC_SCENES: readonly ScientificSceneLibraryReference[] = [];
 type ExplorerSceneSource = Readonly<{ manifestJson: string; fingerprint: string;
@@ -277,6 +282,9 @@ type Props = {
   onPromotionCreate?: (promotion: Graph2DAnyPromotion) => void;
   onPromotionLocate?: (id: string) => void;
   onPromotionRegenerate?: (id: string, mode: "replace" | "fork") => void;
+  onRevolutionSave?: (id: string, options: import("@math3d/core").Graph2DRevolveOptions) => Promise<string>;
+  onRevolutionDemo?: () => void;
+  existingRevolutionStudy?: import("@math3d/core").Graph2DRevolveOptions;
   onComplexContourPlace?: (target: import("@math3d/core").ComplexAnalysisDocument) => void;
   onComplexExplorerOpen?: (target: import("@math3d/core").ComplexAnalysisDocument | null, view: GraphComplexView) => void;
   onComplexExplorerContour?: (target: import("@math3d/core").ComplexAnalysisDocument) => void;
@@ -370,7 +378,8 @@ type Props = {
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
 export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
-  onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
+  onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onRevolutionSave, onRevolutionDemo, existingRevolutionStudy,
+  onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
   onOpenPreset, onResumeCheckpoint, onCopyProject,
   onExportPersonalProject, onCopyGraphDefinition, onPreviewPersonalImport, onImportPersonalProject,
   savedVectorField3D, openVectorField3DRequest, onSaveVectorField3D, onPinVectorField3DBaseline,
@@ -734,7 +743,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [toolsOpen, setToolsOpen] = useState(false);
   const [calculusOpen, setCalculusOpen] = useState(false);
   const [parameterSpaceOpen, setParameterSpaceOpen] = useState(false);
-  const [scienceLab, setScienceLab] = useState<"ode" | "complex" | null>(null);
+  const [parameterSpacePlotSlice, setParameterSpacePlotSlice] = useState<ParameterSpacePlotSlice | null>(null);
+  const [scienceLab, setScienceLab] = useState<GraphScienceLab | null>(null);
+  const scienceLabShortcuts = useRef<Record<GraphScienceLab, HTMLButtonElement | null>>({ ode: null, complex: null });
   const parameterSpaceOpener = useRef<HTMLButtonElement>(null);
   const [calculusPlot, setCalculusPlot] = useState<CalculusPlotState | null>(null);
   const calculusOpener = useRef<HTMLButtonElement>(null);
@@ -1572,6 +1583,16 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [linkedViewsOpen, setLinkedViewsOpen] = useState(false);
   const linkedProbeAnchor = useRef<{ documentId: string; sourceHash: string; probe: Graph2DProbe } | null>(null);
   const parameterPreviewActive = parameterPreview?.key === parameterKey;
+  const plottedParameterValue = (name: string) => (parameterPreviewActive ? parameterPreview.values[name] : undefined)
+    ?? document.source.variables.find(variable => variable.name === name)?.value;
+  const parameterSpaceRoots = parameterSpaceOpen && !presentation && parameterSpacePlotSlice &&
+    parameterSpacePlotSlice.documentId === document.identity.id &&
+    parameterSpacePlotSlice.documentHash === document.identity.structuralHash &&
+    parameterSpacePlotSlice.objectId === document.selection.objectId &&
+    parameterSpacePlotSlice.parameterValue === plottedParameterValue(parameterSpacePlotSlice.parameterName) &&
+    (!parameterSpacePlotSlice.second || parameterSpacePlotSlice.second.value === plottedParameterValue(parameterSpacePlotSlice.second.name)) &&
+    document.display.objects.some(style => style.objectId === parameterSpacePlotSlice.objectId && style.visible)
+    ? parameterSpacePlotSlice.roots : undefined;
   const cancelParameter = () => { setParameterPreview(null); setPreviewAnalysisEnabled(false);
     setParameterEpoch(value => value + 1); };
   const exportOpener = useRef<HTMLButtonElement | null>(null);
@@ -1668,6 +1689,21 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     const viewport = previewRef.current;
     if (viewport) onViewportCommit?.(viewport);
     clearPreview();
+  };
+  const toggleScienceLab = (id: GraphScienceLab) => {
+    finishWheel();
+    closeGrid(true, false);
+    cancelParameter();
+    setToolsOpen(false);
+    setCalculusOpen(false);
+    setParameterSpaceOpen(false);
+    setParametersOpen(false);
+    setParameterCards(false);
+    setScienceLab(current => current === id ? null : id);
+  };
+  const closeScienceLab = (id: GraphScienceLab) => {
+    setScienceLab(null);
+    scienceLabShortcuts.current[id]?.focus();
   };
   useEffect(() => () => { if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
     if (viewportFrameRef.current !== null) cancelAnimationFrame(viewportFrameRef.current);
@@ -4100,7 +4136,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       </div>}
     </section>}
     {onPromotionCreate && onPromotionLocate && onPromotionRegenerate && <Graph2DPromotionPanel document={document}
-      promotions={promotions} onCreate={onPromotionCreate} onLocate={onPromotionLocate} onRegenerate={onPromotionRegenerate} />}
+      promotions={promotions} onCreate={onPromotionCreate} onLocate={onPromotionLocate} onRegenerate={onPromotionRegenerate}
+      onRevolutionSave={onRevolutionSave} existingStudy={existingRevolutionStudy} />}
     <section className="graph2d-inspector-source" aria-label="Source and sampling details">
       <h3>Source and sampling</h3>
       <dl className="graph2d-inspector-details">
@@ -4765,11 +4802,19 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
                 current={colorSource ? colors.get(colorSource.id) : undefined} onChange={changeColor} />
               <button type="button" aria-expanded={linkedViewsOpen} data-testid="graph2d-linked-views-toggle"
                 onClick={() => setLinkedViewsOpen(open => !open)}>Linked views</button>
-              <button type="button" ref={parameterSpaceOpener} aria-expanded={parameterSpaceOpen}
-                data-testid="graph2d-parameter-space-toggle" onClick={() => {
-                  finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false);
-                  setCalculusOpen(false); setParametersOpen(false); setParameterCards(false); setScienceLab(null); setParameterSpaceOpen(open => !open);
-                }}>Parameter Space</button>
+              <div className="graph2d-toolbar-group graph2d-explorer-shortcuts" role="group" aria-label="Graph explorers">
+                <button type="button" ref={parameterSpaceOpener} aria-expanded={parameterSpaceOpen}
+                  data-testid="graph2d-parameter-space-toggle" onClick={() => {
+                    finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false);
+                    setCalculusOpen(false); setParametersOpen(false); setParameterCards(false); setScienceLab(null); setParameterSpaceOpen(open => !open);
+                  }}>Parameter Space</button>
+                {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) => (
+                  <button type="button" key={id} ref={button => { scienceLabShortcuts.current[id] = button; }}
+                    data-testid={`graph2d-${id}-lab-shortcut`} aria-expanded={scienceLab === id}
+                    aria-controls={scienceLab === id ? panelId : undefined}
+                    onClick={() => toggleScienceLab(id)}>{label}</button>
+                ))}
+              </div>
             </>}
             <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
               {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
@@ -4786,17 +4831,21 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <details className="graph2d-toolbar-menu"><summary>More</summary><div className="graph2d-toolbar-menu-content">
               {!presentation && <div className="graph2d-toolbar-group" role="group" aria-label="Scientific labs">
                 <span>Scientific labs</span>
-                {([["ode", "Differential Equations Lab"], ["complex", "Complex Function Explorer"]] as const).map(([id, label]) =>
+                {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) =>
                   <button type="button" key={id} aria-expanded={scienceLab === id} data-testid={`graph2d-${id}-lab-open`}
+                    aria-controls={scienceLab === id ? panelId : undefined}
                     onClick={event => {
                       event.currentTarget.closest("details")?.removeAttribute("open");
-                      finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setCalculusOpen(false);
-                      setParameterSpaceOpen(false); setParametersOpen(false); setParameterCards(false);
-                      setScienceLab(current => current === id ? null : id);
+                      toggleScienceLab(id);
+                      scienceLabShortcuts.current[id]?.focus();
                     }}>{label}</button>)}
               </div>}
               <div className="graph2d-toolbar-group" role="group" aria-label="Navigation">
                 <span>Navigate</span>
+                {!presentation && onRevolutionDemo && <button type="button" onClick={event => {
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  onRevolutionDemo(); openInspector();
+                }}>Load torus profile</button>}
                 <button type="button" title="Focus the Graph inspector" onClick={event => {
                   event.currentTarget.closest("details")?.removeAttribute("open"); finishWheel(); openInspector();
                 }}>Inspector</button>
@@ -5377,6 +5426,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           linkedRegionHighlight={sharedRegionHighlight}
           constructions={parameterPreviewActive ? null : shownConstructions}
           probeMarkers={probeMarkers}
+          parameterSpaceRoots={parameterSpaceRoots}
           regression={!parameterPreviewActive && document.display.objects.find(s => s.objectId === currentRegression?.objectId)?.visible ? currentRegression : null}
           selectedProbe={linkedViewsOpen && !presentation && linkedSource ? linkedPlotProbe : parameterPreviewActive ? null : focusedNumericalProbe ??
             (functionInspector.pointActive ? functionInspector.plotPoint : document.selection.probe)}
@@ -5523,7 +5573,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       </footer></div>}
       {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
       {scienceLab === "ode" && !presentation && <Graph2DOdeLab key={document.identity.id} document={document}
-        onClose={() => setScienceLab(null)}
+        onClose={() => closeScienceLab("ode")}
         onBifurcations={() => { setScienceLab(null); cancelParameter(); setParameterSpaceOpen(true); }}
         onSelectEvent={point => {
           const screen = graph2DWorldToScreen(viewport, size, point);
@@ -5574,9 +5624,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         } : undefined} />}
       {scienceLab === "complex" && !presentation && <Graph2DComplexFunctionExplorer document={document}
         onOpen={onComplexExplorerOpen} onPlace={onComplexExplorerContour ?? onComplexContourPlace}
-        onClose={() => setScienceLab(null)} />}
+        onClose={() => closeScienceLab("complex")} />}
       {parameterSpaceOpen && !presentation && <Graph2DParameterSpace key={document.identity.id} document={document}
         preview={parameterPreviewActive ? parameterPreview.values : undefined}
+        onPlotSlice={setParameterSpacePlotSlice}
         onClose={() => {
           setParameterSpaceOpen(false); cancelParameter(); parameterSpaceOpener.current?.focus();
         }}
@@ -5589,11 +5640,40 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           onAuthoringCommit({ type: "parameter-value", name, value, ...(anchor ? { anchor } : {}) });
           setParameterPreview(null);
         } : undefined}
+        onCommitPair={onAuthoringCommit ? values => {
+          if (Object.entries(values).some(([name, value]) => document.source.variables.find(variable => variable.name === name)?.value !== value))
+            onAuthoringCommit({ type: "parameter-value", values });
+          setParameterPreview(null);
+        } : undefined}
+        onCuspDemo={onAuthoringCommit ? () => {
+          const used = new Set(document.source.variables.map(entry => entry.name));
+          const unique = (base: string) => {
+            let name = base;
+            for (let suffix = 2; used.has(name); suffix++) name = `${base}${suffix}`;
+            return name;
+          };
+          const a = unique("a"), b = unique("b");
+          const actions: Graph2DAuthoringAction[] = [
+            { type: "parameter-create", draft: { name: a, min: -2, max: 4, step: 0.1, value: 2, unit: "" } },
+            { type: "parameter-create", draft: { name: b, min: -3, max: 3, step: 0.1, value: 0, unit: "" } },
+            { type: "create", draft: {
+              label: "Cubic cusp family", expression: `x^3 - ${a}*x + ${b}`,
+              domain: { min: -3, max: 3, includeMin: true, includeMax: true },
+              style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+            } },
+          ];
+          let candidate = document;
+          for (const action of actions) candidate = { ...candidate, ...applyGraph2DAuthoring(candidate, action) };
+          for (const action of actions) onAuthoringCommit(action);
+          if (!document.source.objects.length) onViewportCommit?.({ xMin: -3.2, xMax: 3.2, yMin: -7, yMax: 7, aspect: "free" });
+          setParameterPreview(null);
+          return [a, b];
+        } : undefined}
         onDemo={onAuthoringCommit ? () => {
           const used = new Set(document.source.variables.map(entry => entry.name));
           let name = "a";
           for (let suffix = 2; used.has(name); suffix++) name = `a${suffix}`;
-          const parameter: Graph2DAuthoringAction = { type: "parameter-create", draft: { name, min: -2, max: 4, step: 0.1, value: 1, unit: "" } };
+          const parameter: Graph2DAuthoringAction = { type: "parameter-create", draft: { name, min: -2, max: 4, step: 0.1, value: 2, unit: "" } };
           const family: Graph2DAuthoringAction = { type: "create", draft: {
             label: "Cubic family", expression: `x^3 - ${name}*x`,
             domain: { min: -3, max: 3, includeMin: true, includeMax: true },

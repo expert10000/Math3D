@@ -12,7 +12,7 @@ Acceptance results (2026-11-06): WSL Sage 9.5 and Docker Sage 10.10 each passed 
 
 Next: **SAGE-G04**, elliptic curve objects.
 
-Use **Evaluate field element** in a saved split model to calculate both images of `(u + v·a)/d` offline. The cutoff follows from the saved root precision and the valuations of the exact multipliers and denominator. For a squarefree generator, the calculation uses its saved relation to the original generator. A zero residue at the cutoff gives a valuation lower bound. For `a² = 5` and an eight-digit model at `p = 11`, the images of `(a − 4)/11` are `15110110 + O(11^7)` and `48147663/11 + O(11^7)`.
+Use **Evaluate field element** in a saved split model to calculate both images of `(u + v·a)/d` offline. The cutoff follows from the saved root precision and the valuations of the exact multipliers and denominator. For a squarefree generator, the calculation uses its saved relation to the original generator. When one expansion vanishes at the cutoff, subtract the other branch's valuation from the valuation of the exact norm to recover the hidden valuation. For `a² = 5` and a two-digit model at `p = 11`, the first image of `a − 1258` is `O(11^2)` with exact valuation 3 because the norm is 1582559 and the other image has valuation 0.
 
 The splitting table covers odd primes from 3 to 31 and also shows the behavior at 2. When 2 splits, Sage matches both branches by the distinct residues of the integral generator ω = (1 + √D)/2. For a² = 17 and b² = 153, the two roots of ω are 12 and 53 modulo 64, with a = 2ω − 1 and b = 6ω − 3. Import checks the exact relation and the two roots. The saved model evaluates (1 + a)/2 or (3 + b)/6 offline to those residues at absolute precision 6.
 

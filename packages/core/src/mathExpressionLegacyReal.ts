@@ -1,3 +1,4 @@
+import {nativeSpecialFunctions,isNativeSpecialFunction} from "./nativeSpecialFunctions";
 // src/math/expression.ts
 type Tok =
   | { k: "num"; v: number; i: number }
@@ -10,6 +11,7 @@ type Tok =
 export type ExprError = { message: string; index: number; line: number; col: number };
 
 const FUNCS: Record<string, (...args: number[]) => number> = {
+  ...nativeSpecialFunctions,
   sin: Math.sin,
   cos: Math.cos,
   tan: Math.tan,
@@ -221,6 +223,7 @@ export function compileExpression(
         const argc = (maybeArgc as any).n + 1; // commas + 1
         ops.pop(); // argc
         const fn = ops.pop() as any; // fn
+        if(isNativeSpecialFunction(fn.name)&&argc!==1)return {error:err("Special function expects exactly one argument",fn.i)};
         output.push({ t: "call", fn: fn.name, argc });
       }
     }

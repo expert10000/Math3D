@@ -10,10 +10,6 @@ export function isRecordedDatumPolyline(definition: CanonicalCurveDefinition) {
         && (definition.domain.closed || !definition.domain.periodic);
 }
 
-export function isOpenRecordedDatumPolyline(definition: CanonicalCurveDefinition) {
-    return !definition.domain.closed && isRecordedDatumPolyline(definition);
-}
-
 export function datumPlaneSignedDistance({ normal, offset }: CurveDatumPlane) {
     const [x, y, z] = normal;
     const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));

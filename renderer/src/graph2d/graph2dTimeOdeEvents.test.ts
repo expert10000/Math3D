@@ -30,13 +30,55 @@ it("reports state/budget truncation as incomplete, and assesses coverage of the 
   const document = scene("1", .25), a = search(document, { level: .5 });
   expect(a.status).toBe("incomplete"); expect(a.events).toHaveLength(0);
   expect(a.backwardStop).toBe("state-boundary"); expect(a.forwardStop).toBe("state-boundary");
-  expect(a.achievedInterval).toEqual({ min: -.234375, max: .234375 }); expect(a.uncoveredIntervals).toHaveLength(2);
+  expect(a.achievedInterval).toEqual({ min: -.25, max: .25 }); expect(a.uncoveredIntervals).toHaveLength(2);
   expect(a.publication.diagnostics.some(d => d.code === "uncovered-time")).toBe(true);
   const inside = search(document, { interval: { min: -.1, max: .1 } });
   expect(inside.status).toBe("complete"); expect(inside.events).toHaveLength(1);
   const budget = search(scene(), { maxEvaluations: 32 });
   expect(budget.status).toBe("incomplete"); expect(budget.evaluations).toBeLessThanOrEqual(32);
   expect([budget.backwardStop, budget.forwardStop]).toContain("sample-limit"); expect(budget.uncoveredIntervals.length).toBeGreaterThan(0);
+});
+it("locates both state bounds and publishes the upper bound as one rising endpoint event", () => {
+  const document = scene("1", .25);
+  const a = search(document, { level: .25, direction: "rising" });
+  expect(a.stateBoundaries).toMatchObject([
+    { t: -.25, state: -.25, bound: "min", integrationDirection: "backward", method: "rk4-bracket" },
+    { t: .25, state: .25, bound: "max", integrationDirection: "forward", method: "rk4-bracket" },
+  ]);
+  for (const boundary of a.stateBoundaries) {
+    expect(boundary.t).toBeGreaterThanOrEqual(boundary.bracket.min);
+    expect(boundary.t).toBeLessThanOrEqual(boundary.bracket.max);
+    expect(boundary.bracket.max - boundary.bracket.min).toBeLessThanOrEqual(1e-7);
+  }
+  expect(a.events).toEqual([{ t: .25, state: .25, direction: "rising", quality: "one-sided",
+    stateBoundary: "max", bracket: a.stateBoundaries[1]!.bracket }]);
+  expect(a.coveredInterval).toEqual({ min: -.25, max: .25 });
+  expect(a.uncoveredIntervals).toEqual([{ min: -1, max: -.25 }, { min: .25, max: 1 }]);
+  expect(a.status).toBe("incomplete");
+  expect(search(document, { level: .25, direction: "falling" }).events).toEqual([]);
+  expect(search(document, { level: -.25 }).events).toMatchObject([{ direction: "rising", stateBoundary: "min" }]);
+  expect(a.publication.summary.stateBoundaries).toEqual(a.stateBoundaries);
+});
+
+it("checks nonlinear exits, reuses accepted hits, and withholds an unfinished boundary refinement", () => {
+  const nonlinear = search(scene("1+2*t", .3, 0), { interval: { min: 0, max: 1 }, level: .3 });
+  const expected = (Math.sqrt(2.2) - 1) / 2;
+  expect(nonlinear.events).toHaveLength(1);
+  expect(Math.abs(nonlinear.events[0]!.t - expected)).toBeLessThan(1e-6);
+  expect(nonlinear.stateBoundaries[0]?.state).toBe(.3);
+
+  const aligned = search(scene("1", .234375), { level: .234375 });
+  expect(aligned.stateBoundaries[1]).toMatchObject({ t: .234375, method: "accepted-hit" });
+  expect(aligned.events).toMatchObject([{ t: .234375, stateBoundary: "max" }]);
+  expect(aligned.segments[1]?.points.filter(p => p.x === .234375)).toHaveLength(1);
+
+  const exhausted = search(scene("1", .25), { level: .25, maxEvaluations: 240 });
+  expect(exhausted.evaluations).toBe(240);
+  expect(exhausted.backwardStop).toBe("sample-limit");
+  expect(exhausted.forwardStop).toBe("sample-limit");
+  expect(exhausted.achievedInterval).toEqual({ min: -.234375, max: .234375 });
+  expect(exhausted.stateBoundaries).toEqual([]);
+  expect(exhausted.events).toEqual([]);
 });
 it("keeps events sorted, publishes bracket widths, and marks a capped event table incomplete", () => {
   const document = scene("cos(t)", 2, -7, 7), a = search(document, { interval: { min: -7, max: 7 } });
@@ -64,7 +106,7 @@ it("retains no-overlap/outside-domain coverage and rejects invalid search contro
   expect(() => validateGraphReportSettings({ ...settings, eventDirection: "invalid" as "both" })).toThrow();
 });
 it("saves and exports the same unique trajectory, direction, coverage and source as the report", () => {
-  const document = scene(), objectId = document.source.objects[0]!.id, result = computeGraphReport(document, objectId, "ode", settings);
+  const document = scene("1", .25), objectId = document.source.objects[0]!.id, result = computeGraphReport(document, objectId, "ode", settings);
   const crossings = result.rows.filter(row => row[0] === "Crossing estimate");
   expect(crossings).toHaveLength(1); expect(crossings[0]!.slice(0, 5)).toEqual(["Crossing estimate", 1, 0, 0, 0]); expect(crossings[0]![6]).toBe("rising");
   expect(result.publication?.publication.summary.requestedInterval).toEqual({ min: -1, max: 1 });
@@ -74,7 +116,11 @@ it("saves and exports the same unique trajectory, direction, coverage and source
   const project = upsertMath3DProjectGraphReport(createMath3DProject(createGraph2DWorkspaceProject(document), { stableKey: "ode-project", title: "Events" }), snapshot);
   expect(parseMath3DProject(serializeMath3DProject(project)).graphReports?.[0]).toEqual(snapshot);
   const html = graphReportPublicationHtml(snapshot);
-  expect(html).toContain("rising"); expect(html).toContain("Requested t [-1, 1]"); expect(html).toContain("achieved t [-1, 1]"); expect(html).toContain(document.identity.structuralHash);
+  expect(html).toContain("rising"); expect(html).toContain("Requested t [-1, 1]");
+  expect(html).toContain("achieved t [-0.25, 0.25]"); expect(html).toContain(document.identity.structuralHash);
+  expect(html).toContain("State boundary estimate");
+  expect(html).toContain("Upper state bound · rk4-bracket · bracket t [0.25,");
+  expect(result.targets[2]?.point).toEqual({ x: .25, y: .25 });
   const falling = computeGraphReport(document, objectId, "ode", { ...settings, eventDirection: "falling" });
   expect(falling.rows.filter(row => row[0] === "Crossing estimate")).toHaveLength(0);
   expect(falling.id).not.toBe(result.id);

@@ -857,6 +857,79 @@ test("Mesh checks crossings between components and clears stale face highlights"
   }
 });
 
+test("Mesh removes one selected component and restores it with Undo", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/problematic/17_disconnected_components.obj"));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = indexed.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components", exact: true });
+    const tetrahedron = components.getByRole("button", { name: "Component 3 · 4 faces", exact: true });
+    const remove = components.getByRole("button", { name: "Remove selected component", exact: true });
+    const confirmation = components.getByRole("group", { name: "Confirm component removal" });
+
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    const before = await sourceSnapshot(page, true);
+    await inspect.click();
+    await tetrahedron.click();
+    await remove.click();
+    await expect(confirmation).toContainText("Remove the selected component with 4 faces?");
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await confirmation.getByRole("button", { name: "Cancel removal", exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+
+    await remove.click();
+    await confirmation.getByRole("button", { name: "Confirm removal", exact: true }).click();
+    await expect(indexed).toContainText("Vertices 16 · Faces 24");
+    await expect(confirmation).toHaveCount(0);
+    const remaining = await sourceSnapshot(page, true);
+    expect(remaining.id).toBe(before.id);
+    expect(remaining.revision).toBeGreaterThan(before.revision);
+    expect(remaining.history.undoDepth).toBe(before.history.undoDepth + 1);
+    const retainedIndices = before.indices.slice(0, 24 * 3);
+    const attributeInFaceOrder = (values: number[] | undefined, indices: number[], stride: number) =>
+      indices.flatMap(vertex => values?.slice(vertex * stride, (vertex + 1) * stride) ?? []);
+    expect(attributeInFaceOrder(remaining.positions, remaining.indices, 3)).toEqual(attributeInFaceOrder(before.positions, retainedIndices, 3));
+    expect(attributeInFaceOrder(remaining.normals, remaining.indices, 3)).toEqual(attributeInFaceOrder(before.normals, retainedIndices, 3));
+    expect(attributeInFaceOrder(remaining.uvs, remaining.indices, 2)).toEqual(attributeInFaceOrder(before.uvs, retainedIndices, 2));
+    await inspect.click();
+    await expect(components).toContainText("2 edge-connected face components");
+    await expect(components.getByRole("button", { name: /^Component / })).toHaveText(["Component 1 · 12 faces", "Component 2 · 12 faces"]);
+
+    await page.getByRole("button", { name: "Undo component removal", exact: true }).click();
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({
+      id: before.id, checksum: before.checksum, positions: before.positions, indices: before.indices,
+      normals: before.normals, uvs: before.uvs, history: { undoDepth: before.history.undoDepth },
+    });
+
+    await inspect.click();
+    await tetrahedron.click();
+    await remove.click();
+    await expect(confirmation).toBeVisible();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(restored.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    await expect(confirmation).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+
+    await openTopologyDiagnostics(page, {
+      name: "only-component.obj", mimeType: "text/plain", buffer: Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+    });
+    await expect(indexed).toContainText("Vertices 3 · Faces 1");
+    await inspect.click();
+    await components.getByRole("button", { name: "Component 1 · 1 face", exact: true }).click();
+    await expect(remove).toBeDisabled();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("inspect and save one component from the native Mesh Diagnostics viewer", async () => {
   test.setTimeout(240_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

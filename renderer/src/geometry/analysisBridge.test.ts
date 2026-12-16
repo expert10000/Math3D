@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry } from "three";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { computeMeshSection, type SectionPlane } from "./meshSection";
+import { measureSectionSideVolumes, qualifySectionSolid } from "./sectionVolumes";
 import {
   computeGeometryAnalysisBasicMetrics,
   computeGeometryAnalysisTopologySummary,
@@ -114,6 +116,29 @@ describe("analysisBridge", () => {
     expect(metrics.volumeReason).toBeUndefined();
   });
 
+  it("partitions opposite-wound solids across planes through one, both, or neither", () => {
+    const both = combineMeshes(cube(2, -3), cube(1, 3, true));
+    const source = qualifySectionSolid(both, true);
+    for (const { origin, normal, positive, negative, area } of [
+      { origin: { x: 3, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 }, positive: .5, negative: 8.5, area: 1 },
+      { origin: { x: 3, y: 0, z: 0 }, normal: { x: -1, y: 0, z: 0 }, positive: 8.5, negative: .5, area: 1 },
+      { origin: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 }, positive: 1, negative: 8, area: 0 },
+      { origin: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, positive: 4.5, negative: 4.5, area: 5 },
+      { origin: { x: -5, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 }, positive: 9, negative: 0, area: 0 },
+    ]) {
+      const plane: SectionPlane = { origin, normal };
+      const section = computeMeshSection(both, plane, 1e-6);
+      expect(section.area).toBeCloseTo(area, 11);
+      const measured = measureSectionSideVolumes(source, plane, section, 1e-6);
+      expect(measured).toHaveProperty("componentCount", 2);
+      if ("reason" in measured) throw new Error(measured.reason);
+      expect(measured.volume.positive).toBeCloseTo(positive, 11);
+      expect(measured.volume.negative).toBeCloseTo(negative, 11);
+      expect(measured.volume.positive + measured.volume.negative).toBeCloseTo(9, 11);
+    }
+    expect(qualifySectionSolid(both)).toHaveProperty("reason");
+  });
+
   it("accepts separation along Y when component X bounds overlap", () => {
     const both = combineMeshes(cube(2, -3, true), cube(1, 3));
     for (let i = 0; i < both.positions.length; i += 3) {
@@ -127,6 +152,9 @@ describe("analysisBridge", () => {
 
   it("preserves surface measurements when nested component bounds overlap", () => {
     const nested = combineMeshes(cube(2, 0), cube(1, 0, true));
+    expect(qualifySectionSolid(nested, true)).toEqual({
+      reason: expect.stringContaining("component bounds touch or overlap"),
+    });
     const metrics = computeGeometryAnalysisBasicMetrics(nested, { verifyBoundary: true });
     expect(metrics).toMatchObject({
       volume: null, centerOfMass: null, area: 30,
@@ -141,6 +169,9 @@ describe("analysisBridge", () => {
     const offset = [1, 0.25, 0.25];
     const second = Array.from(tetra.positions, (coordinate, i) => coordinate + offset[i % 3]);
     const both = combineMeshes(tetra, mesh(second, [...tetra.indices!]));
+    expect(qualifySectionSolid(both, true)).toEqual({
+      reason: expect.stringContaining("component bounds touch or overlap"),
+    });
     const metrics = computeGeometryAnalysisBasicMetrics(both, { verifyBoundary: true });
     expect(metrics).toMatchObject({
       volume: null, centerOfMass: null, volumeReason: expect.stringContaining("component bounds touch or overlap"),

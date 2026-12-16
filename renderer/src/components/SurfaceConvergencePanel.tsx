@@ -1,5 +1,5 @@
 import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity } from "../surfaceAnalysis/contracts";
-import { surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain, type TorusUSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
+import { surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain, type SurfaceChartSeamAxis, type TorusSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
 import { SurfaceChartBoundsForm } from "./SurfaceChartBoundsForm";
 import { SurfaceConvergenceRegion } from "./SurfaceConvergenceRegion";
 
@@ -8,7 +8,7 @@ export type SurfaceConvergenceControls = {
   status?: "current" | "historical" | "unavailable";
   wholeAvailable: boolean;
   selectionAvailable: boolean;
-  chartPatch?: { sourceKey: string; domain: SurfaceChartDomain; torusUSeam: TorusUSeamAvailability; onRun: (bounds: SurfaceChartBounds) => void };
+  chartPatch?: { sourceKey: string; domain: SurfaceChartDomain; torusSeams: Record<SurfaceChartSeamAxis, TorusSeamAvailability>; onRun: (bounds: SurfaceChartBounds) => void };
   availability: string;
   progress: number | null;
   error?: string | null;
@@ -36,7 +36,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
     </div>
     <p>{controls.availability}</p>
     {chartPatch && <SurfaceChartBoundsForm key={chartPatch.sourceKey} domain={chartPatch.domain}
-      torusUSeam={chartPatch.torusUSeam} busy={progress !== null} onRun={chartPatch.onRun} />}
+      torusSeams={chartPatch.torusSeams} busy={progress !== null} onRun={chartPatch.onRun} />}
     {progress !== null && <p role="status">Evaluating fixed domain · {progress} / 3 resolutions</p>}
     {controls.error && <p role="alert">{controls.error}</p>}
     {status === "historical" && <p role="status">The study belongs to a previous source revision or sampling setup. Recompute to see values.</p>}
@@ -64,9 +64,10 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
       {result.footprint && ` · ${result.footprint.selected.reduce((count, flag) => count + Number(!!flag), 0).toLocaleString()} original samples`}
       {" · "}{result.method === "chart-midpoint" ? "Parameter grids" : "Implicit volume grids"}</p>
     {patchAxes && <p data-testid="surface-convergence-patch-bounds">
-      {result.seam ? <>u start {result.seam.start} → end {result.seam.end} (crosses u seam)</>
+      {result.seam?.axis === "u" ? <>u start {result.seam.start} → end {result.seam.end} (crosses u seam)</>
         : <>{patchAxes.horizontal.label} [{patchAxes.horizontal.min}, {patchAxes.horizontal.max}]</>} ·{" "}
-      {patchAxes.vertical.label} [{patchAxes.vertical.min}, {patchAxes.vertical.max}]
+      {result.seam?.axis === "v" ? <>v start {result.seam.start} → end {result.seam.end} (crosses v seam)</>
+        : <>{patchAxes.vertical.label} [{patchAxes.vertical.min}, {patchAxes.vertical.max}]</>}
     </p>}
     <SurfaceConvergenceRegion result={result} />
     {(areaQualification === "offset-disagreement" || areaQualification === "offset-incomplete") &&

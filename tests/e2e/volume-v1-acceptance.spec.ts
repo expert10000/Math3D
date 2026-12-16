@@ -266,6 +266,7 @@ test.describe("Volume v1 acceptance", () => {
       const heading = page.getByTestId("volume-view-switcher");
       const slice = inspector.getByTestId("volume-slice-card");
       const profile = slice.getByTestId("volume-line-profile");
+      const integral = profile.getByTestId("volume-line-integral");
       const exportButton = profile.getByRole("button", { name: "Export profile CSV" });
       const row = (name: string) => slice.getByTestId("volume-pinned-probe")
         .filter({ has: page.getByText(name, { exact: true }) });
@@ -336,20 +337,40 @@ test.describe("Volume v1 acceptance", () => {
         [...row.querySelectorAll("td")].map(cell => cell.textContent)));
       await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "3"], ["6", "1"], ["8", "0"]]);
       await expect.poll(plottedBands).toEqual([true, true]);
+      await expect(integral).toContainText("10 K·mm");
+      await expect(integral).toContainText("8 of 8 mm covered");
       const csv = await download("line-peak.csv");
       expect(csv).toContain('"3","4","9","16","31","3","finite","mm","K","lab"');
       expect(csv).toContain('"sampledGridFingerprint","startProbeId","endProbeId","interpolation"');
+      const exportedIntegral = csv.match(/,"([0-9.e+-]+)","K·mm","8","0","complete","trilinear-cell-gauss-legendre-2"/)?.[1];
+      expect(Number(exportedIntegral)).toBeCloseTo(10, 12);
+      await profile.getByLabel("Profile samples").fill("2");
+      await expect.poll(values).toEqual([["0", "0"], ["8", "0"]]);
+      await expect(integral).toContainText("10 K·mm");
+      const start = row("Peak start").getByRole("checkbox", { name: "Compare" });
+      await start.uncheck();
+      await start.check();
+      await expect(integral).toContainText("10 K·mm");
       await profile.getByLabel("Profile samples").fill("257");
       await expect(exportButton).toBeDisabled();
       await expect(profile.getByRole("status")).toContainText("2 to 256");
+      await profile.getByLabel("Profile samples").fill("5");
+      await expect(exportButton).toBeEnabled();
 
       await importRaw("line-gap", [0, 1, NaN, 1, 0]);
       await expect(profile.getByRole("img")).toHaveCount(0);
+      await expect(integral).toHaveCount(0);
+      await expect(profile.getByRole("status")).toContainText("current Volume and sampled grid revisions");
+      await expect(exportButton).toBeDisabled();
       await selectPair("Gap");
       await expect(profile.getByRole("status")).toHaveText("8 mm · 4 finite · 1 missing");
       await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "Missing"], ["6", "1"], ["8", "0"]]);
       await expect.poll(plottedBands).toEqual([true, false]);
-      expect(await download("line-gap.csv")).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+      await expect(integral).toContainText("Unavailable (missing data)");
+      await expect(integral).toContainText("4 of 8 mm covered");
+      const gapCsv = await download("line-gap.csv");
+      expect(gapCsv).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+      expect(gapCsv).toContain('"trilinear","","K·mm","4","4","missing","trilinear-cell-gauss-legendre-2"');
     } finally { await closeSurfaceApp(ctx); }
   });
 

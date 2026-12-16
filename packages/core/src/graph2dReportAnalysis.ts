@@ -146,8 +146,13 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
       result.columns = ["Kind", "Trajectory", "Time t", "Plot x = t", "State x(t)", "Detail", "Direction", "Bracket width (t)"];
       result.rows = [["Integration", 1, object.seed.t, object.seed.t, object.seed.x,
         `Requested t [${s.min}, ${s.max}]; achieved t ${a.achievedInterval ? `[${a.achievedInterval.min}, ${a.achievedInterval.max}]` : "unavailable"}; covered t ${a.coveredInterval ? `[${a.coveredInterval.min}, ${a.coveredInterval.max}]` : "unavailable"}; uncovered t ${a.uncoveredIntervals.map(i => `[${i.min}, ${i.max}]`).join(", ") || "none"}; backward ${a.backwardStop}; forward ${a.forwardStop}; crossing filter ${a.direction}; level ${a.level}; ${a.events.length} matching sampled crossings; ${a.status}.`, "not applicable", null],
-        ...a.events.map(e => ["Crossing estimate", 1, e.t, e.t, e.state, e.quality, e.direction, e.bracket.max - e.bracket.min])];
+        ...a.stateBoundaries.map(b => ["State boundary estimate", 1, b.t, b.t, b.state,
+          `${b.bound === "min" ? "Lower" : "Upper"} state bound · ${b.method} · bracket t [${b.bracket.min}, ${b.bracket.max}]`,
+          b.integrationDirection, b.bracket.max - b.bracket.min]),
+        ...a.events.map(e => ["Crossing estimate", 1, e.t, e.t, e.state, e.stateBoundary ? "one-sided state boundary" : e.quality,
+          e.direction, e.bracket.max - e.bracket.min])];
       result.targets = a.status === "unsupported" ? [] : [pointTarget("Scalar IVP initial condition", { x: object.seed.t, y: object.seed.x }),
+        ...a.stateBoundaries.map(b => pointTarget(`${b.bound === "min" ? "Lower" : "Upper"} state boundary at t=${b.t.toPrecision(6)}`, { x: b.t, y: b.state })),
         ...a.events.map(e => pointTarget(`${e.direction} crossing at t=${e.t.toPrecision(6)}`, { x: e.t, y: e.state }))];
       result.segments = a.segments.slice(); publication(a); return;
     }

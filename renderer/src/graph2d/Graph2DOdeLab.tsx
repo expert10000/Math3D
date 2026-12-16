@@ -98,7 +98,7 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
     try { action(); setLocalError(""); }
     catch (error) { setLocalError(error instanceof Error ? error.message : String(error)); }
   };
-  return <aside className="graph2d-tools-panel graph2d-science-lab" aria-label="Differential Equations Lab" data-testid="graph2d-ode-lab">
+  return <aside id="graph2d-ode-lab" className="graph2d-tools-panel graph2d-science-lab" aria-label="Differential Equations Lab" data-testid="graph2d-ode-lab">
     <header><h2>Differential Equations Lab</h2><button type="button" onClick={onClose}>Close lab</button></header>
     <div className="graph2d-science-lab__actions">
       {onDemo && <>
