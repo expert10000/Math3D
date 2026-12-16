@@ -2,9 +2,11 @@ import React,{useEffect,useRef,useState} from "react";
 import type { ArchitectureCapability, ScientificWorkflowStep } from "@math3d/core";
 import { ARCHITECTURE_EXAMPLES, prepareArchitectureExample, compareArchitectureExample, retainArchitectureExample } from "./architectureExamples";
 import { startArchitectureWorkflow, ARCHITECTURE_EXAMPLE_TIMEOUT_MS, type WorkflowExecutionOutcome } from "./architectureExecution";
+import type { Workbook } from "@math3d/workbook";
+import { workbookFromArchitectureExample } from "./architectureWorkbook";
 import { FlowStages } from "./ArchitectureExecutionFlow";
 
-export function ArchitectureExamplesExplorer({capability,onOpenWorkflow}:{capability:ArchitectureCapability;onOpenWorkflow?:()=>void}){
+export function ArchitectureExamplesExplorer({capability,onOpenWorkflow,onOpenWorkbook}:{capability:ArchitectureCapability;onOpenWorkflow?:()=>void;onOpenWorkbook?:(workbook:Workbook)=>void}){
   const ids=new Set(capability.origin==="native-source"?[]:capability.operations.map(op=>op.id));
   const examples=ARCHITECTURE_EXAMPLES.filter(e=>ids.has(e.operationId));
   const [id,setId]=useState(examples[0]?.id??"");
@@ -55,7 +57,8 @@ export function ArchitectureExamplesExplorer({capability,onOpenWorkflow}:{capabi
     {saved&&<><p>Run: <code>{saved.stored.id}</code></p><button type="button" onClick={()=>{
       window.dispatchEvent(new CustomEvent("math3d:open-scientific-workflow",{detail:{workflowId:saved.workflow.id,module:saved.module}}));
       onOpenWorkflow?.();
-    }}>Open saved scientific workflow</button></>}
+    }}>Open saved scientific workflow</button>
+    {onOpenWorkbook&&<button type="button" onClick={()=>{try{onOpenWorkbook(workbookFromArchitectureExample(example,saved));}catch{setMessage("Unable to create evidence Workbook.");}}}>Create evidence Workbook</button>}</>}
     {message&&<p role="status">{message}</p>}
   </section>;
 }
