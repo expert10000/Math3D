@@ -4,7 +4,7 @@ import { evaluateGraph2DPromotionGeometry, weldGraph2DRevolutionStudySeams, cano
   type TemporalFieldSourceDocument, type CanonicalJsonValue, type Math3DProject,
   type VerifiedTemporalTransfers, projectTemporalPathlineStatus,
   projectTemporalStreaklineStatus } from "@math3d/core";
-import { createSplineDefinition, evaluateSpline } from "@math3d/core";
+import { createSplineDefinition, evaluateSpline, evaluateGraph2DExpression, parseGraph2DExpression, viewerSourceFromDocument } from "@math3d/core";
 import { validateSavedSplineSurfaceSettings } from "../math/splineSurface";
 import { compileExpression } from "../math/expression";
 import { marchingSquares } from "../math/marchingSquares";
@@ -81,6 +81,35 @@ const curveEvaluator = (document: CurveDocument, context: RepresentationContext,
     const funcs = [x, y, z].map((value) => compiled(value, [parameter]));
     return (t: number) => point(funcs.map((fn) => fn({ [parameter]: t })));
   };
+  const graphProfile = source.dimension === 2 && !definition.sourceIds?.length &&
+    (source.representation === "parametric" && parameter === "t" && definition.familyId === "graph2d.parametric" ||
+     source.representation === "explicit" && parameter === "x" && definition.familyId === "graph2d.explicit-cartesian") &&
+    context.capturedCurves?.has(capturedCurveKey(viewerSourceFromDocument(document)));
+  if (graphProfile) {
+    // A linked revolution captures the exact profile variables in its retained Curve.
+    const dependencies = source.dependencies;
+    if (!Array.isArray(dependencies) || dependencies.length > 16) return fail("Invalid captured Graph profile parameters.");
+    const values = new Map<string, number>();
+    for (const entry of dependencies as unknown[]) {
+      if (!record(entry) || entry.kind !== "parameter" || typeof entry.name !== "string" ||
+        typeof entry.value !== "number" || !Number.isFinite(entry.value) || entry.name === parameter || values.has(entry.name))
+        return fail("Invalid captured Graph profile parameter.");
+      values.set(entry.name, entry.value);
+    }
+    const variables = Object.fromEntries(values);
+    const names = [parameter, ...values.keys()];
+    const x = parseGraph2DExpression(f.x ?? "", names), y = parseGraph2DExpression(f.y ?? "", names);
+    if (!x.ok || !y.ok) return fail("Invalid captured Graph profile expressions.");
+    const { min, max } = source.domain;
+    return (t) => {
+      const sample = t === min && definition.settings?.includeMin === false ? min + (max - min) * 1e-8 :
+        t === max && definition.settings?.includeMax === false ? min + (max - min) * (1 - 1e-8) : t;
+      const bindings = { ...variables, [parameter]: sample };
+      const a = evaluateGraph2DExpression(x.ast, bindings), b = evaluateGraph2DExpression(y.ast, bindings);
+      if (!a.ok || !b.ok) return fail("A captured Graph profile point is undefined.");
+      return { x: a.value, y: b.value, z: 0 };
+    };
+  }
   if (["parametric", "explicit"].includes(source.representation)) {
     if (source.dependencies && (source.dependencies as unknown[]).length || definition.sourceIds?.length) fail("Literal Curve dependencies require an explicit snapshot representation.");
     if (source.representation === "explicit" && !f.x) {

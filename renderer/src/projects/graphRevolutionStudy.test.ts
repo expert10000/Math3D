@@ -6,6 +6,10 @@ import { buildGraphRevolutionStudy, torusProfileActions } from "./graphRevolutio
 import { resolveRevolutionGraphSource } from "./revolutionGraphSource";
 import { MIXED_REPLAY_FORMATS } from "../kernel/mixedWorkspaceReplay";
 import { inspectProjectDependencies } from "./projectDependencies";
+import { inspectProjectCompatibility } from "./projectTransfer";
+import { captureProjectResources } from "./projectResources";
+import { additionalRepresentationView } from "./additionalProjectRepresentations";
+import { capturedCurveSources } from "./capturedCurveSources";
 import { surfaceDocumentBinding } from "../workspace/surfaceDocumentBinding";
 import { revolutionSections } from "../surfaceAnalysis/RevolutionSections";
 
@@ -77,6 +81,24 @@ describe("linked Graph revolution study", () => {
     expect(freshness.documents.find(document => document.id === second.surfaceId)?.freshness).toBe("current");
     expect(second.project.workspace.results).toHaveLength(2);
     const workspace = second.project.workspace;
+    if (first.unchanged || second.unchanged) throw new Error("Missing regenerated Mesh resources.");
+    const resources = captureProjectResources(second.project, item => {
+      for (const { adapter: mesh } of [first, second]) {
+        const reference = mesh.document().source.resource;
+        if (reference.id === item.id) return mesh.resources.bytes(reference);
+      }
+      return null;
+    });
+    const compatibility = inspectProjectCompatibility(second.project, { resources });
+    expect(compatibility.reasons).toEqual([]);
+    expect(compatibility.canOpenWorkspace).toBe(true);
+    const firstCurveId = first.project.workspace.entries.find(entry => entry.module === "curve")!.expected.id;
+    const firstCurve = compatibility.resolved.get(firstCurveId);
+    if (firstCurve?.format !== "math3d.curve-document") throw new Error("Missing first captured Curve.");
+    const curveView = additionalRepresentationView(firstCurve, {
+      documents: compatibility.resolved, resources, capturedCurves: capturedCurveSources(workspace),
+    });
+    expect(curveView.scene.segments?.[0]?.a).toEqual({ x: 1, y: 2, z: 0 });
     const relationFor = (id: string) => workspace.relations.find(relation =>
       relation.operation === "graph2d.revolve-surface" && relation.target.type === "document" &&
       relation.target.generation.documentId === id)!;
