@@ -17,6 +17,7 @@ export type MeshComponentInspectionControls = {
   onCancel: () => void;
   onSelect: (component: MeshFaceComponent | null) => void;
   onSave: () => Promise<string>;
+  onRemove?: (component: MeshFaceComponent) => void;
   crossings: MeshComponentCrossingsControls;
   winding: {
     onReverse?: () => void;
@@ -30,13 +31,16 @@ export type MeshComponentInspectionControls = {
 };
 
 export function MeshComponentInspectionPanel({ controls }: { controls: MeshComponentInspectionControls }) {
-  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave, winding, crossings } = controls;
+  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave, onRemove, winding, crossings } = controls;
   const [page, setPage] = useState(0);
+  const [removal, setRemoval] = useState<MeshFaceComponent | null>(null);
   const [saveState, setSaveState] = useState<{
     selection: MeshFaceComponent; status: "saving" | "saved" | "error"; message: string;
   } | null>(null);
   useLayoutEffect(() => setPage(0), [components]);
+  useLayoutEffect(() => setRemoval(null), [selected]);
   const save = saveState?.selection === selected ? saveState : null;
+  const confirmingRemoval = !!onRemove && !winding.preview && removal === selected;
   const start = page * PAGE_SIZE;
   const end = Math.min(start + PAGE_SIZE, components?.length ?? 0);
 
@@ -86,11 +90,22 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       <div>
         <button type="button" disabled={saveState?.status === "saving"} onClick={() => void saveComponent()}>Save component to Projects</button>{" "}
         <button type="button" onClick={() => onSelect(null)}>Clear component highlight</button>{" "}
-        <button type="button" disabled={!winding.onReverse || !!winding.preview}
+        <button type="button" disabled={!onRemove || !!winding.preview || confirmingRemoval}
+          title={components?.length === 1 ? "The last component cannot be removed." : undefined}
+          onClick={() => {
+            crossings.onClear();
+            setRemoval(selected);
+          }}>Remove selected component</button>{" "}
+        <button type="button" disabled={!winding.onReverse || !!winding.preview || confirmingRemoval}
           title={winding.onReverse ? undefined : "Reverse winding requires a closed shell with consistent winding."}
           onClick={winding.onReverse}>Reverse winding</button>
-        {winding.onRepair && <button type="button" disabled={!!winding.preview} onClick={winding.onRepair}>Repair winding</button>}
+        {winding.onRepair && <button type="button" disabled={!!winding.preview || confirmingRemoval} onClick={winding.onRepair}>Repair winding</button>}
       </div>
+      {confirmingRemoval && <div role="group" aria-label="Confirm component removal">
+        <p>Remove the selected component with {selected.faceCount.toLocaleString()} {selected.faceCount === 1 ? "face" : "faces"}?</p>
+        <button type="button" onClick={() => { setRemoval(null); onRemove?.(selected); }}>Confirm removal</button>{" "}
+        <button type="button" onClick={() => setRemoval(null)}>Cancel removal</button>
+      </div>}
       {winding.error && <div role="alert">{winding.error}</div>}
       {winding.preview && <div data-testid="mesh-component-winding-preview" style={{ display: "grid", gap: 4 }}>
         <div role="status">{winding.preview.kind === "repair"
@@ -105,7 +120,7 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       </div>}
     </>}
     {save && <div role={save.status === "error" ? "alert" : "status"}>{save.message}</div>}
-    {components && components.length > 0 &&
+    {!confirmingRemoval && components && components.length > 0 &&
       <MeshComponentCrossingsPanel components={components} selected={selected} controls={crossings} />}
   </section>;
 }

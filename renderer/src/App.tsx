@@ -1168,6 +1168,7 @@ import {
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
+import { removeMeshFaceComponent, type MeshFaceComponent } from "./mesh/meshFaceComponents";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
 import { meshCrossingFacePatch, verifyRecordedMeshCrossing, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
@@ -3035,7 +3036,7 @@ const countMeshConnectedComponents = (mesh: SurfaceMeshData | null): number | nu
 const toMeshDataset = (mesh: SurfaceMeshData | null): MeshDataset | null =>
   mesh ? { kind: "mesh", surfaceType: "mesh", mesh } : null;
 
-type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal" | "winding repair" | "vertex split";
+type MeshTopologyEditLabel = "face removal" | "component removal" | "boundary cap" | "winding reversal" | "winding repair" | "vertex split";
 
 const meshKernelEditKind = (operation: string): MeshEditKind | "preview" | null => {
   if (operation.startsWith("mesh-large:") || operation.includes("history-preview") || operation.startsWith("mesh-benchmark:")) return "preview";
@@ -68677,6 +68678,7 @@ case "mobius":
     meshComponentSource, meshComponentSource ? meshKernelDocument : null, currentTopologyAdapter, focusMeshComponent,
   );
   const { selected: inspectedMeshComponent, select: selectMeshComponent, cancel: cancelMeshComponentInspection } = meshComponents;
+  const meshComponentCount = meshComponents.current?.groups.components.length ?? 0;
   const [meshWindingPreview, setMeshWindingPreview] = useState<{
     selection: NonNullable<typeof inspectedMeshComponent>;
     result: { kind: "reverse"; plan: MeshShellWindingPlan } | { kind: "repair"; plan: MeshShellWindingRepair } | { kind: "error"; message: string };
@@ -68853,6 +68855,22 @@ case "mobius":
     if (transactionId) setMeshTopologyUndo({ adapter, mesh, transactionId, edit });
     setMeshTopologyFeedback({ mesh, message });
   }, [setMeshDataset]);
+  const handleRemoveMeshComponent = useCallback((component: MeshFaceComponent) => {
+    const selection = inspectedMeshComponent;
+    if (!meshComponentSource || selection?.mesh !== meshComponentSource || selection.component !== component ||
+        meshComponentCount < 2) return;
+    const { mesh, document, faces } = selection;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) return;
+    try {
+      const updated = removeMeshFaceComponent(mesh, faces);
+      const faceCount = faces.length;
+      commitMeshTopologyEdit(adapter, updated, "mesh-topology:component-remove", { firstFace: component.firstFace, faceCount },
+        "component removal", `Removed the component with ${faceCount.toLocaleString()} ${faceCount === 1 ? "face" : "faces"}.`);
+    } catch (error) {
+      setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
+    }
+  }, [inspectedMeshComponent, meshComponentSource, meshComponentCount, currentTopologyAdapter, commitMeshTopologyEdit]);
   const handleInspectMeshVertexSplit = useCallback((vertex: number | null) => {
     setMeshVertexSplit(null);
     setReportedMeshCrossing(null);
@@ -69010,6 +69028,7 @@ case "mobius":
     const message = {
       "boundary cap": "Boundary cap undone.",
       "face removal": "Face removal undone. Run Compare interpretations to recheck topology.",
+      "component removal": "Component removal undone.",
       "winding reversal": "Winding reversal undone.",
       "winding repair": "Winding repair undone.",
       "vertex split": "Vertex split undone.",
@@ -86350,6 +86369,7 @@ case "mobius":
                           onCancel: meshComponents.cancel,
                           onSelect: meshComponents.select,
                           onSave: saveSelectedMeshComponent,
+                          onRemove: meshComponentCount > 1 ? handleRemoveMeshComponent : undefined,
                           crossings: {
                             first: meshCrossings.current?.first,
                             second: meshCrossings.current?.second,

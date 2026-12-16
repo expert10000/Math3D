@@ -59,6 +59,8 @@ In **Mesh → Diagnostics → Indexed source**, **Inspect components** groups tr
 
 The disconnected fixture has two 12-face cubes and one four-face tetrahedron. Saving the tetrahedron yields four vertices, four faces, zero boundary edges, and Euler characteristic 2. Faces that share only a vertex can belong to separate components. Coincident positions across an indexed seam require a separate weld if they are intended to connect.
 
+Choose **Remove selected component** and confirm the face count to remove the highlighted component from the full editable mesh in one edit. The remaining faces keep their order, winding, positions, normals, and UVs. The edit compacts unused vertices and retains any vertex still referenced by another component. Removing the tetrahedron from the disconnected fixture leaves 16 vertices and 24 faces. **Undo component removal** restores the original resource. The action requires at least two components and a selection from the current revision.
+
 In **Mesh → Analysis → Layer presets**, **Largest component** runs the same inspection, frames the largest component, and opens Diagnostics. Its active state follows the current highlighted component.
 
 **Inspect components** measures signed volume and its magnitude for each closed, consistently wound indexed shell on the full mesh. A shell with an open boundary, inconsistent winding, a nonmanifold edge, or invalid triangle geometry gets a reason in place of a number. Other qualified shells stay measurable.
