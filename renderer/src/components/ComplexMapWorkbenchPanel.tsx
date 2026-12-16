@@ -57,6 +57,7 @@ function SavedContourPreimages({ workbench: w, canPin, onSelect }: {
         <p>Target {complexText(w.preimageTarget)}</p>
         <p>Image winding about target: {job.value.winding ?? 'unresolved'}</p>
         {job.value.poleMultiplicity !== null && <p>Enclosed pole multiplicity: {job.value.poleMultiplicity}</p>}
+        {job.value.excludedHoleMultiplicity !== null && <p>Excluded hole multiplicity: {job.value.excludedHoleMultiplicity}</p>}
         <p><strong>Estimated preimages: {job.value.count ?? 'unresolved'}</strong></p>
         {job.value.issue ? <small>{job.value.issue}</small>
           : job.value.windingIssue && <small>{job.value.windingIssue === 'near-zero'
