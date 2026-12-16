@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapSweepSpec } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
-import { analyzeContour, computeComplexSeries, countComplexContourPreimages, DEFAULT_CONTOUR, DEFAULT_SERIES, MAX_PREIMAGE_POLYGON_VERTICES, parameterFamilySpec } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexContourPreimages, DEFAULT_CONTOUR, DEFAULT_SERIES, locateComplexContourPreimages, MAX_PREIMAGE_POLYGON_VERTICES, parameterFamilySpec } from './complexMapScience';
 import { complexMapAnalysisSource } from './complexMapAnalysis';
 import { compareComplexMapContours, computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
@@ -377,6 +377,21 @@ describe('preimage counts in a saved polygon', () => {
   ].map(([re, im]) => ({ re, im }));
   const target = { re: 0, im: 0 };
 
+  it('locates both preimages around the notch and excludes the root in the notch', async () => {
+    const source = { ...spec, fExpr: 'z^3-z' };
+    const region = { kind: 'polygon', vertices } as const;
+    expect(countComplexContourPreimages(source, region, target).count).toBe(2);
+    const { client, ports } = fixture();
+    const pending = client.run({ kind: 'contour-preimage-locations', source, region, target });
+    ports[0].send();
+    const { candidates } = await pending;
+    expect(candidates).toHaveLength(2);
+    for (const [i, re] of [-1, 1].entries()) {
+      expect(Math.hypot(candidates[i].u - re, candidates[i].v)).toBeLessThan(1e-6);
+      expect(candidates[i].inverse?.converged).toBe(true);
+    }
+  });
+
   it('measures image winding and preimages of a tiny scaled identity on a square', () => {
     const scaledIdentity = { ...spec, fExpr: '1e-12*z' };
     const square = [{ re: -1, im: -1 }, { re: 1, im: -1 }, { re: 1, im: 1 }, { re: -1, im: 1 }];
@@ -444,6 +459,41 @@ describe('preimage counts in a saved polygon', () => {
     expect(allowed.windingSamples).toBeLessThanOrEqual(32768);
     const oversized = countComplexContourPreimages(identity, { kind: 'polygon', vertices: regular(MAX_PREIMAGE_POLYGON_VERTICES + 1) }, target);
     expect(oversized).toMatchObject({ count: null, windingSamples: 0, issue: expect.stringContaining('64 polygon vertices') });
+  });
+});
+
+describe('preimage locations in a saved circle', () => {
+  const region = { kind: 'circle', center: { re: 0, im: 0 }, radius: 1 } as const;
+  const target = { re: 0, im: 0 };
+  it('reports a single numerical location for a count with multiplicity two', () => {
+    expect(countComplexContourPreimages(spec, region, target).count).toBe(2);
+    const { candidates } = locateComplexContourPreimages(spec, region, target);
+    expect(candidates).toHaveLength(1);
+    expect(Math.hypot(candidates[0].u, candidates[0].v)).toBeLessThan(1e-6);
+  });
+
+  it('keeps a converged candidate too close to the boundary out of the list', () => {
+    const { candidates, boundaryUncertain } = locateComplexContourPreimages(
+      { ...spec, fExpr: 'z' }, region, { re: .999995, im: 0 },
+    );
+    expect(candidates).toEqual([]);
+    expect(boundaryUncertain).toBe(true);
+  });
+
+  it('discards a delayed location reply when the search moves to another contour', async () => {
+    const { client, ports } = fixture();
+    const task = { kind: 'contour-preimage-locations', source: { ...spec, fExpr: 'z^2' },
+      region: { ...region, radius: 1.5 }, target: { re: 1, im: 0 } } as const;
+    const old = client.run(task).catch(error => error.name);
+    const oldReply = ports[0].response();
+    const saved = ports[0].onmessage!;
+    const current = client.run({ ...task, region: { ...region, center: { re: 1, im: 0 }, radius: .5 } });
+    expect(await old).toBe('AbortError');
+    saved.call(ports[0] as unknown as Worker, new MessageEvent('message', { data: oldReply }));
+    ports[1].send();
+    const { candidates } = await current;
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].u).toBeCloseTo(1, 7);
   });
 });
 

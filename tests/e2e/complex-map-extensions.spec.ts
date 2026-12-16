@@ -336,6 +336,84 @@ test('Complex Map counts preimages of W targets inside a saved polygon in either
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map locates and pins preimages inside a qualified saved contour', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    const ready = () => expect(panel.getByTestId('complex-map-build-status'))
+      .toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('button', { name: 'z^2', exact: true }).click();
+    await ready();
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    const setFunction = async (value: string) => {
+      await panel.getByLabel('Complex map function', { exact: true }).fill(value);
+      await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+      await ready();
+    };
+    await setFunction('z^3-z');
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const shape = lab.getByLabel('Contour shape', { exact: true });
+    await shape.selectOption('polygon');
+    await lab.getByRole('button', { name: 'Clear vertices', exact: true }).click();
+    const plane = panel.getByTestId('complex-map-z-plane');
+    await plane.scrollIntoViewIfNeeded();
+    const box = (await plane.boundingBox())!;
+    // The default [-2, 2] domain has an 8% margin in the linked plane.
+    for (const [re, im] of [[-1.5, -.5], [-.5, -.5], [-.5, .5], [.5, .5], [.5, -.5], [1.5, -.5], [1.5, 1.5], [-1.5, 1.5]]) {
+      await plane.click({ position: { x: box.width * (.5 + .8 * re / 4.32), y: box.height * (.5 - .8 * im / 4.32) } });
+    }
+    await lab.getByRole('button', { name: 'Finish contour', exact: true }).click();
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    const save = saved.getByRole('button', { name: 'Save contour', exact: true });
+    await save.click();
+
+    await panel.getByLabel('Probe real coordinate', { exact: true }).fill('0.8');
+    await panel.getByLabel('Probe imaginary coordinate', { exact: true }).fill('0.3');
+    await panel.getByRole('button', { name: 'Inspect coordinates', exact: true }).click();
+    const point = panel.getByTestId('complex-map-point-values');
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const count = study.getByTestId('complex-map-preimage-result');
+    const locations = study.getByTestId('complex-map-preimage-locations');
+    const candidates = study.getByTestId('complex-map-contour-preimage-candidate');
+    const locate = study.getByRole('button', { name: 'Locate preimages', exact: true });
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(count).toContainText('Estimated preimages: 2');
+    await expect(locations).toHaveCount(0);
+    await locate.click();
+    await expect(candidates).toHaveCount(2);
+    await expect(point).toHaveAttribute('data-u', '0.8');
+    for (const [i, re] of [-1, 1].entries()) {
+      await candidates.nth(i).click();
+      await expect.poll(async () => Math.hypot(
+        Number(await point.getAttribute('data-u')) - re,
+        Number(await point.getAttribute('data-v')),
+      )).toBeLessThan(1e-6);
+      await expect(panel.getByTestId('complex-map-inverse-residual')).toContainText('converged');
+    }
+
+    await saved.getByRole('button', { name: 'Reload saved contour', exact: true }).click();
+    await expect(locations).toHaveCount(0);
+    await locate.click();
+    await expect(candidates).toHaveCount(2);
+
+    await setFunction('z^2');
+    await expect(locations).toHaveCount(0);
+    await shape.selectOption('circle');
+    await save.click();
+    await expect(count).toContainText('Estimated preimages: 2');
+    await locate.click();
+    await expect(candidates).toHaveCount(1);
+    await expect(locations).toContainText('1 numerical location · estimated count 2 with multiplicity');
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map counts preimages of W targets inside a saved circle', async () => {
   test.setTimeout(300_000);
   const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });

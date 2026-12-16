@@ -246,7 +246,11 @@ export function ComplexMapWorkspacePanel(props: Props) {
         })}
       </div>
     </section>
-    <ComplexMapWorkbenchPanel {...props.workbenchProps}/>
+    <ComplexMapWorkbenchPanel {...props.workbenchProps} onSelectContourPreimage={candidate => {
+      if (!current) return;
+      setInverseTarget(null);
+      selectInverseCandidate(candidate);
+    }}/>
     <div className="complex-map-card" data-testid="complex-map-appearance">
       <div className="complex-map-row"><strong>Color & mathematical overlays</strong><select aria-label="Complex map coloring" value={props.presentation.coloring} onChange={(e) => props.onPresentation({ coloring: e.target.value as "phase" | "solid" })}><option value="phase">Phase · arg(w)</option><option value="solid">Solid</option></select></div>
       {props.presentation.coloring==='phase'&&<div role="status" data-testid="complex-map-color-status" data-state={props.colorJob.state}>Phase colors: {props.colorJob.state}

@@ -5,6 +5,7 @@ import { compileAlgebraicEquation } from '../math/complexAlgebraic';
 import { complexMapSavedContourLabel } from '../math/complexMapSavedContours';
 import { ComplexMapSnapshotComparisons } from './ComplexMapSnapshotComparisons';
 import { ComplexMapFamilyExchange } from './ComplexMapFamilyExchange';
+import type { ComplexMapLinkedPoint } from '../math/complexMapInspection';
 
 export type ComplexMapWorkbenchProps={workbench:ComplexMapWorkbench;spec:ComplexMapSweepSpec;onChange:(patch:Partial<ComplexMapSweepSpec>)=>void;meshOptions:ComplexMapMeshOptions;onMeshOptions:(options:ComplexMapMeshOptions)=>void;mesh:ComplexMapSweepBuild|null;showError:boolean;onShowError:(show:boolean)=>void;current:boolean};
 const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1e4,step=.1)=><label>{label}<input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={e=>{if(e.target.value.trim()&&Number.isFinite(+e.target.value))set(Math.max(min,Math.min(max,+e.target.value)));}}/></label>;
@@ -18,9 +19,12 @@ const windingExplanations = {
   'phase-budget':'Phase sampling did not support a stable winding within the refinement limit.',
 };
 
-function SavedContourPreimages({ workbench: w }: { workbench: ComplexMapWorkbench }) {
+function SavedContourPreimages({ workbench: w, canPin, onSelect }: {
+  workbench: ComplexMapWorkbench; canPin: boolean; onSelect: (candidate: ComplexMapLinkedPoint) => void;
+}) {
   const { re, im } = w.preimageTargetFields;
   const { preimageAvailability: availability, preimageJob: job } = w;
+  const locations = w.preimageLocations;
   const target = { re: Number(re), im: Number(im) };
   const validTarget = re.trim() !== '' && im.trim() !== '' && [target.re, target.im].every(Number.isFinite);
   const unavailable = {
@@ -59,6 +63,28 @@ function SavedContourPreimages({ workbench: w }: { workbench: ComplexMapWorkbenc
             ? `The target lies on or near the mapped ${polygon ? 'polygon' : 'circle'}.` : windingExplanations[job.value.windingIssue]}</small>}
         {job.value.count !== null && <small>Counts multiplicity using numerical winding and rational pole estimates.{polygon && ' The count uses counterclockwise winding.'}</small>}
       </div>}
+      {(job.value?.count ?? 0) > 0 && <>
+        <button type="button" onClick={w.locatePreimages} disabled={locations.state === 'running'}>Locate preimages</button>
+        {locations.state === 'running' && <div role="status">
+          Searching for locations… <button type="button" onClick={locations.cancel}>Cancel location search</button>
+        </div>}
+        {(locations.state === 'error' || locations.state === 'cancelled') && <p role="status">
+          {locations.error ?? 'Location search cancelled.'}
+        </p>}
+        {locations.value && <div data-testid="complex-map-preimage-locations">
+          <p role="status">{locations.value.candidates.length} numerical {locations.value.candidates.length === 1 ? 'location' : 'locations'}
+            {' · estimated count '}{job.value?.count}{' with multiplicity'}</p>
+          <small>The bounded search may miss locations.{locations.value.limited && ' The search reached its evaluation limit.'}
+            {locations.value.precisionLimited && ' Some positions could not be resolved at floating-point precision.'}
+            {locations.value.boundaryUncertain && ' Locations too close to the contour were withheld.'}</small>
+          <div className="complex-map-row">
+            {locations.value.candidates.map(candidate => <button type="button" data-testid="complex-map-contour-preimage-candidate"
+              key={`${candidate.u},${candidate.v}`} disabled={!canPin} onClick={() => onSelect(candidate)}>
+              Pin z = {complexText({ re: candidate.u, im: candidate.v })} · residual {candidate.inverse?.residual.toExponential(1)}
+            </button>)}
+          </div>
+        </div>}
+      </>}
     </>}
   </section>;
 }
@@ -117,7 +143,9 @@ function SavedContourComparison({ workbench: w }: { workbench: ComplexMapWorkben
   </section>;
 }
 
-export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
+export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps & {
+  onSelectContourPreimage: (candidate: ComplexMapLinkedPoint) => void;
+}){
   const {workbench:w,meshOptions:o,onMeshOptions:set}=props;
   const contourResult=w.contourResult;
   const seriesResult=w.seriesResult;
@@ -173,7 +201,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       </div>
       {w.savedContourMessage&&<small role="status">{w.savedContourMessage}</small>}
     </div>
-    <SavedContourPreimages workbench={w} />
+    <SavedContourPreimages workbench={w} canPin={props.current} onSelect={props.onSelectContourPreimage} />
     <SavedContourComparison workbench={w} />
     {contourResult&&<div data-testid="complex-map-contour-result">
       <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
