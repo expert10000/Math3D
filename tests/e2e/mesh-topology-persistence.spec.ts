@@ -1,3 +1,4 @@
+import { expectGeometryWireframe } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -130,7 +131,12 @@ async function openGeometryBoxForObjectMode(page: Page): Promise<void> {
   await clickGeometryControl(page, "geometry-mode-procedural");
   await clickGeometryControl(page, "geometry-workflow-step-create");
   await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
-  await page.getByTestId("geometry-gallery-card-box").dblclick();
+  const gallery = page.getByTestId("geometry-add-object-panel");
+  const search = gallery.getByTestId("geometry-gallery-search");
+  await search.fill("Box");
+  await expect(gallery.getByTestId("geometry-gallery-card-box")).toBeVisible();
+  await search.press("Enter");
+  await page.getByTestId("geometry-add-object").filter({ visible: true }).click();
   await expect(page.getByTestId("geometry-inspector-summary")).toHaveAttribute("data-phase", "selected");
   await clickGeometryControl(page, "geometry-workflow-step-transform");
   await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
@@ -706,9 +712,7 @@ test.describe("Mesh topology persistence and handoff", () => {
       await expect(page.getByTestId("geometry-right-linked-mesh-source")).toContainText(/Linked Mesh edit source/i);
       await expect(page.getByTestId("geometry-right-linked-mesh-source")).toContainText(/Latest: Face subdivide/i);
       await expect(page.getByTestId("geometry-right-linked-mesh-source")).toContainText(/Round-trip linked/i);
-      await page.getByText("Display options", { exact: true }).click();
-      await expect(await firstVisible(page.getByRole("checkbox", { name: "Wireframe", exact: true }))).toBeChecked();
-      await page.getByText("Display options", { exact: true }).click();
+      await expectGeometryWireframe(page);
       await page.getByTestId("geometry-roundtrip-demo-include-transform").check();
       await expect(page.getByTestId("geometry-roundtrip-demo-save-details")).toContainText(
         /Includes: mesh, topology history, transform/
@@ -772,9 +776,7 @@ test.describe("Mesh topology persistence and handoff", () => {
       await expect(page.getByTestId("geometry-mesh-topology-source-history")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText(/Mesh topology source history/i).first()).toBeVisible();
       await expect(page.getByText(/Latest: Bevel edge/i).first()).toBeVisible();
-      await page.getByText("Display options", { exact: true }).click();
-      await expect(await firstVisible(page.getByRole("checkbox", { name: "Wireframe", exact: true }))).toBeChecked();
-      await page.getByText("Display options", { exact: true }).click();
+      await expectGeometryWireframe(page);
       await expect(page.getByTestId("geometry-restore-mesh-before")).toBeEnabled();
       await page.getByTestId("geometry-restore-mesh-before").click();
       await expect(page.getByTestId("workspace-header").getByRole("button", { name: "Mesh", exact: true })).toHaveAttribute("aria-pressed", "true");

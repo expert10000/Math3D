@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GEOMETRY_OBJECT_REGISTRY, type GeometryObject, type GeometryObjectMaterial, type GeometryObjectTransform, type GeometryParamDef } from "../geometry/proceduralObjects";
 import type { GeometryInvariant, inspectGeometryDefinition } from "../geometry/objectInspector";
 import { isGeometryScenePoint, type SceneExplorerEntry, type SceneExplorerLink } from "../geometry/sceneExplorer";
@@ -18,6 +18,13 @@ const numeric = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6, min
 export function GeometryInspectorNavigation({ tab, onChange, header }: {
   tab: GeometryObjectInspectorTab; onChange: (tab: GeometryObjectInspectorTab) => void; header: ReactNode;
 }) {
+  const advanced = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    if (advanced.current && advancedTabs.some(([id]) => id === tab)) {
+      advanced.current.open = true;
+    }
+  }, [tab]);
+
   return <header className="geometry-object-inspector-header">
     <h2>Inspector</h2>
     {header}
@@ -37,8 +44,7 @@ export function GeometryInspectorNavigation({ tab, onChange, header }: {
           document.getElementById(tabId(destination))?.focus();
         }}>{label}</button>)}
     </div>
-    <details className="geometry-object-inspector-advanced" data-testid="geometry-inspector-advanced"
-      open={advancedTabs.some(([id]) => id === tab) || undefined}>
+    <details ref={advanced} className="geometry-object-inspector-advanced" data-testid="geometry-inspector-advanced">
       <summary>Advanced</summary>
       <div className="geometry-object-inspector-buttons">
         {advancedTabs.map(([id, label]) => <button key={id} type="button" id={tabId(id)} data-testid={tabId(id)}
