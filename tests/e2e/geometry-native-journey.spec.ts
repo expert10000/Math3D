@@ -4,6 +4,54 @@ import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
 
+test("Geometry keeps a sphere tangent while moving and supports a relative position", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await page.evaluate(() => localStorage.setItem("math3d.geometry.scene-references.v1", JSON.stringify({
+      axis: "xy", offset: 2, board: { enabled: true, rows: 8, columns: 8, cellSize: 1 },
+    })));
+    await page.reload();
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as reference width=2 height=2 depth=2 x=2 y=3 name=Reference\nselect reference");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
+    await page.getByTestId("geometry-gallery-card-sphere").click();
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    await placement.getByLabel("Sphere placement", { exact: true }).selectOption("tangent-to-plane");
+    await placement.getByRole("spinbutton", { name: "radius", exact: true }).fill("1");
+    await placement.getByRole("checkbox", { name: "Maintain contact after placement", exact: true }).check();
+    const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    const rect = (await canvas.boundingBox())!;
+    await canvas.hover({ position: { x: rect.width / 2, y: rect.height * 0.35 } });
+    await expect(placement.getByTestId("geometry-placement-status")).toContainText("Snap · Plane tangency");
+    await placement.getByRole("button", { name: "Confirm placement", exact: true }).click();
+    await expect(placement).toBeHidden();
+
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    const z = page.getByTestId("geometry-transform-position-z");
+    await expect(z).toHaveValue("3");
+    await z.fill("8");
+    await expect(z).toHaveValue("3");
+    await page.getByTestId("geometry-transform-scale-z").fill("2");
+    await expect(z).toHaveValue("4");
+    await page.getByRole("button", { name: "Release plane contact", exact: true }).click();
+    await page.getByText("Relative placement", { exact: true }).click();
+    await page.getByLabel("Reference centre", { exact: true }).selectOption({ label: "Reference" });
+    await page.getByLabel("Offset Z", { exact: true }).fill("2");
+    await page.getByRole("button", { name: "Apply relative position", exact: true }).click();
+    await expect(page.getByTestId("geometry-transform-position-x")).toHaveValue("2");
+    await expect(page.getByTestId("geometry-transform-position-y")).toHaveValue("3");
+    await expect(z).toHaveValue("2");
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry workspace densities reclaim the top of the desktop viewport", async () => {
   let app: LaunchedSurfaceApp | null = null;
   try {

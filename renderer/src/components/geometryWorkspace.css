@@ -130,6 +130,30 @@
   gap: 5px;
 }
 
+.geometry-placement-options label { flex-wrap: wrap; max-width: 100%; }
+.geometry-placement-options :is(select, input[type="number"]) { max-width: 100%; min-width: 0; }
+.geometry-placement-options input[type="number"] { width: 7rem; }
+.geometry-precise-controls form { display: grid; gap: 7px; padding-block: 6px; }
+.geometry-precise-controls form label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.geometry-precise-controls select { max-width: 100%; }
+.geometry-precise-offsets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.geometry-precise-offsets input { box-sizing: border-box; min-width: 0; width: 100%; }
+.geometry-snap-readout {
+  position: absolute;
+  z-index: 8;
+  right: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--workspace-control-active-border);
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
 .geometry-placement-parameters {
   display: grid;
   gap: 5px;
