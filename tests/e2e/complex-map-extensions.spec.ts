@@ -410,7 +410,45 @@ test('Complex Map locates and pins preimages inside a qualified saved contour', 
     await expect(count).toContainText('Estimated preimages: 2');
     await locate.click();
     await expect(candidates).toHaveCount(1);
-    await expect(locations).toContainText('1 numerical location · estimated count 2 with multiplicity');
+    await expect(locations).toContainText('1 numerically qualified region · estimated count 2 with multiplicity');
+    await expect(candidates.first()).toContainText('local count 2');
+
+    await lab.getByLabel('Contour radius', { exact: true }).fill('1.5');
+    await save.click();
+    await setFunction('(z-0.137)^12');
+    await expect(count).toContainText('Estimated preimages: 12');
+    await locate.click();
+    await expect(candidates).toHaveCount(1);
+    await expect(candidates.first()).toContainText('radius 0.00600 · local count 12');
+    await candidates.first().click();
+    await expect.poll(async () => Math.hypot(
+      Number(await point.getAttribute('data-u')) - .137,
+      Number(await point.getAttribute('data-v')),
+    )).toBeLessThan(.006);
+
+    await setFunction('z^2*(z-1)');
+    await expect(locations).toHaveCount(0);
+    await expect(count).toContainText('Estimated preimages: 3');
+    await locate.click();
+    await expect(candidates).toHaveCount(2);
+    await expect(candidates.nth(0)).toContainText('local count 2');
+    await expect(candidates.nth(1)).toContainText('local count 1');
+
+    const target = study.getByLabel('Target Re(w)', { exact: true });
+    await target.fill('1');
+    await expect(locations).toHaveCount(0);
+    await target.fill('0');
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(count).toContainText('Estimated preimages: 3');
+    await expect(locations).toHaveCount(0);
+
+    await setFunction('z');
+    await target.fill('1.495');
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(count).toContainText('Estimated preimages: 1');
+    await locate.click();
+    await expect(locations).toContainText('Regions too close to the saved boundary were withheld.');
+    await expect(candidates).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
 

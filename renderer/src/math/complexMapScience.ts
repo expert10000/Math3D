@@ -2,7 +2,7 @@ import { C, add, sub, mul, div, scale, abs, sqrt, type Complex } from './complex
 import { createComplexMapInspector, type MapValue } from './complexMapInspection';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
 import { findComplexMapPreimages } from './complexMapInverse';
-import { inspectRationalFunction } from './rationalInspector';
+import { inspectRationalFunction, type RationalInspection } from './rationalInspector';
 import type { ComplexMapSweepSpec } from './complexMapSweep';
 
 export const complexText = (z: Complex, digits=5) => `${Number(z.re.toPrecision(digits))} ${z.im<0?'−':'+'} ${Number(Math.abs(z.im).toPrecision(digits))}i`;
@@ -87,7 +87,8 @@ type ContourWinding = { winding:number|null; windingIssue:WindingIssue|null; win
 const unresolvedWinding = (windingIssue:WindingIssue,windingSamples=0):ContourWinding =>
   ({winding:null,windingIssue,windingSamples});
 
-function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean,target?:Complex):ContourWinding {
+function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean,
+  target?:Complex,maxSamples=MAX_WINDING_SAMPLES):ContourWinding {
   const sampler=contourSampler(config);
   if(!sampler)return unresolvedWinding('open');
   const targetMagnitude = target ? componentMagnitude(target) : 0;
@@ -151,7 +152,7 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
   };
   for(let divisions=Math.ceil(INITIAL_WINDING_STEPS/sampler.edges);
     (divisions+1)*sampler.edges<=MAX_WINDING_STEPS_PER_GRID &&
-      samples+(2*divisions+1)*sampler.edges<=MAX_WINDING_SAMPLES;
+      samples+(2*divisions+1)*sampler.edges<=maxSamples;
     divisions*=2){
     const regular=measureGrid(divisions,false);
     if(regular.issue)return unresolvedWinding(regular.issue,samples);
@@ -270,16 +271,23 @@ function preparePreimageBoundary(spec: ComplexMapSweepSpec, region: PreimageRegi
 
 /** Estimate the argument-principle count on a fixed, counterclockwise boundary. */
 export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex): ContourPreimageCount {
-  const unavailable = (issue: string): ContourPreimageCount => ({
-    winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, count: null, issue,
-  });
   const boundary = preparePreimageBoundary(spec, region, target);
-  if (typeof boundary === 'string') return unavailable(boundary);
+  if (typeof boundary === 'string') return unavailablePreimageCount(boundary);
   const rational = inspectRationalFunction(spec.fExpr);
   if (!rational || rational.error) {
-    return unavailable((rational?.unresolvedCancellation || rational?.unresolvedPoleMultiplicity) && rational.error
+    return unavailablePreimageCount((rational?.unresolvedCancellation || rational?.unresolvedPoleMultiplicity) && rational.error
       ? rational.error : 'Rational pole information is unavailable for this map.');
   }
+  return countPreimagesOnBoundary(boundary, rational, mapFunction(spec), target);
+}
+
+const unavailablePreimageCount = (issue: string): ContourPreimageCount => ({
+  winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, count: null, issue,
+});
+
+function countPreimagesOnBoundary(boundary: Pick<PreimageBoundary, 'contour' | 'turnsAround'>,
+  rational: RationalInspection, fn: ComplexFunction,
+  target: Complex, maxSamples = MAX_WINDING_SAMPLES): ContourPreimageCount {
   let poleMultiplicity = 0;
   for (const pole of rational.poles) {
     const turns = boundary.turnsAround(pole.point);
@@ -287,30 +295,72 @@ export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: 
     poleMultiplicity += turns * pole.order;
   }
   const removableTurns = rational.removable.map(point => boundary.turnsAround(point.point));
-  if (removableTurns.includes(null)) return unavailable(`A removable point lies on or near the saved ${region.kind}.`);
+  if (removableTurns.includes(null)) return unavailablePreimageCount(`A removable point lies on or near the saved ${boundary.contour.kind}.`);
 
-  const winding = estimateContourWinding(boundary.contour, mapFunction(spec), () => false, target);
+  const winding = estimateContourWinding(boundary.contour, fn, () => false, target, maxSamples);
   if (winding.winding === null) return { ...winding, poleMultiplicity, count: null };
   if (removableTurns.includes(1)) {
-    return { ...winding, poleMultiplicity, count: null, issue: `The saved ${region.kind} contains a removable point in the original function.` };
+    return { ...winding, poleMultiplicity, count: null, issue: `The saved ${boundary.contour.kind} contains a removable point in the original function.` };
   }
   const count = winding.winding + poleMultiplicity;
   return count >= 0 ? { ...winding, poleMultiplicity, count }
     : { ...winding, poleMultiplicity, count: null, issue: 'The winding disagrees with the enclosed pole estimate.' };
 }
 
-/** Locate candidates for an already qualified count using the same boundary. */
-export function locateComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex) {
+const MAX_PREIMAGE_DISK_CHECKS = 24;
+const MAX_PREIMAGE_DISK_SAMPLES = 65_536;
+const PREIMAGE_DISK_RADIUS_FRACTION = .002;
+
+/** Check disjoint neighborhoods of inverse candidates against an already qualified count. */
+export function locateComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex,
+  expectedCount: number) {
   const boundary = preparePreimageBoundary(spec, region, target);
   if (typeof boundary === 'string') throw new Error(boundary);
+  if (!Number.isSafeInteger(expectedCount) || expectedCount <= 0) throw new Error('A qualified positive count is required.');
+  const rational = inspectRationalFunction(spec.fExpr);
+  if (!rational || rational.error) throw new Error('Rational pole information is unavailable for this map.');
+
+  const fn = mapFunction(spec);
+  const { uMin, uMax, vMin, vMax } = boundary.bounds;
+  const radius = PREIMAGE_DISK_RADIUS_FRACTION * Math.min(uMax - uMin, vMax - vMin);
   const search = findComplexMapPreimages({ ...spec, ...boundary.bounds }, target, { allVisibleSheets: false });
-  let boundaryUncertain = false;
-  const candidates = search.solutions.filter(point => {
-    const side = boundary.turnsAround(C(point.u, point.v), point.positionUncertainty);
+  const candidates: (typeof search.solutions[number] & { radius: number; count: number })[] = [];
+  let remaining = expectedCount;
+  let checks = 0, samples = 0;
+  let limited = search.limited, precisionLimited = search.precisionLimited, boundaryUncertain = false;
+  let evidenceConflict = false;
+  // Flat residuals near repeated roots can fool Newton. Start with the best
+  // residuals, but accept a location only when winding supports a positive local count.
+  const ranked = [...search.solutions].sort((a, b) => a.inverse!.residual - b.inverse!.residual);
+  for (const point of ranked) {
+    const center = C(point.u, point.v);
+    const side = boundary.turnsAround(center, radius);
     if (side === null) boundaryUncertain = true;
-    return side === 1;
-  });
-  return { candidates, limited: search.limited, precisionLimited: search.precisionLimited, boundaryUncertain };
+    if (side !== 1) continue;
+    if ((point.positionUncertainty ?? 0) >= radius) { precisionLimited = true; continue; }
+    if (candidates.some(other => Math.hypot(other.u - point.u, other.v - point.v) <= 2 * radius)) continue;
+    const sampleBudget = MAX_PREIMAGE_DISK_SAMPLES - samples;
+    if (checks >= MAX_PREIMAGE_DISK_CHECKS || sampleBudget < 2 * INITIAL_WINDING_STEPS + 1) { limited = true; break; }
+    checks++;
+    const disk = {
+      contour: { ...DEFAULT_CONTOUR, center, radius },
+      turnsAround: (p: Complex) => circleTurnsAround({ center, radius }, p),
+    };
+    const result = countPreimagesOnBoundary(disk, rational, fn, target, Math.min(MAX_WINDING_SAMPLES, sampleBudget));
+    samples += result.windingSamples;
+    if (result.windingIssue === 'phase-budget') limited = true;
+    if (result.count === null || result.count <= 0) continue;
+    if (result.count > remaining) { evidenceConflict = true; break; }
+    candidates.push({ ...point, radius, count: result.count });
+    remaining -= result.count;
+    if (remaining === 0) break;
+  }
+  candidates.sort((a, b) => a.u - b.u || a.v - b.v);
+  return {
+    candidates: evidenceConflict ? [] : candidates,
+    remaining: evidenceConflict ? expectedCount : remaining,
+    limited, precisionLimited, boundaryUncertain, evidenceConflict,
+  };
 }
 
 const MAX_QUADRATURE_EVALUATIONS = 20000;

@@ -72,15 +72,20 @@ function SavedContourPreimages({ workbench: w, canPin, onSelect }: {
           {locations.error ?? 'Location search cancelled.'}
         </p>}
         {locations.value && <div data-testid="complex-map-preimage-locations">
-          <p role="status">{locations.value.candidates.length} numerical {locations.value.candidates.length === 1 ? 'location' : 'locations'}
+          <p role="status">{locations.value.candidates.length} numerically qualified {locations.value.candidates.length === 1 ? 'region' : 'regions'}
             {' · estimated count '}{job.value?.count}{' with multiplicity'}</p>
-          <small>The bounded search may miss locations.{locations.value.limited && ' The search reached its evaluation limit.'}
+          <small>Each disk reports a local count with multiplicity.
+            {locations.value.evidenceConflict ? ' The local counts disagree with the saved contour count.'
+              : locations.value.remaining > 0 && (' Unlocated count with multiplicity: ' + locations.value.remaining + '.')}
+            {locations.value.limited && ' A search or winding limit was reached.'}
             {locations.value.precisionLimited && ' Some positions could not be resolved at floating-point precision.'}
-            {locations.value.boundaryUncertain && ' Locations too close to the contour were withheld.'}</small>
+            {locations.value.boundaryUncertain && ' Regions too close to the saved boundary were withheld.'}</small>
           <div className="complex-map-row">
             {locations.value.candidates.map(candidate => <button type="button" data-testid="complex-map-contour-preimage-candidate"
-              key={`${candidate.u},${candidate.v}`} disabled={!canPin} onClick={() => onSelect(candidate)}>
-              Pin z = {complexText({ re: candidate.u, im: candidate.v })} · residual {candidate.inverse?.residual.toExponential(1)}
+              key={`${candidate.u},${candidate.v}`} disabled={!canPin}
+              onClick={() => onSelect(candidate.count === 1 ? candidate : { ...candidate, inverse: undefined })}>
+              {candidate.count === 1 ? 'Pin near z = ' : 'Pin region center at z = '}{complexText({ re: candidate.u, im: candidate.v })}
+              {' · radius '}{candidate.radius.toPrecision(3)}{' · local count '}{candidate.count}
             </button>)}
           </div>
         </div>}

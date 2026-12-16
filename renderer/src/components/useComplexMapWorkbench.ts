@@ -138,11 +138,12 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
       ? { kind: 'contour-preimages', source: contourSource, region: savedRegion, target: preimageTarget }
       : null;
   const preimageJob = useComplexMapTask(preimageTask);
-  const locationKey = preimageTask && openedContour && (preimageJob.value?.count ?? 0) > 0
-    ? JSON.stringify(['contour-preimage-locations', preimageJob.key, openedContour.contourId, contourDocumentRevision]) : null;
+  const expectedCount = preimageJob.value?.count ?? 0;
+  const locationKey = preimageTask && openedContour && expectedCount > 0
+    ? JSON.stringify(['contour-preimage-locations', preimageJob.key, expectedCount, openedContour.contourId, contourDocumentRevision]) : null;
   const locationTask: Extract<ComplexMapTask, { kind: 'contour-preimage-locations' }> | null =
     locationKey && locationRequest === locationKey && preimageTask
-      ? { ...preimageTask, kind: 'contour-preimage-locations' } : null;
+      ? { ...preimageTask, kind: 'contour-preimage-locations', expectedCount } : null;
   const preimageLocations = useComplexMapTask(locationTask, locationKey ?? undefined);
   useEffect(() => { setLocationRequest(null); }, [locationKey]);
   function locatePreimages() {
