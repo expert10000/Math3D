@@ -71,8 +71,8 @@ test("Number Theory scans all Hensel seeds offline and preserves saved studies",
     await precision.fill("3");
     await coefficients.fill("0, 0, -1, 1");
     await scan.click();
-    const singular = table.getByRole("row").filter({ has: padic.getByRole("button", { name: "Use seed 0" }) });
-    const simple = table.getByRole("row").filter({ has: padic.getByRole("button", { name: "Use seed 1" }) });
+    const singular = table.getByRole("row", { name: /Use seed 0$/ });
+    const simple = table.getByRole("row", { name: /Use seed 1$/ });
     await expect(singular.getByRole("cell").nth(0)).toHaveText(/= 27$/);
     await expect(singular.getByRole("cell").nth(1)).toHaveText("0, 9, 18");
     await expect(singular).toContainText("Singular candidates");

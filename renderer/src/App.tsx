@@ -37264,7 +37264,7 @@ const App: React.FC = () => {
     const { min, max } = volumeScalarRange;
     if (!Number.isFinite(min) || !Number.isFinite(max)) return;
     const hasZero = min <= 0 && max >= 0;
-    const fallback = hasZero ? 0 : (min + max) * 0.5;
+    const fallback = hasZero ? 0 : min + (max - min) * 0.5;
     if (!Number.isFinite(volumeIsoValue) || volumeIsoValue < min || volumeIsoValue > max) {
       setVolumeIsoValue(fallback);
     }
