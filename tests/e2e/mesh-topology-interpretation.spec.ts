@@ -630,6 +630,7 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     const report = page.getByTestId("mesh-report-workspace");
     const card = report.getByTestId("mesh-report-self-crossings");
     const showCrossing = card.getByRole("button", { name: "Show f1 × f3 in Mesh", exact: true });
+    const showRecorded = card.getByRole("button", { name: "Show recorded revision for f1 × f3", exact: true });
     const crossingView = () => page.evaluate(() => (window as Window & {
       __MATH3D_E2E_MESH_CROSSING__?: () => unknown;
     }).__MATH3D_E2E_MESH_CROSSING__?.() ?? null);
@@ -686,13 +687,28 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!).meshReports[0]);
     expect(saved.evidence.selfCrossingEvidence).toEqual(exported.selfCrossingEvidence);
 
-    await closeReport();
+    await report.getByLabel("Mesh report evidence source").selectOption(saved.id);
+    await section("Overview");
+    const patches = [1, 3].map(face => before.indices.slice(face * 3, face * 3 + 3)
+      .flatMap(vertex => before.positions.slice(vertex * 3, vertex * 3 + 3)));
+    const originalCrossing = {
+      firstFace: 1, secondFace: 3, patches,
+      cameraTarget: { x: expect.closeTo(1.6, 6), y: expect.closeTo(.1, 6), z: expect.closeTo(.4, 6) },
+    };
+    const clear = indexed.getByRole("button", { name: "Clear reported crossing", exact: true });
+    await showCrossing.click();
+    await expect(report).toBeHidden();
+    await expect.poll(crossingView).toMatchObject({ ...originalCrossing, recordedRevision: null });
+    await clear.click();
+    await expect.poll(crossingView).toBeNull();
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+
     await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
     await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(before.revision);
     await openReport();
     await report.getByLabel("Mesh report evidence source").selectOption("");
     await section("Overview");
-    const edited = await sourceSnapshot(page);
+    const edited = await sourceSnapshot(page, true);
     await expect(report.getByTestId("mesh-report-overview")).toContainText(`revision ${edited.revision}`);
     await expect(card).toHaveCount(0);
     await closeReport();
@@ -709,11 +725,19 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     await report.getByLabel("Mesh report evidence source").selectOption(saved.id);
     await expect(report.getByTestId("mesh-report-snapshot-status")).toContainText("Historical source generation");
     await checkFullEvidence(before.checksum);
-    await expect(showCrossing).toBeDisabled();
-    await expect(card).toContainText("The active Mesh revision or checksum differs from the report.");
+    await expect(showRecorded).toBeEnabled();
+    await expect(showCrossing).toHaveCount(0);
     await expect.poll(crossingView).toBeNull();
 
     await closeReport();
+    const project = freezeControls(page);
+    const savedEdited = await project.save();
+    const entry = savedEdited.workspace.entries.find((item: any) => item.expected.id === edited.id);
+    expect(entry?.expected).toMatchObject({ revision: edited.revision, structuralHash: edited.structuralHash });
+    expect(entry?.checkpoint.source.resource.checksum).toEqual(before.checksum);
+    expect(savedEdited.meshReports.find((snapshot: any) => snapshot.id === saved.id).evidence.selfCrossingEvidence)
+      .toEqual(exported.selfCrossingEvidence);
+    await project.hide();
     await page.reload();
     await openLastSavedProject(page);
     const document = page.getByTestId(`project-open-${before.id}`).or(page.getByTestId(`project-dashboard-document-${before.id}`))
@@ -724,19 +748,15 @@ test("Mesh carries self-crossing evidence through report export, edits and Proje
     await checkFullEvidence(before.checksum);
     const reopened = await sourceSnapshot(page, true);
     expect(reopened).toMatchObject({
-      id: before.id, revision: before.revision, structuralHash: before.structuralHash, checksum: before.checksum,
-      positions: before.positions, indices: before.indices,
+      id: edited.id, revision: edited.revision, structuralHash: edited.structuralHash, checksum: edited.checksum,
+      positions: edited.positions, indices: edited.indices, history: edited.history,
     });
-    await showCrossing.click();
+    expect(reopened.checksum).not.toBe(before.checksum);
+    await showRecorded.click();
     await expect(report).toBeHidden();
-    const patches = [1, 3].map(face => reopened.indices.slice(face * 3, face * 3 + 3)
-      .flatMap(vertex => reopened.positions.slice(vertex * 3, vertex * 3 + 3)));
-    await expect.poll(crossingView).toMatchObject({
-      firstFace: 1, secondFace: 3, patches,
-      cameraTarget: { x: expect.closeTo(1.6, 6), y: expect.closeTo(.1, 6), z: expect.closeTo(.4, 6) },
-    });
+    await expect.poll(crossingView).toMatchObject({ ...originalCrossing, recordedRevision: before.revision });
+    await expect(indexed).toContainText(`from recorded revision ${before.revision}. Active Mesh revision ${reopened.revision}.`);
     expect(await sourceSnapshot(page, true)).toEqual(reopened);
-    const clear = indexed.getByRole("button", { name: "Clear reported crossing", exact: true });
     await clear.click();
     await expect.poll(crossingView).toBeNull();
 

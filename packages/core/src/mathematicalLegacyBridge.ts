@@ -1,5 +1,5 @@
 import { MATHEMATICAL_AST_LIMITS, MATHEMATICAL_FUNCTIONS, validateMathematicalAst,
-  type MathematicalAst, type MathematicalFunction, type MathematicalNode } from "./mathematicalAst";
+  type MathematicalAst, type MathematicalCallName, mathematicalCallArity, type MathematicalNode } from "./mathematicalAst";
 import { formatMathematicalExpression, formatMathematicalLatex, parseMathematicalExpression } from "./mathematicalParser";
 import { prepareMathExpression, type MathExpressionNode, type MathExpressionProfile,
   type MathExpressionResult } from "./mathExpressionService";
@@ -52,9 +52,9 @@ export function portableAstFromLegacyTree(tree: MathExpressionNode, profile: "gr
       case "call": {
         // Graph log is base 10; Real log is natural. Do not equate these spellings.
         const name=n.name==="log" ? profile==="graph"?"log10":"ln" : n.name;
-        if (!functions.has(name) || n.arguments.length!==1)
+        if (!functions.has(name) || n.arguments.length!==mathematicalCallArity(name))
           throw new UnsupportedBridge("Legacy function '"+n.name+"' is not in the portable dialect.");
-        return {kind:"call",name:name as MathematicalFunction,args:[child(n.arguments[0])]};
+        return {kind:"call",name:name as MathematicalCallName,args:n.arguments.length===2?[child(n.arguments[0]),child(n.arguments[1])]:[child(n.arguments[0])]};
       }
     }
   }

@@ -16,7 +16,8 @@ export type LaunchedSurfaceApp = {
 
 export async function launchSurfaceApp(
   extraEnv: Record<string, string | undefined> = {},
-  reuseProfileDir?: string
+  reuseProfileDir?: string,
+  startupTimeout?: number,
 ): Promise<LaunchedSurfaceApp> {
   if (reuseProfileDir && (path.resolve(path.dirname(reuseProfileDir)) !== path.resolve(os.tmpdir()) || !path.basename(reuseProfileDir).startsWith("math3d-e2e-surface-")))
     throw new Error("Only a surface test's temporary profile can be reused.");
@@ -39,6 +40,7 @@ export async function launchSurfaceApp(
   });
 
   const page = await app.firstWindow();
+  if (startupTimeout) page.setDefaultNavigationTimeout(startupTimeout);
   await page.waitForLoadState("domcontentloaded");
   await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
 
@@ -48,7 +50,7 @@ export async function launchSurfaceApp(
 export async function closeSurfaceApp(ctx: LaunchedSurfaceApp | null): Promise<void> {
   if (!ctx) return;
   await ctx.app.close();
-  rmSync(ctx.profileDir, { recursive: true, force: true });
+  rmSync(ctx.profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 }
 
 export async function resetSurfaceAppState(page: Page): Promise<void> {

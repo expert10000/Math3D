@@ -16,7 +16,7 @@ export function portableGraphNumericAst(ast: Graph2DExpressionAst, variables: re
         case "number": case "symbol": return true;
         case "unary": return valid(node.operand, depth + 1);
         case "binary": return valid(node.left, depth + 1) && valid(node.right, depth + 1);
-        case "call": return valid(node.argument, depth + 1);
+        case "call": return valid(node.argument, depth + 1) && (!node.secondArgument||valid(node.secondArgument,depth+1));
       }
     };
     if (!valid(ast.root, 0)) return null;

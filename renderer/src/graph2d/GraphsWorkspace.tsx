@@ -282,6 +282,9 @@ type Props = {
   onPromotionCreate?: (promotion: Graph2DAnyPromotion) => void;
   onPromotionLocate?: (id: string) => void;
   onPromotionRegenerate?: (id: string, mode: "replace" | "fork") => void;
+  onRevolutionSave?: (id: string, options: import("@math3d/core").Graph2DRevolveOptions) => Promise<string>;
+  onRevolutionDemo?: () => void;
+  existingRevolutionStudy?: import("@math3d/core").Graph2DRevolveOptions;
   onComplexContourPlace?: (target: import("@math3d/core").ComplexAnalysisDocument) => void;
   onComplexExplorerOpen?: (target: import("@math3d/core").ComplexAnalysisDocument | null, view: GraphComplexView) => void;
   onComplexExplorerContour?: (target: import("@math3d/core").ComplexAnalysisDocument) => void;
@@ -375,7 +378,8 @@ type Props = {
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
 export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
-  onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
+  onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onRevolutionSave, onRevolutionDemo, existingRevolutionStudy,
+  onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
   onOpenPreset, onResumeCheckpoint, onCopyProject,
   onExportPersonalProject, onCopyGraphDefinition, onPreviewPersonalImport, onImportPersonalProject,
   savedVectorField3D, openVectorField3DRequest, onSaveVectorField3D, onPinVectorField3DBaseline,
@@ -4132,7 +4136,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       </div>}
     </section>}
     {onPromotionCreate && onPromotionLocate && onPromotionRegenerate && <Graph2DPromotionPanel document={document}
-      promotions={promotions} onCreate={onPromotionCreate} onLocate={onPromotionLocate} onRegenerate={onPromotionRegenerate} />}
+      promotions={promotions} onCreate={onPromotionCreate} onLocate={onPromotionLocate} onRegenerate={onPromotionRegenerate}
+      onRevolutionSave={onRevolutionSave} existingStudy={existingRevolutionStudy} />}
     <section className="graph2d-inspector-source" aria-label="Source and sampling details">
       <h3>Source and sampling</h3>
       <dl className="graph2d-inspector-details">
@@ -4837,6 +4842,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
               </div>}
               <div className="graph2d-toolbar-group" role="group" aria-label="Navigation">
                 <span>Navigate</span>
+                {!presentation && onRevolutionDemo && <button type="button" onClick={event => {
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  onRevolutionDemo(); openInspector();
+                }}>Load torus profile</button>}
                 <button type="button" title="Focus the Graph inspector" onClick={event => {
                   event.currentTarget.closest("details")?.removeAttribute("open"); finishWheel(); openInspector();
                 }}>Inspector</button>

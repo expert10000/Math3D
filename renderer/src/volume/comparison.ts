@@ -11,6 +11,9 @@ export type VolumeAlignmentPolicy = "exact-grid" | "resample-b-to-a" | "common-t
 export type VolumeComparisonView = "a-b" | "a-difference" | "overlay" | "checkerboard" | "synchronized-probe";
 export type VolumeComparisonInput = { volume: VolumeObject; grid: VolumeGrid };
 export type VolumeComparisonNorms = { l1: number | null; l2: number | null; linfinity: number | null; rmse: number | null };
+export const VOLUME_COMPARISON_NORM_LABELS: Record<keyof VolumeComparisonNorms, string> = {
+  l1: "L1", l2: "L2", linfinity: "L∞", rmse: "RMSE",
+};
 export const VOLUME_COMPARISON_CHANGE_MASK = { unchanged: 0, changed: 1, unpaired: 2 } as const;
 export const VOLUME_COMPARISON_NO_PAIRS = "No finite A/B pairs on the comparison grid.";
 export type VolumeComparisonMetrics = {
@@ -21,6 +24,7 @@ export type VolumeComparisonMetrics = {
   absoluteMeanDifference: number | null;
   relativeMeanDifference: number | null;
   norms: VolumeComparisonNorms;
+  normsOutsideRange: (keyof VolumeComparisonNorms)[];
   correlation: number | null;
   changedVoxelCount: number;
   unchangedVoxelCount: number;
@@ -248,14 +252,17 @@ export const compareVolumes = (args: {
     args.commonTarget,
   );
   const count = aligned.a.length;
-  const signed = new Float32Array(count);
+  const signed = aligned.a instanceof Float64Array || aligned.b instanceof Float64Array
+    ? new Float64Array(count) : new Float32Array(count);
   const absolute = new Float32Array(count);
   const relative = new Float32Array(count);
   const changeMask = new Uint8Array(count);
   const threshold = Math.max(0, args.changeThreshold ?? 0);
   const epsilon = Math.max(Number.EPSILON, args.relativeEpsilon ?? 1e-12);
   signed.fill(Number.NaN); absolute.fill(Number.NaN); relative.fill(Number.NaN);
-  let finitePairCount = 0; let missingPairCount = 0; let signedSum = 0; let absoluteSum = 0; let relativeSum = 0; let squares = 0; let linfinity = 0;
+  let finitePairCount = 0, missingPairCount = 0, signedSum = 0, relativeSum = 0;
+  let scale = 0, scaledSignedSum = 0, scaledAbsoluteSum = 0, scaledSquares = 0;
+  let differenceUnit = 1;
   let changedVoxelCount = 0;
   const aRange = { minimum: Infinity, maximum: -Infinity }, bRange = { minimum: Infinity, maximum: -Infinity };
   for (let index = 0; index < count; index += 1) {
@@ -265,15 +272,60 @@ export const compareVolumes = (args: {
       missingPairCount += 1;
       continue;
     }
-    const difference = bv - av; const magnitude = Math.abs(difference); const relativeValue = magnitude / Math.max(Math.abs(av), epsilon);
-    signed[index] = difference; absolute[index] = magnitude; relative[index] = relativeValue;
-    finitePairCount += 1; signedSum += difference; absoluteSum += magnitude; relativeSum += relativeValue; squares += difference * difference; linfinity = Math.max(linfinity, magnitude);
+    const difference = bv - av;
+    const magnitude = Math.abs(difference);
+    const denominator = Math.max(Math.abs(av), epsilon);
+    const representable = Number.isFinite(difference);
+    let workingDifference = difference / differenceUnit;
+    if (!representable) {
+      // The exact difference of finite operands fits in half units. A norm that
+      // averages several pairs may still fit in the original units.
+      if (differenceUnit === 1) {
+        scale /= 2;
+        differenceUnit = 2;
+      }
+      workingDifference = bv / 2 - av / 2;
+    }
+    const workingMagnitude = Math.abs(workingDifference);
+    if (workingMagnitude > scale) {
+      const ratio = scale / workingMagnitude;
+      scaledSignedSum *= ratio;
+      scaledAbsoluteSum *= ratio;
+      scaledSquares *= ratio * ratio;
+      scale = workingMagnitude;
+    }
+    if (scale > 0) {
+      const normalized = workingDifference / scale;
+      scaledSignedSum += normalized;
+      scaledAbsoluteSum += Math.abs(normalized);
+      scaledSquares += normalized * normalized;
+    }
+    const relativeValue = representable ? magnitude / denominator : (workingMagnitude / denominator) * 2;
+    if (representable) {
+      signed[index] = difference;
+      absolute[index] = magnitude;
+    }
+    relative[index] = relativeValue;
+    finitePairCount += 1;
+    signedSum += difference;
+    relativeSum += relativeValue;
     aRange.minimum = Math.min(aRange.minimum, av);
     aRange.maximum = Math.max(aRange.maximum, av);
     bRange.minimum = Math.min(bRange.minimum, bv);
     bRange.maximum = Math.max(bRange.maximum, bv);
     if (magnitude > threshold) { changeMask[index] = VOLUME_COMPARISON_CHANGE_MASK.changed; changedVoxelCount += 1; }
   }
+  const restoreScale = (normalized: number): number | null => {
+    const value = (scale * normalized) * differenceUnit;
+    return Number.isFinite(value) ? value : null;
+  };
+  const norms: VolumeComparisonNorms = finitePairCount ? {
+    l1: restoreScale(scaledAbsoluteSum), l2: restoreScale(Math.sqrt(scaledSquares)), linfinity: restoreScale(1),
+    rmse: restoreScale(Math.sqrt(scaledSquares / finitePairCount)),
+  } : { l1: null, l2: null, linfinity: null, rmse: null };
+  const normsOutsideRange = finitePairCount
+    ? (Object.keys(norms) as (keyof VolumeComparisonNorms)[]).filter(key => norms[key] === null)
+    : [];
   const correlation = pairedPearson(aligned.a, aligned.b, finitePairCount, aRange, bRange);
   const stamp = args.now ?? Date.now();
   const prefix = `volume-compare:${args.a.volume.identity.volumeId}@${args.a.volume.identity.volumeRevision}:${args.b.volume.identity.volumeId}@${args.b.volume.identity.volumeRevision}:${stamp}`;
@@ -283,11 +335,12 @@ export const compareVolumes = (args: {
       finitePairCount,
       missingPairCount,
       finitePairFraction: count ? finitePairCount / count : 0,
-      signedMeanDifference: finitePairCount ? signedSum / finitePairCount : null,
-      absoluteMeanDifference: finitePairCount ? absoluteSum / finitePairCount : null,
-      relativeMeanDifference: finitePairCount ? relativeSum / finitePairCount : null,
-      norms: finitePairCount ? { l1: absoluteSum, l2: Math.sqrt(squares), linfinity, rmse: Math.sqrt(squares / finitePairCount) }
-        : { l1: null, l2: null, linfinity: null, rmse: null },
+      signedMeanDifference: finitePairCount ? Number.isFinite(signedSum) ? signedSum / finitePairCount
+        : restoreScale(scaledSignedSum / finitePairCount) : null,
+      absoluteMeanDifference: finitePairCount ? restoreScale(scaledAbsoluteSum / finitePairCount) : null,
+      relativeMeanDifference: finitePairCount && Number.isFinite(relativeSum) ? relativeSum / finitePairCount : null,
+      norms,
+      normsOutsideRange,
       correlation: correlation.value,
       changedVoxelCount,
       unchangedVoxelCount: finitePairCount - changedVoxelCount,

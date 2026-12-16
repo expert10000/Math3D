@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/14';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/15';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -44,8 +44,11 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
     case 'contour-preimages': return (data.winding === null || Number.isSafeInteger(data.winding))
       && Number.isSafeInteger(data.windingSamples) && data.windingSamples >= 0
       && (data.poleMultiplicity === null || (Number.isSafeInteger(data.poleMultiplicity) && data.poleMultiplicity >= 0))
+      && (data.excludedHoleMultiplicity === null
+        || (Number.isSafeInteger(data.excludedHoleMultiplicity) && data.excludedHoleMultiplicity >= 0))
       && (data.count === null || (Number.isSafeInteger(data.count) && data.count >= 0
-        && data.winding !== null && data.poleMultiplicity !== null && data.count === data.winding + data.poleMultiplicity))
+        && data.winding !== null && data.poleMultiplicity !== null
+        && data.count === data.winding + data.poleMultiplicity - (data.excludedHoleMultiplicity ?? 0)))
       && (data.issue === undefined || typeof data.issue === 'string');
     case 'contour-preimage-locations': return Array.isArray(data.candidates)
       && typeof data.limited === 'boolean' && typeof data.precisionLimited === 'boolean' && typeof data.boundaryUncertain === 'boolean'

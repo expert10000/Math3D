@@ -1,3 +1,5 @@
+import {isNativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
+import {isNativeSpecialFunction} from "./nativeSpecialFunctions";
 import { validateMathematicalAst, type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
 import { assertMathematicalAssumptionScope, checkMathematicalPredicate, createMathematicalAssumptions,
   type MathematicalAssumptionContext, type MathematicalRelation, type MathematicalTruth } from "./mathematicalAssumptions";
@@ -152,6 +154,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
     }
     if(n.kind==="call"){
       const a=n.args[0];
+      if(isNativeSpecialFunction(n.name)||isNativeBinarySpecialFunction(n.name))stop("unsupported","unsupported-node","Bounded numerical special functions use native AD; exact symbolic calculus is not certified.",path);
       switch(n.name){
         case "tan":require(call("cos",a),"nonzero","source-domain",[...path,0]);break;
         case "ln":case "log2":case "log10":require(a,"positive","source-domain",[...path,0]);break;
@@ -203,11 +206,13 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
         return mul([e,pow(n.base,exponent),db]);
       }
       case "call":{
+        if(isNativeBinarySpecialFunction(n.name))return stop("unsupported","unsupported-node","Binary special-function symbolic rule is not certified.",path);
         const a=n.args[0],da=d(a,0);
         // Do not infer extra derivative-domain conditions merely from a zero derivative; an
         // apparently stationary compound argument may still cross a cusp or branch boundary.
         let outer:MathematicalNode;
         switch(n.name){
+          case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma":case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc":return stop("unsupported","unsupported-node","Special-function symbolic rule is not certified.",path);
           case "sin":outer=call("cos",a);break;
           case "cos":outer=neg(call("sin",a));break;
           case "tan":outer=div(one,pow(call("cos",a),two));break;

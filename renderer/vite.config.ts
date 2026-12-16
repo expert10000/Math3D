@@ -137,7 +137,11 @@ const checkedOutRevision = (): string => {
 export default defineConfig({
   define: { "import.meta.env.VITE_MATH3D_BUILD_REVISION": JSON.stringify(checkedOutRevision()) },
   base: "./",        // 👈 IMPORTANT for Electron / file://
-  plugins: [threeTextureCleanup(), react({ babel: { plugins: [appCallbackScopes] } }), galleryImagesDevServer()],
+  plugins: [
+    threeTextureCleanup(),
+    react({ babel: id => /[\\/]src[\\/]App\.tsx$/.test(id) ? { plugins: [appCallbackScopes] } : {} }),
+    galleryImagesDevServer(),
+  ],
   optimizeDeps: { exclude: ["three"] },
   // Atlas browser specifications are owned by playwright.atlas.config.ts.
   // Keep the normal Vitest defaults and all renderer unit tests intact.

@@ -40,6 +40,7 @@ import {
   type VolumeLabelDefinition,
   type VolumeLabelStatistics,
   VOLUME_PEARSON_METHOD_LABEL,
+  VOLUME_COMPARISON_NORM_LABELS,
   type VolumeAlignmentPolicy,
   type VolumeComparisonSummary,
   type VolumeComparisonView,
@@ -250,6 +251,12 @@ const rowStyle: React.CSSProperties = {
 
 const formatNumber = (value: number, digits = 4): string =>
   Number.isFinite(value) ? Number(value.toFixed(digits)).toLocaleString() : "n/a";
+
+const formatComparisonNumber = (value: number | null): string => {
+  if (value === null || !Number.isFinite(value)) return "n/a";
+  const magnitude = Math.abs(value);
+  return value !== 0 && (magnitude < 1e-4 || magnitude >= 1e9) ? value.toExponential(4) : formatNumber(value);
+};
 
 const formatBytes = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -1014,10 +1021,15 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
               {comparisonSummary.metrics.unavailableReason && (
                 <DetailRow label="Comparison metrics unavailable" value={comparisonSummary.metrics.unavailableReason} />
               )}
-              <DetailRow label="Mean signed Δ" value={formatNumber(comparisonSummary.metrics.signedMeanDifference ?? Number.NaN)} />
-              <DetailRow label="Mean |Δ|" value={formatNumber(comparisonSummary.metrics.absoluteMeanDifference ?? Number.NaN)} />
-              <DetailRow label="L1 / L2 / L∞" value={`${formatNumber(comparisonSummary.metrics.norms.l1 ?? Number.NaN)} / ${formatNumber(comparisonSummary.metrics.norms.l2 ?? Number.NaN)} / ${formatNumber(comparisonSummary.metrics.norms.linfinity ?? Number.NaN)}`} />
-              <DetailRow label="RMSE" value={formatNumber(comparisonSummary.metrics.norms.rmse ?? Number.NaN)} />
+              <DetailRow label="Mean signed Δ" value={formatComparisonNumber(comparisonSummary.metrics.signedMeanDifference)} />
+              <DetailRow label="Mean |Δ|" value={formatComparisonNumber(comparisonSummary.metrics.absoluteMeanDifference)} />
+              <DetailRow label="L1 / L2 / L∞" value={[comparisonSummary.metrics.norms.l1, comparisonSummary.metrics.norms.l2,
+                comparisonSummary.metrics.norms.linfinity].map(formatComparisonNumber).join(" / ")} />
+              <DetailRow label="RMSE" value={formatComparisonNumber(comparisonSummary.metrics.norms.rmse)} />
+              {comparisonSummary.metrics.normsOutsideRange.length > 0 && (
+                <DetailRow label="Norms outside Float64 range" value={comparisonSummary.metrics.normsOutsideRange
+                  .map(key => VOLUME_COMPARISON_NORM_LABELS[key]).join(", ")} />
+              )}
               <DetailRow label="Correlation" value={formatNumber(comparisonSummary.metrics.correlation ?? Number.NaN)} />
               <DetailRow label="Correlation method" value={VOLUME_PEARSON_METHOD_LABEL} />
               {comparisonSummary.provenance.correlation.unavailableReason && (

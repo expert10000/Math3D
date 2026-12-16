@@ -144,7 +144,7 @@ export const reduceMod2 = (
 const mod2Matrix = (matrix: bigint[][]): number[][] =>
   matrix.map((row) => row.map((value) => Number(((value % 2n) + 2n) % 2n)));
 
-const mod2Nullspace = (matrix: number[][], columnCount: number): number[][] => {
+export const mod2Nullspace = (matrix: number[][], columnCount: number): number[][] => {
   const reduced = reduceMod2(matrix, columnCount);
   const pivotSet = new Set(reduced.pivots);
   return Array.from({ length: columnCount }, (_, column) => column)

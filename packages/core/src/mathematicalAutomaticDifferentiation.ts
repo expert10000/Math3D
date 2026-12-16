@@ -1,3 +1,5 @@
+import {evaluateNativeBinarySpecialFunction,nativeBinarySpecialFunctionArgumentDerivatives,type NativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
+import {nativeSpecialFunctionDerivatives} from "./nativeSpecialFunctions";
 import type { MathematicalFunction } from "./mathematicalAst";
 
 /** Internal forward-mode jet executor. The C01 compiler owns the opcode stream and real-value semantics. */
@@ -21,7 +23,8 @@ export type NumericInstruction =
   | { kind: "symbol"; slot: number }
   | { kind: "add" | "multiply" | "divide" | "power" }
   | { kind: "negate" }
-  | { kind: "call"; name: MathematicalFunction };
+  | { kind: "call"; name: MathematicalFunction }
+  | { kind: "binary-call"; name:NativeBinarySpecialFunction };
 
 export class MathematicalADError extends Error {
   readonly code: MathematicalADCode;
@@ -57,6 +60,7 @@ export function createMathematicalJetMachine(n: number, order: MathematicalADOrd
     if (!a.active) return seed(v);
     let first: number, second = 0;
     switch (name) {
+      case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma":case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc": [first,second]=nativeSpecialFunctionDerivatives(name,x);break;
       case "sin": first = Math.cos(x); second = -v; break;
       case "cos": first = -Math.sin(x); second = -v; break;
       case "tan": first = 1 + v*v; second = 2*v*first; break;
@@ -114,5 +118,13 @@ export function createMathematicalJetMachine(n: number, order: MathematicalADOrd
       (i,j)=>fx*a.hessian![i][j]+fy*b.hessian![i][j]+fxx*a.gradient[i]*a.gradient[j]+
         fxy*(a.gradient[i]*b.gradient[j]+a.gradient[j]*b.gradient[i])+fyy*b.gradient[i]*b.gradient[j]);
   };
-  return { seed, negate, call, binary };
+  const binaryCall=(name:NativeBinarySpecialFunction,a:Jet,b:Jet):Jet=>{
+    const v=evaluateNativeBinarySpecialFunction(name,a.value,b.value);
+    if(!Number.isFinite(v))return fail("domain","Outside bounded real binary special-function domain: "+name);
+    if(!a.active&&!b.active)return seed(v);
+    const d=nativeBinarySpecialFunctionArgumentDerivatives(name,a.value,b.value);
+    if(!d||(d.argument===0?b.active:a.active))return fail("unsupported","Unqualified active argument of "+name);
+    return chain(d.argument===0?a:b,v,d.first,d.second);
+  };
+  return { seed, negate, call, binary,binaryCall };
 }

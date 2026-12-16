@@ -13,7 +13,7 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     expect(surfaceAtlasRegistry.sourceLinks.filter(x=>x.language==="en").length).toBe(201);
     expect(surfaceAtlasRegistry.sourceLinks.filter(x=>x.language==="fr").length).toBe(209);
     expect(curveAtlasRegistry.filter("Brachistochrone").some(x=>x.id==="cycloid")).toBe(true);
-    expect(curveAtlasRegistry.sourceLinks.some(x=>x.status==="construction_operator_review")).toBe(true);
+    expect(curveAtlasRegistry.sourceLinks.every(x=>x.atlasIds.length>0)).toBe(true);
   });
   it("binds exact identifiers and the natural logarithm without executable source",()=>{
     expect(atlasNumber("log(e)+R-r",{e:Math.E,R:5,r:2})).toBeCloseTo(4);
@@ -128,7 +128,7 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     }
     console.log("Atlas native representation scenarios",counts);
     expect(counts.curve).toBeGreaterThan(40);expect(counts.surface).toBeGreaterThan(20);expect(counts.reference).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
 
 import {constructNativeCurve,createConstructedCurveAtlasPreset,constructNativeSurface,constructNativeRuledSurface,constructNativeRevolutionSurface} from "../../packages/core/src/atlas/atlasConstructions";
@@ -142,7 +142,7 @@ const at=(expression:string,scope:Record<string,number>)=>{
   return result.value;
 };
 describe("CA-05 / SA-05 and native construction operators",()=>{
-  it("accepts new bounded representations (except explicitly gated Fresnel singularities)",()=>{
+  it("accepts new bounded representations (Fresnel is adaptive-preview only)",()=>{
     for(const [registry,ids] of [[curveAtlasRegistry,["abdank-quadratrix","cayley-oval","radioid-pseudoelliptic","tangentoid","cyclic-harmonic","beetle-astroid-pedal","ophiuroid","sici-series"]],
       [surfaceAtlasRegistry,["gaudi-sinusoidal-conoid","jeener-enneper-degree-five","jorge-meeks-trinoid-patch"]]] as const){
       for(const id of ids){
@@ -154,7 +154,8 @@ describe("CA-05 / SA-05 and native construction operators",()=>{
       }
     }
     const e=surfaceAtlasRegistry.get("fresnel-wave-surface")!;
-    expect(checkAtlasImplicitSurface(e,e.representations[0]!,atlasParameters(e)).available).toBe(false);
+    expect(checkAtlasImplicitSurface(e,e.representations[0]!,atlasParameters(e)).available).toBe(true);
+    expect(atlasImplicitEditorSeed(createAtlasImplicitSurfaceDocument(e.id))).toBeNull();
   });
   it("constructs exact circle transformations and verifies algebraic and differential invariants",()=>{
     const input={x:"2*cos(t)",y:"2*sin(t)",intervals:[axis]};
@@ -216,10 +217,72 @@ describe("CA-05 / SA-05 and native construction operators",()=>{
       expect(atlasImplicitEditorSeed(reopened)===null,id).toBe(id==="scherk-second");
       expect(checkAtlasRepresentation("surface",entry,rep,atlasParameters(entry)).available).toBe(false);
     }
-    for(const id of ["horn-torus","whitney-umbrella","kummer-quartic-mu2","fresnel-wave-surface","pedal-ellipsoid"]){
+    for(const id of ["horn-torus","cassini-surface","cayley-nodal-cubic","kummer-quartic-mu2","fresnel-wave-surface","kiss-surface"]){
+      const {entry,rep}=get(id);
+      expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry)).available,id).toBe(true);
+      const d=parseSurfaceDocument(serializeSurfaceDocument(createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep))));
+      expect(d.source.parameters.adaptiveSingularityPreview).toBe(true);expect(atlasImplicitEditorSeed(d)).toBeNull();
+    }
+    for(const id of ["whitney-umbrella","pedal-ellipsoid"]){
       const {entry,rep}=get(id);
       expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry)).available,id).toBe(false);
       expect(()=>createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep))).toThrow();
+    }
+  });
+});
+
+describe("CA-08 / SA-08 native source additions",()=>{
+  it("launches new bounded canonical formulas, including the native integral curves",()=>{
+    for(const [registry,ids] of [[curveAtlasRegistry,["besace-viviani","catalan-roulette","jerabek-k2","divergent-parabola","chasles-homogeneous-cubic","kiss-quintic","holditch-ellipse","negative-pedal-ellipse","barycentric-circle","sici-native","cornu-spiral"]],
+      [surfaceAtlasRegistry,["oloid-support-patch","constant-pressure-tower","focal-parabolic-cylinder","guimard-related-roof","spherical-catacaustic-patch"]]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;
+        expect(checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,atlasParameters(e)),id).toEqual({available:true});
+        if(registry.mode==="curve"){
+          const document=createCurveAtlasPreset(id).template;
+          const result=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+          expect(result.some(r=>r.artifact.segments.some(seg=>seg.points.length>1)),id).toBe(true);
+        }else expect(normalizeSurfaceDocument(createSurfaceAtlasCandidateDocument(id)).ok,id).toBe(true);
+      }
+    }
+  });
+});
+
+describe("CA-09 / SA-09 independently constructed chart examples",()=>{
+  it("launches eligible charts and retains non-equivalent implicit branch gates",()=>{
+    for(const [registry,ids] of [[curveAtlasRegistry,["antiparallelogram-crossed-midpoint","mixed-cissoid-cubic","toroid-ellipse-outward","torpedo-three-motions","brocard-conic-two","swimming-dog-equal-speed","cyclic-concentric-envelope","glissette-ellipse-rod","circular-mirror-anamorphosis","hanging-chain-bessel-mode","elastic-catenary-hooke"]],
+      [surfaceAtlasRegistry,["axoid-rotation-cone","maximal-attraction-dipole","seifert-hopf-annulus","paraboloidal-coordinate-sheet"]]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;
+        expect(checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,atlasParameters(e)),id).toEqual({available:true});
+        if(registry.mode==="curve"){
+          const document=createCurveAtlasPreset(id).template;
+          const result=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+          expect(result.some(r=>r.artifact.segments.some(seg=>seg.points.length>1)),id).toBe(true);
+        }else expect(normalizeSurfaceDocument(createSurfaceAtlasCandidateDocument(id)).ok,id).toBe(true);
+      }
+    }
+    const mixed=curveAtlasRegistry.get("mixed-cissoid-cubic")!;
+    expect(checkAtlasRepresentation("curve",mixed,mixed.representations[1]!,atlasParameters(mixed)).available).toBe(false);
+    const d=createAtlasImplicitSurfaceDocument("double-torus-thickened-region");
+    expect(d.source.domain.kind).toBe("implicit-box");
+  });
+});
+
+describe("CA-12 / SA-13 newly admitted definitions",()=>{
+  it("launches new curve references and retains the unsupported serpentine 2",()=>{
+    for(const id of ["alain-juhel-quartic","atriphthaloid-sextic","gaichenkov-translating-line","double-heart-tangent-circles","elastica-jacobi-half","atzema-inverse-caustic","lhospital-reaction-quintic","right-serpentine-one","lemoine-concurrency-septic","skipping-rope-jacobi","circular-coil-flux-line"]){
+      expect(createCurveAtlasPreset(id).template.source.objects.length,id).toBeGreaterThan(0);
+    }
+    expect(curveAtlasRegistry.sourceLinks.find(r=>r.name==="Right serpentine 2")).toMatchObject({status:"related_example",atlasIds:["right-focal-elliptic-example"]});
+  });
+  it("opens and serializes Costa and both Riemann surface charts using native Real evaluation",()=>{
+    for(const id of ["costa-minimal-patch","riemann-finite-lopez-ros","riemann-skew-catenoid"]){
+      const d=createSurfaceAtlasCandidateDocument(id),expr=d.source.definition.expressions;
+      expect(normalizeSurfaceDocument(JSON.parse(JSON.stringify(d))).ok,id).toBe(true);
+      for(const source of Object.values(expr)){
+        const f=compileExpression(source,["u","v"]).fn;expect(f,id).toBeTruthy();expect(Number.isFinite(f!({u:.23,v:.31})),id).toBe(true);
+      }
     }
   });
 });

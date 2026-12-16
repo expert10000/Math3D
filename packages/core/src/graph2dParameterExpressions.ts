@@ -6,7 +6,7 @@ const symbols = (node: Graph2DExpressionNode, found: Set<string>): void => {
     case "symbol": found.add(node.name); break;
     case "unary": symbols(node.operand, found); break;
     case "binary": symbols(node.left, found); symbols(node.right, found); break;
-    case "call": symbols(node.argument, found); break;
+    case "call": symbols(node.argument, found); if(node.secondArgument)symbols(node.secondArgument,found); break;
   }
 };
 

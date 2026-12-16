@@ -5,7 +5,7 @@ import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { getGraphFunction } from "../math/surfaceInvariants";
 import type { SurfaceId } from "../components/SurfaceViewer";
-import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceAreaQualification, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
+import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceAreaQualification, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow, SurfaceFluxField } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialPoint, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
@@ -17,6 +17,7 @@ export type SurfaceConvergenceInput = {
   definition: CanonicalSurfaceDefinition;
   footprint: SurfaceConvergencePayload["footprint"];
   chartBounds?: SurfaceChartBounds;
+  fluxField?: SurfaceFluxField;
 };
 export type SurfaceChartPatchMesh = {
   bounds: SurfaceChartBounds;
@@ -205,9 +206,23 @@ function checkOffsetArea(
     ? "offset-disagreement" : "offset-checked";
 }
 
+function compileFluxField(field: SurfaceFluxField) {
+  const variables = ["x", "y", "z"] as const;
+  const [fx, fy, fz] = variables.map((axis) => {
+    const compiled = compileExpression(field[axis], [...variables]);
+    if (!compiled.fn) throw new Error("Enter a valid F" + axis + " expression using x, y, and z.");
+    return compiled.fn;
+  });
+  return ([x, y, z]: SurfaceDifferentialVec3, [nx, ny, nz]: SurfaceDifferentialVec3) => {
+    const position = { x, y, z };
+    return fx(position) * nx + fy(position) * ny + fz(position) * nz;
+  };
+}
+
 function runChart(
   resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>,
   includes: (u: number, v: number) => boolean, capture?: CaptureChartMesh, topology: SurfaceChartPatchMeshTopology = "disk",
+  normalFlux?: ReturnType<typeof compileFluxField>,
 ): SurfaceConvergenceRow {
   const { axis, evaluate, derivative } = evaluator;
   const du = (axis.u.max - axis.u.min) / resolution;
@@ -220,6 +235,7 @@ function runChart(
   const indices = capture || measureVolume ? new Uint32Array(6 * resolution ** 2) : null;
   const coverage = { requested: 0, chart: 0, curvature: 0, mesh: 0 };
   let area = 0, gaussian = 0, mean = 0, meshArea = 0, meshTriangles = 0;
+  let fluxTotal = 0, fluxCovered = 0;
   for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
     const u = axis.u.min + (i + .5) * du;
     const v = axis.v.min + (j + .5) * dv;
@@ -230,6 +246,13 @@ function runChart(
     if (Number.isFinite(weight)) {
       coverage.chart++;
       area += weight;
+      if (normalFlux && point.normal && point.jet) {
+        const contribution = normalFlux(point.jet.position, point.normal) * weight;
+        if (Number.isFinite(contribution)) {
+          fluxTotal += contribution;
+          fluxCovered++;
+        }
+      }
       if (!point.masks.uncertain && point.gaussianCurvature !== null && point.meanCurvature !== null &&
         Number.isFinite(point.gaussianCurvature) && Number.isFinite(point.meanCurvature)) {
         coverage.curvature++;
@@ -264,7 +287,9 @@ function runChart(
     }
   }
   return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference,
-    ...(measureVolume ? { signedMeshVolume } : {}) };
+    ...(measureVolume ? { signedMeshVolume } : {}),
+    ...(normalFlux ? { flux: { covered: fluxCovered,
+      value: fluxCovered > 0 && fluxCovered === coverage.requested && Number.isFinite(fluxTotal) ? fluxTotal : null } } : {}) };
 }
 
 function runImplicit(resolution: number, domain: Extract<CanonicalSurfaceDefinition["domain"], { kind: "spatial-bounds" }>,
@@ -309,7 +334,9 @@ export function computeSurfaceConvergence(
   progress?: (complete: number) => void,
   onPatchMesh?: (mesh: SurfaceChartPatchMesh) => void,
 ): SurfaceConvergencePayload {
-  const { definition, footprint, chartBounds } = input;
+  const { definition, footprint, chartBounds, fluxField } = input;
+  if (fluxField && !chartBounds) throw new Error("Measuring signed flux requires chart bounds.");
+  const normalFlux = fluxField ? compileFluxField(fluxField) : undefined;
   const domain = definition.domain;
   const requestedSeam = chartBounds?.crossUSeam ? "u" : chartBounds?.crossVSeam ? "v" : undefined;
   const certifiedSeam = requestedSeam && torusSeamAvailability(definition, requestedSeam) === "full-turn" ? requestedSeam : undefined;
@@ -360,11 +387,11 @@ export function computeSurfaceConvergence(
         capturePatch(grid);
       } : undefined;
       evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes,
-        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined, meshTopology ?? "disk");
+        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined, meshTopology ?? "disk", normalFlux);
     } else {
       evaluateRow = (resolution) =>
         runChart(resolution, studyChart, includes,
-          resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology ?? "disk");
+          resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology ?? "disk", normalFlux);
     }
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
@@ -405,6 +432,7 @@ export function computeSurfaceConvergence(
       row.change.area = null;
       row.change.meshArea = null;
       row.chartMeshDifference = null;
+      if (row.flux) row.flux.value = null;
     }
   }
   if (patchMesh && (meshTopology || areaQualification === "offset-checked")) onPatchMesh?.(patchMesh);
@@ -414,5 +442,6 @@ export function computeSurfaceConvergence(
     domain: patchDomain ?? domain, ...(seam ? { seam } : {}), ...(patchGaussBonnet ? { patchGaussBonnet } : {}),
     ...(meshTopology === "closed-torus" ? { torusVolumeReference: BUILT_IN_TORUS_VOLUME } : {}),
     ...(areaQualification ? { areaQualification } : {}),
+    ...(fluxField ? { fluxField } : {}),
     footprint, method, rows, reference: referenceFor(input), notes };
 }

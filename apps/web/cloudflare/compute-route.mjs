@@ -12,9 +12,9 @@ function decodeBase64Url(value) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-async function accessAllowed(request, env) {
+export async function accessAllowed(request, env, applicationAudience = env.MATH3D_CF_ACCESS_AUD) {
   const issuer = String(env.MATH3D_CF_ACCESS_ISSUER || "").replace(/\/$/, "");
-  const audience = String(env.MATH3D_CF_ACCESS_AUD || "");
+  const audience = String(applicationAudience || "");
   if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer) || !audience) return false;
   const token = request.headers.get("cf-access-jwt-assertion");
   if (!token || token.length > 8192) return false;

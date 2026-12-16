@@ -60,11 +60,15 @@ const evaluatePolynomial = (coefficients: readonly bigint[], x: bigint) =>
   coefficients.reduceRight((value, coefficient) => value * x + coefficient, 0n);
 const derivativeCoefficients = (coefficients: readonly bigint[]) =>
   coefficients.slice(1).map((coefficient, index) => coefficient * BigInt(index + 1));
+const isHenselPolynomial = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length >= 2 && value.length <= 5 &&
+  [...value].every((item) => signed(item, 6)) && value.at(-1) !== "0";
+const isPadicPrecision = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 2 && value <= MAX_SAGE_PADIC_PRECISION;
 const polynomial = (value: unknown, p: number) => {
   if (value === null) return null;
   if (!object(value) || !exact(value, ["coefficients", "seed"]) ||
-      !Array.isArray(value.coefficients) || value.coefficients.length < 2 || value.coefficients.length > 5 ||
-      !value.coefficients.every((item) => signed(item, 6)) || value.coefficients.at(-1) === "0" ||
+      !isHenselPolynomial(value.coefficients) ||
       !Number.isSafeInteger(value.seed) || (value.seed as number) < 0 || (value.seed as number) >= p)
     throw new TypeError("Hensel input requires a bounded polynomial and residue seed.");
   const coefficients = value.coefficients.map((item: string) => BigInt(item));
@@ -88,7 +92,7 @@ export const parseSagePadicInput = (value: unknown): SagePadicInput => {
     !isStableDocumentId(value.target.objectId) || !Number.isSafeInteger(value.target.revision) ||
     (value.target.revision as number) < 1 || !isStructuralHash(value.targetHash) ||
     (value.domain !== "Zp" && value.domain !== "Qp") || !primes.has(value.prime as number) ||
-    !Number.isSafeInteger(value.precision) || (value.precision as number) < 2 || (value.precision as number) > MAX_SAGE_PADIC_PRECISION)
+      !isPadicPrecision(value.precision))
     throw new TypeError(`Invalid versioned pinned p-adic workspace input (p ≤ 31, precision 2–${MAX_SAGE_PADIC_PRECISION}).`);
   const domain = value.domain as "Zp" | "Qp", prime = value.prime as number;
   const a = rational(value.a, 15, domain === "Zp"), b = rational(value.b, 15, domain === "Zp");
@@ -135,10 +139,9 @@ const inverse = (value: bigint, modulus: bigint) => { let a = modulo(value, modu
 export { fraction as reducedPadicRational, valuation as padicIntegerValuation, inverse as padicUnitInverse };
 
 /** Keep only complete levels. An empty level proves all finer candidate sets are empty. */
-function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[], p: bigint,
-  precision: number): SagePadicSingularRoots {
-  let residues = [BigInt(input.seed)], modulus = p, checkedPrecision = 1;
-  for (; checkedPrecision < precision && residues.length; checkedPrecision += 1) {
+function liftHenselResidues(seed: number, coefficients: readonly bigint[], p: bigint, precision: number) {
+  let residues = [BigInt(seed)], modulus = p, checkedPrecision = 1;
+  while (checkedPrecision < precision && residues.length) {
     const nextModulus = modulus * p;
     const next: bigint[] = [];
     for (let digit = 0n; digit < p; digit += 1n) {
@@ -146,15 +149,55 @@ function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[]
         const child = residue + digit * modulus;
         if (evaluatePolynomial(coefficients, child) % nextModulus !== 0n) continue;
         if (next.length === MAX_SAGE_HENSEL_RESIDUES)
-          return { ...input, kind: "singular", checkedPrecision, modulus: String(modulus), rootResidues: residues.map(String) };
+          return { checkedPrecision, modulus, residues, capped: true };
         next.push(child);
       }
     }
     residues = next;
     modulus = nextModulus;
+    checkedPrecision += 1;
   }
-  return { ...input, kind: "singular", checkedPrecision: precision, modulus: String(p ** BigInt(precision)),
-    rootResidues: residues.map(String) };
+  return { checkedPrecision, modulus, residues, capped: false };
+}
+
+function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[], p: bigint,
+  precision: number): SagePadicSingularRoots {
+  const { checkedPrecision, modulus, residues } = liftHenselResidues(input.seed, coefficients, p, precision);
+  // Saved studies report an empty set at the requested cutoff once any complete level is empty.
+  return { ...input, kind: "singular", checkedPrecision: residues.length ? checkedPrecision : precision,
+    modulus: String(residues.length ? modulus : p ** BigInt(precision)), rootResidues: residues.map(String) };
+}
+
+export type HenselSeedScanRow = Readonly<{
+  seed: number;
+  kind: "simple" | "singular" | "capped" | "no-lift";
+  checkedPrecision: number;
+  modulus: string;
+  rootResidues: readonly string[];
+}>;
+
+/** Enumerate all seeds and their bounded complete lifts without starting a Sage study. */
+export function scanHenselSeeds(coefficients: readonly string[], prime: number, precision: number):
+  readonly HenselSeedScanRow[] {
+  if (!primes.has(prime) || !isPadicPrecision(precision))
+    throw new TypeError(`Use a prime from 2 to 31 and precision from 2 to ${MAX_SAGE_PADIC_PRECISION}.`);
+  if (!isHenselPolynomial(coefficients))
+    throw new TypeError("Enter 2–5 integer coefficients with up to 6 digits each and a nonzero leading coefficient.");
+
+  const p = BigInt(prime);
+  const terms = coefficients.map(BigInt);
+  const derivative = derivativeCoefficients(terms);
+  const rows: HenselSeedScanRow[] = [];
+  for (let seed = 0; seed < prime; seed += 1) {
+    const residue = BigInt(seed);
+    if (evaluatePolynomial(terms, residue) % p !== 0n) continue;
+    const lift = liftHenselResidues(seed, terms, p, precision);
+    const simple = evaluatePolynomial(derivative, residue) % p !== 0n;
+    const kind = simple ? "simple" : lift.capped ? "capped" : lift.residues.length ? "singular" : "no-lift";
+    rows.push({ seed, kind, checkedPrecision: lift.checkedPrecision, modulus: String(lift.modulus),
+      rootResidues: lift.residues.map(String) });
+  }
+  return rows;
 }
 
 /** Compare complete levels from the same seed and polynomial. A continuation is

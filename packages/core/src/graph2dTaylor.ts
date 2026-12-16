@@ -146,7 +146,7 @@ export function graph2DTaylorSeries(ast: Graph2DExpressionAst, variables: Readon
         return values;
       }
       case "unary": return scale(walk(node.operand), node.operator === "-" ? -1 : 1);
-      case "call": return graph2DPolynomialDegree(node.argument) === 0 ?
+      case "call": if(node.secondArgument)throw new Error("Binary special-function Taylor series unavailable.");return graph2DPolynomialDegree(node.argument) === 0 ?
         constant(evaluate({ ...ast, root: node }), degree) : functionSeries(node.functionName, walk(node.argument));
       case "binary": {
         const a = walk(node.left), b = walk(node.right);
@@ -174,7 +174,7 @@ export function graph2DPolynomialDegree(node: Graph2DExpressionNode): number | n
   if (node.kind === "number") return 0;
   if (node.kind === "symbol") return node.name === "x" ? 1 : 0;
   if (node.kind === "unary") return graph2DPolynomialDegree(node.operand);
-  if (node.kind === "call") return graph2DPolynomialDegree(node.argument) === 0 ? 0 : null;
+  if (node.kind === "call") return !node.secondArgument&&graph2DPolynomialDegree(node.argument) === 0 ? 0 : null;
   const left = graph2DPolynomialDegree(node.left), right = graph2DPolynomialDegree(node.right);
   if (left === null || right === null) return null;
   switch (node.operator) {

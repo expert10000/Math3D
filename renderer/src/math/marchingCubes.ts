@@ -10,9 +10,11 @@ export type MarchingCubesResult = {
 const EDGE_TABLE = edgeTable as unknown as Int32Array;
 const TRI_TABLE = triTable as unknown as Int32Array;
 
-export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCubesResult | null {
+export type ContourEdgeRefiner=(a:number,b:number)=>readonly [number,number,number];
+export function marchingCubesVolume(grid: VolumeGrid, iso: number, activeCells?: Uint8Array, refineEdge?:ContourEdgeRefiner): MarchingCubesResult | null {
   const [nx, ny, nz] = grid.dims;
   if (nx < 2 || ny < 2 || nz < 2) return null;
+  if(activeCells && activeCells.length !== (nx-1)*(ny-1)*(nz-1)) throw new TypeError("Invalid contour cell mask.");
 
   const total = nx * ny * nz;
   if (!total || !grid.scalars?.length) return null;
@@ -26,6 +28,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
 
   const vertList = new Float32Array(12 * 3);
   const cornerVals = new Float64Array(8);
+  const cornerIds = new Float64Array(8);
   const cornerX = new Float32Array(8);
   const cornerY = new Float32Array(8);
   const cornerZ = new Float32Array(8);
@@ -34,6 +37,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
   const strideZ = nx * ny;
 
   const setEdgeVertex = (edge: number, a: number, b: number) => {
+    if(refineEdge){const p=refineEdge(cornerIds[a]!,cornerIds[b]!);vertList.set(p,edge*3);return;}
     const v1 = cornerVals[a];
     const v2 = cornerVals[b];
     // The cube mask selects edges with distinct finite values that bracket iso.
@@ -55,6 +59,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
       const y0 = origin[1] + spacing[1] * y;
       const y1 = y0 + spacing[1];
       for (let x = 0; x < nx - 1; x++) {
+        if(activeCells && !activeCells[x+(nx-1)*(y+(ny-1)*z)]) continue;
         const x0 = origin[0] + spacing[0] * x;
         const x1 = x0 + spacing[0];
 
@@ -68,6 +73,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
         const c6 = c4 + 1 + strideY;
         const c7 = c4 + strideY;
 
+        if(refineEdge)cornerIds.set([c0,c1,c2,c3,c4,c5,c6,c7]);
         cornerVals[0] = Number(scalars[c0] ?? 0);
         cornerVals[1] = Number(scalars[c1] ?? 0);
         cornerVals[2] = Number(scalars[c2] ?? 0);

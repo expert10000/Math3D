@@ -205,6 +205,29 @@ describe("Exact saved Surface snapshots", () => {
     expect(recordedSurfaceConvergenceCsv(legacy)).toBe(csv);
   }, 15_000);
 
+  it("retains signed flux, its field formulas and coverage in portable reports and CSV", () => {
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
+      sections: [], recordedSections: 1, omittedSections: 8 });
+    const fluxField = { x: "0", y: "0", z: "x+y" };
+    const study = computeSurfaceConvergence({ definition, footprint: null, fluxField,
+      chartBounds: { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 } });
+    const report = { ...buildSurfaceReport(definition, input.store), convergence: study };
+    const snapshot = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    const saved = readSavedSurfaceSnapshot(imported).snapshot!;
+    expect(saved.report?.convergence).toEqual(study);
+    const [header, ...records] = recordedSurfaceConvergenceCsv(saved)!.trim().split("\r\n");
+    const columns = header.split(",");
+    for (const [index, record] of records.entries()) {
+      const cells = record.split(",");
+      expect(cells[columns.indexOf("flux_fz")]).toBe(fluxField.z);
+      expect(Number(cells[columns.indexOf("signed_flux")])).toBeCloseTo(1, 10);
+      expect(Number(cells[columns.indexOf("coverage_flux")])).toBe(study.rows[index].coverage.requested);
+    }
+    const rows = study.rows.map(row => ({ ...row, flux: { value: 1, covered: row.coverage.requested / 2 } }));
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...study, rows } })).toBe(false);
+  });
+
   it("round-trips an unresolved area study and qualifies its CSV without changing older CSV columns", () => {
     const source = adaptSurfaceDefinition({ id: "snapshot-corrugation", revision: 1, label: "Corrugation", representation: "parametric",
       expressions: { x: "u", y: "v", z: "1-cos(256*pi*u)" }, domain: definition.domain });
