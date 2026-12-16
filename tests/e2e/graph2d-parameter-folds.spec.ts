@@ -2,6 +2,45 @@ import { expect, test } from "@playwright/test";
 import { graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
+test("links the cubic parameter slice to its real roots on both plots", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    await page.getByTestId("graph2d-parameter-space-toggle").click();
+    const explorer = page.getByTestId("graph2d-parameter-space");
+    await explorer.getByRole("button", { name: "Load cubic family" }).click();
+    const value = explorer.getByTestId("graph2d-parameter-space-value");
+    const functionRoots = page.getByTestId("graph2d-parameter-function-root");
+    const branchPoints = explorer.getByTestId("graph2d-parameter-branch-point");
+    const table = explorer.getByRole("table", { name: "Roots at current parameter" });
+
+    await expect(value).toHaveText("2");
+    await expect(explorer.getByTestId("graph2d-parameter-root-count")).toContainText("3 distinct real roots");
+    await expect(table.getByRole("button", { name: "1.41421", exact: true })).toBeVisible();
+    await expect(functionRoots).toHaveCount(3);
+    await expect(branchPoints).toHaveCount(3);
+
+    await explorer.getByRole("button", { name: "a = 0", exact: true }).click();
+    await expect(value).toHaveText("0");
+    await expect(functionRoots).toHaveCount(1);
+    await expect(functionRoots).toHaveAttribute("data-multiplicity", "3");
+    await expect(branchPoints).toHaveCount(1);
+
+    await explorer.getByRole("slider", { name: "a parameter-space slider" }).press("Home");
+    await expect(value).toHaveText("-2");
+    await expect(functionRoots).toHaveCount(1);
+    await expect(functionRoots).toHaveAttribute("data-multiplicity", "1");
+    await expect(branchPoints).toHaveCount(1);
+    await explorer.getByRole("button", { name: "Close explorer" }).click();
+    await expect(functionRoots).toHaveCount(0);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("locates an off-grid quadratic fold and undoes its parameter and probe together", async ({}, info) => {
   const app = await launchSurfaceApp();
   try {

@@ -3,6 +3,7 @@ import {
   createGraph2DProjection, graph2DHasLogScale, type Graph2DDisplay, type Graph2DSamplingArtifact,
   clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
   type Graph2DProbe, type Graph2DScreenSize,
+  type Graph2DParameterRoot,
   type Graph2DSampledSeries,
   type Graph2DCurveExtension,
   type Graph2DIntervalAnalysis,
@@ -40,6 +41,7 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   curveExtensions?: readonly Graph2DCurveExtension[];
   constructions?: Graph2DConstructionArtifact | null;
   probeMarkers?: ReturnType<typeof projectGraph2DProbeMarkers>;
+  parameterSpaceRoots?: readonly Graph2DParameterRoot[];
   selectedProbe?: Graph2DProbe | null; hoverProbe?: Graph2DProbe | null;
   linkedCursorProbe?: Graph2DProbe | null;
   selectedPhaseSeed?: { objectId: string; index: number } | null;
@@ -55,7 +57,7 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   curveColors?: ReadonlyMap<string, GraphCurveColor>;
   unresolvedIntervals?: readonly Graph2DUnresolvedInterval[] };
 
-export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, curveColors, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, calculus, onCalculusBoundaryDrag, unresolvedIntervals = [], probeMarkers = [] }: Props) {
+export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, curveColors, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, calculus, onCalculusBoundaryDrag, unresolvedIntervals = [], probeMarkers = [], parameterSpaceRoots }: Props) {
   if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; calculus = null; }
   const clipId = useId();
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
@@ -455,6 +457,18 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
           if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
           return <circle key={candidate.candidateId} data-intersection-id={candidate.candidateId}
             cx={point.x} cy={point.y} r={5} />;
+        })}
+      </g>}
+      {!!parameterSpaceRoots?.length && <g data-testid="graph2d-parameter-function-roots" clipPath={`url(#${clipId})`}
+        pointerEvents="none" aria-hidden="true">
+        {parameterSpaceRoots.map(root => {
+          const point = worldToScreen({ x: root.x, y: 0 });
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+            point.x < 0 || point.x > size.width || point.y < 0 || point.y > size.height) return null;
+          return <circle key={root.x} data-testid="graph2d-parameter-function-root" data-multiplicity={root.multiplicity ?? undefined}
+            className="graph2d-parameter-function-root" cx={point.x} cy={point.y} r={(root.multiplicity ?? 0) > 1 ? 7 : 5}>
+            <title>{`Root x = ${Number(root.x.toPrecision(6))}${root.multiplicity ? ` · multiplicity ${root.multiplicity}` : ""}`}</title>
+          </circle>;
         })}
       </g>}
       {criticalPoints && criticalPoints.status !== "unavailable" && <g

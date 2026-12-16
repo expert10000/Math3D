@@ -125,7 +125,7 @@ import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenance
 import { useDerivedProfileProvenance } from "./useDerivedProfileProvenance";
 import { loadVerifiedVectorFieldTransfer } from "../vectorfield3d/loadVerifiedVectorFieldTransfer";
 import { Graph2DParameterStudyPanel } from "./Graph2DParameterStudyPanel";
-import { Graph2DParameterSpace } from "./Graph2DParameterSpace";
+import { Graph2DParameterSpace, type ParameterSpacePlotSlice } from "./Graph2DParameterSpace";
 import { Graph2DOdeLab } from "./Graph2DOdeLab";
 import { Graph2DComplexFunctionExplorer, type GraphComplexView } from "./Graph2DComplexFunctionExplorer";
 import type { LinkedExplorerProbe } from "../vectorfield3d/linkedFieldProbe";
@@ -734,6 +734,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [toolsOpen, setToolsOpen] = useState(false);
   const [calculusOpen, setCalculusOpen] = useState(false);
   const [parameterSpaceOpen, setParameterSpaceOpen] = useState(false);
+  const [parameterSpacePlotSlice, setParameterSpacePlotSlice] = useState<ParameterSpacePlotSlice | null>(null);
   const [scienceLab, setScienceLab] = useState<"ode" | "complex" | null>(null);
   const parameterSpaceOpener = useRef<HTMLButtonElement>(null);
   const [calculusPlot, setCalculusPlot] = useState<CalculusPlotState | null>(null);
@@ -1572,6 +1573,15 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [linkedViewsOpen, setLinkedViewsOpen] = useState(false);
   const linkedProbeAnchor = useRef<{ documentId: string; sourceHash: string; probe: Graph2DProbe } | null>(null);
   const parameterPreviewActive = parameterPreview?.key === parameterKey;
+  const parameterSpaceRoots = parameterSpaceOpen && !presentation && parameterSpacePlotSlice &&
+    parameterSpacePlotSlice.documentId === document.identity.id &&
+    parameterSpacePlotSlice.documentHash === document.identity.structuralHash &&
+    parameterSpacePlotSlice.objectId === document.selection.objectId &&
+    parameterSpacePlotSlice.parameterValue === ((parameterPreviewActive
+      ? parameterPreview.values[parameterSpacePlotSlice.parameterName] : undefined)
+      ?? document.source.variables.find(variable => variable.name === parameterSpacePlotSlice.parameterName)?.value) &&
+    document.display.objects.some(style => style.objectId === parameterSpacePlotSlice.objectId && style.visible)
+    ? parameterSpacePlotSlice.roots : undefined;
   const cancelParameter = () => { setParameterPreview(null); setPreviewAnalysisEnabled(false);
     setParameterEpoch(value => value + 1); };
   const exportOpener = useRef<HTMLButtonElement | null>(null);
@@ -5377,6 +5387,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           linkedRegionHighlight={sharedRegionHighlight}
           constructions={parameterPreviewActive ? null : shownConstructions}
           probeMarkers={probeMarkers}
+          parameterSpaceRoots={parameterSpaceRoots}
           regression={!parameterPreviewActive && document.display.objects.find(s => s.objectId === currentRegression?.objectId)?.visible ? currentRegression : null}
           selectedProbe={linkedViewsOpen && !presentation && linkedSource ? linkedPlotProbe : parameterPreviewActive ? null : focusedNumericalProbe ??
             (functionInspector.pointActive ? functionInspector.plotPoint : document.selection.probe)}
@@ -5577,6 +5588,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         onClose={() => setScienceLab(null)} />}
       {parameterSpaceOpen && !presentation && <Graph2DParameterSpace key={document.identity.id} document={document}
         preview={parameterPreviewActive ? parameterPreview.values : undefined}
+        onPlotSlice={setParameterSpacePlotSlice}
         onClose={() => {
           setParameterSpaceOpen(false); cancelParameter(); parameterSpaceOpener.current?.focus();
         }}
@@ -5593,7 +5605,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           const used = new Set(document.source.variables.map(entry => entry.name));
           let name = "a";
           for (let suffix = 2; used.has(name); suffix++) name = `a${suffix}`;
-          const parameter: Graph2DAuthoringAction = { type: "parameter-create", draft: { name, min: -2, max: 4, step: 0.1, value: 1, unit: "" } };
+          const parameter: Graph2DAuthoringAction = { type: "parameter-create", draft: { name, min: -2, max: 4, step: 0.1, value: 2, unit: "" } };
           const family: Graph2DAuthoringAction = { type: "create", draft: {
             label: "Cubic family", expression: `x^3 - ${name}*x`,
             domain: { min: -3, max: 3, includeMin: true, includeMax: true },

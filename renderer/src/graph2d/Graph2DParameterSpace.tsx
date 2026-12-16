@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, graph2DParameterSpaceFingerprint, graph2DParameterSpaceFunction,
   quantizeGraph2DParameterValue,
@@ -13,6 +13,15 @@ const stabilityText: Record<Graph2DParameterRoot["stability"], string> = {
   stable: "Stable", unstable: "Unstable", "zero-slope": "Zero slope", unresolved: "Unresolved",
 };
 const format = (value: number | null | undefined) => value == null ? "—" : String(Number(value.toPrecision(6)));
+
+export type ParameterSpacePlotSlice = {
+  documentId: string;
+  documentHash: string;
+  objectId: string;
+  parameterName: string;
+  parameterValue: number;
+  roots: readonly Graph2DParameterRoot[];
+};
 
 function runJob(job: ParameterSpaceJob, onReply: (reply: ParameterSpaceReply) => void) {
   if (typeof Worker !== "undefined") {
@@ -53,6 +62,7 @@ function BranchPlot({ sweep, value, parameter, current, onChoose }: {
   const px = (value: number) => LEFT + (value - min) / (max - min) * (RIGHT - LEFT);
   const py = (value: number) => BOTTOM - (value - low) / (high - low) * (BOTTOM - TOP);
   const x = px(value);
+  const middleTick = min < 0 && max > 0 ? 0 : min / 2 + max / 2;
   const toSVGPoint = (event: MouseEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return { x: (event.clientX - bounds.left) / bounds.width * W, y: (event.clientY - bounds.top) / bounds.height * H };
@@ -74,8 +84,9 @@ function BranchPlot({ sweep, value, parameter, current, onChoose }: {
     }}>
     <path className="graph2d-parameter-space__axis" d={`M${LEFT},${TOP}V${BOTTOM}H${RIGHT}`} />
     {low < 0 && high > 0 && <path className="graph2d-parameter-space__zero" d={`M${LEFT},${py(0)}H${RIGHT}`} />}
-    {[0, 0.5, 1].map(fraction => <text key={fraction} x={px(min + (max - min) * fraction)}
-      y={BOTTOM + 14} textAnchor="middle">{format(min + (max - min) * fraction)}</text>)}
+    {min < 0 && max > 0 && <path className="graph2d-parameter-space__zero" d={`M${px(0)},${TOP}V${BOTTOM}`} />}
+    {[min, middleTick, max].map((tick, index) => <text key={index} x={px(tick)}
+      y={BOTTOM + 14} textAnchor="middle">{format(tick)}</text>)}
     <text x={RIGHT + 6} y={BOTTOM + 14}>{parameter}</text>
     <text x={LEFT - 6} y={TOP + 4} textAnchor="end">{format(high)}</text>
     <text x={LEFT - 6} y={BOTTOM} textAnchor="end">{format(low)}</text>
@@ -95,7 +106,8 @@ function BranchPlot({ sweep, value, parameter, current, onChoose }: {
     </g>)}
     <path className="graph2d-parameter-space__cursor" d={`M${x},${TOP}V${BOTTOM}`} data-testid="graph2d-parameter-space-cursor" />
     {current?.roots.filter(root => py(root.x) >= TOP && py(root.x) <= BOTTOM).map((root, index) =>
-      <circle key={index} cx={x} cy={py(root.x)} r="3.5" data-stability={root.stability} className="graph2d-parameter-space__point" />)}
+      <circle key={index} cx={x} cy={py(root.x)} r={(root.multiplicity ?? 0) > 1 ? 5 : 4} data-stability={root.stability}
+        data-testid="graph2d-parameter-branch-point" className="graph2d-parameter-space__point" />)}
     {sweep.transitions.map((event, index) => event.kind === "fold"
       ? <circle key={index} cx={px(event.parameter)} cy={py(event.root.x)} r="6"
         className="graph2d-parameter-space__fold" data-testid="graph2d-parameter-fold-marker" onClick={click => {
@@ -114,12 +126,13 @@ const transitionLabel = (event: Graph2DParameterTransition) => {
   return "Equilibrium classification changed";
 };
 
-export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, onCommit, preview }: {
+export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, onCommit, onPlotSlice, preview }: {
   document: Graph2DDocument;
   onClose(): void;
   onDemo?: () => string;
   onPreview?: (parameter: string, value: number | null) => void;
   onCommit?: (parameter: string, value: number, anchor?: { objectId: string; x: number }) => void;
+  onPlotSlice?: (slice: ParameterSpacePlotSlice | null) => void;
   preview?: Readonly<Record<string, number>>;
 }) {
   const [parameterName, setParameterName] = useState("");
@@ -149,10 +162,11 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
 
   const value = parameter ? preview?.[parameter.name] ?? parameter.value : undefined;
   const selectedFold = sweep?.transitions.find(event => event.kind === "fold" && event.parameter === value);
-  const exact: Graph2DParameterSlice | null = selectedFold?.kind === "fold"
+  const exact = useMemo<Graph2DParameterSlice | null>(() => selectedFold?.kind === "fold"
     ? { parameter: selectedFold.parameter, roots: [selectedFold.root], status: "resolved", method: "polynomial" }
     : value === undefined ? null
-      : sweep?.slices.find(slice => Math.abs(slice.parameter - value) <= 8 * Number.EPSILON * Math.max(1, Math.abs(value))) ?? null;
+      : sweep?.slices.find(slice => Math.abs(slice.parameter - value) <= 8 * Number.EPSILON * Math.max(1, Math.abs(value))) ?? null,
+  [selectedFold, value, sweep]);
   const sliceKey = key && sweep && !exact && value !== undefined ? `${key}:${value}` : null;
   useEffect(() => {
     if (!sliceKey || !request || value === undefined) return;
@@ -162,6 +176,16 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
   }, [sliceKey]);
   const sliceReply = sliceState?.key === sliceKey ? sliceState?.reply : null;
   const current = exact ?? (sliceReply?.kind === "slice" ? sliceReply.result : null);
+  const currentRoots = current?.roots;
+  const sourceId = source?.id;
+  const activeParameterName = parameter?.name;
+  const { id: documentId, structuralHash: documentHash } = document.identity;
+  useEffect(() => {
+    onPlotSlice?.(!isOde && sourceId && activeParameterName && value !== undefined && currentRoots?.length
+      ? { documentId, documentHash, objectId: sourceId, parameterName: activeParameterName, parameterValue: value, roots: currentRoots }
+      : null);
+  }, [onPlotSlice, isOde, sourceId, activeParameterName, value, currentRoots, documentId, documentHash]);
+  useEffect(() => () => onPlotSlice?.(null), [onPlotSlice]);
   const commit = (next: number, x?: number, snap = false) => {
     if (!parameter || !control || !source || !onCommit) return;
     const target = snap ? quantizeGraph2DParameterValue(control, next) : next;
@@ -236,6 +260,7 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
       </form>
       {!response && <p role="status">Sweeping parameter values…</p>}
       {sweep && <>
+        <h3>Root branches</h3>
         <BranchPlot sweep={sweep} value={value} parameter={parameter.name} current={current}
           onChoose={(next, x) => commit(next, x, x === undefined)} />
         <div className="graph2d-parameter-space__legend"><span>Stable</span><span>Unstable</span><span>Multiple root</span></div>
@@ -250,6 +275,9 @@ export function Graph2DParameterSpace({ document, onClose, onDemo, onPreview, on
         {current?.status === "partial" && <p>This slice may have additional roots.</p>}
         {current && current.status !== "all-x" && current.status !== "undefined" && !current.roots.length &&
           <p>{current.method === "polynomial" ? "No real roots in the x interval." : "No roots resolved in the x interval."}</p>}
+        {current?.method === "polynomial" && current.status === "resolved" && current.roots.length > 0 &&
+          <p data-testid="graph2d-parameter-root-count">{current.roots.length === 1 ? "1 distinct real root" :
+            `${current.roots.length} distinct real roots`} in the x interval.</p>}
         {!!current?.roots.length && <table aria-label="Roots at current parameter">
           <thead><tr><th scope="col">Root x</th><th scope="col">Multiplicity</th><th scope="col">Equilibrium</th><th scope="col">dx/d{parameter.name}</th></tr></thead>
           <tbody>{current.roots.map(root => <tr key={root.x}>
