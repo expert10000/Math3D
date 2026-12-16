@@ -110,6 +110,8 @@ import { algebraReproManifestMarkdown, createAlgebraReproManifest } from "./work
 import { freezeWorkbookSnapshot, workbookSnapshotQualification } from "@math3d/workbook";
 import { rerunNotebookAnalysis } from "./workbook/notebookRerun";
 import { analyzeSavedMesh, appendSavedMeshAnalysis, type SavedMeshAnalysisKind } from "./projects/savedMeshAnalysis";
+import { buildGraphRevolutionStudy, linkedRevolutionStudyOptions, previewTorusProfile, torusProfileActions } from "./projects/graphRevolutionStudy";
+import { RevolutionSections } from "./surfaceAnalysis/RevolutionSections";
 import { appendProjectAnalysisResult } from "./projects/projectAnalysisResult";
 import { createSavedVolumeThresholdMeasurement, type VolumeThresholdAnalysisSnapshot } from "./projects/savedVolumeThresholdMeasurement";
 import { SavedMeshAnalysisPanel } from "./projects/SavedMeshAnalysisPanel";
@@ -157,6 +159,7 @@ import { freshGraphGalleryLaunchToken, launchGraphGalleryPreset, resumeGraphGall
 import { pointTableStore } from "./graph2d/pointTableStore";
 import { Graph2DCommandAdapter } from "./graph2d/Graph2DCommandAdapter";
 import { PromotedDocumentWorkspace } from "./graph2d/PromotedDocumentWorkspace";
+import { requestedPublicGallery } from "./experiments/publicExperimentClient";
 import { graph2DSceneStatusLabel, regenerateGraph2DPromotion, type Graph2DAnyPromotion } from "@math3d/core";
 
 import MobiusScreen from "./screens/MobiusScreen";
@@ -81615,7 +81618,7 @@ case "mobius":
     SURFACE_MESH_PRESETS.find((preset) => preset.id === "mesh_knot")?.id ??
     SURFACE_MESH_PRESETS[1]?.id ??
     meshNewPresetId;
-  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(requestedPublicGallery);
   const [scientificComputationView, setScientificComputationView] = useState<ScientificComputationView | null>(null);
   const [torusProjectSession, setTorusProjectSession] = useState<{ key: number; investigation: TorusInvestigation } | null>(null);
   const torusProjectSessionSerial = useRef(0);
@@ -84748,6 +84751,68 @@ case "mobius":
     setAdditionalActiveId(null);
   };
 
+  const loadGraphTorusProfile = () => {
+    try {
+      const graph = graph2dAdapterRef.current!.document();
+      const actions = torusProfileActions(graph);
+      previewTorusProfile(graph, actions);
+      for (const action of actions) commitGraph2DAuthoring(action);
+      if (!graph.source.objects.length)
+        commitGraph2DViewport({ xMin: -2, xMax: 2, yMin: -1, yMax: 4, aspect: "equal" });
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const saveGraphRevolutionStudy = async (objectId: string, options: import("@math3d/core").Graph2DRevolveOptions) => {
+    const graphAdapter = graph2dAdapterRef.current!;
+    const graph = graphAdapter.document();
+    const replay = graphAdapter.exportReplay();
+    const owner = activeNotebookProjectRef.current;
+    const currentProjectBytes = localStorage.getItem(PROJECT_STORAGE_KEY);
+    const previousKey = owner && linkedRevolutionStudyOptions(owner, graph.identity.id, objectId) ? projectPayloadKey(owner.identity.id) : null;
+    const keepCurrentProject = !!owner && !previousKey;
+    const previousBytes = previousKey ? localStorage.getItem(previousKey) : null;
+    if (previousKey && !previousBytes) throw new Error("The linked Project is no longer saved. Reopen it from Projects.");
+    const previous = previousBytes ? parseMath3DProject(previousBytes) : undefined;
+    const result = buildGraphRevolutionStudy({ graph, objectId, options, previous, stableKey: crypto.randomUUID(),
+      graphEntry: { module: "graph2d", checkpoint: replay.checkpoint.document, expected: graph.identity,
+        replay: { format: MIXED_REPLAY_FORMATS.graph2d, payload: replay as unknown as CanonicalJsonValue } } });
+    const { project, surfaceId } = result;
+    const savedResources = previous ? await loadProjectResources(previous) : null;
+    const resources = result.unchanged && savedResources ? savedResources : await captureProjectResourcesAsync(project, item => {
+      if (!result.unchanged) {
+        const resource = result.adapter.document().source.resource;
+        if (item.kind === "mesh-buffers" && item.id === resource.id) return result.adapter.resources.bytes(resource);
+      }
+      return savedResources?.bytes(item) ?? readCurrentProjectResource(item);
+    });
+    const verifyActive = () => {
+      const current = graph2dAdapterRef.current?.document();
+      if (current?.identity.id !== graph.identity.id || current.identity.revision !== graph.identity.revision ||
+          current.identity.structuralHash !== graph.identity.structuralHash || activeNotebookProjectRef.current !== owner ||
+          localStorage.getItem(PROJECT_STORAGE_KEY) !== currentProjectBytes ||
+          (previousKey && localStorage.getItem(previousKey) !== previousBytes))
+        throw new Error("The Graph or Project changed before saving. Retry from the current profile.");
+    };
+    verifyActive();
+    if (!result.unchanged) await commitProjectResources(project, resources, () =>
+      saveLibraryProject(localStorage, project, Date.now(), undefined, {
+        activate: !keepCurrentProject, ...(previousBytes ? { expectedBytes: previousBytes } : {}),
+      }),
+    undefined, undefined, { validateBeforeCommit: verifyActive });
+    if (keepCurrentProject) return `Saved “${project.metadata.title}” in Projects Gallery.`;
+    activeNotebookProjectResourcesRef.current = resources;
+    reopenProjectWorkspace(project.workspace, resources, project);
+    if (!navigateRestoredDocument(surfaceId, "surface")) throw new Error("The study was saved. Open its Surface from Projects.");
+    skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setSurfacesPanelState("work"); setSurfacesLeftTab("analysis"); setActiveSurfaceComputation("curvature-field");
+    setSurfaceCurvatureScalar("K"); setSurfaceCurvatureVisible(true);
+    setProjectsOpen(false);
+    window.dispatchEvent(new CustomEvent("math3d:project-saved-externally"));
+    return result.unchanged ? "Opened the existing linked study." : `Saved ${project.metadata.title}.`;
+  };
+
   const promoteFieldIsosurfaceToMesh = (field: import("@math3d/core").VectorField3DDocument,
     surface: import("@math3d/core").VectorField3DIsosurface,
     temporal?: import("@math3d/core").TemporalFieldSourceDocument, time?: number) => {
@@ -84986,6 +85051,18 @@ case "mobius":
   const [projectGraphAnalysisRequest, setProjectGraphAnalysisRequest] = useState<{ documentId: string; token: number } | null>(null);
   const [projectVolumeAnalysisRequest, setProjectVolumeAnalysisRequest] = useState<{ documentId: string; token: number } | null>(null);
   const additionalSurface = activeSavedSurfaceDocument;
+  const linkedRevolutionSource = additionalSurface?.format === "math3d.surface-document" &&
+    additionalSurface.source.definition.settings?.linkedRevolutionStudy === true
+    ? restoredProjectRef.current?.workspace.relations.find(relation => relation.operation === "graph2d.revolve-surface" &&
+      relation.target.type === "document" && relation.target.generation.documentId === additionalSurface.identity.id)
+    : undefined;
+  const openLinkedRevolutionGraph = () => {
+    const graphId = linkedRevolutionSource?.sources[0]?.documentId;
+    const objectId = (linkedRevolutionSource?.parameters as Record<string, unknown> | undefined)?.sourceObjectId;
+    if (!graphId || typeof objectId !== "string" || !navigateRestoredDocument(graphId, "graph2d")) return;
+    if (graph2dAdapterRef.current?.document().source.objects.some(object => object.id === objectId))
+      commitGraph2DSelection({ objectId, probe: null });
+  };
   const nativeSavedSurface = !additionalActiveId && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter && restoredProjectRef.current?.surfaces.has(restoredSurfaceAdapter.document().identity.id) ? restoredSurfaceAdapter.document() : null;
   const savedSurfaceMeshChoices = useMemo(() => {
     const restored = restoredProjectRef.current, surface = additionalSurface ?? nativeSavedSurface;
@@ -86084,7 +86161,22 @@ case "mobius":
       () => currentTopologyAdapter(mesh, document) === adapter, "Component copy", staleMessage);
   };
 
-  const renderNativeSurfaceInspector = () => complexMapWorkspaceActive ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector> : renderLegacySurfaceInspector();
+  const renderNativeSurfaceInspector = () => complexMapWorkspaceActive
+    ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector>
+    : <>
+      {linkedRevolutionSource && activeSavedSurfaceBinding && <section aria-label="Linked revolution study">
+        <button type="button" onClick={openLinkedRevolutionGraph}>Open source Graph</button>
+        <button type="button" onClick={() => {
+          const profile = restoredProjectRef.current?.workspace.relations.find(relation =>
+            relation.operation === "surface.revolve-captured-curve" && relation.target.type === "document" &&
+            relation.target.generation.documentId === activeSavedSurfaceBinding.generation.id);
+          const id = profile?.sources[0]?.documentId;
+          if (id && !navigateRestoredDocument(id, "curve")) openGraph2DTarget(id);
+        }}>Open profile Curve</button>
+        <RevolutionSections key={activeSavedSurfaceBinding.generation.structuralHash} binding={activeSavedSurfaceBinding} />
+      </section>}
+      {renderLegacySurfaceInspector()}
+    </>;
   const renderLegacySurfaceInspector = () => (<>
                     {savedMeshModuleActive && meshDocumentAdapterRef.current &&
                       <NativeProjectCursorInspector project={projectForNotePins}
@@ -98753,6 +98845,8 @@ case "mobius":
               pointTableStore.clearCache(); reopenGraphWorkspace(workspace);
             }}
             promotions={graph2dPromotions} onPromotionCreate={addGraph2DPromotion}
+            onRevolutionDemo={loadGraphTorusProfile} onRevolutionSave={saveGraphRevolutionStudy}
+            existingRevolutionStudy={linkedRevolutionStudyOptions(activeNotebookProjectRef.current, graph2dDocument.identity.id, graph2dDocument.selection.objectId ?? "")}
             onPromotionLocate={openGraph2DTarget} onPromotionRegenerate={regenerateGraph2DTarget}
             onComplexContourPlace={placeGraphComplexContour}
             onComplexExplorerOpen={openGraphComplexExplorer}

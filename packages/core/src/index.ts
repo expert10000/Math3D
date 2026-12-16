@@ -147,6 +147,7 @@ export * from "./graph2dDerivatives";
 export * from "./graph2dParameterSpace";
 export * from "./graph2dParameterPlane";
 export * from "./mathExperiment";
+export * from "./graph2dProfileAnalysis";
 export * from "./graph2dOdeLab";
 export * from "./graph2dComplexLab";
 export * from "./graph2dDerivativeCurve";

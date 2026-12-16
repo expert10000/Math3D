@@ -74,6 +74,7 @@ const ProjectSavedMeshResultComparisonView = React.lazy(() => import("./ProjectS
 const ProjectSavedMeshResultTrendView = React.lazy(() => import("./ProjectSavedMeshResultTrendView").then(module => ({ default: module.ProjectSavedMeshResultTrendView })));
 const MathExperimentGallery = React.lazy(() => import("../experiments/MathExperimentGallery").then(module => ({ default: module.MathExperimentGallery })));
 import type { OpenExperiment } from "../experiments/MathExperimentGallery";
+import { requestedPublicGallery } from "../experiments/publicExperimentClient";
 import { ProjectResultsBrowser } from "./ProjectResultsBrowser";
 import { comparableSavedMeshResults } from "../projects/projectSavedMeshResultComparison";
 import type { SavedMeshTrendComparison } from "../projects/projectSavedMeshTrendPoint";
@@ -217,7 +218,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
   }, []);
   const resourceSessionId = useRef<string | null>(null);
   const [resourceVersion, setResourceVersion] = useState(0);
-  const [quick, setQuick] = useState(false), [detailView, setDetailView] = useState(false), [viewerCompanion, setViewerCompanion] = useState(false), [collection, setCollection] = useState("All projects");
+  const [quick, setQuick] = useState(false), [detailView, setDetailView] = useState(false), [viewerCompanion, setViewerCompanion] = useState(false), [collection, setCollection] = useState(() => requestedPublicGallery() ? "Experiments" : "All projects");
   const resumeExperiment = useRef<OpenExperiment | null>(null);
   const [starterView, setStarterView] = useState<"starters" | "studies">("starters");
   const [detailPage, setDetailPage] = useState<"journey" | "overview" | "documents" | "relations" | "results" | "history" | "settings" | "transfer">("overview");

@@ -2,6 +2,8 @@ import { useState, type RefObject } from "react";
 import { downloadStudyBlob } from "../projects/studyComparisonExport";
 import { ExperimentEditor } from "./ExperimentEditor";
 import { ExperimentRunner } from "./ExperimentRunner";
+import { PublicExperimentGallery, PublishWorksheet, ShareExperiment } from "./PublicExperimentGallery";
+import { requestedExperiment, requestedPublicGallery, type PublicExperimentSummary } from "./publicExperimentClient";
 import {
   MAX_EXPERIMENT_FILE_BYTES, initialExperimentValues, newExperiment, readExperiment, readExperimentFile,
   type ControlValues, type Experiment, type ExperimentScene,
@@ -11,7 +13,7 @@ import "./mathExperiments.css";
 
 const EXPERIMENT_STORAGE_KEY = "math3d.experiments.v1";
 type Saved = { id: string; experiment: Experiment };
-export type OpenExperiment = { experiment: Experiment; values: ControlValues; savedId?: string };
+export type OpenExperiment = { experiment: Experiment; values: ControlValues; savedId?: string; publication?: PublicExperimentSummary };
 
 function readLibrary(): Saved[] {
   try {
@@ -34,6 +36,8 @@ function download(content: string, type: string, filename: string) {
 }
 
 const filename = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "experiment";
+const downloadExperiment = (experiment: Experiment) =>
+  download(JSON.stringify(experiment, null, 2), "application/json", `${filename(experiment.title)}.math3d-experiment.json`);
 const csv = (rows: (string | number | null)[][]) => rows.map(row => row.map(value => {
   if (value === null) return "";
   if (typeof value === "number") return String(value);
@@ -50,6 +54,8 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
   const [active, setActive] = useState(() => resume.current);
   const [draft, setDraft] = useState<Experiment | null>(null);
   const [query, setQuery] = useState("");
+  const [publicGallery, setPublicGallery] = useState(requestedPublicGallery);
+  const [publicId, setPublicId] = useState(requestedExperiment);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [runnerId, setRunnerId] = useState(0);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
@@ -58,8 +64,8 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
     setActive(next);
   }
 
-  function open(experiment: Experiment, savedId?: string, values = initialExperimentValues(experiment)) {
-    setCurrent({ experiment, values, savedId });
+  function open(experiment: Experiment, savedId?: string, values = initialExperimentValues(experiment), publication?: PublicExperimentSummary) {
+    setCurrent({ experiment, values, savedId, publication });
     setDraft(null);
     setRunnerId(value => value + 1);
     setMessage(null);
@@ -108,7 +114,7 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
     <header className="math-experiments__heading">
       <h2>{draft ? "Mathematical Experiment Builder" : active?.experiment.title ?? "Mathematical experiments"}</h2>
       <div className="experiment-toolbar">
-        {(active || draft) && <button type="button" onClick={() => { setCurrent(null); setDraft(null); setMessage(null); setConfirmRemoval(false); }}>Browse experiments</button>}
+        {(active || draft) && <button type="button" onClick={() => { setCurrent(null); setDraft(null); setMessage(null); setConfirmRemoval(false); setPublicId(null); }}>Browse experiments</button>}
         {!active && !draft && <>
           <button type="button" className="experiment-primary" onClick={() => { setDraft(newExperiment()); setMessage(null); }}>New experiment</button>
           <label className="experiment-file">Import experiment or run<input type="file" accept=".json,application/json" onChange={async event => {
@@ -130,8 +136,7 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
           <button type="button" onClick={() => { setDraft(active.experiment); setMessage(null); setConfirmRemoval(false); }}>
             {active.savedId ? "Edit experiment" : "Customize experiment"}
           </button>
-          <button type="button" onClick={() => download(JSON.stringify(active.experiment, null, 2), "application/json",
-            `${filename(active.experiment.title)}.math3d-experiment.json`)}>Download definition</button>
+          <button type="button" onClick={() => downloadExperiment(active.experiment)}>Download definition</button>
           {active.savedId && <button type="button" onClick={() => setConfirmRemoval(true)}>Remove local copy</button>}
         </>}
       </div>
@@ -142,6 +147,11 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
       <button type="button" onClick={() => setConfirmRemoval(false)}>Keep experiment</button>
     </div>}
     {message && <p className="experiment-message" role={message.error ? "alert" : "status"}>{message.text}</p>}
+    {active && !draft && (active.publication ? <ShareExperiment key={active.publication.id} id={active.publication.id} />
+      : <PublishWorksheet key={runnerId} experiment={active.experiment} onPublished={publication => {
+        setCurrent({ ...active, publication });
+        setMessage({ text: "Worksheet published to the public Gallery." });
+      }} />)}
     {draft ? <>
       <ExperimentEditor draft={draft} scenes={scenes} onChange={setDraft} />
       <div className="experiment-toolbar">
@@ -157,6 +167,13 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
         values: active.values, results }, null, 2), "application/json", `${filename(active.experiment.title)}.math3d-run.json`)}
       onExportTable={(rows, suffix) => download(csv(rows), "text/csv;charset=utf-8", `${filename(active.experiment.title)}-${suffix}.csv`)}
     /> : <>
+      <nav className="experiment-toolbar" aria-label="Experiment collections">
+        <button type="button" aria-pressed={!publicGallery} onClick={() => { setPublicGallery(false); setPublicId(null); }}>Local and starter worksheets</button>
+        <button type="button" aria-pressed={publicGallery} onClick={() => setPublicGallery(true)}>Public Gallery</button>
+      </nav>
+      {publicGallery ? <PublicExperimentGallery initialId={publicId}
+        onRun={({ experiment, ...publication }) => { setPublicId(null); open(experiment, undefined, initialExperimentValues(experiment), publication); }}
+        onDownload={downloadExperiment} /> : <>
       <label className="experiment-search">Search experiments<input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)}
         placeholder="Search by topic or title" /></label>
       {library.length > 0 && <section>
@@ -170,6 +187,7 @@ export function MathExperimentGallery({ scenes, onOpenScene, resume }: {
           <button type="button" key={experiment.title} onClick={() => open(experiment)}>{experiment.title}</button>)}</div>
       </section>
       {!experimentTemplates.some(matches) && !library.some(entry => matches(entry.experiment)) && <p>No experiments match this search.</p>}
+      </>}
     </>}
   </section>;
 }

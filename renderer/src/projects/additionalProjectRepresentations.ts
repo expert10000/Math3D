@@ -1,4 +1,4 @@
-import { evaluateGraph2DPromotionGeometry, canonicalJsonStringify, createCurveDocument, createSurfaceDocument, createGeometryDocument, geometryDocumentToSceneDocument,
+import { evaluateGraph2DPromotionGeometry, weldGraph2DRevolutionStudySeams, canonicalJsonStringify, createCurveDocument, createSurfaceDocument, createGeometryDocument, geometryDocumentToSceneDocument,
   evaluateDerivedConstructionObjects, canonicalizeFinite2DTopologyDocument, createTopologyDocument, createDocumentIdentity, type CurveDocument, type SurfaceDocument,
   type GeometryDocument, type TopologyDocument, type MixedWorkspaceEntry,
   type TemporalFieldSourceDocument, type CanonicalJsonValue, type Math3DProject,
@@ -195,7 +195,7 @@ export const additionalRepresentationView = (document: AdditionalDocument, conte
       // The promoted document embeds its captured profile/variables. Never
       // substitute the live Graph when reopening a historical Surface.
       if (Object.values(source.definition.expressions ?? {}).some(value => value.length > 4096)) fail("Promoted Surface expressions exceed the native bound.");
-      const geometry = evaluateGraph2DPromotionGeometry(document);
+      const geometry = weldGraph2DRevolutionStudySeams(document, evaluateGraph2DPromotionGeometry(document));
       meshes = [{ label: document.metadata.title, positions: Float32Array.from(geometry.positions), indices: Uint32Array.from(geometry.indices), source: { kind: "bakedFromParam" } }];
       qualification = "Numerical saved Graph promotion · captured profile expressions";
     } else if(source.representation==="constructed") {

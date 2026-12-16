@@ -85,6 +85,29 @@
   overflow-wrap: anywhere;
 }
 
+.public-experiments,
+.public-experiments__card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.public-experiments__card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.public-experiments__card button {
+  padding: 4px 8px;
+}
+
+.public-experiments__card small { color: var(--muted); }
+.public-experiments button[aria-pressed="true"],
+.math-experiments nav button[aria-pressed="true"] { border-color: #438bc5; }
+
 .math-experiments details,
 .experiment-editor fieldset,
 .experiment-worksheet__scene,
