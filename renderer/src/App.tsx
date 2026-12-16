@@ -13000,7 +13000,7 @@ const App: React.FC = () => {
   const [geometryViewerControlsDensity, setGeometryViewerControlsDensity] = useState<ViewerControlsDensity>(() => {
     if (typeof window === "undefined" || IS_REPLAY_MODE) return "compact";
     const saved = window.localStorage.getItem(UI_GEOMETRY_VIEWER_CONTROLS_DENSITY_KEY);
-    return isViewerControlsDensity(saved) ? saved : "compact";
+    return isViewerControlsDensity(saved) ? saved : window.innerWidth >= 900 ? "normal" : "compact";
   });
   const [geometryWorkspaceTab, setGeometryWorkspaceTab] = useState<ConstructionWorkspaceTab>("build");
   const [geometryDemoTab, setGeometryDemoTab] = useState<GeometryDemoTab>("task");
@@ -46767,7 +46767,6 @@ const App: React.FC = () => {
     setGeometryWorkspaceDensity(density);
     setGeometryContextToolsOpen(false);
     setGeometryModeWorkflowOpen(false);
-    setGeometryViewerControlsDensity("compact");
   };
   const toggleGeometryModeWorkflow = () => {
     const next = !geometryModeWorkflowOpen;
@@ -81211,15 +81210,15 @@ case "mobius":
     (showGeometryRightPanel && !isGeometryStackedLayout ? geometryRightPanelWidth : 0) -
     42;
   const geometryViewerControlsHaveRoom =
-    isGeometryStackedLayout || !showGeometryRightPanel || geometryViewerControlsAvailableWidth >= (geometryViewerControlsDensity === "compact" ? 400 : 720);
+    isGeometryStackedLayout || !showGeometryRightPanel || geometryViewerControlsAvailableWidth >= 400;
   const geometryObjectContextVisibleInViewer = !geometryPrimitivePlacement && (
     (geometryProceduralPanelTab !== "create" && geometryProceduralPanelTab !== "library") ||
     (geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers)
   );
   const geometryInlineObjectControls = geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" &&
-    geometryViewerControlsDensity === "compact" && geometryViewerControlsOpen && geometryViewerControlsHaveRoom &&
+    geometryViewerControlsOpen && geometryViewerControlsHaveRoom && !geometrySceneFocusActive && !geometryPrimitivePlacement &&
     !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !cleanScreenshotActive;
-  const geometryCompactObjectSelection = geometryInlineObjectControls && geometryProbeSelectionMode === "object";
+  const geometryCompactObjectSelection = geometryInlineObjectControls && geometryViewerControlsDensity === "compact" && geometryProbeSelectionMode === "object";
   const geometryViewportPreviewCanApply = commandPreviewOverlaysVisible && !!geometryVisibleContextualViewportPreview &&
     !geometryAppliedContextualViewportPreview;
   const drawerBackdropStyle: React.CSSProperties = {
@@ -86922,6 +86921,7 @@ case "mobius":
   const geometryObjectControls = (
     <GeometryObjectQuickControls
                       placement={geometryInlineObjectControls ? "toolbar" : "overlay"}
+                      pickTestIds={geometryViewerControlsDensity === "compact"}
                       pickMode={geometryInlineObjectControls ? geometryProbeSelectionMode : undefined}
                       onPickMode={handleGeometryPickModeChange}
                       objects={[...geometryObjects, ...geometryDatasetMeshObjects]}
@@ -87152,7 +87152,7 @@ case "mobius":
   };
   const geometryUseFullViewportStrip = !geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
     geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout;
-  const geometryDisplayOptions = geometryUseFullViewportStrip && (
+  const geometryDisplayOptions = (
     <ViewerControlGroup
       label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
       density={geometryViewerControlsDensity}
@@ -87306,19 +87306,7 @@ case "mobius":
           />
           Badges
         </label>
-        <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
-          Notes
-          <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
-            value={geometryNoteDisplayMode}
-            onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
-            style={{ fontSize: 11 }}>
-            <option value="off">Off</option>
-            <option value="pins">Pins</option>
-            <option value="labels">Labels</option>
-            <option value="all">All</option>
-          </select>
-          <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
-        </label>
+
         <label style={viewerControlCheckStyle}>
           <input
             type="checkbox"
@@ -87419,7 +87407,41 @@ case "mobius":
   );
   const geometryViewportTools = (
     <GeometryViewportTools
-      displayOptions={geometryViewerControlsDensity === "compact" && geometryDisplayOptions}
+      presentation={geometryViewerControlsDensity === "normal" ? "inline" : "compact"}
+      primaryExtra={geometryMode === "procedural" && !geometrySceneFocusActive && !geometryPrimitivePlacement && (
+        <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
+          Notes
+          <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
+            value={geometryNoteDisplayMode}
+            onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
+            style={{ fontSize: 11 }}>
+            <option value="off">Off</option>
+            <option value="pins">Pins</option>
+            <option value="labels">Labels</option>
+            <option value="all">All</option>
+          </select>
+          <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
+        </label>
+      )}
+      modeControl={!geometrySceneFocusActive && !geometryPrimitivePlacement && (
+        <ViewerControlsModeSelect
+          inlineMode
+          testId="geometry-viewer-controls-mode"
+          value={geometryViewerControlsDensity}
+          onChange={mode => {
+            if (mode === "hidden") setGeometryViewerControlsOpen(false);
+            else setGeometryViewerControlsDensity(mode);
+          }}
+        />
+      )}
+      selectionExtra={geometryGizmoEnabled && geometryGizmoMode === "scale" && (
+        <label title="Scale all axes together" style={viewerControlCheckStyle}>
+          <input type="checkbox" checked={geometryUniformScaleLock}
+            onChange={event => setGeometryUniformScaleLock(event.target.checked)} />
+          Uniform
+        </label>
+      )}
+      displayOptions={geometryDisplayOptions}
       selectionOptions={geometryUseFullViewportStrip && geometryInlineObjectControls && geometryObjectControls}
       projection={geometryViewportProjection}
       onProjection={setGeometryViewportProjection}
@@ -112715,144 +112737,21 @@ case "mobius":
                 alignItems: "stretch",
               }}
             >
-              {!geometryUseFullViewportStrip && (geometrySceneFocusActive || geometryPrimitivePlacement || geometryViewerControlsOpen) && (
-                <div className="geometry-viewport-command-row" style={{
-                  gridColumn: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
-                  gridRow: geometrySceneFocusActive ? 1 : isGeometryStackedLayout ? undefined : 2,
-                }}>
-                  {geometryViewportTools}
-                </div>
-              )}
-              {!geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
-                !geometryViewerControlsHaveRoom &&
-                !geometryPanelsAsDrawers &&
-                !isPhoneLandscapeLayout && (
-                <div
+              {(geometrySceneFocusActive || geometryPrimitivePlacement || geometryViewerControlsOpen) && (
+                <ViewerControlsStrip
+                  testId="geometry-viewer-controls-strip"
+                  density={geometryViewerControlsDensity}
                   style={{
-                    width: "100%",
-                    maxWidth: "100%",
-                    boxSizing: "border-box",
-                    minHeight: 38,
-                    gridColumn: isGeometryStackedLayout ? undefined : "1",
-                    gridRow: isGeometryStackedLayout ? undefined : "1",
+                    gridColumn: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
+                    gridRow: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
                     borderBottom: "1px solid #9fb0c7",
-                    background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                     position: "relative",
-                    zIndex: 66,
+                    zIndex: 65,
+                    background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                   }}
                 >
-                  {geometryMode === "procedural" && <label style={{ position: "absolute", top: 7, left: 8, zIndex: 60, display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
-                    Notes
-                    <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
-                      value={geometryNoteDisplayMode}
-                      onChange={(event) => setGeometryNoteDisplayMode(event.target.value as ProjectNoteViewerMode)}
-                      style={{ fontSize: 11 }}>
-                      <option value="off">Off</option><option value="pins">Pins</option>
-                      <option value="labels">Labels</option><option value="all">All</option>
-                    </select>
-                    <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
-                  </label>}
-                  <ViewerControlsModeSelect
-                    testId="geometry-viewer-controls-mode"
-                    value={geometryViewerControlsDensity}
-                    onChange={(mode: ViewerControlsMode) => {
-                      if (mode === "hidden") {
-                        setGeometryViewerControlsOpen(false);
-                        return;
-                      }
-                      setGeometryViewerControlsDensity(mode);
-                    }}
-                    style={{
-                      position: "absolute",
-                      top: 6,
-                      right: 10,
-                      zIndex: 60,
-                    }}
-                  />
-                </div>
-              )}
-              {geometryUseFullViewportStrip && (
-              <ViewerControlsStrip
-                testId="geometry-viewer-controls-strip"
-                density={geometryViewerControlsDensity}
-                style={{
-                  width: "100%",
-                  maxWidth: "100%",
-                  boxSizing: "border-box",
-                  gridColumn: isGeometryStackedLayout ? undefined : "1",
-                  gridRow: isGeometryStackedLayout ? undefined : "1",
-                  borderBottom: "1px solid #9fb0c7",
-                  overflow: "visible",
-                  position: "relative",
-                  zIndex: 65,
-                  padding:
-                    geometryViewerControlsDensity === "compact" ? "3px 170px 3px 5px" : "5px 170px 5px 7px",
-                  background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
-                }}
-              >
-                {geometryViewportTools}
-                {geometryMode === "procedural" && geometryViewerControlsDensity === "normal" && (
-                  <ViewerControlGroup
-                    label="Transform"
-                    density={geometryViewerControlsDensity}
-                    style={{ flex: "0 0 auto" }}
-                  >
-                    {GEOMETRY_GIZMO_MODE_OPTIONS.map((option) => {
-                      const active = geometryGizmoEnabled && geometryGizmoMode === option.id;
-                      return (
-                        <button
-                          key={`viewer-transform-mode-${option.id}`}
-                          type="button"
-                          title={option.title}
-                          aria-pressed={active}
-                          onClick={() => {
-                            handleToggleGeometryGizmoMode(option.id);
-                          }}
-                          style={{
-                            ...viewerControlButtonStyle(active, geometryViewerControlsDensity),
-                            borderColor: active ? "#2563eb" : "#cbd5e1",
-                            background: active ? "#dbeafe" : "#fff",
-                            color: active ? "#1d4ed8" : "#334155",
-                          }}
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                    {geometryGizmoEnabled && geometryGizmoMode === "scale" && (
-                      <label
-                        title="Scale all axes together"
-                        style={{
-                          ...viewerControlCheckStyle,
-                          color: "#1e3a8a",
-                          fontWeight: 700,
-                          paddingLeft: 2,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={geometryUniformScaleLock}
-                          onChange={(event) => setGeometryUniformScaleLock(event.target.checked)}
-                        />
-                        Uniform
-                      </label>
-                    )}
-                  </ViewerControlGroup>
-                )}
-                {geometryViewerControlsDensity === "normal" && geometryDisplayOptions}
-                <ViewerControlsModeSelect
-                  testId="geometry-viewer-controls-mode"
-                  value={geometryViewerControlsDensity}
-                  onChange={(mode: ViewerControlsMode) => {
-                    if (mode === "hidden") {
-                      setGeometryViewerControlsOpen(false);
-                      return;
-                    }
-                    setGeometryViewerControlsDensity(mode);
-                  }}
-                  style={{ flex: "0 0 auto", marginLeft: "auto", zIndex: 60, pointerEvents: "auto" }}
-                />
-              </ViewerControlsStrip>
+                  {geometryViewportTools}
+                </ViewerControlsStrip>
               )}
               {!geometrySceneFocusActive && geometryMode === "procedural" && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
                 <div
@@ -113017,7 +112916,7 @@ case "mobius":
                   {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !geometrySceneFocusActive && !cleanScreenshotActive && !geometryInlineObjectControls && !geometryViewportPreviewCanApply && geometryObjectContextVisibleInViewer && (
                     geometryObjectControls
                   )}
-                  {!geometrySceneFocusActive && !geometryPrimitivePlacement && !geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
+                  {!geometrySceneFocusActive && !geometryPrimitivePlacement && !geometryViewerControlsOpen && (
                     <button
                       type="button"
                       data-testid="geometry-viewer-controls-show"

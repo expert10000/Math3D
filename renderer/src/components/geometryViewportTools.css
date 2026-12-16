@@ -4,6 +4,7 @@
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
+  width: 100%;
   pointer-events: auto;
   color: var(--text);
   font: 500 12px/1.35 system-ui, sans-serif;
@@ -59,6 +60,22 @@
   box-shadow: var(--shadow-soft);
 }
 
+.geometry-toolstrip-mode {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  position: relative;
+  z-index: 80;
+}
+.geometry-viewport-tools[data-presentation="inline"] > .geometry-toolstrip:not([hidden]) {
+  position: relative;
+  inset: auto;
+  order: 1;
+  flex: 0 0 100%;
+  min-width: 0;
+  max-height: min(45vh, 400px);
+  box-shadow: none;
+  border-radius: 6px;
+}
 .geometry-toolstrip button { text-align: left; }
 .geometry-toolstrip button:disabled { opacity: .55; }
 .geometry-toolstrip label:has(select),

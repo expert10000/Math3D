@@ -2,6 +2,7 @@ type Position = { x: number; y: number; z: number };
 type Mode = "translate" | "rotate" | "scale";
 type Props = {
   placement?: "overlay" | "toolbar";
+  pickTestIds?: boolean;
   pickMode?: "object" | "face" | "edge" | "vertex";
   onPickMode?: (mode: "object" | "face" | "edge" | "vertex") => void;
   objects: readonly { id: string; name: string; visible: boolean }[];
@@ -18,7 +19,7 @@ export function GeometryObjectQuickControls(props: Props) {
     title="Move changes the selected object. Pan changes the camera.">
     {props.placement === "toolbar" && props.pickMode === "object" && props.onPickMode && <div className="geometry-object-quick-actions" aria-label="Geometry pick mode">
       {(["object", "face", "edge", "vertex"] as const).map(mode => <button key={mode} type="button"
-        data-testid={`geometry-context-pick-${mode}`} aria-pressed={props.pickMode === mode}
+        data-testid={props.pickTestIds === false ? undefined : `geometry-context-pick-${mode}`} aria-pressed={props.pickMode === mode}
         onClick={() => props.onPickMode?.(mode)}>{mode[0].toUpperCase() + mode.slice(1)}</button>)}
     </div>}
     <label>Object <select aria-label="Scene object to move" value={props.selected?.id ?? ""} onChange={event => props.onSelect(event.target.value)}>
