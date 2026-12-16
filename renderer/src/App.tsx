@@ -21,6 +21,7 @@ import {
   GeometryInspectorNavigation, GeometryInspectorSection, GeometryInspectorTransform, type GeometryObjectInspectorTab,
 } from "./components/GeometryObjectInspector";
 import { inspectGeometryDefinition, sphereInspectorSurface, sphereInspectorTangent } from "./geometry/objectInspector";
+import { GeometryRepresentationInspector } from "./components/GeometryRepresentationInspector";
 import type { CameraOrientation } from "./components/cameraOrientation";
 import {
   buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
@@ -3959,6 +3960,7 @@ const GEOMETRY_BOTTOM_TABS = [
 ] as const;
 type GeometryBottomTab = (typeof GEOMETRY_BOTTOM_TABS)[number]["id"];
 type GeometryRightPanelTab = GeometryObjectInspectorTab;
+const EMPTY_GEOMETRY_INSPECTOR_DEFINITION = inspectGeometryDefinition(null);
 type GeometryInspectorPanelTab = "probe" | "dependencies";
 type GeometryConstructPanelTab = "create" | "edit" | "relations" | "measure" | "tree" | "inspect";
 type GeometryConstructCreateFamily = "points" | "lines" | "planes";
@@ -16812,26 +16814,27 @@ const App: React.FC = () => {
     );
   }, [geometryLockedObjectIds, queueGeometryHistoryIntent, resolveGeometrySceneObjectById]);
 
-  const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
+  const handleUpdateGeometryParams = useCallback((id: string, patch: GeometryObject["params"]) => {
     if (geometryLockedObjectIds.has(id)) return;
-    const before = geometryObjects.find((o) => o.id === id) ?? null;
-    if (before) {
-      const previousValue = before.params[key];
-      if (previousValue !== value) {
-        queueGeometryHistoryIntent(id, {
-          action: "params",
-          label: "Updated procedural parameter",
-          operationType: "Parameters",
-          target: key,
-          parameters: `${key}: ${String(previousValue)} -> ${String(value)}`,
-          destructive: false,
-        });
-      }
-    }
+    const before = geometryObjects.find(object => object.id === id);
+    if (!before) return;
+    const changes = Object.entries(patch).filter(([key, value]) => before.params[key] !== value);
+    if (!changes.length) return;
+    queueGeometryHistoryIntent(id, {
+      action: "params",
+      label: changes.length === 1 ? "Updated procedural parameter" : "Updated procedural parameters",
+      operationType: "Parameters",
+      target: changes.map(([key]) => key).join(", "),
+      parameters: changes.map(([key, value]) => `${key}: ${String(before.params[key])} -> ${String(value)}`).join(", "),
+      destructive: false,
+    });
     setGeometryObjects((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, params: { ...o.params, [key]: value } } : o))
+      prev.map((o) => (o.id === id ? { ...o, params: { ...o.params, ...patch } } : o))
     );
   }, [geometryLockedObjectIds, geometryObjects, queueGeometryHistoryIntent]);
+  const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
+    handleUpdateGeometryParams(id, { [key]: value });
+  }, [handleUpdateGeometryParams]);
   const geometryProbeSelectionDetailsRef = useRef<GeometryProbeSelectionDetails | null>(null);
   const handleUpdateGeometryObjectParam = useCallback(
     (id: string, key: string, value: number | boolean | string) => {
@@ -81176,6 +81179,12 @@ case "mobius":
     surfaceInspectorTopologyDetails,
     surfaceMeshAnalyzeDiagnostics,
   ]);
+  const geometrySelectedDefinition = useMemo(() => inspectGeometryDefinition(geometrySelectedObject), [geometrySelectedObject]);
+  const geometryMeshOrigin = geometrySelectedDatasetMeshObject?.mesh.source;
+  const geometryMeshParentId = geometrySelectedDatasetMeshObject?.promotion?.sourceGeometryId
+    ?? (geometryMeshOrigin?.kind === "geometryObject" ? geometryMeshOrigin.objectId : undefined);
+  const geometrySourceLabel = geometryMeshParentId || geometryMeshOrigin?.kind === "geometryObject"
+    ? "Derived triangle mesh" : geometrySelectedDefinition.source;
   const baseStatusItems = useMemo(() => {
     if (activeGraph2DTarget) return [
       activeGraph2DTarget.document.metadata.title,
@@ -81200,13 +81209,22 @@ case "mobius":
     // scene available for return, without presenting it as their active source.
     const showSceneStatus = mode !== "graphs" && mode !== "topology" && mode !== "mobius";
     if (mode === "graphs") items.push(`document r${graph2dDocument.identity.revision}`);
-    if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryInteraction.placement)) {
+    const geometryStatusObject = mode === "geometry" && geometryMode === "procedural" &&
+      !geometryExplorerOverlaySelection && !geometryInteraction.placement ? geometrySelectedSceneObject : null;
+    if (geometryStatusObject) {
+      items.push(geometryStatusObject.name);
+      items.push(`Source: ${geometrySourceLabel}`);
+      if (geometrySelectedSceneMeshInfo) {
+        items.push("Display: Triangle mesh");
+        items.push(`${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} vertices / ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()} faces`);
+      }
+    } else if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryInteraction.placement)) {
       items.push(unifiedSelectedNode.name);
       if (unifiedObjectTypeLabel && unifiedObjectTypeLabel !== "n/a") {
         items.push(`type ${unifiedObjectTypeLabel}`);
       }
     }
-    if (showSceneStatus && statusMeshLabel) items.push(statusMeshLabel);
+    if (showSceneStatus && statusMeshLabel && !geometryStatusObject) items.push(statusMeshLabel);
     if (showSceneStatus) items.push(statusCameraLabel);
     if (mode === "geometry" && geometryViewerSourceLabel) items.push(geometryViewerSourceLabel);
     if (mode === "surfaces") items.push(`${lightPreset} lighting`);
@@ -81240,6 +81258,11 @@ case "mobius":
     geometryInteraction.instruction,
     geometryCreatePlacementModeActive,
     geometryMode,
+    geometryExplorerOverlaySelection,
+    geometryInteraction.placement,
+    geometrySelectedSceneObject,
+    geometrySelectedSceneMeshInfo,
+    geometrySourceLabel,
     IS_REPLAY_MODE,
     lightPreset,
     meshFooterAnalysisStatus,
@@ -86799,7 +86822,7 @@ case "mobius":
   const geometryInspectedEntry = geometryInspectedEntryId ? geometryExplorerIndex.byId.get(geometryInspectedEntryId) ?? null : null;
   const geometryInspectedObject = geometryInspectedEntry?.kind === "object" ? geometrySelectedSceneObject : null;
   const geometryInspectedPrimitive = geometryInspectedObject && "type" in geometryInspectedObject ? geometryInspectedObject : null;
-  const geometryInspectedMath = useMemo(() => inspectGeometryDefinition(geometryInspectedPrimitive), [geometryInspectedPrimitive]);
+  const geometryInspectedMath = geometryInspectedObject ? geometrySelectedDefinition : EMPTY_GEOMETRY_INSPECTOR_DEFINITION;
   const geometryInspectedMesh = geometryInspectedObject ? geometrySelectedSceneMeshInfo : null;
   const geometryInspectedSphere = geometryInspectedMath.sphere;
   const geometryInspectedPlaneContact = geometryInspectedSphere
@@ -86810,18 +86833,6 @@ case "mobius":
     ? geometryExplorerInputs(geometryInspectedEntry) : [];
   const geometryInspectedCanAnalyzeCurvature = geometryInspectedPrimitive && !isGeometryScenePoint(geometryInspectedPrimitive)
     && Boolean(geometryInspectedMesh && geometryReportObjectSurface(geometryInspectedPrimitive));
-  const geometryInspectorRepresentation = geometryInspectedEntry && <GeometryInspectorSection title="Representation" testId="geometry-properties-mesh">
-    <GeometryInspectorFacts rows={[
-      { label: "Mathematical source", value: geometryInspectedObject ? geometryInspectedMath.source : geometryInspectedEntry.state },
-      ...(geometryInspectedMesh ? [
-        { label: "Display representation", value: "Triangle mesh" },
-        { label: "Vertices", value: geometryInspectedMesh.vertCount.toLocaleString() },
-        { label: "Faces", value: geometryInspectedMesh.triCount.toLocaleString() },
-        ...(geometryInspectedMesh.dimensions ? [{ label: "Display bounds", value: `${fmt3(geometryInspectedMesh.dimensions)} units` }] : []),
-      ] : []),
-      ...geometryInspectedMath.representation,
-    ]} />
-  </GeometryInspectorSection>;
   const handleGeometryInspectorTangent = () => {
     if (!geometryInspectedSphere || !geometryInspectedObject) return;
     const surfacePoint = geometryProbeSelectionDetails?.pick && geometryProbeSelectionDetails.objectId === geometryInspectedObject.id && !geometryProbeSelectionDetails.stale
@@ -86879,6 +86890,54 @@ case "mobius":
     setParamDomains(previous => ({ ...previous, custom: surface.domain }));
     setMode("surfaces");
   };
+  const geometryInspectorRepresentation = geometryInspectedEntry && <GeometryRepresentationInspector
+    key={geometryInspectedEntry.id}
+    source={geometryInspectedObject ? geometrySourceLabel : geometryInspectedEntry.state}
+    definition={geometryInspectedEntry.definition} equation={geometryInspectedMath.equation}
+    invariants={geometryInspectedMath.invariants}
+    sphere={geometryInspectedSphere} scale={Math.abs(geometryInspectedObject?.transform.scale.x ?? 1)}
+    displayMesh={geometryInspectedObject ? geometrySelectedSceneMesh : null}
+    displayFacts={[
+      ...(geometryInspectedMesh ? [
+        { label: "Vertices", value: geometryInspectedMesh.vertCount.toLocaleString() },
+        { label: "Faces", value: geometryInspectedMesh.triCount.toLocaleString() },
+        ...(geometryInspectedMesh.dimensions ? [{ label: "Local mesh bounds", value: `${fmt3(geometryInspectedMesh.dimensions)} units` }] : []),
+      ] : []),
+      ...geometryInspectedMath.representation,
+    ]}
+    resolution={geometryInspectedPrimitive?.type === "sphere" ? {
+      longitude: Math.max(3, Math.round(Number(geometryInspectedPrimitive.params.widthSegments ?? 32))),
+      latitude: Math.max(2, Math.round(Number(geometryInspectedPrimitive.params.heightSegments ?? 20))),
+    } : undefined}
+    onResolution={geometryInspectedSphere && geometryInspectedPrimitive && !geometryInspectedEntry.locked && !IS_REPLAY_MODE ? (longitude, latitude) => {
+      const id = geometryInspectedPrimitive.id;
+      handleUpdateGeometryParams(id, { widthSegments: longitude, heightSegments: latitude });
+      setGeometryObjectParamDrafts(previous => {
+        const draft = previous[id];
+        if (!draft || !("widthSegments" in draft || "heightSegments" in draft)) return previous;
+        const { widthSegments, heightSegments, ...remaining } = draft;
+        const next = { ...previous };
+        if (Object.keys(remaining).length) next[id] = remaining;
+        else delete next[id];
+        return next;
+      });
+    } : undefined}
+    onOpenSurface={geometryInspectedSphere ? handleGeometryInspectorOpenSurface : undefined}
+    editableMesh={geometryInspectedMesh && <>
+      {geometryMeshParentId && geometryExplorerIndex.byId.has(explorerSceneObjectId(geometryMeshParentId)) &&
+        <button type="button" onClick={() => selectGeometryExplorerEntry(explorerSceneObjectId(geometryMeshParentId))}>
+          Inspect linked Geometry source
+        </button>}
+      {geometrySelectedMeshRelations.filter(relation => !relation.ephemeral && relation.sourceGeometryId === geometryInspectedObject?.id
+        && geometryDatasetMeshObjects.some(object => object.id === relation.meshId)).map(relation => (
+        <div key={relation.id} className="geometry-object-inspector-buttons">
+          <button type="button" onClick={() => handleOpenGeometryMeshRelation(relation)}>Open linked mesh</button>
+          <span>{relation.status} · source revision {relation.sourceRevision}</span>
+        </div>
+      ))}
+      <button type="button" onClick={handleSendSelectedGeometryObjectToMeshModule}>Open current triangles in Mesh</button>
+    </>}
+  />;
   const handleGeometryInspectorAddWorkbook = () => {
     if (!geometryInspectedEntry || IS_REPLAY_MODE) return;
     const { id, name, definition } = geometryInspectedEntry;
@@ -113659,7 +113718,7 @@ case "mobius":
                       {geometryInteraction.phase !== "selected" && geometryInteraction.phase !== "idle" &&
                         <span data-testid="geometry-inspector-interaction">{geometryInteraction.instruction}</span>}
                       {!geometryInteraction.placement && geometryInspectedEntry && <span>
-                        {[geometryInspectedSphere ? "Analytic solid" : geometryInspectedObject ? geometryInspectedMath.source : null,
+                        {[geometryInspectedSphere ? "Analytic solid" : geometryInspectedObject ? geometrySourceLabel : null,
                           geometryInspectedEntry.state, geometryInspectedEntry.status ?? (
                             geometryInspectedPrimitive?.type === "sphere" && !isGeometryScenePoint(geometryInspectedPrimitive) && !geometryInspectedMath.equation
                               ? "Invalid definition" : "Valid"), geometryInspectedEntry.locked ? "Locked" : null]
@@ -114228,6 +114287,7 @@ case "mobius":
                     ) : geometryRightPanelTab === "analysis" ? (
                       <div style={{ display: "grid", gap: 8 }}>
                       {geometryInspectedMath.invariants.length > 0 && <GeometryInspectorInvariants invariants={geometryInspectedMath.invariants} />}
+                      {geometryInspectorRepresentation}
                       {geometryInspectedPlaneContact && <GeometryInspectorSection title="Intersection with drawing plane">
                         <GeometryInspectorFacts rows={[
                           { label: "Plane", value: geometryConstructionPlane.label },

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from './helpers/surfaceAppHarness';
 
+const meshCountsPattern = /\d[\d,. \u00a0\u202f]* vertices \/ \d[\d,. \u00a0\u202f]* faces/;
+
 test('independent Graphs, Topology and Complex footers do not inherit retained mesh state', async () => {
   test.setTimeout(180_000);
   let ctx: LaunchedSurfaceApp | null = null;
@@ -12,7 +14,7 @@ test('independent Graphs, Topology and Complex footers do not inherit retained m
     await expect(footer).toContainText('Mesh viewer');
     await expect(footer).toContainText('Box');
     await expect(footer).toContainText('type mesh');
-    await expect(footer).toContainText(/\d[\d,]* vertices \/ \d[\d,]* faces/);
+    await expect(footer).toContainText(meshCountsPattern);
     // Real UI navigation retains the existing 3D scene. It must not certify that
     // scene's mesh diagnostics as Graph/Topology/analytic Complex analysis.
     await page.getByTestId('workspace-nav-graphs').click();
@@ -31,8 +33,8 @@ test('independent Graphs, Topology and Complex footers do not inherit retained m
     // entering the analytic Explorer. Capture that real source boundary.
     await expect(footer).toContainText('Complex viewer');
     await expect(footer).toContainText('Complex Map Sweep');
-    await expect(footer).toContainText(/\d[\d,]* vertices \/ \d[\d,]* faces/);
-    const complexMeshCounts=(await footer.innerText()).match(/\d[\d,]* vertices \/ \d[\d,]* faces/)![0];
+    await expect(footer).toContainText(meshCountsPattern);
+    const complexMeshCounts=(await footer.innerText()).match(meshCountsPattern)![0];
     await page.getByRole('button',{name:'Function Explorer',exact:true}).click();
     await expect(footer).toContainText('Complex Function Explorer');
     for(const stale of ['Box','Complex Map Sweep','type mesh','vertices','camera','analysis ready']) await expect(footer).not.toContainText(stale);
@@ -41,6 +43,6 @@ test('independent Graphs, Topology and Complex footers do not inherit retained m
     await expect(footer).toContainText('Complex Map Sweep');
     await expect(footer).toContainText(complexMeshCounts);
     await expect(footer).toContainText('type mesh');
-    await expect(footer).toContainText(/\d[\d,]* vertices \/ \d[\d,]* faces/);
+    await expect(footer).toContainText(meshCountsPattern);
   } finally {await closeSurfaceApp(ctx);}
 });
