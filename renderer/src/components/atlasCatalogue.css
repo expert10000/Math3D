@@ -10,3 +10,7 @@
 
 .atlas-catalogue-formula { overflow-x:auto; min-width:0; }
 .atlas-catalogue-tabs { display:flex; flex-wrap:wrap; gap:.4rem; }
+.atlas-implicit-preview { display:grid;gap:.45rem;min-width:0; }
+.atlas-implicit-preview h4 { margin:.25rem 0; }
+.atlas-implicit-preview svg { max-height:16rem;border:1px solid currentColor;border-radius:.35rem; }
+.atlas-catalogue-entry details summary { cursor:pointer; }

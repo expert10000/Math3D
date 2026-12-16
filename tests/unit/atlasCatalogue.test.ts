@@ -130,3 +130,96 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     expect(counts.curve).toBeGreaterThan(40);expect(counts.surface).toBeGreaterThan(20);expect(counts.reference).toBeGreaterThan(0);
   });
 });
+
+import {constructNativeCurve,createConstructedCurveAtlasPreset,constructNativeSurface,constructNativeRuledSurface,constructNativeRevolutionSurface} from "../../packages/core/src/atlas/atlasConstructions";
+import {checkAtlasImplicitSurface,createAtlasImplicitSurfaceDocument,atlasImplicitEditorSeed} from "../../packages/core/src/atlas/atlasImplicit";
+import {parseGraph2DExpression,evaluateGraph2DExpression} from "../../packages/core/src/graph2dExpression";
+import {parseSurfaceDocument,serializeSurfaceDocument} from "../../packages/core/src/surfaceDocument";
+const axis={min:0,max:2*Math.PI,includeMin:true,includeMax:true};
+const at=(expression:string,scope:Record<string,number>)=>{
+  const parsed=parseGraph2DExpression(expression,Object.keys(scope));if(!parsed.ok)throw Error(expression);
+  const result=evaluateGraph2DExpression(parsed.ast,scope);if(!result.ok)throw Error(expression);
+  return result.value;
+};
+describe("CA-05 / SA-05 and native construction operators",()=>{
+  it("accepts new bounded representations (except explicitly gated Fresnel singularities)",()=>{
+    for(const [registry,ids] of [[curveAtlasRegistry,["abdank-quadratrix","cayley-oval","radioid-pseudoelliptic","tangentoid","cyclic-harmonic","beetle-astroid-pedal","ophiuroid","sici-series"]],
+      [surfaceAtlasRegistry,["gaudi-sinusoidal-conoid","jeener-enneper-degree-five","jorge-meeks-trinoid-patch"]]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;expect(e,id).toBeDefined();
+        for(const v of [{},...e.presets.map(p=>p.values)]){
+          const a=checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,atlasParameters(e,v));
+          expect(a,id+" "+JSON.stringify(a)).toEqual({available:true});
+        }
+      }
+    }
+    const e=surfaceAtlasRegistry.get("fresnel-wave-surface")!;
+    expect(checkAtlasImplicitSurface(e,e.representations[0]!,atlasParameters(e)).available).toBe(false);
+  });
+  it("constructs exact circle transformations and verifies algebraic and differential invariants",()=>{
+    const input={x:"2*cos(t)",y:"2*sin(t)",intervals:[axis]};
+    for(const [operator,radius] of [[{kind:"scale",factor:3},6],[{kind:"rotate",angle:1.2},2],[{kind:"invert",center:[0,0],radius:3},4.5],
+      [{kind:"pedal",center:[0,0]},2],[{kind:"orthotomic",center:[0,0]},4],[{kind:"offset",distance:.5},1.5],[{kind:"evolute"},0]] as const){
+      const out=constructNativeCurve(input,operator);
+      for(const t of [0,.3,1.9,3.8,6]){
+        expect(Math.hypot(at(out.x,{t}),at(out.y,{t})),operator.kind).toBeCloseTo(radius,7);
+      }
+      expect(out.preflight.globalRegularity).toBe(false);
+    }
+    const shifted=constructNativeCurve(input,{kind:"translate",vector:[4,-3]});
+    expect(at(shifted.x,{t:0})).toBeCloseTo(6);expect(at(shifted.y,{t:0})).toBeCloseTo(-3);
+  });
+  it("rejects known sampled degeneracies, invalid vectors, implicit sources and unsafe syntax",()=>{
+    const input={x:"t",y:"0",intervals:[{...axis,min:-1,max:1}]};
+    expect(()=>constructNativeCurve(input,{kind:"evolute"})).toThrow(/Degenerate/);
+    expect(()=>constructNativeCurve(input,{kind:"invert",center:[0,0],radius:1})).toThrow(/Degenerate/);
+    expect(()=>constructNativeCurve({...input,x:"t;alert(1)"},{kind:"translate",vector:[0,0]})).toThrow();
+    expect(()=>constructNativeCurve(input,{kind:"scale",factor:0})).toThrow(/Zero scale/);
+    expect(()=>createConstructedCurveAtlasPreset("cayley-oval",{},0,{kind:"scale",factor:2})).toThrow(/Implicit inputs/);
+  });
+  it("launches fresh Graph copies for explicit, parametric and polar construction paths",()=>{
+    for(const id of ["circle","anguinea","rose","tangentoid"]){
+      const entry=curveAtlasRegistry.get(id)!;
+      const preset=createConstructedCurveAtlasPreset(id,{},entry.canonicalRepresentation,{kind:"translate",vector:[1,-1]});
+      expect(preset.template.source.objects.every(o=>o.kind==="parametric")).toBe(true);
+      const first=instantiateGraph2DPreset(preset,"first"),second=instantiateGraph2DPreset(preset,"second");
+      expect(first.document.identity.id).not.toBe(second.document.identity.id);
+      expect(preset.description).toContain(id);
+      const series=sampleGraph2DScene({document:first.document,viewport:first.document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+      expect(series.every(s=>s.artifact.segments.some(seg=>seg.points.length>1)),id).toBe(true);
+    }
+  });
+  it("qualifies derived surface coordinates and retains source provenance on cold parse",()=>{
+    const source=createSurfaceAtlasCandidateDocument("plane"),input=source.source.definition.expressions!;
+    const shifted=constructNativeSurface(source,{kind:"translate",vector:[1,2,3]},"new");
+    const out=parseSurfaceDocument(serializeSurfaceDocument(shifted));
+    expect(out.identity.id).not.toBe(source.identity.id);
+    expect(out.source.parameters.construction).toMatchObject({sourceId:source.identity.id,sourceHash:source.identity.structuralHash,globalRegularity:false});
+    for(const [i,k] of ["x","y","z"].entries())expect(at(out.source.definition.expressions![k]!,{u:.1,v:.2})-at(input[k]!,{u:.1,v:.2})).toBeCloseTo(i+1);
+    const chart=constructNativeRuledSurface(["u","0","0"],["u","2","u"],{min:-1,max:1,includeMin:true,includeMax:true});
+    const f=chart.source.definition.expressions!;
+    expect(at(f.y!,{u:.5,v:.25})).toBeCloseTo(.5);expect(at(f.z!,{u:.5,v:.25})).toBeCloseTo(.125);
+    const cylinder=constructNativeRevolutionSurface("2","u",{min:-1,max:1,includeMin:true,includeMax:true});
+    for(const op of [{kind:"offset",distance:.5},{kind:"pedal",center:[0,0,0]},{kind:"invert",center:[0,0,0],radius:2},{kind:"scale",factor:2}] as const){
+      const result=constructNativeSurface(cylinder,op),f=result.source.definition.expressions!;
+      const r=Math.hypot(at(f.x!,{u:0,v:.3}),at(f.y!,{u:0,v:.3}));
+      expect(r,op.kind).toBeCloseTo(op.kind==="offset"?1.5:op.kind==="scale"?4:2,7);
+    }
+  });
+  it("keeps implicit bounded preview and legacy editor compatibility separate",()=>{
+    const get=(id:string)=>{const entry=surfaceAtlasRegistry.get(id)!;return {entry,rep:entry.representations.find(r=>r.kind==="implicit")!};};
+    for(const id of ["sphere","torus","hyperboloid-two-sheet","scherk-second"]){
+      const {entry,rep}=get(id);
+      expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry))).toEqual({available:true});
+      const doc=createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep)),reopened=parseSurfaceDocument(serializeSurfaceDocument(doc));
+      expect(reopened.source.domain).toEqual({kind:"implicit-box",bounds:rep.plotBox});
+      expect(atlasImplicitEditorSeed(reopened)===null,id).toBe(id==="scherk-second");
+      expect(checkAtlasRepresentation("surface",entry,rep,atlasParameters(entry)).available).toBe(false);
+    }
+    for(const id of ["horn-torus","whitney-umbrella","kummer-quartic-mu2","fresnel-wave-surface","pedal-ellipsoid"]){
+      const {entry,rep}=get(id);
+      expect(checkAtlasImplicitSurface(entry,rep,atlasParameters(entry)).available,id).toBe(false);
+      expect(()=>createAtlasImplicitSurfaceDocument(id,{},entry.representations.indexOf(rep))).toThrow();
+    }
+  });
+});

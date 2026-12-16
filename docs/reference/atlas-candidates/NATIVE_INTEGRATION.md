@@ -56,3 +56,45 @@ Batch 03 invariant checks cover inversion, ellipse radial vectors, pursuit ODE, 
 **Scope gates:** exact implicit branch filters and special functions without native support remain reference-only. Implicit Surface definitions, twisted seams, rank/singularity and immersion-dependent meshes stay gated. Ordinary periodic Surface charts can be viewed as open charts; this does not establish a welded mesh or global topology. Curvature reference tests are offline and on regular samples. A native launch is not a full scientific qualification; installed application, full UI/cold-reopen, scientific singularity and topology verification remain follow-up acceptance work. Public Atlas web recipes and URLs were not expanded.
 
 Next: promote further A–Z reference families in independent, reproducible batches, connect operators to the native mathematical kernel (rather than duplicating examples as new families), qualify implicit filtering and seam/rank handling, and extend the public Atlas only after release verification.
+
+
+## CA-05 / SA-05 — additional alphabetical definitions
+
+| Measure | Curve | Surface |
+|---|---:|---:|
+| Mathematical definitions | 116 | 95 |
+| Representations | 167 | 133 |
+| Offline scenarios passed | 150/150 | 105/105 |
+| Sampled points | 3,611 | 2,300 |
+| Implicit checks | 2,042 | 1,183 |
+| Curvature comparisons | — | 1,404 |
+| Closure/seam comparisons | 56 | 315 |
+
+New curves: Abdank quadratrix, Cayley oval, pseudoelliptic radioid, tangentoid (three separate open branches), cyclic harmonic, translated-astroid pedal, ophiuroid, and bounded Si–Ci series approximation. New surfaces: Gaudí sinusoidal conoid, degree-five generalized Enneper example related to Jeener's flower, regular central Jorge–Meeks trinoid patch, and Fresnel's wave quartic (singularity-dependent reference only). The trinoid is an independent real partial-fraction primitive of the Weierstrass differential, not an image transcription. The Si–Ci formula is not exact special-function support.
+
+| Source inventory | Links | Linked | Unlinked (still reviewed incrementally) |
+|---|---:|---:|---:|
+| Curves (English) | 226 | 164 | 62 |
+| Surfaces (English) | 201 | 138 | 63 |
+| Surfaces (French) | 209 | 137 | 72 |
+
+## CA-06 / SA-06 — bounded native construction APIs
+
+- `constructNativeCurve`: arbitrary native real parametric expressions in t, one to six explicit intervals; translation, rotation, scaling, inversion about a pole, pedal, orthotomic, oriented normal offset and evolute. Native AST parsing/differentiation, denominator and finite-value guards at 65 points per interval, preservation of open endpoints. `createConstructedCurveAtlasPreset` also converts selected explicit and polar definitions into parametric snapshots and opens a fresh Graph copy; implicit inputs require an explicit branch parametrization.
+- `constructNativeSurface`: arbitrary validated native rectangular parametric Surface document, translation, scale, inversion, oriented normal offset and tangent-plane pedal. Native AST derivatives and cross products, 13×13 preflight, new identity and retained original source formulas/domain/hash and operator. `constructNativeRuledSurface` and `constructNativeRevolutionSurface` generate chart documents from arbitrary bounded real generating curves/profile. Open edges are inset for the closed editor grid. Resulting chart need not be regular or embedded globally.
+- Atlas entry Native constructions controls expose editable operator inputs and fresh-copy actions. Analytically degenerate or unsupported formulas rejected at sampled points or parser limits are reported, not silently approximated. General ruled/revolution APIs are code-level, not a new interactive two-source composer.
+- `createAtlasImplicitSurfaceDocument` and `extractAtlasImplicitMesh`: validated equivalent or both-branch level set, native real AST evaluation on an exact bounded box, and existing marching cubes (8–48 cells per axis). Undefined field samples or empty contours fail clearly. The Atlas UI displays a rotatable mesh projection, triangle/sample counts and unscaled field residual; optional legacy native implicit editor launch is restricted to identical centered cubes. This legacy editor copy is not a provenance-preserving parametric Project adapter. Algebraic-consequence, constraint-filtered, singularity-dependent, twisted/periodic-cell or topology-dependent records remain gated; horn torus explicitly excluded.
+- Curve construction provenance is in the preset description/hash and structural source. Editable Graph copies do not promise a full persisted construction-history graph. Surface source provenance is structural. Edits are not automatically requalified.
+
+## CA-07 / SA-07 — scientific and visualization qualification increment
+
+Re-run original commands above plus:
+
+```bash
+python docs/reference/atlas-candidates/verify_batch05_invariants.py
+npm run test:atlas:catalogue
+```
+
+The added independent invariants cover Abdank integration, astroid pedal, bounded Si–Ci truncation (101 high-precision probes), 162 conformal regular minimal-surface samples including chart boundaries, Gaudí rulings/rank, and 198 Fresnel branch witnesses computed using the restricted ellipsoid eigenproblem. Runtime regression covers all new canonical non-gated formulas, transformed curve invariants, signed polar/explicit launch, independent Graph IDs, derived Surface document serialization and editor restoration, singularity rejection, exact implicit bounds and sphere/torus mesh residual convergence. The targeted suite contains 31 tests and the CI workflow runs the expanded qualification.
+
+Still outstanding: unlinked alphabetical references, exact special-function and higher-dimensional surfaces, complete trinoid ends, source equation-image audit, topology proof, adaptive singularity masks, full 3D implicit document Project persistence, full native/desktop/web interactive end-to-end and installed-app acceptance. The preview is a mesh projection; it is not a proof of topology or complete contour enumeration. No Sage/Wolfram dependency added.

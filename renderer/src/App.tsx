@@ -73,6 +73,7 @@ import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceR
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { AtlasCataloguePanel } from "./components/AtlasCataloguePanel";
+import { atlasImplicitEditorSeed } from "@math3d/core";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
 import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
 import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
@@ -85483,6 +85484,19 @@ case "mobius":
     setParamProbeToken(token => token + 1);
     setParamResolution(resolution => Math.min(resolution, 40));
   };
+  const showAtlasImplicitCopy = (document: Parameters<typeof atlasImplicitEditorSeed>[0]) => {
+    const seed = atlasImplicitEditorSeed(document);
+    if (!seed) return;
+    leaveProjectDocumentView();
+    if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setRestoredSurfaceAdapter(null);
+    setMode("surfaces"); setDatasetKind("surface"); setSurfaceViewerKind("implicit");
+    setImplicitSurfaceId("implicit_custom"); setImplicitExpr(seed.expression);
+    setImplicitDomains(previous => ({...previous, implicit_custom:{xSpan:seed.halfExtent,ySpan:seed.halfExtent}}));
+    setSurfacesPanelState("work"); setSurfacesLeftTab("analysis"); setSurfacesWorkGalleryOpen(false);
+    setRightPanelTab("inspector"); if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
+    setCompareEnabled(false); setSurfaceInspectDerivedMesh(false); setProbeEnabled(false);
+  };
   const openAtlasReference = (reference: AtlasSurfaceReference) => {
     const instance = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + String(Math.random());
     const atlasDocument = createAtlasSurfaceDocument(reference, instance);
@@ -85558,7 +85572,7 @@ case "mobius":
                         key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
                         current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
                         onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>
-                      <AtlasCataloguePanel mode="surface" onOpenSurface={document => showAtlasDocument(new SurfaceDocumentAdapter(document), {})}/>
+                      <AtlasCataloguePanel mode="surface" onOpenImplicit={showAtlasImplicitCopy} onOpenSurface={document => showAtlasDocument(new SurfaceDocumentAdapter(document), {})}/>
                       <NativeGeometryStudyPanel key={nativeStudySurface ? JSON.stringify([nativeStudySurface.identity.id,nativeStudySurface.identity.revision,nativeStudySurface.identity.structuralHash]) : "unqualified-surface"}
                         context="Surface" source={nativeStudySurface} onPromote={canPromoteNativeStudy ? promoteNativeStudy : undefined}/>
                     </>}

@@ -362,3 +362,6 @@ export * from "./architectureDependencies";
 
 export * from "./atlas/atlasRegistry";
 export * from "./atlas/atlasDocuments";
+
+export * from "./atlas/atlasConstructions";
+export * from "./atlas/atlasImplicit";
