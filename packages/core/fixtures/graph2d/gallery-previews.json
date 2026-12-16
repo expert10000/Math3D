@@ -11,7 +11,7 @@
     "tolerancePx": 0.75,
     "theme": "light"
   },
-  "compressedBytes": 317532,
+  "compressedBytes": 317778,
   "entries": [
     {
       "id": "line-comparison",
@@ -274,7 +274,7 @@
       "svg": "time-ode-driven.svg",
       "png": "time-ode-driven.png",
       "svgHash": "sha256:0767c749046d58393625332e8e14adcf7806107ca1c1145f202cce226f420cd5",
-      "pngHash": "sha256:e07e70de445779b71116bdb9744bcb519f279e01a2bef8e8501268f74815e90f",
+      "pngHash": "sha256:675f86d0b0a17ee6abf72f2eae18f43dee17b9cb0f911491f2e6bfa011b314e3",
       "samples": 756,
       "diagnostics": []
     },
