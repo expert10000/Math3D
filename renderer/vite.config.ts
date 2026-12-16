@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { configDefaults, defineConfig } from "vitest/config";
 import type { ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import appCallbackScopes from "./appCallbackScopes.mjs";
@@ -139,6 +139,9 @@ export default defineConfig({
   base: "./",        // 👈 IMPORTANT for Electron / file://
   plugins: [threeTextureCleanup(), react({ babel: { plugins: [appCallbackScopes] } }), galleryImagesDevServer()],
   optimizeDeps: { exclude: ["three"] },
+  // Atlas browser specifications are owned by playwright.atlas.config.ts.
+  // Keep the normal Vitest defaults and all renderer unit tests intact.
+  test: { exclude: [...configDefaults.exclude, "**/tests/atlas-browser/**"] },
   build: {
     chunkSizeWarningLimit: 2400,
     rollupOptions: {
