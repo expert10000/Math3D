@@ -11,7 +11,7 @@ import { computeSurfaceIntegrals } from "./surfaceIntegrals";
 import { computeSurfaceConvergence, type SurfaceChartPatchMesh } from "./surfaceConvergence";
 import { surfaceSnapshotReportShape } from "./surfaceSnapshotValidation";
 import { recordedSurfaceConvergenceCsv } from "./surfaceConvergenceCsv";
-import { verifyRecordedTorusMesh } from "./recordedTorusMeshVerification";
+import { verifyRecordedSurfacePatchMesh } from "./recordedSurfacePatchMeshVerification";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
 import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
@@ -156,6 +156,55 @@ describe("Exact saved Surface snapshots", () => {
     expect(imported.snapshot).toBe(snapshot);
   }, 30_000);
 
+  it("verifies an exact portable custom mesh and keeps report evidence available for altered buffers", () => {
+    const source = adaptSurfaceDefinition({ id: "snapshot-tilted-plane", revision: 3, label: "Tilted plane", representation: "parametric",
+      expressions: { x: "u", y: "v", z: "u+2*v" }, units: { length: "m" }, domain: definition.domain });
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
+      sections: [], recordedSections: 1, omittedSections: 8 }, undefined, source);
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const convergence = computeSurfaceConvergence({ definition: source, footprint: null,
+      chartBounds: { horizontalMin: 0.25, horizontalMax: 0.75, verticalMin: 0.2, verticalMax: 0.6 } }, undefined, capture);
+    const [[mesh]] = capture.mock.calls;
+    const model = { ...buildSurfaceReport(source, input.store), convergence };
+    const roundTrip = (report: typeof model & { recordedPatchMesh?: SurfaceChartPatchMesh }) => {
+      const snapshot = captureSavedSurfaceSnapshot(input.reference, source, input.result, input.store, report);
+      const portable = exportPortableSurfaceSnapshot({ ...input.reference, snapshot });
+      return readSavedSurfaceSnapshot(importPortableSurfaceSnapshot(portable)).snapshot!;
+    };
+    const saved = roundTrip({ ...model, recordedPatchMesh: mesh });
+    const archived = saved.report!.recordedPatchMesh!;
+    for (const key of ["positions", "indices", "parameterCoordinates"] as const) {
+      expect(new Uint8Array(archived[key].buffer)).toEqual(new Uint8Array(mesh[key].buffer));
+    }
+    const verification = verifyRecordedSurfacePatchMesh(saved.report!);
+    if (verification?.status !== "verified") throw new Error("Custom patch did not verify");
+    expect(Math.abs(verification.meshArea - 0.2 * Math.sqrt(6))).toBeLessThan(1e-6);
+    const csv = recordedSurfaceConvergenceCsv(saved);
+    expect(csv).toContain("offset-checked");
+
+    const positions = mesh.positions.slice();
+    positions[2] += 0.25;
+    const recovered = roundTrip({ ...model, recordedPatchMesh: { ...mesh, positions } });
+    expect(verifyRecordedSurfacePatchMesh(recovered.report!)).toMatchObject({ status: "inconsistent" });
+    expect(recordedSurfaceConvergenceCsv(recovered)).toBe(csv);
+
+    const parameterCoordinates = mesh.parameterCoordinates.slice();
+    parameterCoordinates[0] += 0.001;
+    const indices = mesh.indices.slice();
+    indices[0] = mesh.positions.length;
+    for (const tampered of [{ parameterCoordinates }, { indices }]) {
+      const report = { ...saved.report!, recordedPatchMesh: { ...mesh, ...tampered } };
+      expect(surfaceSnapshotReportShape(report)).toBe(true);
+      expect(verifyRecordedSurfacePatchMesh(report)).toMatchObject({ status: "inconsistent" });
+    }
+    const alteredArea = convergence.rows.map(row => ({ ...row, measured: { ...row.measured, meshArea: 1 } }));
+    const altered = { ...saved.report!, convergence: { ...convergence, rows: alteredArea } };
+    expect(verifyRecordedSurfacePatchMesh(altered)).toMatchObject({ status: "inconsistent", reason: expect.stringContaining("area") });
+    const legacy = roundTrip(model);
+    expect(verifyRecordedSurfacePatchMesh(legacy.report!)).toBeNull();
+    expect(recordedSurfaceConvergenceCsv(legacy)).toBe(csv);
+  }, 15_000);
+
   it("round-trips an unresolved area study and qualifies its CSV without changing older CSV columns", () => {
     const source = adaptSurfaceDefinition({ id: "snapshot-corrugation", revision: 1, label: "Corrugation", representation: "parametric",
       expressions: { x: "u", y: "v", z: "1-cos(256*pi*u)" }, domain: definition.domain });
@@ -292,34 +341,34 @@ describe("Exact saved Surface snapshots", () => {
       const badReference = { ...convergence, torusVolumeReference: torusVolumeReference! * 2 };
       expect(surfaceSnapshotReportShape({ ...savedReport, convergence: badReference })).toBe(false);
 
-      const verification = verifyRecordedTorusMesh(savedReport);
+      const verification = verifyRecordedSurfacePatchMesh(savedReport);
       expect(verification?.status).toBe("verified");
       if (verification?.status !== "verified") throw new Error("Missing verified Torus area");
       expect(Math.abs(verification.meshArea - verification.recordedArea)).toBeLessThan(1e-6);
 
       const rounded = archived.positions.slice();
       rounded[0] += 2 ** -24;
-      expect(verifyRecordedTorusMesh({ ...savedReport, recordedPatchMesh: { ...archived, positions: rounded } })?.status).toBe("verified");
+      expect(verifyRecordedSurfacePatchMesh({ ...savedReport, recordedPatchMesh: { ...archived, positions: rounded } })?.status).toBe("verified");
 
       const doubled = archived.positions.map(coordinate => coordinate * 2);
-      expect(verifyRecordedTorusMesh({ ...savedReport, recordedPatchMesh: { ...archived, positions: doubled } })).toEqual({
+      expect(verifyRecordedSurfacePatchMesh({ ...savedReport, recordedPatchMesh: { ...archived, positions: doubled } })).toEqual({
         status: "inconsistent", reason: "Vertex position disagrees with the Torus chart at vertex 0.",
       });
 
       const wrongUV = archived.parameterCoordinates.slice();
       wrongUV[1] = Math.PI;
-      expect(verifyRecordedTorusMesh({ ...savedReport, recordedPatchMesh: { ...archived, parameterCoordinates: wrongUV } })).toEqual({
+      expect(verifyRecordedSurfacePatchMesh({ ...savedReport, recordedPatchMesh: { ...archived, parameterCoordinates: wrongUV } })).toEqual({
         status: "inconsistent", reason: "Chart coordinates disagree with the recorded grid at vertex 0.",
       });
 
       const study = savedReport.convergence!;
       const rows = study.rows.map((row, i) => i === study.rows.length - 1
         ? { ...row, measured: { ...row.measured, meshArea: verification.recordedArea + 1 } } : row);
-      expect(verifyRecordedTorusMesh({ ...savedReport, convergence: { ...study, rows } })).toEqual({
+      expect(verifyRecordedSurfacePatchMesh({ ...savedReport, convergence: { ...study, rows } })).toEqual({
         status: "inconsistent", reason: "Stored triangle area disagrees with the recorded mesh area.",
       });
     } else {
-      expect(verifyRecordedTorusMesh(savedReport)).toBeNull();
+      expect(verifyRecordedSurfacePatchMesh(savedReport)).toBeNull();
     }
     const derived = createMeasuredChartPatchMesh(saved.definition, archived, "independent-copy");
     const opened = createSurfaceMeshForHandoff(derived);

@@ -43,10 +43,37 @@ export function torusChartPatchMeshTopology(
   return patch.u.max - patch.u.min < fullTurn ? "disk" : null;
 }
 
+/** Formula charts use the unstitched grid and its positive parameter winding. */
+export function supportsFormulaChartPatchDisk({ representation, domain, orientation, source }: CanonicalSurfaceDefinition): boolean {
+  if (representation !== "parametric" || domain.kind !== "parameter" || domain.u.periodic || domain.v.periodic ||
+      orientation.convention !== "parameter-cross" || orientation.sign !== 1) return false;
+  return ["x", "y", "z"].every((axis) => {
+    const expression = source.expressions?.[axis];
+    return !!expression && !expression.startsWith("preset:");
+  });
+}
+
 export function surfaceChartPatchMeshGrid(topology: SurfaceChartPatchMeshTopology, resolution: number) {
   const stitchedU = topology !== "disk";
   const stitchedV = topology === "closed-torus";
   return { width: resolution + Number(!stitchedU), height: resolution + Number(!stitchedV), stitchedU, stitchedV };
+}
+
+/** Check the exact oriented triangles produced by the chart grid, including stitched seams. */
+export function matchesSurfaceChartPatchIndices(indices: Uint32Array, resolution: number, width: number, height: number): boolean {
+  const cells = resolution ** 2;
+  if (indices.length !== 6 * cells) return false;
+  for (let cell = 0; cell < cells; cell++) {
+    const column = cell % resolution;
+    const row = Math.floor(cell / resolution);
+    const start = row * width, next = ((row + 1) % height) * width;
+    const right = (column + 1) % width;
+    const a = start + column, b = start + right, c = next + column, d = next + right;
+    const offset = 6 * cell;
+    if (indices[offset] !== a || indices[offset + 1] !== b || indices[offset + 2] !== d ||
+        indices[offset + 3] !== a || indices[offset + 4] !== d || indices[offset + 5] !== c) return false;
+  }
+  return true;
 }
 
 export function surfaceChartAxes(domain: SurfaceChartDomain) {

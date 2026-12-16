@@ -9,7 +9,7 @@ import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceA
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialPoint, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
-  surfaceChartPatchMeshGrid, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
+  surfaceChartPatchMeshGrid, supportsFormulaChartPatchDisk, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
   type SurfaceChartPatchMeshTopology } from "./surfaceChartBounds";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
@@ -33,7 +33,7 @@ type CaptureChartMesh = (grid: Omit<SurfaceChartPatchMesh, "bounds">) => void;
 export const SURFACE_CONVERGENCE_LEVELS = [16, 32, SURFACE_PATCH_MESH_RESOLUTION] as const;
 const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
 const exactFamily = (family: string) => family === "hyperbolicParaboloid" ? "saddle" : family;
-const compileCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
+export const compileSurfaceChartCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
   if (!expressions || !["x", "y", "z"].every((axis) => expressions[axis] && !expressions[axis].startsWith("preset:"))) return null;
   const [x, y, z] = ["x", "y", "z"].map((axis) => compileExpression(expressions[axis], ["u", "v"]).fn);
   return x && y && z ? (u: number, v: number): SurfaceDifferentialVec3 => {
@@ -68,7 +68,7 @@ function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = fals
       derivatives: "analytic derivatives", expressionChart };
     }
     const preset = representedNumericPreset(definition);
-    evaluate = preset ?? compileCoordinates(source.expressions);
+    evaluate = preset ?? compileSurfaceChartCoordinates(source.expressions);
     expressionChart = !preset && !!evaluate;
   } else return null;
   if (!evaluate) return null;
@@ -326,8 +326,7 @@ export function computeSurfaceConvergence(
     }
   }
   const meshTopology = patchDomain && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
-  const customDisk = chart?.expressionChart && domain.kind === "parameter" && !domain.u.periodic && !domain.v.periodic &&
-    definition.orientation.convention === "parameter-cross" && definition.orientation.sign === 1;
+  const customDisk = chart?.expressionChart && supportsFormulaChartPatchDisk(definition);
   let patchMesh: SurfaceChartPatchMesh | undefined;
   const capturePatch: CaptureChartMesh | undefined = chartBounds && onPatchMesh && (meshTopology || customDisk)
     ? (grid) => { patchMesh = { ...grid, bounds: chartBounds }; }

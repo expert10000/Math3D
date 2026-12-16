@@ -1,5 +1,6 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
-import { SURFACE_PATCH_MESH_RESOLUTION, surfaceChartPatchMeshGrid, torusChartPatchMeshTopology, torusUSeamAvailability } from "./surfaceChartBounds";
+import { matchesSurfaceChartPatchIndices, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartPatchMeshGrid,
+  supportsFormulaChartPatchDisk, torusChartPatchMeshTopology, torusUSeamAvailability } from "./surfaceChartBounds";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches } from "./surfaceReportDifferential";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
@@ -184,7 +185,8 @@ const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
   const { bounds, resolution } = mesh;
   if (bounds.horizontalMin !== (seam?.start ?? u.min) || bounds.horizontalMax !== (seam?.end ?? u.max) ||
       bounds.verticalMin !== v.min || bounds.verticalMax !== v.max || bounds.crossUSeam !== (seam ? true : undefined)) return false;
-  const topology = torusChartPatchMeshTopology(report.definition, study.domain, !!seam);
+  const formulaDisk = !seam && study.areaQualification === "offset-checked" && supportsFormulaChartPatchDisk(report.definition);
+  const topology = formulaDisk ? "disk" : torusChartPatchMeshTopology(report.definition, study.domain, !!seam);
   if (!topology) return false;
   const { width, height, stitchedU, stitchedV } = surfaceChartPatchMeshGrid(topology, resolution);
   if (mesh.stitchedU !== (stitchedU ? true : undefined) || mesh.stitchedV !== (stitchedV ? true : undefined)) return false;
@@ -194,22 +196,13 @@ const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
       row.coverage.mesh !== cells || row.meshTriangles !== 2 * cells || !finite(row.measured.meshArea) || row.measured.meshArea <= 0) return false;
 
   const vertices = width * height;
-  if (!arrayFields(mesh, Float32Array, { positions: 3 * vertices }) || !mesh.positions.every(finite) ||
-      !arrayFields(mesh, Float64Array, { parameterCoordinates: 2 * vertices }) || !mesh.parameterCoordinates.every(finite) ||
+  if (!arrayFields(mesh, Float32Array, { positions: 3 * vertices }) ||
+      !arrayFields(mesh, Float64Array, { parameterCoordinates: 2 * vertices }) ||
       !arrayFields(mesh, Uint32Array, { indices: 6 * cells })) return false;
 
-  // This version records the actual oriented cell faces from the measured grid.
-  for (let cell = 0; cell < cells; cell++) {
-    const column = cell % resolution;
-    const row = Math.floor(cell / resolution);
-    const start = row * width, next = ((row + 1) % height) * width;
-    const right = (column + 1) % width;
-    const a = start + column, b = start + right, c = next + column, d = next + right;
-    const offset = 6 * cell;
-    if (mesh.indices[offset] !== a || mesh.indices[offset + 1] !== b || mesh.indices[offset + 2] !== d ||
-        mesh.indices[offset + 3] !== a || mesh.indices[offset + 4] !== d || mesh.indices[offset + 5] !== c) return false;
-  }
-  return true;
+  // An inconsistent custom mesh can be inspected with its report. Opening it requires the content check.
+  return formulaDisk || (mesh.positions.every(finite) && mesh.parameterCoordinates.every(finite) &&
+    matchesSurfaceChartPatchIndices(mesh.indices, resolution, width, height));
 };
 
 export const surfaceSnapshotResultShape = (value: any) => object(value) && count(value.resultVersion) && value.resultVersion > 0 && finite(value.createdAt) &&

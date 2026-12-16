@@ -559,7 +559,7 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
-import { verifyRecordedTorusMesh } from "./surfaceAnalysis/recordedTorusMeshVerification";
+import { verifyRecordedSurfacePatchMesh } from "./surfaceAnalysis/recordedSurfacePatchMeshVerification";
 import { captureSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
 import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { useSurfaceSnapshotArtifacts } from "./surfaceAnalysis/useSurfaceSnapshotArtifacts";
@@ -574,7 +574,7 @@ import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergen
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset, surfaceAnalysisPresetUnavailableReason } from "./surfaceAnalysis/presets";
 import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, type SurfaceReportModel } from "./surfaceAnalysis/surfaceReport";
-import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential, presetMarkerMatches } from "./surfaceAnalysis/surfaceReportDifferential";
+import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
 import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
 import type { SurfaceChartControls } from "./components/SurfaceParameterChart";
@@ -85071,8 +85071,6 @@ case "mobius":
   const convergenceDomain = activeCanonicalSurfaceDefinition.domain;
   const currentPatchMesh = measuredPatchMesh?.sourceKey === activeCanonicalSurfaceDefinition.identity.key &&
     measuredPatchMesh.result === surfaceReport.convergence ? measuredPatchMesh.mesh : null;
-  // Portable mesh validation currently covers the built-in Torus charts.
-  const recordedPatchMesh = presetMarkerMatches(activeCanonicalSurfaceDefinition, "torus") ? currentPatchMesh : null;
   const bakeMeasuredPatchMesh = () => {
     const definition = activeCanonicalSurfaceDefinition;
     if (!currentPatchMesh || surfaceConvergenceJob.current || activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
@@ -85107,7 +85105,7 @@ case "mobius":
   const openRecordedSurfacePatch = (snapshot: SavedSurfaceSnapshot) => {
     const report = snapshot.report;
     const mesh = report?.recordedPatchMesh;
-    if (!report || !mesh || verifyRecordedTorusMesh(report)?.status === "inconsistent") return;
+    if (!report || !mesh || verifyRecordedSurfacePatchMesh(report)?.status === "inconsistent") return;
     const { definition } = snapshot;
     const copyId = `${definition.identity.key}:recorded-patch:${crypto.randomUUID()}`;
     const { record, payload, geometry } = createMeasuredChartPatchMesh(definition, mesh, copyId);
@@ -85201,12 +85199,12 @@ case "mobius":
     const saved = await handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
       kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`,
       visible: true, resultReceipt: surfaceResultReceipt(result) }, result,
-      recordedPatchMesh ? { ...surfaceReport, recordedPatchMesh } : surfaceReport,
+      currentPatchMesh ? { ...surfaceReport, recordedPatchMesh: currentPatchMesh } : surfaceReport,
       { field: surfaceCurvatureScalar, palette: colorPalette, rangeMode: surfaceCurvatureRangeMode, range: surfaceReportRange, viewerImage: surfaceReportViewerImage });
     if (saved && surfaceSnapshotSourceKeyRef.current === identity.key) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
       request, payload, backend: "Surface report assembly", now }));
   }, [activeCanonicalSurfaceDefinition, surfaceReport, surfaceAnalysisResultStore, handleSaveSurfaceSnapshot, surfaceCurvatureScalar,
-    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage, recordedPatchMesh]);
+    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage, currentPatchMesh]);
   const handleExportSurfaceReport = useCallback((format: "json" | "csv") => {
     const evidence = createSurfaceReportEvidence(surfaceReport);
     const content = format === "json" ? surfaceReportEvidenceJson(evidence) : surfaceReportEvidenceCsv(evidence);
