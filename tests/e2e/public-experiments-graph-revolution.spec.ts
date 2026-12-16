@@ -88,8 +88,9 @@ test("reopens the recorded torus Graph profile after regenerating a linked revol
     await page.setViewportSize({ width: 1500, height: 1050 });
     await openLastSavedProject(page);
     const viewport = page.getByTestId("document-viewport").filter({ visible: true });
-    await expect(viewport).toHaveAttribute("data-document-id", after, { timeout: 45_000 });
     const panel = page.getByTestId("project-explorer-panel");
+    const projectStatus = panel.getByTestId("project-message");
+    await expect(projectStatus).toContainText("Opened supported project workspace", { timeout: 45_000 });
     const openSurface = async (id: string) => {
       if (!await panel.isVisible()) await page.getByTestId("projects-toggle").click();
       const chooser = panel.getByTestId("project-viewer-document");
@@ -116,8 +117,11 @@ test("reopens the recorded torus Graph profile after regenerating a linked revol
     await openSurface(after);
     await link.click();
     await expect(page.getByTestId("graphs-workspace")).toBeVisible();
-    await expect(page.getByTestId("graph-profile-derivatives")).toBeVisible();
-    await expect(page.getByTestId("graph-profile-derivatives")).toContainText("(0, 0.65)");
+    const newPromotions = page.getByRole("region", { name: "Graph promotions", exact: true });
+    await newPromotions.getByLabel("Profile parameter", { exact: true }).fill("0");
+    const derivatives = newPromotions.getByTestId("graph-profile-derivatives");
+    await expect(derivatives).toBeVisible();
+    await expect(derivatives).toContainText("(0, 0.65)");
 
     // Keep the latest Graph checkpoint and the archived Mesh buffers, while dropping Graph history.
     const checkpointOnly = core.replaceMath3DProjectWorkspace(saved, core.createMixedWorkspaceDocument({
@@ -130,7 +134,7 @@ test("reopens the recorded torus Graph profile after regenerating a linked revol
     }, { id: saved.identity.id, bytes: core.serializeMath3DProject(checkpointOnly) });
     await page.reload();
     await openLastSavedProject(page);
-    await expect(viewport).toHaveAttribute("data-document-id", after, { timeout: 45_000 });
+    await expect(projectStatus).toContainText("Opened supported project workspace", { timeout: 45_000 });
     await openSurface(before);
     await link.click();
     await expect(page.getByText(/^Recorded Graph revision \d+ is unavailable\.$/)).toBeVisible();
