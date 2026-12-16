@@ -207,6 +207,11 @@ const linkedVerified = (origin: import("@math3d/core").Graph2DLinkedOverlayOrigi
     "Verified source." : "Verified both sources.";
 
 const GRAPH2D_LEFT_PALETTE_KEY = "math3d.graphs.leftPalette.v1";
+const GRAPH2D_SCIENCE_LABS = [
+  { id: "ode", label: "Differential Equations Lab", panelId: "graph2d-ode-lab" },
+  { id: "complex", label: "Complex Function Explorer", panelId: "graph2d-complex-explorer" },
+] as const;
+type GraphScienceLab = (typeof GRAPH2D_SCIENCE_LABS)[number]["id"];
 const EXPLORER_SCENE_SESSION_KEY = "math3d.scientific-field-explorer.scene.v1";
 const EMPTY_SCIENTIFIC_SCENES: readonly ScientificSceneLibraryReference[] = [];
 type ExplorerSceneSource = Readonly<{ manifestJson: string; fingerprint: string;
@@ -735,7 +740,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [calculusOpen, setCalculusOpen] = useState(false);
   const [parameterSpaceOpen, setParameterSpaceOpen] = useState(false);
   const [parameterSpacePlotSlice, setParameterSpacePlotSlice] = useState<ParameterSpacePlotSlice | null>(null);
-  const [scienceLab, setScienceLab] = useState<"ode" | "complex" | null>(null);
+  const [scienceLab, setScienceLab] = useState<GraphScienceLab | null>(null);
+  const scienceLabShortcuts = useRef<Record<GraphScienceLab, HTMLButtonElement | null>>({ ode: null, complex: null });
   const parameterSpaceOpener = useRef<HTMLButtonElement>(null);
   const [calculusPlot, setCalculusPlot] = useState<CalculusPlotState | null>(null);
   const calculusOpener = useRef<HTMLButtonElement>(null);
@@ -1679,6 +1685,21 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     const viewport = previewRef.current;
     if (viewport) onViewportCommit?.(viewport);
     clearPreview();
+  };
+  const toggleScienceLab = (id: GraphScienceLab) => {
+    finishWheel();
+    closeGrid(true, false);
+    cancelParameter();
+    setToolsOpen(false);
+    setCalculusOpen(false);
+    setParameterSpaceOpen(false);
+    setParametersOpen(false);
+    setParameterCards(false);
+    setScienceLab(current => current === id ? null : id);
+  };
+  const closeScienceLab = (id: GraphScienceLab) => {
+    setScienceLab(null);
+    scienceLabShortcuts.current[id]?.focus();
   };
   useEffect(() => () => { if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
     if (viewportFrameRef.current !== null) cancelAnimationFrame(viewportFrameRef.current);
@@ -4776,11 +4797,19 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
                 current={colorSource ? colors.get(colorSource.id) : undefined} onChange={changeColor} />
               <button type="button" aria-expanded={linkedViewsOpen} data-testid="graph2d-linked-views-toggle"
                 onClick={() => setLinkedViewsOpen(open => !open)}>Linked views</button>
-              <button type="button" ref={parameterSpaceOpener} aria-expanded={parameterSpaceOpen}
-                data-testid="graph2d-parameter-space-toggle" onClick={() => {
-                  finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false);
-                  setCalculusOpen(false); setParametersOpen(false); setParameterCards(false); setScienceLab(null); setParameterSpaceOpen(open => !open);
-                }}>Parameter Space</button>
+              <div className="graph2d-toolbar-group graph2d-explorer-shortcuts" role="group" aria-label="Graph explorers">
+                <button type="button" ref={parameterSpaceOpener} aria-expanded={parameterSpaceOpen}
+                  data-testid="graph2d-parameter-space-toggle" onClick={() => {
+                    finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false);
+                    setCalculusOpen(false); setParametersOpen(false); setParameterCards(false); setScienceLab(null); setParameterSpaceOpen(open => !open);
+                  }}>Parameter Space</button>
+                {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) => (
+                  <button type="button" key={id} ref={button => { scienceLabShortcuts.current[id] = button; }}
+                    data-testid={`graph2d-${id}-lab-shortcut`} aria-expanded={scienceLab === id}
+                    aria-controls={scienceLab === id ? panelId : undefined}
+                    onClick={() => toggleScienceLab(id)}>{label}</button>
+                ))}
+              </div>
             </>}
             <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
               {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
@@ -4797,13 +4826,13 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <details className="graph2d-toolbar-menu"><summary>More</summary><div className="graph2d-toolbar-menu-content">
               {!presentation && <div className="graph2d-toolbar-group" role="group" aria-label="Scientific labs">
                 <span>Scientific labs</span>
-                {([["ode", "Differential Equations Lab"], ["complex", "Complex Function Explorer"]] as const).map(([id, label]) =>
+                {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) =>
                   <button type="button" key={id} aria-expanded={scienceLab === id} data-testid={`graph2d-${id}-lab-open`}
+                    aria-controls={scienceLab === id ? panelId : undefined}
                     onClick={event => {
                       event.currentTarget.closest("details")?.removeAttribute("open");
-                      finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setCalculusOpen(false);
-                      setParameterSpaceOpen(false); setParametersOpen(false); setParameterCards(false);
-                      setScienceLab(current => current === id ? null : id);
+                      toggleScienceLab(id);
+                      scienceLabShortcuts.current[id]?.focus();
                     }}>{label}</button>)}
               </div>}
               <div className="graph2d-toolbar-group" role="group" aria-label="Navigation">
@@ -5535,7 +5564,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       </footer></div>}
       {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
       {scienceLab === "ode" && !presentation && <Graph2DOdeLab key={document.identity.id} document={document}
-        onClose={() => setScienceLab(null)}
+        onClose={() => closeScienceLab("ode")}
         onBifurcations={() => { setScienceLab(null); cancelParameter(); setParameterSpaceOpen(true); }}
         onSelectEvent={point => {
           const screen = graph2DWorldToScreen(viewport, size, point);
@@ -5586,7 +5615,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         } : undefined} />}
       {scienceLab === "complex" && !presentation && <Graph2DComplexFunctionExplorer document={document}
         onOpen={onComplexExplorerOpen} onPlace={onComplexExplorerContour ?? onComplexContourPlace}
-        onClose={() => setScienceLab(null)} />}
+        onClose={() => closeScienceLab("complex")} />}
       {parameterSpaceOpen && !presentation && <Graph2DParameterSpace key={document.identity.id} document={document}
         preview={parameterPreviewActive ? parameterPreview.values : undefined}
         onPlotSlice={setParameterSpacePlotSlice}

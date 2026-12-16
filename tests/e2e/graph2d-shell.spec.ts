@@ -40,6 +40,58 @@ test("Graph calculus panel toggles the sampled first-derivative overlay", async 
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Graph explorer shortcuts open either scientific lab and wrap in a narrow window", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1600, 900);
+    await page.getByTestId("workspace-nav-graphs").click();
+    const shortcuts = page.getByRole("group", { name: "Graph explorers", exact: true });
+    const parameterSpace = shortcuts.getByRole("button", { name: "Parameter Space", exact: true });
+    const ode = shortcuts.getByRole("button", { name: "Differential Equations Lab", exact: true });
+    const complex = shortcuts.getByRole("button", { name: "Complex Function Explorer", exact: true });
+    const odePanel = page.getByTestId("graph2d-ode-lab");
+    const complexPanel = page.getByTestId("graph2d-complex-explorer");
+    const parameterPanel = page.getByTestId("graph2d-parameter-space");
+    await expect(shortcuts.getByRole("button")).toHaveText([
+      "Parameter Space", "Differential Equations Lab", "Complex Function Explorer",
+    ]);
+
+    await parameterSpace.click();
+    await expect(parameterPanel).toBeVisible();
+    await ode.press("Enter");
+    await expect(odePanel).toBeVisible();
+    await expect(ode).toHaveAttribute("aria-expanded", "true");
+    await expect(ode).toHaveAttribute("aria-controls", "graph2d-ode-lab");
+    await expect(parameterPanel).toBeHidden();
+
+    await complex.click();
+    await expect(odePanel).toBeHidden();
+    await expect(ode).toHaveAttribute("aria-expanded", "false");
+    await expect(complexPanel).toBeVisible();
+    await expect(complex).toHaveAttribute("aria-expanded", "true");
+    await complexPanel.getByRole("button", { name: "Close explorer", exact: true }).click();
+    await expect(complex).toBeFocused();
+    await expect(complex).toHaveAttribute("aria-expanded", "false");
+
+    await resizeSurfaceAppWindow(app, 900, 800);
+    const toolbar = page.locator(".graph2d-toolbar-secondary");
+    expect(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await ode.click();
+    await expect(odePanel).toBeVisible();
+    await ode.click();
+    await expect(odePanel).toBeHidden();
+
+    await toolbar.locator(".graph2d-toolbar-menu > summary").click();
+    await page.getByRole("group", { name: "Scientific labs", exact: true })
+      .getByRole("button", { name: "Complex Function Explorer", exact: true }).click();
+    await expect(complexPanel).toBeVisible();
+    await expect(complex).toHaveAttribute("aria-expanded", "true");
+    await expect(complex).toBeFocused();
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Graph formula editor exposes preview fidelity and sparse-sampling warning", async () => {
   const app = await launchSurfaceApp();
   try {
