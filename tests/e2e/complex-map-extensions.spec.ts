@@ -353,7 +353,9 @@ test('Complex Map locates and pins preimages inside a qualified saved contour', 
     await ready();
     await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
     const setFunction = async (value: string) => {
-      await panel.getByLabel('Complex map function', { exact: true }).fill(value);
+      const input = panel.getByLabel('Complex map function', { exact: true });
+      await input.scrollIntoViewIfNeeded();
+      await input.fill(value);
       await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
       await ready();
     };
@@ -413,9 +415,9 @@ test('Complex Map locates and pins preimages inside a qualified saved contour', 
     await expect(locations).toContainText('1 numerically qualified region · estimated count 2 with multiplicity');
     await expect(candidates.first()).toContainText('local count 2');
 
+    await setFunction('(z-0.137)^12');
     await lab.getByLabel('Contour radius', { exact: true }).fill('1.5');
     await save.click();
-    await setFunction('(z-0.137)^12');
     await expect(count).toContainText('Estimated preimages: 12');
     await locate.click();
     await expect(candidates).toHaveCount(1);

@@ -37311,7 +37311,8 @@ const App: React.FC = () => {
     const adapter = meshDocumentAdapterRef.current;
     if (!adapter) return;
     if (largeSurfaceMeshResolutionCacheRef.current?.previewMesh === meshDataset?.mesh) return;
-    if (restoredProjectRef.current?.meshes.has(adapter.document().identity.id)) {
+    if (restoredProjectRef.current?.meshes.has(adapter.document().identity.id) ||
+      adapter === reopenedKernelMeshRef.current?.adapter) {
       const keys = meshMultiSelectionSet.keys.join("|");
       if (nativeMeshSelectionKeysRef.current === keys) return;
       nativeMeshSelectionKeysRef.current = keys;

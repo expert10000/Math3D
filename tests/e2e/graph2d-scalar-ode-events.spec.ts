@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { launchSurfaceApp, closeSurfaceApp, openLastSavedProject, resetSurfaceAppState,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { openGraphType, graphEditor, saveGraphEditor } from "./helpers/graphAuthoring";
@@ -119,10 +119,19 @@ test("refines scalar state boundaries and preserves the endpoint event and cover
       session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target));
     }, downloadPath);
     await report(page).getByRole("button", { name: "CSV", exact: true }).click();
-    await expect.poll(() => existsSync(downloadPath) && readFileSync(downloadPath, "utf8"))
-      .toContain("Upper state bound · rk4-bracket · bracket t [0.25,");
-    const csv = readFileSync(downloadPath, "utf8");
-    expect(csv).toContain("one-sided state boundary / rising");
-    expect(csv).toContain("uncovered t [-1, -0.25], [0.25, 1]");
+    const expectedRows = [
+      "Upper state bound · rk4-bracket · bracket t [0.25,",
+      "one-sided state boundary / rising",
+      "uncovered t [-1, -0.25], [0.25, 1]",
+    ];
+    await expect.poll(() => {
+      try {
+        const csv = readFileSync(downloadPath, "utf8");
+        return expectedRows.filter((row) => !csv.includes(row));
+      } catch (error) {
+        if (!["ENOENT", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+        return expectedRows;
+      }
+    }).toEqual([]);
   } finally { await closeSurfaceApp(app); }
 });

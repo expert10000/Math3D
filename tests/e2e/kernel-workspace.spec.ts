@@ -109,6 +109,9 @@ test("mixed workspace reopens a Project-backed Mesh with its redo buffer", async
     await openMixedDocumentRow(page, mesh);
     const editor = page.getByTestId("project-mesh-editor");
     await expect(editor).toContainText(`First saved triangle · revision ${mesh.expected.revision}`);
+    await expect(editor).toContainText("Save the Project before saving the mixed workspace");
+    const redoButton = editor.getByTestId("project-mesh-redo");
+    await expect(redoButton).toBeEnabled();
     const expectFirstVertex = async (label: string, expectedPosition: number[]) => {
       const path = test.info().outputPath(`kernel-mesh-${label}.obj`);
       await ctx!.app.evaluate(({ Menu, BrowserWindow, session }, filename) => {
@@ -125,8 +128,7 @@ test("mixed workspace reopens a Project-backed Mesh with its redo buffer", async
       }).toEqual(expectedPosition);
     };
     await expectFirstVertex("reopened", [2, 0, 0]);
-    await expect(editor.getByTestId("project-mesh-redo")).toBeEnabled();
-    await editor.getByTestId("project-mesh-redo").click();
+    await redoButton.click();
     await expect(editor).toContainText(`revision ${mesh.expected.revision + 1}`);
     await expectFirstVertex("redone", [7, 0, 0]);
 
