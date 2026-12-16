@@ -1,0 +1,8 @@
+.geometry-dimensions { border:1px solid #a9cccf; border-radius:8px; background:#f7fbfc; color:#173850; font-size:12px; }
+.geometry-dimensions summary { cursor:pointer; padding:10px; font-weight:700; color:#075e67; }
+.geometry-dimensions > div { display:grid; gap:9px; padding:0 10px 10px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+.geometry-dimensions :is(select,input,strong,small) { display:block; box-sizing:border-box; width:100%; margin:3px 0; font-size:inherit; }
+.geometry-dimensions :is(input,select,button) { padding:5px; border:1px solid #b9cdd5; border-radius:5px; background:white; }
+.geometry-dimensions button { margin:2px 4px 0 0; }
+.geometry-dimensions > div > button:enabled { color:white; background:#096c74; }
+.geometry-dimensions article { border-top:1px solid #c9dde3; padding-top:7px; }

@@ -1,0 +1,13 @@
+.geometry-constraints { min-width:0; max-width:100%; box-sizing:border-box; border:1px solid #a9cccf; border-radius:8px; background:#f7fbfc; color:#173850; font-size:12px; }
+.geometry-constraints summary { cursor:pointer; padding:10px; font-weight:700; color:#075e67; }
+.geometry-constraints-body { min-width:0; max-height:min(52vh, 520px); overflow-y:auto; overscroll-behavior:contain; display:grid; gap:8px; padding:0 10px 10px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+.geometry-constraints :is(select,input,small,label) { min-width:0; max-width:100%; display:block; box-sizing:border-box; width:100%; margin:3px 0; font-size:inherit; }
+.geometry-constraints :is(input,select,button) { padding:5px; border:1px solid #b9cdd5; border-radius:5px; background:white; }
+.geometry-constraints-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.geometry-constraints article { border-top:1px solid #c9dde3; padding-top:7px; }
+.geometry-constraints-row { display:flex; justify-content:space-between; gap:4px; align-items:center; }
+.geometry-constraints-row span { font-size:10px; border-radius:8px; padding:2px 6px; font-weight:700; }
+.geometry-constraints-row .ok { color:#065f46; background:#d1fae5; }
+.geometry-constraints-row .warn { color:#92400e; background:#fef3c7; }
+.geometry-constraints-row .muted { color:#475569; background:#e2e8f0; }
+.geometry-constraints-dof { display:grid; gap:4px; padding:8px; border-radius:5px; background:#e3f2f4; }
