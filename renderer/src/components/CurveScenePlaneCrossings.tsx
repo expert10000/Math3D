@@ -3,7 +3,7 @@ import { createCurveWorkspaceAttachment } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curvePlainJson } from "../curveAnalysis/curveScene";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
-import { isOpenRecordedDatumPolyline, isRecordedDatumPolyline, type CurveDatumPlane } from "../curveAnalysis/curveDatumPlane";
+import { isRecordedDatumPolyline, type CurveDatumPlane } from "../curveAnalysis/curveDatumPlane";
 import { PLANE_CROSSING_SAMPLES, recordedPlaneRowLabel, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
 import { clipActiveScenePolyline, type DatumClipSide } from "../curveAnalysis/curvePolylineDatumClip";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
@@ -30,7 +30,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     const definition = active?.definition;
     const canStudy = visible && active?.visible && definition?.dimension === 3;
     const recorded = !!definition && isRecordedDatumPolyline(definition);
-    const canClip = canStudy && !!definition && isOpenRecordedDatumPolyline(definition);
+    const canClip = canStudy && recorded;
     const { samples, ...planeForm } = form;
     const key = JSON.stringify([active?.id, definition?.identity.curveRevision, definition?.fingerprint, active?.visible,
         planeForm, recorded ? null : samples]);
@@ -88,6 +88,10 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
             const result = clipActiveScenePolyline(workspace, datum(), side);
             if (!result) {
                 setClipNotice("The selected side contains no nonzero-length portions.");
+                return;
+            }
+            if (result.created === 0) {
+                setClipNotice("The whole loop lies on the selected side. No new curve was created.");
                 return;
             }
             onChange(result.workspace);

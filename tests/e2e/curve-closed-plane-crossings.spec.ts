@@ -59,7 +59,7 @@ test("Closed recorded Curves count seam hits once and reopen wrapped intervals a
         await importLoop("triangle", "Seam crossing loop", [[0, 0, 0], [1, 0, 1], [0, 1, -1]], 1);
         await run();
         await expect(plane.getByLabel("Plane sample budget", { exact: true })).toHaveCount(0);
-        await expect(plane.getByRole("button", { name: "Create clipped curves", exact: true })).toHaveCount(0);
+        await expect(plane.getByRole("button", { name: "Create clipped curves", exact: true })).toBeVisible();
         await expect(plane).toContainText("2 crossings · 3 recorded edges");
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(0)).toContainText("Seam crossing");
