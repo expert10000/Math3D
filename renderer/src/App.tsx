@@ -736,7 +736,7 @@ import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProf
 import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
-import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
+import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
 import { buildSectionSolidMesh, type SectionMeshBuffers } from "./geometry/sectionSolidMesh";
 import { buildSectionSlice } from "./geometry/sectionSlice";
 import { cloneSectionCutProvenance, type SectionCutProvenance } from "./geometry/sectionCutProvenance";
@@ -18374,14 +18374,14 @@ const App: React.FC = () => {
   const cachedSectionSolid = geometrySectionTargetSource && geometrySectionTargetSource.mesh === geometrySectionMesh
     ? geometrySectionTargetSource.solid : null;
   const sectionSolid = useMemo(() => sectionVolumesEnabled && geometrySectionMesh
-    ? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh) : null,
+    ? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh, true) : null,
     [sectionVolumesEnabled, geometrySectionMesh, cachedSectionSolid]);
   const geometrySectionVolumes = useMemo(() => {
     if (!sectionSolid || !geometrySectionPreview) return null;
     if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
       return { reason: "Enter a nonzero section plane normal to measure side volumes." };
     const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
-    return measureSectionVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
+    return measureSectionSideVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
   }, [sectionSolid, geometrySectionPreview, geometrySectionPlanePreset, geometrySectionCustomNormal]);
   const handleFindGeometrySectionOffset = (targetPercent: number) => {
     const inputError = sectionVolumeTargetError(targetPercent);
@@ -18392,6 +18392,7 @@ const App: React.FC = () => {
       return "Enter a nonzero section plane normal to find an offset.";
     const { center, normal, tolerance } = geometrySectionPreview;
     const solid = sectionSolid ?? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh);
+    if ("components" in solid) return "Finding a target offset requires one connected solid boundary.";
     const target = findSectionVolumeOffset({
       solid,
       displayMesh: geometrySectionMesh, center, normal, tolerance, targetPercent,
@@ -18405,7 +18406,7 @@ const App: React.FC = () => {
     return null;
   };
   const geometrySectionCutaway = useMemo(() => {
-    if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || "reason" in geometrySectionVolumes) return null;
+    if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || !("shell" in geometrySectionVolumes)) return null;
     return { positions: geometrySectionVolumes.shell[sectionVolumeView], cap: [{ ...geometrySectionVolumes.cap,
       color: 0x14b8a6, opacity: 1, doubleSided: true }] };
   }, [sectionVolumeView, geometrySectionVolumes]);
@@ -38301,7 +38302,8 @@ const App: React.FC = () => {
   };
   const handleCreateSectionSolid = (side: SectionSide) => {
     const source = geometrySelectedSceneObject;
-    if (!source || !geometrySectionVolumes || !geometrySectionPreview || sectionVolumeView !== side) return;
+    if (!source || !geometrySectionVolumes || !("shell" in geometrySectionVolumes) ||
+        !geometrySectionPreview || sectionVolumeView !== side) return;
     const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
     const plane = { origin: planeOrigin, normal, preset: geometrySectionPlanePreset, offset: geometrySectionPlaneOffset };
     const solid = buildSectionSolidMesh(geometrySectionVolumes, section, plane, side, tolerance);

@@ -641,6 +641,31 @@ test("Geometry measures disjoint imported solids independently of face winding",
     await expect(quick).toContainText("Volume: 9.0000");
     await expect(quick.getByText("Center of mass (uniform density):", { exact: true }).locator("..")).toContainText("(-2.3333,");
 
+    const section = page.getByTestId("geometry-section-controls");
+    const plane = section.getByLabel("Section plane", { exact: true });
+    const offset = section.getByLabel("Section offset", { exact: true });
+    const expectSideVolumes = async (positive: number, negative: number) => {
+      await expect(section.getByTestId("geometry-section-positive-volume")).toHaveText(positive.toPrecision(7));
+      await expect(section.getByTestId("geometry-section-negative-volume")).toHaveText(negative.toPrecision(7));
+    };
+    // X bounds are -4 to 3.5. Section offsets are relative to their midpoint, -0.25.
+    await plane.selectOption("yz");
+    await offset.fill("3.25");
+    await section.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    await expectSideVolumes(.5, 8.5);
+    await expect(section).toContainText("Volumes combine 2 separate solids.");
+    await expect(section.getByLabel("Section view", { exact: true })).toHaveCount(0);
+
+    await offset.fill(".25");
+    await expectSideVolumes(1, 8);
+    await expect(section.getByTestId("geometry-section-length")).toHaveText("curve length: 0.0000");
+
+    await plane.selectOption("custom");
+    await section.getByRole("spinbutton", { name: "nx", exact: true }).fill("-1");
+    await section.getByRole("spinbutton", { name: "nz", exact: true }).fill("0");
+    await offset.fill("-3.25");
+    await expectSideVolumes(8.5, .5);
+
     const { captureExports, readExport } = geometryReportExportCapture(page);
     await page.getByTestId("geometry-open-report").click();
     const report = page.getByTestId("geometry-report");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SectionSide, SectionVolumeResult } from "../geometry/sectionVolumes";
+import type { SectionSide, SectionSideMeasurement } from "../geometry/sectionVolumes";
 
 export type SectionView = "whole" | SectionSide;
 
@@ -54,7 +54,7 @@ export function GeometrySectionSliceControls({ onCreate }: {
 }
 
 export function GeometrySectionVolumeControls({ result, view, onMeasure, onView, onCreate }: {
-  result: SectionVolumeResult | null;
+  result: SectionSideMeasurement | null;
   view: SectionView;
   onMeasure: () => void;
   onView: (view: SectionView) => void;
@@ -72,16 +72,19 @@ export function GeometrySectionVolumeControls({ result, view, onMeasure, onView,
       </dd>
     </dl>
     <p>Display mesh volumes in cubic scene units. Positive follows the plane normal.</p>
-    <label>Section view{" "}
-      <select aria-label="Section view" value={view} onChange={event => onView(event.currentTarget.value as SectionView)}>
-        <option value="whole">Whole object</option>
-        <option value="positive">Positive side only</option>
-        <option value="negative">Negative side only</option>
-      </select>
-    </label>
-    {view !== "whole" && <>
-      <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>
-      <button type="button" onClick={() => onCreate(view)}>Create mesh from this side</button>
+    {"componentCount" in result && <p>Volumes combine {result.componentCount} separate solids.</p>}
+    {"shell" in result && <>
+      <label>Section view{" "}
+        <select aria-label="Section view" value={view} onChange={event => onView(event.currentTarget.value as SectionView)}>
+          <option value="whole">Whole object</option>
+          <option value="positive">Positive side only</option>
+          <option value="negative">Negative side only</option>
+        </select>
+      </label>
+      {view !== "whole" && <>
+        <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>
+        <button type="button" onClick={() => onCreate(view)}>Create mesh from this side</button>
+      </>}
     </>}
   </div>;
 }
