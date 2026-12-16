@@ -360,3 +360,6 @@ export * from "./architectureDependencies";
 
 export * from "./atlas/atlasRegistry";
 export * from "./atlas/atlasDocuments";
+
+
+export * from "./mathematicalSurfaceTopology";
