@@ -1,0 +1,29 @@
+# Mathematical Atlas candidate catalogues
+
+Independent mathematical reference data, staged for future native Math3D integration. This directory does not modify the runtime or enable unqualified recipes in the public Atlas.
+
+| Catalogue | Entries | Representations | Offline scenarios |
+|---|---:|---:|---:|
+| [2D curves](curves/README.md) | 52 | 79 | 77/77 |
+| [Surfaces](surfaces/README.md) | 54 | 84 | 64/64 |
+| Total | 106 | 163 | 141/141 |
+
+## Use the alphabetical indexes
+
+- [2D curves A–Z](curves/ALPHABETICAL_INDEX.md): 226 source links from the English index (225 distinct URLs).
+- [Surfaces A–Z](surfaces/ALPHABETICAL_INDEX.md): 209 French and 201 English index links; translations and aliases are not distinct surface counts.
+- [Curve formulas](curves/FORMULAS.md) and [surface formulas](surfaces/FORMULAS.md).
+- [Curve candidate data](curves/curve-catalog.json) and [surface candidate data](surfaces/surface-catalog.json).
+
+## Verify offline
+
+```bash
+python -m pip install sympy numpy jsonschema
+python docs/reference/atlas-candidates/curves/verify_catalog.py
+python docs/reference/atlas-candidates/surfaces/verify_surface_catalog.py
+python docs/reference/atlas-candidates/validate_catalogues.py
+```
+
+Actual saved evidence is in the two verification reports. These checks are independent of the Math3D runtime. They do not prove global topology, singularity classification, or source-image transcription. Surface Atlas v1 remains the existing seven allowlisted native recipes. Candidate data should be parsed into a validated AST through an allowlisted adapter; never evaluate arbitrary source strings.
+
+The [curve integration roadmap](curves/INTEGRATION.md) and [surface integration roadmap](surfaces/INTEGRATION.md) describe staged native implementation and acceptance criteria. The named source is a reference for the mathematical family, not a copied formula image or site design.
