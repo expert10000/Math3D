@@ -201,7 +201,8 @@ test("Scene rename, focus and compact controls preserve the editing context", as
     await page.getByTestId("geometry-context-pick-object").click();
     await expect(controls).toHaveCount(1);
     await page.getByTestId("geometry-viewer-controls-mode-button").click(); await page.getByTestId("geometry-viewer-controls-mode-normal").click();
-    await expect(controls).toHaveAttribute("data-placement", "overlay");
+    await expect(controls).toHaveAttribute("data-placement", "toolbar");
+    await expect(page.getByTestId("geometry-viewport-tools")).toHaveAttribute("data-presentation", "inline");
     await page.getByTestId("geometry-viewer-controls-mode-button").click(); await page.getByTestId("geometry-viewer-controls-mode-compact").click();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
     await expect(controls).toHaveAttribute("data-placement", "toolbar");

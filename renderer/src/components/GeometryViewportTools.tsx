@@ -20,6 +20,10 @@ type Pick = "object" | "face" | "edge" | "vertex";
 type Plane = "showXY" | "showXZ" | "showYZ";
 
 type Props = {
+  presentation?: "inline" | "compact";
+  modeControl?: ReactNode;
+  primaryExtra?: ReactNode;
+  selectionExtra?: ReactNode;
   displayOptions?: ReactNode;
   selectionOptions?: ReactNode;
   projection: ViewportProjection;
@@ -77,6 +81,7 @@ export function GeometryViewportTools({
   projection, onProjection, direction, onDirection, display, onDisplay, quality, onQuality, pick, onPick, transform, onTransform,
   refs, planes, onPlane, onReference, onSettings, canFitSelection, fit, teachingFrames, onCapture, onExport,
   onCopy, onFocus, focused, displayOptions, selectionOptions,
+  presentation = "compact", modeControl, primaryExtra, selectionExtra,
 }: Props) {
   const id = useId();
   const [active, setActive] = useState<string | null>(null);
@@ -105,7 +110,7 @@ export function GeometryViewportTools({
     );
   };
   return (
-    <nav className="geometry-viewport-tools" aria-label="Viewport controls" data-testid="geometry-viewport-tools"
+    <nav className="geometry-viewport-tools" aria-label="Viewport controls" data-testid="geometry-viewport-tools" data-presentation={presentation}
       onKeyDown={event => {
         if (event.key === "Escape" && active) {
           event.stopPropagation();
@@ -198,6 +203,7 @@ export function GeometryViewportTools({
             </button>
           ))}
         </>}
+        {selectionExtra}
       </>)}
       {group("Quality", <>
           {qualities.map(([value, name]) => (
@@ -212,6 +218,8 @@ export function GeometryViewportTools({
       <button type="button" onClick={onFocus} aria-pressed={focused} title="F11">
         {focused ? "Exit focus" : "Focus"}
       </button>
+      {primaryExtra}
+      {modeControl && <div className="geometry-toolstrip-mode">{modeControl}</div>}
     </nav>
   );
 }

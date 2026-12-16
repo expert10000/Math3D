@@ -92,6 +92,7 @@ export async function expectDisplayToolbarCommandPreviewToggle({
   preview,
   viewportPreview,
   viewportPreviewTestId,
+  if (openDisplay) await displayOptions.click();
 }: {
   page: Page;
   workspace: "geometry" | "mesh";
@@ -100,6 +101,9 @@ export async function expectDisplayToolbarCommandPreviewToggle({
   viewportPreviewTestId?: string;
 }): Promise<void> {
   const toggle = page.getByTestId(`${workspace}-display-command-preview-overlays-toggle`);
+  const displayOptions = page.getByTestId("geometry-viewport-tools").getByRole("button", { name: "Display options", exact: true });
+  const openDisplay = workspace === "geometry" && !(await toggle.isVisible());
+  if (openDisplay) await displayOptions.click();
   const stripPreview = page.getByTestId(`${workspace}-context-preview`);
   const viewportPreviewLocator = page.getByTestId(viewportPreviewTestId ?? `${workspace}-viewport-command-preview`);
 

@@ -86,9 +86,11 @@ type ViewerControlsModeSelectProps = {
   testId: string;
   onChange: (mode: ViewerControlsMode) => void;
   style?: CSSProperties;
+  /** Geometry uses the legacy normal density for its inline toolstrip. */
+  inlineMode?: boolean;
 };
 
-export function ViewerControlsModeSelect({ value, testId, onChange, style }: ViewerControlsModeSelectProps) {
+export function ViewerControlsModeSelect({ value, testId, onChange, style, inlineMode = false }: ViewerControlsModeSelectProps) {
   const [open, setOpen] = useState(false);
   const chooseMode = (mode: ViewerControlsMode) => {
     setOpen(false);
@@ -119,13 +121,13 @@ export function ViewerControlsModeSelect({ value, testId, onChange, style }: Vie
         }}
       title={
         value === "compact"
-          ? "Compact controls use shorter labels and tighter spacing."
-          : "Full controls show complete labels."
+          ? inlineMode ? "Open groups float over the scene." : "Compact controls use shorter labels and tighter spacing."
+          : inlineMode ? "Open groups expand within the toolbar." : "Full controls show complete labels."
       }
         aria-label="Viewer controls mode"
         aria-expanded={open}
       >
-        <span>{viewerControlsModeLabel(value)}</span>
+        <span>{inlineMode && value === "normal" ? "Controls: Inline" : viewerControlsModeLabel(value)}</span>
         <span aria-hidden="true" style={{ fontSize: 9, color: "#64748b" }}>
           v
         </span>
@@ -150,8 +152,8 @@ export function ViewerControlsModeSelect({ value, testId, onChange, style }: Vie
           }}
         >
           {[
-            ["normal", "Full controls", "Full controls show complete labels."],
-            ["compact", "Compact controls", "Compact controls use shorter labels and tighter spacing."],
+            ["normal", inlineMode ? "Inline controls" : "Full controls", inlineMode ? "Open groups expand within the toolbar." : "Full controls show complete labels."],
+            ["compact", "Compact controls", inlineMode ? "Open groups float over the scene." : "Compact controls use shorter labels and tighter spacing."],
             ["hidden", "Hide controls", "Hide controls and leave only the Show controls chip."],
           ].map(([mode, label, title]) => (
             <button
