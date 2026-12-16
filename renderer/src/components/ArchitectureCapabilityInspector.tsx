@@ -1,4 +1,7 @@
 import React, { useState } from "react";
+import type { AtlasSurfaceReference } from "@math3d/core";
+import type { Workbook } from "@math3d/workbook";
+import { ArchitectureTheoryExplorer } from "./ArchitectureTheoryExplorer";
 import { ArchitectureExamplesExplorer } from "./ArchitectureExamplesExplorer";
 import { ArchitectureEvidenceExplorer } from "./ArchitectureEvidenceExplorer";
 import { ArchitectureExecutionFlow } from "./ArchitectureExecutionFlow";
@@ -14,9 +17,9 @@ function Ports({ title, ports }: { title: string; ports: readonly ScientificPort
     <ul>{ports.map(port=><li key={port.name}><strong>{port.name}</strong> · {port.type}{port.units?` · ${port.units}`:""}</li>)}</ul>:
     <p>Not catalogued.</p>}</section>;
 }
-export function ArchitectureCapabilityInspector({ capability, onNavigateCapability, onOpenWorkflow }: { capability: ArchitectureCapability; onNavigateCapability?: (id:string)=>void; onOpenWorkflow?:()=>void }) {
+export function ArchitectureCapabilityInspector({ capability, onNavigateCapability, onOpenWorkflow, onOpenWorkbook, initialAtlas }: { capability: ArchitectureCapability; onNavigateCapability?: (id:string)=>void; onOpenWorkflow?:()=>void; onOpenWorkbook?:(workbook:Workbook)=>void; initialAtlas?:AtlasSurfaceReference }) {
   const local=capability.origin==="native-source";
-  const [view,setView]=useState<"overview"|"implementation"|"dependencies"|"execution"|"evidence"|"examples">("overview");
+  const [view,setView]=useState<"overview"|"implementation"|"dependencies"|"execution"|"evidence"|"examples"|"theory">(initialAtlas?"theory":"overview");
   return <article className="architecture-capability-inspector" data-testid="architecture-selected-capability">
     <h3>{capability.title}</h3>
     <nav className="architecture-inspector-tabs" aria-label="Capability inspector views">
@@ -26,8 +29,9 @@ export function ArchitectureCapabilityInspector({ capability, onNavigateCapabili
       <button type="button" aria-pressed={view==="execution"} onClick={()=>setView("execution")}>Execution</button>
       <button type="button" aria-pressed={view==="evidence"} onClick={()=>setView("evidence")}>Evidence</button>
       <button type="button" aria-pressed={view==="examples"} onClick={()=>setView("examples")}>Examples</button>
+      <button type="button" aria-pressed={view==="theory"} onClick={()=>setView("theory")}>Theory &amp; Atlas</button>
     </nav>
-    {view==="examples"?<ArchitectureExamplesExplorer capability={capability} onOpenWorkflow={onOpenWorkflow}/>:view==="evidence"?<ArchitectureEvidenceExplorer capability={capability}/>:view==="execution"?<ArchitectureExecutionFlow capability={capability}/>:view==="dependencies"?<ArchitectureDependencyExplorer key={capability.id} capability={capability} onNavigateCapability={onNavigateCapability}/>:view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
+    {view==="theory"?<ArchitectureTheoryExplorer capability={capability} initialAtlas={initialAtlas} onOpenWorkbook={onOpenWorkbook}/>:view==="examples"?<ArchitectureExamplesExplorer capability={capability} onOpenWorkflow={onOpenWorkflow} onOpenWorkbook={onOpenWorkbook}/>:view==="evidence"?<ArchitectureEvidenceExplorer capability={capability}/>:view==="execution"?<ArchitectureExecutionFlow capability={capability}/>:view==="dependencies"?<ArchitectureDependencyExplorer key={capability.id} capability={capability} onNavigateCapability={onNavigateCapability}/>:view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
     <dl><dt>Capability ID</dt><dd><code>{capability.id}</code></dd>
       <dt>Mathematical domain</dt><dd>{ARCHITECTURE_DOMAIN_LABELS[capability.module]}</dd>
       <dt>Family</dt><dd>{ARCHITECTURE_FAMILY_LABELS[capability.category]??capability.category}</dd>

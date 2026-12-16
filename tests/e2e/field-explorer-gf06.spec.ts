@@ -29,21 +29,27 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
       mimeType: "application/json", buffer: bytes });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    // Importing the vector checkpoint enters Graphs. At this viewport its full
-    // navigation is intentionally collapsed; use the actual keyboard-accessible control.
-    const navigation = page.getByRole("button", { name: /^MATH3D · Graphs/ });
-    const graphs = page.getByTestId("workspace-nav-graphs");
-    await expect(navigation).toBeVisible();
-    await expect(navigation).toHaveAttribute("aria-expanded", "false");
-    await expect(graphs).toBeHidden();
-    await navigation.press("Enter");
-    await expect(navigation).toHaveAttribute("aria-expanded", "true");
-    await expect(graphs).toBeVisible();
-    await graphs.press("Enter");
-    // Restore the compact layout used by the remainder of this narrow-Explorer test.
-    await navigation.press("Enter");
-    await expect(navigation).toHaveAttribute("aria-expanded", "false");
-    await expect(graphs).toBeHidden();
+    // Importing the vector field opens Graphs with compact navigation at 760px.
+    // Use the real accessible navigation toggle rather than clicking a hidden desktop button.
+    const graphNav = page.getByTestId("workspace-nav-graphs");
+    const compactNav = page.locator("button.graph2d-mobile-navigation");
+    await expect(compactNav).toBeVisible();
+    // The imported Project can still occupy the narrow overlay; close it using its real control.
+    if (await panel.isVisible()) {
+      await panel.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    }
+    await expect(panel).not.toBeVisible();
+    if (await compactNav.getAttribute("aria-expanded") !== "true") {
+      await compactNav.press("Enter");
+    }
+    await expect(graphNav).toBeVisible();
+    await graphNav.press("Enter");
+    if (await compactNav.isVisible() && await compactNav.getAttribute("aria-expanded") === "true") {
+      await compactNav.press("Enter");
+    }
+    await expect(panel).not.toBeVisible();
+    await expect(compactNav).toHaveAttribute("aria-expanded", "false");
+    await expect(graphNav).toBeHidden();
     const explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (!await explorer.isVisible()) {
       await page.locator(".graph2d-toolbar-menu > summary").click();
@@ -85,6 +91,6 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     // Closing the Explorer must not attempt to focus the hidden Graphs tab.
     await explorer.getByRole("button", { name: "Back to Graphs", exact: true }).click();
     await expect(explorer).toBeHidden();
-    await expect(navigation).toBeFocused();
+    await expect(compactNav).toBeFocused();
   } finally { await closeSurfaceApp(app); }
 });

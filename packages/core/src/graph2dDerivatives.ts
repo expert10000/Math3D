@@ -75,10 +75,17 @@ const derivativeNode = (node: Node, variable = "x"): Node | null => {
       }
     }
     case "call": {
+      if(node.secondArgument)return null;
       const d = derivativeNode(node.argument, variable);
       if (!d) return null;
       const u = node.argument;
       switch (node.functionName) {
+        case "besselj":case "besseli":case "ellipticf":case "ellipticeinc":case "jacobisn":case "jacobicn":case "jacobidn":case "jacobiam":case "jacobiepsilon":case "costax":case "costay":case "costaz":return null;
+        case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma": return null;
+        case "si": return mul(call("sinc",u),d);
+        case "ci": return div(mul(call("cos",u),d),u);
+        case "fresnelc":case "fresnels":return mul(call(node.functionName==="fresnelc"?"cos":"sin",mul(number(Math.PI/2),pow(u,number(2)))),d);
+        case "erf":case "erfc":return mul(mul(number((node.functionName==="erf"?1:-1)*2/Math.sqrt(Math.PI)),call("exp",unary("-",pow(u,number(2))))),d);
         case "sin": return mul(call("cos", u), d);
         case "cos": return mul(unary("-", call("sin", u)), d);
         case "tan": return div(d, pow(call("cos", u), number(2)));
@@ -108,7 +115,7 @@ const withinSymbolicBudget = (node: Node): boolean => {
   const walk = (current: Node, depth: number): boolean => {
     if (++count > 1024 || depth > 30) return false;
     if (current.kind === "unary") return walk(current.operand, depth + 1);
-    if (current.kind === "call") return walk(current.argument, depth + 1);
+    if (current.kind === "call") return walk(current.argument, depth + 1)&&(!current.secondArgument||walk(current.secondArgument,depth+1));
     if (current.kind === "binary") return walk(current.left, depth + 1) && walk(current.right, depth + 1);
     return true;
   };
@@ -209,15 +216,18 @@ export const analyzeGraph2DDerivative = (input: Readonly<{
   if (!inDomain) diagnostics.push({ code: "outside-domain", message: "Probe is outside the function domain or at an excluded endpoint." });
   else {
     const variables = Object.fromEntries(input.document.source.variables.map((entry) => [entry.name, entry.value]));
-    const symbolic = differentiateGraph2DExpression(object.expression.ast, input.order);
-    if (symbolic.ok) {
+    // A derivative formula may have a larger numerical domain than its source.
+    const primal = evaluateGraph2DExpression(object.expression.ast, { ...variables, x: input.x });
+    if (!primal.ok) diagnostics.push({ code: "undefined-at-probe", message: primal.diagnostic.message });
+    const symbolic = primal.ok ? differentiateGraph2DExpression(object.expression.ast, input.order) : null;
+    if (symbolic?.ok) {
       const evaluated = evaluateGraph2DExpression(symbolic.ast, { ...variables, x: input.x });
       if (evaluated.ok) {
         method = "symbolic-rules"; value = evaluated.value; formula = formatGraph2DExpressionAst(symbolic.ast);
         diagnostics.push({ code: "floating-point-evaluation", message: "Symbolic rule applied; the value is evaluated in floating point without a certified error bound." });
       } else diagnostics.push({ code: "symbolic-evaluation", message: evaluated.diagnostic.message });
-    } else diagnostics.push({ code: symbolic.reason, message: "Symbolic differentiation is unavailable for this expression; using bounded finite differences." });
-    if (value === null) {
+    } else if (symbolic) diagnostics.push({ code: symbolic.reason, message: "Symbolic differentiation is unavailable for this expression; using bounded finite differences." });
+    if (primal.ok && value === null) {
       const numerical = numericalGraph2DDerivative(object.expression.ast, variables, object.domain, input.x, input.order, tolerance);
       if ("diagnostic" in numerical) diagnostics.push(numerical.diagnostic);
       else { method = "finite-difference"; value = numerical.value; step = numerical.step; errorEstimate = numerical.error; }

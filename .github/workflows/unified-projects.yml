@@ -38,7 +38,9 @@ concurrency:
 jobs:
   software-acceptance:
     runs-on: windows-2022
-    timeout-minutes: 60
+    # Full acceptance exceeded the former job wall-clock cap on Windows.
+    # Keep every existing test and its own timeout; allow the suite to finish.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

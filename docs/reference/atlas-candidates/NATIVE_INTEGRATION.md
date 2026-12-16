@@ -100,3 +100,241 @@ npx playwright test --config playwright.atlas.config.ts --reporter=list
 The added independent invariants cover Abdank integration, astroid pedal, bounded Si–Ci truncation (101 high-precision probes), 162 conformal regular minimal-surface samples including chart boundaries, Gaudí rulings/rank, and 198 Fresnel branch witnesses computed using the restricted ellipsoid eigenproblem. Runtime regression covers all new canonical non-gated formulas, transformed curve invariants, signed polar/explicit launch, independent Graph IDs, derived Surface document serialization and editor restoration, singularity rejection, exact implicit bounds and sphere/torus mesh residual convergence. The targeted suite contains 31 tests. Two headless Chromium interaction tests exercise the real Atlas panel in a dedicated fixture: operator selection and invalid argument feedback, fresh Graph copy with real sampled segments, parametric Surface editor seed, implicit mesh preview/projection rotation, exact cube editor seed and gated Fresnel geometry. This is component-level browser interaction, not full application integration. The CI workflow runs the expanded qualification.
 
 Still outstanding: unlinked alphabetical references, exact special-function and higher-dimensional surfaces, complete trinoid ends, source equation-image audit, topology proof, adaptive singularity masks, full 3D implicit document Project persistence, full native/desktop/web interactive end-to-end and installed-app acceptance. The preview is a mesh projection; it is not a proof of topology or complete contour enumeration. No Sage/Wolfram dependency added.
+
+## CA-08 / SA-08 — additional A–Z entries, special functions and adaptive implicit preview
+
+This increment retains the original alphabetical inventories and records partial/related examples explicitly rather than counting them as exact source transcriptions.
+
+| Measure | Curve | Surface |
+|---|---:|---:|
+| Mathematical definitions | 126 | 101 |
+| Offline scenarios passed | 160/160 | 111/111 |
+| Sampled points | 3,841 | 2,425 |
+| Implicit checks | 2,072 | 1,187 |
+| Curvature comparisons | — | 1,454 |
+| Closure/seam comparisons | 60 | 330 |
+
+| Source inventory | Linked | Still unlinked |
+|---|---:|---:|
+| Curves (English) | 181/226 | 45 |
+| Surfaces (English) | 149/201 | 52 |
+| Surfaces (French) | 148/209 | 61 |
+
+Added ten curve definitions (including a native Si–Ci counterpart to the earlier series) and six surface definitions. Oloid, focal and reflected-ray surfaces are bounded regular patches; the Guimard-related roof is an independent example, not the original historical roof. Existing Cornu spiral is now a native numerical Fresnel chart. The batch generator and independent geometric checks are `extend_catalogues_batch08.py` and `verify_batch08_invariants.py`.
+
+### Native real numerical special-function contract
+
+| Function | Real argument window | Convention |
+|---|---|---|
+| `si` | [-64, 64] | integral of sin(t)/t, removable value at zero |
+| `ci` | (0, 64] | Euler constant plus log(x) plus integral of (cos(t)-1)/t |
+| `fresnelc`, `fresnels` | [-8, 8] | normalized phase pi*t²/2 |
+| `erf`, `erfc` | [-8, 8] | standard Gaussian integral and complementary upper tail |
+
+Shared bounded binary64 implementation uses composite 16-point Gauss–Legendre quadrature, compensated accumulation, cancellation-safe cosine integrand and direct positive erfc tail. Native Graph AST, legacy real expressions and portable real numerical plans use identical functions; AD provides first and second derivatives. Exact symbolic calculus, arbitrary higher-order Taylor series, complex evaluation and values outside the documented window are not qualified. The real-domain bounds are implementation limits, not the full mathematical domains. Unit tests compare 43 values and corresponding derivatives with independent 70-decimal mpmath references, including the small complementary tail. Graph-level analytic first derivative rules are available; downstream derivative analysis still depends on source validity.
+
+### Adaptive bounded singularity-aware implicit rendering
+
+- `supportsAdaptiveImplicitAst` and `encloseAtlasImplicit`: bounded arithmetic AST with numeric constants, x/y/z, +, −, ×, ÷ and integer powers −16 through 16; binary64 interval value bounds and forward interval-gradient propagation. Exact certified directed rounding is not claimed.
+- `extractAdaptiveAtlasImplicitMesh`: octree pruning for boxes whose interval excludes F=0, subdivision at uncertain boxes, cached field samples on a conforming finest grid (16, 32 or 64 cells per axis), and marching cubes only on finite, sign-bracketed cells. Shared finest-cell lattice prevents mixed-resolution cracks; ordinary marching-cubes ambiguities and holes at deliberately masked cells remain. The implementation uses bounded dense storage and sparse field evaluation, not a fully sparse mesh.
+- Candidate boxes with all gradient components containing zero and value interval containing zero are **possible critical cells**; domain risks are separate. Omit those cells from geometry, count unbracketed candidates, display a capped marker set (1024) and provide source hash, counts, depth and mesh residual. Empty output is distinguishable from undefined or unresolved geometry. Interval dependency can produce false positives; neither a marker nor its absence certifies a singularity or global topology.
+- Bounded preview enabled for horn torus, Cassini, Cayley nodal cubic, Kummer quartic, Fresnel wave surface and kiss surface. These references cannot be launched into the legacy uniform editor; the ordinary uniform estimator explicitly rejects them. Constraint-filtered and algebraic-consequence loci (e.g. Whitney umbrella), topology-dependent references, and unsupported adaptive expressions remain gated. Regular arithmetic loci can select the adaptive method; existing regular transcendental references retain the earlier uniform preview.
+- Interactive viewport remains a rotatable projected mesh with amber critical and red domain-risk markers, not a certified live 3D topology solver. Retained exact bounded source, no new Project export or installed-app acceptance claim.
+
+Qualification includes the offline formula/invariant gates, native unit tests and Chromium fixture interaction. Browser CI is pinned to Ubuntu 24.04 because Playwright's installed Chromium version is not supported on the newer Ubuntu 26.04 runner image.
+
+## CA-09 / SA-09 — remaining families, verified subexamples
+
+| Measure | Curve | Surface |
+|---|---:|---:|
+| Mathematical definitions | 137 | 106 |
+| Offline scenarios passed | 171/171 | 116/116 |
+| Sampled points | 4,117 | 2,525 |
+| Implicit checks | 2,121 | 1,192 |
+| Curvature comparisons | — | 1,479 |
+| Closure/seam comparisons | 67 | 350 |
+
+| Source inventory | Linked | Still unlinked |
+|---|---:|---:|
+| Curves (English) | 209/226 | 17 |
+| Surfaces (English) | 171/201 | 30 |
+| Surfaces (French) | 170/209 | 39 |
+
+Eleven curve charts include the crossed antiparallelogram, mixed cubic, ellipse offset toroid, torpedo, Brocard transformation, swimming dog, cyclic envelope, glissette, circular mirror reflection, Bessel hanging-chain mode and Hookean catenary. Five surfaces: composed-rotation axoid, algebraic double torus, maximal-attraction dipole boundary, Hopf-link Seifert annulus and a paraboloidal orthogonal coordinate sheet. Construction families and theory pages may be linked to relevant mathematical examples without asserting exact equivalence or complete implementation. The mixed cubic's algebraic consequence includes an isolated point and is not launched as an equivalent parametric chart. Remaining image-only formulas, higher dimensional manifolds, Costa/Riemann surfaces, general topology operations and unverified immersions remain backlog items.
+
+Repeatable source batch: `extend_catalogues_batch09.py`; independent geometry/ODE checks: `verify_batch09_invariants.py`.
+
+## CA-10 — native special functions
+
+The bounded unary native expression registry now provides:
+
+| Names | Admitted real argument | Method |
+|---|---|---|
+| elliptick, elliptice | parameter m in [-4, 0.98] | quadrature of complete Legendre integrals |
+| besselj0, besselj1, besseli0, besseli1 | [-24,24] | integer-order real integral identities |
+| airyai, airybi | [-5,4] | Airy ODE power-series recurrence |
+| gamma, loggamma | [0.125,32] | differentiated Lanczos approximation + recurrence |
+
+All sixteen registered unary special functions share native real evaluation and first/second AD across Graph, portable numerical plans and legacy real expressions. Independent 70+ digit mpmath references qualify values and derivatives on the bounded domains, including the first-mode hanging-chain chart. `evaluateNativeLegendreIncomplete(kind,phi,m)` additionally evaluates F/E for |phi| ≤ 2π and -4 ≤ m ≤ .98 in the native API; the expression grammar has not been extended to two-argument elliptic calls. No complex functions, arbitrary Bessel order, Gamma reflection/poles, or exact symbolic integration rule are claimed.
+
+## SA-10 — adaptive refinement and branch diagnostics
+
+The existing interval-pruned octree continues to refine candidate boxes to a common finest lattice (16/32/64 cells). Shared contour edges use a canonical endpoint key and 14 bounded bisection steps; exact endpoint roots are retained. The final edge bracket width is a local root localization estimate before Float32 storage, conditional on continuity, not an all-roots or global Hausdorff certificate. Interior triangle centroids (up to 1024) are sampled using the field/gradient distance proxy |F| / |grad F|. Domain-risk, possible stationary and checkerboard-face cells are omitted and explicitly counted; same-sign candidates remain unresolved. Interior ambiguity and multiple roots may still occur.
+
+Connectivity is computed using exact shared Float32 triangle edges (not arbitrary tolerance welding or vertex-only joining). Report connected triangle patches, boundary/nonmanifold edges and degenerate triangles; branch analysis is capped at 160,000 triangles. The full set of mathematical branches, topology and singularities is not certified. Local bisection does not imply a globally variable-resolution watertight mesh.
+
+## SA-11 — interactive 3D and local differential geometry
+
+The opt-in native Three.js viewport uses the existing renderer pool, orbit controls, branch colors and marker overlay (amber possible stationary; red domain risk; purple checkerboard ambiguity). Clicking a marker probes the cell center; clicking the mesh probes the intersection point. An accessible candidate selector and mesh sample button work in the projected view too. The native portable real derivative plan computes gradient/Hessian and the restriction of Hessian/|grad F| to the tangent plane. Normal, principal curvature, mean and Gaussian curvature use Dn (outward sphere positive). These are curvatures of the regular level through the sample; the residual and distance proxy distinguish it from the exact zero set. Near-stationary or undefined samples withhold normal/curvature. Markers are not confirmed singularities.
+
+## CA-11 / SA-12 — reproducibility/export qualification increment
+
+A JSON receipt stores the exact validated SurfaceDocument, structural hash, formula, reference box, method/resolution and evidence. Import is size-limited, verifies the same source/hash and supported settings, and recomputes rather than trusting serialized evidence. OBJ exports the bounded preview mesh and sampled patch groups (limit 160,000 triangles), not a certified mesh or general project document. Existing Project integration, whole-application installed flows, exact topology and exhaustive scientific acceptance remain open. Dedicated source, numerical, construction, ambiguity, curvature, cold receipt restore, OBJ and browser interaction tests extend the Atlas CI gate.
+
+## CA-12 / SA-13 — alphabetical coverage increment
+
+| Measure | Curves | Surfaces |
+|---|---:|---:|
+| Native catalogue definitions | 148 | 109 |
+| Offline scenarios passed | 182/182 | 119/119 |
+| Sampled points | 4,301 | 2,600 |
+| Implicit residual comparisons | 2,176 | 1,192 |
+| Curvature comparisons | — | 1,504 |
+| Closure/seam comparisons | 68 | 355 |
+
+English curve source links: 225/226 (one unresolved: Right serpentine 2).
+English surface links: 182/201; French surface links: 181/209. A source
+link identifies a verified definition or explicitly marked related subexample,
+not necessarily an exact implementation of every object on that source page.
+Remaining image-only equations, families and higher-dimensional references are
+not silently treated as implemented.
+
+Costa uses a square-period Weierstrass chart with the three punctures excluded,
+not a globally stitched complete surface. Riemann includes an independent finite
+circle-foliated minimal patch and a Jacobi-parametrized skew catenoid patch.
+The new batch script and independent reaction, elastica, circle-foliation and Costa
+conformality/harmonicity checks are reproducible through the Atlas CI job.
+
+## CA-13 — bounded native binary numerical functions
+
+| Names | Qualified arguments |
+|---|---|
+| besselj, besseli | real 0 ≤ order ≤ 16, 0 ≤ x ≤ 8 |
+| ellipticf, ellipticeinc | real abs(phi) ≤ 2pi, -4 ≤ m ≤ .98 |
+| jacobisn, jacobicn, jacobidn, jacobiam, jacobiepsilon | real abs(u) ≤ 32, 0 ≤ m ≤ .98 |
+| costax, costay, costaz | square-period chart coordinates in [.05,.95], excluding singularities |
+
+Legendre and Jacobi use parameter m, not modulus k. Graph and legacy Real
+support the two-argument expression syntax, with arity and bounded-domain checks.
+The portable expression schema v1 and its symbolic/AD rules remain unary-only;
+binary special functions are not presented as supported portable symbolic calculus.
+Native general-order Bessel means the restricted nonnegative real window above,
+not all real or complex orders. Existing unary functions retain their windows.
+
+## SA-14 — exact isolation and multiresolution evidence
+
+The rational quadratic certificate solves an affine gradient exactly using BigInt
+rational elimination; nonsingular Hessian proves uniqueness of its stationary
+point and exact field value/box membership decides whether it is an isolated
+stationary zero. Unsupported expressions, degenerate Hessians and non-integer
+decimal AST literals withhold a certificate. Outward binary64 rounding replaces
+heuristic interval padding for bounded arithmetic. Independent conforming meshes
+at 16/32/64 cells per axis permit convergence comparisons; the UI compares
+16 and 32. This is not a certified arbitrary-polynomial isolation solver or a
+mixed-resolution stitched mesh. Masks and unresolved cells remain explicit.
+
+## SA-15 / SA-16 — interactive mesh topology and differential study
+
+Topology uses exact stored vertex-coordinate welding, edge incidences, vertex
+links, component connectivity, orientation propagation and boundary loops.
+Euler characteristic is reported on the sampled complex; genus/crosscaps are
+withheld unless the requisite manifold/orientation checks pass. No conclusion
+about the topology of the exact source surface follows solely from its mesh.
+The 3D viewport can display sampled native mean/Gaussian curvature and principal
+direction segments (withheld at umbilics). Dijkstra edge paths show length and
+endpoint snapping; they are discrete path approximations, not solved continuous geodesics.
+
+## CA-14 / SA-17 — scientific studies and persistence increment
+
+A downloadable JSON study includes the validated source/hash, quadratic
+certificate, mesh topology, resolution/error evidence and selected probe/path
+state. It is an evidence report, not a Project schema migration. Existing
+portable preview receipt import still recomputes from validated source/settings;
+normal Atlas copies continue through the existing Graph/Surface document launch
+and restore contract. Full persistence of interactive overlay state in Project
+packages, continuous geodesic solving and installed desktop acceptance remain
+open. Browser and native qualification extend rather than replace broader CI.
+
+## CA-15 / SA-18 — alphabetical inventory update
+
+149 curve definitions and 112 surface definitions. All 226 English curve
+references now have a candidate or related example; **Right Serpentine II is
+not an exact transcription**. Its original defining image was inaccessible;
+the linked right focal circular cubic is an independently specified family
+example. The surface additions are the bounded Morin/Apéry halfway immersion,
+Rembs constant positive curvature patch, and lemon inner spindle patch.
+Family-level links for flippable, geoid and tight surfaces do not represent
+complete definitions (a reference ellipsoid is not an observational geoid).
+French-only and generalized definitions remain tracked separately.
+Independent formula sampling: 183/183 curve and 122/122 surface scenarios.
+
+## CA-16 — extended native functions and portable AST
+
+The version-1 portable call grammar now admits the registered two-argument
+functions above. Existing unary ASTs retain their representation; readers
+from earlier versions will reject newly registered names/arity. Numerical
+evaluation, round-trip parsing, formatting, legacy bridging and first/second
+forward AD are qualified in the supported real domain. Integer Bessel orders
+|n| ≤ 16 allow signed x through |x| ≤ 24; other real orders retain the previous
+nonnegative domain. Incomplete Legendre amplitudes extend to ±64 radians,
+Jacobi arguments to ±128. First/second derivatives are analytic in fixed-order
+Bessel x (nonzero x, |order| ≤ 15), fixed-parameter Jacobi argument and Legendre
+amplitude. Active order/parameter differentiation, symbolic binary-call
+derivatives and Costa coordinate AD remain unsupported. Values outside
+qualified domains are withheld; this is not general complex special-function
+support.
+
+## SA-19 — bounded polynomial certificates and mixed-resolution stitching
+
+Exact rational interval exclusion and Hessian row-dominance isolation cover
+degree ≤ 8 polynomials with integer literals and rational constant divisions.
+The solver certifies exact rational stationary zeros discovered at dyadic
+centers and explicitly retains unresolved boxes; it is not a complete solver
+for arbitrary algebraic roots or degenerate singular loci. A separate adaptive
+height-graph contourer requires strict interval monotonicity in z and
+opposite face signs. Shared lattice vertex IDs and coarse-edge splitting
+stitch mixed quadtree levels without hanging edge vertices. Midpoint local
+height errors guide refinement, rather than proving a global Hausdorff bound.
+General multivalued three-dimensional octree transitions remain open.
+
+## SA-20 — continuous geodesic IVP
+
+The native implicit solver projects the starting probe locally, uses the
+surface gradient and Hessian in the ambient geodesic ODE, integrates with
+adaptive RK4, and reports residual, unit-speed and tangency drift. It
+withholds singular/unsupported starting states and stops at domain or
+regularity limits. The trajectory is an initial-value solution, not a
+global shortest-path or completeness claim.
+
+## SA-21 — period-identified minimal surface studies
+
+Costa: modulo square-period evaluation and shared-index torus triangulation
+remove artificial outer-chart seams. Three truncated punctures give
+χ = −3, three boundary loops and genus one in the sampled parameter complex.
+Riemann: native regular band sampling and its verified skew translation
+with a π angular shift; complete continuation through asymptotic planes
+and exact global topology remain open. No unbounded global surface is
+claimed to be fully meshed.
+
+## CA-17 / SA-22 — Project persistence increment
+
+A genuine Math3D Project package retains the exact Surface checkpoint,
+source structural hash and bounded replay inputs: mesh settings, projection
+angle, view, probe, field overlay, path or geodesic request, polynomial,
+resolution and mixed-height study flags. Atlas import recomputes numerical
+evidence rather than trusting cached results. The regular mixed-workspace
+editor does not yet restore arbitrary implicit Surface documents: use the
+Atlas study restore control on the matching source. Periodic minimal studies
+have a separate report. Installed Windows desktop acceptance, complete
+normal Project editor restoration of implicit studies, and full cross-host
+qualification are still open.

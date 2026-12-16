@@ -1,4 +1,4 @@
-import { createGraph2DSurfacePointEvaluator, type SurfaceDocument } from "@math3d/core";
+import { capturedRevolutionHasPeriodicProfile, createGraph2DSurfacePointEvaluator, type SurfaceDocument } from "@math3d/core";
 
 /** A presentation binding over the owning adapter, never a replacement document. */
 export type SurfaceDocumentBinding = {
@@ -17,7 +17,7 @@ export function surfaceDocumentBinding(document: SurfaceDocument): SurfaceDocume
   const profile = (source.domain as unknown as { profile: { min: number; max: number; includeMin: boolean; includeMax: boolean } }).profile;
   if (!profile || !Number.isFinite(profile.min) || !Number.isFinite(profile.max) || profile.min >= profile.max) throw new TypeError("Invalid saved profile domain.");
   const evaluate = createGraph2DSurfacePointEvaluator(document);
-  return { kind: "captured-graph-surface", generation: document.identity, wrapU: false,
+  return { kind: "captured-graph-surface", generation: document.identity, wrapU: capturedRevolutionHasPeriodicProfile(document),
     wrapV: family === "graph2d.revolution" && Math.abs(Number(source.parameters.angleMax) - Number(source.parameters.angleMin) - 2 * Math.PI) < 1e-12,
     domain: { uMin: profile.min, uMax: profile.max, vMin: 0, vMax: 1 },
     point: (u, v) => {

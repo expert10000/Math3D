@@ -88,22 +88,38 @@ test("web Number Theory runs GCD and modular inverse through live Docker", async
 
 test("browser Sage Docker cancel reaches the live service", async ({ page }) => {
   await page.goto("/");
-  const outcome = await page.evaluate(async () => {
+  // Wait for the loaded workspace rather than racing the module startup on CI.
+  await expect(page.getByTestId("workspace-nav-number_theory")).toBeVisible();
+  const jobId = await page.evaluate(() => crypto.randomUUID());
+  const isJobRequest = (request: import("@playwright/test").Request, path: string) =>
+    request.method() === "POST" && request.url() === `http://127.0.0.1:8767/${path}` &&
+    request.postDataJSON()?.jobId === jobId;
+  // Synchronize on the actual outgoing run request, not a renderer timer that
+  // can fire after Sage has already completed. Both requests go to real Docker.
+  const dispatched = page.waitForRequest(request => isJobRequest(request, "run"));
+  const running = page.evaluate(async (id) => {
     const bridge = (window as unknown as Window & { sageService: {
       run: (request: unknown) => Promise<unknown>;
+    } }).sageService;
+    try {
+      await bridge.run({ jobId: id, backend: "docker", operation: "sage.symbolic.expand",
+        params: { expression: "(x+y+z)^50", variables: ["x", "y", "z"] } });
+      return "";
+    } catch (caught) { return String(caught); }
+  }, jobId);
+  await dispatched;
+  const cancelResponse = page.waitForResponse(response => isJobRequest(response.request(), "cancel"));
+  const cancelled = await page.evaluate(async (id) => {
+    const bridge = (window as unknown as Window & { sageService: {
       cancel: (jobId: string) => Promise<{ ok: boolean }>;
     } }).sageService;
-    const jobId = crypto.randomUUID();
-    const running = bridge.run({ jobId, backend: "docker", operation: "sage.symbolic.expand",
-      params: { expression: "(x+y+z)^50", variables: ["x", "y", "z"] } });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const cancelled = await bridge.cancel(jobId);
-    let error = "";
-    try { await running; } catch (caught) { error = String(caught); }
-    return { cancelled, error };
-  });
-  expect(outcome.cancelled.ok).toBe(true);
-  expect(outcome.error).toContain("cancelled");
+    return bridge.cancel(id);
+  }, jobId);
+  const response = await cancelResponse;
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({ ok: true });
+  expect(cancelled.ok).toBe(true);
+  expect(await running).toContain("cancelled");
 });
 
 // One live session retains all Compute records; the final audit runs two operations.

@@ -135,8 +135,8 @@ export function resolveCurveIntervals(entry:AtlasEntry,rep:AtlasRepresentation,p
 }
 export type AtlasAvailability=Readonly<{available:true}|{available:false;reason:string}>;
 export const atlasUnavailable=(reason:string):AtlasAvailability=>({available:false,reason});
-const allowedCurveCapabilities=new Set(["implicit-contouring","editable-control-points","abs","sign","real-power","signed-radius","Mod","sinc-removable-limit","rational-basis","domain-filter","dynamic-domain-splitting"]);
-const allowedSurfaceCapabilities=new Set(["editable-control-points","boundary-curve-editor"]);
+const allowedCurveCapabilities=new Set(["implicit-contouring","editable-control-points","abs","sign","real-power","signed-radius","Mod","sinc-removable-limit","rational-basis","domain-filter","dynamic-domain-splitting","native-special-functions"]);
+const allowedSurfaceCapabilities=new Set(["editable-control-points","boundary-curve-editor","native-special-functions"]);
 export function checkAtlasRepresentation(mode:AtlasMode,e:AtlasEntry,rep:AtlasRepresentation,p:Readonly<Record<string,number>>):AtlasAvailability{
   try {
     atlasParameters(e,p);

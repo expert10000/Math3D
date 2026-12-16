@@ -26,6 +26,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const [comparisonSelection, setComparisonSelection] = useState({ a: '', b: '' });
   const [preimageRequest, setPreimageRequest] = useState({ fields: { re: '0', im: '0' }, target: null as MapValue | null });
   const [locationRequest, setLocationRequest] = useState<string | null>(null);
+  const [approachRequest, setApproachRequest] = useState<string | null>(null);
   const subscribeToDocument=useCallback((listener:()=>void)=>commands.subscribe(listener),[commands]);
   const readRevision=useCallback(()=>commands.revision(),[commands]);
   const contourDocumentRevision=useSyncExternalStore(subscribeToDocument,readRevision);
@@ -42,6 +43,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setComparisonSelection({ a: '', b: '' });
     setPreimageRequest({ fields: { re: '0', im: '0' }, target: null });
     setLocationRequest(null);
+    setApproachRequest(null);
   },[commands]);
 
   function openSavedContour(id:string) {
@@ -52,6 +54,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setAuthoring(false);
     setSavedContourSelection({commands,id,message:''});
     setLocationRequest(null);
+    setApproachRequest(null);
   }
 
   function saveContour(replace=false) {
@@ -151,10 +154,24 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     if (locationRequest === locationKey) preimageLocations.retry();
     else setLocationRequest(locationKey);
   }
+  const approachInput: Extract<ComplexMapTask, { kind: 'contour-boundary-approach' }> | null =
+    preimageTask?.region.kind === 'circle'
+      ? { ...preimageTask, kind: 'contour-boundary-approach', region: preimageTask.region } : null;
+  const approachKey = approachInput && openedContour
+    ? JSON.stringify(['contour-boundary-approach', preimageJob.key, openedContour.contourId, contourDocumentRevision]) : null;
+  const boundaryApproach = useComplexMapTask(approachKey && approachRequest === approachKey ? approachInput : null,
+    approachKey ?? undefined);
+  useEffect(() => { setApproachRequest(null); }, [approachKey]);
+  function findBoundaryApproach() {
+    if (!approachKey) return;
+    if (approachRequest === approachKey) boundaryApproach.retry();
+    else setApproachRequest(approachKey);
+  }
   const editPreimageTarget = (part: 're' | 'im', value: string) =>
     setPreimageRequest(previous => ({ fields: { ...previous.fields, [part]: value }, target: null }));
   const setPreimageTarget = (target: MapValue) => {
     setLocationRequest(null);
+    setApproachRequest(null);
     setPreimageRequest(previous => ({ ...previous, target }));
   };
   const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
@@ -183,6 +200,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     contourComparison, comparisonA, comparisonB, comparisonSupported, selectContourForComparison,
     preimageAvailability, preimageTarget, preimageTargetFields: preimageRequest.fields, editPreimageTarget, setPreimageTarget, preimageJob,
     preimageLocations, locatePreimages,
+    boundaryApproach, findBoundaryApproach, boundaryApproachAvailable: approachKey !== null,
     canSaveContour:currentContourDocument&&contourDraft!==null&&!authoring,
     savedContourMessage:currentContourDocument?savedContourSelection.message:'',
   };

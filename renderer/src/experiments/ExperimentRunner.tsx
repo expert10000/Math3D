@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import {
   checkExperimentAnswer, evaluateExperimentExpression, initialExperimentValues, runExperiment, validExperimentValue,
-  type ControlValues, type Experiment, type ExperimentScene,
+  type ControlValues, type Experiment, type ExperimentScene, type qualifyExperimentScene,
 } from "@math3d/core";
 
 const colors = ["#2563c4", "#16825e", "#c23c46", "#7853aa", "#a46b05", "#007780", "#984964", "#42606e"];
@@ -74,10 +74,10 @@ function Exercise({ exercise, values }: { exercise: Experiment["exercises"][numb
 
 export type ExperimentResults = ReturnType<typeof runExperiment>;
 
-export function ExperimentRunner({ experiment, values, linked, onOpenScene, onValues, onExportRun, onExportTable }: {
+export function ExperimentRunner({ experiment, values, sceneLink, onOpenScene, onValues, onExportRun, onExportTable }: {
   experiment: Experiment;
   values: ControlValues;
-  linked: boolean;
+  sceneLink?: ReturnType<typeof qualifyExperimentScene>;
   onOpenScene(scene: ExperimentScene): void;
   onValues(values: ControlValues): void;
   onExportRun(results: ExperimentResults): void;
@@ -99,8 +99,14 @@ export function ExperimentRunner({ experiment, values, linked, onOpenScene, onVa
     {experiment.theory && <p className="experiment-worksheet__theory">{experiment.theory}</p>}
     {experiment.scene && <div className="experiment-worksheet__scene">
       <strong>Linked scene</strong>
-      <button type="button" disabled={!linked} onClick={() => onOpenScene(experiment.scene!)}>{experiment.scene.label}</button>
-      {!linked && <small>Open the linked Math3D Project to view this scene.</small>}
+      <button type="button" disabled={!sceneLink?.canOpen} onClick={() => onOpenScene(experiment.scene!)}>{experiment.scene.label}</button>
+      <small data-testid="experiment-scene-status" data-status={sceneLink?.status}>
+        {sceneLink?.status === "current" ? `Verified scene revision ${experiment.scene.source?.revision}.` :
+          sceneLink?.status === "stale" ? `The linked scene has changed since revision ${experiment.scene.source?.revision}.` :
+            sceneLink?.status === "unverified" ? (sceneLink.canOpen ? "Unverified scene link." :
+              "Unverified scene link. Open its Project and select the saved scene in the experiment editor.") :
+              "Open the linked Math3D Project to view this scene."}
+      </small>
     </div>}
     {(experiment.controls.length > 0 || experiment.actions.length > 0) && <section aria-label="Experiment controls">
       <h3>Controls</h3>

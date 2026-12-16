@@ -5,23 +5,45 @@ on:
     paths:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
+      - "packages/core/src/nativeSpecialFunctions*.ts"
+      - "packages/core/src/mathExpression*.ts"
+      - "packages/core/src/mathematical*.ts"
+      - "packages/core/src/graph2d*.ts"
+      - "renderer/src/graph2d/graph2dDerivatives.test.ts"
+      - "renderer/src/math/marchingCubes.ts"
+      - "tests/unit/nativeSpecialFunctions*.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/src/components/AtlasImplicit3D.tsx"
+      - "renderer/src/components/atlasCatalogue.css"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
-      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/surfaceAnalysis/atlas*.ts"
+      - "renderer/src/math/MathExpressionInput.tsx"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
+      - "tests/unit/atlasPhase15.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
   pull_request:
     paths:
       - "docs/reference/atlas-candidates/**"
       - "packages/core/src/atlas/**"
+      - "packages/core/src/nativeSpecialFunctions*.ts"
+      - "packages/core/src/mathExpression*.ts"
+      - "packages/core/src/mathematical*.ts"
+      - "packages/core/src/graph2d*.ts"
+      - "renderer/src/graph2d/graph2dDerivatives.test.ts"
+      - "renderer/src/math/marchingCubes.ts"
+      - "tests/unit/nativeSpecialFunctions*.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/src/components/AtlasImplicit3D.tsx"
+      - "renderer/src/components/atlasCatalogue.css"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
-      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/surfaceAnalysis/atlas*.ts"
+      - "renderer/src/math/MathExpressionInput.tsx"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
+      - "tests/unit/atlasPhase15.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
   workflow_dispatch:
 permissions:
@@ -46,6 +68,9 @@ jobs:
           python docs/reference/atlas-candidates/verify_batch03_invariants.py
           python docs/reference/atlas-candidates/verify_batch04_invariants.py
           python docs/reference/atlas-candidates/verify_batch05_invariants.py
+          python docs/reference/atlas-candidates/verify_batch08_invariants.py
+          python docs/reference/atlas-candidates/verify_batch09_invariants.py
+          python docs/reference/atlas-candidates/verify_batch12_invariants.py
           python docs/reference/atlas-candidates/validate_catalogues.py
       - name: Check generated registry and reference manuals
         run: |

@@ -288,6 +288,7 @@ export function inferMathematicalAstType(input: unknown, bindings: MathematicalS
         return result(current!);
       }
       case "power": case "call": {
+        if(node.kind==="call"&&node.args.length===2)return unavailable("unresolved","domain-check-required","Binary special-function domain is checked by the real numerical kernel.");
         const arg = infer(node.kind === "power" ? node.base : node.args[0]);
         if (arg.status === "unsupported" || arg.status === "unresolved") return arg;
         if (arg.status === "conditional") return unavailable("unresolved", "domain-check-required", "Nested domain obligations require MK-A05");

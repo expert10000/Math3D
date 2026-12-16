@@ -556,6 +556,124 @@ test('Complex Map counts preimages of W targets inside a saved circle', async ()
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map highlights the closest sampled boundary approach in both planes', async () => {
+  test.setTimeout(300_000);
+  const startupTimeout = process.env.VITE_DEV_SERVER_URL ? 120_000 : undefined;
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' }, undefined, startupTimeout);
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    await lab.getByTestId('complex-map-saved-contours').getByRole('button', { name: 'Save contour', exact: true }).click();
+
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const targetRe = study.getByLabel('Target Re(w)', { exact: true });
+    const targetIm = study.getByLabel('Target Im(w)', { exact: true });
+    const countResult = study.getByTestId('complex-map-preimage-result');
+    const find = study.getByRole('button', { name: 'Find closest boundary approach', exact: true });
+    const gap = study.getByTestId('complex-map-boundary-gap');
+    const zMarker = panel.getByTestId('complex-map-z-boundary-approach');
+    const wMarker = panel.getByTestId('complex-map-w-boundary-approach');
+    await targetRe.fill('0.6');
+    await targetIm.fill('0.8');
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(countResult).toContainText('Estimated preimages: unresolved');
+    await find.click();
+    await expect(gap).toBeVisible();
+    expect(Number(await gap.getAttribute('data-gap'))).toBeLessThan(1e-5);
+    await expect(zMarker).toBeVisible();
+    await expect(wMarker).toBeVisible();
+    expect(Math.hypot(Number(await zMarker.getAttribute('data-re')) - .6, Number(await zMarker.getAttribute('data-im')) + .8))
+      .toBeLessThan(1e-5);
+    expect(Math.hypot(Number(await wMarker.getAttribute('data-re')) - .6, Number(await wMarker.getAttribute('data-im')) - .8))
+      .toBeLessThan(1e-5);
+    await expect(countResult).toContainText('Estimated preimages: unresolved');
+
+    await targetRe.fill('0.606');
+    await expect(zMarker).toHaveCount(0);
+    await expect(wMarker).toHaveCount(0);
+    await expect(gap).toHaveCount(0);
+    await targetIm.fill('0.808');
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(countResult).toContainText('Estimated preimages: 1');
+    await find.click();
+    await expect(gap).toBeVisible();
+    expect(Number(await gap.getAttribute('data-gap'))).toBeCloseTo(.01, 6);
+    await expect(zMarker).toBeVisible();
+    await expect(wMarker).toBeVisible();
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test('Complex Map counts and pins preimages around a removable hole', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: 'z^2', exact: true }).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    const formula = panel.getByLabel('Complex map function', { exact: true });
+    await formula.fill('(z^3-z^2)/(z-1)');
+    await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const radius = lab.getByLabel('Contour radius', { exact: true });
+    await radius.fill('1.5');
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    await saved.getByRole('button', { name: 'Save contour', exact: true }).click();
+    await expect(saved.getByRole('combobox', { name: 'Open saved contour', exact: true })).toHaveValue('map-contour-1');
+    const revision = await saved.getAttribute('data-document-revision');
+
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const input = study.getByLabel('Target Re(w)', { exact: true });
+    const count = study.getByTestId('complex-map-preimage-result');
+    const locations = study.getByTestId('complex-map-contour-preimage-candidate');
+    const locate = study.getByRole('button', { name: 'Locate preimages', exact: true });
+    const pin = panel.getByTestId('complex-map-point-values');
+    for (const { target, excluded, roots } of [
+      { target: '1', excluded: 1, roots: [-1] },
+      { target: '0.25', excluded: 0, roots: [-.5, .5] },
+    ]) {
+      await input.fill(target);
+      await expect(locations).toHaveCount(0);
+      await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+      await expect(count).toContainText('Image winding about target: 2');
+      await expect(count).toContainText('Excluded hole multiplicity: ' + excluded);
+      await expect(count).toContainText('Estimated preimages: ' + roots.length);
+      await locate.click();
+      await expect(locations).toHaveCount(roots.length);
+      for (const [i, re] of roots.entries()) {
+        await locations.nth(i).click();
+        await expect.poll(async () => Math.hypot(
+          Number(await pin.getAttribute('data-u')) - re, Number(await pin.getAttribute('data-v')),
+        )).toBeLessThan(1e-6);
+      }
+    }
+    await expect(formula).toHaveValue('(z^3-z^2)/(z-1)');
+    await expect(saved).toHaveAttribute('data-document-revision', revision!);
+
+    await radius.fill('1');
+    await expect(locations).toHaveCount(0);
+    await saved.getByRole('button', { name: 'Replace saved contour', exact: true }).click();
+    await expect(count).toContainText('Estimated preimages: unresolved');
+    await expect(count).toContainText('A removable point lies on or near the saved circle.');
+    await expect(locate).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map counts preimages at a tiny output scale and still refuses boundary targets', async () => {
   test.setTimeout(240_000);
   const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { CameraOrientation } from "./cameraOrientation";
 import {
   boardCellName,
@@ -20,6 +20,8 @@ type Pick = "object" | "face" | "edge" | "vertex";
 type Plane = "showXY" | "showXZ" | "showYZ";
 
 type Props = {
+  displayOptions?: ReactNode;
+  selectionOptions?: ReactNode;
   projection: ViewportProjection;
   onProjection: (projection: ViewportProjection) => void;
   direction: ViewDirection;
@@ -74,17 +76,43 @@ function ReferenceNumber({ label, value, min, max, step = "any", onChange }: {
 export function GeometryViewportTools({
   projection, onProjection, direction, onDirection, display, onDisplay, quality, onQuality, pick, onPick, transform, onTransform,
   refs, planes, onPlane, onReference, onSettings, canFitSelection, fit, teachingFrames, onCapture, onExport,
-  onCopy, onFocus, focused,
+  onCopy, onFocus, focused, displayOptions, selectionOptions,
 }: Props) {
-  const closeMenu = (button: HTMLButtonElement) => {
-    const menu = button.closest("details");
-    if (menu) menu.open = false;
+  const id = useId();
+  const [active, setActive] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const closeStrip = () => {
+    setActive(null);
+    trigger.current?.focus();
+  };
+  const group = (name: string, controls: ReactNode, hint?: string) => {
+    const expanded = active === name;
+    const panelId = `${id}-${name.replaceAll(" ", "-")}`;
+    return (
+      <>
+        <button type="button" aria-expanded={expanded} aria-controls={panelId}
+          data-testid={name === "Selection" && selectionOptions ? "geometry-selection-options" : undefined}
+          onClick={event => {
+            trigger.current = event.currentTarget;
+            setActive(expanded ? null : name);
+          }}>
+          {name}{hint && <small aria-hidden="true"> {hint}</small>}
+        </button>
+        <div id={panelId} role="group" aria-label={name} hidden={!expanded} className="geometry-toolstrip">
+          {controls}
+        </div>
+      </>
+    );
   };
   return (
-    <nav className="geometry-viewport-tools" aria-label="Viewport controls" data-testid="geometry-viewport-tools">
-      <details>
-        <summary>Camera</summary>
-        <div className="geometry-viewport-menu">
+    <nav className="geometry-viewport-tools" aria-label="Viewport controls" data-testid="geometry-viewport-tools"
+      onKeyDown={event => {
+        if (event.key === "Escape" && active) {
+          event.stopPropagation();
+          closeStrip();
+        }
+      }}>
+      {group("Camera", <>
           <label>Projection<select aria-label="Camera projection" value={projection}
             onChange={event => onProjection(event.target.value as ViewportProjection)}>
             <option value="perspective">Perspective</option>
@@ -101,31 +129,24 @@ export function GeometryViewportTools({
             <option value="xzNeg">Back (−Y)</option>
             <option value="yzNeg">Left (−X)</option>
           </select></label>
-        </div>
-      </details>
-      <details>
-        <summary>Framing</summary>
-        <div className="geometry-viewport-menu">
-          <button type="button" onClick={event => { closeMenu(event.currentTarget); fit("all"); }}>Fit all</button>
-          <button type="button" disabled={!canFitSelection} onClick={event => { closeMenu(event.currentTarget); fit("selection"); }}>Fit selection</button>
-          <button type="button" title="Reset the camera view" onClick={event => { closeMenu(event.currentTarget); fit("home"); }}>Home</button>
+      </>)}
+      {group("Framing", <>
+          <button type="button" onClick={() => { closeStrip(); fit("all"); }}>Fit all</button>
+          <button type="button" disabled={!canFitSelection} onClick={() => { closeStrip(); fit("selection"); }}>Fit selection</button>
+          <button type="button" title="Reset the camera view" onClick={() => { closeStrip(); fit("home"); }}>Home</button>
           {teachingFrames && <>
-            <button type="button" onClick={event => { closeMenu(event.currentTarget); fit("stage"); }}>Fit active construction stage</button>
-            <button type="button" onClick={event => { closeMenu(event.currentTarget); fit("claim"); }}>Fit claim and given objects</button>
+            <button type="button" onClick={() => { closeStrip(); fit("stage"); }}>Fit active construction stage</button>
+            <button type="button" onClick={() => { closeStrip(); fit("claim"); }}>Fit claim and given objects</button>
           </>}
-        </div>
-      </details>
-      <details>
-        <summary>Display</summary>
-        <div className="geometry-viewport-menu">
+      </>)}
+      {group("Display", <>
           {displays.map(([value, name]) => (
             <button type="button" key={value} aria-pressed={display === value} onClick={() => onDisplay(value)}>{name}</button>
           ))}
-        </div>
-      </details>
-      <details>
-        <summary>References</summary>
-        <div className="geometry-viewport-menu geometry-reference-menu" data-testid="geometry-reference-menu">
+      </>)}
+      {displayOptions && group("Display options", displayOptions)}
+      {group("References",
+        <div className="geometry-reference-menu" data-testid="geometry-reference-menu">
           <div className="geometry-reference-columns">
             {VIEWPORT_REFERENCES.map(([key, title]) => (
               <label key={key}><input type="checkbox" checked={refs.flags[key]}
@@ -163,41 +184,31 @@ export function GeometryViewportTools({
               onChange={event => onSettings({ ...refs, board: { ...refs.board, snap: event.target.checked } })} />Snap to cell centres</label>
           </>}
         </div>
-      </details>
-      {pick && <details>
-        <summary>Selection</summary>
-        <div className="geometry-viewport-menu">
-          {(["object", "face", "edge", "vertex"] as const).map((value) => (
+      )}
+      {pick && group("Selection", <>
+        {selectionOptions && pick === "object" ? selectionOptions : <>
+          {(["object", "face", "edge", "vertex"] as const).map(value => (
             <button type="button" key={value} aria-pressed={pick === value} onClick={() => onPick(value)}>
               {value[0].toUpperCase()}{value.slice(1)}
             </button>
           ))}
-          {onTransform && <>
-            <hr />
-            {(["translate", "rotate", "scale"] as const).map((value, index) => (
-              <button type="button" key={value} aria-pressed={transform === value} onClick={() => onTransform(value)}>
-                {["Move handle", "Rotate handle", "Scale handle"][index]}
-              </button>
-            ))}
-          </>}
-        </div>
-      </details>}
-      <details>
-        <summary>Quality <small>{qualities.find(([value]) => value === quality)?.[1]}</small></summary>
-        <div className="geometry-viewport-menu">
+          {onTransform && (["translate", "rotate", "scale"] as const).map((value, index) => (
+            <button type="button" key={value} aria-pressed={transform === value} onClick={() => onTransform(value)}>
+              {["Move handle", "Rotate handle", "Scale handle"][index]}
+            </button>
+          ))}
+        </>}
+      </>)}
+      {group("Quality", <>
           {qualities.map(([value, name]) => (
             <button type="button" key={value} aria-pressed={quality === value} onClick={() => onQuality(value)}>{name}</button>
           ))}
-        </div>
-      </details>
-      <details>
-        <summary>Capture</summary>
-        <div className="geometry-viewport-menu">
-          <button type="button" onClick={event => { closeMenu(event.currentTarget); onCapture(); }}>Screenshot</button>
-          <button type="button" onClick={event => { closeMenu(event.currentTarget); onExport(); }}>Export GLB</button>
-          <button type="button" onClick={event => { closeMenu(event.currentTarget); onCopy(); }}>Copy view</button>
-        </div>
-      </details>
+      </>, qualities.find(([value]) => value === quality)?.[1])}
+      {group("Capture", <>
+          <button type="button" onClick={() => { closeStrip(); onCapture(); }}>Screenshot</button>
+          <button type="button" onClick={() => { closeStrip(); onExport(); }}>Export GLB</button>
+          <button type="button" onClick={() => { closeStrip(); onCopy(); }}>Copy view</button>
+      </>)}
       <button type="button" onClick={onFocus} aria-pressed={focused} title="F11">
         {focused ? "Exit focus" : "Focus"}
       </button>

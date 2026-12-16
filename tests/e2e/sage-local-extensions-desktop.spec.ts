@@ -11,6 +11,81 @@ const fixtures: Record<string, Record<string, unknown>> = {
   "11": require(resolve("tests/fixtures/sage-local-x2minus5-p11-sage95.json")),
 };
 
+test("Number Theory groups quadratic prime branches into ideal classes offline after reopen", async () => {
+  test.setTimeout(240_000);
+  let runs = 0;
+  const server = createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/run") runs += 1;
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5", available: false, operations: [] }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Sage mock did not bind.");
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    const workspace = core.createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
+      artifacts: [], relations: [], committedSelection: null, constructions: [] });
+    let project = core.createMath3DProject(workspace, { stableKey: "ideal-classes", title: "Ideal classes" });
+    const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+      label: "Q", revision: 1, definition: { kind: "rational-field" } });
+    project = core.upsertMath3DProjectAlgebraObject(project, q);
+    const [small, large] = [
+      { label: "Scaled field of discriminant -23", polynomial: ["54", "-3", "1"] },
+      { label: "Field of discriminant -971", polynomial: ["243", "-1", "1"] },
+    ].map(({ label, polynomial }) => {
+      const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, label),
+        label, revision: 1, definition: { kind: "number-field", generator: "a",
+          baseField: { objectId: q.id, revision: 1 }, definingPolynomial: polynomial } });
+      project = core.upsertMath3DProjectAlgebraObject(project, field);
+      return field;
+    });
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` }, undefined, 90_000);
+    await resetSurfaceAppState(ctx.page);
+    const raw = core.serializeMath3DProject(project);
+    await ctx.page.evaluate(({ id, title, raw }) => {
+      localStorage.setItem("math3d.project.v1", raw);
+      localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
+      localStorage.setItem("math3d.project-library.v1", JSON.stringify({ format: "math3d.project-library", version: 1,
+        entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
+    }, { id: project.identity.id, title: project.metadata.title, raw });
+    const reopen = async () => {
+      await ctx!.page.reload();
+      await ctx!.page.getByTestId("workspace-nav-number_theory").click();
+      const numberTheory = ctx!.page.getByTestId("number-theory-workspace");
+      await expect(numberTheory.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
+      await numberTheory.getByRole("button", { name: "Local extensions", exact: true }).click();
+      return numberTheory.getByTestId("number-theory-local-extensions");
+    };
+    const verifySmall = async (local: Locator) => {
+      await local.getByLabel("Saved quadratic field").selectOption(small.id);
+      await local.getByRole("button", { name: "Ideal classes", exact: true }).click();
+      const panel = local.getByRole("region", { name: "Imaginary quadratic ideal classes" });
+      await expect(panel).toContainText(`${small.label}@1`);
+      await expect(panel).toContainText("Field class number 3");
+      const table = panel.getByRole("table", { name: "Reduced ideal classes" });
+      const negative = table.getByRole("row", { name: /^\(2, -1, 3\)/ });
+      const positive = table.getByRole("row", { name: /^\(2, 1, 3\)/ });
+      await expect(negative).toContainText("(3, 0)");
+      await expect(negative).toContainText("(13, 9)");
+      await expect(positive).toContainText("(3, 1)");
+      await expect(positive).toContainText("(13, 5)");
+      return table.locator("tbody").innerText();
+    };
+    const local = await reopen();
+    const before = await verifySmall(local);
+    await local.getByLabel("Saved quadratic field").selectOption(large.id);
+    await expect(local.getByRole("region", { name: "Imaginary quadratic ideal classes" })).toHaveCount(0);
+    await local.getByRole("button", { name: "Ideal classes", exact: true }).click();
+    const largePanel = local.getByRole("region", { name: "Imaginary quadratic ideal classes" });
+    await expect(largePanel).toContainText("Field class number 15");
+    await expect(largePanel).toContainText("12 of 15 represented");
+    await expect(largePanel.getByText("No degree-one branch from 3 to 31.", { exact: true })).toHaveCount(3);
+    expect(await verifySmall(await reopen())).toBe(before);
+    expect(runs).toBe(0);
+  } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => server.close(() => done())); }
+});
+
 test("SAGE-G03 previews splitting offline, saves local models and reopens matching studies", async () => {
   test.setTimeout(300_000);
   let online = false;

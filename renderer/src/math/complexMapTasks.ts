@@ -4,7 +4,7 @@ import { buildComplexMapSweep, type ComplexMapSweepSpec, type ComplexMapMeshOpti
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
 import { matchAlgebraicRoots, continueAlgebraicPath, findAlgebraicDiscriminant } from './complexAlgebraic';
-import { analyzeContour, computeComplexSeries, countComplexContourPreimages, evaluateComplexSeries, findComplexCriticalPoints, locateComplexContourPreimages, parameterFamilyFeatures, type ContourConfig, type PreimageRegion, type SeriesConfig } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexContourPreimages, evaluateComplexSeries, findCircleBoundaryApproach, findComplexCriticalPoints, locateComplexContourPreimages, parameterFamilyFeatures, type ContourConfig, type PreimageRegion, type SeriesConfig } from './complexMapScience';
 import { findComplexMapPreimages } from './complexMapInverse';
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from '../mesh/meshOps';
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
@@ -288,6 +288,7 @@ export type ComplexMapTask =
  | {kind:'tools'; input:ComplexMapToolInput}
  | {kind:'contour-comparison'; source:ComplexMapSweepSpec; a:ContourConfig; b:ContourConfig}
  | {kind:'contour-preimages'; source:ComplexMapSweepSpec; region:PreimageRegion; target:MapValue}
+ | {kind:'contour-boundary-approach'; source:ComplexMapSweepSpec; region:Extract<PreimageRegion,{kind:'circle'}>; target:MapValue}
  | {kind:'contour-preimage-locations'; source:ComplexMapSweepSpec; region:PreimageRegion; target:MapValue; expectedCount:number}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
  | {kind:'snapshot-slice'; sources:SnapshotSliceSource[]; imaginary:number}
@@ -299,6 +300,7 @@ export type ComplexMapTaskResults = {
  tools: ComplexMapToolData;
  'contour-comparison': ReturnType<typeof compareComplexMapContours>;
  'contour-preimages': ReturnType<typeof countComplexContourPreimages>;
+ 'contour-boundary-approach': ReturnType<typeof findCircleBoundaryApproach>;
  'contour-preimage-locations': ReturnType<typeof locateComplexContourPreimages>;
  overlays: ReturnType<typeof computeComplexMapOverlays>;
  'snapshot-slice': ReturnType<typeof computeComplexMapSnapshotSlice>;
@@ -331,6 +333,7 @@ export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults
  case 'tools':return computeComplexMapTools(task.input);
  case 'contour-comparison':return compareComplexMapContours(task.source,task.a,task.b);
  case 'contour-preimages':return countComplexContourPreimages(task.source,task.region,task.target);
+ case 'contour-boundary-approach':return findCircleBoundaryApproach(task.source,task.region,task.target);
  case 'contour-preimage-locations':return locateComplexContourPreimages(task.source,task.region,task.target,task.expectedCount);
  case 'overlays':return computeComplexMapOverlays(task.input);
  case 'snapshot-slice':return computeComplexMapSnapshotSlice(task.sources,task.imaginary);

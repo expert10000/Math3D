@@ -28,6 +28,57 @@ it("compares Float64 scalar samples without rounding before differences", () => 
   expect(result.metrics.signedMeanDifference).toBe(1);
   expect(result.metrics.norms.rmse).toBe(1);
   expect(store.get(result.fields.alignedB)).toBeInstanceOf(Float64Array);
+  expect(store.get(result.fields.signedDifference)).toEqual(new Float64Array(8).fill(1));
+});
+
+describe("Volume Compare Float64 difference norms", () => {
+  const compare = (aValues: Float64Array, bValues: Float64Array) => {
+    const aGrid: VolumeGrid = { dims: [2, 2, 2], scalars: aValues };
+    const bGrid: VolumeGrid = { dims: [2, 2, 2], scalars: bValues };
+    const a = volume("difference-a", aGrid), b = volume("difference-b", bGrid);
+    const store = createVolumeTypedArrayStore();
+    const summary = compareVolumes({ a: { volume: a, grid: aGrid }, b: { volume: b, grid: bGrid },
+      alignment: "exact-grid", store });
+    const evidence = publishVolumeComparisonEvidence(a, b, { aKey: a.identity.key, bKey: b.identity.key, summary });
+    return { summary, evidence, signed: store.get(summary.fields.signedDifference) };
+  };
+
+  it.each([1e-170, 1e200])("retains the signed field and finite norms for a uniform difference of %s", offset => {
+    const { summary, evidence, signed } = compare(new Float64Array(8), new Float64Array(8).fill(offset));
+    expect(signed).toEqual(new Float64Array(8).fill(offset));
+    expect(summary.metrics.norms.rmse).toBe(offset);
+    expect(summary.metrics.norms.l2! / offset).toBeCloseTo(Math.sqrt(8), 14);
+    expect(summary.metrics.normsOutsideRange).toEqual([]);
+    expect(JSON.parse(evidence.reportJson!).comparison.metrics.norms).toEqual(summary.metrics.norms);
+    expect(evidence.csv).toContain(`"rmse","${offset}"`);
+  });
+
+  it("preserves finite means and RMSE when norms over the entire grid are unrepresentable", () => {
+    const offset = 1e308;
+    const { summary, evidence } = compare(new Float64Array(8), new Float64Array(8).fill(offset));
+    expect(summary.metrics).toMatchObject({
+      norms: { l1: null, l2: null, linfinity: offset, rmse: offset },
+      normsOutsideRange: ["l1", "l2"], signedMeanDifference: offset, absoluteMeanDifference: offset,
+    });
+    expect(evidence.csv).toContain('"l2",""');
+    expect(JSON.parse(evidence.reportJson!).comparison.metrics.norms).toEqual(summary.metrics.norms);
+  });
+
+  it("can still measure RMS for a sparse difference that exceeds the range of a single sample", () => {
+    const a = Float64Array.of(-1e308, 0, 0, 0, 0, 0, 0, 0);
+    const b = Float64Array.of(1e308, 0, 0, 0, 0, 0, 0, 0);
+    const { summary, signed } = compare(a, b);
+    expect(summary.metrics.finitePairCount).toBe(8);
+    expect(summary.metrics.norms).toMatchObject({ l1: null, l2: null, linfinity: null });
+    expect(summary.metrics.norms.rmse! / 1e308).toBeCloseTo(Math.SQRT1_2, 14);
+    expect(signed?.[0]).toBeNaN();
+  });
+
+  it("preserves a finite signed mean after opposite large differences cancel", () => {
+    const b = Float64Array.of(1e308, -1e308, 1e-170, 0, 0, 0, 0, 0);
+    const { summary } = compare(new Float64Array(8), b);
+    expect(summary.metrics.signedMeanDifference).toBe(1e-170 / 8);
+  });
 });
 
 it("preserves valid pairs when resampling beside a missing corner", () => {
@@ -40,7 +91,7 @@ it("preserves valid pairs when resampling beside a missing corner", () => {
     alignment: "resample-b-to-a", store });
   expect(result.metrics).toMatchObject({ finitePairCount: 7, missingPairCount: 1, changedVoxelCount: 0, norms: { rmse: 0 } });
   expect(store.get(result.fields.alignedB)).toEqual(Float64Array.of(0, 0.5, 10, 10.5, 100, 100.5, 110, NaN));
-  expect(store.get(result.fields.signedDifference)).toEqual(Float32Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
+  expect(store.get(result.fields.signedDifference)).toEqual(Float64Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
   expect(store.get(result.fields.changeMask)).toEqual(Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 2));
 });
 

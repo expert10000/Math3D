@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "../components/moduleWorkspaceFeatures";
 import { GeometryReportPanel } from "../components/GeometryReportPanel";
-import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_BASIC_METRICS_ALGORITHM, GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION, GEOMETRY_SECTION_IMPLEMENTATION_VERSION, type GeometryAnalysisResultStore } from "./analysisInfrastructure";
+import { createGeometryAnalysisRegistry, createGeometryAnalysisResultStore, GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_BASIC_METRICS_ALGORITHM, GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION, GEOMETRY_SECTION_IMPLEMENTATION_VERSION, type GeometryAnalysisResultStore } from "./analysisInfrastructure";
+import { createGeometryAnalysisSnapshot, type GeometrySectionAnalysisSummary } from "./analysisBridge";
+import { createGeometryAnalysisRequest, executeGeometryAnalysisRequest } from "./analysisPipeline";
 import type { GeometryAtlasModel, GeometryAtlasNode } from "./constructionLineageAtlas";
-import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson, qualifySavedGeometryReportMeasurements, restorableGeometryReportSection } from "./geometryReport";
+import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson, hasRecordedSectionSideVolumes, qualifySavedGeometryReportMeasurements, restorableGeometryReportSection } from "./geometryReport";
 
 const source: GeometryAtlasNode = { id: "object:box", label: "Box", lane: "source", kind: "geometry-object",
   status: "current", objectId: "box", currentRevision: 2 };
@@ -94,6 +96,57 @@ describe("Geometry Report", () => {
       expect(current.outputs[0].id).toBe("section-area");
       expect(restorableGeometryReportSection(current, 2)).toBeNull();
     }
+  });
+
+  it("exports a qualified volume split across an empty section and withholds it after a source edit", () => {
+    const snapshot = createGeometryAnalysisSnapshot({
+      mesh: { label: "Box", positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0),
+        indices: Uint32Array.of(0, 1, 2), source: { kind: "detachedMesh" } },
+      sourceObjectId: "box", sourceObjectName: "Box", snapshotSequence: 1,
+    });
+    const planeOrigin = [0, 0, 0], planeNormal = [1, 0, 0];
+    const record = (sideVolumes?: GeometrySectionAnalysisSummary["sideVolumes"], store = createGeometryAnalysisResultStore()) =>
+      executeGeometryAnalysisRequest({
+        store, registry: createGeometryAnalysisRegistry(), snapshot,
+        request: createGeometryAnalysisRequest({
+          id: "section", kind: "section-analysis", snapshot, sourceRevision: 2, domain: "curve",
+          requestedOutputs: ["scalar", "summary", "warning"],
+          parameters: { planeOrigin, planeNormal, ...(sideVolumes ? { includeSideVolumes: true, reportBasis: "mesh" } : {}) },
+        }),
+        context: { sectionSummary: { sectionLength: 0, sectionEnclosedArea: 0, sideVolumes } },
+      });
+    const report = (store: GeometryAnalysisResultStore, revision = 2) => buildGeometryReport({
+      features: [], store, atlas, revisions: { box: revision }, selectedObjectId: "box", selectedObjectName: "Box",
+    });
+    const without = record();
+    const recorded = record({ positive: 1, negative: 8 }, without.store);
+    expect(recorded.cacheHit).toBe(false);
+    const current = report(recorded.store);
+    const split = current.results.find(hasRecordedSectionSideVolumes)!;
+    expect(split.outputs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "section-area", value: 0 }),
+      { id: "section-positive-volume", label: "Positive-side volume", kind: "scalar", value: 1, unit: "scene-unit³" },
+      { id: "section-negative-volume", label: "Negative-side volume", kind: "scalar", value: 8, unit: "scene-unit³" },
+    ]));
+    expect(restorableGeometryReportSection(split, 2)).toEqual({
+      origin: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 },
+    });
+    const evidence = createGeometryReportEvidence(current);
+    const json = JSON.parse(geometryReportEvidenceJson(evidence));
+    expect(json.results.find((result: { id: string }) => result.id === split.id).outputs).toEqual(split.outputs);
+    expect(geometryReportEvidenceCsv(evidence)).toContain('"Negative-side volume","8","scene-unit³"');
+
+    const stale = report(recorded.store, 3).results.find(result => result.id === split.id)!;
+    expect(stale).toMatchObject({ status: "stale", outputs: [] });
+    expect(hasRecordedSectionSideVolumes(stale)).toBe(false);
+    expect(restorableGeometryReportSection(stale, 3)).toBeNull();
+
+    const refusal = report(record({ reason: "The boundary is open." }).store);
+    expect(refusal.results[0].warnings).toContain("Section side volumes withheld. The boundary is open.");
+    expect(refusal.results[0].outputs.map(output => output.id)).toEqual(["section-length", "section-area"]);
+    const refusalEvidence = createGeometryReportEvidence(refusal);
+    expect(geometryReportEvidenceCsv(refusalEvidence)).toContain("Section side volumes withheld. The boundary is open.");
+    expect(geometryReportEvidenceJson(refusalEvidence)).not.toContain("section-positive-volume");
   });
 
   it("labels saved vertex centroid reports stale without modifying the record", () => {

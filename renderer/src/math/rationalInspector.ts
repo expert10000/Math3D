@@ -14,6 +14,7 @@ export type RationalInspection = {
   zeros: RationalRoot[];
   poles: RationalRoot[];
   removable: RationalRoot[];
+  removableTargetMultiplicity?: number;
   reducedExpression: string;
   error?: string;
   unresolvedCancellation?: true;
@@ -325,9 +326,7 @@ function quadraticPoles(poly: Poly): RationalRoot[] | null {
 
 /** Evaluate d^n P(-c/d) exactly for the linear factor c + d z. The degree
  * limit and the finite binary64 exponent range bound the integer work. */
-function classifyLinearFactor(poly: Poly, linear: Poly): "common" | "distinct" | "unresolved" {
-  const p = integerCoefficients(poly);
-  const [c, d] = integerCoefficients(linear);
+function evaluateAtLinearRoot(p: readonly bigint[], c: bigint, d: bigint) {
   const rootNumerator = -c;
   let remainder = p[p.length - 1];
   let magnitude = absInteger(remainder);
@@ -338,9 +337,39 @@ function classifyLinearFactor(poly: Poly, linear: Poly): "common" | "distinct" |
     remainder = remainder * rootNumerator + term;
     magnitude = magnitude * absInteger(rootNumerator) + absInteger(term);
   }
+  return { remainder, magnitude };
+}
+
+function classifyLinearFactor(poly: Poly, linear: Poly): "common" | "distinct" | "unresolved" {
+  const [c, d] = integerCoefficients(linear);
+  const { remainder, magnitude } = evaluateAtLinearRoot(integerCoefficients(poly), c, d);
   if (remainder === 0n) return "common";
   // A tiny nonzero remainder may come from the rounded polynomial expansion.
   return (absInteger(remainder) << 42n) <= magnitude ? "unresolved" : "distinct";
+}
+
+/** Count the zero of the extended map at a certified real hole. */
+function linearHoleTargetMultiplicity(numerator: Poly, denominator: Poly, target: Complex): number | undefined {
+  if (denominator.length !== 2 || target.im !== 0 || !Number.isFinite(target.re)
+    || !exactPolynomials.has(numerator) || !exactPolynomials.has(denominator)) return undefined;
+
+  // Align P and D first, then form P - wD without rounding the products
+  // or using the displayed, rounded factorization of the rational map.
+  const coefficients = integerCoefficients([...numerator, ...denominator]);
+  const [c, d] = coefficients.slice(numerator.length);
+  const [w, unit] = integerCoefficients([target.re, 1]);
+  let derivative = coefficients.slice(0, numerator.length).map((coefficient, i) =>
+    coefficient * unit - (i === 0 ? c : i === 1 ? d : 0n) * w);
+  while (derivative.at(-1) === 0n) derivative.pop();
+  // An identically zero shifted numerator gives no isolated preimages.
+  for (let order = 0; derivative.length; order++) {
+    if (evaluateAtLinearRoot(derivative, c, d).remainder !== 0n) {
+      // The original denominator contributes one order at its simple zero.
+      return order > 0 ? order - 1 : undefined;
+    }
+    derivative = derivative.slice(1).map((coefficient, i) => coefficient * BigInt(i + 1));
+  }
+  return undefined;
 }
 
 function divideByCertifiedRoot(poly: Poly, root: number): Poly {
@@ -444,7 +473,7 @@ function formatPolynomial(poly: Poly): string {
   return expression || "0";
 }
 
-export const inspectRationalFunction = (expr: string): RationalInspection | null => {
+export const inspectRationalFunction = (expr: string, target?: Complex): RationalInspection | null => {
   const normalizedExpr = normalizeComplexFunctionExpr(expr);
   try {
     const parsed = parseComplexExpressionAst(normalizedExpr, ["z"]);
@@ -472,11 +501,14 @@ export const inspectRationalFunction = (expr: string): RationalInspection | null
       denominator[denominator.length - 1] ?? 1
     );
 
+    const removableTargetMultiplicity = target && factors.removable.length === 1
+      ? linearHoleTargetMultiplicity(numerator, denominator, target) : undefined;
     return {
       normalizedExpr,
       numeratorExpr,
       denominatorExpr,
       ...factors,
+      ...(removableTargetMultiplicity === undefined ? {} : { removableTargetMultiplicity }),
       reducedExpression,
     };
   } catch (error) {

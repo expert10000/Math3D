@@ -3,6 +3,7 @@ import type { SurfaceDocument } from "./surfaceDocument";
 import type { GeometryDocument } from "./geometryDocument";
 import { evaluateGraph2DExpression, parseGraph2DExpression } from "./graph2dExpression";
 import { validateGraph2DCapProfile } from "./graph2dInterop";
+import { capturedRevolutionHasPeriodicProfile } from "./graph2dProfileAnalysis";
 
 export type PromotionGeometry = Readonly<{
   positions: readonly number[];
@@ -128,3 +129,25 @@ export const evaluateGraph2DPromotionGeometry = (document: CurveDocument | Surfa
   if (positions.some((value) => !Number.isFinite(value))) throw new TypeError("Non-finite promoted geometry.");
   return { positions, indices, kind: curve ? "curve" : "surface", ...(surface ? { grid: { profileCount, sweepCount } } : {}) };
 };
+
+/** A saved study Mesh has one vertex per periodic chart sample. */
+export function weldGraph2DRevolutionStudySeams(document: SurfaceDocument, geometry: PromotionGeometry): PromotionGeometry {
+  const settings = document.source.definition.settings;
+  if (document.source.definition.familyId !== "graph2d.revolution" || settings?.linkedRevolutionStudy !== true || !geometry.grid)
+    return geometry;
+  const { profileCount, sweepCount } = geometry.grid;
+  const wrapU = capturedRevolutionHasPeriodicProfile(document);
+  const wrapV = Math.abs(Number(document.source.parameters.angleMax) - Number(document.source.parameters.angleMin) - 2 * Math.PI) < 1e-12;
+  if (!wrapU && !wrapV) return geometry;
+  const oldWidth = sweepCount + 1, width = oldWidth - Number(wrapV), height = profileCount + 1 - Number(wrapU);
+  const positions: number[] = [];
+  for (let u = 0; u < height; u++) for (let v = 0; v < width; v++) {
+    const start = (u * oldWidth + v) * 3;
+    positions.push(...geometry.positions.slice(start, start + 3));
+  }
+  const indices = geometry.indices.map(index => {
+    const u = Math.floor(index / oldWidth), v = index % oldWidth;
+    return u % height * width + v % width;
+  });
+  return { kind: "surface", positions, indices };
+}

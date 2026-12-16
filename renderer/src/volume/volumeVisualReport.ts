@@ -9,7 +9,8 @@ export type VolumeReportMap = {
 };
 const finite = (value: number) => Number.isFinite(value) ? value : null;
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-const format = (value: number) => Number(value.toPrecision(5)).toLocaleString(undefined, { maximumSignificantDigits: 5 });
+const format = (value: number) => value !== 0 && (Math.abs(value) < 1e-4 || Math.abs(value) >= 1e9)
+  ? value.toExponential(4) : Number(value.toPrecision(5)).toLocaleString(undefined, { maximumSignificantDigits: 5 });
 
 export function volumeFieldMaps(id: string, title: string, field: ArrayLike<number>, dimensions: readonly number[],
   unit: string, mask?: ArrayLike<number> | null, diverging = false, categories?: readonly VolumeReportMapCategory[]): VolumeReportMap[] {
@@ -67,7 +68,10 @@ export function volumeConfusionMap(confusion: readonly { labelA: number; labelB:
 
 export function volumeMapColor(value: number | null, range: readonly number[], diverging: boolean) {
   if (value == null || !Number.isFinite(value)) return "#d8dee5";
-  const t = range[1] > range[0] ? Math.max(0, Math.min(1, (value - range[0]) / (range[1] - range[0]))) : .5;
+  const scale = Number.isFinite(range[1] - range[0]) ? 1 : .5;
+  const low = range[0] * scale, high = range[1] * scale;
+  const bounded = Math.max(range[0], Math.min(range[1], value));
+  const t = high > low ? (bounded * scale - low) / (high - low) : .5;
   const blend = (a: number[], b: number[], f: number) => `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * f)).join(",")})`;
   return diverging ? t < .5 ? blend([37, 92, 161], [246, 249, 250], t * 2)
     : blend([246, 249, 250], [185, 49, 67], (t - .5) * 2) : blend([236, 248, 243], [12, 105, 117], t);
@@ -78,10 +82,12 @@ export function volumeReportMapsHtml(maps: readonly VolumeReportMap[]) {
     if (map.values.length !== map.width * map.height || map.width > 32 || map.height > 32) return "";
     const matrix = !!map.columns && !!map.rows;
     const categories = new Map(map.categories?.map(category => [category.value, category]));
+    const midpointSum = map.range[0] + map.range[1];
+    const midpoint = Number.isFinite(midpointSum) ? midpointSum / 2 : map.range[0] / 2 + map.range[1] / 2;
     const legend = map.categories
       ? `<div class="volume-map-categories" style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px">${map.categories.map(category =>
         `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:10px;height:10px;background:${escape(category.color)}"></i>${escape(category.label)}</span>`).join("")}</div>`
-      : `<div class="volume-map-scale" style="--map-low:${volumeMapColor(map.range[0], map.range, map.diverging)};--map-mid:${volumeMapColor((map.range[0] + map.range[1]) / 2, map.range, map.diverging)};--map-high:${volumeMapColor(map.range[1], map.range, map.diverging)}"><span>${escape(format(map.range[0]))}</span><i></i><span>${escape(format(map.range[1]))} ${escape(map.unit)}</span></div>`;
+      : `<div class="volume-map-scale" style="--map-low:${volumeMapColor(map.range[0], map.range, map.diverging)};--map-mid:${volumeMapColor(midpoint, map.range, map.diverging)};--map-high:${volumeMapColor(map.range[1], map.range, map.diverging)}"><span>${escape(format(map.range[0]))}</span><i></i><span>${escape(format(map.range[1]))} ${escape(map.unit)}</span></div>`;
     return `<figure class="volume-field-map" data-testid="volume-report-map-${escape(map.id)}"><figcaption><strong>${escape(map.title)}</strong></figcaption>${matrix
       ? `<div class="volume-confusion-scroll"><table><thead><tr><th>A / B</th>${map.columns!.map(label => `<th>${escape(label)}</th>`).join("")}</tr></thead><tbody>${map.rows!.map((label, y) => `<tr><th>${escape(label)}</th>${map.columns!.map((column, x) => {
         const value = map.values[x + y * map.width]; return `<td style="background:${volumeMapColor(value, map.range, false)};color:${value != null && map.range[1] > 0 && value / map.range[1] > .55 ? "white" : "#193f53"}" title="${escape(label)} → ${escape(column)}: ${escape(value)}">${escape(value)}</td>`;

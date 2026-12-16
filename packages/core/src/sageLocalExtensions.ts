@@ -172,15 +172,19 @@ export const solveImaginaryQuadraticIntegralNorm = (project: Math3DProject, targ
   return { targetNorm, solutions, originalGenerator: originalGeneratorInIntegralBasis(facts, trace) };
 };
 
+function quadraticResidueRoots(p: bigint, trace: bigint, constant: bigint) {
+  const roots: bigint[] = [];
+  for (let r = 0n; r < p; r += 1n) {
+    if ((r * r - trace * r + constant) % p === 0n) roots.push(r);
+  }
+  return roots;
+}
+
 function inspectImaginaryPrime(facts: QuadraticNumberFieldFacts, prime: number) {
   const discriminant = BigInt(facts.fieldDiscriminant);
   if (discriminant >= 0n) throw new TypeError("Prime ideal inspection requires an imaginary quadratic field.");
   const [s, c] = quadraticIntegralBasisPolynomial(discriminant);
   const p = BigInt(prime);
-  const roots: bigint[] = [];
-  for (let r = 0n; r < p; r += 1n) {
-    if ((r * r - s * r + c) % p === 0n) roots.push(r);
-  }
   const originalGenerator = originalGeneratorInIntegralBasis(facts, s);
   const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
 
@@ -189,7 +193,7 @@ function inspectImaginaryPrime(facts: QuadraticNumberFieldFacts, prime: number) 
   ] };
 
   const candidates = imaginaryQuadraticNormCandidates(discriminant, s, p);
-  return { originalGenerator, splitting, ideals: roots.map((residue) => ({
+  return { originalGenerator, splitting, ideals: quadraticResidueRoots(p, s, c).map((residue) => ({
     residue, norm: p,
     // Membership and equal ideal norms imply that the element generates (p, ω − residue).
     generator: candidates.find(([x, y]) => (x + residue * y) % p === 0n) ?? null,
@@ -203,22 +207,24 @@ export const inspectImaginaryQuadraticPrime = (project: Math3DProject, target: A
   return inspectImaginaryPrime(facts, prime);
 };
 
-function imaginaryQuadraticClassNumber(discriminant: bigint): number {
-  // For a fundamental discriminant, the primitive reduced positive forms count ideal classes.
-  let classes = 0;
+type ReducedQuadraticForm = readonly [bigint, bigint, bigint];
+
+function reducedImaginaryQuadraticForms(discriminant: bigint): ReducedQuadraticForm[] {
+  // For a fundamental discriminant, each reduced positive form represents one ideal class.
+  const forms: ReducedQuadraticForm[] = [];
   for (let a = 1n; 3n * a * a <= -discriminant; a += 1n) {
     for (let b = -a; b <= a; b += 1n) {
       const numerator = b * b - discriminant;
       if (numerator % (4n * a) !== 0n) continue;
       const c = numerator / (4n * a);
       if (a > c || (b < 0n && (b === -a || a === c))) continue;
-      classes += 1;
+      forms.push([a, b, c]);
     }
   }
-  return classes;
+  return forms;
 }
 
-function principalQuadraticIdealGenerator(index: bigint, root: bigint, trace: bigint, constant: bigint) {
+function reduceQuadraticIdealNormForm(index: bigint, root: bigint, trace: bigint, constant: bigint) {
   // (index, ω − root) is the integral basis of the ideal lattice.
   // Reduce its norm form divided by the index, applying each basis change to the lattice.
   let a = index, b = trace - 2n * root, c = (root * root - trace * root + constant) / index;
@@ -229,11 +235,16 @@ function principalQuadraticIdealGenerator(index: bigint, root: bigint, trace: bi
     c += shift * (b + a * shift);
     b += 2n * a * shift;
     second = [second[0] + shift * first[0], second[1] + shift * first[1]];
-    // Now −a < b ≤ a. If a ≤ c, a is the least nonzero norm in the reduced form.
-    if (a <= c) return a === 1n ? first : null;
+    // At a = c, swap the equally short basis vectors to choose the nonnegative middle coefficient.
+    if (a <= c && (a !== c || b >= 0n)) return { form: [a, b, c] as const, first };
     [a, b, c] = [c, -b, a];
     [first, second] = [second, [-first[0], -first[1]]];
   }
+}
+
+function principalQuadraticIdealGenerator(index: bigint, root: bigint, trace: bigint, constant: bigint) {
+  const { form, first } = reduceQuadraticIdealNormForm(index, root, trace, constant);
+  return form[0] === 1n ? first : null;
 }
 
 function generatesQuadraticIdeal([x, y]: readonly [bigint, bigint], index: bigint, root: bigint,
@@ -248,6 +259,26 @@ function boundedImaginaryDiscriminant(facts: QuadraticNumberFieldFacts): bigint 
   return discriminant;
 }
 
+/** Enumerate the ideal classes of a pinned imaginary quadratic field and classify its degree-one branches. */
+export function listImaginaryQuadraticIdealClasses(project: Math3DProject, target: AlgebraObjectRef) {
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  const discriminant = boundedImaginaryDiscriminant(facts);
+  const [trace, constant] = quadraticIntegralBasisPolynomial(discriminant);
+  const classes = new Map(reducedImaginaryQuadraticForms(discriminant).map((form) =>
+    [form.join(","), { form, branches: [] as { prime: number; residue: bigint }[] }]));
+  for (const prime of primes) {
+    const p = BigInt(prime);
+    for (const residue of quadraticResidueRoots(p, trace, constant)) {
+      const { form } = reduceQuadraticIdealNormForm(p, residue, trace, constant);
+      const idealClass = classes.get(form.join(","));
+      if (!idealClass) throw new TypeError("The reduced prime ideal form is absent from the pinned field's classes.");
+      idealClass.branches.push({ prime, residue });
+    }
+  }
+  return { discriminant, classes: [...classes.values()],
+    originalGenerator: originalGeneratorInIntegralBasis(facts, trace) };
+}
+
 /** Find the order of one prime-ideal class and an exact generator of that power. */
 export const inspectImaginaryQuadraticPrimePower = (project: Math3DProject, target: AlgebraObjectRef,
   prime: number, residue: bigint | null) => {
@@ -257,7 +288,7 @@ export const inspectImaginaryQuadraticPrimePower = (project: Math3DProject, targ
   const { ideals, splitting } = inspectImaginaryPrime(facts, prime);
   const ideal = ideals.find((branch) => branch.residue === residue);
   if (!ideal) throw new TypeError("Select an exact prime ideal of the pinned field.");
-  const classNumber = imaginaryQuadraticClassNumber(discriminant);
+  const classNumber = reducedImaginaryQuadraticForms(discriminant).length;
   if (ideal.generator) return { exponent: 1, generator: ideal.generator, norm: ideal.norm, classNumber };
   const p = BigInt(prime);
   // A nonprincipal ramified prime ideal squares to (p).

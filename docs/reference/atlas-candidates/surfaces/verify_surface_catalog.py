@@ -3,13 +3,15 @@ import pathlib,json,math,sys
 import numpy as np
 import sympy as sp
 from itertools import product
+sys.path.insert(0,str(pathlib.Path(__file__).parent.parent))
+from native_reference_batch12 import funcs,locals_
 p=pathlib.Path(__file__).parent
 d=json.loads((p/'surface-catalog.json').read_text())
 results=[]
 for row in d['surfaces']:
     rid=row['id']; params=row['parameters']; reps=row['representations']
     S={k:sp.Symbol(k,real=True) for k in ['x','y','z','u','v',*params]}
-    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign}
+    loc={**S,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,**locals_}
     def parse(x):
         e=sp.sympify(x,locals=loc)
         if not e.free_symbols.issubset(set(S.values())):raise ValueError(f'Undeclared symbol {e.free_symbols-set(S.values())}')
@@ -23,7 +25,7 @@ for row in d['surfaces']:
         def assert_pass(x,msg):
             if not x:check['status']='FAIL';check['errors'].append(msg)
         def value(e):return float(sp.N(e.subs(sub)))
-        def lamb(e,variables):return sp.lambdify([S[k] for k in variables],e.subs(sub),modules='numpy')
+        def lamb(e,variables):return sp.lambdify([S[k] for k in variables],e.subs(sub),modules=[funcs,'numpy'])
         residuals={}
         for i,r in enumerate(reps):
             if r['kind']=='implicit':

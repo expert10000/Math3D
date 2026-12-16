@@ -83,7 +83,11 @@ Use **Include in Mesh report** to keep one self-crossing check in the live **Mes
 
 Choose **Show in Mesh** beside a pair in **Overview** with the matching full indexed Mesh open. Math3D rechecks that pair and frames both triangles and the crossing segment in the viewport. The recorded coverage and mesh edit history stay the same. Use **Clear reported crossing** in **Diagnostics → Indexed source** to remove the highlight.
 
+After editing that Mesh, reopen its Project and choose **Show recorded revision** in the saved report. The action verifies the recorded document identity and resource checksum against the saved checkpoint or a matching replay state, then rechecks the pair. Diagnostics labels the historical triangles with their revision and the active Mesh revision. Keep both revisions and their resources in the Project to inspect the crossing. The overlay clears when the active Mesh changes.
+
 The self-crossing check counts unique face pairs. It resolves separated pairs by sorting face bounds along one axis and checks up to 1,000,000 remaining candidates. The 2,000-face strip resolves all 1,999,000 pairs after 4,996 individual checks. Reaching the limit before resolving every pair reports incomplete coverage. Proper crossings can start at a shared vertex. Coplanar overlap and touch-only contact are outside this check.
+
+Use **Check coplanar overlaps** on one selected full indexed component to find faces that cover a common area in the same plane. It uses the same candidate budget and lists up to 32 source face pairs. Select a pair to highlight and frame both triangles. The folded two-triangle sheet resolves 1 of 1 pairs and reports one overlap. Moving its second triangle to the other side of the shared edge gives zero overlaps. The result follows the selected component and mesh revision.
 
 ## Editing the full source
 

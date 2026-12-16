@@ -1,3 +1,5 @@
+import {NATIVE_BINARY_SPECIAL_FUNCTIONS,isNativeBinarySpecialFunction,evaluateNativeBinarySpecialFunction,type NativeBinarySpecialFunction} from "./nativeSpecialFunctionsBinary";
+import {NATIVE_SPECIAL_FUNCTIONS,nativeSpecialFunctions,isNativeSpecialFunction,nativeSpecialFunctionInDomain} from "./nativeSpecialFunctions";
 export const GRAPH2D_EXPRESSION_AST_VERSION = 1 as const;
 export const GRAPH2D_EXPRESSION_MAX_BYTES = 2048;
 export const GRAPH2D_EXPRESSION_MAX_NODES = 256;
@@ -10,7 +12,7 @@ export type Graph2DExpressionNode =
   | Readonly<{ kind: "symbol"; name: string; span: Graph2DSpan }>
   | Readonly<{ kind: "unary"; operator: "+" | "-"; operand: Graph2DExpressionNode; span: Graph2DSpan }>
   | Readonly<{ kind: "binary"; operator: "+" | "-" | "*" | "/" | "^"; left: Graph2DExpressionNode; right: Graph2DExpressionNode; span: Graph2DSpan }>
-  | Readonly<{ kind: "call"; functionName: Graph2DFunctionName; argument: Graph2DExpressionNode; span: Graph2DSpan }>;
+  | Readonly<{ kind: "call"; functionName: Graph2DFunctionName; argument: Graph2DExpressionNode; secondArgument?: Graph2DExpressionNode; span: Graph2DSpan }>;
 export type Graph2DExpressionAst = Readonly<{
   version: typeof GRAPH2D_EXPRESSION_AST_VERSION;
   root: Graph2DExpressionNode;
@@ -31,20 +33,20 @@ export type Graph2DEvaluationResult = Readonly<
 
 export const GRAPH2D_FUNCTIONS = ["sin", "cos", "tan", "asin", "acos", "atan", "sec", "csc", "cot",
   "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "sqrt", "cbrt", "abs", "exp", "ln", "log",
-  "log2", "sinc", "sign", "floor", "ceil", "round", "trunc"] as const;
+  "log2", "sinc", "sign", "floor", "ceil", "round", "trunc", ...NATIVE_SPECIAL_FUNCTIONS,...NATIVE_BINARY_SPECIAL_FUNCTIONS] as const;
 export type Graph2DFunctionName = (typeof GRAPH2D_FUNCTIONS)[number];
 const functionSet = new Set<string>(GRAPH2D_FUNCTIONS);
 const constants: Readonly<Record<string, number>> = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
-const functions: Readonly<Record<Graph2DFunctionName, (value: number) => number>> = {
+const functions: Readonly<Record<Exclude<Graph2DFunctionName,NativeBinarySpecialFunction>, (value: number) => number>> = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
   sec: value => 1 / Math.cos(value), csc: value => 1 / Math.sin(value), cot: value => Math.cos(value) / Math.sin(value),
   sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10,
   log2: Math.log2, sinc: value => value === 0 ? 1 : Math.sin(value) / value,
-  sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: Math.round, trunc: Math.trunc,
+  ...nativeSpecialFunctions, sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: Math.round, trunc: Math.trunc,
 };
 
-type Token = Readonly<{ kind: "number" | "identifier" | "operator" | "left" | "right" | "end"; text: string; start: number; end: number }>;
+type Token = Readonly<{ kind: "number" | "identifier" | "operator" | "left" | "right" | "comma" | "end"; text: string; start: number; end: number }>;
 class Graph2DExpressionError extends Error {
   readonly diagnostic: Graph2DExpressionDiagnostic;
   constructor(diagnostic: Graph2DExpressionDiagnostic) {
@@ -77,7 +79,7 @@ const tokenize = (source: string): Token[] => {
       continue;
     }
     index += 1;
-    const kind = char === "(" ? "left" : char === ")" ? "right" : "+-*/^".includes(char) ? "operator" : null;
+    const kind = char === "(" ? "left" : char === ")" ? "right" : char === "," ? "comma" : "+-*/^".includes(char) ? "operator" : null;
     if (!kind) return issue("syntax", `Unexpected character '${char}'.`, { start, end: index });
     tokens.push({ kind, text: char, start, end: index });
     if (tokens.length > GRAPH2D_EXPRESSION_MAX_NODES * 4)
@@ -118,9 +120,14 @@ class Parser {
         if (!functionSet.has(token.text)) issue("unknown-symbol", `Unknown function '${token.text}'.`, token);
         this.advance();
         const argument = this.expression(0, depth + 1);
+        let secondArgument:Graph2DExpressionNode|undefined;
+        if(isNativeBinarySpecialFunction(token.text)){
+          if(this.current().kind!=="comma")issue("syntax","Two arguments required.",this.current());
+          this.advance();secondArgument=this.expression(0,depth+1);
+        }
         if (this.current().kind !== "right") issue("syntax", "Expected closing parenthesis.", this.current());
         const close = this.advance();
-        left = this.node({ kind: "call", functionName: token.text as Graph2DFunctionName, argument,
+        left = this.node({ kind: "call", functionName: token.text as Graph2DFunctionName, argument,...(secondArgument?{secondArgument}:{}),
           span: { start: token.start, end: close.end } });
       } else {
         if (!this.symbols.has(token.text) && !Object.prototype.hasOwnProperty.call(constants, token.text))
@@ -173,7 +180,7 @@ export const formatGraph2DExpressionAst = (ast: Graph2DExpressionAst): string =>
       case "symbol": return node.name;
       case "unary": return `(${node.operator}${format(node.operand)})`;
       case "binary": return `(${format(node.left)}${node.operator}${format(node.right)})`;
-      case "call": return `${node.functionName}(${format(node.argument)})`;
+      case "call": return `${node.functionName}(${format(node.argument)}${node.secondArgument?","+format(node.secondArgument):""})`;
     }
   };
   return format(ast.root);
@@ -210,7 +217,15 @@ export const evaluateGraph2DExpression = (
       }
       case "call": {
         const argument = compute(node.argument, depth + 1);
-        if ((node.functionName === "sqrt" && argument < 0) ||
+        if(isNativeBinarySpecialFunction(node.functionName)){
+          if(!node.secondArgument) return issue("syntax","Two arguments required.",node.span);
+          value=evaluateNativeBinarySpecialFunction(node.functionName,argument,compute(node.secondArgument,depth+1));
+          if(!Number.isFinite(value))return issue("domain","Outside bounded real special-function domain.",node.span);
+          break;
+        }
+        if(node.secondArgument)return issue("syntax","Unexpected second argument.",node.span);
+        if ((isNativeSpecialFunction(node.functionName)&&!nativeSpecialFunctionInDomain(node.functionName,argument)) ||
+            (node.functionName === "sqrt" && argument < 0) ||
             ((node.functionName === "ln" || node.functionName === "log" || node.functionName === "log2") && argument <= 0) ||
             ((node.functionName === "asin" || node.functionName === "acos") && Math.abs(argument) > 1) ||
             (node.functionName === "acosh" && argument < 1) ||

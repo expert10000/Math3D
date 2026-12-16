@@ -7,6 +7,12 @@ import { gzipSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 const requireRenderer = createRequire(resolve("renderer/package.json"));
 const { build } = requireRenderer("esbuild");
+const previewFont = readFileSync(requireRenderer.resolve("katex/dist/fonts/KaTeX_Main-Regular.woff2")).toString("base64");
+const previewStyles = `<style>
+  @font-face { font-family: GalleryPreview; src: url(data:font/woff2;base64,${previewFont}) format("woff2"); }
+  html,body { margin:0; width:320px; height:180px; overflow:hidden; }
+  svg text { font-family: GalleryPreview; }
+</style>`;
 mkdirSync("output",{recursive:true});
 await build({ entryPoints:["packages/core/src/index.ts"], bundle:true, platform:"node", format:"esm", outfile:"output/graph2d-gallery-core.mjs" });
 const core = await import(pathToFileURL(resolve("output/graph2d-gallery-core.mjs")).href+`?build=${Date.now()}`);
@@ -18,14 +24,18 @@ let compressedBytes=0; const entries=[];
 try {
   for (const preset of core.getGraph2DPresetCatalog().entries) {
     const preview=core.renderGraph2DPresetPreview(preset), svg=Buffer.from(preview.svg);
-    await page.setContent(`<style>html,body{margin:0;width:320px;height:180px;overflow:hidden}</style>${preview.svg}`);
+    await page.setContent(previewStyles + preview.svg);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const png=await page.screenshot({type:"png"});
     compressedBytes+=gzipSync(svg).length+png.length;
     const entry={id:preset.id,presetDigest:preset.digest,key:preview.key,svg:`${preset.id}.svg`,png:`${preset.id}.png`,
       svgHash:digest(svg),pngHash:digest(png),samples:preview.samples,diagnostics:preview.diagnostics};
     if(process.argv.includes("--check")) {
-      if(digest(readFileSync(resolve(assetDir,entry.svg)))!==entry.svgHash || digest(readFileSync(resolve(assetDir,entry.png)))!==entry.pngHash)
-        throw new Error(`Stale preview asset: ${preset.id}`);
+      for (const [file, hash] of [[entry.svg, entry.svgHash], [entry.png, entry.pngHash]]) {
+        if (digest(readFileSync(resolve(assetDir, file))) !== hash) {
+          throw new Error(`Stale preview asset: ${file}`);
+        }
+      }
     } else { writeFileSync(resolve(assetDir,entry.svg),svg);writeFileSync(resolve(assetDir,entry.png),png); }
     entries.push(entry);
   }

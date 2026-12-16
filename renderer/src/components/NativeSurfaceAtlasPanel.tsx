@@ -34,8 +34,8 @@ function ChartMap({grid,field,onSelect}:{grid:AtlasSurfaceGrid;field:MapField;on
     {!valid.length&&<small>No qualified values</small>}
   </section>;
 }
-export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,initiallyOpen=false}:{initial?:AtlasSurfaceReference;current?:SurfaceDocument|null;
-  onOpen:(reference:AtlasSurfaceReference)=>void;onUpdate?:(reference:AtlasSurfaceReference)=>void;initiallyOpen?:boolean}){
+export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,onCapture,showArchitectureLink=true,onInspectArchitecture,initiallyOpen=false}:{initial?:AtlasSurfaceReference;current?:SurfaceDocument|null;
+  onOpen:(reference:AtlasSurfaceReference)=>void;onUpdate?:(reference:AtlasSurfaceReference)=>void;onCapture?:(reference:AtlasSurfaceReference,document:SurfaceDocument,grid:AtlasSurfaceGrid)=>void;showArchitectureLink?:boolean;onInspectArchitecture?:()=>void;initiallyOpen?:boolean}){
   const currentMatch=current?matchAtlasSurfaceDocument(current):{status:"unrelated"} as const;
   const seed=initial??(currentMatch.status==="matched"?currentMatch.reference:createAtlasReference("torus"));
   const [id,setId]=useState<AtlasSurfaceId>(seed.surfaceId);
@@ -85,10 +85,12 @@ export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,initial
         <button type="button" onClick={run}>Compute native maps</button>
         <button type="button" onClick={()=>act(()=>onOpen(reference()))}>Open editable Surface</button>
         {currentMatch.status==="matched"&&currentMatch.reference.surfaceId===id&&onUpdate&&<button type="button" onClick={()=>act(()=>onUpdate(reference()))}>Apply parameters to current Surface</button>}
+        {showArchitectureLink&&<button type="button" onClick={()=>act(()=>{const atlas=reference();onInspectArchitecture?.();window.dispatchEvent(new CustomEvent("math3d:open-architecture",{detail:{atlas}}));})}>Inspect curvature capability</button>}
         {link&&<a href={link} target="_blank" rel="noreferrer">Share versioned reference</a>}
       </div>
       {error&&<p role="alert">{error}</p>}
       {grid&&<section aria-label="Native Atlas result" data-testid="native-surface-atlas-result">
+        {onCapture&&document&&["completed","partial"].includes(grid.status)&&<button type="button" onClick={()=>act(()=>onCapture(reference(),document,grid))}>Create curvature evidence Workbook</button>}
         <p role="status">{grid.status} · {grid.samples.filter(s=>s.mask==="valid").length}/{grid.samples.length} fully qualified · {grid.evaluations} evaluations</p>
         <small>Source revision {grid.source.revision} · {grid.source.structuralHash}</small>
         <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
@@ -113,7 +115,7 @@ export function NativeSurfaceAtlasLaunchDialog({reference,error,onClose,onOpen}:
     <div style={{width:"min(680px,100%)",maxHeight:"90vh",overflow:"auto",padding:16,borderRadius:10,background:"var(--workspace-section-bg)",color:"var(--workspace-control-text)"}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:10}}><strong>Open Surface Atlas reference</strong><button type="button" onClick={onClose}>Cancel</button></div>
       <p>Review the reference before opening a new editable Surface. Existing saved Projects are not overwritten.</p>
-      {error?<p role="alert">{error}</p>:reference&&<NativeSurfaceAtlasPanel initial={reference} initiallyOpen onOpen={onOpen}/>}
+      {error?<p role="alert">{error}</p>:reference&&<NativeSurfaceAtlasPanel initial={reference} initiallyOpen onOpen={onOpen} onInspectArchitecture={onClose}/>}
     </div>
   </div>;
 }

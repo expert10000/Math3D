@@ -1,12 +1,12 @@
 {
   "datasetId": "math3d.curves.seed.mathcurve-reference",
-  "curveCount": 116,
-  "scenarioCount": 150,
-  "pass": 150,
+  "curveCount": 149,
+  "scenarioCount": 183,
+  "pass": 183,
   "fail": 0,
-  "samplePoints": 3611,
-  "implicitChecks": 2042,
-  "closureChecks": 56,
+  "samplePoints": 4301,
+  "implicitChecks": 2178,
+  "closureChecks": 68,
   "method": "SymPy parse and numeric formula sampling at defaults/presets; pointwise implicit residual and endpoint checks; finite plot interval interiors only. Not a proof of set equality, exhaustive topology, source image transcription, or Math3D runtime test.",
   "cases": [
     {
@@ -684,7 +684,7 @@
       "preset": "default",
       "finiteSamples": 46,
       "implicitChecks": 46,
-      "maxScaledResidual": 1.0028138548659657e-16,
+      "maxScaledResidual": 1.0808464704667319e-16,
       "closureCheck": "not_applicable",
       "status": "PASS",
       "errors": []
@@ -864,7 +864,7 @@
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 23,
-      "maxScaledResidual": 1.2224420689449312e-16,
+      "maxScaledResidual": 2.4448841378898624e-16,
       "closureCheck": "not_applicable",
       "status": "PASS",
       "errors": []
@@ -954,7 +954,7 @@
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 23,
-      "maxScaledResidual": 1.2894131174875432e-16,
+      "maxScaledResidual": 1.287236892816678e-16,
       "closureCheck": "not_applicable",
       "status": "PASS",
       "errors": []
@@ -1014,7 +1014,7 @@
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 23,
-      "maxScaledResidual": 5.5031187332565825e-17,
+      "maxScaledResidual": 6.735764423167616e-17,
       "closureCheck": "PASS",
       "status": "PASS",
       "errors": []
@@ -1134,7 +1134,7 @@
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 23,
-      "maxScaledResidual": 3.46018547354299e-16,
+      "maxScaledResidual": 3.537078484066167e-16,
       "closureCheck": "PASS",
       "status": "PASS",
       "errors": []
@@ -1504,6 +1504,336 @@
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "besace-viviani",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "catalan-roulette",
+      "preset": "default",
+      "finiteSamples": 69,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "jerabek-k2",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "divergent-parabola",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 3,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "chasles-homogeneous-cubic",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 4,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "kiss-quintic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 23,
+      "maxScaledResidual": 1.853204780420434e-16,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "holditch-ellipse",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "negative-pedal-ellipse",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "barycentric-circle",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "sici-native",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "antiparallelogram-crossed-midpoint",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "mixed-cissoid-cubic",
+      "preset": "default",
+      "finiteSamples": 46,
+      "implicitChecks": 49,
+      "maxScaledResidual": 1.0639043522254376e-16,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "toroid-ellipse-outward",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "torpedo-three-motions",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "brocard-conic-two",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "swimming-dog-equal-speed",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cyclic-concentric-envelope",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "glissette-ellipse-rod",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "circular-mirror-anamorphosis",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "hanging-chain-bessel-mode",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "elastic-catenary-hooke",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "alain-juhel-quartic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 25,
+      "maxScaledResidual": 1.2525397818320727e-16,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "atriphthaloid-sextic",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "gaichenkov-translating-line",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "double-heart-tangent-circles",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "elastica-jacobi-half",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "atzema-inverse-caustic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "lhospital-reaction-quintic",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "right-serpentine-one",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 25,
+      "maxScaledResidual": 1.6733951981434833e-16,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "lemoine-concurrency-septic",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "skipping-rope-jacobi",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "circular-coil-flux-line",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 1,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "right-focal-elliptic-example",
+      "preset": "default",
+      "finiteSamples": 0,
+      "implicitChecks": 2,
       "maxScaledResidual": 0.0,
       "closureCheck": "not_applicable",
       "status": "PASS",

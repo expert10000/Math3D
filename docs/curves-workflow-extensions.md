@@ -16,11 +16,13 @@ Trim, split, reverse, join and offset retain the operation, parameters, branch, 
 
 Each retained row includes both original parameters, both 3D positions, residual distance and any overlap intervals. Optional tolerance/4 analysis records a second actual study. Reports include sample counts, valid parameter coverage, settings and sampler diagnostics. Invalid samples do not become connecting segments. The contact budget is 65–4096 samples per source, with at most 256 retained candidates.
 
-When both sources in a pair are directly recorded polylines, **Contacts** compares their stored edges, including any implicit closing edge. The sample-budget control is hidden and evidence records edge counts and the recorded-edge method. An isolated contact at a vertex is labeled separately because a corner has no single smooth tangent. Studies above one million edge pairs are refused before saving results. The same 256-candidate limit applies.
+When both sources in a pair are directly recorded polylines, **Contacts** compares their stored edges, including any implicit closing edge. **Active curve self-intersections** also uses stored edges for a recorded polyline. It checks each nonadjacent pair once and excludes the ordinary closed seam. The sample-budget control is hidden in these studies, and evidence records edge counts and the recorded-edge method. An isolated contact at a vertex is labeled separately because a corner has no single smooth tangent. Studies above one million edge pairs are refused before saving results. The same 256-candidate limit applies.
 
 Use **Contact run** to inspect candidates from either tolerance. **Inspect** marks the stored points A and B and draws their gap in the viewport. The overlay clears when an input changes, a source is edited or hidden, or Contacts closes. The saved study remains available in Evidence.
 
 For an interior crossing of two visible open planar curves, choose **Split both at crossing** while inspecting the candidate. Scene adds two evaluator-backed branches per original using the full recorded parameters. The originals stay available. The split records the input revisions, contact study and run, and the measured gap between the cut endpoints. Save the Project to retain the branches and evidence.
+
+For an interior self-crossing on an open recorded planar curve, **Extract loop** copies the vertices between the two visits into an editable closed curve. The cut points must agree to numerical roundoff. The original trace stays available, and evidence records its revision, both cut parameters, and the cut gap.
 
 Separate passes through the same position retain their own parameter pairs. A sampled overlap suppresses a duplicate point only when both parameters fall inside the recorded overlap intervals.
 

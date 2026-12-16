@@ -12,7 +12,7 @@ export async function geometryControl(page: Page, testId: string) {
     if (await tools.getAttribute("aria-expanded") === "false") await tools.click();
   } else if (testId === "geometry-object-quick-controls" || testId.startsWith("geometry-context-pick-")) {
     const selection = page.getByTestId("geometry-selection-options");
-    if (await selection.isVisible() && !(await selection.evaluate(element => element.closest("details")?.open))) {
+    if (await selection.isVisible() && (await selection.getAttribute("aria-expanded")) === "false") {
       await selection.click();
     }
   } else {

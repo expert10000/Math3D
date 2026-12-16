@@ -10,6 +10,7 @@ import { findLoopWitness, isLoopWitnessResult, type LoopWitnessInput, type LoopW
 import { computeSimplicialCupProducts, isCupProductResult, type CupProductInput, type CupProductResult } from "./core/simplicialCupProducts";
 import type { SurfaceClassificationReport } from "./core/surfaceClassification";
 import { migrateTopologyDocument, type LoadedTopologyDocument } from "./documentFormat";
+import { computeCoverH1Projection, isCoverH1ProjectionResult, type CoverH1ProjectionResult } from "./coverH1Projection";
 import { buildQuotientPipeline } from "./quotientBuilder";
 import type { FundamentalDiagram, QuotientBuildResult } from "./types";
 
@@ -27,7 +28,8 @@ export type TopologyPreviewPayload =
   | ({ kind: "relative-trace"; terms: BoundaryRelativeOneChain["terms"] } & BoundaryRelativePayload)
   | { kind: "loop-witness"; input: LoopWitnessInput }
   | { kind: "loop-contraction"; input: LoopContractionInput }
-  | { kind: "cup-products"; input: CupProductInput };
+  | { kind: "cup-products"; input: CupProductInput }
+  | { kind: "cover-h1-projection"; base: TopologyObject["canonical"]; edges: string[] };
 export type TopologyPreviewOutput =
   | { kind: "preview"; preview: TopologyPreview }
   | { kind: "migrate"; loaded: LoadedTopologyDocument | null }
@@ -35,12 +37,14 @@ export type TopologyPreviewOutput =
   | { kind: "relative-trace"; result: TopologyResult<BoundaryRelativeOneChain> }
   | { kind: "loop-witness"; result: LoopWitnessResult }
   | { kind: "loop-contraction"; result: LoopContractionResult }
-  | { kind: "cup-products"; result: CupProductResult };
+  | { kind: "cup-products"; result: CupProductResult }
+  | { kind: "cover-h1-projection"; result: CoverH1ProjectionResult };
 
 export const executeTopologyPreview = (payload: TopologyPreviewPayload): TopologyPreviewOutput => {
   if (payload?.kind === "migrate") return { kind: "migrate", loaded: migrateTopologyDocument(payload.value) };
   if (payload?.kind === "loop-witness") return { kind: "loop-witness", result: findLoopWitness(payload.input) };
   if (payload?.kind === "loop-contraction") return { kind: "loop-contraction", result: findLoopContraction(payload.input) };
+  if (payload?.kind === "cover-h1-projection") return { kind: "cover-h1-projection", result: computeCoverH1Projection(payload.base, payload.edges) };
   if (payload?.kind === "cup-products") return { kind: "cup-products", result: computeSimplicialCupProducts(payload.input) };
   if (payload?.kind === "relative-boundary") {
     return { kind: "relative-boundary", result: computeBoundaryRelativeHomology(payload.source, payload.certificate, payload.selection) };
@@ -67,6 +71,7 @@ export const isTopologyPreviewOutput = (value: unknown): value is TopologyPrevie
   if (output?.kind === "migrate") return output.loaded === null || !!output.loaded?.diagram && !!output.loaded?.buildResult;
   if (output?.kind === "loop-witness") return isLoopWitnessResult(output.result);
   if (output?.kind === "loop-contraction") return isLoopContractionResult(output.result);
+  if (output?.kind === "cover-h1-projection") return isCoverH1ProjectionResult(output.result);
   if (output?.kind === "cup-products") return isCupProductResult(output.result);
   if (output?.kind === "relative-boundary") {
     if (output.result?.status === "exact") return output.result.value?.groups?.length === 3;

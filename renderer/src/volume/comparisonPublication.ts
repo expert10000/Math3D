@@ -66,6 +66,7 @@ export const publishVolumeComparisonEvidence = (
     ["l2", summary.metrics.norms.l2],
     ["linfinity", summary.metrics.norms.linfinity],
     ["rmse", summary.metrics.norms.rmse],
+    ["normsOutsideRange", summary.metrics.normsOutsideRange],
     ["correlation", summary.metrics.correlation],
     ["correlationMethod", summary.provenance.correlation.method],
     ["correlationUnavailableReason", summary.provenance.correlation.unavailableReason],

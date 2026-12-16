@@ -167,7 +167,12 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
 
 export const MAX_PREIMAGE_POLYGON_VERTICES = 64;
 export type PreimageRegion = ({ kind: 'circle' } & CircleGeometry) | { kind: 'polygon'; vertices: readonly Complex[] };
-type ContourPreimageCount = ContourWinding & { poleMultiplicity: number | null; count: number | null; issue?: string };
+type ContourPreimageCount = ContourWinding & {
+  poleMultiplicity: number | null;
+  excludedHoleMultiplicity: number | null;
+  count: number | null;
+  issue?: string;
+};
 type PreimageBoundary = {
   contour: ContourConfig;
   bounds: Pick<ComplexMapSweepSpec, 'uMin' | 'uMax' | 'vMin' | 'vMax'>;
@@ -269,11 +274,58 @@ function preparePreimageBoundary(spec: ComplexMapSweepSpec, region: PreimageRegi
   return polygonPreimageBoundary(vertices);
 }
 
+const BOUNDARY_APPROACH_GRID = 256;
+const BOUNDARY_APPROACH_REFINEMENTS = 32;
+
+/** Estimate one close approach using the actual circle and the mathematical image. */
+export function findCircleBoundaryApproach(spec: ComplexMapSweepSpec, circle: Extract<PreimageRegion, { kind: 'circle' }>,
+  target: Complex) {
+  const boundary = preparePreimageBoundary(spec, circle, target);
+  if (typeof boundary === 'string') throw new Error(boundary);
+  const fn = mapFunction(spec);
+  let samples = 0, unavailableSamples = 0;
+  const sample = (turn: number) => {
+    samples++;
+    const z = add(circle.center, circleOffset(circle.radius, turn));
+    const w = fn(z);
+    if (w) {
+      const gap = abs(sub(w, target));
+      if (Number.isFinite(gap)) return { z, w, gap };
+    }
+    unavailableSamples++;
+    return null;
+  };
+  let closest: ReturnType<typeof sample> = null;
+  let closestStep = 0;
+  for (let step = 0; step < BOUNDARY_APPROACH_GRID; step++) {
+    const point = sample(step / BOUNDARY_APPROACH_GRID);
+    if (point && (!closest || point.gap < closest.gap)) {
+      closest = point;
+      closestStep = step;
+    }
+  }
+  if (closest) {
+    // The arc parameter is periodic, so the bracket can cross turn zero.
+    let left = (closestStep - 1) / BOUNDARY_APPROACH_GRID;
+    let right = (closestStep + 1) / BOUNDARY_APPROACH_GRID;
+    for (let i = 0; i < BOUNDARY_APPROACH_REFINEMENTS; i++) {
+      const third = (right - left) / 3;
+      const first = sample(left + third), second = sample(right - third);
+      if (first && first.gap < closest.gap) closest = first;
+      if (second && second.gap < closest.gap) closest = second;
+      if (!first || !second) break;
+      if (first.gap <= second.gap) right -= third;
+      else left += third;
+    }
+  }
+  return { closest, samples, unavailableSamples };
+}
+
 /** Estimate the argument-principle count on a fixed, counterclockwise boundary. */
 export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex): ContourPreimageCount {
   const boundary = preparePreimageBoundary(spec, region, target);
   if (typeof boundary === 'string') return unavailablePreimageCount(boundary);
-  const rational = inspectRationalFunction(spec.fExpr);
+  const rational = inspectRationalFunction(spec.fExpr, target);
   if (!rational || rational.error) {
     return unavailablePreimageCount((rational?.unresolvedCancellation || rational?.unresolvedPoleMultiplicity) && rational.error
       ? rational.error : 'Rational pole information is unavailable for this map.');
@@ -282,7 +334,7 @@ export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: 
 }
 
 const unavailablePreimageCount = (issue: string): ContourPreimageCount => ({
-  winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, count: null, issue,
+  winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, excludedHoleMultiplicity: null, count: null, issue,
 });
 
 function countPreimagesOnBoundary(boundary: Pick<PreimageBoundary, 'contour' | 'turnsAround'>,
@@ -291,20 +343,23 @@ function countPreimagesOnBoundary(boundary: Pick<PreimageBoundary, 'contour' | '
   let poleMultiplicity = 0;
   for (const pole of rational.poles) {
     const turns = boundary.turnsAround(pole.point);
-    if (turns === null) return { ...unresolvedWinding('pole'), poleMultiplicity: null, count: null };
+    if (turns === null) return { ...unresolvedWinding('pole'), poleMultiplicity: null, excludedHoleMultiplicity: null, count: null };
     poleMultiplicity += turns * pole.order;
   }
   const removableTurns = rational.removable.map(point => boundary.turnsAround(point.point));
   if (removableTurns.includes(null)) return unavailablePreimageCount(`A removable point lies on or near the saved ${boundary.contour.kind}.`);
 
+  const hasInteriorHole = removableTurns.includes(1);
+  const excludedHoleMultiplicity = hasInteriorHole ? rational.removableTargetMultiplicity ?? null : null;
   const winding = estimateContourWinding(boundary.contour, fn, () => false, target, maxSamples);
-  if (winding.winding === null) return { ...winding, poleMultiplicity, count: null };
-  if (removableTurns.includes(1)) {
-    return { ...winding, poleMultiplicity, count: null, issue: `The saved ${boundary.contour.kind} contains a removable point in the original function.` };
+  const evidence = { ...winding, poleMultiplicity, excludedHoleMultiplicity };
+  if (winding.winding === null) return { ...evidence, count: null };
+  if (hasInteriorHole && excludedHoleMultiplicity === null) {
+    return { ...evidence, count: null, issue: 'The target multiplicity at the enclosed removable point could not be resolved.' };
   }
-  const count = winding.winding + poleMultiplicity;
-  return count >= 0 ? { ...winding, poleMultiplicity, count }
-    : { ...winding, poleMultiplicity, count: null, issue: 'The winding disagrees with the enclosed pole estimate.' };
+  const count = winding.winding + poleMultiplicity - (excludedHoleMultiplicity ?? 0);
+  return count >= 0 ? { ...evidence, count }
+    : { ...evidence, count: null, issue: 'The winding disagrees with the enclosed pole and hole evidence.' };
 }
 
 const MAX_PREIMAGE_DISK_CHECKS = 24;
@@ -317,7 +372,7 @@ export function locateComplexContourPreimages(spec: ComplexMapSweepSpec, region:
   const boundary = preparePreimageBoundary(spec, region, target);
   if (typeof boundary === 'string') throw new Error(boundary);
   if (!Number.isSafeInteger(expectedCount) || expectedCount <= 0) throw new Error('A qualified positive count is required.');
-  const rational = inspectRationalFunction(spec.fExpr);
+  const rational = inspectRationalFunction(spec.fExpr, target);
   if (!rational || rational.error) throw new Error('Rational pole information is unavailable for this map.');
 
   const fn = mapFunction(spec);
@@ -350,6 +405,9 @@ export function locateComplexContourPreimages(spec: ComplexMapSweepSpec, region:
     samples += result.windingSamples;
     if (result.windingIssue === 'phase-budget') limited = true;
     if (result.count === null || result.count <= 0) continue;
+    // A disk with a matching hole and a valid preimage does not establish
+    // which of those points the inverse search approached.
+    if ((result.excludedHoleMultiplicity ?? 0) > 0) continue;
     if (result.count > remaining) { evidenceConflict = true; break; }
     candidates.push({ ...point, radius, count: result.count });
     remaining -= result.count;
