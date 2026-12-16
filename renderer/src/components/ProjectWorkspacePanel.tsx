@@ -941,7 +941,10 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     return projectOpenBackup(workspace, current && !preview && !managed ? current : null);
   };
   useEffect(() => {
-    if (!open) return;
+    // Switching the inspector/Project dock for an already opened document is presentation
+    // only. Stage a speculative backup for the full gallery, not on every dock reveal.
+    // The actual open/import path still captures and checks the live workspace.
+    if (!open || (hasOpenProject && viewerCompanion)) return;
     const sequence = ++backupStageSequence.current;
     const timer = window.setTimeout(() => {
       const earlier = backupStaging.current;
@@ -949,6 +952,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
         try {
           await earlier;
           if (sequence !== backupStageSequence.current) return;
+          performance.clearMarks("project-open:backup-capture");
+          performance.mark("project-open:backup-capture");
           const workspace = currentCapture.current(), snapshot = canonicalJsonStringify(workspace);
           const inputToken = workspaceInputSequence.current, session = resourceSession.current;
           if (stagedBackup.current?.snapshot === snapshot && stagedBackup.current.session === session && stagedBackup.current.inputToken === inputToken) return;
@@ -965,7 +970,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       backupStaging.current = work();
     }, 200);
     return () => { window.clearTimeout(timer); backupStageSequence.current++; };
-  }, [open]);
+  }, [open, hasOpenProject, viewerCompanion]);
   const collectResources = (next: Math3DProject, extra = resourceSession.current, allowMissing = false, workbook?: { id: string; bytes: Uint8Array }) => captureProjectResources(next, resourceBytes(extra, workbook), allowMissing);
   const promoteQuantumScene = async (reference: ProjectQuantumSceneReference, target: QuantumNativeTarget,
     expectedSource?: ProjectOpenInAction["source"]): Promise<string | null> => {
