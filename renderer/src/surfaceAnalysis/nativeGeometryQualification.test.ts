@@ -5,8 +5,8 @@ import {runNativeGeometryStudy} from "./nativeGeometryStudy";
 import {qualifyNativeGeometryStudy,nativeGeometryQualificationJson,benchmarkNativeGeometryStudy} from "./nativeGeometryQualification";
 
 describe("MK-D10 source-bound scientific qualification",()=>{
-  it("qualifies native plane, cylinder and torus fixtures with independent references, replay and common UV evidence",()=>{
-    for(const id of ["plane","cylinder","torus"] as const){
+  // Each fixture independently runs the full 9/17/33 computation, qualification and cold source replay.
+  for(const id of ["plane","cylinder","torus"] as const)it(`qualifies native ${id} with independent references, replay and common UV evidence`,()=>{
       const source=createAtlasSurfaceDocument(createAtlasReference(id));
       const study=runNativeGeometryStudy(source),q=qualifyNativeGeometryStudy(study,source);
       assert.equal(q.report.status,"qualified",JSON.stringify(q.report.checks));
@@ -16,8 +16,7 @@ describe("MK-D10 source-bound scientific qualification",()=>{
       const reopened=parseSurfaceDocument(serializeSurfaceDocument(source)),replay=runNativeGeometryStudy(reopened);
       assert.equal(nativeGeometryQualificationJson(qualifyNativeGeometryStudy(replay,reopened)),nativeGeometryQualificationJson(q));
       if(id==="torus"){assert.equal(q.report.smoothIntegral?.status,"completed");assert.ok(Math.abs(q.report.smoothIntegral!.levels.at(-1)!.gaussBonnetResidual)<1e-10);}
-    }
-  });
+  },20000);
   it("rejects stale inputs, mutated vertex mapping, and interrupted replays; never claims partial studies as qualified",()=>{
     const source=createAtlasSurfaceDocument(createAtlasReference("torus")),study=runNativeGeometryStudy(source,{levels:[9]});
     const updated=updateAtlasSurfaceDocument(source,createAtlasReference("torus",{R:4,r:1}));

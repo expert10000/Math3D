@@ -2,8 +2,11 @@ import { test, expect, chromium, type BrowserContext, type Page } from "@playwri
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseMath3DProject } from "@math3d/core";
-import { parseProjectPackage } from "../../renderer/src/projects/projectResources";
+import { parseMath3DProject, createAtlasReference, createAtlasSurfaceDocument, createMath3DProject, createMixedWorkspaceDocument } from "@math3d/core";
+import { captureProjectResources, exportProjectPackage, parseProjectPackage } from "../../renderer/src/projects/projectResources";
+import { createNativeGeometryStudyMesh, nativeGeometryMeshBinding } from "../../renderer/src/projects/nativeGeometryStudyMesh";
+import { runNativeGeometryStudy, nativeStudyMeshMatches } from "../../renderer/src/surfaceAnalysis/nativeGeometryStudy";
+import { qualifyNativeGeometryStudy } from "../../renderer/src/surfaceAnalysis/nativeGeometryQualification";
 import { portableScientificProjectFixture } from "../fixtures/graph-field/portableScientificProject";
 
 async function projects(page: Page) {
@@ -171,4 +174,63 @@ test("portable scientific Project survives independent browser import, cold rest
     }
     await page.screenshot({ path: test.info().outputPath("portable-scientific-browser.png"), fullPage: true });
   } finally { await closeContext(); await rm(root, { recursive: true, force: true }); }
+});
+
+
+test("MK-D10 portable native geometry Project retains exact Surface and Mesh evidence across a browser cold restart", async ({ baseURL }) => {
+  test.setTimeout(300_000);
+  const surface = createAtlasSurfaceDocument(createAtlasReference("torus"));
+  const workspace = createMixedWorkspaceDocument({ entries: [{ module: "surface", checkpoint: surface, expected: surface.identity, replay: null }],
+    activeDocumentIds: [surface.identity.id], relations: [], results: [], artifacts: [], constructions: [], committedSelection: null });
+  const original = runNativeGeometryStudy(surface, { levels: [9] });
+  const promotion = createNativeGeometryStudyMesh(workspace, surface, original, 9);
+  const mesh = promotion.adapter.document();
+  const project = createMath3DProject(promotion.workspace, { stableKey: "MK-D10-browser-package" });
+  const resources = captureProjectResources(project, item => promotion.adapter.resources.bytes(item.reference as never));
+  const raw = exportProjectPackage(project, resources);
+  const expectedQualification = qualifyNativeGeometryStudy(original, surface);
+  expect(expectedQualification.report.status).toBe("qualified");
+  const directory = await mkdtemp(join(tmpdir(), "m3d-native-geometry-browser-"));
+  let context: BrowserContext | null = null;
+  const start = async () => {
+    context = await chromium.launchPersistentContext(directory, { headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      viewport: { width: 1440, height: 1000 }, baseURL,
+      locale: String(test.info().project.use.locale ?? "en-US"),
+      timezoneId: String(test.info().project.use.timezoneId ?? "UTC"),
+      args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+    await context.addInitScript(() => { try { localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); } catch { /* about:blank */ } });
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto(baseURL!);
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+    return page;
+  };
+  const verify = (packageRaw: string) => {
+    const reopened = parseProjectPackage(packageRaw);
+    const source = reopened.project.workspace.entries.find(entry => entry.expected.id === surface.identity.id)?.checkpoint;
+    const target = reopened.project.workspace.entries.find(entry => entry.expected.id === mesh.identity.id)?.checkpoint;
+    if (source?.format !== "math3d.surface-document" || target?.format !== "math3d.mesh-document") throw new Error("Missing native geometry documents");
+    expect(source.identity).toEqual(surface.identity);
+    expect(target.identity).toEqual(mesh.identity);
+    expect(target.source.resource.checksum).toBe(mesh.source.resource.checksum);
+    const binding = nativeGeometryMeshBinding(reopened.project.workspace, source, target);
+    expect(binding?.checksum).toBe(mesh.source.resource.checksum);
+    expect(binding?.reportHash).toBe(original.reportHash);
+    const replay = runNativeGeometryStudy(source, binding!.options);
+    expect(nativeStudyMeshMatches(replay, source, 9, binding!.checksum)).toBe(true);
+    expect(qualifyNativeGeometryStudy(replay, source).reportHash).toBe(expectedQualification.reportHash);
+    expect(reopened.resources.sidecars()).toEqual(resources.sidecars());
+    return reopened.project.identity.id;
+  };
+  try {
+    let page = await start();
+    await importOpen(page, raw);
+    const importedId = verify(await downloadPackage(page));
+    await context!.close(); context = null;
+    page = await start();
+    const panel = await projects(page);
+    await panel.getByTestId(`project-open-saved-${importedId}`).click();
+    await expect(panel.getByTestId("project-message")).toContainText("Opened supported project", { timeout: 60_000 });
+    expect(verify(await downloadPackage(page))).toBe(importedId);
+  } finally { if (context) await (context as BrowserContext).close(); await rm(directory, { recursive: true, force: true }); }
 });
