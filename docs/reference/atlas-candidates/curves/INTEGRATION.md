@@ -2,6 +2,9 @@
 
 The catalogue is an import candidate, not an already tested Math3D feature. The following commit sequence should be adapted to the current repository schema and native expression API before editing main.
 
+
+**Implementation status:** CA-01–03 native registry, parameter validation, formula view and eligible editor copy paths implemented. Full acceptance of every special capability is not implied; see [native integration evidence](../NATIVE_INTEGRATION.md) for what remains gated.
+
 ## CA-01 — catalogue schema and registry
 - Add versioned CurveDefinition, CurveRepresentation, ParameterSpec, DomainSpec, SourceReference and VerificationEvidence interfaces.
 - Port the candidate interchange syntax to the native AST through an allowlisted parser, not eval or Function.

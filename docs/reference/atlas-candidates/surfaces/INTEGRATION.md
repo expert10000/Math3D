@@ -2,6 +2,9 @@
 
 The candidate catalogue supplements existing native Surface Atlas recipes, not replaces them. Existing application contract: `packages/core/src/mathematicalSurfaceAtlas.ts`, seven allowlisted recipe IDs, version 1 reference URL and parameter schemas. Existing handbook: `docs/surface-handbook/surfaces/catalogue/index.md`. This contribution is offline candidate data and evidence only.
 
+
+**Implementation status:** SA-01–03 native registry, parameter validation, formula view and eligible editor copy paths implemented. Full acceptance of every special capability is not implied; see [native integration evidence](../NATIVE_INTEGRATION.md) for what remains gated.
+
 ## SA-01 — candidate schema, catalogue and mapping
 - Introduce the validated seed and versioned IDs as reviewed data. Merge existing native records by explicit mapping; preserve version 1 URLs and saved project semantics. Keep external source links informational; never import external expressions from a URL.
 - Adapt trusted symbolic infix to the Math3D AST; exponent conversion from ** to ^ must be AST-based (do not blindly rewrite strings). Parameter constraints are descriptive in this seed: compile them to typed validation rules before UI activation.

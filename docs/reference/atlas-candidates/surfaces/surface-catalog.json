@@ -4534,6 +4534,946 @@
         "sourceImageFormulaTranscribed": false,
         "method": "Symbolic parse and numerical samples/witnesses; curvature reference and seam checks when applicable."
       }
+    },
+    {
+      "id": "clifford-stereographic",
+      "name": "Clifford torus (stereographic image)",
+      "category": "torus-family",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(sqrt(2)+cos(v))*cos(u)",
+            "y": "a*(sqrt(2)+cos(v))*sin(u)",
+            "z": "a*sin(v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(\\cos{\\left(v \\right)} + \\sqrt{2}\\right) \\cos{\\left(u \\right)}\\quad y=a \\left(\\cos{\\left(v \\right)} + \\sqrt{2}\\right) \\sin{\\left(u \\right)}\\quad z=a \\sin{\\left(v \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Euclidean stereographic image of the equal-radius Clifford torus in S³, up to scale.",
+      "geometryNotes": "Ring torus with major/minor radii ratio sqrt(2).",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/clifford/clifford.shtml",
+        "indexLinkId": 62,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Torus in the Euclidean image; not the ambient metric of S³.",
+      "relatedSurfaceIds": [
+        "torus"
+      ]
+    },
+    {
+      "id": "sinusoid-revolution",
+      "name": "Sinusoidal surface of revolution",
+      "category": "revolution",
+      "parameters": {
+        "R": {
+          "type": "real",
+          "default": 2,
+          "constraint": "R>r>0"
+        },
+        "r": {
+          "type": "real",
+          "default": 0.5,
+          "constraint": "0<r<R"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "(R+r*cos(v))*cos(u)",
+            "y": "(R+r*cos(v))*sin(u)",
+            "z": "v"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "-2*pi",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=\\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\quad y=\\left(R + r \\cos{\\left(v \\right)}\\right) \\sin{\\left(u \\right)}\\quad z=v"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive radius R+r cos(v); axial interval finite.",
+      "geometryNotes": "Periodic radius along the axis.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/revolution/revolsin.shtml",
+        "indexLinkId": 187,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "cylinder"
+      ]
+    },
+    {
+      "id": "circled-helicoid",
+      "name": "Circled helicoid (screw-swept circle)",
+      "category": "screw",
+      "parameters": {
+        "R": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "r": {
+          "type": "real",
+          "default": 0.5,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 0.4,
+          "constraint": "nonzero"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "(R+r*cos(v))*cos(u)",
+            "y": "(R+r*cos(v))*sin(u)",
+            "z": "b*u+r*sin(v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-2*pi",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=\\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\quad y=\\left(R + r \\cos{\\left(v \\right)}\\right) \\sin{\\left(u \\right)}\\quad z=b u + r \\sin{\\left(v \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "A circle in a meridian plane undergoes screw motion.",
+      "geometryNotes": "Screw-swept circle; may self-intersect for some pitches.",
+      "requiresCapabilities": [
+        "immersion-aware-mesh"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/helicoidcercle/helicoidcercle.shtml",
+        "indexLinkId": 126,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "parabolic-conoid",
+      "name": "Parabolic conoid (ruled example)",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "height",
+          "variables": [
+            "x",
+            "y"
+          ],
+          "expressions": {
+            "z": "a*x*y**2"
+          },
+          "plotDomain": {
+            "x": {
+              "min": "-2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "y": {
+              "min": "-2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "latex": "z=a x y^{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Height graph, straight generators for fixed y.",
+      "geometryNotes": "Ruled conoid, directrix in the plane x=1; regular chart.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/conoide_parabolique/conoide_parabolique.shtml",
+        "indexLinkId": 70,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "inverse-plane-sphere",
+      "name": "Inversion of a plane (sphere chart)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "q": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "q**2*u/(u**2+v**2+a**2)",
+            "y": "q**2*v/(u**2+v**2+a**2)",
+            "z": "q**2*a/(u**2+v**2+a**2)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{q^{2} u}{a^{2} + u^{2} + v^{2}}\\quad y=\\frac{q^{2} v}{a^{2} + u^{2} + v^{2}}\\quad z=\\frac{a q^{2}}{a^{2} + u^{2} + v^{2}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Plane z=a, inversion radius q, center at origin. Finite chart omits inversion limit.",
+      "geometryNotes": "Sphere through inversion center; sphere radius q²/(2a).",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/inverse/inverse.shtml",
+        "indexLinkId": 138,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "sphere"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "K": "4*a**2/q**4"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "neiloid-revolution",
+      "name": "Neiloid of revolution",
+      "category": "revolution",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*v**3*cos(u)",
+            "y": "a*v**3*sin(u)",
+            "z": "b*v**2"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "0",
+              "max": "2",
+              "includeMin": false,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a v^{3} \\cos{\\left(u \\right)}\\quad y=a v^{3} \\sin{\\left(u \\right)}\\quad z=b v^{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "v>0; apex excluded; meridian is semicubical.",
+      "geometryNotes": "Radius proportional to axial height to the 3/2 power.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/neiloide/neiloide.shtml",
+        "indexLinkId": 163,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "cone"
+      ]
+    },
+    {
+      "id": "bour-minimal-example",
+      "name": "Bour-type minimal surface (m=3 example)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(u**2*cos(2*v)/2-u**4*cos(4*v)/4)",
+            "y": "-a*(u**2*sin(2*v)/2+u**4*sin(4*v)/4)",
+            "z": "2*a*u**3*cos(3*v)/3"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.2",
+              "max": "1.3",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(- \\frac{u^{4} \\cos{\\left(4 v \\right)}}{4} + \\frac{u^{2} \\cos{\\left(2 v \\right)}}{2}\\right)\\quad y=- a \\left(\\frac{u^{4} \\sin{\\left(4 v \\right)}}{4} + \\frac{u^{2} \\sin{\\left(2 v \\right)}}{2}\\right)\\quad z=\\frac{2 a u^{3} \\cos{\\left(3 v \\right)}}{3}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Weierstrass power example away from u=0.",
+      "geometryNotes": "Minimal immersion on the regular chart.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/bour/bour.shtml",
+        "indexLinkId": 43,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "enneper"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "helico-conical-example",
+      "name": "Helico-conical surface (example)",
+      "category": "screw",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 0.4,
+          "constraint": "nonzero"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "u*cos(v)",
+            "y": "u*sin(v)",
+            "z": "a*u+b*v"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.2",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "-2*pi",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=u \\cos{\\left(v \\right)}\\quad y=u \\sin{\\left(v \\right)}\\quad z=a u + b v"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive radial coordinate, bounded angular sweep.",
+      "geometryNotes": "Conical radial slope with screw displacement.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/helicoconique/helicoconique.shtml",
+        "indexLinkId": 124,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "helicoid",
+        "cone"
+      ]
+    },
+    {
+      "id": "helix-tube",
+      "name": "Tube around a circular helix",
+      "category": "construction",
+      "parameters": {
+        "R": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "w": {
+          "type": "real",
+          "default": 0.25,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 0.4,
+          "constraint": "nonzero"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "(R-w*cos(v))*cos(u)+w*b*sin(v)*sin(u)/sqrt(R**2+b**2)",
+            "y": "(R-w*cos(v))*sin(u)-w*b*sin(v)*cos(u)/sqrt(R**2+b**2)",
+            "z": "b*u+w*R*sin(v)/sqrt(R**2+b**2)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "-2*pi",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{b w \\sin{\\left(u \\right)} \\sin{\\left(v \\right)}}{\\sqrt{R^{2} + b^{2}}} + \\left(R - w \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\quad y=- \\frac{b w \\sin{\\left(v \\right)} \\cos{\\left(u \\right)}}{\\sqrt{R^{2} + b^{2}}} + \\left(R - w \\cos{\\left(v \\right)}\\right) \\sin{\\left(u \\right)}\\quad z=\\frac{R w \\sin{\\left(v \\right)}}{\\sqrt{R^{2} + b^{2}}} + b u"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Frenet normal/binormal tube; no global self-intersection guarantee.",
+      "geometryNotes": "Circular normal cross-section of radius w.",
+      "requiresCapabilities": [
+        "immersion-aware-mesh"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/tube/tube.shtml",
+        "indexLinkId": 46,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "richmond-minimal",
+      "name": "Richmond minimal surface",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(-cos(v)/u-u**3*cos(3*v)/3)",
+            "y": "a*(-sin(v)/u-u**3*sin(3*v)/3)",
+            "z": "2*a*u*cos(v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.4",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(- \\frac{u^{3} \\cos{\\left(3 v \\right)}}{3} - \\frac{\\cos{\\left(v \\right)}}{u}\\right)\\quad y=a \\left(- \\frac{u^{3} \\sin{\\left(3 v \\right)}}{3} - \\frac{\\sin{\\left(v \\right)}}{u}\\right)\\quad z=2 a u \\cos{\\left(v \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Power Weierstrass chart with u>0; bounded display.",
+      "geometryNotes": "Minimal surface with an excluded singular parameter origin.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/richmond/richmond.shtml",
+        "indexLinkId": 188,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "enneper"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "henneberg-minimal",
+      "name": "Henneberg minimal surface (regular chart)",
+      "category": "minimal",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(2*sinh(u)*cos(v)-2*sinh(3*u)*cos(3*v)/3)",
+            "y": "a*(2*sinh(u)*sin(v)+2*sinh(3*u)*sin(3*v)/3)",
+            "z": "2*a*cosh(2*u)*cos(2*v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.25",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(2 \\cos{\\left(v \\right)} \\sinh{\\left(u \\right)} - \\frac{2 \\cos{\\left(3 v \\right)} \\sinh{\\left(3 u \\right)}}{3}\\right)\\quad y=a \\left(2 \\sin{\\left(v \\right)} \\sinh{\\left(u \\right)} + \\frac{2 \\sin{\\left(3 v \\right)} \\sinh{\\left(3 u \\right)}}{3}\\right)\\quad z=2 a \\cos{\\left(2 v \\right)} \\cosh{\\left(2 u \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive u chart excludes the singular set at u=0.",
+      "geometryNotes": "Minimal surface; global immersion and identifications not qualified.",
+      "requiresCapabilities": [
+        "immersion-aware-mesh"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/henneberg/henneberg.shtml",
+        "indexLinkId": 130,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "H": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "sinusoidal-cone",
+      "name": "Sinusoidal cone (harmonic directrix)",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 0.7,
+          "constraint": "positive"
+        },
+        "n": {
+          "type": "integer",
+          "default": 3,
+          "constraint": "integer >= 1"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "u*cos(v)",
+            "y": "u*sin(v)",
+            "z": "a*u*sin(n*v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.05",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=u \\cos{\\left(v \\right)}\\quad y=u \\sin{\\left(v \\right)}\\quad z=a u \\sin{\\left(n v \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Radial u>0, integer n, apex excluded.",
+      "geometryNotes": "Straight lines from origin through a harmonic directrix.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/conesinusoidal/conesinusoidal.shtml",
+        "indexLinkId": 66,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "dupin-cyclide-inverse-torus",
+      "name": "Dupin cyclide (inverted ring torus)",
+      "category": "construction",
+      "parameters": {
+        "R": {
+          "type": "real",
+          "default": 2,
+          "constraint": "R>r>0"
+        },
+        "r": {
+          "type": "real",
+          "default": 0.5,
+          "constraint": "0<r<R"
+        },
+        "d": {
+          "type": "real",
+          "default": 4,
+          "constraint": "d>R+r"
+        },
+        "q": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "q**2*(d+(R+r*cos(v))*cos(u))/((d+(R+r*cos(v))*cos(u))**2+((R+r*cos(v))*sin(u))**2+(r*sin(v))**2)",
+            "y": "q**2*(R+r*cos(v))*sin(u)/((d+(R+r*cos(v))*cos(u))**2+((R+r*cos(v))*sin(u))**2+(r*sin(v))**2)",
+            "z": "q**2*r*sin(v)/((d+(R+r*cos(v))*cos(u))**2+((R+r*cos(v))*sin(u))**2+(r*sin(v))**2)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=\\frac{q^{2} \\left(d + \\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\right)}{r^{2} \\sin^{2}{\\left(v \\right)} + \\left(R + r \\cos{\\left(v \\right)}\\right)^{2} \\sin^{2}{\\left(u \\right)} + \\left(d + \\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\right)^{2}}\\quad y=\\frac{q^{2} \\left(R + r \\cos{\\left(v \\right)}\\right) \\sin{\\left(u \\right)}}{r^{2} \\sin^{2}{\\left(v \\right)} + \\left(R + r \\cos{\\left(v \\right)}\\right)^{2} \\sin^{2}{\\left(u \\right)} + \\left(d + \\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\right)^{2}}\\quad z=\\frac{q^{2} r \\sin{\\left(v \\right)}}{r^{2} \\sin^{2}{\\left(v \\right)} + \\left(R + r \\cos{\\left(v \\right)}\\right)^{2} \\sin^{2}{\\left(u \\right)} + \\left(d + \\left(R + r \\cos{\\left(v \\right)}\\right) \\cos{\\left(u \\right)}\\right)^{2}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Inversion center outside the translated ring torus, d>R+r.",
+      "geometryNotes": "Inversion preserves the circle families of the torus; smooth chart away from inversion center.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/cycliddedupin/cyclidededupin.shtml",
+        "indexLinkId": 82,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Ring torus under smooth inversion.",
+      "relatedSurfaceIds": [
+        "torus"
+      ]
     }
   ]
 }

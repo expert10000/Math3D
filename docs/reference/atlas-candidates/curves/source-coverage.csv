@@ -1,12 +1,12 @@
 ﻿source_link_id,reference_page,source_url,status,atlas_ids
 30,Abdank-Abakanowicz's Quadratix,https://mathcurve.com/courbes2d.gb/abdank/abdank.shtml,backlog_reference_resolved,
 32,Alain's Curve,https://mathcurve.com/courbes2d.gb/alain/alain.shtml,backlog_reference_resolved,
-33,Algebraic Curve,https://mathcurve.com/courbes2d.gb/algebric/algebric.shtml,backlog_reference_resolved,
+33,Algebraic Curve,https://mathcurve.com/courbes2d.gb/algebric/algebric.shtml,theory_or_family_review,
 34,Alysoid,https://mathcurve.com/courbes2d.gb/alysoid/alysoid.shtml,backlog_reference_resolved,
 35,Anallagmatic curve,https://mathcurve.com/courbes2d.gb/anallagmatic/anallagmatic.shtml,backlog_reference_resolved,
-36,Anamorphosis,https://mathcurve.com/courbes2d.gb/anamorphose/anamorphose.shtml,backlog_reference_resolved,
+36,Anamorphosis,https://mathcurve.com/courbes2d.gb/anamorphose/anamorphose.shtml,construction_operator_review,
 37,Anguinea,https://mathcurve.com/courbes2d.gb/anguinee/anguinee.shtml,backlog_reference_resolved,
-38,Anticaustic,https://mathcurve.com/courbes2d.gb/anticaustic/anticaustic.shtml,backlog_reference_resolved,
+38,Anticaustic,https://mathcurve.com/courbes2d.gb/anticaustic/anticaustic.shtml,construction_operator_review,
 45,Archimedean spiral,https://mathcurve.com/courbes2d.gb/archimede/archimede.shtml,candidate_definition,archimedean-spiral
 39,Articuled antiparallelogram,https://mathcurve.com/courbes2d.gb/antiparallelogramme/antiparallelogramme.shtml,backlog_reference_resolved,
 46,Astroid,https://mathcurve.com/courbes2d.gb/astroid/astroid.shtml,candidate_definition,astroid
@@ -16,13 +16,13 @@
 51,Bernoullian quartic,https://mathcurve.com/courbes2d.gb/bernoulli/bernoulli.shtml,backlog_reference_resolved,
 54,Besace,https://mathcurve.com/courbes2d.gb/besace/besace.shtml,backlog_reference_resolved,
 55,Bezier curve,https://mathcurve.com/courbes2d.gb/bezier/bezier.shtml,candidate_definition,bezier-cubic
-57,Bicircular algebraic curve,https://mathcurve.com/courbes2d.gb/bicirculaire/bicirculaire.shtml,backlog_reference_resolved,
-214,Bicircular quartic,https://mathcurve.com/courbes2d.gb/quarticbicirculaire/quarticbicirculaire.shtml,backlog_reference_resolved,
+57,Bicircular algebraic curve,https://mathcurve.com/courbes2d.gb/bicirculaire/bicirculaire.shtml,theory_or_family_review,
+214,Bicircular quartic,https://mathcurve.com/courbes2d.gb/quarticbicirculaire/quarticbicirculaire.shtml,theory_or_family_review,
 58,Bicorn,https://mathcurve.com/courbes2d.gb/bicorne/bicorne.shtml,backlog_reference_resolved,
 59,Bifolium,https://mathcurve.com/courbes2d.gb/bifolium/bifolium.shtml,backlog_reference_resolved,
 61,Biquartic,https://mathcurve.com/courbes2d.gb/biquartic/biquartic.shtml,backlog_reference_resolved,
-63,Booth's curve,https://mathcurve.com/courbes2d.gb/booth/booth.shtml,backlog_reference_resolved,
-65,Brachistochrone,https://mathcurve.com/courbes2d.gb/brachistochrone/brachistochrone.shtml,backlog_reference_resolved,
+63,Booth's curve,https://mathcurve.com/courbes2d.gb/booth/booth.shtml,candidate_definition,booth-oval
+65,Brachistochrone,https://mathcurve.com/courbes2d.gb/brachistochrone/brachistochrone.shtml,related_example,cycloid
 66,Brachistone of given length,https://mathcurve.com/courbes2d.gb/brachistochrone/bachistodelongueurfixe.shtml,backlog_reference_resolved,
 67,Brocard transformation,https://mathcurve.com/courbes2d.gb/brocard/brocard.shtml,backlog_reference_resolved,
 68,Bullet nose curve,https://mathcurve.com/courbes2d.gb/puntiforme/puntiforme.shtml,backlog_reference_resolved,
@@ -30,14 +30,14 @@
 73,Cardioid,https://mathcurve.com/courbes2d.gb/cardioid/cardioid.shtml,candidate_definition,cardioid
 74,Cartesian curve,https://mathcurve.com/courbes2d.gb/cartesienne/cartesienne.shtml,backlog_reference_resolved,
 75,Cartesian folium,https://mathcurve.com/courbes2d.gb/foliumdedescartes/foliumdedescartes.shtml,candidate_definition,folium-descartes
-42,Cartesian oval,https://mathcurve.com/courbes2d.gb/descartes/descartes.shtml,backlog_reference_resolved,
-76,Cassinian curve,https://mathcurve.com/courbes2d.gb/cassinienne/cassinienne.shtml,backlog_reference_resolved,
+42,Cartesian oval,https://mathcurve.com/courbes2d.gb/descartes/descartes.shtml,candidate_definition,cartesian-oval
+76,Cassinian curve,https://mathcurve.com/courbes2d.gb/cassinienne/cassinienne.shtml,related_example,cassini-oval
 77,Cassinian oval,https://mathcurve.com/courbes2d.gb/cassini/cassini.shtml,candidate_definition,cassini-oval
 79,Catalan's curve,https://mathcurve.com/courbes2d.gb/catalan/catalan.shtml,backlog_reference_resolved,
 81,Catenary,https://mathcurve.com/courbes2d.gb/chainette/chainette.shtml,candidate_definition,catenary
-82,Catenary of equal strenght,https://mathcurve.com/courbes2d.gb/chainettedegaleresistance/chainettedegaleresistance.shtml,backlog_reference_resolved,
-78,Caustic,https://mathcurve.com/courbes2d.gb/caustic/caustic.htm,backlog_reference_resolved,
-89,Caustic of a circle,https://mathcurve.com/courbes2d.gb/caustic/causticdecercle.shtml,backlog_reference_resolved,
+82,Catenary of equal strenght,https://mathcurve.com/courbes2d.gb/chainettedegaleresistance/chainettedegaleresistance.shtml,candidate_definition,catenary-equal-strength
+78,Caustic,https://mathcurve.com/courbes2d.gb/caustic/caustic.htm,construction_operator_review,
+89,Caustic of a circle,https://mathcurve.com/courbes2d.gb/caustic/causticdecercle.shtml,related_example,nephroid
 86,Cayley oval,https://mathcurve.com/courbes2d.gb/cayleyovale/cayleyovale.shtml,backlog_reference_resolved,
 85,Cayley's sextic,https://mathcurve.com/courbes2d.gb/cayleysextic/cayleysextic.shtml,candidate_definition,cayley-sextic
 87,Centred trochoid,https://mathcurve.com/courbes2d.gb/trochoid/trochoidacentre.shtml,backlog_reference_resolved,
@@ -45,16 +45,16 @@
 111,Chasles cubic,https://mathcurve.com/courbes2d.gb/cubicdechasles/cubicdechasles.shtml,backlog_reference_resolved,
 162,Chaîne suspendue,https://mathcurve.com/courbes2d.gb/chaine%20suspendue/chaine%20suspendue.shtml,backlog_reference_resolved,
 88,Circle,https://mathcurve.com/courbes2d.gb/cercle/cercle.shtml,candidate_definition,circle
-90,Circular algebraic curve,https://mathcurve.com/courbes2d.gb/circulaire/circulaire.shtml,backlog_reference_resolved,
+90,Circular algebraic curve,https://mathcurve.com/courbes2d.gb/circulaire/circulaire.shtml,theory_or_family_review,
 112,Circular cubic,https://mathcurve.com/courbes2d.gb/cubiccirculaire/cubiccirculaire.shtml,backlog_reference_resolved,
-92,Cissoid,https://mathcurve.com/courbes2d.gb/cissoid/cissoid.shtml,backlog_reference_resolved,
+92,Cissoid,https://mathcurve.com/courbes2d.gb/cissoid/cissoid.shtml,related_example,cissoid-diocles
 93,Cissoid of Diocles,https://mathcurve.com/courbes2d.gb/cissoiddroite/cissoiddroite.shtml,candidate_definition,cissoid-diocles
-91,CISSOID OF TWO CURVES,https://mathcurve.com/courbes2d.gb/cissoidale/cissoidale.shtml,backlog_reference_resolved,
+91,CISSOID OF TWO CURVES,https://mathcurve.com/courbes2d.gb/cissoidale/cissoidale.shtml,construction_operator_review,
 94,Cissoid of Zahradnik,https://mathcurve.com/courbes2d.gb/cissoidaledezahradnik/cissoidaledezahradnik.shtml,backlog_reference_resolved,
 95,Clinoid,https://mathcurve.com/courbes2d.gb/clinoid/clinoid.shtml,backlog_reference_resolved,
 97,Cochleoid,https://mathcurve.com/courbes2d.gb/cochleoid/cochleoid.shtml,candidate_definition,cochleoid
 98,Conchal,https://mathcurve.com/courbes2d.gb/conchale/conchale.shtml,backlog_reference_resolved,
-99,Conchoid,https://mathcurve.com/courbes2d.gb/conchoid/conchoid.shtml,backlog_reference_resolved,
+99,Conchoid,https://mathcurve.com/courbes2d.gb/conchoid/conchoid.shtml,related_example,conchoid-nicomedes
 101,Conchoid of Nicomedes,https://mathcurve.com/courbes2d.gb/conchoiddenicomede/conchoiddenicomede.shtml,candidate_definition,conchoid-nicomedes
 103,Conic,https://mathcurve.com/courbes2d.gb/conic/conic.shtml,candidate_definition,focus-conic
 105,Cornoid,https://mathcurve.com/courbes2d.gb/cornoid/cornoid.shtml,backlog_reference_resolved,
@@ -62,25 +62,25 @@
 251,Courbe algébrique,https://mathcurve.com/courbes2d/algebric/algebric.shtml,backlog_reference_resolved,
 104,Courbe de Gaichenkov,https://mathcurve.com/courbes2d.gb/gaichenkov/gaichenkov.shtml,backlog_reference_resolved,
 164,Courbe de Holditch,https://mathcurve.com/courbes2d.gb/holditch/holditch.shtml,backlog_reference_resolved,
-62,Courbe du blancmanger,https://mathcurve.com/fractals/blancmanger/blancmanger.shtml,backlog_reference_resolved,
+62,Courbe du blancmanger,https://mathcurve.com/fractals/blancmanger/blancmanger.shtml,candidate_definition,takagi-finite
 241,Courbes ornementales,https://mathcurve.com/courbes2d/ornementales/ornementales.shtml,backlog_reference_resolved,
 108,Crosscurve,https://mathcurve.com/courbes2d.gb/cruciforme/cruciforme.shtml,candidate_definition,crosscurve
-109,Cubic,https://mathcurve.com/courbes2d.gb/cubic/cubic.shtml,backlog_reference_resolved,
-167,Cubical hyperbola,https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml,backlog_reference_resolved,
+109,Cubic,https://mathcurve.com/courbes2d.gb/cubic/cubic.shtml,theory_or_family_review,
+167,Cubical hyperbola,https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml,candidate_definition,cubical-hyperbola
 110,Cubical parabola,https://mathcurve.com/courbes2d.gb/parabolecubic/parabolecubic.shtml,candidate_definition,cubic-parabola
 43,Cubique circulaire focale,https://mathcurve.com/courbes2d/focaledevanrees/focaledevanrees.shtml,backlog_reference_resolved,
-107,Curve,https://mathcurve.com/courbes2d.gb/courbe/courbe.shtml,backlog_reference_resolved,
-84,Curve of constant width,https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml,backlog_reference_resolved,
+107,Curve,https://mathcurve.com/courbes2d.gb/courbe/courbe.shtml,theory_or_family_review,
+84,Curve of constant width,https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml,candidate_definition,constant-width-harmonic
 246,Curve of the tightrope walker,https://mathcurve.com/courbes2d.gb/danseur/danseur.shtml,backlog_reference_resolved,
 123,Cyclic curve,https://mathcurve.com/courbes2d.gb/cyclic/cyclic.shtml,backlog_reference_resolved,
 102,Cyclic-harmonic curves,https://mathcurve.com/courbes2d.gb/conchoidderosace/conchoidderosace.shtml,backlog_reference_resolved,
 124,Cycloid,https://mathcurve.com/courbes2d.gb/cycloid/cycloid.shtml,candidate_definition,cycloid
-125,Cycloidal curve,https://mathcurve.com/courbes2d.gb/cycloidale/cycloidale.shtml,backlog_reference_resolved,
+125,Cycloidal curve,https://mathcurve.com/courbes2d.gb/cycloidale/cycloidale.shtml,related_example,cycloid;trochoid
 126,Cycloïde à centre,https://mathcurve.com/courbes2d.gb/cycloidacentre/cycloidacentre.shtml,backlog_reference_resolved,
 127,Decorative curves,https://mathcurve.com/courbes2d.gb/ornementales/ornementales.shtml,backlog_reference_resolved,
 83,Delaunay roulette,https://mathcurve.com/courbes2d.gb/delaunay/delaunay.shtml,backlog_reference_resolved,
 128,Deltoid,https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml,candidate_definition,deltoid
-129,Dinostratus quadratrix,https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml,backlog_reference_resolved,
+129,Dinostratus quadratrix,https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml,candidate_definition,dinostratus-quadratrix
 130,Divergent parabola,https://mathcurve.com/courbes2d.gb/paraboledivergente/paraboledivergente.shtml,backlog_reference_resolved,
 133,Double-heart curve,https://mathcurve.com/courbes2d.gb/doublecoeur/doublecoeur.shtml,backlog_reference_resolved,
 135,Duplicatrix,https://mathcurve.com/courbes2d.gb/duplicatrice/duplicatrice.shtml,backlog_reference_resolved,
@@ -91,15 +91,15 @@
 139,Elastic curve,https://mathcurve.com/courbes2d.gb/linteaire/linteaire.shtml,backlog_reference_resolved,
 140,Ellipse,https://mathcurve.com/courbes2d.gb/ellipse/ellipse.shtml,candidate_definition,ellipse
 115,Elliptic cubic,https://mathcurve.com/courbes2d.gb/cubicelliptique/cubicelliptique.shtml,backlog_reference_resolved,
-141,Elliptic curve,https://mathcurve.com/courbes2d.gb/elliptic/elliptic.shtml,backlog_reference_resolved,
-142,Envelope of a family of plane curves,https://mathcurve.com/courbes2d.gb/enveloppe/enveloppe.shtml,backlog_reference_resolved,
+141,Elliptic curve,https://mathcurve.com/courbes2d.gb/elliptic/elliptic.shtml,theory_or_family_review,
+142,Envelope of a family of plane curves,https://mathcurve.com/courbes2d.gb/enveloppe/enveloppe.shtml,construction_operator_review,
 143,Epicycloid,https://mathcurve.com/courbes2d.gb/epicycloid/epicycloid.shtml,candidate_definition,epicycloid
-106,Epispiral,https://mathcurve.com/courbes2d.gb/epi/epi.shtml,backlog_reference_resolved,
+106,Epispiral,https://mathcurve.com/courbes2d.gb/epi/epi.shtml,candidate_definition,epispiral-two
 121,Epitrochoid,https://mathcurve.com/courbes2d.gb/epitrochoid/epitrochoid.shtml,candidate_definition,epitrochoid
 252,Equilateral trefoil,https://mathcurve.com/courbes2d.gb/trefleequilatere/trefleequilatere.shtml,backlog_reference_resolved,
-146,Evolute,https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml,backlog_reference_resolved,
+146,Evolute,https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml,candidate_definition,evolute-ellipse
 149,Fermat spiral,https://mathcurve.com/courbes2d.gb/fermat/fermatspirale.shtml,candidate_definition,fermat-spiral
-148,Fermat's curve,https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml,backlog_reference_resolved,
+148,Fermat's curve,https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml,candidate_definition,fermat-quartic
 150,Fish curve,https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml,backlog_reference_resolved,
 49,"Fixed and rolling curves, roulettes, in a rigid motion of a moving plane of a fixed plane",https://mathcurve.com/courbes2d.gb/base/base.shtml,backlog_reference_resolved,
 152,Focal circular cubic,https://mathcurve.com/courbes2d.gb/focaledevanrees/focaledevanrees.shtml,backlog_reference_resolved,
@@ -107,7 +107,7 @@
 156,Freeth's nephroid,https://mathcurve.com/courbes2d.gb/freeth/nephroiddefreeth.shtml,backlog_reference_resolved,
 157,Galilean spiral,https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml,candidate_definition,galilean-spiral
 158,Gaussian curve,https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml,candidate_definition,gaussian
-159,Genus of an algebraic curve,https://mathcurve.com/courbes2d.gb/genre/genre.shtml,backlog_reference_resolved,
+159,Genus of an algebraic curve,https://mathcurve.com/courbes2d.gb/genre/genre.shtml,theory_or_family_review,
 160,Glissette,https://mathcurve.com/courbes2d.gb/glissette/glissette.shtml,backlog_reference_resolved,
 161,Golden spiral,https://mathcurve.com/courbes2d.gb/logarithmic/spiraledor.shtml,candidate_definition,golden-spiral
 165,Humbert cubic,https://mathcurve.com/courbes2d.gb/humbert/humbert.shtml,backlog_reference_resolved,
@@ -115,13 +115,13 @@
 41,Hyperbolism,https://mathcurve.com/courbes2d.gb/hyperbolisme/hyperbolisme.shtml,backlog_reference_resolved,
 168,Hypocycloid,https://mathcurve.com/courbes2d.gb/hypocycloid/hypocycloid.shtml,candidate_definition,hypocycloid
 122,Hypotrochoid,https://mathcurve.com/courbes2d.gb/hypotrochoid/hypotrochoid.shtml,candidate_definition,hypotrochoid
-170,Inverse caustic,https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml,backlog_reference_resolved,
-171,Inverse of a curve,https://mathcurve.com/courbes2d.gb/inverse/inverse.shtml,backlog_reference_resolved,
-172,Involute,https://mathcurve.com/courbes2d.gb/developpante/developpante.shtml,backlog_reference_resolved,
+170,Inverse caustic,https://mathcurve.com/courbes2d.gb/caustique_inverse_de_cercle/caustique_inverse_de_cercle.shtml,construction_operator_review,
+171,Inverse of a curve,https://mathcurve.com/courbes2d.gb/inverse/inverse.shtml,construction_operator_review,
+172,Involute,https://mathcurve.com/courbes2d.gb/developpante/developpante.shtml,related_example,circle-involute
 40,Involute of a circle,https://mathcurve.com/courbes2d.gb/developpantedecercle/developpantedecercle.shtml,candidate_definition,circle-involute
 173,Isochronous curve,https://mathcurve.com/courbes2d.gb/isochron/isochron.shtml,backlog_reference_resolved,
 174,Jerabek curve,https://mathcurve.com/courbes2d.gb/jerabek/jerabek.shtml,backlog_reference_resolved,
-175,Joukowski curve,https://mathcurve.com/courbes2d.gb/joukowski/joukowski.shtml,backlog_reference_resolved,
+175,Joukowski curve,https://mathcurve.com/courbes2d.gb/joukowski/joukowski.shtml,candidate_definition,joukowski-circle
 70,Kampyle of Eudoxus,https://mathcurve.com/courbes2d.gb/campyle/campyle.shtml,candidate_definition,kampyle
 71,Kappa,https://mathcurve.com/courbes2d.gb/kappa/kappa.shtml,candidate_definition,kappa
 176,Kiepert curve,https://mathcurve.com/courbes2d.gb/kiepert/kiepert.shtml,backlog_reference_resolved,
@@ -131,57 +131,57 @@
 163,La Hire line,https://mathcurve.com/courbes2d.gb/lahire/lahire.shtml,backlog_reference_resolved,
 116,Lamé cubic,https://mathcurve.com/courbes2d.gb/cubiclame/cubiclame.shtml,backlog_reference_resolved,
 179,Lamé curve,https://mathcurve.com/courbes2d.gb/lame/lame.shtml,candidate_definition,superellipse
-180,Lemniscate,https://mathcurve.com/courbes2d.gb/lemniscate/lemniscategene.shtml,backlog_reference_resolved,
+180,Lemniscate,https://mathcurve.com/courbes2d.gb/lemniscate/lemniscategene.shtml,related_example,lemniscate-bernoulli;lemniscate-gerono
 52,Lemniscate of Bernoulli,https://mathcurve.com/courbes2d.gb/lemniscate/lemniscate.shtml,candidate_definition,lemniscate-bernoulli
 137,Lemniscate of Gerono,https://mathcurve.com/courbes2d.gb/gerono/gerono.shtml,candidate_definition,lemniscate-gerono
 44,Limaçon of Pascal,https://mathcurve.com/courbes2d.gb/limacon/limacon.shtml,candidate_definition,limacon
 64,Lissajous curve,https://mathcurve.com/courbes2d.gb/lissajous/lissajous.shtml,candidate_definition,lissajous
 183,Lituus,https://mathcurve.com/courbes2d.gb/lituus/lituus.shtml,candidate_definition,lituus
-147,Logarithmic curve,https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml,backlog_reference_resolved,
+147,Logarithmic curve,https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml,candidate_definition,logarithmic-curve
 53,Logarithmic spiral,https://mathcurve.com/courbes2d.gb/logarithmic/logarithmic.shtml,candidate_definition,logarithmic-spiral
-186,Maclaurin trisectrix,https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml,backlog_reference_resolved,
+186,Maclaurin trisectrix,https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml,candidate_definition,maclaurin-trisectrix
 187,Magnetic field line induced by a circular coil,https://mathcurve.com/courbes2d.gb/magneticcirculaire/magneticcirculaire.shtml,backlog_reference_resolved,
 185,Maltese cross,https://mathcurve.com/courbes2d.gb/croixdemalte/croixdemalte.shtml,backlog_reference_resolved,
 188,Mannheim curve,https://mathcurve.com/courbes2d.gb/mannheim/mannheim.shtml,backlog_reference_resolved,
-189,Median curve of two curves,https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml,backlog_reference_resolved,
+189,Median curve of two curves,https://mathcurve.com/courbes2d.gb/mediane/mediane.shtml,construction_operator_review,
 117,Mixed cubic,https://mathcurve.com/courbes2d.gb/cubicmixte/cubicmixte.shtml,backlog_reference_resolved,
 190,Multicircular curve,https://mathcurve.com/courbes2d.gb/multicirculaire/multicirculaire.shtml,backlog_reference_resolved,
-192,Negative podal,https://mathcurve.com/courbes2d.gb/antipodaire/antipodaire.shtml,backlog_reference_resolved,
+192,Negative podal,https://mathcurve.com/courbes2d.gb/antipodaire/antipodaire.shtml,construction_operator_review,
 194,Nephroid,https://mathcurve.com/courbes2d.gb/nephroid/nephroid.shtml,candidate_definition,nephroid
 195,Newton trident,https://mathcurve.com/courbes2d.gb/trident/trident.shtml,candidate_definition,newton-trident
-196,Nodal curve,https://mathcurve.com/courbes2d.gb/noeud/noeud.shtml,backlog_reference_resolved,
+196,Nodal curve,https://mathcurve.com/courbes2d.gb/noeud/noeud.shtml,candidate_definition,nodal-cubic
 198,Ophiuroid,https://mathcurve.com/courbes2d.gb/ophiuride/ophiuride.shtml,backlog_reference_resolved,
-199,Orthoptic,https://mathcurve.com/courbes2d.gb/orthoptic/orthoptic.shtml,backlog_reference_resolved,
-200,Orthotomic curve,https://mathcurve.com/courbes2d.gb/orthotomic/orthotomic.shtml,backlog_reference_resolved,
+199,Orthoptic,https://mathcurve.com/courbes2d.gb/orthoptic/orthoptic.shtml,related_example,ellipse;circle
+200,Orthotomic curve,https://mathcurve.com/courbes2d.gb/orthotomic/orthotomic.shtml,construction_operator_review,
 201,Ovale,https://mathcurve.com/courbes2d.gb/ovale/ovale.shtml,backlog_reference_resolved,
 202,Parabola,https://mathcurve.com/courbes2d.gb/parabole/parabole.shtml,candidate_definition,parabola
 154,Parabolic folium,https://mathcurve.com/courbes2d.gb/foliumparabolic/foliumparabolic.shtml,backlog_reference_resolved,
 203,Parabolic spiral,https://mathcurve.com/courbes2d.gb/spiraleparabolic/spiraleparabolic.shtml,backlog_reference_resolved,
-206,Pedal,https://mathcurve.com/courbes2d.gb/podaire/podaire.shtml,backlog_reference_resolved,
+206,Pedal,https://mathcurve.com/courbes2d.gb/podaire/podaire.shtml,candidate_definition,pedal-ellipse
 204,Pericycloid,https://mathcurve.com/courbes2d.gb/pericycloid/pericycloid.shtml,backlog_reference_resolved,
 205,Peritrochoid,https://mathcurve.com/courbes2d.gb/peritrochoid/peritrochoid.shtml,backlog_reference_resolved,
 134,Piriform quartic,https://mathcurve.com/courbes2d.gb/piriforme/piriforme.shtml,candidate_definition,piriform-quartic
-207,Poinsot spiral,https://mathcurve.com/courbes2d.gb/poinsot/poinsot.shtml,backlog_reference_resolved,
-209,Polynomial curve,https://mathcurve.com/courbes2d.gb/polynomiale/polynomiale.shtml,backlog_reference_resolved,
+207,Poinsot spiral,https://mathcurve.com/courbes2d.gb/poinsot/poinsot.shtml,candidate_definition,poinsot-sech
+209,Polynomial curve,https://mathcurve.com/courbes2d.gb/polynomiale/polynomiale.shtml,theory_or_family_review,
 210,Polyzomal curve,https://mathcurve.com/courbes2d.gb/polyzomale/polyzomale.shtml,backlog_reference_resolved,
 131,Pursuit curve,https://mathcurve.com/courbes2d.gb/poursuite/poursuite.shtml,backlog_reference_resolved,
 211,Quadratrix,https://mathcurve.com/courbes2d.gb/quadratrice/quadratrice.shtml,backlog_reference_resolved,
-213,Quartic,https://mathcurve.com/courbes2d.gb/quartic/quartic.shtml,backlog_reference_resolved,
+213,Quartic,https://mathcurve.com/courbes2d.gb/quartic/quartic.shtml,theory_or_family_review,
 212,Quatrefoil,https://mathcurve.com/courbes2d.gb/trefle/trefle.shtml,backlog_reference_resolved,
-217,Quintic,https://mathcurve.com/courbes2d.gb/quintic/quintic.shtml,backlog_reference_resolved,
-218,Radial of a curve,https://mathcurve.com/courbes2d.gb/radiale/radiale.shtml,backlog_reference_resolved,
+217,Quintic,https://mathcurve.com/courbes2d.gb/quintic/quintic.shtml,theory_or_family_review,
+218,Radial of a curve,https://mathcurve.com/courbes2d.gb/radiale/radiale.shtml,construction_operator_review,
 219,Radioid,https://mathcurve.com/courbes2d.gb/radioide/radioide.shtml,backlog_reference_resolved,
 56,Rational Bezier curves,https://mathcurve.com/courbes2d.gb/bezierrationnelle/bezierrationnelle.shtml,candidate_definition,rational-bezier-quadratic
 215,Rational bicircular quartic,https://mathcurve.com/courbes2d.gb/quarticbicirculairerationnelle/quarticbicirculairerationnelle.shtml,backlog_reference_resolved,
 113,Rational circular cubic,https://mathcurve.com/courbes2d.gb/cubiccirculairerationnelle/cubiccirculairerationnelle.shtml,backlog_reference_resolved,
-118,Rational cubic,https://mathcurve.com/courbes2d.gb/cubicrationnelle/cubicrationnelle.shtml,backlog_reference_resolved,
-220,Rational curve,https://mathcurve.com/courbes2d.gb/rationnelle/rationnelle.shtml,backlog_reference_resolved,
+118,Rational cubic,https://mathcurve.com/courbes2d.gb/cubicrationnelle/cubicrationnelle.shtml,related_example,nodal-cubic
+220,Rational curve,https://mathcurve.com/courbes2d.gb/rationnelle/rationnelle.shtml,theory_or_family_review,
 216,Rational quartic,https://mathcurve.com/courbes2d.gb/quarticrationnelle/quarticrationnelle.shtml,backlog_reference_resolved,
 228,Rational sextic,https://mathcurve.com/courbes2d.gb/sextic/sexticrationnelle.shtml,backlog_reference_resolved,
-208,Reciprocal polar of a curve,https://mathcurve.com/courbes2d.gb/polaire/polaire.shtml,backlog_reference_resolved,
+208,Reciprocal polar of a curve,https://mathcurve.com/courbes2d.gb/polaire/polaire.shtml,construction_operator_review,
 221,Reciprocal spiral,https://mathcurve.com/courbes2d.gb/hyperbolic/hyperbolic.shtml,candidate_definition,hyperbolic-spiral
-69,Rectangular hyperbola,https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml,backlog_reference_resolved,
-144,Rectangular hyperbola,https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml,backlog_reference_resolved,
+69,Rectangular hyperbola,https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml,candidate_definition,rectangular-hyperbola
+144,Rectangular hyperbola,https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml,duplicate_reference,rectangular-hyperbola
 60,Regular bifolium,https://mathcurve.com/courbes2d.gb/bifoliumregulier/bifoliumregulier.shtml,backlog_reference_resolved,
 254,Regular trifolium,https://mathcurve.com/courbes2d.gb/trifoliumregulier/trifoliumregulier.shtml,backlog_reference_resolved,
 222,Ribaucour curve,https://mathcurve.com/courbes2d.gb/ribaucour/ribaucour.shtml,backlog_reference_resolved,
@@ -191,37 +191,37 @@
 191,Rose,https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml,candidate_definition,rose
 197,Sectrix curve,https://mathcurve.com/courbes2d.gb/sectrice/sectrice.shtml,backlog_reference_resolved,
 193,Semicubical parabola,https://mathcurve.com/courbes2d.gb/parabolesemicubic/parabolesemicubic.shtml,candidate_definition,semicubical-parabola
-224,Septic,https://mathcurve.com/courbes2d.gb/septic/septic.shtml,backlog_reference_resolved,
-227,Sextic,https://mathcurve.com/courbes2d.gb/sextic/sextic.shtml,backlog_reference_resolved,
+224,Septic,https://mathcurve.com/courbes2d.gb/septic/septic.shtml,theory_or_family_review,
+227,Sextic,https://mathcurve.com/courbes2d.gb/sextic/sextic.shtml,theory_or_family_review,
 229,Shadowing curve,https://mathcurve.com/courbes2d.gb/filature/filature.shtml,backlog_reference_resolved,
 230,Sici spiral,https://mathcurve.com/courbes2d.gb/sici/sici.shtml,backlog_reference_resolved,
 155,Simple folium,https://mathcurve.com/courbes2d.gb/foliumsimple/foliumsimple.shtml,backlog_reference_resolved,
 231,Sinusoid,https://mathcurve.com/courbes2d.gb/sinusoid/sinusoid.shtml,candidate_definition,sinusoid
-181,Sinusoidal spiral,https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml,backlog_reference_resolved,
+181,Sinusoidal spiral,https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml,candidate_definition,sinusoidal-spiral-three
 232,Skipping rope curve,https://mathcurve.com/courbes2d.gb/cordeasauter/cordeasauter.shtml,backlog_reference_resolved,
 223,Slider-crank mechanism,https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml,backlog_reference_resolved,
-119,Sluze cubic,https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml,backlog_reference_resolved,
-234,Spiral,https://mathcurve.com/courbes2d.gb/spirale/spirale.shtml,backlog_reference_resolved,
-236,Spline curve,https://mathcurve.com/courbes2d.gb/spline/spline.shtml,backlog_reference_resolved,
-237,Stereographic projection of a curve,https://mathcurve.com/courbes2d.gb/stereographic/stereographic.shtml,backlog_reference_resolved,
+119,Sluze cubic,https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml,candidate_definition,sluze-conchoid
+234,Spiral,https://mathcurve.com/courbes2d.gb/spirale/spirale.shtml,related_example,archimedean-spiral;logarithmic-spiral
+236,Spline curve,https://mathcurve.com/courbes2d.gb/spline/spline.shtml,candidate_definition,uniform-cubic-spline-segment
+237,Stereographic projection of a curve,https://mathcurve.com/courbes2d.gb/stereographic/stereographic.shtml,construction_operator_review,
 239,Stophoidal curve,https://mathcurve.com/courbes2d.gb/strophoidale/strophoidale.shtml,backlog_reference_resolved,
 238,Straight line,https://mathcurve.com/courbes2d.gb/droite/droite.shtml,candidate_definition,line
-151,Strophoide,https://mathcurve.com/courbes2d.gb/strophoid/strophoid.shtml,backlog_reference_resolved,
+151,Strophoide,https://mathcurve.com/courbes2d.gb/strophoid/strophoid.shtml,related_example,right-strophoid
 240,Sturm roulette,https://mathcurve.com/courbes2d.gb/sturm/sturm.shtml,backlog_reference_resolved,
 132,Swimming dog curve,https://mathcurve.com/courbes2d.gb/nageur/nageur.shtml,backlog_reference_resolved,
 242,Tangentoid,https://mathcurve.com/courbes2d.gb/tangentoid/tangentoid.shtml,backlog_reference_resolved,
-243,Tautochronous curve,https://mathcurve.com/courbes2d.gb/tautochrone/tautochrone.shtml,backlog_reference_resolved,
+243,Tautochronous curve,https://mathcurve.com/courbes2d.gb/tautochrone/tautochrone.shtml,related_example,cycloid
 244,Tear drop curve,https://mathcurve.com/courbes2d.gb/larme/larme.shtml,backlog_reference_resolved,
 245,Tetracuspid,https://mathcurve.com/courbes2d.gb/tetracuspide/tetracuspide.shtml,backlog_reference_resolved,
 247,Toroid,https://mathcurve.com/courbes2d.gb/toroid/toroid.shtml,backlog_reference_resolved,
 248,Torpedo curve,https://mathcurve.com/courbes2d.gb/torpille/torpille.shtml,backlog_reference_resolved,
-249,Tractory,https://mathcurve.com/courbes2d.gb/tractrice/tractoire.shtml,backlog_reference_resolved,
+249,Tractory,https://mathcurve.com/courbes2d.gb/tractrice/tractoire.shtml,related_example,tractrix
 250,Tractory of a circle,https://mathcurve.com/courbes2d.gb/tractrice/tractoiredecercle.shtml,backlog_reference_resolved,
 145,Tractrix,https://mathcurve.com/courbes2d.gb/tractrice/tractrice.shtml,candidate_definition,tractrix
 235,Tractrix spiral,https://mathcurve.com/courbes2d.gb/spiraletractrice/spiraletractrice.shtml,backlog_reference_resolved,
 253,Trifolium,https://mathcurve.com/courbes2d.gb/trifolium/trifolium.shtml,backlog_reference_resolved,
-233,Trisectrix limaçon,https://mathcurve.com/courbes2d.gb/limacon/limacontrisecteur.shtml,backlog_reference_resolved,
+233,Trisectrix limaçon,https://mathcurve.com/courbes2d.gb/limacon/limacontrisecteur.shtml,related_example,limacon
 120,Trochoid,https://mathcurve.com/courbes2d.gb/trochoid/trochoid.shtml,candidate_definition,trochoid
-80,Tschirnhausen cubic,https://mathcurve.com/courbes2d.gb/tschirnhausen/tschirnhausen.shtml,backlog_reference_resolved,
+80,Tschirnhausen cubic,https://mathcurve.com/courbes2d.gb/tschirnhausen/tschirnhausen.shtml,candidate_definition,tschirnhausen-cubic
 169,Watt curve,https://mathcurve.com/courbes2d.gb/watt/watt.shtml,backlog_reference_resolved,
 31,Witch of Agnesi,https://mathcurve.com/courbes2d.gb/agnesi/agnesi.shtml,candidate_definition,witch-of-agnesi

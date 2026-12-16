@@ -1,200 +1,8 @@
-# Math3D Curve Atlas — 52 mathematical definitions
+# Math3D Curve Atlas — 73 mathematical definitions
 
-Candidate formula reference. Each formula is independently normalized and tested according to the accompanying numerical smoke-test report. Source links are references to the named curve, not equation-image transcriptions. Math3D runtime integration is pending.
+Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
 ## Algebraic
-
-### Cubic parabola — `cubic-parabola`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Explicit (canonical):**
-
-$$y=a x^{3}$$
-
-`y = a*x**3`
-
-Display domain: [-5, 5].
-
-**Implicit:**
-
-$$- a x^{3} + y=0$$
-
-`y-a*x**3 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** x is real.
-
-**Geometry:** Regular graph with an inflection at the origin.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Cubic parabola](https://mathcurve.com/courbes2d.gb/parabolecubic/parabolecubic.shtml).
-
----
-
-### Semicubical parabola — `semicubical-parabola`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a t^{2}\quad y=a t^{3}$$
-
-`x = a*t**2; y = a*t**3`
-
-Display domain: [-2, 2].
-
-**Implicit:**
-
-$$a y^{2} - x^{3}=0$$
-
-`a*y**2-x**3 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** t is real.
-
-**Geometry:** Ordinary cusp at t=0, (0,0); common tangent y=0.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Semicubical parabola](https://mathcurve.com/courbes2d.gb/parabolesemicubic/parabolesemicubic.shtml).
-
----
-
-### Witch of Agnesi — `witch-of-agnesi`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Explicit (canonical):**
-
-$$y=\frac{a^{3}}{a^{2} + x^{2}}$$
-
-`y = a**3/(x**2+a**2)`
-
-Display domain: [-5, 5].
-
-**Implicit:**
-
-$$- a^{3} + y \left(a^{2} + x^{2}\right)=0$$
-
-`(x**2+a**2)*y-a**3 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** x is real.
-
-**Geometry:** Horizontal asymptote y=0; maximum (0,a).
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Witch of Agnesi](https://mathcurve.com/courbes2d.gb/agnesi/agnesi.shtml).
-
----
-
-### Folium of Descartes — `folium-descartes`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=\frac{3 a t}{t^{3} + 1}\quad y=\frac{3 a t^{2}}{t^{3} + 1}$$
-
-`x = 3*a*t/(1+t**3); y = 3*a*t**2/(1+t**3)`
-
-Display domain: [-8, -1), (-1, 8].
-
-**Implicit:**
-
-$$- 3 a x y + x^{3} + y^{3}=0$$
-
-`x**3+y**3-3*a*x*y = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** Real t except -1; origin at t=0 and as |t|→∞; plot branches separately.
-
-**Geometry:** Node at origin; asymptote x+y=-a; loop area 3*a**2/2.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Folium of Descartes](https://mathcurve.com/courbes2d.gb/foliumdedescartes/foliumdedescartes.shtml).
-
----
-
-### Cissoid of Diocles — `cissoid-diocles`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=\frac{2 a t^{2}}{t^{2} + 1}\quad y=\frac{2 a t^{3}}{t^{2} + 1}$$
-
-`x = 2*a*t**2/(1+t**2); y = 2*a*t**3/(1+t**2)`
-
-Display domain: [-5, 5].
-
-**Implicit:**
-
-$$- x^{3} + y^{2} \left(2 a - x\right)=0$$
-
-`(2*a-x)*y**2-x**3 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** t is real; display truncates tails.
-
-**Geometry:** Cusp at origin; asymptote x=2*a.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Cissoid of Diocles](https://mathcurve.com/courbes2d.gb/cissoiddroite/cissoiddroite.shtml).
-
----
-
-### Right strophoid — `right-strophoid`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=\frac{a \left(1 - t^{2}\right)}{t^{2} + 1}\quad y=\frac{a t \left(1 - t^{2}\right)}{t^{2} + 1}$$
-
-`x = a*(1-t**2)/(1+t**2); y = a*t*(1-t**2)/(1+t**2)`
-
-Display domain: [-5, 5].
-
-**Implicit:**
-
-$$- x^{2} \left(a - x\right) + y^{2} \left(a + x\right)=0$$
-
-`(a+x)*y**2-x**2*(a-x) = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** t is real.
-
-**Geometry:** Node at t=±1; vertical asymptote x=-a.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Right strophoid](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml).
-
----
 
 ### Bernoulli lemniscate — `lemniscate-bernoulli`
 
@@ -206,7 +14,7 @@ $$x=\frac{a \cos{\left(t \right)}}{\sin^{2}{\left(t \right)} + 1}\quad y=\frac{a
 
 `x = a*cos(t)/(1+sin(t)**2); y = a*sin(t)*cos(t)/(1+sin(t)**2)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -214,7 +22,7 @@ $$- a^{2} \left(x^{2} - y^{2}\right) + \left(x^{2} + y^{2}\right)^{2}=0$$
 
 `(x**2+y**2)**2-a**2*(x**2-y**2) = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
 **Polar:**
 
@@ -222,13 +30,13 @@ $$r=a \sqrt{\cos{\left(2 \theta \right)}}$$
 
 `r = a*sqrt(cos(2*theta))`
 
-Display domain: [-pi/4, pi/4], [3*pi/4, 5*pi/4].
+Display intervals: [-pi/4, pi/4], [3*pi/4, 5*pi/4].
 
-**Analytic domain:** Parameter t modulo 2*pi; polar radicand must be nonnegative.
+**Domain:** Parameter t modulo 2*pi; polar radicand must be nonnegative.
 
 **Geometry:** Node at t=pi/2,3*pi/2; tangents y=±x; total lobe area a**2.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -236,67 +44,59 @@ Display domain: [-pi/4, pi/4], [3*pi/4, 5*pi/4].
 
 ---
 
-### Gerono lemniscate — `lemniscate-gerono`
+### Booth oval (positive coefficients) — `booth-oval`
 
 **Parameters:** `a=2` (positive), `b=1` (positive).
 
-**Parametric (canonical):**
+**Polar (canonical):**
 
-$$x=a \sin{\left(t \right)}\quad y=b \sin{\left(t \right)} \cos{\left(t \right)}$$
+$$r=\sqrt{a^{2} \cos^{2}{\left(\theta \right)} + b^{2} \sin^{2}{\left(\theta \right)}}$$
 
-`x = a*sin(t); y = b*sin(t)*cos(t)`
+`r = sqrt(a**2*cos(theta)**2+b**2*sin(theta)**2)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
-$$\frac{y^{2}}{b^{2}} - \frac{x^{2} \left(1 - \frac{x^{2}}{a^{2}}\right)}{a^{2}}=0$$
+$$- a^{2} x^{2} - b^{2} y^{2} + \left(x^{2} + y^{2}\right)^{2}=0$$
 
-`y**2/b**2-(x**2/a**2)*(1-x**2/a**2) = 0`
+`(x**2+y**2)**2-a**2*x**2-b**2*y**2 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
-**Analytic domain:** t modulo 2*pi.
+**Domain:** a,b positive. The implicit polynomial additionally has an isolated origin.
 
-**Geometry:** Node at t=0,pi; tangents y=±b*x/a.
+**Geometry:** Closed quartic oval.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
-**Reference:** [MathCurve — Gerono lemniscate](https://mathcurve.com/courbes2d.gb/gerono/gerono.shtml).
+**Reference:** [MathCurve — Booth oval (positive coefficients)](https://mathcurve.com/courbes2d.gb/booth/booth.shtml).
 
 ---
 
-### Superellipse (Lamé family) — `superellipse`
+### Cartesian oval (weighted distances) — `cartesian-oval`
 
-**Parameters:** `a=2` (positive), `b=1.5` (positive), `n=4` (n>0).
+**Parameters:** `a=1` (positive), `w=0.6` (positive), `c=3` (c>a*(1+w)).
 
-**Parametric (canonical):**
+**Implicit (canonical):**
 
-$$x=a \left|{\cos{\left(t \right)}}\right|^{\frac{2}{n}} \operatorname{sign}{\left(\cos{\left(t \right)} \right)}\quad y=b \left|{\sin{\left(t \right)}}\right|^{\frac{2}{n}} \operatorname{sign}{\left(\sin{\left(t \right)} \right)}$$
+$$- c + w \sqrt{y^{2} + \left(a + x\right)^{2}} + \sqrt{y^{2} + \left(- a + x\right)^{2}}=0$$
 
-`x = a*sign(cos(t))*abs(cos(t))**(2/n); y = b*sign(sin(t))*abs(sin(t))**(2/n)`
+`sqrt((x-a)**2+y**2)+w*sqrt((x+a)**2+y**2)-c = 0`
 
-Display domain: [0, 2*pi].
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Implicit:**
+**Domain:** Positive weights and level c>a(1+w); real distance locus.
 
-$$\left|{\frac{x}{a}}\right|^{n} + \left|{\frac{y}{b}}\right|^{n} - 1=0$$
+**Geometry:** Weighted sum of distances to two foci; square-root form avoids extraneous algebraic roots.
 
-`abs(x/a)**n+abs(y/b)**n-1 = 0`
+**Capabilities:** standard expressions and plotting.
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+**Presets:** default.
 
-**Analytic domain:** t modulo 2*pi; use real signed powers.
-
-**Geometry:** n=2 ellipse; n=1 diamond; n>2 rounded rectangle; 0<n<1 inward cusps/pointed axes.
-
-**Capabilities:** abs, sign, real-power.
-
-**Presets:** Ellipse: {'n': 2}; Diamond: {'n': 1}; Concave: {'n': 0.6}.
-
-**Reference:** [MathCurve — Superellipse (Lamé family)](https://mathcurve.com/courbes2d.gb/lame/lame.shtml).
+**Reference:** [MathCurve — Cartesian oval (weighted distances)](https://mathcurve.com/courbes2d.gb/descartes/descartes.shtml).
 
 ---
 
@@ -310,17 +110,81 @@ $$- b^{4} + \left(y^{2} + \left(- a + x\right)^{2}\right) \left(y^{2} + \left(a 
 
 `((x-a)**2+y**2)*((x+a)**2+y**2)-b**4 = 0`
 
-Plot window: [-4, 4, -4, 4]; relation: equivalent.
+Plot bounds: [-4, 4, -4, 4]; relation: equivalent.
 
-**Analytic domain:** All real x,y satisfying F=0; a,b>0.
+**Domain:** All real x,y satisfying F=0; a,b>0.
 
 **Geometry:** b<a two disjoint loops; b=a Bernoulli node; b>a one loop.
 
 **Capabilities:** implicit-contouring.
 
-**Presets:** Two components: {'b': 0.7}; Nodal transition: {'b': 1}; One component: {'b': 1.3}.
+**Presets:** Two components {"b": 0.7}; Nodal transition {"b": 1}; One component {"b": 1.3}.
 
 **Reference:** [MathCurve — Cassini oval](https://mathcurve.com/courbes2d.gb/cassini/cassini.shtml).
+
+---
+
+### Cissoid of Diocles — `cissoid-diocles`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{2 a t^{2}}{t^{2} + 1}\quad y=\frac{2 a t^{3}}{t^{2} + 1}$$
+
+`x = 2*a*t**2/(1+t**2); y = 2*a*t**3/(1+t**2)`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- x^{3} + y^{2} \left(2 a - x\right)=0$$
+
+`(2*a-x)*y**2-x**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t is real; display truncates tails.
+
+**Geometry:** Cusp at origin; asymptote x=2*a.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cissoid of Diocles](https://mathcurve.com/courbes2d.gb/cissoiddroite/cissoiddroite.shtml).
+
+---
+
+### Conchoid of de Sluze — `sluze-conchoid`
+
+**Parameters:** `a=-2` (any real), `b=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a}{t^{2} + 1} + b\quad y=t \left(\frac{a}{t^{2} + 1} + b\right)$$
+
+`x = b+a/(1+t**2); y = t*(b+a/(1+t**2))`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- a x^{2} + \left(- b + x\right) \left(x^{2} + y^{2}\right)=0$$
+
+`(x-b)*(x**2+y**2)-a*x**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** t real; vertical asymptote x=b.
+
+**Geometry:** Rational cubic, polar r=b sec(theta)+a cos(theta); an isolated origin may occur in polynomial form.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Conchoid of de Sluze](https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml).
 
 ---
 
@@ -334,7 +198,7 @@ $$x=a + b \cos{\left(t \right)}\quad y=a \tan{\left(t \right)} + b \sin{\left(t 
 
 `x = a+b*cos(t); y = a*tan(t)+b*sin(t)`
 
-Display domain: (-pi/2, pi/2), (pi/2, 3*pi/2).
+Display intervals: (-pi/2, pi/2), (pi/2, 3*pi/2).
 
 **Implicit:**
 
@@ -342,145 +206,17 @@ $$- b^{2} x^{2} + \left(- a + x\right)^{2} \left(x^{2} + y^{2}\right)=0$$
 
 `(x-a)**2*(x**2+y**2)-b**2*x**2 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: algebraic_consequence.
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
-**Analytic domain:** t excludes pi/2+k*pi; separate intervals.
+**Domain:** t excludes pi/2+k*pi; separate intervals.
 
 **Geometry:** x=a asymptote; b>a loop; b=a cusp; implicit polynomial may include isolated origin for b<a.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
-**Presets:** Loop: {'b': 1.6}; Cusp: {'b': 1}; No loop: {'b': 0.6}.
+**Presets:** Loop {"b": 1.6}; Cusp {"b": 1}; No loop {"b": 0.6}.
 
 **Reference:** [MathCurve — Conchoid of Nicomedes](https://mathcurve.com/courbes2d.gb/conchoiddenicomede/conchoiddenicomede.shtml).
-
----
-
-### Piriform quartic — `piriform-quartic`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a \sin^{2}{\left(t \right)}\quad y=a \sin^{3}{\left(t \right)} \cos{\left(t \right)}$$
-
-`x = a*sin(t)**2; y = a*sin(t)**3*cos(t)`
-
-Display domain: [0, pi].
-
-**Implicit:**
-
-$$a^{2} y^{2} - x^{3} \left(a - x\right)=0$$
-
-`a**2*y**2-x**3*(a-x) = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** t from 0 to pi covers the loop.
-
-**Geometry:** Cusp at origin; smooth turn at (a,0).
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Piriform quartic](https://mathcurve.com/courbes2d.gb/piriforme/piriforme.shtml).
-
----
-
-### Kampyle of Eudoxus — `kampyle`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Polar (canonical):**
-
-$$r=\frac{a}{\cos^{2}{\left(\theta \right)}}$$
-
-`r = a/cos(theta)**2`
-
-Display domain: (-pi/2, pi/2), (pi/2, 3*pi/2).
-
-**Implicit:**
-
-$$- a^{2} \left(x^{2} + y^{2}\right) + x^{4}=0$$
-
-`x**4-a**2*(x**2+y**2) = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: algebraic_consequence.
-
-**Analytic domain:** cos(theta) nonzero.
-
-**Geometry:** Two unbounded branches; implicit equation introduces isolated origin not in polar trace.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Kampyle of Eudoxus](https://mathcurve.com/courbes2d.gb/campyle/campyle.shtml).
-
----
-
-### Newton trident — `newton-trident`
-
-**Parameters:** `a=1` (nonzero), `b=0` (any real), `c=0` (any real), `d=1` (nonzero).
-
-**Explicit (canonical):**
-
-$$y=\frac{a x^{3} + b x^{2} + c x + d}{x}$$
-
-`y = (a*x**3+b*x**2+c*x+d)/x`
-
-Display domain: [-4, 0), (0, 4].
-
-**Implicit:**
-
-$$- a x^{3} - b x^{2} - c x - d + x y=0$$
-
-`x*y-a*x**3-b*x**2-c*x-d = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** x≠0; a,d nonzero.
-
-**Geometry:** Vertical asymptote x=0; quadratic asymptote y=a*x**2+b*x+c.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Newton trident](https://mathcurve.com/courbes2d.gb/trident/trident.shtml).
-
----
-
-### Kappa curve — `kappa`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Polar (canonical):**
-
-$$r=a \tan{\left(\theta \right)}$$
-
-`r = a*tan(theta)`
-
-Display domain: (-pi/2, pi/2), (pi/2, 3*pi/2).
-
-**Implicit:**
-
-$$- a^{2} y^{2} + x^{2} \left(x^{2} + y^{2}\right)=0$$
-
-`x**2*(x**2+y**2)-a**2*y**2 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: algebraic_consequence.
-
-**Analytic domain:** cos(theta) nonzero; signed r.
-
-**Geometry:** Two infinite branches, vertical asymptotes x=±a; origin is a singular algebraic point.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Kappa curve](https://mathcurve.com/courbes2d.gb/kappa/kappa.shtml).
 
 ---
 
@@ -494,7 +230,7 @@ $$x=\frac{a}{\cos{\left(t \right)}}\quad y=\frac{b}{\sin{\left(t \right)}}$$
 
 `x = a/cos(t); y = b/sin(t)`
 
-Display domain: (0, pi/2), (pi/2, pi), (pi, 3*pi/2), (3*pi/2, 2*pi).
+Display intervals: (0, pi/2), (pi/2, pi), (pi, 3*pi/2), (3*pi/2, 2*pi).
 
 **Implicit:**
 
@@ -502,9 +238,11 @@ $$a^{2} y^{2} + b^{2} x^{2} - x^{2} y^{2}=0$$
 
 `a**2*y**2+b**2*x**2-x**2*y**2 = 0`
 
-Plot window: [-6, 6, -6, 6]; relation: algebraic_consequence.
+Plot bounds: [-6, 6, -6, 6]; relation: algebraic_consequence.
 
-**Analytic domain:** Geometric curve defined by a**2/x**2+b**2/y**2=1; exclude x=0 or y=0, especially isolated origin in the polynomial.
+**constraints:** `["x != 0", "y != 0"]`
+
+**Domain:** Geometric curve defined by a**2/x**2+b**2/y**2=1; exclude x=0 or y=0, especially isolated origin in the polynomial.
 
 **Geometry:** Four unbounded components; asymptotes x=±a and y=±b.
 
@@ -513,6 +251,502 @@ Plot window: [-6, 6, -6, 6]; relation: algebraic_consequence.
 **Presets:** default.
 
 **Reference:** [MathCurve — Cross curve](https://mathcurve.com/courbes2d.gb/cruciforme/cruciforme.shtml).
+
+---
+
+### Cubic parabola — `cubic-parabola`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=a x^{3}$$
+
+`y = a*x**3`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- a x^{3} + y=0$$
+
+`y-a*x**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** x is real.
+
+**Geometry:** Regular graph with an inflection at the origin.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cubic parabola](https://mathcurve.com/courbes2d.gb/parabolecubic/parabolecubic.shtml).
+
+---
+
+### Cubical hyperbola — `cubical-hyperbola`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=\frac{a^{3}}{x^{2}}$$
+
+`y = a**3/x**2`
+
+Display intervals: [-5, 0), (0, 5].
+
+**Implicit:**
+
+$$- a^{3} + x^{2} y=0$$
+
+`x**2*y-a**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** x nonzero; two intervals.
+
+**Geometry:** Third-degree inverse-square graph.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cubical hyperbola](https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml).
+
+---
+
+### Fermat quartic (real locus) — `fermat-quartic`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$- a^{4} + x^{4} + y^{4}=0$$
+
+`x**4+y**4-a**4 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Real quartic in a bounded contour box.
+
+**Geometry:** Closed real locus; degree-four Fermat example.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Fermat quartic (real locus)](https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml).
+
+---
+
+### Folium of Descartes — `folium-descartes`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{3 a t}{t^{3} + 1}\quad y=\frac{3 a t^{2}}{t^{3} + 1}$$
+
+`x = 3*a*t/(1+t**3); y = 3*a*t**2/(1+t**3)`
+
+Display intervals: [-8, -1), (-1, 8].
+
+**Implicit:**
+
+$$- 3 a x y + x^{3} + y^{3}=0$$
+
+`x**3+y**3-3*a*x*y = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Real t except -1; origin at t=0 and as |t|→∞; plot branches separately.
+
+**Geometry:** Node at origin; asymptote x+y=-a; loop area 3*a**2/2.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Folium of Descartes](https://mathcurve.com/courbes2d.gb/foliumdedescartes/foliumdedescartes.shtml).
+
+---
+
+### Gerono lemniscate — `lemniscate-gerono`
+
+**Parameters:** `a=2` (positive), `b=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin{\left(t \right)}\quad y=b \sin{\left(t \right)} \cos{\left(t \right)}$$
+
+`x = a*sin(t); y = b*sin(t)*cos(t)`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$\frac{y^{2}}{b^{2}} - \frac{x^{2} \left(1 - \frac{x^{2}}{a^{2}}\right)}{a^{2}}=0$$
+
+`y**2/b**2-(x**2/a**2)*(1-x**2/a**2) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t modulo 2*pi.
+
+**Geometry:** Node at t=0,pi; tangents y=±b*x/a.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Gerono lemniscate](https://mathcurve.com/courbes2d.gb/gerono/gerono.shtml).
+
+---
+
+### Kampyle of Eudoxus — `kampyle`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a}{\cos^{2}{\left(\theta \right)}}$$
+
+`r = a/cos(theta)**2`
+
+Display intervals: (-pi/2, pi/2), (pi/2, 3*pi/2).
+
+**Implicit:**
+
+$$- a^{2} \left(x^{2} + y^{2}\right) + x^{4}=0$$
+
+`x**4-a**2*(x**2+y**2) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** cos(theta) nonzero.
+
+**Geometry:** Two unbounded branches; implicit equation introduces isolated origin not in polar trace.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kampyle of Eudoxus](https://mathcurve.com/courbes2d.gb/campyle/campyle.shtml).
+
+---
+
+### Kappa curve — `kappa`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a \tan{\left(\theta \right)}$$
+
+`r = a*tan(theta)`
+
+Display intervals: (-pi/2, pi/2), (pi/2, 3*pi/2).
+
+**Implicit:**
+
+$$- a^{2} y^{2} + x^{2} \left(x^{2} + y^{2}\right)=0$$
+
+`x**2*(x**2+y**2)-a**2*y**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** cos(theta) nonzero; signed r.
+
+**Geometry:** Two infinite branches, vertical asymptotes x=±a; origin is a singular algebraic point.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Kappa curve](https://mathcurve.com/courbes2d.gb/kappa/kappa.shtml).
+
+---
+
+### Maclaurin trisectrix — `maclaurin-trisectrix`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(3 - t^{2}\right)}{t^{2} + 1}\quad y=\frac{a t \left(3 - t^{2}\right)}{t^{2} + 1}$$
+
+`x = a*(3-t**2)/(1+t**2); y = a*t*(3-t**2)/(1+t**2)`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- x^{2} \left(3 a - x\right) + y^{2} \left(a + x\right)=0$$
+
+`(a+x)*y**2-x**2*(3*a-x) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Rational chart; t real; finite display interval.
+
+**Geometry:** Nodal cubic; reflected orientations are equivalent conventions.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Maclaurin trisectrix](https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml).
+
+---
+
+### Newton trident — `newton-trident`
+
+**Parameters:** `a=1` (nonzero), `b=0` (any real), `c=0` (any real), `d=1` (nonzero).
+
+**Explicit (canonical):**
+
+$$y=\frac{a x^{3} + b x^{2} + c x + d}{x}$$
+
+`y = (a*x**3+b*x**2+c*x+d)/x`
+
+Display intervals: [-4, 0), (0, 4].
+
+**Implicit:**
+
+$$- a x^{3} - b x^{2} - c x - d + x y=0$$
+
+`x*y-a*x**3-b*x**2-c*x-d = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** x≠0; a,d nonzero.
+
+**Geometry:** Vertical asymptote x=0; quadratic asymptote y=a*x**2+b*x+c.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Newton trident](https://mathcurve.com/courbes2d.gb/trident/trident.shtml).
+
+---
+
+### Nodal cubic (example) — `nodal-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a + t^{2}\quad y=t \left(- a + t^{2}\right)$$
+
+`x = t**2-a; y = t*(t**2-a)`
+
+Display intervals: [-3, 3].
+
+**Implicit:**
+
+$$- x^{2} \left(a + x\right) + y^{2}=0$$
+
+`y**2-x**2*(x+a) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** a>0; t real.
+
+**Geometry:** Node at the origin with two distinct tangents.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Nodal cubic (example)](https://mathcurve.com/courbes2d.gb/noeud/noeud.shtml).
+
+---
+
+### Piriform quartic — `piriform-quartic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \sin^{2}{\left(t \right)}\quad y=a \sin^{3}{\left(t \right)} \cos{\left(t \right)}$$
+
+`x = a*sin(t)**2; y = a*sin(t)**3*cos(t)`
+
+Display intervals: [0, pi].
+
+**Implicit:**
+
+$$a^{2} y^{2} - x^{3} \left(a - x\right)=0$$
+
+`a**2*y**2-x**3*(a-x) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t from 0 to pi covers the loop.
+
+**Geometry:** Cusp at origin; smooth turn at (a,0).
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Piriform quartic](https://mathcurve.com/courbes2d.gb/piriforme/piriforme.shtml).
+
+---
+
+### Right strophoid — `right-strophoid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(1 - t^{2}\right)}{t^{2} + 1}\quad y=\frac{a t \left(1 - t^{2}\right)}{t^{2} + 1}$$
+
+`x = a*(1-t**2)/(1+t**2); y = a*t*(1-t**2)/(1+t**2)`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- x^{2} \left(a - x\right) + y^{2} \left(a + x\right)=0$$
+
+`(a+x)*y**2-x**2*(a-x) = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t is real.
+
+**Geometry:** Node at t=±1; vertical asymptote x=-a.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Right strophoid](https://mathcurve.com/courbes2d.gb/strophoiddroite/strophoiddroite.shtml).
+
+---
+
+### Semicubical parabola — `semicubical-parabola`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a t^{2}\quad y=a t^{3}$$
+
+`x = a*t**2; y = a*t**3`
+
+Display intervals: [-2, 2].
+
+**Implicit:**
+
+$$a y^{2} - x^{3}=0$$
+
+`a*y**2-x**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t is real.
+
+**Geometry:** Ordinary cusp at t=0, (0,0); common tangent y=0.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Semicubical parabola](https://mathcurve.com/courbes2d.gb/parabolesemicubic/parabolesemicubic.shtml).
+
+---
+
+### Superellipse (Lamé family) — `superellipse`
+
+**Parameters:** `a=2` (positive), `b=1.5` (positive), `n=4` (n>0).
+
+**Parametric (canonical):**
+
+$$x=a \left|{\cos{\left(t \right)}}\right|^{\frac{2}{n}} \operatorname{sign}{\left(\cos{\left(t \right)} \right)}\quad y=b \left|{\sin{\left(t \right)}}\right|^{\frac{2}{n}} \operatorname{sign}{\left(\sin{\left(t \right)} \right)}$$
+
+`x = a*sign(cos(t))*abs(cos(t))**(2/n); y = b*sign(sin(t))*abs(sin(t))**(2/n)`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$\left|{\frac{x}{a}}\right|^{n} + \left|{\frac{y}{b}}\right|^{n} - 1=0$$
+
+`abs(x/a)**n+abs(y/b)**n-1 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t modulo 2*pi; use real signed powers.
+
+**Geometry:** n=2 ellipse; n=1 diamond; n>2 rounded rectangle; 0<n<1 inward cusps/pointed axes.
+
+**Capabilities:** abs, sign, real-power.
+
+**Presets:** Ellipse {"n": 2}; Diamond {"n": 1}; Concave {"n": 0.6}.
+
+**Reference:** [MathCurve — Superellipse (Lamé family)](https://mathcurve.com/courbes2d.gb/lame/lame.shtml).
+
+---
+
+### Tschirnhausen cubic — `tschirnhausen-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(1 - 3 t^{2}\right)\quad y=a \left(- t^{3} + 3 t\right)$$
+
+`x = a*(1-3*t**2); y = a*(3*t-t**3)`
+
+Display intervals: [-3, 3].
+
+**Domain:** Rational parametrization of r=a sec(theta/3)^3, up to convention.
+
+**Geometry:** Plane cubic with a node.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tschirnhausen cubic](https://mathcurve.com/courbes2d.gb/tschirnhausen/tschirnhausen.shtml).
+
+---
+
+### Witch of Agnesi — `witch-of-agnesi`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=\frac{a^{3}}{a^{2} + x^{2}}$$
+
+`y = a**3/(x**2+a**2)`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- a^{3} + y \left(a^{2} + x^{2}\right)=0$$
+
+`(x**2+a**2)*y-a**3 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** x is real.
+
+**Geometry:** Horizontal asymptote y=0; maximum (0,a).
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Witch of Agnesi](https://mathcurve.com/courbes2d.gb/agnesi/agnesi.shtml).
 
 ---
 
@@ -528,7 +762,7 @@ $$x=a \cos{\left(t \right)}\quad y=a \sin{\left(t \right)}$$
 
 `x = a*cos(t); y = a*sin(t)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -536,13 +770,13 @@ $$- a^{2} + x^{2} + y^{2}=0$$
 
 `x**2+y**2-a**2 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Analytic domain:** t modulo 2*pi.
+**Domain:** t modulo 2*pi.
 
 **Geometry:** Regular, constant curvature 1/a; enclosed area pi*a**2.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -560,7 +794,7 @@ $$x=a \cos{\left(t \right)}\quad y=b \sin{\left(t \right)}$$
 
 `x = a*cos(t); y = b*sin(t)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -568,89 +802,17 @@ $$-1 + \frac{y^{2}}{b^{2}} + \frac{x^{2}}{a^{2}}=0$$
 
 `x**2/a**2+y**2/b**2-1 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Analytic domain:** a,b>0; t modulo 2*pi.
+**Domain:** a,b>0; t modulo 2*pi.
 
 **Geometry:** Regular; enclosed area pi*a*b.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Ellipse](https://mathcurve.com/courbes2d.gb/ellipse/ellipse.shtml).
-
----
-
-### Parabola — `parabola`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=2 a t\quad y=a t^{2}$$
-
-`x = 2*a*t; y = a*t**2`
-
-Display domain: [-5, 5].
-
-**Implicit:**
-
-$$- 4 a y + x^{2}=0$$
-
-`x**2-4*a*y = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Explicit:**
-
-$$y=\frac{x^{2}}{4 a}$$
-
-`y = x**2/(4*a)`
-
-Display domain: [-5, 5].
-
-**Analytic domain:** t and x range over the reals; display window finite.
-
-**Geometry:** Vertex (0,0); focus (0,a).
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Parabola](https://mathcurve.com/courbes2d.gb/parabole/parabole.shtml).
-
----
-
-### Hyperbola — `hyperbola`
-
-**Parameters:** `a=2` (positive), `b=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a s \cosh{\left(t \right)}\quad y=b \sinh{\left(t \right)}$$
-
-`x = s*a*cosh(t); y = b*sinh(t)`
-
-Display domain: [-3, 3].
-
-**Implicit:**
-
-$$-1 - \frac{y^{2}}{b^{2}} + \frac{x^{2}}{a^{2}}=0$$
-
-`x**2/a**2-y**2/b**2-1 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: both_branches.
-
-**Analytic domain:** t is real; s selects right or left branch.
-
-**Geometry:** Asymptotes y=±b*x/a.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** Left branch: {'s': -1}.
-
-**Reference:** [MathCurve — Hyperbola](https://mathcurve.com/courbes2d.gb/hyperbole/hyperbole.shtml).
 
 ---
 
@@ -664,7 +826,11 @@ $$r=\frac{p}{e \cos{\left(\theta \right)} + 1}$$
 
 `r = p/(1+e*cos(theta))`
 
-Display domain: [-pi, pi].
+Display intervals: [-pi, pi].
+
+**excludeWhen:** `"1+e*cos(theta)=0"`
+
+**dynamicBreakpoints:** `{"when": "e>=1", "expression": "±acos(-1/e)+2*k*pi", "note": "insert only points within each display interval; k integer"}`
 
 **Implicit:**
 
@@ -672,17 +838,219 @@ $$- x^{2} - y^{2} + \left(- e x + p\right)^{2}=0$$
 
 `(p-e*x)**2-x**2-y**2 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: algebraic_consequence.
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
-**Analytic domain:** Denominator 1+e*cos(theta)≠0; signed radius allowed; split at all poles before sampling.
+**Domain:** Denominator 1+e*cos(theta)≠0; signed radius allowed; split at all poles before sampling.
 
 **Geometry:** e=0 circle; 0<e<1 ellipse; e=1 parabola; e>1 hyperbola.
 
 **Capabilities:** dynamic-domain-splitting.
 
-**Presets:** Ellipse: {'e': 0.7}; Parabola: {'e': 1}; Hyperbola: {'e': 1.5}.
+**Presets:** Ellipse {"e": 0.7}; Parabola {"e": 1}; Hyperbola {"e": 1.5}.
 
 **Reference:** [MathCurve — Focus-directrix conic](https://mathcurve.com/courbes2d.gb/conic/conic.shtml).
+
+---
+
+### Hyperbola — `hyperbola`
+
+**Parameters:** `a=2` (positive), `b=1` (positive), `s=1` (-1 or 1).
+
+**Parametric (canonical):**
+
+$$x=a s \cosh{\left(t \right)}\quad y=b \sinh{\left(t \right)}$$
+
+`x = s*a*cosh(t); y = b*sinh(t)`
+
+Display intervals: [-3, 3].
+
+**Implicit:**
+
+$$-1 - \frac{y^{2}}{b^{2}} + \frac{x^{2}}{a^{2}}=0$$
+
+`x**2/a**2-y**2/b**2-1 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: both_branches.
+
+**Domain:** t is real; s selects right or left branch.
+
+**Geometry:** Asymptotes y=±b*x/a.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** Left branch {"s": -1}.
+
+**Reference:** [MathCurve — Hyperbola](https://mathcurve.com/courbes2d.gb/hyperbole/hyperbole.shtml).
+
+---
+
+### Parabola — `parabola`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=2 a t\quad y=a t^{2}$$
+
+`x = 2*a*t; y = a*t**2`
+
+Display intervals: [-5, 5].
+
+**Implicit:**
+
+$$- 4 a y + x^{2}=0$$
+
+`x**2-4*a*y = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Explicit:**
+
+$$y=\frac{x^{2}}{4 a}$$
+
+`y = x**2/(4*a)`
+
+Display intervals: [-5, 5].
+
+**Domain:** t and x range over the reals; display window finite.
+
+**Geometry:** Vertex (0,0); focus (0,a).
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Parabola](https://mathcurve.com/courbes2d.gb/parabole/parabole.shtml).
+
+---
+
+### Rectangular hyperbola (xy = a²) — `rectangular-hyperbola`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=\frac{a^{2}}{x}$$
+
+`y = a**2/x`
+
+Display intervals: [-5, 0), (0, 5].
+
+**Implicit:**
+
+$$- a^{2} + x y=0$$
+
+`x*y-a**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** Two disconnected branches; x=0 excluded. Implicit representation covers both; explicit negative branch and positive branch are separate intervals.
+
+**Geometry:** Perpendicular asymptotes.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Rectangular hyperbola (xy = a²)](https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml).
+
+---
+
+## Construction
+
+### Constant-width harmonic oval — `constant-width-harmonic`
+
+**Parameters:** `a=2` (a>8*abs(b)), `b=0.15` (abs(b)<a/8).
+
+**Parametric (canonical):**
+
+$$x=3 b \sin{\left(t \right)} \sin{\left(3 t \right)} + \left(a + b \cos{\left(3 t \right)}\right) \cos{\left(t \right)}\quad y=- 3 b \sin{\left(3 t \right)} \cos{\left(t \right)} + \left(a + b \cos{\left(3 t \right)}\right) \sin{\left(t \right)}$$
+
+`x = (a+b*cos(3*t))*cos(t)+3*b*sin(3*t)*sin(t); y = (a+b*cos(3*t))*sin(t)-3*b*sin(3*t)*cos(t)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Support function h=a+b cos(3t), positive radius of curvature a-8b cos(3t).
+
+**Geometry:** Strictly convex oval of constant width 2a.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Constant-width harmonic oval](https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml).
+
+---
+
+### Evolute of an ellipse — `evolute-ellipse`
+
+**Parameters:** `a=2` (a>b>0), `b=1` (0<b<a).
+
+**Parametric (canonical):**
+
+$$x=\frac{\left(a^{2} - b^{2}\right) \cos^{3}{\left(t \right)}}{a}\quad y=\frac{\left(- a^{2} + b^{2}\right) \sin^{3}{\left(t \right)}}{b}$$
+
+`x = (a**2-b**2)*cos(t)**3/a; y = (b**2-a**2)*sin(t)**3/b`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** a>b>0.
+
+**Geometry:** Locus of curvature centers; four cusps.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Evolute of an ellipse](https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml).
+
+---
+
+### Joukowski image of an offset circle — `joukowski-circle`
+
+**Parameters:** `a=1` (positive), `b=2` (b!=c), `c=0.5` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a^{2} \left(b \cos{\left(t \right)} + c\right)}{b^{2} \sin^{2}{\left(t \right)} + \left(b \cos{\left(t \right)} + c\right)^{2}} + b \cos{\left(t \right)} + c\quad y=- \frac{a^{2} b \sin{\left(t \right)}}{b^{2} \sin^{2}{\left(t \right)} + \left(b \cos{\left(t \right)} + c\right)^{2}} + b \sin{\left(t \right)}$$
+
+`x = c+b*cos(t)+a**2*(c+b*cos(t))/((c+b*cos(t))**2+(b*sin(t))**2); y = b*sin(t)-a**2*b*sin(t)/((c+b*cos(t))**2+(b*sin(t))**2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Input circle avoids the origin when b is unequal to c.
+
+**Geometry:** Image under w=z+a²/z; example of a conformal-map construction.
+
+**Capabilities:** domain-filter.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Joukowski image of an offset circle](https://mathcurve.com/courbes2d.gb/joukowski/joukowski.shtml).
+
+---
+
+### Pedal of an ellipse (central pole) — `pedal-ellipse`
+
+**Parameters:** `a=2` (positive), `b=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a b^{2} \cos{\left(t \right)}}{a^{2} \sin^{2}{\left(t \right)} + b^{2} \cos^{2}{\left(t \right)}}\quad y=\frac{a^{2} b \sin{\left(t \right)}}{a^{2} \sin^{2}{\left(t \right)} + b^{2} \cos^{2}{\left(t \right)}}$$
+
+`x = a*b**2*cos(t)/(b**2*cos(t)**2+a**2*sin(t)**2); y = a**2*b*sin(t)/(b**2*cos(t)**2+a**2*sin(t)**2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Positive semiaxes.
+
+**Geometry:** Foot of the perpendicular from the origin to each ellipse tangent.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Pedal of an ellipse (central pole)](https://mathcurve.com/courbes2d.gb/podaire/podaire.shtml).
 
 ---
 
@@ -698,7 +1066,7 @@ $$x=a \cos^{3}{\left(t \right)}\quad y=a \sin^{3}{\left(t \right)}$$
 
 `x = a*cos(t)**3; y = a*sin(t)**3`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -706,13 +1074,13 @@ $$27 a^{2} x^{2} y^{2} + \left(- a^{2} + x^{2} + y^{2}\right)^{3}=0$$
 
 `(x**2+y**2-a**2)**3+27*a**2*x**2*y**2 = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Analytic domain:** t modulo 2*pi.
+**Domain:** t modulo 2*pi.
 
 **Geometry:** Four ordinary cusps at t=k*pi/2.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -722,7 +1090,7 @@ Plot window: [-5, 5, -5, 5]; relation: equivalent.
 
 ### Cycloid — `cycloid`
 
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
+**Parameters:** `a=1` (positive).
 
 **Parametric (canonical):**
 
@@ -730,13 +1098,13 @@ $$x=a \left(t - \sin{\left(t \right)}\right)\quad y=a \left(1 - \cos{\left(t \ri
 
 `x = a*(t-sin(t)); y = a*(1-cos(t))`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** t is real; one arch [0,2*pi].
+**Domain:** t is real; one arch [0,2*pi].
 
 **Geometry:** Cusps at t=2*k*pi; one arch length 8*a; area below arch 3*pi*a**2.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -744,27 +1112,27 @@ Display domain: [0, 2*pi].
 
 ---
 
-### Trochoid — `trochoid`
+### Deltoid — `deltoid`
 
-**Parameters:** `a=1` (positive), `b=1.4` (positive).
+**Parameters:** `a=1` (positive).
 
 **Parametric (canonical):**
 
-$$x=a t - b \sin{\left(t \right)}\quad y=a - b \cos{\left(t \right)}$$
+$$x=a \left(2 \cos{\left(t \right)} + \cos{\left(2 t \right)}\right)\quad y=a \left(2 \sin{\left(t \right)} - \sin{\left(2 t \right)}\right)$$
 
-`x = a*t-b*sin(t); y = a-b*cos(t)`
+`x = a*(2*cos(t)+cos(2*t)); y = a*(2*sin(t)-sin(2*t))`
 
-Display domain: [-2*pi, 4*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** t is real.
+**Domain:** t modulo 2*pi.
 
-**Geometry:** b<a curtate; b=a ordinary cycloid; b>a prolate loops.
+**Geometry:** Three cusps at t=2*k*pi/3.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
-**Presets:** Curtate: {'b': 0.6}; Cycloid: {'b': 1}; Prolate: {'b': 1.4}.
+**Presets:** default.
 
-**Reference:** [MathCurve — Trochoid](https://mathcurve.com/courbes2d.gb/trochoid/trochoid.shtml).
+**Reference:** [MathCurve — Deltoid](https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml).
 
 ---
 
@@ -778,97 +1146,17 @@ $$x=a \left(\left(n + 1\right) \cos{\left(t \right)} - \cos{\left(t \left(n + 1\
 
 `x = a*((n+1)*cos(t)-cos((n+1)*t)); y = a*((n+1)*sin(t)-sin((n+1)*t))`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** Rolling radius a; fixed radius n*a; integer n.
+**Domain:** Rolling radius a; fixed radius n*a; integer n.
 
 **Geometry:** n cusps; n=1 cardioid up to translation/reflection; n=2 nephroid.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Epicycloid](https://mathcurve.com/courbes2d.gb/epicycloid/epicycloid.shtml).
-
----
-
-### Hypocycloid — `hypocycloid`
-
-**Parameters:** `a=1` (positive), `n=4` (integer >=3).
-
-**Parametric (canonical):**
-
-$$x=a \left(\left(n - 1\right) \cos{\left(t \right)} + \cos{\left(t \left(n - 1\right) \right)}\right)\quad y=a \left(\left(n - 1\right) \sin{\left(t \right)} - \sin{\left(t \left(n - 1\right) \right)}\right)$$
-
-`x = a*((n-1)*cos(t)+cos((n-1)*t)); y = a*((n-1)*sin(t)-sin((n-1)*t))`
-
-Display domain: [0, 2*pi].
-
-**Analytic domain:** Rolling radius a, fixed radius n*a; n integer >=3; n=2 degenerates to segment and is excluded.
-
-**Geometry:** n cusps; n=3 deltoid, n=4 astroid.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Hypocycloid](https://mathcurve.com/courbes2d.gb/hypocycloid/hypocycloid.shtml).
-
----
-
-### Deltoid — `deltoid`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a \left(2 \cos{\left(t \right)} + \cos{\left(2 t \right)}\right)\quad y=a \left(2 \sin{\left(t \right)} - \sin{\left(2 t \right)}\right)$$
-
-`x = a*(2*cos(t)+cos(2*t)); y = a*(2*sin(t)-sin(2*t))`
-
-Display domain: [0, 2*pi].
-
-**Analytic domain:** t modulo 2*pi.
-
-**Geometry:** Three cusps at t=2*k*pi/3.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Deltoid](https://mathcurve.com/courbes2d.gb/deltoid/deltoid.shtml).
-
----
-
-### Nephroid — `nephroid`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a \left(3 \cos{\left(t \right)} - \cos{\left(3 t \right)}\right)\quad y=a \left(3 \sin{\left(t \right)} - \sin{\left(3 t \right)}\right)$$
-
-`x = a*(3*cos(t)-cos(3*t)); y = a*(3*sin(t)-sin(3*t))`
-
-Display domain: [0, 2*pi].
-
-**Implicit:**
-
-$$- 108 a^{4} y^{2} + \left(- 4 a^{2} + x^{2} + y^{2}\right)^{3}=0$$
-
-`(x**2+y**2-4*a**2)**3-108*a**4*y**2 = 0`
-
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
-
-**Analytic domain:** t modulo 2*pi.
-
-**Geometry:** Two cusps at t=0,pi.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Nephroid](https://mathcurve.com/courbes2d.gb/nephroid/nephroid.shtml).
 
 ---
 
@@ -882,17 +1170,41 @@ $$x=a \left(n + 1\right) \cos{\left(t \right)} - d \cos{\left(t \left(n + 1\righ
 
 `x = a*(n+1)*cos(t)-d*cos((n+1)*t); y = a*(n+1)*sin(t)-d*sin((n+1)*t)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** Integer fixed/rolling radius ratio n, offset d>=0.
+**Domain:** Integer fixed/rolling radius ratio n, offset d>=0.
 
 **Geometry:** d=a epicycloid; d>a may produce loops.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Epitrochoid](https://mathcurve.com/courbes2d.gb/epitrochoid/epitrochoid.shtml).
+
+---
+
+### Hypocycloid — `hypocycloid`
+
+**Parameters:** `a=1` (positive), `n=4` (integer >=3).
+
+**Parametric (canonical):**
+
+$$x=a \left(\left(n - 1\right) \cos{\left(t \right)} + \cos{\left(t \left(n - 1\right) \right)}\right)\quad y=a \left(\left(n - 1\right) \sin{\left(t \right)} - \sin{\left(t \left(n - 1\right) \right)}\right)$$
+
+`x = a*((n-1)*cos(t)+cos((n-1)*t)); y = a*((n-1)*sin(t)-sin((n-1)*t))`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Rolling radius a, fixed radius n*a; n integer >=3; n=2 degenerates to segment and is excluded.
+
+**Geometry:** n cusps; n=3 deltoid, n=4 astroid.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Hypocycloid](https://mathcurve.com/courbes2d.gb/hypocycloid/hypocycloid.shtml).
 
 ---
 
@@ -906,13 +1218,13 @@ $$x=a \left(n - 1\right) \cos{\left(t \right)} + d \cos{\left(t \left(n - 1\righ
 
 `x = a*(n-1)*cos(t)+d*cos((n-1)*t); y = a*(n-1)*sin(t)-d*sin((n-1)*t)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** Integer radius ratio n>=3; d>=0.
+**Domain:** Integer radius ratio n>=3; d>=0.
 
 **Geometry:** d=a hypocycloid; d offset varies loop geometry.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -920,11 +1232,67 @@ Display domain: [0, 2*pi].
 
 ---
 
+### Nephroid — `nephroid`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(3 \cos{\left(t \right)} - \cos{\left(3 t \right)}\right)\quad y=a \left(3 \sin{\left(t \right)} - \sin{\left(3 t \right)}\right)$$
+
+`x = a*(3*cos(t)-cos(3*t)); y = a*(3*sin(t)-sin(3*t))`
+
+Display intervals: [0, 2*pi].
+
+**Implicit:**
+
+$$- 108 a^{4} y^{2} + \left(- 4 a^{2} + x^{2} + y^{2}\right)^{3}=0$$
+
+`(x**2+y**2-4*a**2)**3-108*a**4*y**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
+
+**Domain:** t modulo 2*pi.
+
+**Geometry:** Two cusps at t=0,pi.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Nephroid](https://mathcurve.com/courbes2d.gb/nephroid/nephroid.shtml).
+
+---
+
+### Trochoid — `trochoid`
+
+**Parameters:** `a=1` (positive), `b=1.4` (positive).
+
+**Parametric (canonical):**
+
+$$x=a t - b \sin{\left(t \right)}\quad y=a - b \cos{\left(t \right)}$$
+
+`x = a*t-b*sin(t); y = a-b*cos(t)`
+
+Display intervals: [-2*pi, 4*pi].
+
+**Domain:** t is real.
+
+**Geometry:** b<a curtate; b=a ordinary cycloid; b>a prolate loops.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** Curtate {"b": 0.6}; Cycloid {"b": 1}; Prolate {"b": 1.4}.
+
+**Reference:** [MathCurve — Trochoid](https://mathcurve.com/courbes2d.gb/trochoid/trochoid.shtml).
+
+---
+
 ## Derived
 
 ### Involute of a circle — `circle-involute`
 
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
+**Parameters:** `a=1` (positive).
 
 **Parametric (canonical):**
 
@@ -932,17 +1300,43 @@ $$x=a \left(t \sin{\left(t \right)} + \cos{\left(t \right)}\right)\quad y=a \lef
 
 `x = a*(cos(t)+t*sin(t)); y = a*(sin(t)-t*cos(t))`
 
-Display domain: [0, 4*pi].
+Display intervals: [0, 4*pi].
 
-**Analytic domain:** t>=0 for one unwinding branch; full signed extension optional.
+**Domain:** t>=0 for one unwinding branch; full signed extension optional.
 
 **Geometry:** Stationary endpoint t=0; curvature radius a*t for t>0.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Involute of a circle](https://mathcurve.com/courbes2d.gb/developpantedecercle/developpantedecercle.shtml).
+
+---
+
+## Design
+
+### Uniform cubic spline (one segment) — `uniform-cubic-spline-segment`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a t\quad y=\frac{a \left(- 2 t^{3} + 3 t^{2} - 3 t + 1\right)}{6}$$
+
+`x = a*t; y = a*(1-3*t+3*t**2-2*t**3)/6`
+
+Display intervals: [0, 1].
+
+**Domain:** One uniform cubic B-spline polynomial segment; fixed control polygon.
+
+**Geometry:** Illustrative segment, not a general spline editor.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Uniform cubic spline (one segment)](https://mathcurve.com/courbes2d.gb/spline/spline.shtml).
 
 ---
 
@@ -958,7 +1352,7 @@ $$y=b + m x$$
 
 `y = m*x+b`
 
-Display domain: [-5, 5].
+Display intervals: [-5, 5].
 
 **Implicit:**
 
@@ -966,17 +1360,43 @@ $$- b - m x + y=0$$
 
 `y-m*x-b = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Analytic domain:** x is real; nonvertical form.
+**Domain:** x is real; nonvertical form.
 
 **Geometry:** Constant tangent; curvature zero.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Straight line](https://mathcurve.com/courbes2d.gb/droite/droite.shtml).
+
+---
+
+## Fractal
+
+### Blancmange curve (four-term approximation) — `takagi-finite`
+
+**Parameters:** none.
+
+**Explicit (canonical):**
+
+$$y=\left|{x - \left\lfloor{x + 0.5}\right\rfloor}\right| + \frac{\left|{2 x - \left\lfloor{2 x + 0.5}\right\rfloor}\right|}{2} + \frac{\left|{4 x - \left\lfloor{4 x + 0.5}\right\rfloor}\right|}{4} + \frac{\left|{8 x - \left\lfloor{8 x + 0.5}\right\rfloor}\right|}{8}$$
+
+`y = abs(x-floor(x+0.5))+abs(2*x-floor(2*x+0.5))/2+abs(4*x-floor(4*x+0.5))/4+abs(8*x-floor(8*x+0.5))/8`
+
+Display intervals: [0, 1].
+
+**Domain:** Finite four-term sum of distances to nearest integers.
+
+**Geometry:** Piecewise-linear approximant, not the infinite Takagi function.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Blancmange curve (four-term approximation)](https://mathcurve.com/fractals/blancmanger/blancmanger.shtml).
 
 ---
 
@@ -992,9 +1412,9 @@ $$x=a C\left(t\right)\quad y=a S\left(t\right)$$
 
 `x = a*fresnelc(t); y = a*fresnels(t)`
 
-Display domain: [-3, 3].
+Display intervals: [-3, 3].
 
-**Analytic domain:** t is real; Fresnel C,S convention integrates cos(pi*u**2/2), sin(pi*u**2/2) respectively.
+**Domain:** t is real; Fresnel C,S convention integrates cos(pi*u**2/2), sin(pi*u**2/2) respectively.
 
 **Geometry:** Unit-rate arc length scaled by a; signed curvature pi*t/a.
 
@@ -1018,15 +1438,15 @@ $$x=a \sin{\left(\delta + m t \right)}\quad y=b \sin{\left(n t \right)}$$
 
 `x = a*sin(m*t+delta); y = b*sin(n*t)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
-**Analytic domain:** Positive integer frequencies; [0,2*pi] guaranteed period, may retrace or have smaller period.
+**Domain:** Positive integer frequencies; [0,2*pi] guaranteed period, may retrace or have smaller period.
 
 **Geometry:** Crossings and tangencies depend on frequency and phase.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
-**Presets:** 3:2: {'m': 3, 'n': 2, 'delta': 0}; 5:4: {'m': 5, 'n': 4, 'delta': 0.4}.
+**Presets:** 3:2 {"m": 3, "n": 2, "delta": 0}; 5:4 {"m": 5, "n": 4, "delta": 0.4}.
 
 **Reference:** [MathCurve — Lissajous figure](https://mathcurve.com/courbes2d.gb/lissajous/lissajous.shtml).
 
@@ -1044,7 +1464,7 @@ $$r=a \left(\cos{\left(\theta \right)} + 1\right)$$
 
 `r = a*(1+cos(theta))`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -1052,17 +1472,89 @@ $$- a^{2} \left(x^{2} + y^{2}\right) + \left(- a x + x^{2} + y^{2}\right)^{2}=0$
 
 `(x**2+y**2-a*x)**2-a**2*(x**2+y**2) = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: equivalent.
+Plot bounds: [-5, 5, -5, 5]; relation: equivalent.
 
-**Analytic domain:** theta modulo 2*pi.
+**Domain:** theta modulo 2*pi.
 
 **Geometry:** One cusp at theta=pi; area 3*pi*a**2/2.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Cardioid](https://mathcurve.com/courbes2d.gb/cardioid/cardioid.shtml).
+
+---
+
+### Cayley sextic — `cayley-sextic`
+
+**Parameters:** `a=3` (positive).
+
+**Polar (canonical):**
+
+$$r=a \cos^{3}{\left(\frac{\theta}{3} \right)}$$
+
+`r = a*cos(theta/3)**3`
+
+Display intervals: [-3*pi/2, 3*pi/2].
+
+**Domain:** One traversal over [-3*pi/2,3*pi/2]; signed-radius convention.
+
+**Geometry:** Cusp at origin; other intersections are to be analyzed by kernel.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cayley sextic](https://mathcurve.com/courbes2d.gb/cayleysextic/cayleysextic.shtml).
+
+---
+
+### Cochleoid — `cochleoid`
+
+**Parameters:** `a=2` (positive).
+
+**Polar (canonical):**
+
+$$r=a \operatorname{sinc}{\left(\theta \right)}$$
+
+`r = a*sinc(theta)`
+
+Display intervals: [-8*pi, 8*pi].
+
+**Domain:** theta is real; sinc(theta)=sin(theta)/theta, with sinc(0)=1.
+
+**Geometry:** Multiple passages through origin at nonzero integer multiples of pi.
+
+**Capabilities:** sinc-removable-limit.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cochleoid](https://mathcurve.com/courbes2d.gb/cochleoid/cochleoid.shtml).
+
+---
+
+### Epispiral (twofold example) — `epispiral-two`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a}{\cos{\left(2 \theta \right)}}$$
+
+`r = a/cos(2*theta)`
+
+Display intervals: (-pi/4, pi/4).
+
+**Domain:** One central sector; poles excluded.
+
+**Geometry:** Secant radial law. Other sectors are related by rotation; complete family not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Epispiral (twofold example)](https://mathcurve.com/courbes2d.gb/epi/epi.shtml).
 
 ---
 
@@ -1076,7 +1568,7 @@ $$r=a + b \cos{\left(\theta \right)}$$
 
 `r = a+b*cos(theta)`
 
-Display domain: [0, 2*pi].
+Display intervals: [0, 2*pi].
 
 **Implicit:**
 
@@ -1084,15 +1576,15 @@ $$- a^{2} \left(x^{2} + y^{2}\right) + \left(- b x + x^{2} + y^{2}\right)^{2}=0$
 
 `(x**2+y**2-b*x)**2-a**2*(x**2+y**2) = 0`
 
-Plot window: [-5, 5, -5, 5]; relation: algebraic_consequence.
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
 
-**Analytic domain:** theta modulo 2*pi; signed radius allowed.
+**Domain:** theta modulo 2*pi; signed radius allowed.
 
 **Geometry:** a<b inner loop; a=b cusp; a>b no inner loop; implicit consequence may add isolated origin when a>b.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
-**Presets:** Inner loop: {'a': 1, 'b': 2}; Cardioid: {'a': 2, 'b': 2}; Dimpled: {'a': 3, 'b': 2}; Convex: {'a': 4, 'b': 2}.
+**Presets:** Inner loop {"a": 1, "b": 2}; Cardioid {"a": 2, "b": 2}; Dimpled {"a": 3, "b": 2}; Convex {"a": 4, "b": 2}.
 
 **Reference:** [MathCurve — Limaçon of Pascal](https://mathcurve.com/courbes2d.gb/limacon/limacon.shtml).
 
@@ -1108,65 +1600,41 @@ $$r=a \cos{\left(n \theta \right)}$$
 
 `r = a*cos(n*theta)`
 
-Display domain: [0, pi*(2-Mod(n,2))].
+Display intervals: [0, pi*(2-Mod(n,2))].
 
-**Analytic domain:** n positive integer; period pi for odd n, 2*pi for even n; signed radius essential.
+**Domain:** n positive integer; period pi for odd n, 2*pi for even n; signed radius essential.
 
 **Geometry:** Trace n petals for odd n; 2*n for even n; repeated origin is a multibranch point.
 
 **Capabilities:** signed-radius, Mod.
 
-**Presets:** Three petals: {'n': 3}; Eight petals: {'n': 4}.
+**Presets:** Three petals {"n": 3}; Eight petals {"n": 4}.
 
 **Reference:** [MathCurve — Polar rose](https://mathcurve.com/courbes2d.gb/rosace/rosace.shtml).
 
 ---
 
-### Cochleoid — `cochleoid`
+### Sinusoidal spiral (n=3 sector) — `sinusoidal-spiral-three`
 
-**Parameters:** `a=2` (positive).
-
-**Polar (canonical):**
-
-$$r=a \operatorname{sinc}{\left(\theta \right)}$$
-
-`r = a*sinc(theta)`
-
-Display domain: [-8*pi, 8*pi].
-
-**Analytic domain:** theta is real; sinc(theta)=sin(theta)/theta, with sinc(0)=1.
-
-**Geometry:** Multiple passages through origin at nonzero integer multiples of pi.
-
-**Capabilities:** sinc-removable-limit.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Cochleoid](https://mathcurve.com/courbes2d.gb/cochleoid/cochleoid.shtml).
-
----
-
-### Cayley sextic — `cayley-sextic`
-
-**Parameters:** `a=3` (positive).
+**Parameters:** `a=1` (positive).
 
 **Polar (canonical):**
 
-$$r=a \cos^{3}{\left(\frac{\theta}{3} \right)}$$
+$$r=a \sqrt[3]{\cos{\left(3 \theta \right)}}$$
 
-`r = a*cos(theta/3)**3`
+`r = a*cos(3*theta)**(1/3)`
 
-Display domain: [-3*pi/2, 3*pi/2].
+Display intervals: [-pi/6, pi/6].
 
-**Analytic domain:** One traversal over [-3*pi/2,3*pi/2]; signed-radius convention.
+**Domain:** One radial sector where cos(3 theta) is nonnegative.
 
-**Geometry:** Cusp at origin; other intersections are to be analyzed by kernel.
+**Geometry:** Real cubic-root radial law; other sectors require explicit branch conventions.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
-**Reference:** [MathCurve — Cayley sextic](https://mathcurve.com/courbes2d.gb/cayleysextic/cayleysextic.shtml).
+**Reference:** [MathCurve — Sinusoidal spiral (n=3 sector)](https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml).
 
 ---
 
@@ -1182,65 +1650,17 @@ $$r=a \theta$$
 
 `r = a*theta`
 
-Display domain: [0, 8*pi].
+Display intervals: [0, 8*pi].
 
-**Analytic domain:** theta>=0 chosen as one outward branch; optional signed extension.
+**Domain:** theta>=0 chosen as one outward branch; optional signed extension.
 
 **Geometry:** Equal radial spacing 2*pi*a between turns.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Archimedean spiral](https://mathcurve.com/courbes2d.gb/archimede/archimede.shtml).
-
----
-
-### Logarithmic spiral — `logarithmic-spiral`
-
-**Parameters:** `a=1` (positive), `b=0.12` (any real, nonzero).
-
-**Polar (canonical):**
-
-$$r=a e^{b \theta}$$
-
-`r = a*exp(b*theta)`
-
-Display domain: [-4*pi, 4*pi].
-
-**Analytic domain:** theta is real; b nonzero.
-
-**Geometry:** Constant angle between radius and tangent; origin approached asymptotically in one direction; b=0 circle excluded.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Logarithmic spiral](https://mathcurve.com/courbes2d.gb/logarithmic/logarithmic.shtml).
-
----
-
-### Golden spiral — `golden-spiral`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Polar (canonical):**
-
-$$r=a e^{\frac{2 \theta \log{\left(\frac{1}{2} + \frac{\sqrt{5}}{2} \right)}}{\pi}}$$
-
-`r = a*exp(2*log((1+sqrt(5))/2)*theta/pi)`
-
-Display domain: [-4*pi, 4*pi].
-
-**Analytic domain:** theta is real.
-
-**Geometry:** Radius multiplies by golden ratio after quarter-turn.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Golden spiral](https://mathcurve.com/courbes2d.gb/logarithmic/spiraledor.shtml).
 
 ---
 
@@ -1254,23 +1674,71 @@ $$r=a s \sqrt{\theta}$$
 
 `r = s*a*sqrt(theta)`
 
-Display domain: [0, 8*pi].
+Display intervals: [0, 8*pi].
 
-**Analytic domain:** theta>=0; signed branch s=±1; render both to show entire family.
+**Domain:** theta>=0; signed branch s=±1; render both to show entire family.
 
 **Geometry:** Both branches share origin; using u=sqrt(theta) gives regular parameter there.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
-**Presets:** Opposite branch: {'s': -1}.
+**Presets:** Opposite branch {"s": -1}.
 
 **Reference:** [MathCurve — Fermat spiral](https://mathcurve.com/courbes2d.gb/fermat/fermatspirale.shtml).
 
 ---
 
+### Galilean spiral (quadratic-radius case) — `galilean-spiral`
+
+**Parameters:** `a=0.025` (positive).
+
+**Polar (canonical):**
+
+$$r=a \theta^{2}$$
+
+`r = a*theta**2`
+
+Display intervals: [0, 8*pi].
+
+**Domain:** theta>=0 chosen branch; zero radial offset case.
+
+**Geometry:** Quadratic radius growth; derivative vanishes at origin in this parameterization.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Galilean spiral (quadratic-radius case)](https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml).
+
+---
+
+### Golden spiral — `golden-spiral`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=a e^{\frac{2 \theta \log{\left(\frac{1}{2} + \frac{\sqrt{5}}{2} \right)}}{\pi}}$$
+
+`r = a*exp(2*log((1+sqrt(5))/2)*theta/pi)`
+
+Display intervals: [-4*pi, 4*pi].
+
+**Domain:** theta is real.
+
+**Geometry:** Radius multiplies by golden ratio after quarter-turn.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Golden spiral](https://mathcurve.com/courbes2d.gb/logarithmic/spiraledor.shtml).
+
+---
+
 ### Hyperbolic spiral — `hyperbolic-spiral`
 
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
+**Parameters:** `a=1` (positive).
 
 **Polar (canonical):**
 
@@ -1278,13 +1746,13 @@ $$r=\frac{a}{\theta}$$
 
 `r = a/theta`
 
-Display domain: [0.15, 8*pi].
+Display intervals: [0.15, 8*pi].
 
-**Analytic domain:** theta>0 chosen branch; pole at theta=0 excluded.
+**Domain:** theta>0 chosen branch; pole at theta=0 excluded.
 
 **Geometry:** As theta→∞, r→0; asymptotic line y=a as theta→0+.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -1302,13 +1770,13 @@ $$r=\frac{a s}{\sqrt{\theta}}$$
 
 `r = s*a/sqrt(theta)`
 
-Display domain: [0.1, 8*pi].
+Display intervals: [0.1, 8*pi].
 
-**Analytic domain:** theta>0; choose signed branch s=±1.
+**Domain:** theta>0; choose signed branch s=±1.
 
 **Geometry:** Origin approached as theta grows.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
@@ -1316,27 +1784,51 @@ Display domain: [0.1, 8*pi].
 
 ---
 
-### Galilean spiral (quadratic-radius case) — `galilean-spiral`
+### Logarithmic spiral — `logarithmic-spiral`
 
-**Parameters:** `a=0.025` (positive).
+**Parameters:** `a=1` (positive), `b=0.12` (any real, nonzero).
 
 **Polar (canonical):**
 
-$$r=a \theta^{2}$$
+$$r=a e^{b \theta}$$
 
-`r = a*theta**2`
+`r = a*exp(b*theta)`
 
-Display domain: [0, 8*pi].
+Display intervals: [-4*pi, 4*pi].
 
-**Analytic domain:** theta>=0 chosen branch; zero radial offset case.
+**Domain:** theta is real; b nonzero.
 
-**Geometry:** Quadratic radius growth; derivative vanishes at origin in this parameterization.
+**Geometry:** Constant angle between radius and tangent; origin approached asymptotically in one direction; b=0 circle excluded.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
-**Reference:** [MathCurve — Galilean spiral (quadratic-radius case)](https://mathcurve.com/courbes2d.gb/galilee/galilee.shtml).
+**Reference:** [MathCurve — Logarithmic spiral](https://mathcurve.com/courbes2d.gb/logarithmic/logarithmic.shtml).
+
+---
+
+### Poinsot spiral (sech branch) — `poinsot-sech`
+
+**Parameters:** `a=1` (positive), `b=0.5` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a}{\cosh{\left(b \theta \right)}}$$
+
+`r = a/cosh(b*theta)`
+
+Display intervals: [-6*pi, 6*pi].
+
+**Domain:** Finite chart of theta real.
+
+**Geometry:** Radius decays exponentially at large absolute angle.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Poinsot spiral (sech branch)](https://mathcurve.com/courbes2d.gb/poinsot/poinsot.shtml).
 
 ---
 
@@ -1352,9 +1844,9 @@ $$x=t^{3} x_{3} + t^{2} x_{2} \left(3 - 3 t\right) + 3 t x_{1} \left(1 - t\right
 
 `x = (1-t)**3*x0+3*(1-t)**2*t*x1+3*(1-t)*t**2*x2+t**3*x3; y = (1-t)**3*y0+3*(1-t)**2*t*y1+3*(1-t)*t**2*y2+t**3*y3`
 
-Display domain: [0, 1].
+Display intervals: [0, 1].
 
-**Analytic domain:** t∈[0,1]; control points arbitrary real.
+**Domain:** t∈[0,1]; control points arbitrary real.
 
 **Geometry:** Endpoint interpolation; tangents 3(P1-P0),3(P3-P2); may self-intersect.
 
@@ -1376,9 +1868,9 @@ $$x=\frac{t^{2} x_{2} + 2 t w x_{1} \left(1 - t\right) + x_{0} \left(1 - t\right
 
 `x = ((1-t)**2*x0+2*w*t*(1-t)*x1+t**2*x2)/((1-t)**2+2*w*t*(1-t)+t**2); y = ((1-t)**2*y0+2*w*t*(1-t)*y1+t**2*y2)/((1-t)**2+2*w*t*(1-t)+t**2)`
 
-Display domain: [0, 1].
+Display intervals: [0, 1].
 
-**Analytic domain:** t∈[0,1], w>0, endpoint weights 1.
+**Domain:** t∈[0,1], w>0, endpoint weights 1.
 
 **Geometry:** Default approximates exact quarter unit circle with w=sqrt(2)/2.
 
@@ -1392,33 +1884,9 @@ Display domain: [0, 1].
 
 ## Transcendental
 
-### Tractrix — `tractrix`
-
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
-
-**Parametric (canonical):**
-
-$$x=a \left(t - \tanh{\left(t \right)}\right)\quad y=\frac{a}{\cosh{\left(t \right)}}$$
-
-`x = a*(t-tanh(t)); y = a/cosh(t)`
-
-Display domain: [-5, 5].
-
-**Analytic domain:** t real; two arms join at t=0; one arm t>0.
-
-**Geometry:** Cusp at (0,a); horizontal asymptote y=0.
-
-**Capabilities:** standard expression and plotting support.
-
-**Presets:** default.
-
-**Reference:** [MathCurve — Tractrix](https://mathcurve.com/courbes2d.gb/tractrice/tractrice.shtml).
-
----
-
 ### Catenary — `catenary`
 
-**Parameters:** `a=1` (positive), `s=1` (-1 or 1).
+**Parameters:** `a=1` (positive).
 
 **Explicit (canonical):**
 
@@ -1426,17 +1894,65 @@ $$y=a \cosh{\left(\frac{x}{a} \right)}$$
 
 `y = a*cosh(x/a)`
 
-Display domain: [-3*a, 3*a].
+Display intervals: [-3*a, 3*a].
 
-**Analytic domain:** x is real.
+**Domain:** x is real.
 
 **Geometry:** Vertex (0,a); curvature 1/(a*cosh(x/a)**2).
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Catenary](https://mathcurve.com/courbes2d.gb/chainette/chainette.shtml).
+
+---
+
+### Catenary of equal strength — `catenary-equal-strength`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=- a \log{\left(\cos{\left(\frac{x}{a} \right)} \right)}$$
+
+`y = -a*log(cos(x/a))`
+
+Display intervals: (-pi*a/2, pi*a/2).
+
+**Domain:** Open interval between the two vertical asymptotes.
+
+**Geometry:** Logarithmic cosine curve; not the ordinary cosh catenary.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Catenary of equal strength](https://mathcurve.com/courbes2d.gb/chainettedegaleresistance/chainettedegaleresistance.shtml).
+
+---
+
+### Dinostratus quadratrix (arc) — `dinostratus-quadratrix`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a t \cos{\left(t \right)}}{\sin{\left(t \right)}}\quad y=a t$$
+
+`x = a*t*cos(t)/sin(t); y = a*t`
+
+Display intervals: [0.001, pi/2].
+
+**Domain:** Bounded chart excludes t=0; limiting point (a,0).
+
+**Geometry:** The ratio of rotation angle and uniform displacement produces a quadratrix.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Dinostratus quadratrix (arc)](https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml).
 
 ---
 
@@ -1450,17 +1966,41 @@ $$y=a e^{- \frac{\left(- \mu + x\right)^{2}}{2 \sigma^{2}}}$$
 
 `y = a*exp(-(x-mu)**2/(2*sigma**2))`
 
-Display domain: [mu-5*sigma, mu+5*sigma].
+Display intervals: [mu-5*sigma, mu+5*sigma].
 
-**Analytic domain:** x is real; sigma>0.
+**Domain:** x is real; sigma>0.
 
 **Geometry:** Peak y=a at x=mu; inflections at mu±sigma.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Gaussian curve](https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml).
+
+---
+
+### Logarithmic curve — `logarithmic-curve`
+
+**Parameters:** `a=1` (positive).
+
+**Explicit (canonical):**
+
+$$y=a \log{\left(x \right)}$$
+
+`y = a*log(x)`
+
+Display intervals: [0.02, 6].
+
+**Domain:** x>0; natural logarithm.
+
+**Geometry:** Inverse of an exponential after rescaling.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Logarithmic curve](https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml).
 
 ---
 
@@ -1474,16 +2014,40 @@ $$y=a \sin{\left(b x + \delta \right)}$$
 
 `y = a*sin(b*x+delta)`
 
-Display domain: [-2*pi, 2*pi].
+Display intervals: [-2*pi, 2*pi].
 
-**Analytic domain:** x is real; b>0.
+**Domain:** x is real; b>0.
 
 **Geometry:** Period 2*pi/b, successive inflection points where y=0.
 
-**Capabilities:** standard expression and plotting support.
+**Capabilities:** standard expressions and plotting.
 
 **Presets:** default.
 
 **Reference:** [MathCurve — Sinusoid](https://mathcurve.com/courbes2d.gb/sinusoid/sinusoid.shtml).
+
+---
+
+### Tractrix — `tractrix`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(t - \tanh{\left(t \right)}\right)\quad y=\frac{a}{\cosh{\left(t \right)}}$$
+
+`x = a*(t-tanh(t)); y = a/cosh(t)`
+
+Display intervals: [-5, 5].
+
+**Domain:** t real; two arms join at t=0; one arm t>0.
+
+**Geometry:** Cusp at (0,a); horizontal asymptote y=0.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Tractrix](https://mathcurve.com/courbes2d.gb/tractrice/tractrice.shtml).
 
 ---

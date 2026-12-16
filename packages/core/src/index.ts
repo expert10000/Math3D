@@ -357,3 +357,6 @@ export * from "./architectureNativeSourceCatalog";
 export * from "./architectureImplementationIndex";
 
 export * from "./architectureDependencies";
+
+export * from "./atlas/atlasRegistry";
+export * from "./atlas/atlasDocuments";

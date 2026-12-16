@@ -1,3 +1,5 @@
+import { curveAtlasRegistry } from "@math3d/core";
+import { AtlasCataloguePanel } from "../components/AtlasCataloguePanel";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getGraph2DInteractivePreset, hasGraph2DInteractivePreset, getGraph2DGuidedConcepts, getGraph2DGuidedPreset,
   GRAPH2D_PRESET_CATEGORIES, graph2DPresetPreviewKey, type Graph2DGuidedConcept,
@@ -75,7 +77,8 @@ export function GraphGalleryDialog({onClose,onOpen,onResume,onCopy,onExportProje
   },[]);
   const items=(catalog?.filter(query,category)??[]).filter(item=>featured?item.featuredOrder!==null:collection==="Favorites"?preferences.value.favorites.includes(item.id):collection==="Recent"?preferences.value.recent.includes(item.id):true)
     .sort((a,b)=>featured?(a.featuredOrder??0)-(b.featuredOrder??0):collection==="Recent"?preferences.value.recent.indexOf(a.id)-preferences.value.recent.indexOf(b.id):0);
-  const unavailable=(collection==="Favorites"?preferences.value.favorites:collection==="Recent"?preferences.value.recent:[]).filter(id=>catalog&&!catalog.get(id));
+  const atlasRecent=collection==="Recent"?preferences.value.recent.flatMap(id=>id.startsWith("atlas-")&&curveAtlasRegistry.get(id.slice(6))?[curveAtlasRegistry.get(id.slice(6))!]:[]):[];
+  const unavailable=(collection==="Favorites"?preferences.value.favorites:collection==="Recent"?preferences.value.recent:[]).filter(id=>catalog&&!catalog.get(id)&&!atlasRecent.some(e=>"atlas-"+e.id===id));
   const image=(preset:Graph2DPreset)=>{const src=previewURL(preset);return src?<img src={src} alt={`${preset.title} graph preview`} width={320} height={180}/>:<div className="graph-gallery-image-fallback">Preview unavailable. The editable scene can still be opened.</div>;};
   const interactive=(preset:Graph2DPreset)=>{
     const variant=getGraph2DInteractivePreset(preset);if(!variant)return null;
@@ -93,11 +96,11 @@ export function GraphGalleryDialog({onClose,onOpen,onResume,onCopy,onExportProje
     {error&&<p role="alert" className="graph-gallery-error">{error} Current work remains open.</p>}
     {preferences.error&&<div className="graph-gallery-error" role="alert">{preferences.error} <button type="button" onClick={()=>{try{const value=emptyGraphGalleryPreferences();localStorage.setItem(GRAPH_GALLERY_PREFERENCES_KEY,JSON.stringify(value));setPreferences({value,error:null});}catch(error){setPreferences(p=>({...p,error:(error as Error).message}));}}}>Reset local favorites/recent</button></div>}
     <div className="graph-gallery-controls"><label>Search graphs<input ref={searchRef} type="search" value={query} onChange={e=>{setQuery(e.target.value);if(featured||collection==="Learn")setCollection("All scenes");}} placeholder="Try roses, tangent or gaps"/></label>
-      <div className="graph-gallery-tabs" aria-label="Gallery collection">{["Featured","All scenes","Favorites","Recent","Learn","My Graphs","View local file"].map(tab=><button key={tab} type="button" aria-pressed={collection===tab}
+      <div className="graph-gallery-tabs" aria-label="Gallery collection">{["Featured","All scenes","Favorites","Recent","Learn","My Graphs","Curve Atlas","View local file"].map(tab=><button key={tab} type="button" aria-pressed={collection===tab}
         onClick={()=>{setCollection(tab);setCategory("All");setQuery("");setSelected(null);setSelectedGuide(null);}}>{tab}</button>)}</div></div>
-    {collection!=="Learn"&&collection!=="My Graphs"&&collection!=="View local file"&&<div className="graph-gallery-categories" aria-label="Graph categories">{["All",...GRAPH2D_PRESET_CATEGORIES].map(c=><button type="button" key={c} aria-pressed={category===c}
+    {collection!=="Learn"&&collection!=="My Graphs"&&collection!=="View local file"&&collection!=="Curve Atlas"&&<div className="graph-gallery-categories" aria-label="Graph categories">{["All",...GRAPH2D_PRESET_CATEGORIES].map(c=><button type="button" key={c} aria-pressed={category===c}
       onClick={()=>{setCategory(c as Graph2DPresetCategory|"All");if(featured)setCollection("All scenes");setSelected(null);}}>{c}</button>)}</div>}
-    {collection==="View local file"?<section aria-label="Read-only local Graph viewer" data-testid="graph-gallery-local-viewer" className="graph-gallery-local-viewer">
+    {collection==="Curve Atlas"?<AtlasCataloguePanel mode="curve" query={query} onOpenCurve={onOpen}/>:collection==="View local file"?<section aria-label="Read-only local Graph viewer" data-testid="graph-gallery-local-viewer" className="graph-gallery-local-viewer">
       <h3>View a local Graph file</h3>
       <p>Read a Math3D Graph document, workspace or handoff without changing the current project. This view is local and offline; it does not upload or publish a link. Static HTML reports are available through Graph publication export.</p>
       <label>Choose Graph JSON <input type="file" accept="application/json,.json" data-testid="graph-local-view-file"
@@ -178,6 +181,7 @@ export function GraphGalleryDialog({onClose,onOpen,onResume,onCopy,onExportProje
             <button type="button" aria-label={`Preview ${preset.title}`} onClick={()=>setSelected(preset)}>Preview</button>
             <button type="button" className="graph-gallery-favorite" aria-label={`Favorite ${preset.title}`} aria-pressed={preferences.value.favorites.includes(preset.id)} onClick={()=>favorite(preset.id)}><span aria-hidden="true">{preferences.value.favorites.includes(preset.id)?"★":"☆"}</span></button></div></div>
       </article>)}</div>{catalog&&!items.length&&<p>{collection==="Favorites"?"No matching favorites. Bookmark a scene with its star button.":collection==="Recent"?"No matching recent scenes. Open a graph from the gallery to start.":"No scenes match these filters. Try another search or category."}</p>}
+      {atlasRecent.length>0&&<section aria-label="Recently opened Curve Atlas references"><h3>Curve Atlas</h3><p>Browse a definition or reopen your exact saved copy in My Graphs.</p>{atlasRecent.map(e=><button type="button" key={e.id} onClick={()=>{setCollection("Curve Atlas");setCategory("All");setQuery(e.id);}}>{e.name}</button>)}</section>}
       {unavailable.length>0&&<section aria-label="Unavailable gallery entries"><p>These examples are unavailable in this catalog version. Your saved projects remain available.</p>{unavailable.map(id=><div key={id}>{id}{collection==="Favorites"&&<button type="button" onClick={()=>favorite(id)}>Remove favorite {id}</button>}</div>)}</section>}</>}
     {checkpoints.length>0&&<details className="graph-gallery-preserved"><summary>Preserved projects ({checkpoints.length})</summary>
       <p>Resume a previous Graph workspace. The current one is preserved before switching.</p>

@@ -1,0 +1,12 @@
+.atlas-catalogue { display:grid; gap:.65rem; min-width:0; padding:.75rem; border:1px solid currentColor; border-radius:.5rem; }
+.atlas-catalogue h3,.atlas-catalogue p { margin:.3rem 0; }
+.atlas-catalogue label { display:grid; gap:.25rem; min-width:0; }
+.atlas-catalogue input,.atlas-catalogue select { min-width:0; width:100%; box-sizing:border-box; }
+.atlas-catalogue-entry { display:grid; gap:.5rem; min-width:0; }
+.atlas-catalogue-entry dl { margin:0; }
+.atlas-catalogue-entry dd { margin:0 0 .4rem; overflow-wrap:anywhere; }
+.atlas-catalogue-entry fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.5rem; min-width:0; }
+.atlas-catalogue-entry fieldset small { overflow-wrap:anywhere; }
+
+.atlas-catalogue-formula { overflow-x:auto; min-width:0; }
+.atlas-catalogue-tabs { display:flex; flex-wrap:wrap; gap:.4rem; }

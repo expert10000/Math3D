@@ -1,12 +1,12 @@
 # Mathematical Atlas candidate catalogues
 
-Independent mathematical reference data, staged for future native Math3D integration. This directory does not modify the runtime or enable unqualified recipes in the public Atlas.
+Independent mathematical reference data and the source of the generated native registry. The Graph Gallery and Surface workspace expose eligible representations as editable native copies; public Atlas v1 remains unchanged.
 
 | Catalogue | Entries | Representations | Offline scenarios |
 |---|---:|---:|---:|
-| [2D curves](curves/README.md) | 52 | 79 | 77/77 |
-| [Surfaces](surfaces/README.md) | 54 | 84 | 64/64 |
-| Total | 106 | 163 | 141/141 |
+| [2D curves](curves/README.md) | 73 | 106 | 98/98 |
+| [Surfaces](surfaces/README.md) | 67 | 97 | 77/77 |
+| Total | 140 | 203 | 175/175 |
 
 ## Use the alphabetical indexes
 
@@ -22,6 +22,8 @@ python -m pip install sympy numpy jsonschema
 python docs/reference/atlas-candidates/curves/verify_catalog.py
 python docs/reference/atlas-candidates/surfaces/verify_surface_catalog.py
 python docs/reference/atlas-candidates/validate_catalogues.py
+python docs/reference/atlas-candidates/generate_atlas_registry.py --check
+python docs/reference/atlas-candidates/generate_reference_docs.py --check
 ```
 
 Actual saved evidence is in the two verification reports. These checks are independent of the Math3D runtime. They do not prove global topology, singularity classification, or source-image transcription. Surface Atlas v1 remains the existing seven allowlisted native recipes. Candidate data should be parsed into a validated AST through an allowlisted adapter; never evaluate arbitrary source strings.

@@ -225,11 +225,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -393,11 +388,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -462,11 +452,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -532,11 +517,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -601,11 +581,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -677,11 +652,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -747,11 +717,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -1559,11 +1524,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -1812,11 +1772,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -1870,11 +1825,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2175,11 +2125,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2294,11 +2239,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2561,11 +2501,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2619,11 +2554,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2675,11 +2605,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -2945,11 +2870,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -3015,11 +2935,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -3400,11 +3315,6 @@
           "type": "real",
           "default": 1,
           "constraint": "positive"
-        },
-        "s": {
-          "type": "integer",
-          "default": 1,
-          "constraint": "-1 or 1"
         }
       },
       "representations": [
@@ -3661,6 +3571,1245 @@
         "math3dRuntimeQualified": false,
         "sourceImageFormulaTranscribed": false
       }
+    },
+    {
+      "id": "rectangular-hyperbola",
+      "name": "Rectangular hyperbola (xy = a²)",
+      "category": "conic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "a**2/x"
+          },
+          "plotIntervals": [
+            {
+              "min": "-5",
+              "max": "0",
+              "includeMin": true,
+              "includeMax": false
+            },
+            {
+              "min": "0",
+              "max": "5",
+              "includeMin": false,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=\\frac{a^{2}}{x}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x*y-a**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- a^{2} + x y=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Two disconnected branches; x=0 excluded. Implicit representation covers both; explicit negative branch and positive branch are separate intervals.",
+      "geometryNotes": "Perpendicular asymptotes.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/hyperbole/hyperboleequilatere.shtml",
+        "indexLinkId": 69,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "hyperbola"
+      ]
+    },
+    {
+      "id": "booth-oval",
+      "name": "Booth oval (positive coefficients)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "sqrt(a**2*cos(theta)**2+b**2*sin(theta)**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=\\sqrt{a^{2} \\cos^{2}{\\left(\\theta \\right)} + b^{2} \\sin^{2}{\\left(\\theta \\right)}}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x**2+y**2)**2-a**2*x**2-b**2*y**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "algebraic_consequence",
+          "latex": "- a^{2} x^{2} - b^{2} y^{2} + \\left(x^{2} + y^{2}\\right)^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a,b positive. The implicit polynomial additionally has an isolated origin.",
+      "geometryNotes": "Closed quartic oval.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/booth/booth.shtml",
+        "indexLinkId": 63,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "catenary-equal-strength",
+      "name": "Catenary of equal strength",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "-a*log(cos(x/a))"
+          },
+          "plotIntervals": [
+            {
+              "min": "-pi*a/2",
+              "max": "pi*a/2",
+              "includeMin": false,
+              "includeMax": false
+            }
+          ],
+          "latex": "y=- a \\log{\\left(\\cos{\\left(\\frac{x}{a} \\right)} \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Open interval between the two vertical asymptotes.",
+      "geometryNotes": "Logarithmic cosine curve; not the ordinary cosh catenary.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/chainettedegaleresistance/chainettedegaleresistance.shtml",
+        "indexLinkId": 82,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "catenary"
+      ]
+    },
+    {
+      "id": "dinostratus-quadratrix",
+      "name": "Dinostratus quadratrix (arc)",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t*cos(t)/sin(t)",
+            "y": "a*t"
+          },
+          "plotIntervals": [
+            {
+              "min": "0.001",
+              "max": "pi/2",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a t \\cos{\\left(t \\right)}}{\\sin{\\left(t \\right)}}\\quad y=a t"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Bounded chart excludes t=0; limiting point (a,0).",
+      "geometryNotes": "The ratio of rotation angle and uniform displacement produces a quadratrix.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/dinostrate/dinostrate.shtml",
+        "indexLinkId": 129,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "logarithmic-curve",
+      "name": "Logarithmic curve",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "a*log(x)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0.02",
+              "max": "6",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=a \\log{\\left(x \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "x>0; natural logarithm.",
+      "geometryNotes": "Inverse of an exponential after rescaling.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/logarithmic/courbelogarithmique.shtml",
+        "indexLinkId": 147,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "maclaurin-trisectrix",
+      "name": "Maclaurin trisectrix",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(3-t**2)/(1+t**2)",
+            "y": "a*t*(3-t**2)/(1+t**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-5",
+              "max": "5",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a \\left(3 - t^{2}\\right)}{t^{2} + 1}\\quad y=\\frac{a t \\left(3 - t^{2}\\right)}{t^{2} + 1}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(a+x)*y**2-x**2*(3*a-x)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- x^{2} \\left(3 a - x\\right) + y^{2} \\left(a + x\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Rational chart; t real; finite display interval.",
+      "geometryNotes": "Nodal cubic; reflected orientations are equivalent conventions.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/maclaurin/maclaurin.shtml",
+        "indexLinkId": 186,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "epispiral-two",
+      "name": "Epispiral (twofold example)",
+      "category": "polar",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a/cos(2*theta)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-pi/4",
+              "max": "pi/4",
+              "includeMin": false,
+              "includeMax": false
+            }
+          ],
+          "latex": "r=\\frac{a}{\\cos{\\left(2 \\theta \\right)}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One central sector; poles excluded.",
+      "geometryNotes": "Secant radial law. Other sectors are related by rotation; complete family not asserted.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/epi/epi.shtml",
+        "indexLinkId": 106,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "cubical-hyperbola",
+      "name": "Cubical hyperbola",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "a**3/x**2"
+          },
+          "plotIntervals": [
+            {
+              "min": "-5",
+              "max": "0",
+              "includeMin": true,
+              "includeMax": false
+            },
+            {
+              "min": "0",
+              "max": "5",
+              "includeMin": false,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=\\frac{a^{3}}{x^{2}}"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x**2*y-a**3"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- a^{3} + x^{2} y=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "x nonzero; two intervals.",
+      "geometryNotes": "Third-degree inverse-square graph.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/hyperbolecubique/hyperbolecubique.shtml",
+        "indexLinkId": 167,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "nodal-cubic",
+      "name": "Nodal cubic (example)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "t**2-a",
+            "y": "t*(t**2-a)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=- a + t^{2}\\quad y=t \\left(- a + t^{2}\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "y**2-x**2*(x+a)"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- x^{2} \\left(a + x\\right) + y^{2}=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a>0; t real.",
+      "geometryNotes": "Node at the origin with two distinct tangents.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/noeud/noeud.shtml",
+        "indexLinkId": 196,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "fermat-quartic",
+      "name": "Fermat quartic (real locus)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "x**4+y**4-a**4"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- a^{4} + x^{4} + y^{4}=0",
+          "witnesses": [
+            {
+              "x": "a",
+              "y": "0"
+            },
+            {
+              "x": "0",
+              "y": "a"
+            },
+            {
+              "x": "-a",
+              "y": "0"
+            },
+            {
+              "x": "0",
+              "y": "-a"
+            }
+          ]
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Real quartic in a bounded contour box.",
+      "geometryNotes": "Closed real locus; degree-four Fermat example.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/fermat/fermatcourbe.shtml",
+        "indexLinkId": 148,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "superellipse"
+      ]
+    },
+    {
+      "id": "constant-width-harmonic",
+      "name": "Constant-width harmonic oval",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "a>8*abs(b)"
+        },
+        "b": {
+          "type": "real",
+          "default": 0.15,
+          "constraint": "abs(b)<a/8"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "(a+b*cos(3*t))*cos(t)+3*b*sin(3*t)*sin(t)",
+            "y": "(a+b*cos(3*t))*sin(t)-3*b*sin(3*t)*cos(t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=3 b \\sin{\\left(t \\right)} \\sin{\\left(3 t \\right)} + \\left(a + b \\cos{\\left(3 t \\right)}\\right) \\cos{\\left(t \\right)}\\quad y=- 3 b \\sin{\\left(3 t \\right)} \\cos{\\left(t \\right)} + \\left(a + b \\cos{\\left(3 t \\right)}\\right) \\sin{\\left(t \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Support function h=a+b cos(3t), positive radius of curvature a-8b cos(3t).",
+      "geometryNotes": "Strictly convex oval of constant width 2a.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml",
+        "indexLinkId": 84,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "uniform-cubic-spline-segment",
+      "name": "Uniform cubic spline (one segment)",
+      "category": "design",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t",
+            "y": "a*(1-3*t+3*t**2-2*t**3)/6"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a t\\quad y=\\frac{a \\left(- 2 t^{3} + 3 t^{2} - 3 t + 1\\right)}{6}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One uniform cubic B-spline polynomial segment; fixed control polygon.",
+      "geometryNotes": "Illustrative segment, not a general spline editor.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/spline/spline.shtml",
+        "indexLinkId": 236,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "bezier-cubic"
+      ]
+    },
+    {
+      "id": "sinusoidal-spiral-three",
+      "name": "Sinusoidal spiral (n=3 sector)",
+      "category": "polar",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a*cos(3*theta)**(1/3)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-pi/6",
+              "max": "pi/6",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=a \\sqrt[3]{\\cos{\\left(3 \\theta \\right)}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One radial sector where cos(3 theta) is nonnegative.",
+      "geometryNotes": "Real cubic-root radial law; other sectors require explicit branch conventions.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/spiralesinusoidale/spiralesinusoidale.shtml",
+        "indexLinkId": 181,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "cartesian-oval",
+      "name": "Cartesian oval (weighted distances)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "w": {
+          "type": "real",
+          "default": 0.6,
+          "constraint": "positive"
+        },
+        "c": {
+          "type": "real",
+          "default": 3,
+          "constraint": "c>a*(1+w)"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "sqrt((x-a)**2+y**2)+w*sqrt((x+a)**2+y**2)-c"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "equivalent",
+          "latex": "- c + w \\sqrt{y^{2} + \\left(a + x\\right)^{2}} + \\sqrt{y^{2} + \\left(- a + x\\right)^{2}}=0",
+          "witnesses": [
+            {
+              "x": "(c+a*(1-w))/(1+w)",
+              "y": "0"
+            },
+            {
+              "x": "(-c+a*(1-w))/(1+w)",
+              "y": "0"
+            }
+          ]
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive weights and level c>a(1+w); real distance locus.",
+      "geometryNotes": "Weighted sum of distances to two foci; square-root form avoids extraneous algebraic roots.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/descartes/descartes.shtml",
+        "indexLinkId": 42,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "joukowski-circle",
+      "name": "Joukowski image of an offset circle",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 2,
+          "constraint": "b!=c"
+        },
+        "c": {
+          "type": "real",
+          "default": 0.5,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "c+b*cos(t)+a**2*(c+b*cos(t))/((c+b*cos(t))**2+(b*sin(t))**2)",
+            "y": "b*sin(t)-a**2*b*sin(t)/((c+b*cos(t))**2+(b*sin(t))**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a^{2} \\left(b \\cos{\\left(t \\right)} + c\\right)}{b^{2} \\sin^{2}{\\left(t \\right)} + \\left(b \\cos{\\left(t \\right)} + c\\right)^{2}} + b \\cos{\\left(t \\right)} + c\\quad y=- \\frac{a^{2} b \\sin{\\left(t \\right)}}{b^{2} \\sin^{2}{\\left(t \\right)} + \\left(b \\cos{\\left(t \\right)} + c\\right)^{2}} + b \\sin{\\left(t \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Input circle avoids the origin when b is unequal to c.",
+      "geometryNotes": "Image under w=z+a²/z; example of a conformal-map construction.",
+      "requiresCapabilities": [
+        "domain-filter"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/joukowski/joukowski.shtml",
+        "indexLinkId": 175,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "evolute-ellipse",
+      "name": "Evolute of an ellipse",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "a>b>0"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "0<b<a"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "(a**2-b**2)*cos(t)**3/a",
+            "y": "(b**2-a**2)*sin(t)**3/b"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{\\left(a^{2} - b^{2}\\right) \\cos^{3}{\\left(t \\right)}}{a}\\quad y=\\frac{\\left(- a^{2} + b^{2}\\right) \\sin^{3}{\\left(t \\right)}}{b}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "a>b>0.",
+      "geometryNotes": "Locus of curvature centers; four cusps.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/developpee/developpee.shtml",
+        "indexLinkId": 146,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse",
+        "astroid"
+      ]
+    },
+    {
+      "id": "pedal-ellipse",
+      "name": "Pedal of an ellipse (central pole)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 2,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*b**2*cos(t)/(b**2*cos(t)**2+a**2*sin(t)**2)",
+            "y": "a**2*b*sin(t)/(b**2*cos(t)**2+a**2*sin(t)**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a b^{2} \\cos{\\left(t \\right)}}{a^{2} \\sin^{2}{\\left(t \\right)} + b^{2} \\cos^{2}{\\left(t \\right)}}\\quad y=\\frac{a^{2} b \\sin{\\left(t \\right)}}{a^{2} \\sin^{2}{\\left(t \\right)} + b^{2} \\cos^{2}{\\left(t \\right)}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive semiaxes.",
+      "geometryNotes": "Foot of the perpendicular from the origin to each ellipse tangent.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/podaire/podaire.shtml",
+        "indexLinkId": 206,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse"
+      ]
+    },
+    {
+      "id": "sluze-conchoid",
+      "name": "Conchoid of de Sluze",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": -2,
+          "constraint": "any real"
+        },
+        "b": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "b+a/(1+t**2)",
+            "y": "t*(b+a/(1+t**2))"
+          },
+          "plotIntervals": [
+            {
+              "min": "-5",
+              "max": "5",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a}{t^{2} + 1} + b\\quad y=t \\left(\\frac{a}{t^{2} + 1} + b\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x-b)*(x**2+y**2)-a*x**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "algebraic_consequence",
+          "latex": "- a x^{2} + \\left(- b + x\\right) \\left(x^{2} + y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "t real; vertical asymptote x=b.",
+      "geometryNotes": "Rational cubic, polar r=b sec(theta)+a cos(theta); an isolated origin may occur in polynomial form.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cubicsluze/cubicsluze.shtml",
+        "indexLinkId": 119,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "tschirnhausen-cubic",
+      "name": "Tschirnhausen cubic",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(1-3*t**2)",
+            "y": "a*(3*t-t**3)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(1 - 3 t^{2}\\right)\\quad y=a \\left(- t^{3} + 3 t\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Rational parametrization of r=a sec(theta/3)^3, up to convention.",
+      "geometryNotes": "Plane cubic with a node.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/tschirnhausen/tschirnhausen.shtml",
+        "indexLinkId": 80,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "poinsot-sech",
+      "name": "Poinsot spiral (sech branch)",
+      "category": "spiral",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        },
+        "b": {
+          "type": "real",
+          "default": 0.5,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a/cosh(b*theta)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-6*pi",
+              "max": "6*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=\\frac{a}{\\cosh{\\left(b \\theta \\right)}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Finite chart of theta real.",
+      "geometryNotes": "Radius decays exponentially at large absolute angle.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/poinsot/poinsot.shtml",
+        "indexLinkId": 207,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "takagi-finite",
+      "name": "Blancmange curve (four-term approximation)",
+      "category": "fractal",
+      "parameters": {},
+      "representations": [
+        {
+          "kind": "explicit",
+          "variable": "x",
+          "expressions": {
+            "y": "abs(x-floor(x+0.5))+abs(2*x-floor(2*x+0.5))/2+abs(4*x-floor(4*x+0.5))/4+abs(8*x-floor(8*x+0.5))/8"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "y=\\left|{x - \\left\\lfloor{x + 0.5}\\right\\rfloor}\\right| + \\frac{\\left|{2 x - \\left\\lfloor{2 x + 0.5}\\right\\rfloor}\\right|}{2} + \\frac{\\left|{4 x - \\left\\lfloor{4 x + 0.5}\\right\\rfloor}\\right|}{4} + \\frac{\\left|{8 x - \\left\\lfloor{8 x + 0.5}\\right\\rfloor}\\right|}{8}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Finite four-term sum of distances to nearest integers.",
+      "geometryNotes": "Piecewise-linear approximant, not the infinite Takagi function.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/fractals/blancmanger/blancmanger.shtml",
+        "indexLinkId": 62,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
     }
   ]
 }

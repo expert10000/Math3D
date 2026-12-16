@@ -69,6 +69,7 @@ import { MathExpressionInput } from "./math/MathExpressionInput";
 import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
+import { AtlasCataloguePanel } from "./components/AtlasCataloguePanel";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
 import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
 import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
@@ -85433,6 +85434,7 @@ case "mobius":
                         key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
                         current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
                         onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>
+                      <AtlasCataloguePanel mode="surface" onOpenSurface={document => showAtlasDocument(new SurfaceDocumentAdapter(document), {})}/>
                       <NativeGeometryStudyPanel key={nativeStudySurface ? JSON.stringify([nativeStudySurface.identity.id,nativeStudySurface.identity.revision,nativeStudySurface.identity.structuralHash]) : "unqualified-surface"}
                         context="Surface" source={nativeStudySurface} onPromote={canPromoteNativeStudy ? promoteNativeStudy : undefined}/>
                     </>}
