@@ -7,7 +7,7 @@ import type { SectionSide, SectionVolumeResult } from "./sectionVolumes";
 type Triangle = [number, number, number];
 type Point = [number, number, number];
 type Edge = { from: number; to: number; count: number };
-type MeshBuffers = { positions: Float32Array; indices: Uint32Array };
+export type SectionMeshBuffers = { positions: Float32Array; indices: Uint32Array };
 
 const UNMATCHED_SEAM = "Could not match the cap to every edge of the cut rim. No mesh was created.";
 const MAX_RIM_COMPARISONS = 1_000_000;
@@ -54,7 +54,7 @@ export function buildSectionSolidMesh(
   plane: SectionPlane,
   side: SectionSide,
   tolerance: number,
-): { buffers: MeshBuffers } | { reason: string } {
+): { buffers: SectionMeshBuffers } | { reason: string } {
   if ("reason" in result) return result;
   const reject = () => ({ reason: UNMATCHED_SEAM });
   const shell = result.shell[side], positions: number[] = [];

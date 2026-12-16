@@ -24,6 +24,35 @@ export function GeometrySectionVolumeTarget({ onFind }: { onFind: (percent: numb
   </form>;
 }
 
+export function GeometrySectionSliceControls({ onCreate }: {
+  onCreate: (lowerOffset: number, upperOffset: number) => string | null;
+}) {
+  const [lower, setLower] = useState("");
+  const [upper, setUpper] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return <form noValidate onSubmit={event => {
+    event.preventDefault();
+    setError(onCreate(lower.trim() ? Number(lower) : NaN, upper.trim() ? Number(upper) : NaN));
+  }}>
+    <fieldset style={{ display: "grid", gap: 4 }}>
+      <legend>Slice between offsets</legend>
+      <span>Offsets follow the current normal from the object’s center of bounds.</span>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 6 }}>
+        <label style={{ display: "grid", gap: 4 }}>
+          Lower offset
+          <input type="number" step="any" value={lower} onChange={event => { setLower(event.currentTarget.value); setError(null); }} />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          Upper offset
+          <input type="number" step="any" value={upper} onChange={event => { setUpper(event.currentTarget.value); setError(null); }} />
+        </label>
+        <button type="submit">Create mesh between offsets</button>
+      </div>
+      {error && <div role="alert">{error}</div>}
+    </fieldset>
+  </form>;
+}
+
 export function GeometrySectionVolumeControls({ result, view, onMeasure, onView, onCreate }: {
   result: SectionVolumeResult | null;
   view: SectionView;
