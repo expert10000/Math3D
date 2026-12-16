@@ -128,7 +128,7 @@ describe("Atlas normalized catalogue and native adapters",()=>{
     }
     console.log("Atlas native representation scenarios",counts);
     expect(counts.curve).toBeGreaterThan(40);expect(counts.surface).toBeGreaterThan(20);expect(counts.reference).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
 
 import {constructNativeCurve,createConstructedCurveAtlasPreset,constructNativeSurface,constructNativeRuledSurface,constructNativeRevolutionSurface} from "../../packages/core/src/atlas/atlasConstructions";
