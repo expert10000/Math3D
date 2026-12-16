@@ -13,7 +13,7 @@ def interval(lo,hi,inc0=True,inc1=True,periodic=None):
     return v
 def latex(expr,params):
     symbols={k:sp.Symbol(k,real=True) for k in [*params,'x','y','z','t','theta','u','v']}
-    return sp.latex(sp.sympify(expr,locals={**symbols,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'si':sp.Si,'ci':sp.Ci,'sinc':sp.sinc}))
+    return sp.latex(sp.sympify(expr,locals={**symbols,'pi':sp.pi,'abs':sp.Abs,'sign':sp.sign,'si':sp.Si,'ci':sp.Ci,'besselj0':lambda z:sp.besselj(0,z),'sinc':sp.sinc}))
 def fmt(rep,params):
     forms=[(k,latex(v,params)) for k,v in rep['expressions'].items()]
     rep['latex']=forms[0][1]+'=0' if rep['kind']=='implicit' else r'\quad '.join(k+'='+v for k,v in forms)

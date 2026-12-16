@@ -58,7 +58,7 @@ export function createMathematicalJetMachine(n: number, order: MathematicalADOrd
     if (!a.active) return seed(v);
     let first: number, second = 0;
     switch (name) {
-      case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc": [first,second]=nativeSpecialFunctionDerivatives(name,x);break;
+      case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma":case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc": [first,second]=nativeSpecialFunctionDerivatives(name,x);break;
       case "sin": first = Math.cos(x); second = -v; break;
       case "cos": first = -Math.sin(x); second = -v; break;
       case "tan": first = 1 + v*v; second = 2*v*first; break;

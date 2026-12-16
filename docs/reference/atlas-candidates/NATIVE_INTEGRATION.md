@@ -142,3 +142,51 @@ Shared bounded binary64 implementation uses composite 16-point Gauss–Legendre 
 - Interactive viewport remains a rotatable projected mesh with amber critical and red domain-risk markers, not a certified live 3D topology solver. Retained exact bounded source, no new Project export or installed-app acceptance claim.
 
 Qualification includes the offline formula/invariant gates, native unit tests and Chromium fixture interaction. Browser CI is pinned to Ubuntu 24.04 because Playwright's installed Chromium version is not supported on the newer Ubuntu 26.04 runner image.
+
+## CA-09 / SA-09 — remaining families, verified subexamples
+
+| Measure | Curve | Surface |
+|---|---:|---:|
+| Mathematical definitions | 137 | 106 |
+| Offline scenarios passed | 171/171 | 116/116 |
+| Sampled points | 4,117 | 2,525 |
+| Implicit checks | 2,121 | 1,192 |
+| Curvature comparisons | — | 1,479 |
+| Closure/seam comparisons | 67 | 350 |
+
+| Source inventory | Linked | Still unlinked |
+|---|---:|---:|
+| Curves (English) | 209/226 | 17 |
+| Surfaces (English) | 171/201 | 30 |
+| Surfaces (French) | 170/209 | 39 |
+
+Eleven curve charts include the crossed antiparallelogram, mixed cubic, ellipse offset toroid, torpedo, Brocard transformation, swimming dog, cyclic envelope, glissette, circular mirror reflection, Bessel hanging-chain mode and Hookean catenary. Five surfaces: composed-rotation axoid, algebraic double torus, maximal-attraction dipole boundary, Hopf-link Seifert annulus and a paraboloidal orthogonal coordinate sheet. Construction families and theory pages may be linked to relevant mathematical examples without asserting exact equivalence or complete implementation. The mixed cubic's algebraic consequence includes an isolated point and is not launched as an equivalent parametric chart. Remaining image-only formulas, higher dimensional manifolds, Costa/Riemann surfaces, general topology operations and unverified immersions remain backlog items.
+
+Repeatable source batch: `extend_catalogues_batch09.py`; independent geometry/ODE checks: `verify_batch09_invariants.py`.
+
+## CA-10 — native special functions
+
+The bounded unary native expression registry now provides:
+
+| Names | Admitted real argument | Method |
+|---|---|---|
+| elliptick, elliptice | parameter m in [-4, 0.98] | quadrature of complete Legendre integrals |
+| besselj0, besselj1, besseli0, besseli1 | [-24,24] | integer-order real integral identities |
+| airyai, airybi | [-5,4] | Airy ODE power-series recurrence |
+| gamma, loggamma | [0.125,32] | differentiated Lanczos approximation + recurrence |
+
+All sixteen registered unary special functions share native real evaluation and first/second AD across Graph, portable numerical plans and legacy real expressions. Independent 70+ digit mpmath references qualify values and derivatives on the bounded domains, including the first-mode hanging-chain chart. `evaluateNativeLegendreIncomplete(kind,phi,m)` additionally evaluates F/E for |phi| ≤ 2π and -4 ≤ m ≤ .98 in the native API; the expression grammar has not been extended to two-argument elliptic calls. No complex functions, arbitrary Bessel order, Gamma reflection/poles, or exact symbolic integration rule are claimed.
+
+## SA-10 — adaptive refinement and branch diagnostics
+
+The existing interval-pruned octree continues to refine candidate boxes to a common finest lattice (16/32/64 cells). Shared contour edges use a canonical endpoint key and 14 bounded bisection steps; exact endpoint roots are retained. The final edge bracket width is a local root localization estimate before Float32 storage, conditional on continuity, not an all-roots or global Hausdorff certificate. Interior triangle centroids (up to 1024) are sampled using the field/gradient distance proxy |F| / |grad F|. Domain-risk, possible stationary and checkerboard-face cells are omitted and explicitly counted; same-sign candidates remain unresolved. Interior ambiguity and multiple roots may still occur.
+
+Connectivity is computed using exact shared Float32 triangle edges (not arbitrary tolerance welding or vertex-only joining). Report connected triangle patches, boundary/nonmanifold edges and degenerate triangles; branch analysis is capped at 160,000 triangles. The full set of mathematical branches, topology and singularities is not certified. Local bisection does not imply a globally variable-resolution watertight mesh.
+
+## SA-11 — interactive 3D and local differential geometry
+
+The opt-in native Three.js viewport uses the existing renderer pool, orbit controls, branch colors and marker overlay (amber possible stationary; red domain risk; purple checkerboard ambiguity). Clicking a marker probes the cell center; clicking the mesh probes the intersection point. An accessible candidate selector and mesh sample button work in the projected view too. The native portable real derivative plan computes gradient/Hessian and the restriction of Hessian/|grad F| to the tangent plane. Normal, principal curvature, mean and Gaussian curvature use Dn (outward sphere positive). These are curvatures of the regular level through the sample; the residual and distance proxy distinguish it from the exact zero set. Near-stationary or undefined samples withhold normal/curvature. Markers are not confirmed singularities.
+
+## CA-11 / SA-12 — reproducibility/export qualification increment
+
+A JSON receipt stores the exact validated SurfaceDocument, structural hash, formula, reference box, method/resolution and evidence. Import is size-limited, verifies the same source/hash and supported settings, and recomputes rather than trusting serialized evidence. OBJ exports the bounded preview mesh and sampled patch groups (limit 160,000 triangles), not a certified mesh or general project document. Existing Project integration, whole-application installed flows, exact topology and exhaustive scientific acceptance remain open. Dedicated source, numerical, construction, ambiguity, curvature, cold receipt restore, OBJ and browser interaction tests extend the Atlas CI gate.

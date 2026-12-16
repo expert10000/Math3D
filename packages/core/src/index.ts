@@ -369,3 +369,5 @@ export * from "./atlas/atlasImplicit";
 export * from "./nativeSpecialFunctions";
 
 export * from "./atlas/atlasImplicitIntervals";
+
+export * from "./atlas/atlasImplicitDifferential";

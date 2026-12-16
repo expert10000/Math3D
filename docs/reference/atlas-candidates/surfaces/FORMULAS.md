@@ -1,4 +1,4 @@
-# Math3D Surface Atlas — 101 mathematical definitions
+# Math3D Surface Atlas — 106 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -221,6 +221,34 @@ Plot bounds: [-4, 4, -4, 4, -4, 4]; relation: equivalent.
 Independent normalized definition of a named curve/surface or explicit subfamily.
 
 **Additional formula references:** [1](https://mathworld.wolfram.com/KummerSurface.html).
+
+---
+
+### Two-handled torus (double of a twice-punctured disk) — `double-torus-thickened-region`
+
+**Parameters:** `a=1` (positive).
+
+**Implicit (canonical):**
+
+$$16 a^{4} z^{2} - \left(- \frac{a^{2}}{9} + y^{2} + \left(- a + x\right)^{2}\right) \left(- \frac{a^{2}}{9} + y^{2} + \left(a + x\right)^{2}\right) \left(4 a^{2} - x^{2} - y^{2}\right)=0$$
+
+`16*a**4*z**2-(4*a**2-x**2-y**2)*((x-a)**2+y**2-a**2/9)*((x+a)**2+y**2-a**2/9) = 0`
+
+Plot bounds: [-3, 3, -3, 3, -3, 3]; relation: equivalent.
+
+**Domain:** For a>0, the positive product lies inside the radius-2a disk outside two disjoint radius-a/3 holes. Entire default chart inside reference box.
+
+**Geometry:** The upper and lower graphs glue along three disjoint smooth circles. The analytic surface is the double of a disk with two holes.
+
+**Topology:** Analytic model of genus two; sampled contour is not a topology certificate.
+
+**Capabilities:** implicit-contouring.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Two-handled torus (double of a twice-punctured disk)](https://mathcurve.com/surfaces.gb/tore/tn.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -702,6 +730,34 @@ Specific independently derived example of the referenced construction or family;
 
 ---
 
+### Seifert surface (twisted annulus for a Hopf link) — `seifert-hopf-annulus`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(v \cos{\left(u \right)} + 3\right) \cos{\left(u \right)}\quad y=a \left(v \cos{\left(u \right)} + 3\right) \sin{\left(u \right)}\quad z=a v \sin{\left(u \right)}$$
+
+`x = a*(3+v*cos(u))*cos(u); y = a*(3+v*cos(u))*sin(u); z = a*v*sin(u)`
+
+Display chart: u: [0, 2*pi] (periodic), v: [-1, 1].
+
+**Domain:** One full twist of an embedded orientable annulus; both boundary curves are retained.
+
+**Geometry:** A band about a circular core, with full rotation of its perpendicular ruling. Its boundary is a pair of singly linked torus curves.
+
+**Topology:** Analytic annulus with two boundary components; mesh linking and orientation not certified.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Seifert surface (twisted annulus for a Hopf link)](https://mathcurve.com/surfaces.gb/seifert/seifert.shtml).
+
+Independently constructed Seifert surface for a Hopf link, not a general knot algorithm.
+
+---
+
 ### Sine torus (first kind, regular sector) — `sine-torus-sector`
 
 **Parameters:** `a=1` (positive).
@@ -755,6 +811,34 @@ Display chart: u: [0.15, 1.4], v: [0, 2*pi] (periodic).
 **Reference:** [MathCurve — Spherical catacaustic (parallel-line envelope patch)](https://mathcurve.com/surfaces.gb/caustic/caustic.shtml).
 
 Independent geometric reflected-line envelope example.
+
+---
+
+### Triple orthogonal system (paraboloidal coordinate sheet) — `paraboloidal-coordinate-sheet`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a u \cos{\left(v \right)}\quad y=a u \sin{\left(v \right)}\quad z=\frac{a \left(u^{2} - 1\right)}{2}$$
+
+`x = a*u*cos(v); y = a*u*sin(v); z = a*(u**2-1)/2`
+
+Display chart: u: [0.1, 2], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular constant first-coordinate sheet of the orthogonal parabolic-coordinate map; axis excluded.
+
+**Geometry:** For (p q cos v,p q sin v,(q²−p²)/2), the three coordinate directions are orthogonal. This sheet is p=1, with scale a.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Triple orthogonal system (paraboloidal coordinate sheet)](https://mathcurve.com/surfaces.gb/tripleorthogonal/tripleorthog.shtml).
+
+One sheet from a triple orthogonal system, not a representation of the whole system.
 
 ---
 
@@ -2452,6 +2536,34 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Solid of maximal attraction (dipole boundary patch) — `maximal-attraction-dipole`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \cos^{\frac{3}{2}}{\left(u \right)}\quad y=a \sin{\left(u \right)} \sqrt{\cos{\left(u \right)}} \cos{\left(v \right)}\quad z=a \sin{\left(u \right)} \sin{\left(v \right)} \sqrt{\cos{\left(u \right)}}$$
+
+`x = a*cos(u)**(3/2); y = a*sqrt(cos(u))*sin(u)*cos(v); z = a*sqrt(cos(u))*sin(u)*sin(v)`
+
+Display chart: u: [0.05, pi/2-.05], v: [0, 2*pi] (periodic).
+
+**Domain:** Regular portion of the dipole meridian; axis points and origin excluded.
+
+**Geometry:** Boundary r²=a² cos(u) is a level set of the axial Newtonian attraction density cos(u)/r²; rotation gives the stated boundary.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Solid of maximal attraction (dipole boundary patch)](https://mathcurve.com/surfaces.gb/attraction/attraction.shtml).
+
+Independently derived dipole meridian with positive axial direction.
+
+---
+
 ### Spindle torus — `spindle-torus`
 
 **Parameters:** `R=0.6` (0<R<r), `r=1` (r>R>0).
@@ -2679,6 +2791,36 @@ Display chart: u: [0, 2*pi] (periodic), v: [0, 2*a].
 **Reference:** [MathCurve — Constant-slope surface (elliptic embankment)](https://mathcurve.com/surfaces.gb/talus/talus.shtml).
 
 Specific independently derived example of the referenced surface family; not a general operator.
+
+---
+
+### Fixed axoid (composed rotations) — `axoid-rotation-cone`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=- a v \sin{\left(u \right)}\quad y=a v \cos{\left(u \right)}\quad z=a v$$
+
+`x = -a*v*sin(u); y = a*v*cos(u); z = a*v`
+
+Display chart: u: [0, 2*pi] (periodic), v: [0.1, 2].
+
+**Domain:** Positive regular chart of instantaneous axes, with cone apex excluded.
+
+**Geometry:** For Rz(u)Ry(u), the spatial angular velocity is (−sin u,cos u,1); the instantaneous rotation axes pass through the origin.
+
+**Topology:** Local chart; global topology not asserted.
+
+**Curvature reference:** `K=0`; parameter-cross: X_u cross X_v, or upward for height graphs; regular points of canonical representation.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Fixed axoid (composed rotations)](https://mathcurve.com/surfaces.gb/axoid/axoid.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 

@@ -1,12 +1,12 @@
 {
   "datasetId": "math3d.curves.seed.mathcurve-reference",
-  "curveCount": 126,
-  "scenarioCount": 160,
-  "pass": 160,
+  "curveCount": 137,
+  "scenarioCount": 171,
+  "pass": 171,
   "fail": 0,
-  "samplePoints": 3841,
-  "implicitChecks": 2072,
-  "closureChecks": 60,
+  "samplePoints": 4117,
+  "implicitChecks": 2121,
+  "closureChecks": 67,
   "method": "SymPy parse and numeric formula sampling at defaults/presets; pointwise implicit residual and endpoint checks; finite plot interval interiors only. Not a proof of set equality, exhaustive topology, source image transcription, or Math3D runtime test.",
   "cases": [
     {
@@ -1601,6 +1601,116 @@
     },
     {
       "curveId": "sici-native",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "antiparallelogram-crossed-midpoint",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "mixed-cissoid-cubic",
+      "preset": "default",
+      "finiteSamples": 46,
+      "implicitChecks": 49,
+      "maxScaledResidual": 1.0639043522254376e-16,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "toroid-ellipse-outward",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "torpedo-three-motions",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "brocard-conic-two",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "swimming-dog-equal-speed",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "cyclic-concentric-envelope",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "glissette-ellipse-rod",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "circular-mirror-anamorphosis",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "PASS",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "hanging-chain-bessel-mode",
+      "preset": "default",
+      "finiteSamples": 23,
+      "implicitChecks": 0,
+      "maxScaledResidual": 0.0,
+      "closureCheck": "not_applicable",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "curveId": "elastic-catenary-hooke",
       "preset": "default",
       "finiteSamples": 23,
       "implicitChecks": 0,

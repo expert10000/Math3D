@@ -8088,6 +8088,354 @@
       },
       "topologyNotes": "Local chart; global topology not asserted.",
       "relatedSurfaceIds": []
+    },
+    {
+      "id": "axoid-rotation-cone",
+      "name": "Fixed axoid (composed rotations)",
+      "category": "ruled",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "-a*v*sin(u)",
+            "y": "a*v*cos(u)",
+            "z": "a*v"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "0.1",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=- a v \\sin{\\left(u \\right)}\\quad y=a v \\cos{\\left(u \\right)}\\quad z=a v"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive regular chart of instantaneous axes, with cone apex excluded.",
+      "geometryNotes": "For Rz(u)Ry(u), the spatial angular velocity is (−sin u,cos u,1); the instantaneous rotation axes pass through the origin.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/axoid/axoid.shtml",
+        "indexLinkId": 33,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "cone"
+      ],
+      "curvatureReference": {
+        "normalConvention": "parameter-cross: X_u cross X_v, or upward for height graphs",
+        "expressions": {
+          "K": "0"
+        },
+        "applies": "regular points of canonical representation"
+      }
+    },
+    {
+      "id": "double-torus-thickened-region",
+      "name": "Two-handled torus (double of a twice-punctured disk)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "16*a**4*z**2-(4*a**2-x**2-y**2)*((x-a)**2+y**2-a**2/9)*((x+a)**2+y**2-a**2/9)"
+          },
+          "plotBox": [
+            -3,
+            3,
+            -3,
+            3,
+            -3,
+            3
+          ],
+          "relationToCanonical": "equivalent",
+          "witnesses": [
+            {
+              "x": "2*a",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "2*a",
+              "z": "0"
+            },
+            {
+              "x": "2*a/3",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "-2*a/3",
+              "y": "0",
+              "z": "0"
+            },
+            {
+              "x": "0",
+              "y": "0",
+              "z": "4*a/9"
+            }
+          ],
+          "latex": "16 a^{4} z^{2} - \\left(- \\frac{a^{2}}{9} + y^{2} + \\left(- a + x\\right)^{2}\\right) \\left(- \\frac{a^{2}}{9} + y^{2} + \\left(a + x\\right)^{2}\\right) \\left(4 a^{2} - x^{2} - y^{2}\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "For a>0, the positive product lies inside the radius-2a disk outside two disjoint radius-a/3 holes. Entire default chart inside reference box.",
+      "geometryNotes": "The upper and lower graphs glue along three disjoint smooth circles. The analytic surface is the double of a disk with two holes.",
+      "requiresCapabilities": [
+        "implicit-contouring"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/tore/tn.shtml",
+        "indexLinkId": 99,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Analytic model of genus two; sampled contour is not a topology certificate.",
+      "relatedSurfaceIds": [
+        "torus"
+      ]
+    },
+    {
+      "id": "maximal-attraction-dipole",
+      "name": "Solid of maximal attraction (dipole boundary patch)",
+      "category": "revolution",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*cos(u)**(3/2)",
+            "y": "a*sqrt(cos(u))*sin(u)*cos(v)",
+            "z": "a*sqrt(cos(u))*sin(u)*sin(v)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.05",
+              "max": "pi/2-.05",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\cos^{\\frac{3}{2}}{\\left(u \\right)}\\quad y=a \\sin{\\left(u \\right)} \\sqrt{\\cos{\\left(u \\right)}} \\cos{\\left(v \\right)}\\quad z=a \\sin{\\left(u \\right)} \\sin{\\left(v \\right)} \\sqrt{\\cos{\\left(u \\right)}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Regular portion of the dipole meridian; axis points and origin excluded.",
+      "geometryNotes": "Boundary r²=a² cos(u) is a level set of the axial Newtonian attraction density cos(u)/r²; rotation gives the stated boundary.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/attraction/attraction.shtml",
+        "indexLinkId": 32,
+        "relationship": "Independently derived dipole meridian with positive axial direction.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "seifert-hopf-annulus",
+      "name": "Seifert surface (twisted annulus for a Hopf link)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*(3+v*cos(u))*cos(u)",
+            "y": "a*(3+v*cos(u))*sin(u)",
+            "z": "a*v*sin(u)"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            },
+            "v": {
+              "min": "-1",
+              "max": "1",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            }
+          },
+          "seams": [],
+          "latex": "x=a \\left(v \\cos{\\left(u \\right)} + 3\\right) \\cos{\\left(u \\right)}\\quad y=a \\left(v \\cos{\\left(u \\right)} + 3\\right) \\sin{\\left(u \\right)}\\quad z=a v \\sin{\\left(u \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One full twist of an embedded orientable annulus; both boundary curves are retained.",
+      "geometryNotes": "A band about a circular core, with full rotation of its perpendicular ruling. Its boundary is a pair of singly linked torus curves.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/seifert/seifert.shtml",
+        "indexLinkId": 198,
+        "relationship": "Independently constructed Seifert surface for a Hopf link, not a general knot algorithm.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Analytic annulus with two boundary components; mesh linking and orientation not certified.",
+      "relatedSurfaceIds": []
+    },
+    {
+      "id": "paraboloidal-coordinate-sheet",
+      "name": "Triple orthogonal system (paraboloidal coordinate sheet)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variables": [
+            "u",
+            "v"
+          ],
+          "expressions": {
+            "x": "a*u*cos(v)",
+            "y": "a*u*sin(v)",
+            "z": "a*(u**2-1)/2"
+          },
+          "plotDomain": {
+            "u": {
+              "min": "0.1",
+              "max": "2",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": false
+            },
+            "v": {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true,
+              "periodic": true
+            }
+          },
+          "seams": [],
+          "latex": "x=a u \\cos{\\left(v \\right)}\\quad y=a u \\sin{\\left(v \\right)}\\quad z=\\frac{a \\left(u^{2} - 1\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Regular constant first-coordinate sheet of the orthogonal parabolic-coordinate map; axis excluded.",
+      "geometryNotes": "For (p q cos v,p q sin v,(q²−p²)/2), the three coordinate directions are orthogonal. This sheet is p=1, with scale a.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/surfaces.gb/tripleorthogonal/tripleorthog.shtml",
+        "indexLinkId": 210,
+        "relationship": "One sheet from a triple orthogonal system, not a representation of the whole system.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "topologyNotes": "Local chart; global topology not asserted.",
+      "relatedSurfaceIds": [
+        "revolution-paraboloid"
+      ]
     }
   ]
 }

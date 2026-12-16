@@ -247,3 +247,24 @@ describe("CA-08 / SA-08 native source additions",()=>{
     }
   });
 });
+
+describe("CA-09 / SA-09 independently constructed chart examples",()=>{
+  it("launches eligible charts and retains non-equivalent implicit branch gates",()=>{
+    for(const [registry,ids] of [[curveAtlasRegistry,["antiparallelogram-crossed-midpoint","mixed-cissoid-cubic","toroid-ellipse-outward","torpedo-three-motions","brocard-conic-two","swimming-dog-equal-speed","cyclic-concentric-envelope","glissette-ellipse-rod","circular-mirror-anamorphosis","hanging-chain-bessel-mode","elastic-catenary-hooke"]],
+      [surfaceAtlasRegistry,["axoid-rotation-cone","maximal-attraction-dipole","seifert-hopf-annulus","paraboloidal-coordinate-sheet"]]] as const){
+      for(const id of ids){
+        const e=registry.get(id)!;
+        expect(checkAtlasRepresentation(registry.mode,e,e.representations[e.canonicalRepresentation]!,atlasParameters(e)),id).toEqual({available:true});
+        if(registry.mode==="curve"){
+          const document=createCurveAtlasPreset(id).template;
+          const result=sampleGraph2DScene({document,viewport:document.display.viewport,width:640,height:480,interaction:false,timeBudgetMs:1500});
+          expect(result.some(r=>r.artifact.segments.some(seg=>seg.points.length>1)),id).toBe(true);
+        }else expect(normalizeSurfaceDocument(createSurfaceAtlasCandidateDocument(id)).ok,id).toBe(true);
+      }
+    }
+    const mixed=curveAtlasRegistry.get("mixed-cissoid-cubic")!;
+    expect(checkAtlasRepresentation("curve",mixed,mixed.representations[1]!,atlasParameters(mixed)).available).toBe(false);
+    const d=createAtlasImplicitSurfaceDocument("double-torus-thickened-region");
+    expect(d.source.domain.kind).toBe("implicit-box");
+  });
+});

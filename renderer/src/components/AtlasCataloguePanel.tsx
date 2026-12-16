@@ -2,10 +2,18 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import {useState} from "react";
 import {atlasParameters,checkAtlasRepresentation,curveAtlasRegistry,surfaceAtlasRegistry,createCurveAtlasPreset,createSurfaceAtlasCandidateDocument,
-  checkAtlasImplicitSurface,createAtlasImplicitSurfaceDocument,atlasImplicitEditorSeed,atlasRequiresAdaptivePreview,createConstructedCurveAtlasPreset,constructNativeSurface,
-  type CurveConstruction,type SurfaceConstruction,type AtlasEntry,type AtlasMode,type Graph2DPreset,type SurfaceDocument} from "@math3d/core";
+  checkAtlasImplicitSurface,createAtlasImplicitSurfaceDocument,atlasImplicitEditorSeed,atlasRequiresAdaptivePreview,probeAtlasImplicitSurface,createConstructedCurveAtlasPreset,constructNativeSurface,
+  type AtlasImplicitProbe,type AtlasPoint3,type CurveConstruction,type SurfaceConstruction,type AtlasEntry,type AtlasMode,type Graph2DPreset,type SurfaceDocument} from "@math3d/core";
 import "./atlasCatalogue.css";
 import {extractAtlasImplicitMesh,extractAdaptiveAtlasImplicitMesh,canExtractAdaptiveAtlasMesh} from "../surfaceAnalysis/atlasImplicitMesh";
+import AtlasImplicit3D from "./AtlasImplicit3D";
+import {atlasImplicitPreviewEvidence,restoreAtlasImplicitPreview,exportAtlasImplicitObj,ATLAS_PREVIEW_RECEIPT_MAX_BYTES,type AtlasPreviewSettings} from "../surfaceAnalysis/atlasImplicitEvidence";
+import type {AdaptiveMask} from "../surfaceAnalysis/atlasImplicitMesh";
+const emptyMasks:readonly AdaptiveMask[]=[];
+const download=(name:string,content:string,type:string)=>{
+  const url=URL.createObjectURL(new Blob([content],{type})),a=window.document.createElement("a");
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 const freshKey=()=>globalThis.crypto?.randomUUID?.()??String(Date.now())+"-"+String(Math.random());
 type OpenImplicit=(document:SurfaceDocument)=>void;
 
@@ -42,10 +50,29 @@ function ConstructionControls({mode,entry,p,index,onOpenCurve,onOpenSurface}:{mo
 function ImplicitPreview({document,onOpenImplicit}:{document:SurfaceDocument;onOpenImplicit?:OpenImplicit}){
   const required=atlasRequiresAdaptivePreview(document),supported=canExtractAdaptiveAtlasMesh(document);
   const [adaptive,setAdaptive]=useState(required),[cells,setCells]=useState(28),[depth,setDepth]=useState(5),[angle,setAngle]=useState(35),
-    [mesh,setMesh]=useState<ReturnType<typeof extractAtlasImplicitMesh>|ReturnType<typeof extractAdaptiveAtlasImplicitMesh>>(),[error,setError]=useState("");
+    [mesh,setMesh]=useState<ReturnType<typeof extractAtlasImplicitMesh>|ReturnType<typeof extractAdaptiveAtlasImplicitMesh>>(),[error,setError]=useState(""),
+    [view,setView]=useState<"projection"|"3d">("projection"),[probe,setProbe]=useState<{label:string;result:AtlasImplicitProbe}>(),[selectedMarker,setSelectedMarker]=useState("");
+  const inspect=(point:AtlasPoint3,label:string)=>setProbe({label,result:probeAtlasImplicitSurface(document,point)});
+  const settings:AtlasPreviewSettings=adaptive?{method:"adaptive",depth}:{method:"uniform",cells};
   const seed=atlasImplicitEditorSeed(document),stats=mesh&&"adaptive" in mesh?mesh.adaptive:undefined;
-  const reset=()=>{setMesh(undefined);setError("");};
+  const reset=()=>{setMesh(undefined);setError("");setProbe(undefined);setSelectedMarker("");};
   const generate=()=>{reset();try{setMesh(adaptive?extractAdaptiveAtlasImplicitMesh(document,depth):extractAtlasImplicitMesh(document,cells));}catch(e){setError((e as Error).message);}};
+  const restore=async(file:File|undefined)=>{
+    if(!file)return;reset();
+    try{
+      if(file.size>ATLAS_PREVIEW_RECEIPT_MAX_BYTES)throw Error("Receipt exceeds 1 MB.");
+      const restored=restoreAtlasImplicitPreview(document,await file.text());
+      setAdaptive(restored.settings.method==="adaptive");
+      if(restored.settings.method==="adaptive")setDepth(restored.settings.depth);else setCells(restored.settings.cells);
+      setMesh(restored.mesh);
+    }catch(e){setError((e as Error).message);}
+  };
+  const save=(format:"json"|"obj")=>{
+    if(!mesh)return;
+    try{if(format==="json")download("math3d-implicit-preview.json",JSON.stringify(atlasImplicitPreviewEvidence(document,mesh,settings),null,2),"application/json");
+      else download("math3d-implicit-preview.obj",exportAtlasImplicitObj(mesh),"text/plain");
+    }catch(e){setError((e as Error).message);}
+  };
   const project=(x:number,y:number,z:number)=>{
     if(!mesh)return [0,0] as const;
     const [x0,x1,y0,y1,z0,z1]=mesh.bounds,scale=105/Math.max(x1-x0,y1-y0,z1-z0),a=angle*Math.PI/180;
@@ -65,14 +92,25 @@ function ImplicitPreview({document,onOpenImplicit}:{document:SurfaceDocument;onO
     {supported&&<label>Contour method <select value={adaptive?"adaptive":"uniform"} onChange={e=>{setAdaptive(e.target.value==="adaptive");reset();}}>
       {!required&&<option value="uniform">Uniform</option>}<option value="adaptive">Adaptive singularity-aware</option></select></label>}
     {adaptive?<label>Finest grid cells per axis <select value={depth} onChange={e=>{setDepth(Number(e.target.value));reset();}}>{[4,5,6].map(n=><option key={n} value={n}>{2**n}</option>)}</select></label>:
-      <label>Grid cells per axis <select value={cells} onChange={e=>{setCells(Number(e.target.value));reset();}}>{[16,28,40].map(n=><option key={n}>{n}</option>)}</select></label>}
+      <label>Grid cells per axis <select value={cells} onChange={e=>{setCells(Number(e.target.value));reset();}}>{Array.from(new Set([16,28,40,cells])).sort((a,b)=>a-b).map(n=><option key={n}>{n}</option>)}</select></label>}
     <button type="button" onClick={generate}>Generate implicit preview</button>
-    {mesh&&<><svg role="img" aria-label="Projected native implicit surface mesh" viewBox="0 0 240 216" width="100%"><path d={path()} fill="none" stroke="currentColor" strokeWidth=".35" opacity=".8"/>
-      {stats?.masks.map((m,i)=>{const [cx,cy]=project(...m.center);return <circle key={i} cx={cx} cy={cy} r="1.7" fill={m.reason==="possible-critical"?"#d97706":"#dc2626"}><title>{m.reason}</title></circle>;})}</svg>
-      <label>Rotate projection <input type="range" min="0" max="360" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></label>
+    <label>Restore preview receipt <input aria-label="Restore preview receipt" type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];e.target.value="";void restore(f);}}/></label>
+    {mesh&&<><label>Preview view <select value={view} onChange={e=>setView(e.target.value as "projection"|"3d")}><option value="projection">Projection</option><option value="3d">Interactive 3D</option></select></label>
+      {view==="3d"?<AtlasImplicit3D positions={mesh.positions} indices={mesh.indices} bounds={mesh.bounds} masks={stats?.masks??emptyMasks} branchIds={stats?.branches.triangleBranchIds} onProbe={inspect}/>:<><svg role="img" aria-label="Projected native implicit surface mesh" viewBox="0 0 240 216" width="100%"><path d={path()} fill="none" stroke="currentColor" strokeWidth=".35" opacity=".8"/>
+      {stats?.masks.map((m,i)=>{const [cx,cy]=project(...m.center);return <circle key={i} cx={cx} cy={cy} r="1.7" fill={m.reason==="possible-critical"?"#d97706":m.reason==="domain-risk"?"#dc2626":"#d946ef"}><title>{m.reason}</title></circle>;})}</svg>
+      <label>Rotate projection <input type="range" min="0" max="360" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></label></>}
       <p>{mesh.indices.length/3} triangles · {mesh.sampleCount} field samples · max |F| {mesh.maxResidual===null?"n/a":mesh.maxResidual.toExponential(2)} (unscaled field residual)</p>
-      {stats&&<><p aria-label="Adaptive contour diagnostics">{stats.pruned} pruned octree cells · {stats.activeCells} contoured cells · {stats.maskedCritical} possible critical cells (amber) · {stats.maskedDomain} domain-risk cells (red) · {stats.unresolved} unbracketed candidates.</p>
-        <small>Critical candidates are not confirmed singularities. Marker display is capped at {stats.markerLimit}; same-sign candidates may hide unresolved components.</small></>}
+      {stats&&<><p aria-label="Adaptive contour diagnostics">{stats.pruned} pruned octree cells · {stats.activeCells} contoured cells · {stats.maskedCritical} possible critical cells (amber) · {stats.maskedDomain} domain-risk cells (red) · {stats.maskedAmbiguous} ambiguous-face cells (purple) · {stats.unresolved} unbracketed candidates.</p>
+        <p aria-label="Branch and local error diagnostics">{stats.branches.branchCount??"Not analyzed"} connected triangle patches · {stats.branches.status==="sampled"?stats.branches.boundaryEdges:"n/a"} boundary edges · {stats.branches.status==="sampled"?stats.branches.nonmanifoldEdges:"n/a"} nonmanifold edges · {stats.refinementSamples} root refinement samples · max bracket width {stats.maxEdgeBracket.toExponential(2)} · sampled centroid distance proxy {stats.maxLocalDistanceProxy===null?"n/a":stats.maxLocalDistanceProxy.toExponential(2)} ({stats.localSamples} samples, {stats.localRejected} rejected).</p>
+        <small>Critical candidates are not confirmed singularities. Markers capped at {stats.markerLimit}. Unbracketed and ambiguous cells may hide components; connected patches and sampled errors are not certified topology or Hausdorff bounds.</small>
+        {!!stats.masks.length&&<label>Inspect candidate cell <select value={selectedMarker} onChange={e=>{setSelectedMarker(e.target.value);const m=stats.masks[Number(e.target.value)-1];if(e.target.value&&m)inspect(m.center,m.reason+" cell center");}}>
+          <option value="">Select candidate</option>{stats.masks.map((m,i)=><option key={i} value={String(i+1)}>{i+1}: {m.reason} ({m.center.map(x=>x.toFixed(3)).join(", ")})</option>)}</select></label>}
+      </>}
+      {!!mesh.indices.length&&<button type="button" onClick={()=>{const i=mesh.indices[0]!;inspect([mesh.positions[3*i]!,mesh.positions[3*i+1]!,mesh.positions[3*i+2]!],"Mesh vertex");}}>Inspect mesh sample</button>}
+      {probe&&<div aria-label="Implicit differential probe"><h5>{probe.label}</h5><p>{probe.result.status} at ({probe.result.point.map(x=>x.toPrecision(5)).join(", ")}) · F = {probe.result.value?.toExponential(3)??"n/a"} · |gradient| = {probe.result.gradientNorm?.toExponential(3)??"n/a"}</p>
+        {probe.result.normal&&<p>Normal ({probe.result.normal.map(x=>x.toPrecision(4)).join(", ")}) · k₁ = {probe.result.principalCurvatures?.[0].toPrecision(5)} · k₂ = {probe.result.principalCurvatures?.[1].toPrecision(5)} · H = {probe.result.mean?.toPrecision(5)} · K = {probe.result.gaussian?.toPrecision(5)}</p>}
+        <small>{probe.result.diagnostic}</small></div>}
+      <div className="atlas-catalogue-tabs"><button type="button" onClick={()=>save("json")}>Export preview receipt (JSON)</button><button type="button" onClick={()=>save("obj")}>Export mesh (OBJ)</button></div>
     </>}
     {error&&<p role="alert">{error}</p>}
     {seed&&onOpenImplicit?<button type="button" onClick={()=>onOpenImplicit(document)}>Open native implicit editor copy</button>:<small>{required?"Adaptive preview only; the uniform native editor is not qualified for this reference.":"Reference box retained in preview; editor handoff requires a centered cube."}</small>}

@@ -8153,6 +8153,615 @@
       "relatedCurveIds": [
         "sici-series"
       ]
+    },
+    {
+      "id": "antiparallelogram-crossed-midpoint",
+      "name": "Articulated antiparallelogram (crossed rod midpoint)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(cos(t)+2*(2-cos(t))**2/(5-4*cos(t))-1)",
+            "y": "a*(sin(t)-2*(2-cos(t))*sin(t)/(5-4*cos(t)))"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(\\frac{2 \\left(2 - \\cos{\\left(t \\right)}\\right)^{2}}{5 - 4 \\cos{\\left(t \\right)}} + \\cos{\\left(t \\right)} - 1\\right)\\quad y=a \\left(- \\frac{\\left(4 - 2 \\cos{\\left(t \\right)}\\right) \\sin{\\left(t \\right)}}{5 - 4 \\cos{\\left(t \\right)}} + \\sin{\\left(t \\right)}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Pivots separation 2a; crank length a; coupler length 2a. Full reflected assembly, with collinear change points.",
+      "geometryNotes": "Midpoint of the coupler on the crossed assembly, obtained by reflecting the parallel assembly across the line from P to the second pivot.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/antiparallelogramme/antiparallelogramme.shtml",
+        "indexLinkId": 39,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "mixed-cissoid-cubic",
+      "name": "Mixed cubic (line and parabola cissoid)",
+      "category": "algebraic",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(1+1/t**2)",
+            "y": "a*(t+1/t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-4",
+              "max": "-0.25",
+              "includeMin": true,
+              "includeMax": true
+            },
+            {
+              "min": "0.25",
+              "max": "4",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(1 + \\frac{1}{t^{2}}\\right)\\quad y=a \\left(t + \\frac{1}{t}\\right)"
+        },
+        {
+          "kind": "implicit",
+          "expressions": {
+            "F": "(x-a)*y**2-a*x**2"
+          },
+          "plotWindow": [
+            -5,
+            5,
+            -5,
+            5
+          ],
+          "relationToCanonical": "algebraic_consequence",
+          "witnesses": [
+            {
+              "x": "0",
+              "y": "0"
+            },
+            {
+              "x": "2*a",
+              "y": "2*a"
+            },
+            {
+              "x": "2*a",
+              "y": "-2*a"
+            }
+          ],
+          "latex": "- a x^{2} + y^{2} \\left(- a + x\\right)=0"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Nonzero slope t; two bounded branches. The algebraic equation also contains an isolated origin, not drawn by this chart.",
+      "geometryNotes": "Subtract radial intersection with y²=−a x from radial intersection with x=a. The cubic has a linear and a parabolic asymptote.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cubicmixte/cubicmixte.shtml",
+        "indexLinkId": 117,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "toroid-ellipse-outward",
+      "name": "Toroid (outer offset of an ellipse)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(2*cos(t)+cos(t)/(3*sqrt(cos(t)**2+4*sin(t)**2)))",
+            "y": "a*(sin(t)+2*sin(t)/(3*sqrt(cos(t)**2+4*sin(t)**2)))"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(2 \\cos{\\left(t \\right)} + \\frac{\\cos{\\left(t \\right)}}{3 \\sqrt{4 \\sin^{2}{\\left(t \\right)} + \\cos^{2}{\\left(t \\right)}}}\\right)\\quad y=a \\left(\\sin{\\left(t \\right)} + \\frac{2 \\sin{\\left(t \\right)}}{3 \\sqrt{4 \\sin^{2}{\\left(t \\right)} + \\cos^{2}{\\left(t \\right)}}}\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Ellipse semiaxes 2a,a. Outward normal offset a/3, regular closed outer component.",
+      "geometryNotes": "A parallel curve of the ellipse, with the inward and cusp-forming components left outside this example.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/toroid/toroid.shtml",
+        "indexLinkId": 247,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse",
+        "evolute-ellipse"
+      ]
+    },
+    {
+      "id": "torpedo-three-motions",
+      "name": "Torpedo curve (three circular motions)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(2*cos(t)+cos(2*t))/3",
+            "y": "a*sin(2*t)/3"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a \\left(2 \\cos{\\left(t \\right)} + \\cos{\\left(2 t \\right)}\\right)}{3}\\quad y=\\frac{a \\sin{\\left(2 t \\right)}}{3}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Three equal-radius circular motions with angular speeds 1, −1, 2 and a common initial phase.",
+      "geometryNotes": "Their centroid traces a torpedo-type curve; this independently fixes the phases in the construction.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/torpille/torpille.shtml",
+        "indexLinkId": 248,
+        "relationship": "Explicit equal-radius, common-phase member of the circular-motion construction.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "brocard-conic-two",
+      "name": "Brocard transformation (two-fold focal ellipse)",
+      "category": "polar",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "polar",
+          "variable": "theta",
+          "expressions": {
+            "r": "a/(1+cos(2*theta)/2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "r=\\frac{a}{\\frac{\\cos{\\left(2 \\theta \\right)}}{2} + 1}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive radius, eccentricity 1/2, angular division by two and both rotated copies.",
+      "geometryNotes": "Apply the angular fan transformation to a focal ellipse and duplicate by rotation through pi.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/brocard/brocard.shtml",
+        "indexLinkId": 67,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "focus-conic"
+      ]
+    },
+    {
+      "id": "swimming-dog-equal-speed",
+      "name": "Swimming dog curve (equal current and swimming speeds)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*t",
+            "y": "a*(1-t**2)/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "0.05",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a t\\quad y=\\frac{a \\left(1 - t^{2}\\right)}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Positive horizontal branch truncated before the beacon at the origin; equal swimming and current speeds.",
+      "geometryNotes": "Trajectory solves dy/dx=(y−sqrt(x²+y²))/x for motion toward the origin in upward uniform current.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/nageur/nageur.shtml",
+        "indexLinkId": 132,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "parabola"
+      ]
+    },
+    {
+      "id": "cyclic-concentric-envelope",
+      "name": "Cyclic curve (concentric circle envelope)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "3*a*cos(t)/2",
+            "y": "3*a*sin(t)/2"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{3 a \\cos{\\left(t \\right)}}{2}\\quad y=\\frac{3 a \\sin{\\left(t \\right)}}{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Circle of centers radius a; moving circle radius a/2 and fixed inversion power 3a²/4. Outer envelope chart; inner component also exists.",
+      "geometryNotes": "The envelopes have radii 3a/2 and a/2; inversion swaps them.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/cyclic/cyclic.shtml",
+        "indexLinkId": 123,
+        "relationship": "Exact outer component of a two-component envelope; the inner component is not parametrized here.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "circle"
+      ]
+    },
+    {
+      "id": "glissette-ellipse-rod",
+      "name": "Glissette (point on a sliding rod)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "2*a*cos(t)",
+            "y": "a*sin(t)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=2 a \\cos{\\left(t \\right)}\\quad y=a \\sin{\\left(t \\right)}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Rod endpoints slide on orthogonal coordinate axes, rod length 3a; point divides the rod in ratio 1:2.",
+      "geometryNotes": "The two track constraints and fixed rod length give an ellipse.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/glissette/glissette.shtml",
+        "indexLinkId": 160,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": [
+        "ellipse"
+      ]
+    },
+    {
+      "id": "circular-mirror-anamorphosis",
+      "name": "Circular mirror anamorphosis (normal-reflected circle)",
+      "category": "construction",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(2-sqrt((2+cos(t))**2+sin(t)**2)/4)*(2+cos(t))/sqrt((2+cos(t))**2+sin(t)**2)",
+            "y": "a*(2-sqrt((2+cos(t))**2+sin(t)**2)/4)*sin(t)/sqrt((2+cos(t))**2+sin(t)**2)"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2*pi",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=\\frac{a \\left(2 - \\frac{\\sqrt{\\left(\\cos{\\left(t \\right)} + 2\\right)^{2} + \\sin^{2}{\\left(t \\right)}}}{4}\\right) \\left(\\cos{\\left(t \\right)} + 2\\right)}{\\sqrt{\\left(\\cos{\\left(t \\right)} + 2\\right)^{2} + \\sin^{2}{\\left(t \\right)}}}\\quad y=\\frac{a \\left(2 - \\frac{\\sqrt{\\left(\\cos{\\left(t \\right)} + 2\\right)^{2} + \\sin^{2}{\\left(t \\right)}}}{4}\\right) \\sin{\\left(t \\right)}}{\\sqrt{\\left(\\cos{\\left(t \\right)} + 2\\right)^{2} + \\sin^{2}{\\left(t \\right)}}}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "One radial projection onto the circular mirror; input circle avoids the origin. Second definition (normal reflection), not optical perspective.",
+      "geometryNotes": "Map each source point P to 2a P/|P|−P, using the nearest normal projection on the mirror.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/anamorphose/anamorphose.shtml",
+        "indexLinkId": 36,
+        "relationship": "Independent normalized definition of a named curve/surface or explicit subfamily.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "closed",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "hanging-chain-bessel-mode",
+      "name": "Hanging chain (first small-oscillation Bessel mode)",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*besselj0(t)",
+            "y": "a*t**2"
+          },
+          "plotIntervals": [
+            {
+              "min": "0",
+              "max": "2.404825557695773",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a J_{0}\\left(t\\right)\\quad y=a t^{2}"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "First J0 mode, from free tip t=0 to the approximate first positive J0 zero (fixed end). The parameter derivative vanishes at the free tip.",
+      "geometryNotes": "Normalized small-amplitude hanging-chain transverse displacement J0(sqrt(y/a)), evaluated by the new native Bessel kernel.",
+      "requiresCapabilities": [
+        "native-special-functions"
+      ],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/chaine%20suspendue/chaine%20suspendue.shtml",
+        "indexLinkId": 162,
+        "relationship": "Normalized first-mode formula using the source definition, not an image transcription.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": []
+    },
+    {
+      "id": "elastic-catenary-hooke",
+      "name": "Elastic catenary (Hookean wire)",
+      "category": "transcendental",
+      "parameters": {
+        "a": {
+          "type": "real",
+          "default": 1,
+          "constraint": "positive"
+        }
+      },
+      "representations": [
+        {
+          "kind": "parametric",
+          "variable": "t",
+          "expressions": {
+            "x": "a*(asinh(t)+t/4)",
+            "y": "a*(sqrt(1+t**2)-1+t*t/8)"
+          },
+          "plotIntervals": [
+            {
+              "min": "-3",
+              "max": "3",
+              "includeMin": true,
+              "includeMax": true
+            }
+          ],
+          "latex": "x=a \\left(\\frac{t}{4} + \\operatorname{asinh}{\\left(t \\right)}\\right)\\quad y=a \\left(\\frac{t^{2}}{8} + \\sqrt{t^{2} + 1} - 1\\right)"
+        }
+      ],
+      "canonicalRepresentation": 0,
+      "domainNotes": "Dimensionless unstretched arc coordinate t; horizontal tension/axial stiffness = 1/4; bounded symmetric equilibrium chart.",
+      "geometryNotes": "Hookean stretch 1+sqrt(1+t²)/4 multiplies the unit tension direction. Integration gives the extensible catenary.",
+      "requiresCapabilities": [],
+      "presets": [],
+      "source": {
+        "url": "https://mathcurve.com/courbes2d.gb/chainette/chainetteelastique.shtml",
+        "indexLinkId": 138,
+        "relationship": "Independently derived constant-density-at-rest Hookean equilibrium example.",
+        "equationImageAudit": "not performed"
+      },
+      "verification": {
+        "status": "offline_smoke_passed",
+        "method": "Symbolic parsing and bounded numerical samples; applicable residual, closure, curvature and seam checks.",
+        "scenarioCount": 1,
+        "math3dRuntimeQualified": false,
+        "sourceImageFormulaTranscribed": false
+      },
+      "closure": "open",
+      "relatedCurveIds": [
+        "catenary"
+      ]
     }
   ]
 }

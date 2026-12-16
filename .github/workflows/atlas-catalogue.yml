@@ -13,9 +13,11 @@ on:
       - "renderer/src/math/marchingCubes.ts"
       - "tests/unit/nativeSpecialFunctions.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/src/components/AtlasImplicit3D.tsx"
+      - "renderer/src/components/atlasCatalogue.css"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
-      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/surfaceAnalysis/atlasImplicit*.ts"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
@@ -31,9 +33,11 @@ on:
       - "renderer/src/math/marchingCubes.ts"
       - "tests/unit/nativeSpecialFunctions.test.ts"
       - "renderer/src/components/AtlasCataloguePanel*"
+      - "renderer/src/components/AtlasImplicit3D.tsx"
+      - "renderer/src/components/atlasCatalogue.css"
       - "renderer/tests/atlas-browser/**"
       - "playwright.atlas.config.ts"
-      - "renderer/src/surfaceAnalysis/atlasImplicitMesh.ts"
+      - "renderer/src/surfaceAnalysis/atlasImplicit*.ts"
       - "renderer/src/App.tsx"
       - "tests/unit/atlasCatalogue.test.ts"
       - ".github/workflows/atlas-catalogue.yml"
@@ -61,6 +65,7 @@ jobs:
           python docs/reference/atlas-candidates/verify_batch04_invariants.py
           python docs/reference/atlas-candidates/verify_batch05_invariants.py
           python docs/reference/atlas-candidates/verify_batch08_invariants.py
+          python docs/reference/atlas-candidates/verify_batch09_invariants.py
           python docs/reference/atlas-candidates/validate_catalogues.py
       - name: Check generated registry and reference manuals
         run: |

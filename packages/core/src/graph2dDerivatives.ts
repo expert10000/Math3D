@@ -79,6 +79,7 @@ const derivativeNode = (node: Node, variable = "x"): Node | null => {
       if (!d) return null;
       const u = node.argument;
       switch (node.functionName) {
+        case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma": return null;
         case "si": return mul(call("sinc",u),d);
         case "ci": return div(mul(call("cos",u),d),u);
         case "fresnelc":case "fresnels":return mul(call(node.functionName==="fresnelc"?"cos":"sin",mul(number(Math.PI/2),pow(u,number(2)))),d);

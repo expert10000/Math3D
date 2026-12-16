@@ -210,7 +210,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
         // apparently stationary compound argument may still cross a cusp or branch boundary.
         let outer:MathematicalNode;
         switch(n.name){
-          case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc":return stop("unsupported","unsupported-node","Special-function symbolic rule is not certified.",path);
+          case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma":case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc":return stop("unsupported","unsupported-node","Special-function symbolic rule is not certified.",path);
           case "sin":outer=call("cos",a);break;
           case "cos":outer=neg(call("sin",a));break;
           case "tan":outer=div(one,pow(call("cos",a),two));break;

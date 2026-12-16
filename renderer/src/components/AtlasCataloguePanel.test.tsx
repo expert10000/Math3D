@@ -112,3 +112,64 @@ describe("Interval-pruned adaptive implicit contour",()=>{
     }
   });
 });
+
+import {probeAtlasImplicitSurface} from "@math3d/core";
+import {analyzeAtlasTriangleBranches} from "../surfaceAnalysis/atlasImplicitBranches";
+import {atlasImplicitPreviewEvidence,restoreAtlasImplicitPreview,exportAtlasImplicitObj} from "../surfaceAnalysis/atlasImplicitEvidence";
+describe("SA-10 / SA-11 / SA-12 bounded scientific evidence",()=>{
+  const doc=(F:string)=>createSurfaceDocument({stableKey:["adaptive-qualification",F],metadata:{title:"Test"},source:{
+    representation:"implicit",domain:{kind:"implicit-box",bounds:[-2,2,-2,2,-2,2]},units:{length:"unitless",angle:"rad"},
+    orientation:{convention:"level-gradient",sign:1},definition:{familyId:"test.implicit",expressions:{F}},parameters:{},branchPolicy:null}});
+  it("refines roots, preserves shared edges and estimates local errors on a sphere",()=>{
+    const d=doc("x^2+y^2+z^2-0.81"),a=extractAdaptiveAtlasImplicitMesh(d,4),b=extractAdaptiveAtlasImplicitMesh(d,5);
+    expect(a.adaptive.refinementSamples).toBeGreaterThan(0);
+    expect(b.adaptive.maxEdgeBracket).toBeLessThan(a.adaptive.maxEdgeBracket);
+    expect(b.adaptive.maxLocalDistanceProxy!).toBeLessThan(a.adaptive.maxLocalDistanceProxy!);
+    expect(b.adaptive.branches.branchCount).toBe(1);
+    expect(b.adaptive.branches.boundaryEdges).toBe(0);
+    expect(b.adaptive.branches.nonmanifoldEdges).toBe(0);
+    expect(b.adaptive.topologyCertified).toBe(false);
+  });
+  it("recognizes disconnected regular patches and masks face ambiguity without claiming topology",()=>{
+    const d=doc("((x+1)^2+y^2+z^2-0.36)*((x-1)^2+y^2+z^2-0.36)");
+    const mesh=extractAdaptiveAtlasImplicitMesh(d,5);
+    expect(mesh.adaptive.branches.branchCount).toBe(2);
+    const saddle=extractAdaptiveAtlasImplicitMesh(doc("(x-0.013)*(y-0.027)+0.005*z"),4);
+    expect(saddle.adaptive.maskedAmbiguous).toBeGreaterThan(0);
+    expect(saddle.adaptive.masks.some(m=>m.reason==="branch-ambiguous")).toBe(true);
+    const p=new Float32Array([0,0,0,1,0,0,0,1,0,0,0,0,0,0,1,-1,0,0]);
+    expect(analyzeAtlasTriangleBranches(p,new Uint32Array([0,1,2,3,4,5])).branchCount).toBe(2);
+  });
+  it("computes native gradient, Hessian-derived level curvatures, and refuses stationary points",()=>{
+    for(const factor of [1,100,-3]){
+      const d=doc(factor+"*(x^2+y^2+z^2-1)"),p=probeAtlasImplicitSurface(d,[1,0,0]);
+      expect(p.status).toBe("regular-level");
+      expect(p.mean).toBeCloseTo(Math.sign(factor),11);expect(p.gaussian).toBeCloseTo(1,11);
+      expect(p.distanceProxy).toBeCloseTo(0,12);
+    }
+    const p=probeAtlasImplicitSurface(doc("x^2+y^2-z^2"),[0,0,0]);
+    expect(p.status).toBe("near-stationary");expect(p.normal).toBeNull();expect(p.gaussian).toBeNull();
+    const outside=probeAtlasImplicitSurface(doc("x^2+y^2-1"),[3,0,0]);
+    expect(outside.status).toBe("undefined");
+  });
+  it("reopens exact source receipt and recomputes deterministic mesh instead of trusting edited evidence",()=>{
+    const d=doc("x^2+y^2+z^2-0.81"),mesh=extractAdaptiveAtlasImplicitMesh(d,4);
+    const evidence=atlasImplicitPreviewEvidence(d,mesh,{method:"adaptive",depth:4});
+    const altered={...evidence,evidence:{triangleCount:1}};
+    const reopened=restoreAtlasImplicitPreview(d,JSON.stringify(altered));
+    expect(reopened.settings).toEqual({method:"adaptive",depth:4});
+    expect(reopened.mesh.positions).toEqual(mesh.positions);expect(reopened.mesh.indices).toEqual(mesh.indices);
+    expect(()=>restoreAtlasImplicitPreview(doc("x^2+y^2-1"),JSON.stringify(evidence))).toThrow(/different source/);
+    expect(()=>restoreAtlasImplicitPreview(d,JSON.stringify({...evidence,settings:{method:"adaptive",depth:12}}))).toThrow(/settings/);
+    const obj=exportAtlasImplicitObj(mesh);
+    expect(obj.split("\n").filter(x=>x.startsWith("f "))).toHaveLength(mesh.indices.length/3);
+    expect(obj.split("\n").filter(x=>x.startsWith("v "))).toHaveLength(mesh.positions.length/3);
+    expect(obj).toContain(d.identity.structuralHash);
+  });
+  it("previews the analytic genus-two example without claiming numerical genus qualification",()=>{
+    const d=createAtlasImplicitSurfaceDocument("double-torus-thickened-region"),mesh=extractAdaptiveAtlasImplicitMesh(d,5);
+    expect(mesh.indices.length).toBeGreaterThan(0);
+    expect(mesh.adaptive.topologyCertified).toBe(false);
+    expect(mesh.adaptive.maskedDomain).toBe(0);
+  });
+});

@@ -1,4 +1,4 @@
-# Math3D Curve Atlas — 126 mathematical definitions
+# Math3D Curve Atlas — 137 mathematical definitions
 
 Independent normalized formulas; linked pages are family references, not source equation image transcriptions. Offline smoke tests are distinct from native editor acceptance and scientific qualification.
 
@@ -1192,6 +1192,40 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Mixed cubic (line and parabola cissoid) — `mixed-cissoid-cubic`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(1 + \frac{1}{t^{2}}\right)\quad y=a \left(t + \frac{1}{t}\right)$$
+
+`x = a*(1+1/t**2); y = a*(t+1/t)`
+
+Display intervals: [-4, -0.25], [0.25, 4].
+
+**Implicit:**
+
+$$- a x^{2} + y^{2} \left(- a + x\right)=0$$
+
+`(x-a)*y**2-a*x**2 = 0`
+
+Plot bounds: [-5, 5, -5, 5]; relation: algebraic_consequence.
+
+**Domain:** Nonzero slope t; two bounded branches. The algebraic equation also contains an isolated origin, not drawn by this chart.
+
+**Geometry:** Subtract radial intersection with y²=−a x from radial intersection with x=a. The cubic has a linear and a parabolic asymptote.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Mixed cubic (line and parabola cissoid)](https://mathcurve.com/courbes2d.gb/cubicmixte/cubicmixte.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Newton trident — `newton-trident`
 
 **Parameters:** `a=1` (nonzero), `b=0` (any real), `c=0` (any real), `d=1` (nonzero).
@@ -1864,6 +1898,32 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Articulated antiparallelogram (crossed rod midpoint) — `antiparallelogram-crossed-midpoint`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\frac{2 \left(2 - \cos{\left(t \right)}\right)^{2}}{5 - 4 \cos{\left(t \right)}} + \cos{\left(t \right)} - 1\right)\quad y=a \left(- \frac{\left(4 - 2 \cos{\left(t \right)}\right) \sin{\left(t \right)}}{5 - 4 \cos{\left(t \right)}} + \sin{\left(t \right)}\right)$$
+
+`x = a*(cos(t)+2*(2-cos(t))**2/(5-4*cos(t))-1); y = a*(sin(t)-2*(2-cos(t))*sin(t)/(5-4*cos(t)))`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Pivots separation 2a; crank length a; coupler length 2a. Full reflected assembly, with collinear change points.
+
+**Geometry:** Midpoint of the coupler on the crossed assembly, obtained by reflecting the parallel assembly across the line from P to the second pivot.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Articulated antiparallelogram (crossed rod midpoint)](https://mathcurve.com/courbes2d.gb/antiparallelogramme/antiparallelogramme.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Barycentric curve of a uniformly traversed circle — `barycentric-circle`
 
 **Parameters:** `a=1` (positive).
@@ -1942,6 +2002,32 @@ Specific projection constructed from the geometric definition.
 
 ---
 
+### Circular mirror anamorphosis (normal-reflected circle) — `circular-mirror-anamorphosis`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(2 - \frac{\sqrt{\left(\cos{\left(t \right)} + 2\right)^{2} + \sin^{2}{\left(t \right)}}}{4}\right) \left(\cos{\left(t \right)} + 2\right)}{\sqrt{\left(\cos{\left(t \right)} + 2\right)^{2} + \sin^{2}{\left(t \right)}}}\quad y=\frac{a \left(2 - \frac{\sqrt{\left(\cos{\left(t \right)} + 2\right)^{2} + \sin^{2}{\left(t \right)}}}{4}\right) \sin{\left(t \right)}}{\sqrt{\left(\cos{\left(t \right)} + 2\right)^{2} + \sin^{2}{\left(t \right)}}}$$
+
+`x = a*(2-sqrt((2+cos(t))**2+sin(t)**2)/4)*(2+cos(t))/sqrt((2+cos(t))**2+sin(t)**2); y = a*(2-sqrt((2+cos(t))**2+sin(t)**2)/4)*sin(t)/sqrt((2+cos(t))**2+sin(t)**2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** One radial projection onto the circular mirror; input circle avoids the origin. Second definition (normal reflection), not optical perspective.
+
+**Geometry:** Map each source point P to 2a P/|P|−P, using the nearest normal projection on the mirror.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Circular mirror anamorphosis (normal-reflected circle)](https://mathcurve.com/courbes2d.gb/anamorphose/anamorphose.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
 ### Constant-width harmonic oval — `constant-width-harmonic`
 
 **Parameters:** `a=2` (a>8*abs(b)), `b=0.15` (abs(b)<a/8).
@@ -1965,6 +2051,32 @@ Display intervals: [0, 2*pi].
 **Reference:** [MathCurve — Constant-width harmonic oval](https://mathcurve.com/courbes2d.gb/largeur%20constante/largeur%20constante.shtml).
 
 Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Cyclic curve (concentric circle envelope) — `cyclic-concentric-envelope`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{3 a \cos{\left(t \right)}}{2}\quad y=\frac{3 a \sin{\left(t \right)}}{2}$$
+
+`x = 3*a*cos(t)/2; y = 3*a*sin(t)/2`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Circle of centers radius a; moving circle radius a/2 and fixed inversion power 3a²/4. Outer envelope chart; inner component also exists.
+
+**Geometry:** The envelopes have radii 3a/2 and a/2; inversion swaps them.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Cyclic curve (concentric circle envelope)](https://mathcurve.com/courbes2d.gb/cyclic/cyclic.shtml).
+
+Exact outer component of a two-component envelope; the inner component is not parametrized here.
 
 ---
 
@@ -2017,6 +2129,32 @@ Display intervals: [0, 2*pi].
 **Reference:** [MathCurve — Fish curve (oblique Viviani projection)](https://mathcurve.com/courbes2d.gb/poisson/poisson.shtml).
 
 Specific independently derived example of the referenced construction or family; not a general operator.
+
+---
+
+### Glissette (point on a sliding rod) — `glissette-ellipse-rod`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=2 a \cos{\left(t \right)}\quad y=a \sin{\left(t \right)}$$
+
+`x = 2*a*cos(t); y = a*sin(t)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Rod endpoints slide on orthogonal coordinate axes, rod length 3a; point divides the rod in ratio 1:2.
+
+**Geometry:** The two track constraints and fixed rod length give an ellipse.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Glissette (point on a sliding rod)](https://mathcurve.com/courbes2d.gb/glissette/glissette.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
 
 ---
 
@@ -2259,6 +2397,84 @@ Display intervals: [0, 2*pi].
 **Reference:** [MathCurve — Slider-crank midpoint (inline example)](https://mathcurve.com/courbes2d.gb/bielledeberard/bielledeberard.shtml).
 
 Specific independently derived example of the referenced construction; not a general operator.
+
+---
+
+### Swimming dog curve (equal current and swimming speeds) — `swimming-dog-equal-speed`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a t\quad y=\frac{a \left(1 - t^{2}\right)}{2}$$
+
+`x = a*t; y = a*(1-t**2)/2`
+
+Display intervals: [0.05, 3].
+
+**Domain:** Positive horizontal branch truncated before the beacon at the origin; equal swimming and current speeds.
+
+**Geometry:** Trajectory solves dy/dx=(y−sqrt(x²+y²))/x for motion toward the origin in upward uniform current.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Swimming dog curve (equal current and swimming speeds)](https://mathcurve.com/courbes2d.gb/nageur/nageur.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Toroid (outer offset of an ellipse) — `toroid-ellipse-outward`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(2 \cos{\left(t \right)} + \frac{\cos{\left(t \right)}}{3 \sqrt{4 \sin^{2}{\left(t \right)} + \cos^{2}{\left(t \right)}}}\right)\quad y=a \left(\sin{\left(t \right)} + \frac{2 \sin{\left(t \right)}}{3 \sqrt{4 \sin^{2}{\left(t \right)} + \cos^{2}{\left(t \right)}}}\right)$$
+
+`x = a*(2*cos(t)+cos(t)/(3*sqrt(cos(t)**2+4*sin(t)**2))); y = a*(sin(t)+2*sin(t)/(3*sqrt(cos(t)**2+4*sin(t)**2)))`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Ellipse semiaxes 2a,a. Outward normal offset a/3, regular closed outer component.
+
+**Geometry:** A parallel curve of the ellipse, with the inward and cusp-forming components left outside this example.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Toroid (outer offset of an ellipse)](https://mathcurve.com/courbes2d.gb/toroid/toroid.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
+
+### Torpedo curve (three circular motions) — `torpedo-three-motions`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=\frac{a \left(2 \cos{\left(t \right)} + \cos{\left(2 t \right)}\right)}{3}\quad y=\frac{a \sin{\left(2 t \right)}}{3}$$
+
+`x = a*(2*cos(t)+cos(2*t))/3; y = a*sin(2*t)/3`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Three equal-radius circular motions with angular speeds 1, −1, 2 and a common initial phase.
+
+**Geometry:** Their centroid traces a torpedo-type curve; this independently fixes the phases in the construction.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Torpedo curve (three circular motions)](https://mathcurve.com/courbes2d.gb/torpille/torpille.shtml).
+
+Explicit equal-radius, common-phase member of the circular-motion construction.
 
 ---
 
@@ -2833,6 +3049,32 @@ reference entry; independent normalized mathematical definition
 ---
 
 ## Polar
+
+### Brocard transformation (two-fold focal ellipse) — `brocard-conic-two`
+
+**Parameters:** `a=1` (positive).
+
+**Polar (canonical):**
+
+$$r=\frac{a}{\frac{\cos{\left(2 \theta \right)}}{2} + 1}$$
+
+`r = a/(1+cos(2*theta)/2)`
+
+Display intervals: [0, 2*pi].
+
+**Domain:** Positive radius, eccentricity 1/2, angular division by two and both rotated copies.
+
+**Geometry:** Apply the angular fan transformation to a focal ellipse and duplicate by rotation through pi.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Brocard transformation (two-fold focal ellipse)](https://mathcurve.com/courbes2d.gb/brocard/brocard.shtml).
+
+Independent normalized definition of a named curve/surface or explicit subfamily.
+
+---
 
 ### Cardioid — `cardioid`
 
@@ -3546,6 +3788,32 @@ Independent normalized definition of a named curve/surface or explicit subfamily
 
 ---
 
+### Elastic catenary (Hookean wire) — `elastic-catenary-hooke`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a \left(\frac{t}{4} + \operatorname{asinh}{\left(t \right)}\right)\quad y=a \left(\frac{t^{2}}{8} + \sqrt{t^{2} + 1} - 1\right)$$
+
+`x = a*(asinh(t)+t/4); y = a*(sqrt(1+t**2)-1+t*t/8)`
+
+Display intervals: [-3, 3].
+
+**Domain:** Dimensionless unstretched arc coordinate t; horizontal tension/axial stiffness = 1/4; bounded symmetric equilibrium chart.
+
+**Geometry:** Hookean stretch 1+sqrt(1+t²)/4 multiplies the unit tension direction. Integration gives the extensible catenary.
+
+**Capabilities:** standard expressions and plotting.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Elastic catenary (Hookean wire)](https://mathcurve.com/courbes2d.gb/chainette/chainetteelastique.shtml).
+
+Independently derived constant-density-at-rest Hookean equilibrium example.
+
+---
+
 ### Gaussian curve — `gaussian`
 
 **Parameters:** `a=2` (positive), `mu=0` (any real), `sigma=1` (positive).
@@ -3569,6 +3837,32 @@ Display intervals: [mu-5*sigma, mu+5*sigma].
 **Reference:** [MathCurve — Gaussian curve](https://mathcurve.com/courbes2d.gb/gauss/gauss.shtml).
 
 reference entry; independent normalized mathematical definition
+
+---
+
+### Hanging chain (first small-oscillation Bessel mode) — `hanging-chain-bessel-mode`
+
+**Parameters:** `a=1` (positive).
+
+**Parametric (canonical):**
+
+$$x=a J_{0}\left(t\right)\quad y=a t^{2}$$
+
+`x = a*besselj0(t); y = a*t**2`
+
+Display intervals: [0, 2.404825557695773].
+
+**Domain:** First J0 mode, from free tip t=0 to the approximate first positive J0 zero (fixed end). The parameter derivative vanishes at the free tip.
+
+**Geometry:** Normalized small-amplitude hanging-chain transverse displacement J0(sqrt(y/a)), evaluated by the new native Bessel kernel.
+
+**Capabilities:** native-special-functions.
+
+**Presets:** default.
+
+**Reference:** [MathCurve — Hanging chain (first small-oscillation Bessel mode)](https://mathcurve.com/courbes2d.gb/chaine%20suspendue/chaine%20suspendue.shtml).
+
+Normalized first-mode formula using the source definition, not an image transcription.
 
 ---
 
