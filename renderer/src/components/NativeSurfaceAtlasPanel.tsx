@@ -70,16 +70,16 @@ export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,initial
       <div style={{display:"flex",gap:10,flexWrap:"wrap"}}><a href={MATHEMATICAL_SURFACE_ATLAS_URL} target="_blank" rel="noreferrer">Public Atlas</a>
         <a href={MATHEMATICAL_SURFACE_HANDBOOK_URL} target="_blank" rel="noreferrer">Surface Handbook</a></div>
       {currentMatch.status!=="unrelated"&&<p role="status">{currentMatch.status==="matched"?"Current Surface matches its Atlas reference.":"Current Surface was edited; its original analytical reference is not qualified for the modified source."}</p>}
-      <label>Reference surface <select value={id} onChange={e=>choose(e.target.value as AtlasSurfaceId)}>{ATLAS_SURFACES.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+      <label>Reference surface <select aria-label="Reference surface" value={id} onChange={e=>choose(e.target.value as AtlasSurfaceId)}>{ATLAS_SURFACES.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{Object.entries(params).map(([k,v])=><label key={k}>{k} <input aria-label={"Atlas parameter "+k} type="number" step="any" value={v} style={{width:78}}
         onChange={e=>{setParams(old=>({...old,[k]:e.target.value}));setPoint(["",""]);clear();}}/></label>)}</div>
       <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{["u","v"].map((k,i)=><label key={k}>Probe {k} <input aria-label={"Atlas probe "+k} type="number" step="any" value={point[i]} style={{width:85}}
         onChange={e=>{setPoint(old=>old.map((x,j)=>j===i?e.target.value:x));setSample(null);setSelected(null);}}/></label>)}</div>
       <small>Leave both probe coordinates blank to open at the chart midpoint. Native maps use open parameter charts; periodic identifications are recorded, not welded.</small>
       <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-        <label>Map A <select value={first} onChange={e=>setFirst(e.target.value as MapField)}>{fields.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>
-        <label>Map B <select value={second} onChange={e=>setSecond(e.target.value as MapField)}>{fields.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>
-        <label>Grid <select value={side} onChange={e=>{setSide(Number(e.target.value));clear();}}>{[9,17,25,31].map(n=><option key={n}>{n}</option>)}</select></label>
+        <label>Map A <select aria-label="Map A" value={first} onChange={e=>setFirst(e.target.value as MapField)}>{fields.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>
+        <label>Map B <select aria-label="Map B" value={second} onChange={e=>setSecond(e.target.value as MapField)}>{fields.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>
+        <label>Grid <select aria-label="Grid" value={side} onChange={e=>{setSide(Number(e.target.value));clear();}}>{[9,17,25,31].map(n=><option key={n}>{n}</option>)}</select></label>
       </div>
       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
         <button type="button" onClick={run}>Compute native maps</button>
@@ -96,7 +96,7 @@ export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,initial
         </div>
         <small>Gray: chart degeneracy/unqualified; rose: singular; dark gray: not evaluated. Independent scales; do not compare colors across different units.</small>
         <p>Analytical K/H: {grid.analytical.consistent===null?"Unavailable":grid.analytical.consistent?"Consistent within tolerance":"Disagreement"} · {grid.analytical.compared} compared · max |ΔK| {fmt(grid.analytical.maxK)} · max |ΔH| {fmt(grid.analytical.maxH)} · RMSE K/H {fmt(grid.analytical.rmseK)} / {fmt(grid.analytical.rmseH)}</p>
-        <label>Inspect sample <select value={selected??""} onChange={e=>{if(e.target.value!=="")select(Number(e.target.value));}}><option value="">Select a point</option>{grid.samples.map((s,i)=><option key={i} value={i}>{s.point.map(fmt).join(", ")} · {s.mask}</option>)}</select></label>
+        <label>Inspect sample <select aria-label="Inspect sample" value={selected??""} onChange={e=>{if(e.target.value!=="")select(Number(e.target.value));}}><option value="">Select a point</option>{grid.samples.map((s,i)=><option key={i} value={i}>{s.point.map(fmt).join(", ")} · {s.mask}</option>)}</select></label>
       </section>}
       {sample&&<section data-testid="native-atlas-point"><p>{sample.point.map(fmt).join(", ")} · {sample.mask}</p>
         <div>{ATLAS_METRICS.map(k=><span key={k} style={{marginRight:8}}>{k} = {fmt(sample.values[k])}</span>)}</div>

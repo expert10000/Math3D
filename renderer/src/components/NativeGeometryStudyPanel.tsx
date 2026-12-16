@@ -97,8 +97,8 @@ export function NativeGeometryStudyPanel({source,context,binding,onPromote,onOpe
           <tbody>{current.report.levels.map(l=><tr key={l.side}><td>{l.side}²</td><td>{l.compared}/{l.expectedInterior}</td><td>{fmt(l.commonK?.rmse)}</td><td>{fmt(l.commonH?.rmse)}</td></tr>)}</tbody>
         </table>
         <small>{current.report.commonSamples} shared qualified UV samples; lower RMSE is evidence, not proof of convergence. K/H use aligned discrete minus native values.</small>
-        <div><label>Grid <select value={side} onChange={e=>setSide(Number(e.target.value) as NativeGeometryLevel)}>{current.artifacts.map(a=><option key={a.side} value={a.side}>{a.side}²</option>)}</select></label>
-          <label>Projection <select value={view} onChange={e=>setView(e.target.value as Projection)}><option value="isometric">Isometric</option><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label></div>
+        <div><label>Grid <select aria-label="Grid" value={side} onChange={e=>setSide(Number(e.target.value) as NativeGeometryLevel)}>{current.artifacts.map(a=><option key={a.side} value={a.side}>{a.side}²</option>)}</select></label>
+          <label>Projection <select aria-label="Projection" value={view} onChange={e=>setView(e.target.value as Projection)}><option value="isometric">Isometric</option><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label></div>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           <label><input type="checkbox" checked={showDirections} onChange={e=>setShowDirections(e.target.checked)}/> Principal directions</label>
           <label><input type="checkbox" checked={showGeodesic} onChange={e=>setShowGeodesic(e.target.checked)}/> Geodesic trajectory</label>

@@ -17,7 +17,7 @@ export function NativeGeometryEvidencePanel({study,side}:{study:NativeGeometrySt
   const current=topology?.studyHash===study.reportHash&&topology.side===side&&topology.mode===topologyMode?topology:null;
   return <section aria-label="Native geometry field and topology evidence" style={{display:"grid",gap:6}}>
     <strong>Curvature field (parameter chart)</strong>
-    <label>Field <select value={field} onChange={e=>setField(e.target.value as NativeGeometryField)}>{fields.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+    <label>Field <select aria-label="Field" value={field} onChange={e=>setField(e.target.value as NativeGeometryField)}>{fields.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
     {map?<><svg role="img" aria-label="Signed UV curvature field; choose a sample or use the row and column controls" viewBox={`-2 -2 ${side+4} ${side+4}`} style={{width:"100%",maxWidth:360,display:"block"}}>
       {map.cells.map(c=><rect key={c.cell} x={c.row} y={side-1-c.column} width={1} height={1}
         fill={nativeGeometryFieldColor(c.value,map.absoluteScale)} stroke="currentColor" strokeOpacity={.13} strokeWidth={.03}
@@ -37,7 +37,7 @@ export function NativeGeometryEvidencePanel({study,side}:{study:NativeGeometrySt
     {sample&&<small role="status">u={fmt(sample.parameter[0])}, v={fmt(sample.parameter[1])} · {fmt(sample.value)} · {sample.status}. Native values can exist at chart boundaries where discrete/error values are withheld.</small>}
     </>:<p>Field samples unavailable for this study.</p>}
     <strong>Surface topology (MK-D08)</strong>
-    <label>Analysis chart <select value={topologyMode} onChange={e=>setTopologyMode(e.target.value as NativeTopologyMode)}>
+    <label>Analysis chart <select aria-label="Analysis chart" value={topologyMode} onChange={e=>setTopologyMode(e.target.value as NativeTopologyMode)}>
       <option value="open-chart">Original open chart</option><option value="atlas-periodic">Verified Atlas periodic quotient</option>
     </select></label>
     <button type="button" disabled={!study.artifacts.some(a=>a.side===side)}

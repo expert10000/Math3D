@@ -596,9 +596,11 @@ test("guided Catenoid Study opens its saved Mesh curvature result after a cold r
     ctx = await launchSurfaceApp({}, profile); page = ctx.page; panel = page.getByTestId("project-explorer-panel");
     await openLastSavedProject(page);
     await expect(panel.getByTestId("project-message")).toContainText("Opened supported project", { timeout: 60_000 });
-    // Cold restore may initially display the compact companion or full Gallery. Select Studies explicitly,
-    // then the same Overview route used before the save; do not toggle the layout based on a transient count.
-    await panel.getByRole("button", { name: "Studies", exact: true }).click();
+    // The restored Project is displayed beside its saved source. The Studies shortcut
+    // must be directly usable in the companion as well as in the full research navigation.
+    const studiesNavigation = panel.getByTestId("project-research-nav-studies");
+    await expect(studiesNavigation).toBeVisible();
+    await studiesNavigation.click();
     await panel.getByTestId("project-detail-tab-overview").click();
     const reopenedStudies = panel.getByTestId("project-studies-panel");
     await expect(reopenedStudies).toBeVisible({ timeout: 60_000 });

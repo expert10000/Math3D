@@ -28,6 +28,7 @@ describe("MK-D09 field and topology controls",()=>{
     const html=renderToStaticMarkup(<NativeGeometryEvidencePanel study={study} side={9}/>);
     expect(html).toContain("Native Gaussian curvature K");expect(html).toContain("Gaussian curvature error");
     expect(html).toContain("81/81 values");expect(html).toContain('aria-label="u sample"');
+    expect(html).toContain('aria-label="Field"');expect(html).toContain('aria-label="Analysis chart"');
     expect(html).toContain("Verified Atlas periodic quotient");expect(html).toContain("Analyze topology");
     expect(html).not.toContain("Intrinsic topology and Gauss");
   });
