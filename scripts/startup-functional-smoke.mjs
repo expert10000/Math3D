@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ensureElectronExecutablePath } from "./ensure-electron-install.mjs";
+import { verifyStartupSmokeChild, withStartupSmokeProfile } from "./startup-smoke-process.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -29,17 +30,6 @@ const workerHealthTimeoutMs = resolveTimeoutMs(
   1000,
   600000
 );
-
-const requiredMarkers = [
-  "[startup-smoke] APP_READY",
-  "[startup-smoke] WINDOW_READY",
-  "[startup-smoke] WORKER_HEALTH_OK",
-  "[startup-smoke] EXIT_CLEAN",
-];
-
-function normalizeOutput(text) {
-  return String(text || "").replace(/\r\n/g, "\n");
-}
 
 function truthy(value) {
   return ["1", "true", "yes", "on", "y"].includes(String(value || "").toLowerCase());
@@ -69,7 +59,7 @@ async function run() {
   const electronBinary = await ensureElectronExecutablePath();
   const profileRoot = mkdtempSync(path.join(os.tmpdir(), "math3d-startup-smoke-"));
 
-  try {
+  await withStartupSmokeProfile(profileRoot, async () => {
     const childEnv = {
       ...process.env,
       MATH3D_STARTUP_SMOKE: "1",
@@ -86,71 +76,9 @@ async function run() {
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk.toString("utf8");
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString("utf8");
-    });
-
-    const result = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        try {
-          child.kill();
-        } catch {
-          // no-op
-        }
-        const out = normalizeOutput(stdout);
-        const err = normalizeOutput(stderr);
-        reject(
-          new Error(
-            [
-              `Startup smoke timed out after ${timeoutMs}ms.`,
-              "[startup-smoke] stdout:",
-              out.trim(),
-              "[startup-smoke] stderr:",
-              err.trim(),
-            ].join("\n")
-          )
-        );
-      }, timeoutMs);
-
-      child.on("error", (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-
-      child.on("close", (code, signal) => {
-        clearTimeout(timer);
-        resolve({ code, signal });
-      });
-    });
-
-    const out = normalizeOutput(stdout);
-    const err = normalizeOutput(stderr);
-    const merged = `${out}\n${err}`;
-
-    const missing = requiredMarkers.filter((marker) => !merged.includes(marker));
-    const exitCode = Number(result.code ?? 1);
-    if (exitCode !== 0 || result.signal || missing.length) {
-      const details = [
-        `[startup-smoke] failed: exitCode=${exitCode} signal=${result.signal ?? "none"}`,
-        missing.length ? `missing markers: ${missing.join(", ")}` : "",
-        "[startup-smoke] stdout:",
-        out.trim(),
-        "[startup-smoke] stderr:",
-        err.trim(),
-      ].filter(Boolean).join("\n");
-      throw new Error(details);
-    }
-
-    process.stdout.write("[startup-smoke] ok app_launch + window_open + worker_health + clean_exit\n");
-  } finally {
-    rmSync(profileRoot, { recursive: true, force: true });
-  }
+    await verifyStartupSmokeChild(child, timeoutMs);
+  });
+  process.stdout.write("[startup-smoke] ok app_launch + window_open + worker_health + clean_exit\n");
 }
 
 run().catch((error) => {

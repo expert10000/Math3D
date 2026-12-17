@@ -109,7 +109,7 @@
     "test:worker:smoke": "powershell -ExecutionPolicy Bypass -File scripts/build-python-worker.ps1 -SmokeTest",
     "test:release:smoke": "powershell -ExecutionPolicy Bypass -File scripts/release-smoke.ps1 -SkipLaunchCheck",
     "ensure:electron": "node scripts/ensure-electron-install.mjs",
-    "test:app:startup:smoke": "node scripts/startup-functional-smoke.mjs",
+    "test:app:startup:smoke": "node --test scripts/startup-smoke-process.test.mjs && node scripts/startup-functional-smoke.mjs",
     "test:platform:baseline:unit": "npm --prefix renderer test -- src/platformBaseline.test.ts src/topology/platformBaseline.test.ts src/math/complexPlatformBaseline.test.ts",
     "test:platform:baseline:desktop": "playwright test tests/e2e/platform-baseline.spec.ts --reporter=list",
     "test:platform:baseline": "npm run test:platform:baseline:unit && npm run build:core && npm run test:platform:baseline:desktop",
