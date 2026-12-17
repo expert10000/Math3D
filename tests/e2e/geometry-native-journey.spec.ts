@@ -1,4 +1,4 @@
-import { chooseGeometryOrientation, fitGeometryViewport } from "./helpers/geometryViewportControls";
+import { chooseGeometryOrientation, fitGeometryViewport, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect,type Locator,type Page} from "@playwright/test";
 import { PNG } from "pngjs";
@@ -37,7 +37,7 @@ async function giveGizmoRoom(page: Page, canvas: Locator) {
   await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
 }
 
-test("Geometry Body Split opens the composer and previews only after a cutter is available", async () => {
+test("Geometry Body Split previews and applies a construction-plane cut, with a cutter-body option", async () => {
   const app = await launchSurfaceApp();
   try {
     const { page } = app;
@@ -51,30 +51,57 @@ test("Geometry Body Split opens the composer and previews only after a cutter is
       await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
       await clickGeometryControl(page, "geometry-professional-tool-modify");
     };
-    const target = "clear\nadd box as target width=2 height=2 depth=2 name=Target";
-    await openScene(`${target}\nselect target`);
+    const target = "clear\nadd box as target width=1.6 height=1.2 depth=1 x=0.74257499";
+    await openScene(`${target} z=2 name=Target\nselect target`);
+    await setGeometryViewportQuality(page, "Draft");
     const composer = page.getByTestId("geometry-boolean-composer");
     const split = page.getByTestId("geometry-modify-command-body-split");
     const preview = composer.getByTestId("geometry-boolean-composer-preview");
+    const apply = composer.getByTestId("geometry-boolean-composer-apply");
     const cutter = composer.getByLabel("Cutter (B)");
+    const viewportPreview = page.getByTestId("geometry-plane-split-viewport");
+    const viewer = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host");
+    const stats = page.getByTestId("geometry-scene-stats");
     await expect(composer).toBeHidden();
     await split.click();
     await expect(composer).toBeVisible();
     await expect(composer.getByTestId("geometry-boolean-composer-operation")).toHaveValue("split");
-    await expect(composer.getByRole("status")).toHaveText("Add a second visible solid to use as the cutter.");
-    await expect(composer.getByRole("status")).toBeFocused();
-    await expect(preview).toBeDisabled();
-    await expect(cutter).toBeDisabled();
+    await expect(composer.getByRole("alert")).toContainText("must cross the interior");
+    await expect(apply).toBeDisabled();
+    await expect(viewportPreview).toBeHidden();
 
-    await openScene(`${target}\nadd box as cutter width=1.5 height=1.5 depth=2.5 x=0.7 name=Cutter\nselect target`);
+    await openScene(`${target} name=Target\nadd box as cutter width=1.5 height=1.5 depth=2.5 x=0.2 name=Cutter\nselect target`);
     await split.click();
-    await expect(cutter).toBeFocused();
+    await composer.getByLabel("Split with").selectOption("body");
+    await expect(viewportPreview).toBeHidden();
     await expect(cutter.locator("option")).toHaveText(["Select", "Cutter"]);
     await cutter.selectOption({ label: "Cutter" });
     await preview.click();
     await expect(composer).toContainText(/Preview split: [\d,]+ verts, [\d,]+ tris, [1-9][\d,]* curve segments\./);
-    await expect(composer.getByTestId("geometry-boolean-composer-apply")).toBeDisabled();
-    await expect(page.getByTestId("geometry-scene-stats")).toContainText("2 objects");
+    await expect(apply).toBeDisabled();
+    await expect(stats).toContainText("2 objects");
+
+    await openScene(`${target} name=Target\nselect target`);
+    await split.click();
+    await expect(composer.getByLabel("Split with")).toHaveValue("plane");
+    await expect(viewportPreview).toHaveText("Split preview · two solids");
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
+    await expect(apply).toBeEnabled();
+    await expect(stats).toContainText("1 objects · 1 visible");
+    await composer.getByRole("button", { name: "Cancel preview" }).click();
+    await expect(viewportPreview).toBeHidden();
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "1");
+    await expect(apply).toBeDisabled();
+    await split.click();
+    await apply.click();
+    await expect(composer).toContainText("Split Target into two solids.");
+    await expect(viewportPreview).toBeHidden();
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
+    await expect(stats).toContainText("3 objects · 2 visible");
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    const rows = page.getByTestId("scene-tree-rows").first();
+    await expect(rows.getByText("Target · positive section half", { exact: true })).toBeVisible();
+    await expect(rows.getByText("Target · negative section half", { exact: true })).toBeVisible();
   } finally { await closeSurfaceApp(app); }
 });
 

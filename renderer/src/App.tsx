@@ -756,7 +756,7 @@ import { measureAnalyticSphereSection } from "./geometry/analyticSphereSection";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
-import { buildSectionSolidMesh, type SectionMeshBuffers } from "./geometry/sectionSolidMesh";
+import { buildSectionSolidMesh, splitSolidAtPlane, type SectionMeshBuffers } from "./geometry/sectionSolidMesh";
 import { buildSectionSlice } from "./geometry/sectionSlice";
 import { cloneSectionCutProvenance, type SectionCutProvenance } from "./geometry/sectionCutProvenance";
 import { GeometrySectionSliceControls, GeometrySectionVolumeControls, GeometrySectionVolumeTarget, type SectionView } from "./components/GeometrySectionVolumeControls";
@@ -14169,6 +14169,8 @@ const App: React.FC = () => {
   const [geometryBooleanObjectBId, setGeometryBooleanObjectBId] = useState<string | null>(null);
   const [geometryBooleanOperation, setGeometryBooleanOperation] =
     useState<GeometryBooleanOperation>("union");
+  const [geometrySplitMethod, setGeometrySplitMethod] = useState<"plane" | "body">("plane");
+  const [geometryPlaneSplitPreviewRequested, setGeometryPlaneSplitPreviewRequested] = useState(false);
   const [geometryBooleanSolver, setGeometryBooleanSolver] = useState<GeometryBooleanSolver>("auto");
   const [geometryBooleanBusy, setGeometryBooleanBusy] = useState(false);
   const [geometryBooleanPreviewStatus, setGeometryBooleanPreviewStatus] = useState<string | null>(null);
@@ -18054,6 +18056,40 @@ const App: React.FC = () => {
   const resolveGeometryConstructionMeshById = useCallback(
     (id: string) => resolveGeometrySceneMeshById(id, true), [resolveGeometrySceneMeshById]
   );
+  const geometryPlaneSplitActive = geometryBooleanOperation === "split" && geometrySplitMethod === "plane";
+  const geometryPlaneSplitTargetId = mode === "geometry" && geometryMode === "procedural" &&
+    geometryProceduralPanelTab === "transform" && geometryPlaneSplitActive && geometryPlaneSplitPreviewRequested
+    ? geometryBooleanObjectAId : null;
+  const geometryPlaneSplitPreview = useMemo(() => {
+    if (!geometryPlaneSplitTargetId) return null;
+    const resolved = resolveGeometrySceneMeshById(geometryPlaneSplitTargetId);
+    if (!resolved) return { reason: "Select a visible solid to split." };
+    const bounds = boundsFromPositions(resolved.mesh.positions);
+    if (!bounds) return { reason: "The selected body has no mesh to split." };
+    const size = Math.hypot(...bounds.max.map((limit, index) => limit - bounds.min[index]));
+    const { origin, normal, offset } = geometryConstructionPlane;
+    const plane = { origin, normal, preset: geometryViewportReferences.axis, offset };
+    const result = splitSolidAtPlane(resolved.mesh, plane, Math.max(1e-7, size * 1e-6));
+    if ("reason" in result) return result;
+    const previewMeshes = (["positive", "negative"] as const).map((side): GeometryBooleanPreviewMesh => {
+      const id = `plane-split-preview-${resolved.object.id}-${side}`;
+      const mesh = computeVertexNormals({ ...result.pieces[side], label: `Split preview · ${side} side`, source: resolved.mesh.source });
+      return {
+        ...mesh, id, color: side === "positive" ? 0x0284c7 : 0x0d9488, flatShading: true,
+        pickPolicy: "never", renderableMetadata: { objectId: id, pickPolicy: "never" },
+        transform: {
+          position: vScale(normal, size * (side === "positive" ? 0.045 : -0.045)),
+          rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+        },
+      };
+    });
+    return { ...result, object: resolved.object, plane, previewMeshes };
+  }, [geometryConstructionPlane, geometryPlaneSplitTargetId, geometryViewportReferences.axis, resolveGeometrySceneMeshById]);
+  useEffect(() => {
+    if (mode !== "geometry" || geometryMode !== "procedural" || geometryProceduralPanelTab !== "transform") {
+      setGeometryPlaneSplitPreviewRequested(false);
+    }
+  }, [geometryMode, geometryProceduralPanelTab, mode]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
 
@@ -26269,8 +26305,9 @@ const App: React.FC = () => {
   }, [geometryBooleanPreviewCurveLines, geometryMode]);
   const geometryProceduralMeshOverrides = useMemo<GeometryViewerMeshOverride[] | null>(() => {
     if (geometryMode !== "procedural") return null;
-    const base =
-      geometryBooleanPreviewMeshes.length > 0
+    const base = geometryPlaneSplitPreview && "previewMeshes" in geometryPlaneSplitPreview
+      ? [...proceduralMeshSet.meshes.filter(mesh => mesh.id !== geometryPlaneSplitPreview.object.id), ...geometryPlaneSplitPreview.previewMeshes]
+      : geometryBooleanPreviewMeshes.length > 0
         ? [...proceduralMeshSet.meshes, ...geometryBooleanPreviewMeshes]
         : proceduralMeshSet.meshes;
     if (!geometryShowAllVariantsGhosted || !geometrySelectedVariantSet?.variants.length) return base;
@@ -26301,6 +26338,7 @@ const App: React.FC = () => {
     return ghostMeshes.length ? [...base, ...ghostMeshes] : base;
   }, [
     geometryBooleanPreviewMeshes,
+    geometryPlaneSplitPreview,
     geometryMode,
     geometrySelectedVariantId,
     geometrySelectedVariantSet,
@@ -38353,9 +38391,9 @@ const App: React.FC = () => {
     setGeometrySelectedObjectId(duplicateId);
     setGeometryCreateActionStatus("Editable mesh duplicate created.");
   }, [buildPromotionOperationHistory, geometrySelectedObjectId, queueGeometryHistoryIntent, resolveGeometrySceneMeshById]);
-  const addGeometrySectionMesh = (
+  const createGeometrySectionMesh = (
     source: GeometryObject | GeometryDatasetMeshObject, buffers: SectionMeshBuffers, sectionCut: SectionCutProvenance,
-  ) => {
+  ): GeometryDatasetMeshObject => {
     const id = makeId();
     const isSlice = "planes" in sectionCut;
     const name = `${source.name} · ${isSlice ? "section slice" : `${sectionCut.side} section half`}`;
@@ -38382,11 +38420,17 @@ const App: React.FC = () => {
         : `${sectionCut.side} side at offset ${sectionCut.plane.offset}`,
       destructive: false,
     });
+    return object;
+  };
+  const addGeometrySectionMesh = (
+    source: GeometryObject | GeometryDatasetMeshObject, buffers: SectionMeshBuffers, sectionCut: SectionCutProvenance,
+  ) => {
+    const object = createGeometrySectionMesh(source, buffers, sectionCut);
     setGeometryDatasetMeshObjects(previous => [object, ...previous]);
-    setGeometrySelectedObjectId(id);
+    setGeometrySelectedObjectId(object.id);
     setGeometrySectionVolumeView(null);
     setGeometrySectionSaveStatus("");
-    setGeometryCreateActionStatus(`Created ${name}. The original remains in the scene.`);
+    setGeometryCreateActionStatus(`Created ${object.name}. The original remains in the scene.`);
     setGeometryProceduralPanelTab("object");
   };
   const handleCreateSectionSolid = (side: SectionSide) => {
@@ -82241,7 +82285,10 @@ case "mobius":
   const geometrySplitCutterId = geometrySplitCutterOptions.find(({ id }) => id === geometryBooleanObjectBId)?.id ?? "";
   const geometrySplitCanPreview = geometryBooleanObjectOptions.some(({ id, visible }) => visible && id === geometryBooleanObjectAId) &&
     Boolean(geometrySplitCutterId);
+  const geometryPlaneSplitCanPreview = geometryBooleanObjectOptions.some(({ id, visible }) => visible && id === geometryBooleanObjectAId);
+  const geometryPlaneSplitLocked = Boolean(geometryBooleanObjectAId && geometryLockedObjectIds.has(geometryBooleanObjectAId));
   const clearGeometryBooleanPreview = () => {
+    setGeometryPlaneSplitPreviewRequested(false);
     setGeometryBooleanPreviewStatus(null);
     setGeometryBooleanPreviewWarnings([]);
     setGeometryBooleanPreviewMeshes([]);
@@ -82250,21 +82297,38 @@ case "mobius":
   const openGeometryBooleanComposer = (operation: "union" | "split") => {
     const targetId = operation === "split" && geometrySelectedSceneObject?.visible
       ? geometrySelectedSceneObject.id : geometryBooleanObjectAId;
-    if (geometryBooleanOperation !== operation || geometryBooleanObjectAId !== targetId) clearGeometryBooleanPreview();
+    if (operation === "split" || geometryBooleanOperation !== operation) clearGeometryBooleanPreview();
     setGeometryBooleanOperation(operation);
-    if (operation === "split") setGeometryBooleanObjectAId(targetId);
+    if (operation === "split") {
+      setGeometryBooleanObjectAId(targetId);
+      setGeometrySplitMethod("plane");
+      setGeometryPlaneSplitPreviewRequested(true);
+    }
     const composer = geometryBooleanComposerRef.current;
     if (!composer) return;
     composer.open = true;
     requestAnimationFrame(() => {
-      const hasCutter = geometryBooleanObjectOptions.some(({ id, visible }) => visible && id !== targetId);
-      const focus = operation !== "split" ? "summary" : hasCutter
-        ? '[data-testid="geometry-boolean-composer-b"]'
-        : '[data-testid="geometry-split-composer-hint"]';
+      const focus = operation === "split" ? '[data-testid="geometry-split-composer-hint"]' : "summary";
       const target = composer.querySelector<HTMLElement>(focus);
       target?.scrollIntoView({ block: "nearest" });
       target?.focus({ preventScroll: true });
     });
+  };
+  const handleApplyGeometryPlaneSplit = () => {
+    if (!geometryPlaneSplitPreview || "reason" in geometryPlaneSplitPreview || geometryPlaneSplitLocked) return;
+    const { object, pieces, plane } = geometryPlaneSplitPreview;
+    const halves = (["positive", "negative"] as const).map(side => createGeometrySectionMesh(
+      object, pieces[side], { sourceName: object.name, side, plane },
+    ));
+    if (!("mesh" in object)) {
+      setGeometryObjects(previous => previous.map(entry => entry.id === object.id ? { ...entry, visible: false } : entry));
+    }
+    setGeometryDatasetMeshObjects(previous => [
+      ...halves, ...previous.map(entry => entry.id === object.id ? { ...entry, visible: false } : entry),
+    ]);
+    setGeometrySelectedObjectId(halves[0].id);
+    clearGeometryBooleanPreview();
+    setGeometryBooleanPreviewStatus(`Split ${object.name} into two solids. The original is hidden in the scene.`);
   };
   const handleGeometryModifyCommand = (modifyCommand: GeometryModifyCommand) => {
     if (modifyCommand.status === "unavailable") {
@@ -104649,6 +104713,9 @@ case "mobius":
 
                       <details
                         ref={geometryBooleanComposerRef}
+                        onToggle={event => {
+                          if (!event.currentTarget.open) setGeometryPlaneSplitPreviewRequested(false);
+                        }}
                         style={{
                           border: "1px solid #dbe4f0",
                           borderRadius: 8,
@@ -104662,12 +104729,14 @@ case "mobius":
                         <div data-testid="geometry-boolean-composer" style={{ display: "grid", gap: 8, marginTop: 8 }}>
                           {geometryBodySplitActive && (
                             <div data-testid="geometry-split-composer-hint" role="status" tabIndex={-1} style={{ fontSize: 11, color: "#334155" }}>
-                              {geometrySplitCutterOptions.length
+                              {geometryPlaneSplitActive
+                                ? `${geometryConstructionPlane.label}. Apply split creates two solids.`
+                                : geometrySplitCutterOptions.length
                                 ? "Choose an intersecting solid as the cutter, then select Preview split."
                                 : "Add a second visible solid to use as the cutter."}
                             </div>
                           )}
-                          {(() => {
+                          {!geometryPlaneSplitActive && (() => {
                             const objectAName =
                               geometryBooleanObjectOptions.find((entry) => entry.id === geometryBooleanObjectAId)?.name ?? "Select A";
                             const objectBName =
@@ -104719,15 +104788,30 @@ case "mobius":
                               onChange={(e) => {
                                 clearGeometryBooleanPreview();
                                 setGeometryBooleanOperation(e.target.value as GeometryBooleanOperation);
+                                if (e.target.value === "split" && geometrySplitMethod === "plane") setGeometryPlaneSplitPreviewRequested(true);
                               }}
                             >
                               <option value="union">Union</option>
                               <option value="difference">Difference (A - B)</option>
                               <option value="intersection">Intersection</option>
-                              <option value="split">Split preview</option>
+                              <option value="split">Split</option>
                               <option value="imprint">Imprint / intersection curve</option>
                             </select>
                           </label>
+                          {geometryBodySplitActive && (
+                            <label style={{ display: "grid", gap: 3, fontSize: 11 }}>
+                              Split with
+                              <select value={geometrySplitMethod} onChange={(event) => {
+                                clearGeometryBooleanPreview();
+                                const method = event.target.value as "plane" | "body";
+                                setGeometrySplitMethod(method);
+                                if (method === "plane") setGeometryPlaneSplitPreviewRequested(true);
+                              }}>
+                                <option value="plane">Construction plane</option>
+                                <option value="body">Cutter body</option>
+                              </select>
+                            </label>
+                          )}
                           <label style={{ display: "grid", gap: 3, fontSize: 11 }}>
                             {geometryBodySplitActive ? "Body to split (A)" : "A"}
                             <select
@@ -104736,17 +104820,18 @@ case "mobius":
                               onChange={(e) => {
                                 if (geometryBodySplitActive) clearGeometryBooleanPreview();
                                 setGeometryBooleanObjectAId(e.target.value || null);
+                                if (geometryPlaneSplitActive) setGeometryPlaneSplitPreviewRequested(true);
                               }}
                             >
                               <option value="">Select</option>
-                              {geometryBooleanObjectOptions.map((entry) => (
+                              {geometryBooleanObjectOptions.filter(entry => !geometryPlaneSplitActive || entry.visible).map((entry) => (
                                 <option key={`boolean-op-a-${entry.id}`} value={entry.id}>
                                   {entry.name}
                                 </option>
                               ))}
                             </select>
                           </label>
-                          <label style={{ display: "grid", gap: 3, fontSize: 11 }}>
+                          {!geometryPlaneSplitActive && <><label style={{ display: "grid", gap: 3, fontSize: 11 }}>
                             {geometryBodySplitActive ? "Cutter (B)" : "B"}
                             <select
                               data-testid="geometry-boolean-composer-b"
@@ -104774,7 +104859,7 @@ case "mobius":
                             >
                               Swap A/B
                             </button>
-                          </div>
+                          </div></>}
                           {!geometryBodySplitActive && <div style={{ display: "grid", gap: 4, fontSize: 11 }}>
                             <strong>Solver</strong>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -104799,25 +104884,36 @@ case "mobius":
                             <button
                               data-testid="geometry-boolean-composer-preview"
                               type="button"
-                              onClick={handlePreviewGeometryBoolean}
-                              disabled={geometryBodySplitActive && !geometrySplitCanPreview}
+                              onClick={geometryPlaneSplitActive ? () => {
+                                clearGeometryBooleanPreview();
+                                setGeometryPlaneSplitPreviewRequested(true);
+                              } : handlePreviewGeometryBoolean}
+                              disabled={geometryBodySplitActive && !(geometryPlaneSplitActive ? geometryPlaneSplitCanPreview : geometrySplitCanPreview)}
                             >
                               {geometryBodySplitActive ? "Preview split" : "Preview"}
                             </button>
                             <button
                               data-testid="geometry-boolean-composer-apply"
                               type="button"
-                              onClick={() => void handleApplyGeometryBoolean()}
-                              disabled={geometryBooleanBusy || meshOperationBusy || geometryBooleanOperation === "split"}
+                              onClick={geometryPlaneSplitActive ? handleApplyGeometryPlaneSplit : () => void handleApplyGeometryBoolean()}
+                              disabled={geometryBooleanBusy || meshOperationBusy || (geometryBodySplitActive &&
+                                (!geometryPlaneSplitActive || !geometryPlaneSplitPreview || "reason" in geometryPlaneSplitPreview || geometryPlaneSplitLocked))}
                             >
-                              {geometryBooleanBusy ? "Applying..." : "Apply"}
+                              {geometryBooleanBusy ? "Applying..." : geometryPlaneSplitActive ? "Apply split" : "Apply"}
                             </button>
+                            {geometryPlaneSplitActive && geometryPlaneSplitPreviewRequested && (
+                              <button type="button" onClick={clearGeometryBooleanPreview}>Cancel preview</button>
+                            )}
                           </div>
                           <div style={{ fontSize: 10, color: "#64748b" }}>
-                            {geometryBodySplitActive
-                              ? "Body Split in Geometry is preview-only."
+                            {geometryPlaneSplitActive
+                              ? geometryPlaneSplitLocked ? "Unlock the body to apply the split." : "The preview separates the pieces so you can see the cut."
+                              : geometryBodySplitActive ? "Cutter-body split is available as a preview."
                               : "Preview draws a temporary viewport result. Apply runs the shared Mesh Operations router and creates a Geometry result object."}
                           </div>
+                          {geometryPlaneSplitPreview && "reason" in geometryPlaneSplitPreview && (
+                            <div role="alert" style={{ fontSize: 11, color: "#92400e" }}>{geometryPlaneSplitPreview.reason}</div>
+                          )}
                           {geometryBooleanPreviewStatus && (
                             <div style={{ fontSize: 10, color: "#475569" }}>{geometryBooleanPreviewStatus}</div>
                           )}
@@ -104828,7 +104924,7 @@ case "mobius":
                               ))}
                             </div>
                           )}
-                          {geometryBooleanComposerReview && (
+                          {!geometryPlaneSplitActive && geometryBooleanComposerReview && (
                             <MeshBooleanReviewCard
                               actions={
                                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
@@ -113962,7 +114058,9 @@ case "mobius":
                       {geometryViewportSelection?.readout && geometryViewportReferences.flags.label && !geometryPrimitivePlacement && (
                         <GeometrySelectionReadout key={geometrySelectedObjectId} selection={geometryViewportSelection.readout} />
                       )}
-                      {geometryViewportNotice && <div className="geometry-viewport-notice" role="status">{geometryViewportNotice}</div>}
+                      {geometryPlaneSplitPreview && "previewMeshes" in geometryPlaneSplitPreview ? (
+                        <div className="geometry-viewport-notice" role="status" data-testid="geometry-plane-split-viewport">Split preview · two solids</div>
+                      ) : geometryViewportNotice && <div className="geometry-viewport-notice" role="status">{geometryViewportNotice}</div>}
                       {geometrySnapPreview && !geometryPrimitivePlacement && (
                         <div className="geometry-snap-readout" data-testid="geometry-snap-readout">
                           Snap · {GEOMETRY_SNAP_LABELS[geometrySnapPreview.kind]} · {viewportTuple(geometrySnapPreview.point)}

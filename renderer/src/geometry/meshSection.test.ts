@@ -8,7 +8,7 @@ import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsFo
 import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
 import { findSectionVolumeOffset } from "./sectionVolumeTarget";
-import { buildSectionSolidMesh } from "./sectionSolidMesh";
+import { buildSectionSolidMesh, splitSolidAtPlane } from "./sectionSolidMesh";
 import { buildSectionSlice } from "./sectionSlice";
 import { cloneSectionCutProvenance } from "./sectionCutProvenance";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
@@ -53,6 +53,28 @@ function rectangularSolids(rectangles: [number, number, number][], holeRadius?: 
   }
   return mkMesh(positions, indices);
 }
+
+describe("Geometry body split", () => {
+  const mesh: SurfaceMeshData = {
+    ...rectangularSolids([[0.75, 0, 1]]), label: "Box", source: { kind: "proceduralObjects" },
+  };
+
+  it("creates closed positive and negative pieces with conserved volume for a displaced box", () => {
+    const plane = { ...centerCut, origin: { x: 0, y: 0, z: 0.25 } };
+    const result = splitSolidAtPlane(mesh, plane, 1e-6);
+    if ("reason" in result) throw new Error(result.reason);
+    for (const [side, expectedVolume] of [["positive", 3], ["negative", 5]] as const) {
+      const piece = { ...mesh, ...result.pieces[side] };
+      expect(qualifySectionSolid(piece)).not.toHaveProperty("reason");
+      expect(computeGeometryAnalysisBasicMetrics(piece).volume).toBeCloseTo(expectedVolume, 6);
+    }
+  });
+
+  it.each([1, 2])("rejects a plane at z=%s that does not cross the interior", z => {
+    expect(splitSolidAtPlane(mesh, { ...centerCut, origin: { x: 0, y: 0, z } }, 1e-6))
+      .toMatchObject({ reason: expect.stringContaining("must cross the interior") });
+  });
+});
 
 describe("Geometry section slice", () => {
   const meshData = (buffers: Pick<SurfaceMeshData, "positions" | "indices">): SurfaceMeshData =>
