@@ -13,6 +13,7 @@ export type ActiveSelectionCardProps = {
   workspace: ActiveSelectionWorkspace;
   type: ActiveSelectionType;
   entityId: ReactNode;
+  selectionCountLabel?: string;
   actions: readonly string[];
   actionButtons?: readonly ActiveSelectionCardAction[];
   emptyState?: ReactNode;
@@ -149,6 +150,7 @@ export function ActiveSelectionCard({
   workspace,
   type,
   entityId,
+  selectionCountLabel,
   actions,
   actionButtons,
   emptyState,
@@ -181,7 +183,7 @@ export function ActiveSelectionCard({
   onOpenPreviewSettings,
   openPreviewSettingsTestId,
 }: ActiveSelectionCardProps) {
-  const hasSelection = !emptyState;
+  const hasSelection = !emptyState || Boolean(selectionCountLabel);
   const renderSelectionEntryList = (
     label: string,
     entries: readonly SelectionHistoryEntry[] | undefined,
@@ -268,6 +270,11 @@ export function ActiveSelectionCard({
           </button>
         )}
       </div>
+      {selectionCountLabel && (
+        <strong data-testid={`${testId}-selection-count`} aria-live="polite">
+          {selectionCountLabel}
+        </strong>
+      )}
       <div>
         <CommandPreviewLegend
           testId={legendTestId ?? `${testId}-preview-legend`}

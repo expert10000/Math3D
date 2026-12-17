@@ -380,6 +380,7 @@ import {
   describeUnifiedSelectionFilter,
   createUnifiedSelectionManagerState,
   createUnifiedSelectionSet,
+  formatUnifiedSelectionCounts,
   evaluateUnifiedSelectionFilter,
   getUnifiedSelectionKey,
   selectionResultFromGeometryPick,
@@ -4375,11 +4376,6 @@ const selectionSetEditModeFromModifiers = (
   if (modifiers?.shiftKey) return "add";
   return "replace";
 };
-const selectionModifierSignature = (modifiers: SurfaceViewerPickModifiers | null | undefined): string =>
-  `${modifiers?.ctrlKey ? "c" : "-"}${modifiers?.metaKey ? "m" : "-"}${modifiers?.shiftKey ? "s" : "-"}${
-    modifiers?.altKey ? "a" : "-"
-  }`;
-
 const applyUnifiedSelectionSetEdit = (
   previous: UnifiedSelectionSet,
   selection: UnifiedSelection | null | undefined,
@@ -19327,34 +19323,50 @@ const App: React.FC = () => {
       ];
     });
   }, [geometryDatasetMeshObjects, geometryObjects, geometrySceneIdentityIndex]);
-  const geometrySelectionSetAppliedKeyRef = useRef<string | null>(null);
+  const geometrySelectionSetAppliedPickRef = useRef<GeometryProceduralPickInfo | null>(null);
+  const geometrySelectedFaceRegions = useMemo(() => new WeakMap<UnifiedSelection, GeometryProbePoint[]>(), []);
   useEffect(() => {
-    if (!geometryUnifiedSelection) {
-      geometrySelectionSetAppliedKeyRef.current = null;
+    if (!geometryProceduralPick) {
+      geometrySelectionSetAppliedPickRef.current = null;
       return;
     }
+    if (!geometryUnifiedSelection || geometrySelectionSetAppliedPickRef.current === geometryProceduralPick) return;
+    geometrySelectionSetAppliedPickRef.current = geometryProceduralPick;
+    if (geometryUnifiedSelection.selectionType === "face" && geometryProbeSelectionDetails?.faceVertices) {
+      geometrySelectedFaceRegions.set(geometryUnifiedSelection, geometryProbeSelectionDetails.faceVertices);
+    }
     const key = getUnifiedSelectionKey(geometryUnifiedSelection);
-    const signature = `${key ?? geometryUnifiedSelection.entityId}:${selectionModifierSignature(
-      geometryProceduralPick?.modifiers
-    )}:${geometryProceduralPick?.point.x ?? ""}:${geometryProceduralPick?.point.y ?? ""}:${geometryProceduralPick?.point.z ?? ""}`;
-    if (geometrySelectionSetAppliedKeyRef.current === signature) return;
-    geometrySelectionSetAppliedKeyRef.current = signature;
-    const editMode = selectionSetEditModeFromModifiers(geometryProceduralPick?.modifiers);
+    const modifiers = geometryProceduralPick.modifiers;
+    const editMode = selectionSetEditModeFromModifiers(modifiers);
     const togglesOffCurrentSelection = editMode === "toggle" && !!key && geometryMultiSelectionSet.keys.includes(key);
     setGeometryMultiSelectionSet((previous) =>
-      applyUnifiedSelectionSetEdit(previous, geometryUnifiedSelection, geometryProceduralPick?.modifiers)
+      applyUnifiedSelectionSetEdit(previous, geometryUnifiedSelection, modifiers)
     );
     if (togglesOffCurrentSelection) {
       setGeometryProceduralPick(null);
     }
   }, [
     geometryMultiSelectionSet.keys,
-    geometryProceduralPick?.modifiers,
-    geometryProceduralPick?.point.x,
-    geometryProceduralPick?.point.y,
-    geometryProceduralPick?.point.z,
+    geometryProbeSelectionDetails?.faceVertices,
+    geometryProceduralPick,
+    geometrySelectedFaceRegions,
     geometryUnifiedSelection,
   ]);
+  const geometryComponentSelectionSet = useMemo(() => {
+    const items = geometryMultiSelectionSet.items.filter(item => {
+      if (item.selectionType === "object" || item.stale) return false;
+      const object = resolveGeometrySceneObjectById(item.objectId);
+      return !!object?.visible && (item.topologyVersion == null || item.topologyVersion === (geometryObjectRevisionById[item.objectId] ?? 0));
+    });
+    return createUnifiedSelectionSet(items, {
+      activeKey: geometryMultiSelectionSet.activeKey,
+      anchorKey: geometryMultiSelectionSet.anchorKey,
+    });
+  }, [geometryMultiSelectionSet, geometryObjectRevisionById, resolveGeometrySceneObjectById]);
+  const geometryInspectorSelectionSet = geometryComponentSelectionSet.count || geometryProbeSelectionMode !== "object"
+    ? geometryComponentSelectionSet : geometryMultiSelectionSet;
+  const geometrySelectionCountLabel = geometryComponentSelectionSet.count
+    ? `${formatUnifiedSelectionCounts(geometryComponentSelectionSet.counts)} selected` : undefined;
   const geometryHoverPick = geometryProbeHoverSelectionDetails?.pick ?? null;
   const geometrySelectedSelectionResult = useMemo(
     () => selectionResultFromUnifiedSelection(geometryActiveUnifiedSelection),
@@ -19362,10 +19374,10 @@ const App: React.FC = () => {
   );
   const geometryMultiSelectionResults = useMemo(
     () =>
-      geometryMultiSelectionSet.items
+      geometryInspectorSelectionSet.items
         .map((selection) => selectionResultFromUnifiedSelection(selection))
         .filter((selection): selection is SelectionResult => !!selection),
-    [geometryMultiSelectionSet.items]
+    [geometryInspectorSelectionSet.items]
   );
   const geometryHoverSelectionResult = useMemo(
     () => selectionResultFromGeometryPick(geometryHoverPick, "hover"),
@@ -25740,65 +25752,114 @@ const App: React.FC = () => {
     }];
   }, [geometryMarkedEdges, geometryMode, geometryPrecisionPickActive]);
 
+  type GeometryHighlightShape = {
+    kind: Exclude<GeometryProbeSelectionMode, "object">;
+    points: GeometryProbePoint[];
+    normal?: GeometryProbePoint;
+  };
+  const geometrySelectedHighlightShapes = useMemo<GeometryHighlightShape[]>(() => {
+    const meshes = new Map<string, SurfaceMeshData | null>();
+    const shapes: GeometryHighlightShape[] = [];
+    for (const item of geometryComponentSelectionSet.items) {
+      if (item.selectionType === "object") continue;
+      const meshKey = item.meshKey ?? item.objectId;
+      if (item.selectionType === "face") {
+        const region = geometrySelectedFaceRegions.get(item);
+        if (region) {
+          const normal = item.normal ? { x: item.normal[0], y: item.normal[1], z: item.normal[2] } : undefined;
+          shapes.push({ kind: "face", points: region, normal });
+          continue;
+        }
+      }
+      if (!meshes.has(meshKey)) meshes.set(meshKey, resolveGeometrySceneMeshById(meshKey)?.mesh ?? null);
+      const mesh = meshes.get(meshKey);
+      if (!mesh) continue;
+      if (item.selectionType === "vertex" && item.vertexId != null) {
+        const point = readMeshPoint(mesh, item.vertexId);
+        if (point) shapes.push({ kind: "vertex", points: [point] });
+      } else if (item.selectionType === "edge" && item.edgeVertices) {
+        const a = readMeshPoint(mesh, item.edgeVertices[0]);
+        const b = readMeshPoint(mesh, item.edgeVertices[1]);
+        if (a && b) shapes.push({ kind: "edge", points: [a, b] });
+      } else if (item.selectionType === "face" && item.faceId != null) {
+        const offset = item.faceId * 3;
+        const a = readMeshPoint(mesh, mesh.indices ? Number(mesh.indices[offset]) : offset);
+        const b = readMeshPoint(mesh, mesh.indices ? Number(mesh.indices[offset + 1]) : offset + 1);
+        const c = readMeshPoint(mesh, mesh.indices ? Number(mesh.indices[offset + 2]) : offset + 2);
+        if (a && b && c) {
+          const normal = item.normal ? { x: item.normal[0], y: item.normal[1], z: item.normal[2] } : undefined;
+          shapes.push({ kind: "face", points: [a, b, c], normal });
+        }
+      }
+    }
+    return shapes;
+  }, [geometryComponentSelectionSet.items, geometrySelectedFaceRegions, resolveGeometrySceneMeshById]);
+
   const geometryPickHighlights = useMemo(() => {
     const meshGroups: OverlayMeshGroup[] = [];
     const polylineGroups: OverlayPolylineGroup[] = [];
     const pointSets: OverlayPointSet[] = [];
     const highlights = { meshGroups, polylineGroups, pointSets };
-    if (geometryMode !== "procedural" || geometryProbeSelectionMode === "object" || geometryPrimitivePlacement) {
-      return highlights;
-    }
+    if (geometryMode !== "procedural" || geometryPrimitivePlacement) return highlights;
 
-    const addPick = (detail: GeometryProbeSelectionDetails | null, hovered: boolean) => {
-      if (!detail || detail.mode !== geometryProbeSelectionMode || detail.stale) return;
+    const addHighlights = (shapes: readonly GeometryHighlightShape[], hovered: boolean) => {
       const pulsing = !hovered && selectionViewportPulse?.workspace === "Geometry";
       const color = hovered ? GEOMETRY_VISUAL_LANGUAGE.hover : pulsing ? 0xf59e0b : GEOMETRY_VISUAL_LANGUAGE.original;
       const outline = GEOMETRY_VISUAL_LANGUAGE.label;
       const renderOrder = hovered ? 342 : 340;
-      if (detail.mode === "vertex") {
-        if (detail.vertexIndex == null) return;
-        const points = [detail.point];
+      const points: GeometryProbePoint[] = [];
+      const lines: PolylineSet = [];
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (const shape of shapes) {
+        const vertices = shape.points;
+        if (shape.kind === "vertex") {
+          points.push(vertices[0]);
+        } else if (shape.kind === "edge") {
+          lines.push(vertices);
+        } else {
+          const normal = (shape.normal && geometryNormalizeVec(shape.normal)) || { x: 0, y: 0, z: 1 };
+          const offset = hovered ? 0.012 : 0.016;
+          const base = positions.length / 3;
+          for (const vertex of vertices) {
+            positions.push(vertex.x + normal.x * offset, vertex.y + normal.y * offset, vertex.z + normal.z * offset);
+          }
+          for (let i = 1; i + 1 < vertices.length; i++) indices.push(base, base + i, base + i + 1);
+          lines.push([...vertices, vertices[0]]);
+        }
+      }
+      if (indices.length) {
+        meshGroups.push({ positions, indices, color, opacity: hovered ? 0.24 : 0.42, doubleSided: true, renderOrder: 330 });
+      }
+      if (lines.length) {
+        const widthPixels = hovered ? 3.5 : pulsing ? 6 : 4.5;
+        polylineGroups.push(
+          { lines, color: outline, widthPixels: widthPixels + 2.5, opacity: 0.95, renderOrder },
+          { lines, color, widthPixels, opacity: 0.99, renderOrder: renderOrder + 1 },
+        );
+      }
+      if (points.length) {
         const sizePixels = hovered ? 9 : pulsing ? 15 : 12;
         pointSets.push(
           { points, color: outline, sizePixels: sizePixels + 4, opacity: 0.95, renderOrder },
           { points, color, sizePixels, opacity: 0.99, renderOrder: renderOrder + 1 },
         );
-        return;
       }
-
-      let lines: PolylineSet;
-      if (detail.mode === "face") {
-        const vertices = detail.faceVertices;
-        if (!vertices || vertices.length < 3) return;
-        const normal = geometryNormalizeVec(detail.normal) ?? { x: 0, y: 0, z: 1 };
-        const offset = hovered ? 0.012 : 0.016;
-        const positions = vertices.flatMap(vertex => [
-          vertex.x + normal.x * offset,
-          vertex.y + normal.y * offset,
-          vertex.z + normal.z * offset,
-        ]);
-        const indices: number[] = [];
-        for (let i = 1; i + 1 < vertices.length; i++) indices.push(0, i, i + 1);
-        meshGroups.push({ positions, indices, color, opacity: hovered ? 0.24 : 0.42, doubleSided: true, renderOrder: 330 });
-        lines = [[...vertices, vertices[0]]];
-      } else {
-        if (!detail.edgePoints) return;
-        lines = [detail.edgePoints];
-      }
-      const widthPixels = hovered ? 3.5 : pulsing ? 6 : 4.5;
-      polylineGroups.push(
-        { lines, color: outline, widthPixels: widthPixels + 2.5, opacity: 0.95, renderOrder },
-        { lines, color, widthPixels, opacity: 0.99, renderOrder: renderOrder + 1 },
-      );
     };
-
-    const selected = geometryProbeSelectionDetails;
+    addHighlights(geometrySelectedHighlightShapes, false);
     const hover = geometryProbeHoverSelectionDetails;
-    addPick(selected, false);
-    const selectedId = selected?.stale ? undefined : selected?.pick?.pickEntityId;
-    if (!selectedId || selectedId !== hover?.pick?.pickEntityId) addPick(hover, true);
+    const hoverSelection = unifiedSelectionFromGeometryPick(hover?.pick, "hover");
+    const hoverKey = hoverSelection && getUnifiedSelectionKey(hoverSelection);
+    if (!hover || hover.stale || !hoverKey || geometryComponentSelectionSet.keys.includes(hoverKey)) return highlights;
+    if (hover.mode === "face" && hover.faceVertices) {
+      addHighlights([{ kind: "face", points: hover.faceVertices, normal: hover.normal }], true);
+    } else if (hover.mode === "edge" && hover.edgePoints) {
+      addHighlights([{ kind: "edge", points: hover.edgePoints }], true);
+    } else if (hover.mode === "vertex" && hover.vertexIndex != null) {
+      addHighlights([{ kind: "vertex", points: [hover.point] }], true);
+    }
     return highlights;
-  }, [geometryMode, geometryProbeSelectionMode, geometryPrimitivePlacement, geometryProbeSelectionDetails,
+  }, [geometryMode, geometryPrimitivePlacement, geometrySelectedHighlightShapes, geometryComponentSelectionSet.keys,
     geometryProbeHoverSelectionDetails, selectionViewportPulse?.workspace]);
   const geometryDirectEditPreviewOverlayGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
     if (geometryMode !== "procedural") return null;
@@ -114382,6 +114443,7 @@ case "mobius":
                               workspace={geometryActiveSelectionSummary.workspace}
                               type={geometryActiveSelectionSummary.type}
                               entityId={geometryActiveSelectionSummary.entityId}
+                              selectionCountLabel={geometrySelectionCountLabel}
                               actions={geometryActiveSelectionSummary.actions}
                               actionButtons={geometryActiveSelectionCardActionButtons}
                               emptyState={geometryActiveSelectionSummary.emptyState}
@@ -114489,7 +114551,7 @@ case "mobius":
                             )}
                             <UnifiedSelectionInspector
                               selection={geometryUnifiedInspectorSelection}
-                              selectionSet={geometryMultiSelectionSet}
+                              selectionSet={geometryInspectorSelectionSet}
                               sceneSelection={sceneSelection}
                               sceneEntity={sceneEntityById.get(sceneSelection?.objectId ?? "") ?? null}
                               activeRepresentationId={activeRepresentationByEntity[sceneSelection?.objectId ?? ""]}
