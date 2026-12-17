@@ -168,10 +168,19 @@ const sha256BytesHex = (bytes: Uint8Array): string => {
   return state.map((word) => word.toString(16).padStart(8, "0")).join("");
 };
 
+let nativeSha256: ((bytes: Uint8Array) => string | null) | undefined;
+
+/** Allows a desktop host to accelerate large checksums without changing their format. */
+export const setSha256Accelerator = (accelerator?: (bytes: Uint8Array) => string | null): void => {
+  nativeSha256 = accelerator;
+};
+
 /** Computes a portable SHA-256 checksum over raw bytes without retaining the input. */
 export const sha256Checksum = (bytes: Uint8Array): StructuralHash => {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("SHA-256 checksum input must be a Uint8Array.");
-  return `${STRUCTURAL_HASH_ALGORITHM}:${sha256BytesHex(bytes)}`;
+  const nativeHex = bytes.byteLength >= 16 * 1024 ? nativeSha256?.(bytes) : null;
+  const hex = typeof nativeHex === "string" && /^[a-f0-9]{64}$/.test(nativeHex) ? nativeHex : sha256BytesHex(bytes);
+  return `${STRUCTURAL_HASH_ALGORITHM}:${hex}`;
 };
 
 /** Hashes only canonical JSON, so object insertion order and runtime identity are irrelevant. */

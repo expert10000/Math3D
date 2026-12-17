@@ -144,7 +144,7 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
     await clickGeometryControl(page, "geometry-mode-procedural");
-    await clickGeometryControl(page, "geometry-professional-action-more");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as cut_stock width=2 height=2 depth=2 name=CutStock\nselect cut_stock");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
@@ -218,11 +218,16 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
     if (await expand.isVisible()) await expand.click();
     await scenePanel.click();
     const rows = page.getByTestId("scene-tree-rows").first();
-    await rows.getByText("CutStock", { exact: true }).click();
+    const selectObject = async (name: string) => {
+      const row = rows.locator("button[aria-pressed]").filter({ has: page.getByText(name, { exact: true }) });
+      if (await row.getAttribute("aria-pressed") !== "true") await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+    };
+    await selectObject("CutStock");
     await transform.click();
     await expect(positionX).toHaveValue("0");
     await scenePanel.click();
-    await rows.getByText("CutStock · positive section half", { exact: true }).click();
+    await selectObject("CutStock · positive section half");
     await clickGeometryControl(page, "geometry-professional-panel-object");
     await expect(provenance).toHaveText(recordedCut, { useInnerText: true });
     await transform.click();

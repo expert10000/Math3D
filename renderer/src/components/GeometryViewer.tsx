@@ -137,6 +137,7 @@ export type GeometryViewerProps = {
     modifiers?: SurfaceViewerPickModifiers;
   }) => void;
   onPickHover?: (info: {
+    pointerPaused?: boolean;
     point: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
     meshKey?: string;
@@ -537,6 +538,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
         pickEnabled && onPickHover
           ? (info) => {
               onPickHover({
+                pointerPaused: info.pointerPaused,
                 point: info.point,
                 normal: info.normal,
                 meshKey: info.meshKey,

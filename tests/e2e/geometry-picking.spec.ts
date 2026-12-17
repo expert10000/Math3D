@@ -1,4 +1,4 @@
-import { chooseGeometryOrientation, openGeometryInspectorAdvancedTab, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
+import { chooseGeometryOrientation, fitGeometryViewport, openGeometryInspectorAdvancedTab, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -316,20 +316,19 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       app = launched.app;
       const { page } = launched;
       await resetStorage(page);
-      // This is a pixel/pointer acceptance test, not the compact-layout test.
-      // The default Electron window can leave only a strip of canvas below the
-      // inline toolbars and journey. Use the same roomy desktop fixture as the
-      // other construction-picking tests and keep all the actual pointer checks.
-      await page.setViewportSize({ width: 1600, height: 1000 });
+      // Roomy desktop fixture for genuine pixel/pointer acceptance, not compact-layout testing.
+      await page.setViewportSize({ width: 1680, height: 1100 });
       await openProceduralGeometry(page, "sphere");
       await collapseGeometryTasks(page);
       await configureGeometryViewerForConstructionPicking(page);
+      await fitGeometryViewport(page);
       await setGeometryViewportQuality(page, "Draft");
       await selectPickMode(page, mode);
 
       const tooltip = page.getByTestId("geometry-edge-hover-tooltip");
-      const hoverEntity = mode === "edge" ? tooltip : page.getByTestId("geometry-pick-hover")
-        .getByText(new RegExp(`^Sphere ${mode} #\\d+$`, "i"));
+      const liveHover = page.getByTestId("geometry-live-hover-highlight");
+      const hoverLabelPattern = mode === "edge" ? /^Sphere edge \[\d+,\s*\d+\]$/i : new RegExp(`^Sphere ${mode} #\\d+$`, "i");
+      const hoverEntity = page.getByTestId("geometry-pick-hover").getByText(hoverLabelPattern);
       const box = await surfaceViewerPickBox(page);
       expect(box.width, "Sphere picking needs a usable canvas width").toBeGreaterThan(120);
       expect(box.height, "Sphere picking needs a usable canvas height below the toolbars").toBeGreaterThan(120);
@@ -339,7 +338,7 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         const events: Array<{ type: string; x: number; y: number; time: number }> = [];
         for (const type of ["pointerenter", "pointermove", "pointerleave"]) {
           document.addEventListener(type, event => {
-            if (!(event instanceof PointerEvent) ||
+            if (!(event instanceof PointerEvent) || !event.isTrusted ||
                 !(event.target instanceof HTMLCanvasElement) ||
                 !event.target.closest('[data-testid="surface-viewer-canvas-host"]')) return;
             events.push({ type, x: event.clientX, y: event.clientY, time: performance.now() });
@@ -349,29 +348,65 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         return events;
       });
       const idPattern = mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/;
-      const candidates = pointGrid(box).filter(point =>
-        point.x > box.x + 14 && point.x < box.x + box.width - 14 &&
-        point.y > box.y + 14 && point.y < box.y + box.height - 14);
-      const findPick = async (previous?: { x: number; y: number; id: string }) => {
+      type CanvasBounds = { x: number; y: number; width: number; height: number };
+      type RealPick = { x: number; y: number; id: string; canvas: CanvasBounds };
+      const readCanvasBounds = async (): Promise<CanvasBounds> => {
+        const canvas = await page.getByTestId("surface-viewer-canvas-host").locator("canvas").boundingBox();
+        if (!canvas || canvas.width <= 0 || canvas.height <= 0) throw new Error("Missing live pick canvas bounds.");
+        return canvas;
+      };
+      // The context toolbar may grow after committing a vertex, moving and
+      // resizing the canvas. The viewer preserves camera pose/vertical FOV on
+      // resize (camera.aspect changes), so reproject around the new canvas
+      // center using the height ratio, rather than looking at a stale screen
+      // coordinate. No pixel search, radius increase or color relaxation.
+      const currentPickPoint = (pick: RealPick, canvas: CanvasBounds) => {
+        const scale = canvas.height / pick.canvas.height;
+        return {
+          x: canvas.x + canvas.width / 2 + (pick.x - pick.canvas.x - pick.canvas.width / 2) * scale,
+          y: canvas.y + canvas.height / 2 + (pick.y - pick.canvas.y - pick.canvas.height / 2) * scale,
+        };
+      };
+      const findPick = async (previous?: RealPick): Promise<RealPick> => {
+        const currentBox = await surfaceViewerPickBox(page);
+        expect(currentBox.width).toBeGreaterThan(120);
+        expect(currentBox.height).toBeGreaterThan(120);
+        const canvas = await readCanvasBounds();
+        const previousPoint = previous ? currentPickPoint(previous, canvas) : undefined;
+        const candidates = pointGrid(currentBox).filter(point =>
+          point.x > currentBox.x + 14 && point.x < currentBox.x + currentBox.width - 14 &&
+          point.y > currentBox.y + 14 && point.y < currentBox.y + currentBox.height - 14);
         for (const point of candidates) {
-          if (previous && Math.hypot(previous.x - point.x, previous.y - point.y) < 40) continue;
+          if (previousPoint && Math.hypot(previousPoint.x - point.x, previousPoint.y - point.y) < 40) continue;
           await page.mouse.move(point.x, point.y);
+          if (mode !== "vertex") await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
           let id: string | undefined;
           try {
             await expect.poll(async () => {
-              const label = await hoverEntity.textContent({ timeout: 100 }).catch(() => null);
+              const label = mode === "vertex"
+                ? await hoverEntity.textContent({ timeout: 100 }).catch(() => null)
+                : await liveHover.getAttribute("data-pick-label", { timeout: 100 }).catch(() => null);
               id = label?.match(idPattern)?.[0];
               return !!id && id !== previous?.id;
             }, { timeout: 360, intervals: [70, 100] }).toBe(true);
           } catch {
             continue;
           }
-          if (id) return { ...point, id };
+          if (id) {
+            expect(await readCanvasBounds(), "Canvas must be stable during the real hover pick").toEqual(canvas);
+            return { ...point, id, canvas };
+          }
         }
         throw new Error(`The sphere did not expose a distinct ${mode} pick.`);
       };
       const first = await findPick();
       if (mode === "edge") {
+        await expect(tooltip).toBeVisible();
+        await page.mouse.move(first.x + 2, first.y);
+        await expect(tooltip).toBeHidden();
+        await page.mouse.move(first.x, first.y);
+        await expect(tooltip).toBeHidden();
+        await expect(tooltip).toContainText(first.id);
         const tooltipBox = (await tooltip.boundingBox())!;
         expect(first.x < tooltipBox.x || first.x > tooltipBox.x + tooltipBox.width ||
           first.y < tooltipBox.y || first.y > tooltipBox.y + tooltipBox.height,
@@ -391,12 +426,17 @@ for (const mode of ["face", "edge", "vertex"] as const) {
           pointerTarget: target?.tagName, pointerTargetTestId: target?.closest('[data-testid]')?.getAttribute("data-testid"),
         };
       }, point);
-      const countHighlightPixels = async (point: { x: number; y: number; id: string }, color: "hover" | "selected") => {
+      const countHighlightPixels = async (pick: RealPick, color: "hover" | "selected") => {
         const radius = mode === "face" ? 22 : 15;
+        const canvas = await readCanvasBounds();
+        const point = color === "hover" ? pick : currentPickPoint(pick, canvas);
         const left = Math.round(point.x - radius);
         const top = Math.round(point.y - radius);
         const size = radius * 2;
-        const hoverLabel = () => hoverEntity.textContent({ timeout: 100 }).catch(() => null);
+        const hoverLabel = async () => ({
+          readout: await hoverEntity.textContent({ timeout: 100 }).catch(() => null),
+          overlay: mode === "vertex" ? null : await liveHover.getAttribute("data-pick-label", { timeout: 100 }).catch(() => null),
+        });
         const before = color === "hover" ? await hoverLabel() : null;
         const viewportBefore = await readCaptureViewport(point);
         // CDP's small-clip capture can change the compositor's capture viewport.
@@ -406,7 +446,9 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         const viewportAfter = await readCaptureViewport(point);
         const after = color === "hover" ? await hoverLabel() : null;
         const { data, width, height } = PNG.sync.read(lastCapture);
-        lastCaptureEvidence = { point, color, before, after, viewportBefore, viewportAfter, width, height, left, top, size };
+        lastCaptureEvidence = { pick, point, canvas, color, before, after, viewportBefore, viewportAfter, width, height, left, top, size };
+        expect(viewportBefore.canvas).toEqual(canvas);
+        expect(viewportAfter.canvas).toEqual(canvas);
         expect(width).toBe(viewportBefore.width);
         expect(height).toBe(viewportBefore.height);
         expect(left).toBeGreaterThanOrEqual(0);
@@ -423,11 +465,13 @@ for (const mode of ["face", "edge", "vertex"] as const) {
           }
         }
         lastCaptureEvidence.pixels = pixels;
-        if (color === "hover" && (before?.match(idPattern)?.[0] !== point.id ||
-            after?.match(idPattern)?.[0] !== point.id)) return 0;
+        if (color === "hover" && (before?.readout?.match(idPattern)?.[0] !== pick.id ||
+            after?.readout?.match(idPattern)?.[0] !== pick.id ||
+            (mode !== "vertex" && (before?.overlay?.match(idPattern)?.[0] !== pick.id ||
+              after?.overlay?.match(idPattern)?.[0] !== pick.id)))) return 0;
         return pixels;
       };
-      const expectHighlight = async (point: { x: number; y: number; id: string }, color: "hover" | "selected", visible = true) => {
+      const expectHighlight = async (point: RealPick, color: "hover" | "selected", visible = true) => {
         try {
           const observed = expect.poll(() => countHighlightPixels(point, color));
           if (visible) await observed.toBeGreaterThan(14);
@@ -444,13 +488,57 @@ for (const mode of ["face", "edge", "vertex"] as const) {
           throw error;
         }
       };
+      if (mode !== "vertex") {
+        await expect(liveHover).toHaveAttribute("data-pick-label", `Sphere ${mode} ${first.id}`);
+        await expect(liveHover).toBeVisible();
+        const paintedPixels = await liveHover.evaluate(element => {
+          if (!(element instanceof HTMLCanvasElement)) throw new Error("Missing hover canvas");
+          const pixels = element.getContext("2d")?.getImageData(0, 0, element.width, element.height).data;
+          let count = 0;
+          for (let index = 0; pixels && index < pixels.length; index += 4) {
+            if (pixels[index] > 225 && pixels[index + 1] >= 155 && pixels[index + 1] < 215 &&
+              pixels[index + 2] < 90 && pixels[index + 3] > 200) count++;
+          }
+          return count;
+        });
+        expect(paintedPixels).toBeGreaterThan(14);
+      }
+      // Bitmap evidence is additional; require the actual composited viewport too.
+      await expect(hoverEntity).toContainText(first.id);
       await expectHighlight(first, "hover");
 
       await page.mouse.click(first.x, first.y);
       const committed = page.getByTestId(`geometry-pick-${mode}`);
       await expect(committed).toContainText(first.id);
+      const sceneSummary = page.getByTestId("shared-scene-selection");
+      await expect(sceneSummary).toContainText(new RegExp(`Sphere.*${mode}`, "i"));
+      await expect(sceneSummary).not.toContainText("geometry:");
+      await expect(page.getByTestId("unified-selection-inspector").getByText("Technical IDs")).toBeVisible();
       const second = await findPick(first);
-      const clickWith = async (point: { x: number; y: number }, key: "Shift" | "Control") => {
+      if (mode !== "vertex") {
+        // Additional deterministic frame-coalescing regression from main:
+        // actual hover discovery and pixel acceptance above remain genuine pointer events.
+        const nextFrame = await liveHover.evaluate(async (overlay, targets) => {
+          const viewport = overlay.previousElementSibling?.querySelector("canvas");
+          if (!viewport) throw new Error("Missing pick viewport");
+          for (const point of targets) {
+            viewport.dispatchEvent(new PointerEvent("pointermove", {
+              bubbles: true, clientX: point.x, clientY: point.y, pointerId: 1, pointerType: "mouse",
+            }));
+          }
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          const popup = document.querySelector('[data-testid="geometry-edge-hover-tooltip"]');
+          return {
+            label: overlay.getAttribute("data-pick-label"),
+            popupVisible: popup ? getComputedStyle(popup).visibility === "visible" : false,
+          };
+        }, [second, currentPickPoint(first, await readCanvasBounds()), second]);
+        expect(nextFrame).toEqual({ label: `Sphere ${mode} ${second.id}`, popupVisible: false });
+        await expect(hoverEntity).toContainText(second.id);
+        if (mode === "edge") await expect(tooltip).toContainText(second.id);
+      }
+      const clickWith = async (pick: RealPick, key: "Shift" | "Control") => {
+        const point = currentPickPoint(pick, await readCanvasBounds());
         await page.keyboard.down(key);
         try { await page.mouse.click(point.x, point.y); }
         finally { await page.keyboard.up(key); }
@@ -461,10 +549,16 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       const plural = mode === "vertex" ? "vertices" : `${mode}s`;
       await expect(count).toHaveText(`2 ${plural} selected`);
       await expect(page.getByTestId("unified-selection-multi-headline")).toHaveText(`2 ${plural} selected`);
+      const selectedIds = page.getByTestId("unified-selection-multi-ids");
+      for (const pick of [first, second]) {
+        const id = mode === "edge" ? pick.id.replace(/[\[\]]/g, "").replace(/,\s*/, "-") : pick.id.slice(1);
+        await expect(selectedIds).toContainText(id);
+      }
 
       const toolbar = page.getByTestId("geometry-viewport-tools");
       await toolbar.hover();
       await expect(hoverEntity).toBeHidden();
+      if (mode !== "vertex") await expect(liveHover).toBeHidden();
       await expectHighlight(first, "selected");
       await expectHighlight(second, "selected");
 
@@ -474,6 +568,74 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       await expectHighlight(first, "selected");
       await expectHighlight(second, "selected", false);
       await readPointerEvidence.dispose();
+    } finally {
+      if (app) await app.close().catch(() => undefined);
+      await removeProfileDir(profileDir);
+    }
+  });
+}
+
+for (const command of ["split", "trim"] as const) {
+  test(`Geometry Modify ${command} completes with several sphere edges selected in Draft`, async () => {
+    const profileDir = mkdtempSync(path.join(os.tmpdir(), `math3d-e2e-curve-${command}-`));
+    let app: ElectronApplication | null = null;
+    try {
+      const launched = await launchApp(profileDir);
+      app = launched.app;
+      const { page } = launched;
+      await resetStorage(page);
+      await page.setViewportSize({ width: 1680, height: 1100 });
+      if (command === "split") {
+        expect(await page.evaluate(() => window.appRuntime?.sha256Hex?.(new TextEncoder().encode("abc"))))
+          .toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+      }
+      await openProceduralGeometry(page, "sphere");
+      await collapseGeometryTasks(page);
+      await clickGeometryControl(page, "geometry-professional-tool-modify");
+      await fitGeometryViewport(page);
+      await setGeometryViewportQuality(page, "Draft");
+      await selectPickMode(page, "edge");
+      const box = await surfaceViewerPickBox(page);
+      const marker = page.getByTestId("geometry-live-hover-highlight");
+      const selected: Array<{ x: number; y: number; label: string }> = [];
+      const count = page.getByTestId("geometry-active-selection-card-selection-count");
+      for (const point of pointGrid(box)) {
+        if (selected.some(item => Math.hypot(item.x - point.x, item.y - point.y) < 40)) continue;
+        await page.mouse.move(point.x, point.y);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+        const label = await marker.evaluateAll(nodes => nodes[0]?.getAttribute("data-pick-label"));
+        if (!label || selected.some(item => item.label === label)) continue;
+        const pair = label.match(/\[\d+,\s*\d+\]/)?.[0];
+        if (!pair) continue;
+        if (selected.length) await page.keyboard.down("Shift");
+        try {
+          await page.mouse.click(point.x, point.y);
+        } finally {
+          if (selected.length) await page.keyboard.up("Shift");
+        }
+        await expect(page.getByTestId("geometry-pick-edge")).toContainText(pair);
+        selected.push({ ...point, label });
+        await expect(count).toHaveText(`${selected.length} ${selected.length === 1 ? "edge" : "edges"} selected`);
+        if (selected.length === 3) break;
+      }
+      await expect(count).toHaveText("3 edges selected");
+      const originalLength = command === "trim"
+        ? Number(await page.getByTestId("geometry-pick-committed").getByText("Edge length", { exact: true })
+            .evaluate(label => label.nextElementSibling?.textContent))
+        : 0;
+      await page.getByTestId(`geometry-modify-command-curve-${command}`).click({ timeout: 5000 });
+      if (command === "split") {
+        await expect(page.getByTestId("geometry-pick-vertex")).toHaveText("#610", { timeout: 7000 });
+        await expect(page.getByTestId("geometry-context-selection-label")).toContainText(/vertex/i);
+      } else {
+        const notice = page.getByTestId("geometry-viewer-panel").getByText(/^Trimmed segment created · length /);
+        await expect(notice).toBeVisible({ timeout: 7000 });
+        const length = Number((await notice.innerText()).split("length ").at(-1));
+        expect(length).toBeGreaterThan(0);
+        expect(length).toBeLessThan(originalLength);
+        await expect(page.getByTestId("geometry-transform-panel-title")).toBeVisible();
+      }
+      await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
     } finally {
       if (app) await app.close().catch(() => undefined);
       await removeProfileDir(profileDir);
@@ -497,15 +659,16 @@ test("selected Geometry object follows direct Mesh navigation and returns to its
     const sourceId = await page.getByTestId("geometry-pick-object-id").innerText();
     await page.getByTestId("geometry-context-toolbar").getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByTestId("geometry-context-preview")).toHaveCount(0);
-    await expect(page.getByTestId("shared-scene-selection")).toContainText(`geometry:${sourceId}`);
+    await expect(page.getByTestId("shared-scene-selection")).toContainText("Box");
+    await expect(page.getByTestId("unified-selection-scene-source")).toContainText(`geometry:${sourceId}`);
     await clickFirstVisibleButton(page, "Mesh");
     await expect(page.getByTestId("workspace-header").getByRole("button", { name: "Mesh", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
     await expect(page.getByTestId("mesh-context-selection-label")).toContainText(/Selected object:/, { timeout: 20_000 });
     await clickFirstVisibleButton(page, "Geometry");
-    await expect(page.getByTestId("shared-scene-selection")).toContainText(`geometry:${sourceId}`, { timeout: 20_000 });
+    await expect(page.getByTestId("shared-scene-selection")).toContainText("Box", { timeout: 20_000 });
     await expect(page.getByTestId("scene-representations")).toContainText("Editable Mesh");
     await page.getByTestId("scene-representations").getByLabel(/Editable Mesh/).check();
-    await expect(page.getByTestId("shared-scene-selection")).toContainText(`geometry:${sourceId}`);
+    await expect(page.getByTestId("unified-selection-scene-source")).toContainText(`geometry:${sourceId}`);
     await page.getByTestId("scene-representations").getByRole("button", { name: "Edit Mesh", exact: true }).click();
     await expect(page.getByTestId("mesh-context-selection-label")).toContainText(/Selected object:/);
     await expect(page.getByTestId("scene-history").first()).toBeVisible();

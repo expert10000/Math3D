@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { createCanonicalNormalizationCache } from "../../../packages/core/src/canonicalNormalizationCache";
 import { canonicalJsonStringify, createEmptyGraph2DDocument, createGraph2DWorkspaceProject,
   createMath3DProject, normalizeGraph2DDocument, normalizeMath3DProject,
   normalizeVectorField3DDocument, createVectorField3DDocument, vectorField3DExpression,
-  structuralHash, sha256Checksum, type VectorField3DSource } from "@math3d/core";
+  structuralHash, sha256Checksum, setSha256Accelerator, type VectorField3DSource } from "@math3d/core";
 
 describe("content-keyed normalization reuse", () => {
   it("validates equal content once while returning detached snapshots", () => {
@@ -52,6 +53,22 @@ describe("content-keyed normalization reuse", () => {
     expect(before).toBe("sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     bytes[0] = 100;
     expect(sha256Checksum(bytes)).not.toBe(before);
+  });
+  it("uses the desktop checksum for large buffers without changing the portable hash", () => {
+    const bytes = new Uint8Array(32_768).fill(17);
+    const portable = sha256Checksum(bytes);
+    const nativeHash = vi.fn((input: Uint8Array) => createHash("sha256").update(input).digest("hex"));
+    try {
+      setSha256Accelerator(nativeHash);
+      expect(sha256Checksum(bytes)).toBe(portable);
+      expect(nativeHash).toHaveBeenCalledWith(bytes);
+      bytes[0] = 18;
+      expect(sha256Checksum(bytes)).not.toBe(portable);
+      setSha256Accelerator(() => null);
+      expect(sha256Checksum(new Uint8Array(32_768).fill(17))).toBe(portable);
+    } finally {
+      setSha256Accelerator();
+    }
   });
   it("Graph2D cached success cannot hide source tampering or returned-object mutation", () => {
     const doc = createEmptyGraph2DDocument("cache-graph");

@@ -5,7 +5,9 @@ import "./index.css";
 import { installWebWorkerProxyBridge } from "./services/webWorkerProxyBridge";
 import { readBrowserThemePreference, resolveTheme, systemPrefersDark } from "./themePreference";
 import { recoverDurableProjectLibrary } from "./projects/projectLibrary";
+import { setSha256Accelerator } from "@math3d/core";
 
+setSha256Accelerator(window.appRuntime?.sha256Hex);
 if (window.projectDurability) {
   try {
     const recovery = recoverDurableProjectLibrary(localStorage, window.projectDurability.read());
