@@ -3,6 +3,7 @@ import { clickGeometryControl, geometryControl } from "../helpers/geometryContro
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
+import { PNG } from "pngjs";
 import os from "node:os";
 import path from "node:path";
 import { launchRepoElectron } from "./helpers/electronLauncher";
@@ -305,6 +306,68 @@ test("Geometry pick readout commits object, face, edge, and vertex modes", async
     await removeProfileDir(profileDir);
   }
 });
+
+for (const mode of ["face", "edge", "vertex"] as const) {
+  test(`Geometry Draft shows hovered and selected sphere ${mode} picks`, async () => {
+    const profileDir = mkdtempSync(path.join(os.tmpdir(), `math3d-e2e-${mode}-highlight-`));
+    let app: ElectronApplication | null = null;
+    try {
+      const launched = await launchApp(profileDir);
+      app = launched.app;
+      const { page } = launched;
+      await resetStorage(page);
+      await openProceduralGeometry(page, "sphere");
+      await setGeometryViewportQuality(page, "Draft");
+      await selectPickMode(page, mode);
+
+      const tooltip = page.getByTestId("geometry-edge-hover-tooltip");
+      const hoverEntity = mode === "edge" ? tooltip : page.getByTestId("geometry-pick-hover")
+        .getByText(new RegExp(`^Sphere ${mode} #\\d+$`, "i"));
+      const box = await surfaceViewerPickBox(page);
+      let hoverPoint: { x: number; y: number } | null = null;
+      for (const point of pointGrid(box).slice(0, 45)) {
+        await page.mouse.move(point.x, point.y);
+        if (await hoverEntity.waitFor({ state: "attached", timeout: 300 }).then(() => true, () => false)) {
+          hoverPoint = point;
+          break;
+        }
+      }
+      expect(hoverPoint, `A pointer on the sphere exposes a mesh ${mode}.`).not.toBeNull();
+      const point = hoverPoint!;
+      const hoverId = (await hoverEntity.innerText()).match(mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/)?.[0];
+      expect(hoverId).toBeTruthy();
+      if (mode === "edge") {
+        const tooltipBox = (await tooltip.boundingBox())!;
+        expect(point.x < tooltipBox.x || point.x > tooltipBox.x + tooltipBox.width ||
+          point.y < tooltipBox.y || point.y > tooltipBox.y + tooltipBox.height,
+        `Tooltip ${JSON.stringify(tooltipBox)} must clear pointer ${JSON.stringify(point)}`).toBe(true);
+      }
+
+      const countHighlightPixels = async (color: "hover" | "selected") => {
+        const radius = mode === "face" ? 22 : 12;
+        const clip = color === "hover" ? { x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2 } : box;
+        const { data } = PNG.sync.read(await page.screenshot({ clip, scale: "css" }));
+        let pixels = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+          if (color === "hover" ? r > 225 && g >= 155 && g < 215 && b < 90
+            : r < 60 && g > 155 && b > 190 && b - g >= 10 && b - g < 65) pixels++;
+        }
+        return pixels;
+      };
+      await expect.poll(() => countHighlightPixels("hover")).toBeGreaterThan(14);
+
+      await page.mouse.click(point.x, point.y);
+      await expect(page.getByTestId(`geometry-pick-${mode}`)).toContainText(hoverId!);
+      await page.getByTestId("geometry-viewport-tools").hover();
+      await expect(hoverEntity).toBeHidden();
+      await expect.poll(() => countHighlightPixels("selected")).toBeGreaterThan(25);
+    } finally {
+      if (app) await app.close().catch(() => undefined);
+      await removeProfileDir(profileDir);
+    }
+  });
+}
 
 test("selected Geometry object follows direct Mesh navigation and returns to its source", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-shared-scene-selection-"));

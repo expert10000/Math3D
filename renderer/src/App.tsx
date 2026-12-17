@@ -25551,49 +25551,6 @@ const App: React.FC = () => {
     geometryPolyFaceNormalsEnabled,
     geometryPolyDihedralReadoutsEnabled,
   ]);
-  const geometryProceduralSelectionHighlightPolygons = useMemo<Polygon3[] | null>(() => {
-    if (geometryMode !== "procedural") return null;
-    const polygons: Polygon3[] = [];
-    const hover = geometryProbeHoverSelectionDetails;
-    const click = geometryProbeSelectionDetails;
-    if (hover?.mode === "face" && hover.faceVertices) {
-      polygons.push({ vertices: hover.faceVertices });
-    }
-    if (click?.mode === "face" && click.faceVertices) {
-      polygons.push({ vertices: click.faceVertices });
-    }
-    return polygons.length ? polygons : null;
-  }, [geometryMode, geometryProbeHoverSelectionDetails, geometryProbeSelectionDetails]);
-  const geometryProceduralSelectionFaceMeshGroups = useMemo<OverlayMeshGroup[] | null>(() => {
-    if (geometryMode !== "procedural") return null;
-    const groups: OverlayMeshGroup[] = [];
-    const pushFace = (detail: GeometryProbeSelectionDetails | null, color: number, opacity: number, offset: number) => {
-      if (!detail || detail.mode !== "face" || !detail.faceVertices || detail.faceVertices.length < 3) return;
-      const normal = detail.normal;
-      const nLen = Math.hypot(normal.x, normal.y, normal.z);
-      const nx = nLen > 1e-9 ? normal.x / nLen : 0;
-      const ny = nLen > 1e-9 ? normal.y / nLen : 0;
-      const nz = nLen > 1e-9 ? normal.z / nLen : 1;
-      const positions: number[] = [];
-      for (const vertex of detail.faceVertices) {
-        positions.push(vertex.x + nx * offset, vertex.y + ny * offset, vertex.z + nz * offset);
-      }
-      const indices: number[] = [];
-      for (let i = 1; i + 1 < detail.faceVertices.length; i += 1) {
-        indices.push(0, i, i + 1);
-      }
-      groups.push({
-        positions,
-        indices,
-        color,
-        opacity,
-        doubleSided: true,
-      });
-    };
-    pushFace(geometryProbeHoverSelectionDetails, GEOMETRY_VISUAL_LANGUAGE.hover, 0.18, 0.012);
-    pushFace(geometryProbeSelectionDetails, GEOMETRY_VISUAL_LANGUAGE.selection, 0.5, 0.016);
-    return groups.length ? groups : null;
-  }, [geometryMode, geometryProbeHoverSelectionDetails, geometryProbeSelectionDetails]);
   const geometryDirectEditPreviewFaceMeshGroups = useMemo<OverlayMeshGroup[] | null>(() => {
     if (geometryMode !== "procedural") return null;
     if (!commandPreviewOverlaysVisible) return null;
@@ -25739,9 +25696,6 @@ const App: React.FC = () => {
     if (geometryHistoryPreviewOverlays.meshGroups?.length) {
       groups.push(...geometryHistoryPreviewOverlays.meshGroups);
     }
-    if (geometryProceduralSelectionFaceMeshGroups?.length) {
-      groups.push(...geometryProceduralSelectionFaceMeshGroups);
-    }
     if (geometrySelectionHighlightOverlays.meshGroups.length) {
       groups.push(...geometrySelectionHighlightOverlays.meshGroups);
     }
@@ -25771,103 +25725,81 @@ const App: React.FC = () => {
     geometryPrimitivePreviewMesh,
     geometryPrimitivePreviewPose,
     geometryPrimitiveSeatOnFace,
-    geometryProceduralSelectionFaceMeshGroups,
     geometrySelectionHighlightOverlays.meshGroups,
     geometryTopologyEditFeedbackMeshGroups,
     geometrySageScalarPreview,
     geometrySagePreviewUsable,
   ]);
-  const geometryProceduralSelectionOverlayGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
-    if (geometryMode !== "procedural") return null;
-    const groups: OverlayPolylineGroup[] = [];
-    const adaptiveProbeRadius = (points: Array<{ x: number; y: number; z: number }>) => {
-      if (points.length < 2) return 0.01;
-      let maxDistance = 0;
-      for (let i = 0; i < points.length; i += 1) {
-        for (let j = i + 1; j < points.length; j += 1) {
-          maxDistance = Math.max(maxDistance, geometryDistance(points[i], points[j]));
-        }
+  const geometryMarkedEdgeOverlayGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
+    if (geometryMode !== "procedural" || !geometryMarkedEdges.length) return null;
+    return [{
+      lines: geometryMarkedEdges.map(entry => entry.edgePoints),
+      color: 0x0ea5e9,
+      opacity: geometryPrecisionPickActive ? 0.24 : 0.82,
+      radiusWorld: geometryPrecisionPickActive ? 0.006 : 0.01,
+    }];
+  }, [geometryMarkedEdges, geometryMode, geometryPrecisionPickActive]);
+
+  const geometryPickHighlights = useMemo(() => {
+    const meshGroups: OverlayMeshGroup[] = [];
+    const polylineGroups: OverlayPolylineGroup[] = [];
+    const pointSets: OverlayPointSet[] = [];
+    const highlights = { meshGroups, polylineGroups, pointSets };
+    if (geometryMode !== "procedural" || geometryProbeSelectionMode === "object" || geometryPrimitivePlacement) {
+      return highlights;
+    }
+
+    const addPick = (detail: GeometryProbeSelectionDetails | null, hovered: boolean) => {
+      if (!detail || detail.mode !== geometryProbeSelectionMode || detail.stale) return;
+      const pulsing = !hovered && selectionViewportPulse?.workspace === "Geometry";
+      const color = hovered ? GEOMETRY_VISUAL_LANGUAGE.hover : pulsing ? 0xf59e0b : GEOMETRY_VISUAL_LANGUAGE.original;
+      const outline = GEOMETRY_VISUAL_LANGUAGE.label;
+      const renderOrder = hovered ? 342 : 340;
+      if (detail.mode === "vertex") {
+        if (detail.vertexIndex == null) return;
+        const points = [detail.point];
+        const sizePixels = hovered ? 9 : pulsing ? 15 : 12;
+        pointSets.push(
+          { points, color: outline, sizePixels: sizePixels + 4, opacity: 0.95, renderOrder },
+          { points, color, sizePixels, opacity: 0.99, renderOrder: renderOrder + 1 },
+        );
+        return;
       }
-      return clampNumber(maxDistance * 0.012, 0.004, 0.018);
-    };
-    const markedEdges: PolylineSet = geometryMarkedEdges.map((entry) => [entry.edgePoints[0], entry.edgePoints[1]]);
-    if (markedEdges.length) {
-      groups.push({
-        lines: markedEdges,
-        color: 0x0ea5e9,
-        opacity: geometryPrecisionPickActive ? 0.24 : 0.82,
-        radiusWorld: geometryPrecisionPickActive ? 0.006 : 0.01,
-      });
-    }
-    const faceBorderFrom = (detail: GeometryProbeSelectionDetails | null) => {
-      if (!detail || detail.mode !== "face" || !detail.faceVertices || detail.faceVertices.length < 3) return null;
-      const lines: PolylineSet = [];
-      for (let i = 0; i < detail.faceVertices.length; i += 1) {
-        lines.push([detail.faceVertices[i], detail.faceVertices[(i + 1) % detail.faceVertices.length]]);
+
+      let lines: PolylineSet;
+      if (detail.mode === "face") {
+        const vertices = detail.faceVertices;
+        if (!vertices || vertices.length < 3) return;
+        const normal = geometryNormalizeVec(detail.normal) ?? { x: 0, y: 0, z: 1 };
+        const offset = hovered ? 0.012 : 0.016;
+        const positions = vertices.flatMap(vertex => [
+          vertex.x + normal.x * offset,
+          vertex.y + normal.y * offset,
+          vertex.z + normal.z * offset,
+        ]);
+        const indices: number[] = [];
+        for (let i = 1; i + 1 < vertices.length; i++) indices.push(0, i, i + 1);
+        meshGroups.push({ positions, indices, color, opacity: hovered ? 0.24 : 0.42, doubleSided: true, renderOrder: 330 });
+        lines = [[...vertices, vertices[0]]];
+      } else {
+        if (!detail.edgePoints) return;
+        lines = [detail.edgePoints];
       }
-      return lines;
+      const widthPixels = hovered ? 3.5 : pulsing ? 6 : 4.5;
+      polylineGroups.push(
+        { lines, color: outline, widthPixels: widthPixels + 2.5, opacity: 0.95, renderOrder },
+        { lines, color, widthPixels, opacity: 0.99, renderOrder: renderOrder + 1 },
+      );
     };
-    const hoverFaceBorder = faceBorderFrom(geometryProbeHoverSelectionDetails);
-    if (hoverFaceBorder?.length) {
-      const points = geometryProbeHoverSelectionDetails?.faceVertices ?? [];
-      groups.push({
-        lines: hoverFaceBorder,
-        color: GEOMETRY_VISUAL_LANGUAGE.hover,
-        opacity: 0.78,
-        radiusWorld: adaptiveProbeRadius(points) * 0.62,
-      });
-    }
-    const selectedFaceBorder = faceBorderFrom(geometryProbeSelectionDetails);
-    if (selectedFaceBorder?.length) {
-      const points = geometryProbeSelectionDetails?.faceVertices ?? [];
-      const pulsing = selectionViewportPulse?.workspace === "Geometry";
-      groups.push({
-        lines: selectedFaceBorder,
-        color: pulsing ? 0xfacc15 : GEOMETRY_VISUAL_LANGUAGE.selection,
-        opacity: pulsing ? 1 : 0.98,
-        radiusWorld: adaptiveProbeRadius(points) * (pulsing ? 1.7 : 1.08),
-      });
-    }
-    const edgeFrom = (detail: GeometryProbeSelectionDetails | null) => {
-      if (!detail || detail.mode !== "edge" || !detail.edgePoints) return null;
-      return [[detail.edgePoints[0], detail.edgePoints[1]]] as PolylineSet;
-    };
-    const hoverEdges = edgeFrom(geometryProbeHoverSelectionDetails);
-    if (hoverEdges?.length) {
-      const points = geometryProbeHoverSelectionDetails?.edgePoints ?? [];
-      groups.push({
-        lines: hoverEdges,
-        color: GEOMETRY_VISUAL_LANGUAGE.hover,
-        opacity: 0.76,
-        radiusWorld: adaptiveProbeRadius(points) * 0.62,
-      });
-    }
-    const selectedEdges = edgeFrom(geometryProbeSelectionDetails);
-    if (selectedEdges?.length) {
-      const points = geometryProbeSelectionDetails?.edgePoints ?? [];
-      const pulsing = selectionViewportPulse?.workspace === "Geometry";
-      groups.push({
-        lines: selectedEdges,
-        color: pulsing ? 0xfacc15 : GEOMETRY_VISUAL_LANGUAGE.originalGlow,
-        opacity: pulsing ? 0.5 : 0.38,
-        radiusWorld: adaptiveProbeRadius(points) * (pulsing ? 3.0 : 2.35),
-      });
-      groups.push({
-        lines: selectedEdges,
-        color: pulsing ? 0xf59e0b : GEOMETRY_VISUAL_LANGUAGE.original,
-        opacity: 0.98,
-        radiusWorld: adaptiveProbeRadius(points) * (pulsing ? 1.85 : 1.45),
-      });
-    }
-    return groups.length ? groups : null;
-  }, [
-    geometryMarkedEdges,
-    geometryMode,
-    geometryPrecisionPickActive,
-    geometryProbeHoverSelectionDetails,
-    geometryProbeSelectionDetails,
-    selectionViewportPulse?.workspace,
-  ]);
+
+    const selected = geometryProbeSelectionDetails;
+    const hover = geometryProbeHoverSelectionDetails;
+    addPick(selected, false);
+    const selectedId = selected?.stale ? undefined : selected?.pick?.pickEntityId;
+    if (!selectedId || selectedId !== hover?.pick?.pickEntityId) addPick(hover, true);
+    return highlights;
+  }, [geometryMode, geometryProbeSelectionMode, geometryPrimitivePlacement, geometryProbeSelectionDetails,
+    geometryProbeHoverSelectionDetails, selectionViewportPulse?.workspace]);
   const geometryDirectEditPreviewOverlayGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
     if (geometryMode !== "procedural") return null;
     if (!commandPreviewOverlaysVisible) return null;
@@ -26382,14 +26314,6 @@ const App: React.FC = () => {
   const geometryProceduralSelectionPointSets = useMemo<OverlayPointSet[] | null>(() => {
     if (geometryMode !== "procedural") return null;
     const sets: OverlayPointSet[] = [];
-    if (geometryProbeHoverSelectionDetails?.mode === "vertex") {
-      sets.push({
-        points: [geometryProbeHoverSelectionDetails.point],
-        color: 0xfbbf24,
-        size: 0.07,
-        opacity: 0.82,
-      });
-    }
     if (geometryProbeSelectionDetails?.mode === "edge" && geometryProbeSelectionDetails.edgePoints) {
       const pulsing = selectionViewportPulse?.workspace === "Geometry";
       sets.push({
@@ -26399,22 +26323,12 @@ const App: React.FC = () => {
         opacity: 0.98,
       });
     }
-    if (geometryProbeSelectionDetails?.mode === "vertex") {
-      const pulsing = selectionViewportPulse?.workspace === "Geometry";
-      sets.push({
-        points: [geometryProbeSelectionDetails.point],
-        color: pulsing ? 0xfacc15 : 0x2563eb,
-        size: pulsing ? 0.17 : 0.12,
-        opacity: 0.98,
-      });
-    }
     if (geometrySelectionHighlightOverlays.pointSets.length) {
       sets.push(...geometrySelectionHighlightOverlays.pointSets);
     }
     return sets.length ? sets : null;
   }, [
     geometryMode,
-    geometryProbeHoverSelectionDetails,
     geometryProbeSelectionDetails,
     geometrySelectionHighlightOverlays.pointSets,
     selectionViewportPulse?.workspace,
@@ -33515,7 +33429,7 @@ const App: React.FC = () => {
       groups.push(...geometryMeshSourceSelectionPolylineGroups);
     }
     if (geometryObjectSelectionPolylineGroups?.length) groups.push(...geometryObjectSelectionPolylineGroups);
-    if (geometryProceduralSelectionOverlayGroups?.length) groups.push(...geometryProceduralSelectionOverlayGroups);
+    if (geometryMarkedEdgeOverlayGroups?.length) groups.push(...geometryMarkedEdgeOverlayGroups);
     if (geometrySelectionHighlightOverlays.polylineGroups.length) {
       groups.push(...geometrySelectionHighlightOverlays.polylineGroups);
     }
@@ -33545,7 +33459,7 @@ const App: React.FC = () => {
     geometrySagePreviewUsable,
     geometryObjectSelectionPolylineGroups,
     geometryProceduralOverlayGroups,
-    geometryProceduralSelectionOverlayGroups,
+    geometryMarkedEdgeOverlayGroups,
     geometryPrecisionPickActive,
     geometryPickThroughHelpersEnabled,
     geometrySectionOverlayGroups,
@@ -45542,6 +45456,45 @@ const App: React.FC = () => {
   const curvesSceneCaptureRef = useRef<HTMLDivElement | null>(null);
   const topologySceneCaptureRef = useRef<HTMLDivElement | null>(null);
   const geometrySceneCaptureRef = useRef<HTMLDivElement | null>(null);
+  const positionGeometryEdgeTooltip = useCallback((tooltip: HTMLDivElement | null) => {
+    const viewer = geometrySceneCaptureRef.current;
+    const canvas = viewer?.querySelector('[data-testid="surface-viewer-canvas-host"] canvas');
+    if (!tooltip || !geometryEdgeViewportTooltip || !viewer || !canvas) return;
+    const viewerBounds = viewer.getBoundingClientRect();
+    const canvasBounds = canvas.getBoundingClientRect();
+    const [screenX, screenY] = geometryEdgeViewportTooltip.screenPoint;
+    const x = canvasBounds.left + screenX;
+    const y = canvasBounds.top + screenY;
+    const padding = 8;
+    const gap = 18;
+    const width = tooltip.offsetWidth;
+    const height = tooltip.offsetHeight;
+    const insideLeft = viewerBounds.left + padding;
+    const insideTop = viewerBounds.top + padding;
+    const insideRight = viewerBounds.right - width - padding;
+    const insideBottom = viewerBounds.bottom - height - padding;
+    const leftOfPointer = x - gap - width;
+    const rightOfPointer = x + gap;
+    const abovePointer = y - gap - height;
+    const belowPointer = y + gap;
+    const centeredTop = y - height / 2;
+    let left: number;
+    let top: number;
+    if (rightOfPointer <= insideRight || leftOfPointer >= insideLeft) {
+      left = rightOfPointer <= insideRight ? rightOfPointer : leftOfPointer;
+      top = clampNumber(centeredTop, insideTop, Math.max(insideTop, insideBottom));
+    } else if (belowPointer <= insideBottom || abovePointer >= insideTop) {
+      left = clampNumber(x - width / 2, insideLeft, Math.max(insideLeft, insideRight));
+      top = belowPointer <= insideBottom ? belowPointer : abovePointer;
+    } else {
+      const windowRight = Math.max(padding, window.innerWidth - width - padding);
+      const windowBottom = Math.max(padding, window.innerHeight - height - padding);
+      left = clampNumber(rightOfPointer <= windowRight ? rightOfPointer : leftOfPointer, padding, windowRight);
+      top = clampNumber(centeredTop, padding, windowBottom);
+    }
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  }, [geometryEdgeViewportTooltip]);
   const [wPlaneDomainColor, setWPlaneDomainColor] = useState(true);
   const [wPlaneShowRings, setWPlaneShowRings] = useState(false);
   const [wPlaneShowRays, setWPlaneShowRays] = useState(false);
@@ -75850,12 +75803,12 @@ case "mobius":
     const values=evidenceValues(geometryEvidenceField,geometryEvidenceSettings.quantity);return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};
   },[geometryEvidenceField,geometryEvidenceSettings.quantity]);
   const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]).filter(entry=>!geometryEvidenceRendering||
-    !geometrySelectionHighlightOverlays.polylineGroups.includes(entry)&&!geometryObjectSelectionPolylineGroups?.includes(entry)&&!geometryProceduralSelectionOverlayGroups?.includes(entry)),...(geometryEvidenceRendering?.lines??[])],
-    [geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.polylineGroups,geometryObjectSelectionPolylineGroups,geometryProceduralSelectionOverlayGroups]);
+    !geometrySelectionHighlightOverlays.polylineGroups.includes(entry)&&!geometryObjectSelectionPolylineGroups?.includes(entry)&&!geometryMarkedEdgeOverlayGroups?.includes(entry)),...(geometryEvidenceRendering?.lines??[])],
+    [geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.polylineGroups,geometryObjectSelectionPolylineGroups,geometryMarkedEdgeOverlayGroups]);
   const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]).filter(entry=>!geometryEvidenceRendering||
-    !geometrySelectionHighlightOverlays.meshGroups.includes(entry)&&!geometryProceduralSelectionFaceMeshGroups?.includes(entry)),
+    !geometrySelectionHighlightOverlays.meshGroups.includes(entry)),
     ...(geometryEvidenceRendering?[geometryEvidenceRendering.mesh,...geometryEvidenceRendering.glyphs]:[])],
-    [geometryProceduralViewerOverlayMeshGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.meshGroups,geometryProceduralSelectionFaceMeshGroups]);
+    [geometryProceduralViewerOverlayMeshGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.meshGroups]);
   const geometryEvidenceWorker=useEvidenceWorker(field=>{
     const current=resolveGeometrySceneMeshById(field.sourceId);
     if(!current||(geometryObjectRevisionById[field.sourceId]??0)!==field.sourceRevision||geometryEvidenceFingerprint(current.mesh)!==field.fingerprint){setGeometryReportNotice("Source changed during field computation. Refresh the field.");return;}
@@ -87057,18 +87010,25 @@ case "mobius":
   }, [geometryViewportReferencesVisible, geometryViewportPlaneEnabled, geometryViewportReferences,
     geometryPrimitivePlacement, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePreviewPose,
     geometrySelectedSceneObject, resolveGeometrySceneMeshById, geometryConstructionPlane, geometryProceduralPick]);
+  const showGeometryPickHighlights = !geometrySectionCutaway && !geometryEvidenceRendering;
   const geometryViewportPersistentMeshes = useMemo(() => [
     ...(geometrySectionCutaway?.cap ?? geometrySectionCap ?? []),
     ...(geometryViewportConstructionLayers?.meshes ?? []),
-  ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers]);
+    ...(showGeometryPickHighlights ? geometryPickHighlights.meshGroups : []),
+  ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers,
+    showGeometryPickHighlights, geometryPickHighlights.meshGroups]);
   const geometryViewportPersistentLines = useMemo(() => [
     ...(geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
     ...(geometryViewportConstructionLayers?.lines ?? []),
     ...(geometryViewportSelection?.lines ?? []),
-  ], [geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers, geometryViewportSelection]);
+    ...(showGeometryPickHighlights ? geometryPickHighlights.polylineGroups : []),
+  ], [geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers,
+    geometryViewportSelection, showGeometryPickHighlights, geometryPickHighlights.polylineGroups]);
   const geometryViewportPersistentPoints = useMemo(() => [
     ...(geometryNotePointSets ?? []), ...(geometryViewportConstructionLayers?.points ?? []), ...(geometryViewportSelection?.points ?? []),
-  ], [geometryNotePointSets, geometryViewportConstructionLayers, geometryViewportSelection]);
+    ...(showGeometryPickHighlights ? geometryPickHighlights.pointSets : []),
+  ], [geometryNotePointSets, geometryViewportConstructionLayers, geometryViewportSelection,
+    showGeometryPickHighlights, geometryPickHighlights.pointSets]);
   const geometryViewportPersistentLabels = useMemo(() => [
     ...(geometryNoteLabelSets ?? []), ...(geometryViewportConstructionLayers?.labels ?? []), ...(geometryViewportSelection?.labels ?? []),
   ], [geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
@@ -114168,15 +114128,15 @@ case "mobius":
                       {OBJECT_CONTEXT_COPY.geometry.wholeSelected}
                     </div>
                   )}
-                {!geometryPrimitivePlacement && geometryEdgeViewportTooltip && (
+                {!geometryPrimitivePlacement && geometryEdgeViewportTooltip && createPortal(
                   <div
                     data-testid="geometry-edge-hover-tooltip"
+                    ref={positionGeometryEdgeTooltip}
                     style={{
-                      position: "absolute",
-                      left: `clamp(8px, ${geometryEdgeViewportTooltip.screenPoint[0] + 14}px, calc(100% - 232px))`,
-                      top: `clamp(8px, ${geometryEdgeViewportTooltip.screenPoint[1] + 14}px, calc(100% - 138px))`,
-                      zIndex: 9,
-                      width: 224,
+                      position: "fixed",
+                      zIndex: 30,
+                      width: "min(244px, calc(100vw - 16px))",
+                      boxSizing: "border-box",
                       pointerEvents: "none",
                       border: "1px solid rgba(15,23,42,0.18)",
                       borderRadius: 8,
@@ -114203,7 +114163,8 @@ case "mobius":
                       <span style={{ color: "#94a3b8" }}>Curve</span>
                       <span>{geometryEdgeViewportTooltip.curve}</span>
                     </div>
-                  </div>
+                  </div>,
+                  document.body,
                 )}
                 {geometryLineQuickMenu && (
                   <div

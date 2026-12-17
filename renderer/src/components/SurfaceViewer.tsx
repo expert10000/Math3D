@@ -524,6 +524,7 @@ export type OverlayPointSet = {
   color?: number;
   size?: number;
   opacity?: number;
+  renderOrder?: number;
 };
 type DragPlaneAnchor = {
   point: { x: number; y: number; z: number };
@@ -537,6 +538,7 @@ export type OverlayPolylineGroup = {
   radiusScale?: number;
   radiusWorld?: number;
   widthPixels?: number;
+  renderOrder?: number;
 };
 const DENSE_OVERLAY_POLYLINE_SEGMENT_THRESHOLD = 384;
 export type OverlayLabel = {
@@ -5649,6 +5651,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       placement.onTarget(readPlacementPick(event), true);
     };
     const clearPlacementHover = () => inspectPlacementRef.current?.onHover(null);
+    const handlePointerLeave = () => {
+      clearPlacementHover();
+      onInspectHoverMissRef.current?.();
+    };
 
       const handlePointerDown = (event: PointerEvent) => {
         interruptCameraTour();
@@ -6432,7 +6438,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointermove", handlePointerMove);
     renderer.domElement.addEventListener("click", handlePlacementClick);
-    renderer.domElement.addEventListener("pointerleave", clearPlacementHover);
+    renderer.domElement.addEventListener("pointerleave", handlePointerLeave);
     renderer.domElement.addEventListener("dragover", handlePlacementDragOver);
     renderer.domElement.addEventListener("dragleave", clearPlacementHover);
     renderer.domElement.addEventListener("drop", handlePlacementDrop);
@@ -6598,7 +6604,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
       renderer.domElement.removeEventListener("click", handlePlacementClick);
-      renderer.domElement.removeEventListener("pointerleave", clearPlacementHover);
+      renderer.domElement.removeEventListener("pointerleave", handlePointerLeave);
       renderer.domElement.removeEventListener("dragover", handlePlacementDragOver);
       renderer.domElement.removeEventListener("dragleave", clearPlacementHover);
       renderer.domElement.removeEventListener("drop", handlePlacementDrop);
@@ -9180,7 +9186,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         const material = new LineMaterial({ color: entry.color, linewidth: entry.widthPixels,
           worldUnits: false, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false });
         const strokes = new LineSegments2(geometry, material);
-        strokes.renderOrder = 300; strokes.frustumCulled = false; group.add(strokes);
+        strokes.renderOrder = entry.renderOrder ?? 300;
+        strokes.frustumCulled = false;
+        group.add(strokes);
         continue;
       }
       if (segmentCount > DENSE_OVERLAY_POLYLINE_SEGMENT_THRESHOLD) {
@@ -9209,7 +9217,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           depthWrite: false,
         });
         const segments = new THREE.LineSegments(geom, mat);
-        segments.renderOrder = 300;
+        segments.renderOrder = entry.renderOrder ?? 300;
         segments.frustumCulled = false;
         group.add(segments);
         continue;
@@ -9237,7 +9245,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         const tubularSegments = Math.min(640, Math.max(12, Math.round(points.length * 1.5)));
         const geom = new THREE.TubeGeometry(path, tubularSegments, tubeRadius, radialSegments, false);
         const mesh = new THREE.Mesh(geom, mat);
-        mesh.renderOrder = 300;
+        mesh.renderOrder = entry.renderOrder ?? 300;
         mesh.frustumCulled = false;
         group.add(mesh);
       }
@@ -9258,6 +9266,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       scene.remove(overlayPointSetsRef.current);
       overlayPointSetsRef.current.traverse(disposeObject3D);
       overlayPointSetsRef.current = null;
+      requestOverlayRenderRef.current?.();
     }
 
     if (!effectiveOverlayPointSets?.length) return;
@@ -9288,7 +9297,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         depthWrite: false,
       });
       const points = new THREE.Points(geom, mat);
-      points.renderOrder = 310;
+      points.renderOrder = set.renderOrder ?? 310;
       points.frustumCulled = false;
       group.add(points);
     }
