@@ -1,11 +1,9 @@
 import type { NativeGeometryStudy } from "./nativeGeometryStudy";
-import { qualifyNativeGeometryStudy, type NativeGeometryQualification } from "./nativeGeometryQualification";
+import { nativeGeometryQualificationSteps, qualifyNativeGeometryStudy, type NativeGeometryQualification, type NativeGeometryQualificationPhase } from "./nativeGeometryQualification";
 import QualificationWorker from "../workers/nativeGeometryQualificationWorker.ts?worker&inline";
 
-// A full qualification repeats the 9/17/33 study and independently integrates
-// the smooth surface. Keep one bounded deadline, but don't block the renderer
-// on the normal worker path. The production inline worker avoids loading a
-// separate module from an Electron file:// origin.
+// One bounded deadline for the same scientific policy on both host routes.
+// The production inline browser worker avoids local-file module restrictions.
 export const NATIVE_GEOMETRY_QUALIFICATION_TIMEOUT_MS = 20_000;
 export const NATIVE_GEOMETRY_WORKER_STARTUP_MS = 2_000;
 const WATCHDOG_GRACE_MS = 2_000;
@@ -16,6 +14,7 @@ export type NativeGeometryQualificationRequest = Readonly<{
 }>;
 export type NativeGeometryQualificationReply =
   | { started: true }
+  | { phase: NativeGeometryQualificationPhase }
   | { ok: true; qualification: NativeGeometryQualification }
   | { ok: false; error: string };
 export type NativeGeometryQualificationOutcome =
@@ -32,16 +31,18 @@ type StartupFallback = (study: NativeGeometryStudy, deadlineMs: number) => Nativ
 const desktopStartupFallback: StartupFallback = (study, deadlineMs) =>
   qualifyNativeGeometryStudy(study, study.report.source, { deadlineMs });
 
-/** One isolated, bounded run; no result (including partial reports) is relabelled. */
+/** One bounded run; no retry or relabelling of a scientific result. */
 export function startNativeGeometryQualification(
   study: NativeGeometryStudy,
-  createWorker: () => WorkerPort = () => new QualificationWorker(),
+  createWorker?: () => WorkerPort,
   startupFallback: StartupFallback | undefined = globalThis.location?.protocol === "file:" ? desktopStartupFallback : undefined,
+  onPhase?: (phase: NativeGeometryQualificationPhase) => void,
 ) {
   let worker: WorkerPort | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let startupTimer: ReturnType<typeof setTimeout> | undefined;
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  let desktopTimer: ReturnType<typeof setTimeout> | undefined;
   let started = false, settled = false, fallingBack = false;
   let resolveResult: (outcome: NativeGeometryQualificationOutcome) => void = () => {};
   const clearStartup = () => {
@@ -59,6 +60,7 @@ export function startNativeGeometryQualification(
     clearStartup();
     if (timer !== undefined) clearTimeout(timer);
     if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+    if (desktopTimer !== undefined) clearTimeout(desktopTimer);
     terminateWorker();
     resolveResult(outcome);
   };
@@ -94,14 +96,49 @@ export function startNativeGeometryQualification(
     };
     timer = setTimeout(() => settle({ status: "timeout", error: "Qualification deadline exceeded; no completed report was returned." }),
       NATIVE_GEOMETRY_QUALIFICATION_TIMEOUT_MS + WATCHDOG_GRACE_MS);
+    // The Windows production renderer uses --jitless. The previous two
+    // isolated-worker attempts did not return a result in the built Electron
+    // acceptance test, even though browser workers completed. On the actual
+    // Electron bridge, run the identical calculation in the established
+    // renderer realm, yielding to the event loop between scientific stages.
+    // Browser/file-origin harnesses without that bridge retain the worker.
+    if (!createWorker && typeof window !== "undefined" && window.appRuntime) {
+      // Like postMessage, take a private snapshot so asynchronous UI changes
+      // cannot alter the evidence between stages.
+      let steps: ReturnType<typeof nativeGeometryQualificationSteps>;
+      try {
+        const snapshot = structuredClone(study);
+        steps = nativeGeometryQualificationSteps(snapshot, snapshot.report.source, { deadlineMs, shouldCancel: () => settled });
+      } catch (error) {
+        settle({ status: "failed", error: error instanceof Error ? error.message : "Qualification request could not be copied." });
+        return;
+      }
+      const advance = () => {
+        if (settled) return;
+        try {
+          const next = steps.next();
+          if (next.done) publish(next.value);
+          else {
+            onPhase?.(next.value);
+            desktopTimer = setTimeout(advance, 0);
+          }
+        } catch (error) {
+          settle({ status: "failed", error: error instanceof Error ? error.message : "Qualification failed." });
+        }
+      };
+      desktopTimer = setTimeout(advance, 0);
+      return;
+    }
     try {
-      const current = worker = createWorker();
+      const current = worker = (createWorker ?? (() => new QualificationWorker()))();
       current.onmessage = event => {
         if (settled || worker !== current) return;
         const reply = event.data as NativeGeometryQualificationReply;
         if (reply && "started" in reply && reply.started === true) {
           started = true;
           clearStartup();
+        } else if (reply && "phase" in reply) {
+          onPhase?.(reply.phase);
         } else if (reply && "ok" in reply && reply.ok === true) {
           publish(reply.qualification);
         } else {

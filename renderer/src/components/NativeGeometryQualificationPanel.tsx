@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {NativeGeometryStudy} from "../surfaceAnalysis/nativeGeometryStudy";
 import {benchmarkNativeGeometryStudy,nativeGeometryQualificationJson,
-  type NativeGeometryQualification} from "../surfaceAnalysis/nativeGeometryQualification";
+  type NativeGeometryQualification,type NativeGeometryQualificationPhase} from "../surfaceAnalysis/nativeGeometryQualification";
 import {startNativeGeometryQualification} from "../surfaceAnalysis/nativeGeometryQualificationJob";
 
 const fmt=(x:number|null|undefined)=>x===null||x===undefined?"Unavailable":Number(x.toPrecision(6)).toString();
@@ -10,6 +10,7 @@ export function NativeGeometryQualificationPanel({study,onDownload,savedMeshMism
   const [result,setResult]=useState<NativeGeometryQualification|null>(null);
   const [benchmark,setBenchmark]=useState<ReturnType<typeof benchmarkNativeGeometryStudy>|null>(null);
   const [error,setError]=useState<string|null>(null);
+  const [phase,setPhase]=useState<NativeGeometryQualificationPhase|null>(null);
   const [runningHash,setRunningHash]=useState<string|null>(null);
   const running=runningHash===study.reportHash;
   const active=useRef<ReturnType<typeof startNativeGeometryQualification>|null>(null);
@@ -18,8 +19,8 @@ export function NativeGeometryQualificationPanel({study,onDownload,savedMeshMism
   const act=(fn:()=>void)=>{setError(null);try{fn();}catch(e){setError(e instanceof Error?e.message:"Qualification failed.");}};
   const run=()=>{
     if(active.current)return;
-    setError(null);setResult(null);setBenchmark(null);setRunningHash(study.reportHash);
-    const job=startNativeGeometryQualification(study);active.current=job;
+    setError(null);setResult(null);setBenchmark(null);setPhase(null);setRunningHash(study.reportHash);
+    const job=startNativeGeometryQualification(study,undefined,undefined,next=>{if(active.current===job)setPhase(next);});active.current=job;
     void job.result.then(outcome=>{
       if(active.current!==job)return;
       active.current=null;setRunningHash(null);
@@ -41,7 +42,7 @@ export function NativeGeometryQualificationPanel({study,onDownload,savedMeshMism
       <button type="button" disabled={running} onClick={measure}>Benchmark 3 study runs</button>
       {running&&<button type="button" onClick={()=>active.current?.cancel()}>Cancel qualification</button>}
     </div>
-    {running&&<p role="status">Running scientific qualification…</p>}
+    {running&&<p role="status">Running scientific qualification…{phase?` (${phase})`:null}</p>}
     {error&&<p role="alert">{error}</p>}
     {current&&<>
       <p role="status">{current.report.status} · {current.report.checks.filter(c=>c.status==="pass").length} passed checks</p>

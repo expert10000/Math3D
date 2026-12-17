@@ -15,7 +15,7 @@ const mockWorker = () => ({
 const source = createAtlasSurfaceDocument(createAtlasReference("torus"));
 const study = runNativeGeometryStudy(source);
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("bounded native geometry qualification worker", () => {
   it("uses a single bounded deadline and preserves the exact report through worker cloning", async () => {
@@ -119,6 +119,36 @@ describe("bounded native geometry qualification worker", () => {
     started.onerror?.({ message: "calculation failed" } as ErrorEvent);
     expect(await active.result).toEqual({ status: "failed", error: "calculation failed" });
     expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("qualifies the desktop snapshot in yielding stages with the identical scientific receipt", async () => {
+    vi.stubGlobal("window", { appRuntime: {} });
+    const source = createAtlasSurfaceDocument(createAtlasReference("torus"));
+    const span = 2 * Math.PI;
+    const study = runNativeGeometryStudy(source, {
+      geodesic: { initial: [span * .4, span * .5], velocity: [span * .08, span * .03], duration: 1 },
+    });
+    const expected = qualifyNativeGeometryStudy(study, source);
+    expect(expected.report.checks).toHaveLength(10);
+    expect(expected.report.checks.every(check => check.status === "pass")).toBe(true);
+    const phases: string[] = [];
+    const job = startNativeGeometryQualification(study, undefined, undefined, phase => phases.push(phase));
+    const outcome = await job.result;
+    expect(outcome).toEqual({ status: "report", qualification: expected });
+    expect(phases).toEqual(["source and artifacts", "serialized replay", "analytical curvature", "topology", "topology", "topology", "directions and geodesic", "smooth integral", "final report"]);
+  }, 20_000);
+
+  it("cancels the desktop route between stages without computing or publishing the remainder", async () => {
+    vi.stubGlobal("window", { appRuntime: {} });
+    vi.useFakeTimers();
+    const phases: string[] = [];
+    const job = startNativeGeometryQualification(study, undefined, undefined, phase => phases.push(phase));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(phases).toEqual(["source and artifacts"]);
+    job.cancel();
+    await vi.runAllTimersAsync();
+    expect(phases).toHaveLength(1);
+    expect(await job.result).toEqual({ status: "cancelled", error: "Qualification cancelled." });
   });
 
 });

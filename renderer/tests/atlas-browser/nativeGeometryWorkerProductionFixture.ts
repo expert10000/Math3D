@@ -10,6 +10,6 @@ button.addEventListener("click", async () => {
   const study = runNativeGeometryStudy(source, {
     geodesic: { initial: [span * 40 / 100, span * 50 / 100], velocity: [span * 8 / 100, span * 3 / 100], duration: 1 },
   });
-  const result = await startNativeGeometryQualification(study).result;
+  const result = await startNativeGeometryQualification(study, undefined, undefined, phase => { output.dataset.phase = phase; }).result;
   output.textContent = JSON.stringify(result);
 });

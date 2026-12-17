@@ -25,7 +25,12 @@ const stopped=(control:ScientificControl)=>control.signal?.aborted||control.shou
 /** Qualification is independent of the D07 report and does not modify its stored schema or artifacts.
  * No general proof of convergence or shortest paths; qualification is scoped to the specific checks and inputs.
  */
-export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:SurfaceDocument,control:ScientificControl={}):NativeGeometryQualification{
+export type NativeGeometryQualificationPhase = "source and artifacts"|"serialized replay"|"analytical curvature"|"topology"|"directions and geodesic"|"smooth integral"|"final report";
+
+// The same deterministic calculation is consumed synchronously by the worker
+// and in bounded stages by the desktop renderer. Yields are scheduling points,
+// not changes to samples, numerical policy, report contents or work limits.
+export function* nativeGeometryQualificationSteps(study:NativeGeometryStudy,source:SurfaceDocument,control:ScientificControl={}):Generator<NativeGeometryQualificationPhase,NativeGeometryQualification,void>{
   const policy=NATIVE_GEOMETRY_QUALIFICATION_POLICY,checks:Check[]=[],analytical:AnalyticalLevel[]=[],refinement:Refinement[]=[],
     topology:NativeGeometryTopologyEvidence[]=[];
   let smoothIntegral:MathematicalClosedSurfaceIntegral|null=null,replayedStudyHash:string|null=null;
@@ -36,6 +41,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
     return {report,reportHash:structuralHash(report)};
   };
   if(control.deadlineMs!==undefined&&!Number.isFinite(control.deadlineMs)){add("request","fail","Invalid deadline.");return finish("invalid");}
+  yield "source and artifacts";
   const interruption=stopped(control);if(interruption)return finish(interruption);
   const a=source.identity,b=study.report.source.identity;
   if(!normalizeSurfaceDocument(source).ok||!normalizeSurfaceDocument(study.report.source).ok||
@@ -53,6 +59,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
     `D07 study: ${study.report.status}; ${levels.length}/${settings.levels.length} grids.`);
   if(study.report.status==="cancelled"||study.report.status==="limit"){add("serialized-replay","unavailable","Original study did not complete.");return finish(study.report.status);}
   if(!levels.length){add("serialized-replay","unavailable","No original study grids to replay.");return finish("partial");}
+  yield "serialized replay";
   const stopBeforeReplay=stopped(control);if(stopBeforeReplay)return finish(stopBeforeReplay);
   try{
     const reopened=parseSurfaceDocument(serializeSurfaceDocument(study.report.source));
@@ -66,6 +73,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
     add("serialized-replay",matches?"pass":"fail",matches?"Cold source serialization/reparse reproduced report hash, all mesh bytes and UV mappings.":"Replayed report or mesh evidence differs.");
     if(!matches)return finish("failed");
   }catch{add("serialized-replay","fail","Source or settings could not be replayed.");return finish("failed");}
+  yield "analytical curvature";
   const atlas=matchAtlasSurfaceDocument(source),id=atlas.status==="matched"?atlas.reference.surfaceId:null;
   if(atlas.status==="matched"){
     let mismatch=false,missing=false,total=0;
@@ -100,6 +108,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
   else{
     const periodic=id==="torus"||id==="cylinder"||id==="catenoid";
     for(const level of levels){
+      yield "topology";
       const e=analyzeNativeGeometryTopology(study,source,level.side,periodic?"atlas-periodic":"open-chart",control);
       topology.push(e);if(e.status==="cancelled"||e.status==="limit")return finish(e.status);
     }
@@ -112,6 +121,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
     });
     add("pl-topology",!all?"unavailable":valid?"pass":"fail",`Expected χ=${expectedChi}, boundaries=${expectedBoundary}, genus=${expectedGenus}; separate piecewise-flat Gauss–Bonnet residual per grid.`);
   }
+  yield "directions and geodesic";
   const directions=study.report.directions;
   const orthogonal=directions.every(g=>{
     const [x,y]=g.directions;
@@ -126,6 +136,7 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
   add("geodesic-speed",!settings.geodesic?"not-applicable":path?.status!=="completed"?"unavailable":speedOK?"pass":"fail",
     "Affine IVP speed conservation diagnostic only; not a distance-minimizing proof.");
   if(id==="torus"||id==="sphere"){
+    yield "smooth integral";
     smoothIntegral=integrateMathematicalClosedSurface(source,{},control);
     if(smoothIntegral.status==="limit"||smoothIntegral.status==="cancelled")return finish(smoothIntegral.status);
     const fine=smoothIntegral.levels.at(-1),ok=fine&&Math.abs(fine.gaussBonnetResidual)<=smoothIntegral.absoluteGaussBonnetTolerance&&
@@ -133,8 +144,17 @@ export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:Surf
     add("smooth-gauss-bonnet",smoothIntegral.status!=="completed"?"unavailable":ok?"pass":"fail",
       "Independent bounded midpoint K dA and area on the unchanged closed recipe, against analytic area and 2πχ; not a rigorous quadrature error bound.");
   }else add("smooth-gauss-bonnet","not-applicable","No closed sphere or torus recipe.");
+  yield "final report";
   const end=stopped(control);if(end)return finish(end);
   return finish(checks.some(c=>c.status==="fail")?"failed":checks.some(c=>c.status==="unavailable")?"partial":"qualified");
+}
+/** Direct synchronous API retained for callers, including the browser worker. */
+export function qualifyNativeGeometryStudy(study:NativeGeometryStudy,source:SurfaceDocument,control:ScientificControl={},onPhase?:(phase:NativeGeometryQualificationPhase)=>void):NativeGeometryQualification{
+  const steps=nativeGeometryQualificationSteps(study,source,control);
+  for(let next=steps.next();;next=steps.next()){
+    if(next.done)return next.value;
+    onPhase?.(next.value);
+  }
 }
 export function nativeGeometryQualificationJson(result:NativeGeometryQualification):string{
   if(result.reportHash!==structuralHash(result.report))throw new TypeError("Qualification report changed.");
