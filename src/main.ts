@@ -18,6 +18,7 @@ import { registerGraphReportPdfIpc } from "./main/ipc/graphReportPdfIpc";
 import { registerProjectThumbnailIpc } from "./main/ipc/projectThumbnailIpc";
 import { registerProjectDurabilityIpc } from "./main/ipc/projectDurabilityIpc";
 import { registerVolumeStreamingIpc } from "./main/ipc/volumeStreamingIpc";
+import { STARTUP_RENDERER_READY_PROBE, waitForStartupRendererResponsive } from "./main/startupSmokeLifecycle";
 import { runPythonWorkerStartupCheck, stopPythonWorker } from "./main/python/pythonWorker";
 import { stopNativeCgalWorker } from "./main/python/nativeCgalWorker";
 import { recordPythonWorkerStartup, registerPythonWorkerDiagnosticsIpc } from "./main/python/pythonWorkerDiagnostics";
@@ -1341,6 +1342,13 @@ try {
   }
 
   if (isStartupSmoke) {
+    // These are observations only: never override a renderer unload veto or force
+    // destruction. A stalled or refused graceful quit must still fail the smoke.
+    win.on("close", () => logStartupSmoke("WINDOW_CLOSE_REQUESTED"));
+    win.on("closed", () => logStartupSmoke("WINDOW_CLOSED"));
+    win.on("unresponsive", () => logStartupSmoke("RENDERER_UNRESPONSIVE"));
+    win.webContents.on("will-prevent-unload", () => logStartupSmoke("RENDERER_PREVENTED_UNLOAD"));
+    win.webContents.on("render-process-gone", (_event, details) => logStartupSmoke("RENDERER_GONE", details));
     try {
       await waitForMainWindowReady(win);
       logStartupSmoke("WINDOW_READY");
@@ -1358,6 +1366,9 @@ try {
         version: status.version,
         protocol: status.protocol,
       });
+      await waitForStartupRendererResponsive(() => win.webContents.executeJavaScript(STARTUP_RENDERER_READY_PROBE));
+      logStartupSmoke("RENDERER_RESPONSIVE");
+      logStartupSmoke("QUIT_REQUESTED");
       app.quit();
     } catch (error: any) {
       logStartupSmoke("STARTUP_FAILED", String(error?.message ?? error));
@@ -1375,8 +1386,11 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  logStartupSmoke("BEFORE_QUIT");
   stopPythonWorker();
+  logStartupSmoke("PYTHON_WORKER_STOP_REQUESTED");
   stopNativeCgalWorker();
+  logStartupSmoke("NATIVE_WORKER_STOP_REQUESTED");
 });
 
 app.on("will-quit", () => {

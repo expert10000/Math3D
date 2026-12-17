@@ -68,6 +68,19 @@ for (const scenario of [
     await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!).workspace.quantumStudies[0].panels[0].sampleIndex),
       { timeout: 60_000 }).toBe(scenario.name === "lattice" ? 8 : 25);
     const id = saved.identity.id as string;
+    // Local storage is written in the IDB transaction callback, before the
+    // strict source archive commit and synchronous fsync checkpoint. Do not
+    // close on a staged sample index: wait for the real Save acknowledgement
+    // and independently verify the exact desktop checkpoint.
+    await expect(projects.getByTestId("project-save")).toBeEnabled({ timeout: 60_000 });
+    await expect(projects.getByTestId("project-message")).toContainText("Saved", { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(projectId => {
+      const checkpoint = window.projectDurability?.read().find(item => item.id === projectId);
+      return {
+        sampleIndex: checkpoint ? JSON.parse(checkpoint.projectBytes).workspace.quantumStudies[0].panels[0].sampleIndex : null,
+        exactActiveBytes: !!checkpoint && checkpoint.projectBytes === localStorage.getItem("math3d.project.v1"),
+      };
+    }, id), { timeout: 60_000 }).toEqual({ sampleIndex: scenario.name === "lattice" ? 8 : 25, exactActiveBytes: true });
     await app.close();
     app = await launchRepoElectron({ args: ["."], cwd: resolve(__dirname, "..", ".."),
       env: { ...process.env, MATH3D_E2E_PROFILE_ROOT: profile } });
@@ -75,7 +88,16 @@ for (const scenario of [
     await page.getByTestId("projects-toggle").click();
     projects = page.getByTestId("project-explorer-panel");
     await openSavedQuantumStudy(projects, id, studyId);
-    await expect(projects.getByTestId(`project-study-value-${scenario.value}`)).toContainText(scenario.nodeText, { timeout: 60_000 });
+    try {
+      await expect(projects.getByTestId(`project-study-value-${scenario.value}`)).toContainText(scenario.nodeText, { timeout: 60_000 });
+    } catch (error) {
+      const selection = projects.getByTestId("project-study-quantum-selection");
+      await test.info().attach("cold-reopen-selection-state", {
+        body: await selection.count() ? await selection.innerText({ timeout: 2000 }).catch(() => "Selection panel changed during capture.") : "Saved quantum selection panel is absent.",
+        contentType: "text/plain",
+      });
+      throw error;
+    }
     const file = join(source, scenario.changed), bytes = await readFile(file);
     bytes[0] ^= 1; await writeFile(file, bytes);
     await projects.getByTestId("project-study-export-quantum-evidence").click();

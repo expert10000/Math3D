@@ -4,6 +4,7 @@ const requiredMarkers = [
   "[startup-smoke] APP_READY",
   "[startup-smoke] WINDOW_READY",
   "[startup-smoke] WORKER_HEALTH_OK",
+  "[startup-smoke] RENDERER_RESPONSIVE",
   "[startup-smoke] EXIT_CLEAN",
 ];
 
@@ -76,10 +77,12 @@ export async function verifyStartupSmokeChild(child, timeoutMs, shutdownTimeoutM
   const merged = `${out}\n${err}`;
   const missing = requiredMarkers.filter((marker) => !merged.includes(marker));
   const exitCode = Number(result.code ?? 1);
-  if (exitCode !== 0 || result.signal || missing.length) {
+  const reportedFailure = /\[startup-smoke\] (?:STARTUP_FAILED|WORKER_HEALTH_FAILED)\b/.test(merged);
+  if (exitCode !== 0 || result.signal || missing.length || reportedFailure) {
     throw new Error([
       `[startup-smoke] failed: exitCode=${exitCode} signal=${result.signal ?? "none"}`,
       missing.length ? `missing markers: ${missing.join(", ")}` : "",
+      reportedFailure ? "Application reported a startup failure." : "",
       ...output,
     ].filter(Boolean).join("\n"));
   }

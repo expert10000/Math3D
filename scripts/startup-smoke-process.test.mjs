@@ -6,21 +6,25 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { STARTUP_RENDERER_READY_PROBE, waitForStartupRendererResponsive } from "../src/main/startupSmokeLifecycle.ts";
 import { verifyStartupSmokeChild, withStartupSmokeProfile } from "./startup-smoke-process.mjs";
 
-const markers = ["APP_READY", "WINDOW_READY", "WORKER_HEALTH_OK", "EXIT_CLEAN"]
+const markers = ["APP_READY", "WINDOW_READY", "WORKER_HEALTH_OK", "RENDERER_RESPONSIVE", "EXIT_CLEAN"]
   .map(marker => `[startup-smoke] ${marker}`).join("\n");
 
 function child(source) {
   return spawn(process.execPath, ["-e", source], { stdio: ["ignore", "pipe", "pipe"] });
 }
 
-test("successful process still requires all four real startup markers and exit zero", async () => {
+test("successful process requires all five real startup markers and exit zero", async () => {
   await verifyStartupSmokeChild(child(`console.log(${JSON.stringify(markers)})`), 5000);
   await assert.rejects(verifyStartupSmokeChild(child(`console.log("[startup-smoke] APP_READY")`), 5000),
-    /missing markers: .*WINDOW_READY.*WORKER_HEALTH_OK.*EXIT_CLEAN/);
+    /missing markers: .*WINDOW_READY.*WORKER_HEALTH_OK.*RENDERER_RESPONSIVE.*EXIT_CLEAN/);
   await assert.rejects(verifyStartupSmokeChild(child(`console.log(${JSON.stringify(markers)}); process.exitCode = 3`), 5000),
     /exitCode=3/);
+  await assert.rejects(verifyStartupSmokeChild(child(`console.log(${JSON.stringify(markers)}); console.log("[startup-smoke] STARTUP_FAILED")`), 5000),
+    /Application reported a startup failure/);
 });
 
 test("timeout preserves emitted markers and stderr, reaps child, and remains a failure", async () => {
@@ -86,4 +90,41 @@ test("cleanup-only failure remains a failure, and a successful profile is remove
   const profile = mkdtempSync(path.join(os.tmpdir(), "math3d-startup-test-"));
   assert.equal(await withStartupSmokeProfile(profile, async () => "ok"), "ok");
   assert.equal(existsSync(profile), false);
+});
+
+test("startup responsiveness requires a mounted application and two consecutive frames", async () => {
+  const frames = [];
+  let mounted = false;
+  let timerCleared = false;
+  let result;
+  const observed = runInNewContext(STARTUP_RENDERER_READY_PROBE, {
+    document: { querySelector: selector => {
+      assert.equal(selector, '[data-testid="app-shell"]');
+      return mounted ? {} : null;
+    } },
+    requestAnimationFrame: callback => frames.push(callback),
+    setTimeout: () => 1,
+    clearTimeout: () => { timerCleared = true; },
+  });
+  const resultPromise = observed.then(value => { result = value; });
+  frames.shift()();
+  mounted = true;
+  frames.shift()();
+  mounted = false;
+  frames.shift()();
+  mounted = true;
+  frames.shift()();
+  await Promise.resolve();
+  assert.equal(result, undefined);
+  frames.shift()();
+  await resultPromise;
+  assert.equal(result, true);
+  assert.equal(timerCleared, true);
+});
+
+test("startup responsiveness rejects missing, crashed, and unresponsive renderers", async () => {
+  await waitForStartupRendererResponsive(async () => true, 1000);
+  await assert.rejects(waitForStartupRendererResponsive(async () => false, 1000), /did not mount and paint/);
+  await assert.rejects(waitForStartupRendererResponsive(async () => { throw new Error("renderer destroyed"); }, 1000), /renderer destroyed/);
+  await assert.rejects(waitForStartupRendererResponsive(() => new Promise(() => {}), 20), /did not respond within 20ms/);
 });
