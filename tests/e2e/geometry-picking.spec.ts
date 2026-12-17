@@ -316,7 +316,14 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       app = launched.app;
       const { page } = launched;
       await resetStorage(page);
+      // This is a pixel/pointer acceptance test, not the compact-layout test.
+      // The default Electron window can leave only a strip of canvas below the
+      // inline toolbars and journey. Use the same roomy desktop fixture as the
+      // other construction-picking tests and keep all the actual pointer checks.
+      await page.setViewportSize({ width: 1600, height: 1000 });
       await openProceduralGeometry(page, "sphere");
+      await collapseGeometryTasks(page);
+      await configureGeometryViewerForConstructionPicking(page);
       await setGeometryViewportQuality(page, "Draft");
       await selectPickMode(page, mode);
 
@@ -324,6 +331,8 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       const hoverEntity = mode === "edge" ? tooltip : page.getByTestId("geometry-pick-hover")
         .getByText(new RegExp(`^Sphere ${mode} #\\d+$`, "i"));
       const box = await surfaceViewerPickBox(page);
+      expect(box.width, "Sphere picking needs a usable canvas width").toBeGreaterThan(120);
+      expect(box.height, "Sphere picking needs a usable canvas height below the toolbars").toBeGreaterThan(120);
       const idPattern = mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/;
       const candidates = pointGrid(box).filter(point =>
         point.x > box.x + 14 && point.x < box.x + box.width - 14 &&
