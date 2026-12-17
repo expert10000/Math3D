@@ -142,6 +142,22 @@
 .geometry-precise-controls select { max-width: 100%; }
 .geometry-precise-offsets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .geometry-precise-offsets input { box-sizing: border-box; min-width: 0; width: 100%; }
+.geometry-transform-sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin-top: 12px;
+}
+.geometry-transform-sidebar :is(select, input[type="number"]) { max-width: 100%; box-sizing: border-box; }
+.geometry-transform-numeric-grid {
+  display: grid;
+  grid-template-columns: clamp(42px, 24%, 72px) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 11px;
+}
+.geometry-transform-numeric-grid input { width: 100%; min-width: 0; }
 .geometry-snap-readout {
   position: absolute;
   z-index: 8;

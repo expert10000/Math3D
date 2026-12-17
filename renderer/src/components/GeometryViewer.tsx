@@ -25,6 +25,8 @@ import {
   type SurfaceTopologyGizmoTarget,
   type SurfaceViewerPickModifiers,
   type SurfaceViewerPlacement,
+  type SurfaceViewerGizmoTransform,
+  type SurfaceViewerScalePreview,
 } from "./SurfaceViewer";
 import type { GeometryScene, Polygon3 } from "../geometry/types";
 import { buildGeometryRenderData } from "../geometry/render";
@@ -156,12 +158,8 @@ export type GeometryViewerProps = {
   gizmoTranslationSnap?: number | null;
   gizmoRotationSnapDeg?: number | null;
   gizmoScaleSnap?: number | null;
-  onGizmoTransform?: (info: {
-    meshKey?: string;
-    position: { x: number; y: number; z: number };
-    rotation: { x: number; y: number; z: number };
-    scale: { x: number; y: number; z: number };
-  }) => void;
+  onGizmoTransform?: (info: SurfaceViewerGizmoTransform) => void;
+  getGizmoScalePreview?: SurfaceViewerScalePreview;
   topologyGizmo?: SurfaceTopologyGizmoTarget | null;
   onTopologyGizmoDragStart?: (info: SurfaceTopologyGizmoDragInfo) => void;
   onTopologyGizmoDrag?: (info: SurfaceTopologyGizmoDragInfo) => void;
@@ -244,6 +242,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   gizmoRotationSnapDeg = null,
   gizmoScaleSnap = null,
   onGizmoTransform,
+  getGizmoScalePreview,
   topologyGizmo = null,
   onTopologyGizmoDragStart,
   onTopologyGizmoDrag,
@@ -510,6 +509,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       gizmoRotationSnapDeg={gizmoRotationSnapDeg}
       gizmoScaleSnap={gizmoScaleSnap}
       onGizmoTransform={onGizmoTransform}
+      getGizmoScalePreview={getGizmoScalePreview}
       topologyGizmo={topologyGizmo}
       onTopologyGizmoDragStart={onTopologyGizmoDragStart}
       onTopologyGizmoDrag={onTopologyGizmoDrag}

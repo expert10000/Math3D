@@ -42,13 +42,16 @@ const CommandButton = ({ command, onCommand }: { command: GeometryModifyCommand;
       color: "#0f172a",
       padding: "6px 7px",
       display: "grid",
+      gridTemplateColumns: "minmax(0, 1fr)",
+      minWidth: 0,
+      overflowWrap: "anywhere",
       gap: 3,
       textAlign: "left",
       opacity: command.status === "unavailable" ? 0.72 : 1,
     }}
   >
     <strong style={{ fontSize: 10.5 }}>{command.label}</strong>
-    <span style={{ ...STATUS_STYLE[command.status], border: "1px solid", borderRadius: 999, padding: "1px 5px", fontSize: 8, fontWeight: 900, justifySelf: "start" }}>
+    <span style={{ ...STATUS_STYLE[command.status], border: "1px solid", borderRadius: 999, padding: "1px 5px", fontSize: 8, fontWeight: 900, justifySelf: "start", maxWidth: "100%", boxSizing: "border-box" }}>
       {STATUS_LABEL[command.status]}
     </span>
     <span style={{ fontSize: 8.5, lineHeight: 1.25, color: "#64748b" }}>{command.explanation}</span>
@@ -59,7 +62,7 @@ const Group = ({ group, onCommand }: { group: GeometryModifyGroup; onCommand: (c
   const contents = (
     <div style={{ marginTop: 6 }}>
       <div style={{ fontSize: 9.5, color: "#64748b", marginBottom: 5 }}>{group.description}</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))", gap: 5 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 5 }}>
         {group.commands.map((command) => <CommandButton key={command.id} command={command} onCommand={onCommand} />)}
       </div>
     </div>
@@ -92,10 +95,11 @@ export const GeometryModifyPanel: React.FC<GeometryModifyPanelProps> = ({
       background: "linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%)",
       padding: 8,
       display: "grid",
+      gridTemplateColumns: "minmax(0, 1fr)",
       gap: 8,
     }}
   >
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
       <div>
         <div style={{ fontSize: 12, fontWeight: 900, color: "#1e3a8a" }}>Modify selected entity</div>
         <div data-testid="geometry-modify-selection-summary" style={{ fontSize: 10.5, color: "#475569" }}>

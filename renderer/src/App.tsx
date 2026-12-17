@@ -233,6 +233,7 @@ import { boardPlacementVertex, constrainSpherePlaneContact, DEFAULT_SPHERE_PLACE
   primitivePlacementFaceCentre, primitivePlacementNormal,
   projectToPlacementPlane, readSpherePlaneContact, spherePlacementPosition, SPHERE_PLANE_CONTACT_PARAM,
   type SpherePlacement } from "./geometry/precisePlacement";
+import { resolveViewportScale } from "./geometry/viewportTransformControls";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
@@ -418,6 +419,7 @@ import {
   type ProbeInfo,
   type SurfaceViewerPickModifiers,
   type SurfaceViewerPlacementPick,
+  type SurfaceViewerGizmoTransform,
   type CameraTourCommand,
   type CameraTourEvent,
   type CameraTourMode,
@@ -17632,14 +17634,20 @@ const App: React.FC = () => {
     [geometryMode, handleScaleAllGeometryObjects]
   );
 
+  const getProceduralScalePreview = useCallback((info: SurfaceViewerGizmoTransform) => {
+    if (!info.meshKey || isVariantGhostMeshKey(info.meshKey) || geometryLockedObjectIds.has(info.meshKey)) return null;
+    const primitive = geometryObjects.find(object => object.id === info.meshKey);
+    const object = primitive ?? geometryDatasetMeshObjects.find(object => object.id === info.meshKey);
+    if (!object) return null;
+    const scale = resolveViewportScale(info.scale, object.transform.scale, info.axis, geometryUniformScaleLock);
+    const position = primitive?.type === "sphere"
+      ? constrainSpherePlaneContact({ ...primitive, transform: { ...primitive.transform, scale } }).transform.position
+      : object.transform.position;
+    return { position, scale };
+  }, [geometryDatasetMeshObjects, geometryLockedObjectIds, geometryObjects, geometryUniformScaleLock]);
+
   const handleProceduralGizmoTransform = useCallback(
-    (info: {
-      meshKey?: string;
-      dragging?: boolean;
-      position: { x: number; y: number; z: number };
-      rotation: { x: number; y: number; z: number };
-      scale: { x: number; y: number; z: number };
-    }) => {
+    (info: SurfaceViewerGizmoTransform) => {
       if (!info.meshKey) {
         setGeometrySnapPreview(null);
         return;
@@ -17844,24 +17852,6 @@ const App: React.FC = () => {
         setGeometrySnapPreview(null);
       }
 
-      const nextScale =
-        geometryUniformScaleLock && geometryGizmoMode === "scale"
-          ? (() => {
-              const currentScale = targetObj?.transform.scale ?? { x: 1, y: 1, z: 1 };
-              const changedAxis = (["x", "y", "z"] as const).reduce((best, axis) =>
-                Math.abs(info.scale[axis] - currentScale[axis]) > Math.abs(info.scale[best] - currentScale[best])
-                  ? axis
-                  : best
-              );
-              const uniform = Math.max(1e-6, info.scale[changedAxis]);
-              return { x: uniform, y: uniform, z: uniform };
-            })()
-          : {
-              x: Math.max(1e-6, info.scale.x),
-              y: Math.max(1e-6, info.scale.y),
-              z: Math.max(1e-6, info.scale.z),
-            };
-
       const transformPatch: GeometryTransformPatch =
         geometryGizmoMode === "rotate"
           ? {
@@ -17872,7 +17862,8 @@ const App: React.FC = () => {
               },
             }
           : geometryGizmoMode === "scale"
-            ? { scale: nextScale }
+            ? { scale: resolveViewportScale(info.scale, targetObj?.transform.scale ?? { x: 1, y: 1, z: 1 },
+              info.axis, geometryUniformScaleLock) }
             : { position: nextPosition };
 
       const currentTransform = targetObj?.transform;
@@ -104669,7 +104660,7 @@ case "mobius":
                     )}
 
                     {geometryProceduralPanelTab === "transform" && (
-                    <div style={{ marginTop: 12, display: "grid", gap: 10 }}>
+                    <div className="geometry-transform-sidebar">
                       <div data-testid="geometry-transform-panel-title" style={{ fontSize: 12, fontWeight: 850, color: "#0f3557", letterSpacing: "0.04em" }}>
                         GEOMETRY TRANSFORM
                       </div>
@@ -105710,15 +105701,7 @@ case "mobius":
                             }}
                           >
                             <div style={{ fontSize: 11, fontWeight: 700 }}>Numeric transform</div>
-                            <div
-                              style={{
-                                display: "grid",
-                                gridTemplateColumns: "72px 1fr 1fr 1fr",
-                                gap: "6px 8px",
-                                alignItems: "center",
-                                fontSize: 11,
-                              }}
-                            >
+                            <div className="geometry-transform-numeric-grid">
                               <div />
                               <div style={{ fontSize: 10, opacity: 0.7 }}>X</div>
                               <div style={{ fontSize: 10, opacity: 0.7 }}>Y</div>
@@ -113913,6 +113896,8 @@ case "mobius":
                   gizmoRotationSnapDeg={geometrySnapRotateEnabled ? geometrySnapRotateStepDeg : null}
                   gizmoScaleSnap={geometrySnapScaleEnabled ? geometrySnapScaleStep : null}
                   onGizmoTransform={geometryMode === "procedural" ? handleProceduralGizmoTransform : undefined}
+                  getGizmoScalePreview={geometryMode === "procedural" && !geometrySectionCutaway && !geometryEvidenceRendering
+                    ? getProceduralScalePreview : undefined}
                   topologyGizmo={
                     geometryMode === "procedural" && !geometryTransformGizmoActive ? geometryTopologyGizmoTarget : null
                   }

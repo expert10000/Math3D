@@ -1,8 +1,72 @@
 import { chooseGeometryOrientation, fitGeometryViewport } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
+import { PNG } from "pngjs";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
+
+test("Geometry scale handles outside the object stay active throughout a drag", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as target width=1 height=1 depth=1 name=Scale target\nselect target");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    const panel = page.getByTestId("geometry-left-panel");
+    const scale = panel.getByTestId("geometry-transform-scale-y");
+    await expect(scale).toHaveValue("1");
+    await expect.poll(() => panel.evaluate(sidebar => {
+      const left = sidebar.getBoundingClientRect().left + sidebar.clientLeft;
+      const right = left + sidebar.clientWidth;
+      return [...sidebar.querySelectorAll<HTMLElement>(
+        '[data-testid^="geometry-modify-command-"], [data-testid^="geometry-transform-scale-"]'
+      )].filter(control => {
+        const bounds = control.getBoundingClientRect();
+        return bounds.width > 0 && (bounds.left < left - 1 || bounds.right > right + 1);
+      }).map(control => control.dataset.testid);
+    })).toEqual([]);
+    await panel.getByTestId("geometry-modify-command-scale").click();
+    await panel.getByLabel("Uniform scale lock", { exact: true }).check();
+    await chooseGeometryOrientation(page, "iso");
+    const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    const bounds = (await canvas.boundingBox())!;
+    const handle = async () => {
+      const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: bounds, scale: "css" }));
+      const green = (x: number, y: number) => {
+        const i = (y * width + x) * 4;
+        return data[i] < 35 && data[i + 1] > 220 && data[i + 2] < 35;
+      };
+      for (let y = 4; y < height - 4; y++) {
+        for (let x = 4; x < width - 4; x++) {
+          if (green(x, y) && green(x - 3, y) && green(x + 3, y) && green(x, y - 3) && green(x, y + 3))
+            return { x: bounds.x + x, y: bounds.y + y };
+        }
+      }
+      return null;
+    };
+    await expect.poll(handle).not.toBeNull();
+    const point = (await handle())!;
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.mouse.move(point.x, point.y - 20);
+    await expect(scale).toHaveValue("1");
+    await page.mouse.move(point.x, point.y - 85, { steps: 4 });
+    await expect(scale).toHaveValue("1");
+    await page.mouse.up();
+    await expect.poll(async () => Number(await scale.inputValue())).toBeGreaterThan(2);
+    const finalScale = await scale.inputValue();
+    await expect(panel.getByTestId("geometry-transform-scale-x")).toHaveValue(finalScale);
+    await expect(panel.getByTestId("geometry-transform-scale-z")).toHaveValue(finalScale);
+    await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
+    await expect.poll(handle).not.toBeNull();
+  } finally { await closeSurfaceApp(app); }
+});
 
 test("Geometry keeps a sphere tangent while moving and supports a relative position", async () => {
   const app = await launchSurfaceApp();
