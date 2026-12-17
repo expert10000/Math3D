@@ -308,7 +308,7 @@ test("Geometry pick readout commits object, face, edge, and vertex modes", async
 });
 
 for (const mode of ["face", "edge", "vertex"] as const) {
-  test(`Geometry Draft shows hovered and selected sphere ${mode} picks`, async () => {
+  test(`Geometry Draft shows hovered and multiple selected sphere ${mode} picks`, async () => {
     const profileDir = mkdtempSync(path.join(os.tmpdir(), `math3d-e2e-${mode}-highlight-`));
     let app: ElectronApplication | null = null;
     try {
@@ -324,28 +324,39 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       const hoverEntity = mode === "edge" ? tooltip : page.getByTestId("geometry-pick-hover")
         .getByText(new RegExp(`^Sphere ${mode} #\\d+$`, "i"));
       const box = await surfaceViewerPickBox(page);
-      let hoverPoint: { x: number; y: number } | null = null;
-      for (const point of pointGrid(box).slice(0, 45)) {
-        await page.mouse.move(point.x, point.y);
-        if (await hoverEntity.waitFor({ state: "attached", timeout: 300 }).then(() => true, () => false)) {
-          hoverPoint = point;
-          break;
+      const idPattern = mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/;
+      const candidates = pointGrid(box).filter(point =>
+        point.x > box.x + 14 && point.x < box.x + box.width - 14 &&
+        point.y > box.y + 14 && point.y < box.y + box.height - 14);
+      const findPick = async (previous?: { x: number; y: number; id: string }) => {
+        for (const point of candidates) {
+          if (previous && Math.hypot(previous.x - point.x, previous.y - point.y) < 40) continue;
+          await page.mouse.move(point.x, point.y);
+          let id: string | undefined;
+          try {
+            await expect.poll(async () => {
+              const label = await hoverEntity.textContent({ timeout: 100 }).catch(() => null);
+              id = label?.match(idPattern)?.[0];
+              return !!id && id !== previous?.id;
+            }, { timeout: 360, intervals: [70, 100] }).toBe(true);
+          } catch {
+            continue;
+          }
+          if (id) return { ...point, id };
         }
-      }
-      expect(hoverPoint, `A pointer on the sphere exposes a mesh ${mode}.`).not.toBeNull();
-      const point = hoverPoint!;
-      const hoverId = (await hoverEntity.innerText()).match(mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/)?.[0];
-      expect(hoverId).toBeTruthy();
+        throw new Error(`The sphere did not expose a distinct ${mode} pick.`);
+      };
+      const first = await findPick();
       if (mode === "edge") {
         const tooltipBox = (await tooltip.boundingBox())!;
-        expect(point.x < tooltipBox.x || point.x > tooltipBox.x + tooltipBox.width ||
-          point.y < tooltipBox.y || point.y > tooltipBox.y + tooltipBox.height,
-        `Tooltip ${JSON.stringify(tooltipBox)} must clear pointer ${JSON.stringify(point)}`).toBe(true);
+        expect(first.x < tooltipBox.x || first.x > tooltipBox.x + tooltipBox.width ||
+          first.y < tooltipBox.y || first.y > tooltipBox.y + tooltipBox.height,
+        `Tooltip ${JSON.stringify(tooltipBox)} must clear pointer ${JSON.stringify(first)}`).toBe(true);
       }
 
-      const countHighlightPixels = async (color: "hover" | "selected") => {
-        const radius = mode === "face" ? 22 : 12;
-        const clip = color === "hover" ? { x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2 } : box;
+      const countHighlightPixels = async (point: { x: number; y: number }, color: "hover" | "selected") => {
+        const radius = mode === "face" ? 22 : 15;
+        const clip = { x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2 };
         const { data } = PNG.sync.read(await page.screenshot({ clip, scale: "css" }));
         let pixels = 0;
         for (let i = 0; i < data.length; i += 4) {
@@ -355,13 +366,35 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         }
         return pixels;
       };
-      await expect.poll(() => countHighlightPixels("hover")).toBeGreaterThan(14);
+      await expect.poll(() => countHighlightPixels(first, "hover")).toBeGreaterThan(14);
 
-      await page.mouse.click(point.x, point.y);
-      await expect(page.getByTestId(`geometry-pick-${mode}`)).toContainText(hoverId!);
-      await page.getByTestId("geometry-viewport-tools").hover();
+      await page.mouse.click(first.x, first.y);
+      const committed = page.getByTestId(`geometry-pick-${mode}`);
+      await expect(committed).toContainText(first.id);
+      const second = await findPick(first);
+      const clickWith = async (point: { x: number; y: number }, key: "Shift" | "Control") => {
+        await page.keyboard.down(key);
+        try { await page.mouse.click(point.x, point.y); }
+        finally { await page.keyboard.up(key); }
+      };
+      await clickWith(second, "Shift");
+      await expect(committed).toContainText(second.id);
+      const count = page.getByTestId("geometry-active-selection-card-selection-count");
+      const plural = mode === "vertex" ? "vertices" : `${mode}s`;
+      await expect(count).toHaveText(`2 ${plural} selected`);
+      await expect(page.getByTestId("unified-selection-multi-headline")).toHaveText(`2 ${plural} selected`);
+
+      const toolbar = page.getByTestId("geometry-viewport-tools");
+      await toolbar.hover();
       await expect(hoverEntity).toBeHidden();
-      await expect.poll(() => countHighlightPixels("selected")).toBeGreaterThan(25);
+      await expect.poll(() => countHighlightPixels(first, "selected")).toBeGreaterThan(14);
+      await expect.poll(() => countHighlightPixels(second, "selected")).toBeGreaterThan(14);
+
+      await clickWith(second, "Control");
+      await expect(count).toHaveText(`1 ${mode} selected`);
+      await toolbar.hover();
+      await expect.poll(() => countHighlightPixels(first, "selected")).toBeGreaterThan(14);
+      await expect.poll(() => countHighlightPixels(second, "selected")).toBeLessThan(8);
     } finally {
       if (app) await app.close().catch(() => undefined);
       await removeProfileDir(profileDir);

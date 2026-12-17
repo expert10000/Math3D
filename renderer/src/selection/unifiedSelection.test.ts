@@ -8,6 +8,7 @@ import {
   describeUnifiedSelectionFilter,
   evaluateUnifiedSelectionFilter,
   filterUnifiedSelectionSet,
+  formatUnifiedSelectionCounts,
   getUnifiedSelectionEntityId,
   getUnifiedSelectionKey,
   selectionResultFromGeometryPick,
@@ -263,13 +264,21 @@ describe("unifiedSelection", () => {
     });
 
     const meshEditing = selectionResultWithState(meshSelected, "editing");
-    const geometryPreview = selectionResultWithState(geometryHover, "preview");
+    const identity = {
+      sceneEntityId: "geometry:square",
+      sourceSceneEntityId: "geometry:source",
+      sourceRevision: 4,
+      semanticEntityId: "square-face",
+      semanticKind: "surface",
+    };
+    const geometryPreview = selectionResultWithState(geometryHover && { ...geometryHover, ...identity }, "preview");
     const manager = createUnifiedSelectionManagerState([geometryHover, meshSelected, meshEditing, geometryPreview]);
 
     expect(manager.hover?.entityId).toBe("face:0");
     expect(manager.selected?.entityId).toBe("edge:0-2");
     expect(manager.editing?.entityId).toBe("edge:0-2");
     expect(manager.preview?.entityId).toBe("face:0");
+    expect(manager.preview).toMatchObject(identity);
     expect(manager.active?.state).toBe("editing");
     expect(manager.byEntityId["face:0"]?.workspace).toBe("geometry");
     expect(manager.byEntityId["edge:0-2"]?.workspace).toBe("mesh");
@@ -365,6 +374,7 @@ describe("unifiedSelection", () => {
     expect(set.count).toBe(3);
     expect(set.items.map((item) => item.entityId)).toEqual(["edge:0-1", "edge:0-2", "vertex:1"]);
     expect(set.counts).toEqual({ object: 0, face: 0, edge: 2, vertex: 1 });
+    expect(formatUnifiedSelectionCounts(set.counts)).toBe("2 edges, 1 vertex");
     expect(set.label).toBe("3 items selected on Square mesh");
     expect(set.mixedDomain).toBe(true);
     expect(set.domain).toBeNull();

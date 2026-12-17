@@ -335,6 +335,12 @@ const encodeKeyPart = (value: string | number | null | undefined): string =>
 const pluralSelectionKind = (kind: UnifiedSelectionKind, count: number): string =>
   count === 1 ? kind : kind === "vertex" ? "vertices" : `${kind}s`;
 
+export const formatUnifiedSelectionCounts = (counts: UnifiedSelectionCounts): string =>
+  (["object", "face", "edge", "vertex"] as const)
+    .filter(kind => counts[kind] > 0)
+    .map(kind => `${counts[kind]} ${pluralSelectionKind(kind, counts[kind])}`)
+    .join(", ");
+
 export function getUnifiedSelectionEntityId(selection: UnifiedSelection): UnifiedSelectionEntityId | null {
   if (selection.entityId) return selection.entityId;
   if (selection.selectionType === "object") return `object:${selection.objectId}`;
@@ -531,6 +537,12 @@ export function selectionResultWithState(
     topologyVersion: selection.topologyVersion ?? null,
     stale: selection.stale,
     label: selection.label,
+    sceneEntityId: selection.sceneEntityId ?? null,
+    sourceSceneEntityId: selection.sourceSceneEntityId ?? null,
+    sourceRevision: selection.sourceRevision ?? null,
+    semanticEntityId: selection.semanticEntityId ?? null,
+    semanticKind: selection.semanticKind ?? null,
+    semanticAliasIds: selection.semanticAliasIds,
   };
 }
 

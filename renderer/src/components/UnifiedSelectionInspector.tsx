@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import type { SelectionResult, UnifiedSelectionSet } from "../selection/unifiedSelection";
+import { formatUnifiedSelectionCounts, type SelectionResult, type UnifiedSelectionSet } from "../selection/unifiedSelection";
 import type { SceneSelection } from "../selection/sceneSelection";
 import type { SceneEntity, SceneRepresentationAction } from "../scene/sceneRepresentations";
 import type { NamedSceneSelection } from "../selection/robustSceneSelection";
@@ -112,9 +112,7 @@ export const UnifiedSelectionInspector = ({
         : "n/a";
   const multiEntityType =
     multiSelection && multiSelection.selectionTypes.length === 1 ? multiSelection.selectionTypes[0] : "items";
-  const multiEntityLabel = multiSelection
-    ? `${multiSelection.count} ${pluralKind(multiEntityType, multiSelection.count)} selected`
-    : "";
+  const multiEntityLabel = multiSelection ? `${formatUnifiedSelectionCounts(multiSelection.counts)} selected` : "";
   const selectedEntityIds = multiSelection ? uniqueSorted(selectedItems.map(entityIdLabel)) : [];
   const multiScopeLabel =
     multiSelection && multiSelection.objectLabels.length > 1
