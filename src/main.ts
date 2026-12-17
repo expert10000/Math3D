@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemCons
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as os from "node:os";
+import { createHash } from "node:crypto";
 
 import { listPresets, upsertPreset, removePreset } from "./presetsDb";
 import type { PresetKind, SurfacePresetRecord } from "./presetsDb";
@@ -959,7 +960,15 @@ const setupGeometrySmokeHarness = (win: BrowserWindow): void => {
 ipcMain.on("app:runtime:get-flags", (event) => {
   event.returnValue = {
     geometrySmoke: isGeometrySmoke,
+    nativeSha256: true,
   };
+});
+
+ipcMain.on("app:checksum:sha256", (event, bytes: unknown) => {
+  event.returnValue = BrowserWindow.fromWebContents(event.sender) && event.senderFrame === event.sender.mainFrame &&
+    bytes instanceof Uint8Array
+    ? createHash("sha256").update(bytes).digest("hex")
+    : null;
 });
 
 ipcMain.on("app:mesh-trace-finished", (_event, packet: unknown) => {

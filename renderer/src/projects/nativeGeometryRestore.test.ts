@@ -3,6 +3,8 @@ import { createGeometryDocument, geometryDocumentFromSceneDocument, createMath3D
 import { geometryEditorSeed, geometrySourceFromEditor, geometryDisplayFromEditor, kernelGeometrySceneEditable, projectConstructionsEditable, retainConstructionSource, LIVE_GEOMETRY_CONSTRUCTIONS, GEOMETRY_DATASET_MESH_OBJECTS } from "./nativeGeometryRestore";
 import { inspectProjectCompatibility } from "./projectTransfer";
 import { GeometryDocumentAdapter } from "../geometry/geometryDocumentAdapter";
+import { decodeGeometryMeshTrace, encodeGeometryMeshTrace } from "../geometry/geometryMeshTraceCodec";
+import { GeometryMeshTraceMap } from "../geometry/geometryMeshTraceMap";
 const fixture = (id = "project-geometry") => geometryDocumentFromSceneDocument({ id, title: "Saved construction", createdAt: 0, updatedAt: 0, objects: [{ id: "box", type: "box", name: "Research box", params: { width: 2, height: 3, depth: 4 }, visible: true, material: { color: 0x3366ff, opacity: 1 }, transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }], extensions: { [LIVE_GEOMETRY_CONSTRUCTIONS]: [{ id: "center", type: "object-centroid", sourceKind: "object", sourceObjectId: "box", dependent: true }], "research.extra": { retained: 7 } } });
 const workspace = (document = fixture()) => createMixedWorkspaceDocument({ entries: [{ module: "geometry", checkpoint: document, expected: document.identity, replay: null }], activeDocumentIds: [document.identity.id], constructions: [{ kind: "scene-script", source: "box = box(2, 3, 4)", normalizedSceneScript: "box = box(2, 3, 4)" }], results: [], relations: [], artifacts: [], committedSelection: null });
 describe("native Geometry project restore", () => {
@@ -65,6 +67,29 @@ describe("native Geometry project restore", () => {
     adapter.commitSource(geometrySourceFromEditor(saved, live));
     expect(GeometryDocumentAdapter.restore(adapter.exportReplay()).document().source.extensions[GEOMETRY_DATASET_MESH_OBJECTS])
       .toEqual([changed, result]);
+  });
+  it("preserves a legacy mesh trace when an unchanged editor snapshot uses compact storage", () => {
+    const trace = new GeometryMeshTraceMap();
+    for (let index = 0; index < 64; index++) {
+      trace.link({
+        geometry: { geometryId: "sphere", kind: "vertex", index },
+        mesh: { meshId: "editable-sphere", kind: "vertex", index },
+        provenance: { operation: "Split edge", timestamp: 1, id: `split:${index}`, params: { ratio: 0.5 } },
+      });
+    }
+    const snapshot = trace.toSnapshot();
+    const encoded = encodeGeometryMeshTrace(snapshot);
+    expect(encoded.length).toBeLessThan(JSON.stringify(snapshot).length);
+    expect(decodeGeometryMeshTrace(encoded)).toEqual(snapshot);
+    const source = fixture().source;
+    const mesh = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] };
+    const extensions = (traceMap: typeof snapshot | string) => ({
+      ...source.extensions,
+      [GEOMETRY_DATASET_MESH_OBJECTS]: [{ id: "editable-sphere", mesh, promotion: { traceMap } }],
+    });
+    const saved = createGeometryDocument({ source: { ...source, extensions: extensions(snapshot) } });
+    const editor = createGeometryDocument({ source: { ...source, extensions: extensions(encoded) } });
+    expect(geometrySourceFromEditor(saved, editor)).toEqual(saved.source);
   });
   it("refuses malformed Mesh extension data without changing saved Project evidence", () => {
     const base = fixture();

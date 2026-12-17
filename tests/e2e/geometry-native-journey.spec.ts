@@ -37,6 +37,47 @@ async function giveGizmoRoom(page: Page, canvas: Locator) {
   await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
 }
 
+test("Geometry Body Split opens the composer and previews only after a cutter is available", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    const openScene = async (script: string) => {
+      await clickGeometryControl(page, "geometry-open-script-workspace");
+      await page.getByTestId("geometry-procedural-script-editor").fill(script);
+      await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+      await clickGeometryControl(page, "geometry-professional-tool-modify");
+    };
+    const target = "clear\nadd box as target width=2 height=2 depth=2 name=Target";
+    await openScene(`${target}\nselect target`);
+    const composer = page.getByTestId("geometry-boolean-composer");
+    const split = page.getByTestId("geometry-modify-command-body-split");
+    const preview = composer.getByTestId("geometry-boolean-composer-preview");
+    const cutter = composer.getByLabel("Cutter (B)");
+    await expect(composer).toBeHidden();
+    await split.click();
+    await expect(composer).toBeVisible();
+    await expect(composer.getByTestId("geometry-boolean-composer-operation")).toHaveValue("split");
+    await expect(composer.getByRole("status")).toHaveText("Add a second visible solid to use as the cutter.");
+    await expect(composer.getByRole("status")).toBeFocused();
+    await expect(preview).toBeDisabled();
+    await expect(cutter).toBeDisabled();
+
+    await openScene(`${target}\nadd box as cutter width=1.5 height=1.5 depth=2.5 x=0.7 name=Cutter\nselect target`);
+    await split.click();
+    await expect(cutter).toBeFocused();
+    await expect(cutter.locator("option")).toHaveText(["Select", "Cutter"]);
+    await cutter.selectOption({ label: "Cutter" });
+    await preview.click();
+    await expect(composer).toContainText(/Preview split: [\d,]+ verts, [\d,]+ tris, [1-9][\d,]* curve segments\./);
+    await expect(composer.getByTestId("geometry-boolean-composer-apply")).toBeDisabled();
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("2 objects");
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry scale handles outside the object stay active throughout a drag", async () => {
   const app = await launchSurfaceApp();
   try {

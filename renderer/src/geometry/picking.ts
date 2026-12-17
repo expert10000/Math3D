@@ -97,6 +97,7 @@ export type GeometryPickContext = {
     edge: number;
   };
   includeHelperPicks?: boolean;
+  includeTopology?: boolean;
 };
 
 type Vec3Tuple = [number, number, number];
@@ -530,7 +531,7 @@ export function resolveGeometryPick(
       bitangent: tupleFromVector(face.bitangent),
       tangentKind: "face-frame" as const,
       barycentric: barycentricForFace(hitPoint, face),
-      faceTopology: summarizeGeometryFaceTopology(mesh, face.faceIndex),
+      faceTopology: context.includeTopology === false ? undefined : summarizeGeometryFaceTopology(mesh, face.faceIndex),
     };
     return { ...pick, topologyReference: makeGeometryTopologyReference(pick) ?? undefined };
   }
@@ -576,7 +577,7 @@ export function resolveGeometryPick(
       normal,
       faceNormal,
       vertexNormal,
-      vertexTopology: summarizeGeometryVertexTopology(mesh, vertexIndex),
+      vertexTopology: context.includeTopology === false ? undefined : summarizeGeometryVertexTopology(mesh, vertexIndex),
     };
     return { ...pick, topologyReference: makeGeometryTopologyReference(pick) ?? undefined };
   }
@@ -622,7 +623,7 @@ export function resolveGeometryPick(
     tangent: tupleFromVector(edgeTangent),
     bitangent: tupleFromVector(bitangent),
     tangentKind: "edge-direction" as const,
-    edgeTopology: summarizeGeometryEdgeTopology(mesh, edge.edgeVertices),
+    edgeTopology: context.includeTopology === false ? undefined : summarizeGeometryEdgeTopology(mesh, edge.edgeVertices),
   };
   return { ...pick, topologyReference: makeGeometryTopologyReference(pick) ?? undefined };
 }

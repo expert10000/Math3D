@@ -1,5 +1,7 @@
 import { canonicalJsonStringify, geometryDocumentToSceneDocument, SAGE_LOCUS_GEOMETRY_EXTENSION, type CanonicalJsonValue, type GeometryDocument, type MixedWorkspaceDocument } from "@math3d/core";
 import { normalizeMeshFaceRegionLink } from "../mesh/meshDerivedGeometry";
+import { encodeGeometryMeshTrace } from "../geometry/geometryMeshTraceCodec";
+import type { GeometryMeshTraceMapSnapshot } from "../geometry/geometryMeshTraceMap";
 
 export const LIVE_GEOMETRY_CONSTRUCTIONS = "math3d.geometry.live-derived.v1";
 export const GEOMETRY_DATASET_MESH_OBJECTS = "math3d.geometry.datasetMeshObjects.v1";
@@ -69,6 +71,11 @@ export const geometrySourceFromEditor = (saved: GeometryDocument, live: Geometry
     const { sourceRevision: _revision, ...copy } = item;
     for (const key of ["promotion", "restoredGeometryPreset", "sourceSelectionOverlay", "derivedRegion"])
       if (copy[key] == null) delete copy[key];
+    const trace = copy.promotion?.traceMap;
+    if (record(copy.promotion) && record(trace) && trace.version === 1 &&
+      record(trace.geometryToMesh) && record(trace.meshToGeometry) && record(trace.provenanceByMesh)) {
+      copy.promotion = { ...copy.promotion, traceMap: encodeGeometryMeshTrace(trace as GeometryMeshTraceMapSnapshot) };
+    }
     if (copy.showLabel === false) delete copy.showLabel;
     if (record(copy.material)) {
       copy.material = { ...copy.material };

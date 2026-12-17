@@ -25,17 +25,16 @@ console.log("[preload] LOADED");
 const asFlag = (value: unknown): boolean =>
   ["1", "true", "yes", "on", "y"].includes(String(value ?? "").toLowerCase());
 
-const readGeometrySmokeFlag = (): boolean => {
+const readRuntimeFlags = (): { geometrySmoke?: boolean; nativeSha256?: boolean } | null => {
   try {
-    const flags = ipcRenderer.sendSync("app:runtime:get-flags") as { geometrySmoke?: unknown } | null;
-    if (flags?.geometrySmoke === true) return true;
+    return ipcRenderer.sendSync("app:runtime:get-flags") as { geometrySmoke?: boolean; nativeSha256?: boolean } | null;
   } catch {
-    // Ignore: runtime flags are optional for non-main test contexts.
+    return null;
   }
-  return asFlag(process.env.MATH3D_GEOMETRY_SMOKE);
 };
 
-const geometrySmokeEnabled = readGeometrySmokeFlag();
+const runtimeFlags = readRuntimeFlags();
+const geometrySmokeEnabled = runtimeFlags?.geometrySmoke === true || asFlag(process.env.MATH3D_GEOMETRY_SMOKE);
 const e2eRuntimeEnabled = asFlag(process.env.MATH3D_E2E);
 const meshTraceAutoRun = String(process.env.MATH3D_MESH_TRACE_AUTORUN ?? "").trim();
 const meshTraceId = String(process.env.MATH3D_MESH_TRACE_ID ?? "").trim();
@@ -823,6 +822,10 @@ contextBridge.exposeInMainWorld("computeEngines", {
 });
 
 contextBridge.exposeInMainWorld("appRuntime", {
+  sha256Hex: runtimeFlags?.nativeSha256 === true ? (bytes: Uint8Array): string | null => {
+    try { return ipcRenderer.sendSync("app:checksum:sha256", bytes) as string | null; }
+    catch { return null; }
+  } : undefined,
   enableGeometrySceneFocusShortcut: (enabled: boolean): void => {
     ipcRenderer.send("app:geometry-scene-focus-shortcut", enabled);
   },

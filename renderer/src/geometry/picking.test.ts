@@ -88,6 +88,9 @@ describe("resolveGeometryPick", () => {
     expect(pick?.bitangent).toEqual([0, 1, 0]);
     expect(pick?.tangentKind).toBe("face-frame");
     expect(pick?.barycentric?.reduce((sum, value) => sum + value, 0)).toBeCloseTo(1);
+    expect(pick?.faceTopology).toBeDefined();
+    expect(resolveGeometryPick(rawHit, "face", { ...context, includeTopology: false }))
+      .toEqual({ ...pick, faceTopology: undefined });
   });
 
   it("returns stable sorted edge vertex pairs", () => {
@@ -100,6 +103,10 @@ describe("resolveGeometryPick", () => {
     expect(pick?.tangent).toEqual([1, 0, 0]);
     expect(pick?.bitangent).toEqual([0, 1, 0]);
     expect(pick?.tangentKind).toBe("edge-direction");
+    const hover = resolveGeometryPick({ ...rawHit, point: [0.5, 0.05, 0] }, "edge", { ...context, includeTopology: false });
+    expect(pick?.edgeTopology).toBeDefined();
+    expect(hover?.edgeTopology).toBeUndefined();
+    expect(hover).toEqual({ ...pick, edgeTopology: undefined });
   });
 
   it("uses pixel thresholds before accepting edge picks", () => {

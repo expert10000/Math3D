@@ -40,7 +40,7 @@ import {
 } from "../math/sampling/surfaceSampling";
 import type { SelectionMask } from "../math/selection/selectionModel";
 import type { PolylineSet } from "../scene/renderPrimitives";
-import type { GeometryPickPolicy, GeometryRenderableMetadata } from "../geometry/picking";
+import type { GeometryPickPolicy, GeometryRawHit, GeometryRenderableMetadata } from "../geometry/picking";
 import {
   createLayeredReferenceGrid,
   DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
@@ -593,6 +593,12 @@ export type GeometryViewerPresentation = {
   xray: boolean;
   referencePlane?: ViewerReferencePlane;
   onReferencePick?: (point: { x: number; y: number; z: number }) => boolean;
+  componentHover?: {
+    mode: "face" | "edge";
+    resolve: (hit: GeometryRawHit) => { label: string; points: [number, number][]; highlight: boolean } | null;
+    liveReadout?: boolean;
+    hidePopup?: () => void;
+  };
   capture?: { kind: "copy" | "screenshot" };
   onCaptureHandled?: () => void;
   onCaptureStatus?: (message: string) => void;
@@ -1851,6 +1857,7 @@ type Props = {
   }) => void;
   onInspectHover?: (info: {
     index: number;
+    pointerPaused?: boolean;
     point: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
     meshKey?: string;
@@ -2185,6 +2192,10 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const geometryXray = geometryPresentation?.xray ?? false;
   const geometryPresentationRef = useRef(geometryPresentation);
   geometryPresentationRef.current = geometryPresentation;
+  const resetComponentHoverRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    resetComponentHoverRef.current?.();
+  }, [geometryPresentation?.componentHover?.mode, inspectSelectionMeshKey]);
   const geometryScaleRef = useRef<HTMLDivElement>(null);
   const effectiveViewportCameraRef = useRef<(() => THREE.Camera) | null>(null);
   const planeGridShowGrid = planeGridSettings.showGrid;
@@ -5651,13 +5662,113 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       placement.onTarget(readPlacementPick(event), true);
     };
     const clearPlacementHover = () => inspectPlacementRef.current?.onHover(null);
+    let inspectHoverFrameId: number | null = null;
+    let pendingInspectHover: PointerEvent | null = null;
+    let inspectHoverTimer: number | null = null;
+    let componentHoverPublished = false;
+    let componentHoverCanvas: HTMLCanvasElement | null = null;
+    let componentHoverShapeKey = "";
+    const cancelHoverTimer = () => {
+      if (inspectHoverTimer != null) window.clearTimeout(inspectHoverTimer);
+      inspectHoverTimer = null;
+    };
+    const clearHoverReadout = () => {
+      cancelHoverTimer();
+      if (componentHoverPublished) onInspectHoverMissRef.current?.();
+      componentHoverPublished = false;
+    };
+    const settleComponentHover = (publish: () => void) => {
+      inspectHoverTimer = window.setTimeout(() => {
+        inspectHoverTimer = null;
+        publish();
+      }, 200);
+    };
+    const drawComponentHover = (
+      shape: ReturnType<NonNullable<GeometryViewerPresentation["componentHover"]>["resolve"]>,
+      rect?: DOMRect,
+    ) => {
+      if (!shape || !rect) {
+        if (componentHoverCanvas) {
+          componentHoverCanvas.hidden = true;
+          delete componentHoverCanvas.dataset.pickLabel;
+        }
+        componentHoverShapeKey = "";
+        return;
+      }
+      if (!componentHoverCanvas) {
+        componentHoverCanvas = document.createElement("canvas");
+        componentHoverCanvas.dataset.testid = "geometry-live-hover-highlight";
+        componentHoverCanvas.setAttribute("aria-hidden", "true");
+        componentHoverCanvas.style.cssText = "position:absolute;pointer-events:none";
+        mount.after(componentHoverCanvas);
+      }
+      componentHoverCanvas.dataset.pickLabel = shape.label;
+      componentHoverCanvas.hidden = !shape.highlight;
+      if (!shape.highlight) return;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const xs = shape.points.map(([x]) => x);
+      const ys = shape.points.map(([, y]) => y);
+      const left = Math.max(0, Math.floor(Math.min(...xs) - 4));
+      const top = Math.max(0, Math.floor(Math.min(...ys) - 4));
+      const cssWidth = Math.min(rect.width, Math.ceil(Math.max(...xs) + 4)) - left;
+      const cssHeight = Math.min(rect.height, Math.ceil(Math.max(...ys) + 4)) - top;
+      if (!(cssWidth > 0 && cssHeight > 0)) {
+        componentHoverCanvas.hidden = true;
+        return;
+      }
+      const width = Math.ceil(cssWidth * ratio);
+      const height = Math.ceil(cssHeight * ratio);
+      const key = `${ratio}:${cssWidth}:${cssHeight}:${shape.points.join(";")}`;
+      if (key === componentHoverShapeKey) return;
+      componentHoverShapeKey = key;
+      if (componentHoverCanvas.width !== width) componentHoverCanvas.width = width;
+      if (componentHoverCanvas.height !== height) componentHoverCanvas.height = height;
+      componentHoverCanvas.style.left = `${left}px`;
+      componentHoverCanvas.style.top = `${top}px`;
+      componentHoverCanvas.style.width = `${cssWidth}px`;
+      componentHoverCanvas.style.height = `${cssHeight}px`;
+      const ctx = componentHoverCanvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const scaleX = width / cssWidth;
+      const scaleY = height / cssHeight;
+      ctx.setTransform(scaleX, 0, 0, scaleY, -left * scaleX, -top * scaleY);
+      ctx.beginPath();
+      ctx.moveTo(...shape.points[0]);
+      for (const point of shape.points.slice(1)) ctx.lineTo(...point);
+      if (shape.points.length > 2) {
+        ctx.closePath();
+        ctx.fillStyle = "rgba(251,191,36,0.24)";
+        ctx.fill();
+      }
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    };
+    const clearPendingInspectHover = () => {
+      if (inspectHoverFrameId != null) cancelAnimationFrame(inspectHoverFrameId);
+      inspectHoverFrameId = null;
+      pendingInspectHover = null;
+      geometryPresentationRef.current?.componentHover?.hidePopup?.();
+      clearHoverReadout();
+      drawComponentHover(null);
+    };
+    resetComponentHoverRef.current = clearPendingInspectHover;
     const handlePointerLeave = () => {
+      clearPendingInspectHover();
       clearPlacementHover();
       onInspectHoverMissRef.current?.();
     };
 
       const handlePointerDown = (event: PointerEvent) => {
         interruptCameraTour();
+        clearPendingInspectHover();
         if (inspectPlacementRef.current) {
           placementPointerStart = event.button === 0 ? [event.clientX, event.clientY] : null;
           return;
@@ -6172,7 +6283,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     };
 
     let lastInspectHoverPickAt = 0;
-    const handlePointerMove = (event: PointerEvent) => {
+    const processPointerMove = (event: PointerEvent, componentHover?: GeometryViewerPresentation["componentHover"]) => {
       if (transformControls.dragging) return;
       if (inspectPlacementRef.current) {
         if (!event.buttons) inspectPlacementRef.current.onHover(readPlacementPick(event));
@@ -6185,6 +6296,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         if (!inspectEnabledRef.current || !inspectHoverCb) return;
       }
       if (
+        !componentHover &&
         !dragState &&
         !topologyDragState &&
         canUseMeshInteractionLod &&
@@ -6242,7 +6354,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       recordRaycastDuration(hoverPickStartAt);
       const pickableIntersects = intersects.filter(isGeometryPickableIntersection);
       if (!pickableIntersects.length) {
-        onInspectHoverMissRef.current?.();
+        drawComponentHover(null);
+        if (componentHover) settleComponentHover(clearHoverReadout);
+        else onInspectHoverMissRef.current?.();
         return;
       }
       const selectedMeshKey = inspectSelectionMeshKeyRef.current;
@@ -6252,7 +6366,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           )
         : null;
       if (selectedMeshKey && !selectedMeshHit) {
-        onInspectHoverMissRef.current?.();
+        drawComponentHover(null);
+        if (componentHover) settleComponentHover(clearHoverReadout);
+        else onInspectHoverMissRef.current?.();
         return;
       }
       const hit = selectedMeshHit ?? pickableIntersects.find(
@@ -6280,8 +6396,41 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (hitUv && Number.isFinite(hitUv.x) && Number.isFinite(hitUv.y)) {
         uvDomain = { u: hitUv.x, v: hitUv.y };
       }
-      const nearest = findNearestSample(point);
       const faceIndex = typeof (hit as any).faceIndex === "number" ? Number((hit as any).faceIndex) : undefined;
+      if (componentHover) {
+        const shape = componentHover.resolve({
+          renderObjectId: hitMeshKey ?? "",
+          point: [point.x, point.y, point.z],
+          normal: [normalWorld.x, normalWorld.y, normalWorld.z],
+          faceIndex,
+          ...inspectScreenInfo,
+          distance: hit.distance,
+        });
+        drawComponentHover(shape, rect);
+        if (!shape) {
+          settleComponentHover(clearHoverReadout);
+          return;
+        }
+        const info = {
+          index: -1,
+          point: { x: point.x, y: point.y, z: point.z },
+          normal: { x: normalWorld.x, y: normalWorld.y, z: normalWorld.z },
+          meshKey: hitMeshKey,
+          faceIndex,
+          ...inspectScreenInfo,
+          modifiers: hoverModifiers,
+        };
+        if (componentHover.liveReadout) {
+          componentHoverPublished = true;
+          inspectHoverCb(info);
+        }
+        settleComponentHover(() => {
+          componentHoverPublished = true;
+          onInspectHoverRef.current?.({ ...info, pointerPaused: true });
+        });
+        return;
+      }
+      const nearest = findNearestSample(point);
       if (nearest) {
         const inspectNormal = nearest.sample.normal.clone().normalize();
         inspectHoverCb({
@@ -6314,6 +6463,28 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           modifiers: hoverModifiers,
         });
       }
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const componentHover = geometryPresentationRef.current?.componentHover;
+      if (componentHover && !event.buttons && !transformControls.dragging &&
+          !dragStateRef.current && !topologyGizmoDragStateRef.current && !inspectPlacementRef.current) {
+        componentHover.hidePopup?.();
+        cancelHoverTimer();
+        pendingInspectHover = event;
+        if (inspectHoverFrameId == null) {
+          inspectHoverFrameId = requestAnimationFrame(() => {
+            const latest = pendingInspectHover;
+            inspectHoverFrameId = null;
+            pendingInspectHover = null;
+            const config = geometryPresentationRef.current?.componentHover;
+            if (latest && config) processPointerMove(latest, config);
+          });
+        }
+        return;
+      }
+      clearPendingInspectHover();
+      processPointerMove(event);
     };
 
       const handlePointerUp = (event: PointerEvent) => {
@@ -6410,6 +6581,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     const handleWheel = (event: WheelEvent) => {
       interruptCameraTour();
+      clearPendingInspectHover();
       markRenderDirty();
       beginMeshInteraction();
       endMeshInteraction();
@@ -6507,6 +6679,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     let resizeTimeoutId: ReturnType<typeof setTimeout> | null = null;
     let initialAutoReframeDone = !!preservedCameraView;
     const handleResize = () => {
+      if (geometryPresentationRef.current?.componentHover) clearPendingInspectHover();
       syncRendererSize(false);
       emitViewportDebug("resize");
       if (resizeFrameId) cancelAnimationFrame(resizeFrameId);
@@ -6596,6 +6769,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         topologyGizmoDragFrameRef.current = null;
         pendingTopologyGizmoDragInfoRef.current = null;
       }
+      clearPendingInspectHover();
+      componentHoverCanvas?.remove();
+      if (resetComponentHoverRef.current === clearPendingInspectHover) resetComponentHoverRef.current = null;
       if (resizeFrameId) cancelAnimationFrame(resizeFrameId);
       if (resizeTimeoutId) clearTimeout(resizeTimeoutId);
       ro.disconnect();

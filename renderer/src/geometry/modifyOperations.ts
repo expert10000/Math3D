@@ -146,7 +146,7 @@ const SURFACE_COMMANDS: readonly CommandDefinition[] = [
 
 const BODY_COMMANDS: readonly CommandDefinition[] = [
   command("body-boolean", "Boolean", "cgal", "sampled", 2),
-  command("body-split", "Split", "cgal", "sampled", 2),
+  command("body-split", "Split preview", "sampled", "sampled", 2),
   command("body-section", "Section", "sampled", "direct"),
   command("body-shell", "Shell", "parametric", "exact-future"),
   command("body-thicken", "Thicken", "parametric", "exact-future"),
@@ -202,6 +202,9 @@ const evaluate = (definition: CommandDefinition, context: GeometryModifyContext)
       status: "unavailable",
       explanation: `Select a sampled ${definition.requiresTopology} to use this topology-backed command.`,
     };
+  }
+  if (definition.id === "body-split") {
+    return { ...definition, status: "warning", explanation: "Choose an intersecting solid as the cutter in the Boolean composer." };
   }
   if (definition.minSelection && context.selectionCount < definition.minSelection) {
     if (definition.support === "sampled") {

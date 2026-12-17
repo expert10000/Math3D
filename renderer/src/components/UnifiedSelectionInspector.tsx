@@ -35,7 +35,11 @@ const list = (values: readonly (number | string)[] | null | undefined): string =
 const pluralKind = (kind: string, count: number): string =>
   count === 1 ? kind : kind === "vertex" ? "vertices" : `${kind}s`;
 
-const entityIdLabel = (item: SelectionResult): string => item.entityId.replace(/^(object|face|edge|vertex):/, "");
+const entityIdLabel = (item: SelectionResult): string => item.entityType === "object"
+  ? item.objectLabel || "Object"
+  : item.entityId.replace(/^(face|edge|vertex):/, "");
+
+const kindLabel = { object: "Object", face: "Face", edge: "Edge", vertex: "Vertex" } as const;
 
 const uniqueSorted = <T extends number | string>(values: readonly T[]): T[] => {
   const seen = new Set<string>();
@@ -111,9 +115,20 @@ export const UnifiedSelectionInspector = ({
         ? `${multiSelection.objectLabels.length} objects`
         : "n/a";
   const multiEntityType =
-    multiSelection && multiSelection.selectionTypes.length === 1 ? multiSelection.selectionTypes[0] : "items";
+    multiSelection && multiSelection.selectionTypes.length === 1 ? multiSelection.selectionTypes[0] : "item";
   const multiEntityLabel = multiSelection ? `${formatUnifiedSelectionCounts(multiSelection.counts)} selected` : "";
-  const selectedEntityIds = multiSelection ? uniqueSorted(selectedItems.map(entityIdLabel)) : [];
+  const acrossObjects = (multiSelection?.objectIds.length ?? 0) > 1;
+  const selectedEntityIds = uniqueSorted(selectedItems.map(item => {
+    if (item.entityType === "object") return entityIdLabel(item);
+    if (acrossObjects) return item.label;
+    return multiEntityType === "item"
+      ? `${kindLabel[item.entityType]} ${entityIdLabel(item)}`
+      : entityIdLabel(item);
+  }));
+  const sceneObjectLabel = sceneEntity?.name || activeSelection?.objectLabel || "Object";
+  const sceneSummary = activeSelection?.label || (sceneSelection?.kind === "object"
+    ? sceneObjectLabel
+    : `${sceneObjectLabel} · ${sceneSelection ? kindLabel[sceneSelection.kind] : "Selection"}`);
   const multiScopeLabel =
     multiSelection && multiSelection.objectLabels.length > 1
       ? `Across ${multiSelection.objectLabels.length} objects`
@@ -141,8 +156,7 @@ export const UnifiedSelectionInspector = ({
       </div>
       {sceneSelection && (
         <div data-testid="shared-scene-selection" style={{ color: "#334155" }}>
-          Scene: {sceneSelection.objectId} · {sceneSelection.kind}
-          {sceneSelection.componentIds.length ? ` ${sceneSelection.componentIds.join(", ")}` : ""}
+          {sceneSummary}
         </div>
       )}
       {sceneSelection && onSaveNamedSelection && (
@@ -205,12 +219,6 @@ export const UnifiedSelectionInspector = ({
           <span data-testid="unified-selection-multi-ids">{list(selectedEntityIds)}</span>
           <span style={labelStyle}>Active</span>
           <span data-testid="unified-selection-active">{activeSelection?.label ?? multiSelection.activeSelection?.label ?? "n/a"}</span>
-          <span style={labelStyle}>Semantic entity</span>
-          <span data-testid="unified-selection-semantic-entity">
-            {activeSelection?.semanticKind && activeSelection.semanticEntityId
-              ? `${activeSelection.semanticKind}: ${activeSelection.semanticEntityId}`
-              : "n/a"}
-          </span>
           <span style={labelStyle}>Point</span>
           <span>{fmtVec3(activeSelection?.point)}</span>
           <span style={labelStyle}>Normal</span>
@@ -234,22 +242,10 @@ export const UnifiedSelectionInspector = ({
       ) : activeSelection ? (
       <div style={rowStyle}>
         <span style={labelStyle}>Object</span>
-        <span data-testid="unified-selection-object">{activeSelection.objectLabel || activeSelection.objectId}</span>
+        <span data-testid="unified-selection-object">{sceneObjectLabel}</span>
         <span style={labelStyle}>Entity</span>
         <span data-testid="unified-selection-entity">
-          {activeSelection.entityType} {activeSelection.entityId.replace(/^(object|face|edge|vertex):/, "") || "object"}
-        </span>
-        <span style={labelStyle}>Semantic entity</span>
-        <span data-testid="unified-selection-semantic-entity">
-          {activeSelection.semanticKind && activeSelection.semanticEntityId
-            ? `${activeSelection.semanticKind}: ${activeSelection.semanticEntityId}`
-            : "n/a"}
-        </span>
-        <span style={labelStyle}>Scene source</span>
-        <span data-testid="unified-selection-scene-source">
-          {activeSelection.sceneEntityId
-            ? `${activeSelection.sceneEntityId} @ r${activeSelection.sourceRevision ?? 0}`
-            : "n/a"}
+          {kindLabel[activeSelection.entityType]} {activeSelection.entityType !== "object" && entityIdLabel(activeSelection)}
         </span>
         <span style={labelStyle}>Point</span>
         <span>{fmtVec3(activeSelection.point)}</span>
@@ -274,8 +270,23 @@ export const UnifiedSelectionInspector = ({
       </div>
     ) : (
       <div style={{ color: "#64748b" }}>
-        {sceneSelection ? `${sceneSelection.kind} on ${sceneSelection.objectId} (open its representation to inspect components)` : "No selected entity."}
+        {sceneSelection ? "Open a representation to inspect its components." : "No selected entity."}
       </div>
+    )}
+    {(sceneSelection || activeSelection?.sceneEntityId || activeSelection?.semanticEntityId) && (
+      <details style={{ color: "#64748b", overflowWrap: "anywhere" }}>
+        <summary style={{ cursor: "pointer" }}>Technical IDs</summary>
+        <div data-testid="unified-selection-scene-source">
+          {sceneSelection?.objectId ?? activeSelection?.sceneEntityId}
+          {activeSelection?.sourceRevision != null && ` · revision ${activeSelection.sourceRevision}`}
+        </div>
+        {activeSelection?.semanticEntityId && (
+          <div data-testid="unified-selection-semantic-entity">
+            {activeSelection.semanticKind}: {activeSelection.semanticEntityId}
+          </div>
+        )}
+        {sceneSelection?.componentIds.length ? <div>{list(sceneSelection.componentIds)}</div> : null}
+      </details>
     )}
   </div>
   );

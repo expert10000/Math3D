@@ -979,6 +979,7 @@ declare global {
       openDockerGuide: () => Promise<{ ok: boolean }>;
     };
     appRuntime?: {
+      sha256Hex?: (bytes: Uint8Array) => string | null;
       enableGeometrySceneFocusShortcut?: (enabled: boolean) => void;
       geometrySmoke?: boolean;
       e2e?: boolean;
