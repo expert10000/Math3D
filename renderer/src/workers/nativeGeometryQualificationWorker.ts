@@ -4,6 +4,7 @@ import type { NativeGeometryQualificationRequest, NativeGeometryQualificationRep
 self.onmessage = (event: MessageEvent<NativeGeometryQualificationRequest>) => {
   const { study, deadlineMs } = event.data;
   try {
+    self.postMessage({ started: true } satisfies NativeGeometryQualificationReply);
     const qualification = qualifyNativeGeometryStudy(study, study.report.source, { deadlineMs });
     self.postMessage({ ok: true, qualification } satisfies NativeGeometryQualificationReply);
   } catch (error) {

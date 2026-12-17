@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAtlasReference, createAtlasSurfaceDocument } from "@math3d/core";
 import { runNativeGeometryStudy } from "./nativeGeometryStudy";
 import { qualifyNativeGeometryStudy, nativeGeometryQualificationJson } from "./nativeGeometryQualification";
-import { NATIVE_GEOMETRY_QUALIFICATION_TIMEOUT_MS, startNativeGeometryQualification } from "./nativeGeometryQualificationJob";
+import { NATIVE_GEOMETRY_QUALIFICATION_TIMEOUT_MS, NATIVE_GEOMETRY_WORKER_STARTUP_MS, startNativeGeometryQualification } from "./nativeGeometryQualificationJob";
 
 type WorkerPort = Pick<Worker, "onmessage" | "onerror" | "onmessageerror" | "postMessage" | "terminate">;
 const mockWorker = () => ({
@@ -73,4 +73,52 @@ describe("bounded native geometry qualification worker", () => {
     const absent = startNativeGeometryQualification(study, () => { throw Error("unavailable"); });
     expect((await absent.result).status).toBe("failed");
   });
+
+  it("uses the same deadline and exact scientific report if the desktop worker never acknowledges startup", async () => {
+    vi.useFakeTimers();
+    const worker = mockWorker();
+    const expected = qualifyNativeGeometryStudy(study, source);
+    const fallback = vi.fn(() => expected);
+    const job = startNativeGeometryQualification(study, () => worker, fallback);
+    const request = worker.postMessage.mock.calls[0]![0];
+    await vi.advanceTimersByTimeAsync(NATIVE_GEOMETRY_WORKER_STARTUP_MS + 1);
+    expect(fallback).toHaveBeenCalledExactlyOnceWith(study, request.deadlineMs);
+    expect(await job.result).toEqual({ status: "report", qualification: expected });
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    worker.onmessage?.({ data: { ok: false, error: "stale" } } as MessageEvent);
+    expect(await job.result).toEqual({ status: "report", qualification: expected });
+  });
+
+  it("does not start a duplicate calculation after worker acknowledgement, even for a limited report", async () => {
+    vi.useFakeTimers();
+    const worker = mockWorker();
+    const fallback = vi.fn();
+    const job = startNativeGeometryQualification(study, () => worker, fallback);
+    worker.onmessage?.({ data: { started: true } } as MessageEvent);
+    await vi.advanceTimersByTimeAsync(NATIVE_GEOMETRY_WORKER_STARTUP_MS + 1);
+    expect(fallback).not.toHaveBeenCalled();
+    const qualification = qualifyNativeGeometryStudy(study, source, { deadlineMs: 0 });
+    worker.onmessage?.({ data: { ok: true, qualification } } as MessageEvent);
+    expect(await job.result).toEqual({ status: "report", qualification });
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("cancels a scheduled fallback before it executes and does not retry worker errors after start", async () => {
+    vi.useFakeTimers();
+    const unavailable = mockWorker();
+    const fallback = vi.fn();
+    const job = startNativeGeometryQualification(study, () => unavailable, fallback);
+    unavailable.onerror?.({ message: "startup blocked" } as ErrorEvent);
+    job.cancel();
+    await vi.runAllTimersAsync();
+    expect((await job.result).status).toBe("cancelled");
+    expect(fallback).not.toHaveBeenCalled();
+    const started = mockWorker();
+    const active = startNativeGeometryQualification(study, () => started, fallback);
+    started.onmessage?.({ data: { started: true } } as MessageEvent);
+    started.onerror?.({ message: "calculation failed" } as ErrorEvent);
+    expect(await active.result).toEqual({ status: "failed", error: "calculation failed" });
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
 });
