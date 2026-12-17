@@ -419,7 +419,7 @@ import {
   type ProbeInfo,
   type SurfaceViewerPickModifiers,
   type SurfaceViewerPlacementPick,
-  type SurfaceViewerGizmoTransform,
+  type SurfaceViewerGizmoChange,
   type CameraTourCommand,
   type CameraTourEvent,
   type CameraTourMode,
@@ -638,6 +638,7 @@ import {
 } from "./geometry/semanticSelection";
 import {
   buildGeometryModifyGroups,
+  geometryModifyGizmoModes,
   inferGeometryModifyRepresentation,
   type GeometryModifyCommand,
 } from "./geometry/modifyOperations";
@@ -14077,11 +14078,11 @@ const App: React.FC = () => {
     const value = readGeometryViewportSettings().transformMode;
     return isGeometryGizmoMode(value) ? value : "translate";
   });
-  const handleToggleGeometryGizmoMode = useCallback((nextMode: GeometryGizmoMode) => {
+  const handleToggleGeometryGizmoMode = useCallback((nextMode: GeometryGizmoMode, toggleIfActive = true) => {
     cancelGeometryPrimitivePlacement();
     setGeometryPendingPlacementObjectId(null);
     setGeometrySnapPreview(null);
-    if (geometryGizmoEnabled && geometryGizmoMode === nextMode) {
+    if (toggleIfActive && geometryGizmoEnabled && geometryGizmoMode === nextMode) {
       setGeometryGizmoEnabled(false);
       return;
     }
@@ -17240,6 +17241,123 @@ const App: React.FC = () => {
     [geometryLockedObjectIds, queueGeometryHistoryIntent]
   );
 
+  const resolveGeometryTransformPatch = useCallback(
+    (transform: GeometryObjectTransform, patch: GeometryTransformPatch): GeometryObjectTransform => {
+      const probeSelectionDetails = geometryProbeSelectionDetailsRef.current;
+      const basePosition = transform.position;
+      const baseRotation = transform.rotation;
+      const baseScale = transform.scale;
+      let nextPosition: Vec3 = { ...basePosition, ...(patch.position ?? {}) };
+      const nextRotation: Vec3 = { ...baseRotation, ...(patch.rotation ?? {}) };
+      let nextScale: Vec3 = { ...baseScale, ...(patch.scale ?? {}) };
+
+      if (geometryLockMoveAlongSelectedEdgeEnabled && probeSelectionDetails?.mode === "edge" && probeSelectionDetails.edgePoints) {
+        const [ea, eb] = probeSelectionDetails.edgePoints;
+        const dir = new THREE.Vector3(eb.x - ea.x, eb.y - ea.y, eb.z - ea.z);
+        if (dir.lengthSq() > 1e-12) {
+          dir.normalize();
+          const delta = new THREE.Vector3(
+            nextPosition.x - basePosition.x,
+            nextPosition.y - basePosition.y,
+            nextPosition.z - basePosition.z
+          );
+          const projected = dir.multiplyScalar(delta.dot(dir));
+          nextPosition = {
+            x: basePosition.x + projected.x,
+            y: basePosition.y + projected.y,
+            z: basePosition.z + projected.z,
+          };
+        }
+      } else if (geometryLockMoveAlongFaceNormalEnabled && probeSelectionDetails?.mode === "face") {
+        const nRaw = probeSelectionDetails.normal;
+        const nLen = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
+        if (Number.isFinite(nLen) && nLen > 1e-9) {
+          const nx = nRaw.x / nLen;
+          const ny = nRaw.y / nLen;
+          const nz = nRaw.z / nLen;
+          const dx = nextPosition.x - basePosition.x;
+          const dy = nextPosition.y - basePosition.y;
+          const dz = nextPosition.z - basePosition.z;
+          const signed = dx * nx + dy * ny + dz * nz;
+          nextPosition = {
+            x: basePosition.x + signed * nx,
+            y: basePosition.y + signed * ny,
+            z: basePosition.z + signed * nz,
+          };
+        }
+      }
+
+      if (geometryKeepOnSelectedPlaneEnabled && probeSelectionDetails?.mode === "face") {
+        const nRaw = probeSelectionDetails.normal;
+        const nLen = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
+        if (Number.isFinite(nLen) && nLen > 1e-9) {
+          const nx = nRaw.x / nLen;
+          const ny = nRaw.y / nLen;
+          const nz = nRaw.z / nLen;
+          const p0 = probeSelectionDetails.point;
+          const dx = nextPosition.x - p0.x;
+          const dy = nextPosition.y - p0.y;
+          const dz = nextPosition.z - p0.z;
+          const signed = dx * nx + dy * ny + dz * nz;
+          nextPosition = {
+            x: nextPosition.x - signed * nx,
+            y: nextPosition.y - signed * ny,
+            z: nextPosition.z - signed * nz,
+          };
+        }
+      }
+      if (geometryKeepOnXYPlaneEnabled) {
+        nextPosition = { ...nextPosition, z: basePosition.z };
+      }
+      if (geometryLockXEnabled) nextPosition = { ...nextPosition, x: basePosition.x };
+      if (geometryLockYEnabled) nextPosition = { ...nextPosition, y: basePosition.y };
+      if (geometryLockZEnabled) nextPosition = { ...nextPosition, z: basePosition.z };
+
+      if (geometryUniformScaleLock && patch.scale) {
+        const explicit =
+          patch.scale.x ?? patch.scale.y ?? patch.scale.z ?? ((nextScale.x + nextScale.y + nextScale.z) / 3);
+        const uniform = Math.max(1e-6, Number(explicit));
+        nextScale = { x: uniform, y: uniform, z: uniform };
+      } else {
+        nextScale = {
+          x: Math.max(1e-6, nextScale.x),
+          y: Math.max(1e-6, nextScale.y),
+          z: Math.max(1e-6, nextScale.z),
+        };
+      }
+
+      if (geometryAlignToSelectedEdgeEnabled && probeSelectionDetails?.mode === "edge" && probeSelectionDetails.edgePoints) {
+        const [a, b] = probeSelectionDetails.edgePoints;
+        const dir = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
+        if (dir.lengthSq() > 1e-12) {
+          dir.normalize();
+          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          const e = new THREE.Euler().setFromQuaternion(q, "XYZ");
+          nextRotation.x = e.x;
+          nextRotation.y = e.y;
+          nextRotation.z = e.z;
+        }
+      }
+
+      return {
+        position: nextPosition,
+        rotation: nextRotation,
+        scale: nextScale,
+      };
+    },
+    [
+      geometryAlignToSelectedEdgeEnabled,
+      geometryLockMoveAlongFaceNormalEnabled,
+      geometryLockMoveAlongSelectedEdgeEnabled,
+      geometryKeepOnSelectedPlaneEnabled,
+      geometryKeepOnXYPlaneEnabled,
+      geometryLockXEnabled,
+      geometryLockYEnabled,
+      geometryLockZEnabled,
+      geometryUniformScaleLock,
+    ]
+  );
+
   const handleUpdateGeometryTransform = useCallback(
     (id: string, patch: GeometryTransformPatch) => {
       if (geometryLockedObjectIds.has(id)) return;
@@ -17255,115 +17373,12 @@ const App: React.FC = () => {
         parameters: axes.length ? axes.join(" · ") : "transform patch",
         destructive: false,
       });
-      const probeSelectionDetails = geometryProbeSelectionDetailsRef.current;
-      const applyTransformPatch = (transform: GeometryObjectTransform): GeometryObjectTransform => {
-        const basePosition = transform.position;
-        const baseRotation = transform.rotation;
-        const baseScale = transform.scale;
-        let nextPosition: Vec3 = { ...basePosition, ...(patch.position ?? {}) };
-        const nextRotation: Vec3 = { ...baseRotation, ...(patch.rotation ?? {}) };
-        let nextScale: Vec3 = { ...baseScale, ...(patch.scale ?? {}) };
-
-        if (geometryLockMoveAlongSelectedEdgeEnabled && probeSelectionDetails?.mode === "edge" && probeSelectionDetails.edgePoints) {
-          const [ea, eb] = probeSelectionDetails.edgePoints;
-          const dir = new THREE.Vector3(eb.x - ea.x, eb.y - ea.y, eb.z - ea.z);
-          if (dir.lengthSq() > 1e-12) {
-            dir.normalize();
-            const delta = new THREE.Vector3(
-              nextPosition.x - basePosition.x,
-              nextPosition.y - basePosition.y,
-              nextPosition.z - basePosition.z
-            );
-            const projected = dir.multiplyScalar(delta.dot(dir));
-            nextPosition = {
-              x: basePosition.x + projected.x,
-              y: basePosition.y + projected.y,
-              z: basePosition.z + projected.z,
-            };
-          }
-        } else if (geometryLockMoveAlongFaceNormalEnabled && probeSelectionDetails?.mode === "face") {
-          const nRaw = probeSelectionDetails.normal;
-          const nLen = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
-          if (Number.isFinite(nLen) && nLen > 1e-9) {
-            const nx = nRaw.x / nLen;
-            const ny = nRaw.y / nLen;
-            const nz = nRaw.z / nLen;
-            const dx = nextPosition.x - basePosition.x;
-            const dy = nextPosition.y - basePosition.y;
-            const dz = nextPosition.z - basePosition.z;
-            const signed = dx * nx + dy * ny + dz * nz;
-            nextPosition = {
-              x: basePosition.x + signed * nx,
-              y: basePosition.y + signed * ny,
-              z: basePosition.z + signed * nz,
-            };
-          }
-        }
-
-        if (geometryKeepOnSelectedPlaneEnabled && probeSelectionDetails?.mode === "face") {
-          const nRaw = probeSelectionDetails.normal;
-          const nLen = Math.hypot(nRaw.x, nRaw.y, nRaw.z);
-          if (Number.isFinite(nLen) && nLen > 1e-9) {
-            const nx = nRaw.x / nLen;
-            const ny = nRaw.y / nLen;
-            const nz = nRaw.z / nLen;
-            const p0 = probeSelectionDetails.point;
-            const dx = nextPosition.x - p0.x;
-            const dy = nextPosition.y - p0.y;
-            const dz = nextPosition.z - p0.z;
-            const signed = dx * nx + dy * ny + dz * nz;
-            nextPosition = {
-              x: nextPosition.x - signed * nx,
-              y: nextPosition.y - signed * ny,
-              z: nextPosition.z - signed * nz,
-            };
-          }
-        }
-        if (geometryKeepOnXYPlaneEnabled) {
-          nextPosition = { ...nextPosition, z: basePosition.z };
-        }
-        if (geometryLockXEnabled) nextPosition = { ...nextPosition, x: basePosition.x };
-        if (geometryLockYEnabled) nextPosition = { ...nextPosition, y: basePosition.y };
-        if (geometryLockZEnabled) nextPosition = { ...nextPosition, z: basePosition.z };
-
-        if (geometryUniformScaleLock && patch.scale) {
-          const explicit =
-            patch.scale.x ?? patch.scale.y ?? patch.scale.z ?? ((nextScale.x + nextScale.y + nextScale.z) / 3);
-          const uniform = Math.max(1e-6, Number(explicit));
-          nextScale = { x: uniform, y: uniform, z: uniform };
-        } else {
-          nextScale = {
-            x: Math.max(1e-6, nextScale.x),
-            y: Math.max(1e-6, nextScale.y),
-            z: Math.max(1e-6, nextScale.z),
-          };
-        }
-
-        if (geometryAlignToSelectedEdgeEnabled && probeSelectionDetails?.mode === "edge" && probeSelectionDetails.edgePoints) {
-          const [a, b] = probeSelectionDetails.edgePoints;
-          const dir = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
-          if (dir.lengthSq() > 1e-12) {
-            dir.normalize();
-            const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-            const e = new THREE.Euler().setFromQuaternion(q, "XYZ");
-            nextRotation.x = e.x;
-            nextRotation.y = e.y;
-            nextRotation.z = e.z;
-          }
-        }
-
-        return {
-          position: nextPosition,
-          rotation: nextRotation,
-          scale: nextScale,
-        };
-      };
       setGeometryObjects((prev) =>
         prev.map((o) =>
           o.id === id
             ? constrainSpherePlaneContact({
                 ...o,
-                transform: applyTransformPatch(o.transform),
+                transform: resolveGeometryTransformPatch(o.transform, patch),
               })
             : o
         )
@@ -17373,25 +17388,13 @@ const App: React.FC = () => {
           o.id === id
             ? {
                 ...o,
-                transform: applyTransformPatch(o.transform),
+                transform: resolveGeometryTransformPatch(o.transform, patch),
               }
             : o
         )
       );
     },
-    [
-      geometryAlignToSelectedEdgeEnabled,
-      geometryLockMoveAlongFaceNormalEnabled,
-      geometryLockMoveAlongSelectedEdgeEnabled,
-      geometryKeepOnSelectedPlaneEnabled,
-      geometryKeepOnXYPlaneEnabled,
-      geometryLockXEnabled,
-      geometryLockYEnabled,
-      geometryLockZEnabled,
-      geometryLockedObjectIds,
-      queueGeometryHistoryIntent,
-      geometryUniformScaleLock,
-    ]
+    [geometryLockedObjectIds, queueGeometryHistoryIntent, resolveGeometryTransformPatch]
   );
 
   const handleScaleAllGeometryObjects = useCallback((factor: number) => {
@@ -17634,48 +17637,26 @@ const App: React.FC = () => {
     [geometryMode, handleScaleAllGeometryObjects]
   );
 
-  const getProceduralScalePreview = useCallback((info: SurfaceViewerGizmoTransform) => {
-    if (!info.meshKey || isVariantGhostMeshKey(info.meshKey) || geometryLockedObjectIds.has(info.meshKey)) return null;
-    const primitive = geometryObjects.find(object => object.id === info.meshKey);
-    const object = primitive ?? geometryDatasetMeshObjects.find(object => object.id === info.meshKey);
-    if (!object) return null;
-    const scale = resolveViewportScale(info.scale, object.transform.scale, info.axis, geometryUniformScaleLock);
-    const position = primitive?.type === "sphere"
-      ? constrainSpherePlaneContact({ ...primitive, transform: { ...primitive.transform, scale } }).transform.position
-      : object.transform.position;
-    return { position, scale };
-  }, [geometryDatasetMeshObjects, geometryLockedObjectIds, geometryObjects, geometryUniformScaleLock]);
-
-  const handleProceduralGizmoTransform = useCallback(
-    (info: SurfaceViewerGizmoTransform) => {
-      if (!info.meshKey) {
+  const handleProceduralGizmoTransform = useCallback<SurfaceViewerGizmoChange>(
+    (info, preview) => {
+      const { meshKey, mode } = info;
+      if (info.canceled || !meshKey || isVariantGhostMeshKey(meshKey) || geometryLockedObjectIds.has(meshKey)) {
         setGeometrySnapPreview(null);
-        return;
+        return null;
       }
-      if (isVariantGhostMeshKey(info.meshKey)) {
+      const primitive = geometryObjects.find(object => object.id === meshKey);
+      const target = primitive ?? geometryDatasetMeshObjects.find(object => object.id === meshKey);
+      if (!target) {
         setGeometrySnapPreview(null);
-        return;
+        return null;
       }
-      if (geometryLockedObjectIds.has(info.meshKey)) {
-        setGeometrySnapPreview(null);
-        return;
-      }
-      const proceduralTarget = geometryObjects.find(obj => obj.id === info.meshKey);
-      const targetObj =
-        proceduralTarget ??
-        geometryDatasetMeshObjects.find((obj) => obj.id === info.meshKey) ??
-        null;
-      const currentPosition = targetObj?.transform.position ?? { x: 0, y: 0, z: 0 };
-      let nextPosition: Vec3 = {
-        x: info.position.x,
-        y: info.position.y,
-        z: info.position.z,
-      };
-
-      if (geometryGizmoMode === "translate") {
+      const current = target.transform;
+      const currentPosition = current.position;
+      let nextPosition = info.position;
+      if (mode === "translate") {
         const selectedPivotPoint = geometrySelectedPivotPointRef.current;
         const pivotOffset =
-          geometrySelectedObjectId === info.meshKey && selectedPivotPoint
+          geometrySelectedObjectId === meshKey && selectedPivotPoint
             ? {
                 x: selectedPivotPoint.x - currentPosition.x,
                 y: selectedPivotPoint.y - currentPosition.y,
@@ -17712,8 +17693,8 @@ const App: React.FC = () => {
           geometrySnapMoveEnabled ? geometrySnapMoveStep * 2.5 : 0.45
         );
         const snapDistanceLimitSq = snapDistanceLimit * snapDistanceLimit;
-      const snapCandidates = geometryAdvancedSnapCandidatesRef.current;
-      const probeSelectionDetails = geometryProbeSelectionDetailsRef.current;
+        const snapCandidates = geometryAdvancedSnapCandidatesRef.current;
+        const probeSelectionDetails = geometryProbeSelectionDetailsRef.current;
 
         let bestCandidate: SnapPoint3 | null = null;
         let bestCandidateKind: GeometrySnapPreviewKind | null = null;
@@ -17823,8 +17804,8 @@ const App: React.FC = () => {
               precisePoint = projectToPlacementPlane(nextPivot, probeSelectionDetails.point, probeSelectionDetails.normal);
             break;
           case "local_grid":
-            if (targetObj) precisePoint = placementLocalGrid(nextPivot, geometryTransformPivotCustom,
-              targetObj.transform.rotation, Math.max(1e-6, geometrySnapMoveStep));
+            precisePoint = placementLocalGrid(nextPivot, geometryTransformPivotCustom,
+              current.rotation, Math.max(1e-6, geometrySnapMoveStep));
             break;
         }
         if (geometryPreciseDragTarget !== "none" && precisePoint &&
@@ -17838,63 +17819,36 @@ const App: React.FC = () => {
           y: nextPosition.y + (snappedPivot.y - nextPivot.y),
           z: nextPosition.z + (snappedPivot.z - nextPivot.z),
         };
-        const contact = proceduralTarget?.type === "sphere" &&
-          readSpherePlaneContact(proceduralTarget.params[SPHERE_PLANE_CONTACT_PARAM]);
-        if (contact && proceduralTarget) {
+        const contact = primitive?.type === "sphere" &&
+          readSpherePlaneContact(primitive.params[SPHERE_PLANE_CONTACT_PARAM]);
+        if (contact && primitive) {
           nextPosition = constrainSpherePlaneContact({
-            ...proceduralTarget, transform: { ...proceduralTarget.transform, position: nextPosition },
+            ...primitive, transform: { ...primitive.transform, position: nextPosition },
           }).transform.position;
           const plane = geometryConstructionFrame(contact.axis, contact.offset);
           snapPreviewCandidate = { point: plane.point(nextPosition[plane.uKey], nextPosition[plane.vKey]), kind: "tangent" };
         }
-        setGeometrySnapPreview(info.dragging === false ? null : snapPreviewCandidate);
+        const nextSnap = info.dragging ? snapPreviewCandidate : null;
+        setGeometrySnapPreview(previous => previous?.kind === nextSnap?.kind &&
+          (!previous || !nextSnap || vecDistSq3(previous.point, nextSnap.point) < 1e-14) ? previous : nextSnap);
       } else {
         setGeometrySnapPreview(null);
       }
 
-      const transformPatch: GeometryTransformPatch =
-        geometryGizmoMode === "rotate"
-          ? {
-              rotation: {
-                x: info.rotation.x,
-                y: info.rotation.y,
-                z: info.rotation.z,
-              },
-            }
-          : geometryGizmoMode === "scale"
-            ? { scale: resolveViewportScale(info.scale, targetObj?.transform.scale ?? { x: 1, y: 1, z: 1 },
-              info.axis, geometryUniformScaleLock) }
-            : { position: nextPosition };
-
-      const currentTransform = targetObj?.transform;
-      const nextVector =
-        geometryGizmoMode === "rotate"
-          ? transformPatch.rotation
-          : geometryGizmoMode === "scale"
-            ? transformPatch.scale
-            : transformPatch.position;
-      const currentVector =
-        geometryGizmoMode === "rotate"
-          ? currentTransform?.rotation
-          : geometryGizmoMode === "scale"
-            ? currentTransform?.scale
-            : currentTransform?.position;
-      if (
-        nextVector &&
-        currentVector &&
-        Math.abs((nextVector.x ?? currentVector.x) - currentVector.x) < 1e-7 &&
-        Math.abs((nextVector.y ?? currentVector.y) - currentVector.y) < 1e-7 &&
-        Math.abs((nextVector.z ?? currentVector.z) - currentVector.z) < 1e-7
-      ) {
-        return;
+      const patch: GeometryTransformPatch = mode === "rotate" ? { rotation: info.rotation }
+        : mode === "scale" ? { scale: resolveViewportScale(info.scale, current.scale, info.axis, geometryUniformScaleLock) }
+          : { position: nextPosition };
+      const next = resolveGeometryTransformPatch(current, patch);
+      const pose = primitive ? constrainSpherePlaneContact({ ...primitive, transform: next }).transform : next;
+      if (!preview && (["position", "rotation", "scale"] as const).some(key => vecDistSq3(current[key], pose[key]) >= 1e-14)) {
+        handleUpdateGeometryTransform(meshKey, patch);
       }
-      handleUpdateGeometryTransform(info.meshKey, transformPatch);
+      return pose;
     },
     [
       geometryLockedObjectIds,
       geometryObjects,
       geometryDatasetMeshObjects,
-      geometryGizmoMode,
       geometrySelectedObjectId,
       geometryGridSnapEnabled,
       geometrySnapMoveStep,
@@ -17913,6 +17867,7 @@ const App: React.FC = () => {
       geometryTransformPivotCustom,
       geometryUniformScaleLock,
       handleUpdateGeometryTransform,
+      resolveGeometryTransformPatch,
     ]
   );
   useEffect(() => {
@@ -82330,6 +82285,7 @@ case "mobius":
   const geometryModifyGroups = buildGeometryModifyGroups({
     semanticKind: geometrySemanticSelection?.kind ?? null,
     selectionCount: geometryModifySelectionCount,
+    hasSelectedObject: !!geometrySelectedSceneObject,
     representation: geometryModifyRepresentation,
     cgalReady: cgalServiceReady,
     topologySelection:
@@ -82339,23 +82295,23 @@ case "mobius":
         ? geometryActiveUnifiedSelection.selectionType
         : null,
   });
+  const geometryModifyTransformUnavailableReason = !geometrySelectedSceneObject ? "Select an object to use its transform handles."
+    : geometryLockedObjectIds.has(geometrySelectedSceneObject.id) ? "Unlock the selected object to transform it." : null;
   const handleGeometryModifyCommand = (modifyCommand: GeometryModifyCommand) => {
     if (modifyCommand.status === "unavailable") {
       setGeometryCreateActionStatus(modifyCommand.explanation);
       return;
     }
+    const transformMode = geometryModifyGizmoModes[modifyCommand.id];
+    if (transformMode) {
+      if (geometryModifyTransformUnavailableReason) return;
+      if (geometryRightPanelTab === "selection" && geometryProbeSelectionMode !== "object") {
+        handleGeometryPickModeChange("object");
+      }
+      handleToggleGeometryGizmoMode(transformMode, geometryTransformGizmoActive);
+      return;
+    }
     switch (modifyCommand.id) {
-      case "translate":
-      case "reference-move":
-        handleToggleGeometryGizmoMode("translate");
-        return;
-      case "rotate":
-      case "reference-reorient":
-        handleToggleGeometryGizmoMode("rotate");
-        return;
-      case "scale":
-        handleToggleGeometryGizmoMode("scale");
-        return;
       case "align":
       case "reference-align":
         handleAlignSelectedConstructionOperation();
@@ -104667,8 +104623,11 @@ case "mobius":
                       <GeometryModifyPanel
                         semantic={geometrySemanticSelection}
                         selectionCount={geometryModifySelectionCount}
+                        selectedObjectName={geometrySelectedSceneObject?.name}
                         representation={geometryModifyRepresentation}
                         groups={geometryModifyGroups}
+                        activeTransform={geometryTransformGizmoActive ? geometryGizmoMode : null}
+                        transformUnavailableReason={geometryModifyTransformUnavailableReason}
                         onCommand={handleGeometryModifyCommand}
                       />
 
@@ -113887,7 +113846,7 @@ case "mobius":
                       : undefined
                   }
                   gizmoEnabled={
-                    geometryTransformGizmoActive
+                    geometryTransformGizmoActive && !geometryModifyTransformUnavailableReason
                   }
                   gizmoMeshKey={geometryMode === "procedural" ? geometrySelectedObjectId : null}
                   gizmoMode={geometryGizmoMode}
@@ -113896,8 +113855,7 @@ case "mobius":
                   gizmoRotationSnapDeg={geometrySnapRotateEnabled ? geometrySnapRotateStepDeg : null}
                   gizmoScaleSnap={geometrySnapScaleEnabled ? geometrySnapScaleStep : null}
                   onGizmoTransform={geometryMode === "procedural" ? handleProceduralGizmoTransform : undefined}
-                  getGizmoScalePreview={geometryMode === "procedural" && !geometrySectionCutaway && !geometryEvidenceRendering
-                    ? getProceduralScalePreview : undefined}
+                  previewGizmoTransform={geometryMode === "procedural" && !geometrySectionCutaway && !geometryEvidenceRendering}
                   topologyGizmo={
                     geometryMode === "procedural" && !geometryTransformGizmoActive ? geometryTopologyGizmoTarget : null
                   }

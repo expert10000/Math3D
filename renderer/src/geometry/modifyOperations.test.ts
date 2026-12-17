@@ -21,6 +21,13 @@ const commandsFor = (overrides: Partial<GeometryModifyContext> = {}) =>
   buildGeometryModifyGroups(context(overrides)).flatMap((group) => group.commands);
 
 describe("selection-driven Geometry Modify", () => {
+  it("offers whole-object gizmos while the component picker has no selection", () => {
+    const commands = commandsFor({ semanticKind: null, selectionCount: 0, hasSelectedObject: true });
+    expect(commands.filter(command => command.status === "available").map(command => command.id)).toEqual([
+      "translate", "rotate", "scale",
+    ]);
+  });
+
   it("shows body tools for bodies and curve tools for curves instead of one flat inventory", () => {
     const bodyGroups = buildGeometryModifyGroups(context({ semanticKind: "body" }));
     const curveGroups = buildGeometryModifyGroups(context({ semanticKind: "curve" }));

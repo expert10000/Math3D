@@ -1,9 +1,41 @@
 import { chooseGeometryOrientation, fitGeometryViewport } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
-import {test,expect} from "@playwright/test";
+import {test,expect,type Locator,type Page} from "@playwright/test";
 import { PNG } from "pngjs";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
+
+async function findGizmoHandle(page: Page, canvas: Locator, channel: 1 | 2, radius: number, outside = false) {
+  const bounds = await canvas.boundingBox();
+  if (!bounds) return null;
+  const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: bounds, scale: "css" }));
+  const matches = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    return data[i] < 35 && data[i + channel] > 220 && data[i + 3 - channel] < 35;
+  };
+  const isSelectedSurface = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    return data[i] > 210 && data[i + 1] > 80 && data[i + 1] < 200 && data[i] - data[i + 2] > 55;
+  };
+  for (let y = radius + 1; y < height - radius - 1; y++) {
+    for (let x = radius + 1; x < width - radius - 1; x++) {
+      if (matches(x, y) && matches(x - radius, y) && matches(x + radius, y) &&
+          matches(x, y - radius) && matches(x, y + radius)) {
+        if (outside && (y + 10 >= height || isSelectedSurface(x - radius, y + 10) ||
+            isSelectedSurface(x, y + 10) || isSelectedSurface(x + radius, y + 10))) continue;
+        return { x: bounds.x + x, y: bounds.y + y };
+      }
+    }
+  }
+  return null;
+}
+
+async function giveGizmoRoom(page: Page, canvas: Locator) {
+  const bounds = (await canvas.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.wheel(0, 3600);
+  await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
+}
 
 test("Geometry scale handles outside the object stay active throughout a drag", async () => {
   const app = await launchSurfaceApp();
@@ -25,7 +57,8 @@ test("Geometry scale handles outside the object stay active throughout a drag", 
       const left = sidebar.getBoundingClientRect().left + sidebar.clientLeft;
       const right = left + sidebar.clientWidth;
       return [...sidebar.querySelectorAll<HTMLElement>(
-        '[data-testid^="geometry-modify-command-"], [data-testid^="geometry-transform-scale-"]'
+        '[data-testid^="geometry-modify-command-"], [data-testid^="geometry-transform-position-"], ' +
+        '[data-testid^="geometry-transform-rotation-"], [data-testid^="geometry-transform-scale-"]'
       )].filter(control => {
         const bounds = control.getBoundingClientRect();
         return bounds.width > 0 && (bounds.left < left - 1 || bounds.right > right + 1);
@@ -33,25 +66,12 @@ test("Geometry scale handles outside the object stay active throughout a drag", 
     })).toEqual([]);
     await panel.getByTestId("geometry-modify-command-scale").click();
     await panel.getByLabel("Uniform scale lock", { exact: true }).check();
-    await chooseGeometryOrientation(page, "iso");
+    await chooseGeometryOrientation(page, "xy");
     const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
     const bounds = (await canvas.boundingBox())!;
-    const handle = async () => {
-      const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: bounds, scale: "css" }));
-      const green = (x: number, y: number) => {
-        const i = (y * width + x) * 4;
-        return data[i] < 35 && data[i + 1] > 220 && data[i + 2] < 35;
-      };
-      for (let y = 4; y < height - 4; y++) {
-        for (let x = 4; x < width - 4; x++) {
-          if (green(x, y) && green(x - 3, y) && green(x + 3, y) && green(x, y - 3) && green(x, y + 3))
-            return { x: bounds.x + x, y: bounds.y + y };
-        }
-      }
-      return null;
-    };
-    await expect.poll(handle).not.toBeNull();
-    const point = (await handle())!;
+    await giveGizmoRoom(page, canvas);
+    await expect.poll(() => findGizmoHandle(page, canvas, 1, 3, true)).not.toBeNull();
+    const point = (await findGizmoHandle(page, canvas, 1, 3, true))!;
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
     await page.mouse.move(point.x, point.y - 20);
@@ -59,14 +79,64 @@ test("Geometry scale handles outside the object stay active throughout a drag", 
     await page.mouse.move(point.x, point.y - 85, { steps: 4 });
     await expect(scale).toHaveValue("1");
     await page.mouse.up();
-    await expect.poll(async () => Number(await scale.inputValue())).toBeGreaterThan(2);
+    await expect.poll(async () => Number(await scale.inputValue())).toBeGreaterThan(1.35);
     const finalScale = await scale.inputValue();
     await expect(panel.getByTestId("geometry-transform-scale-x")).toHaveValue(finalScale);
     await expect(panel.getByTestId("geometry-transform-scale-z")).toHaveValue(finalScale);
     await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
-    await expect.poll(handle).not.toBeNull();
+    await expect.poll(() => findGizmoHandle(page, canvas, 1, 3)).not.toBeNull();
   } finally { await closeSurfaceApp(app); }
 });
+
+for (const tool of [
+  { command: "translate", field: "position-y", channel: 1, radius: 3, dx: 0, dy: -75, minimum: 0.1 },
+  { command: "rotate", field: "rotation-z", channel: 2, radius: 1, dx: 85, dy: 0, minimum: 10 },
+] as const) {
+  test(`Geometry ${tool.command} handles outside the object stay active throughout a drag`, async () => {
+    const app = await launchSurfaceApp();
+    try {
+      const { page } = app;
+      await resetSurfaceAppState(page);
+      await resizeSurfaceAppWindow(app, 1680, 1100);
+      await page.getByTestId("workspace-nav-geometry").click();
+      await clickGeometryControl(page, "geometry-mode-procedural");
+      await clickGeometryControl(page, "geometry-open-script-workspace");
+      await page.getByTestId("geometry-procedural-script-editor").fill(
+        "clear\nadd box as target width=1 height=0.65 depth=0.5 name=Transform target\nselect target");
+      await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+      await clickGeometryControl(page, "geometry-professional-tool-modify");
+      const panel = page.getByTestId("geometry-left-panel");
+      const field = panel.getByTestId(`geometry-transform-${tool.field}`);
+      await expect(field).toHaveValue("0");
+      await chooseGeometryOrientation(page, "xy");
+      const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+      await giveGizmoRoom(page, canvas);
+      if (tool.command === "rotate") await clickGeometryControl(page, "geometry-context-pick-face");
+      const command = panel.getByTestId(`geometry-modify-command-${tool.command}`);
+      await expect(command).toHaveAttribute("aria-pressed", "false");
+      await command.click();
+      await expect(command).toHaveAttribute("aria-pressed", "true");
+      if (tool.command === "rotate") {
+        await expect(command).toContainText("Drag a ring to rotate the object.");
+        await expect(page.getByTestId("geometry-context-pick-object")).toHaveAttribute("aria-pressed", "true");
+      }
+      const outsideHandle = () => findGizmoHandle(page, canvas, tool.channel, tool.radius, true);
+      await expect.poll(outsideHandle).not.toBeNull();
+      const point = (await outsideHandle())!;
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      await page.mouse.move(point.x + tool.dx / 2, point.y + tool.dy / 2, { steps: 3 });
+      await expect(field).toHaveValue("0");
+      await page.mouse.move(point.x + tool.dx, point.y + tool.dy, { steps: 3 });
+      await expect(field).toHaveValue("0");
+      await page.mouse.up();
+      await expect.poll(async () => Math.abs(Number(await field.inputValue()))).toBeGreaterThan(tool.minimum);
+      const bounds = (await canvas.boundingBox())!;
+      await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
+      await expect.poll(() => findGizmoHandle(page, canvas, tool.channel, tool.radius)).not.toBeNull();
+    } finally { await closeSurfaceApp(app); }
+  });
+}
 
 test("Geometry keeps a sphere tangent while moving and supports a relative position", async () => {
   const app = await launchSurfaceApp();

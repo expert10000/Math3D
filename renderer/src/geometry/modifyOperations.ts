@@ -57,6 +57,14 @@ export type GeometryModifyCommandId =
 
 export type GeometryModifyGroupId = "transform" | "curve" | "surface" | "body" | "reference" | "discrete";
 
+export const geometryModifyGizmoModes: Partial<Record<GeometryModifyCommandId, "translate" | "rotate" | "scale">> = {
+  translate: "translate",
+  rotate: "rotate",
+  scale: "scale",
+  "reference-move": "translate",
+  "reference-reorient": "rotate",
+};
+
 export type GeometryModifyCommand = {
   id: GeometryModifyCommandId;
   label: string;
@@ -76,6 +84,7 @@ export type GeometryModifyGroup = {
 export type GeometryModifyContext = {
   semanticKind: GeometrySemanticEntityKind | null;
   selectionCount: number;
+  hasSelectedObject?: boolean;
   representation: GeometryModifyRepresentation;
   cgalReady: boolean;
   topologySelection: "face" | "edge" | "vertex" | null;
@@ -183,7 +192,8 @@ const exactUnavailable = (representation: GeometryModifyRepresentation) =>
     : "Registered for this entity, but the exact editing kernel is delivered by later exact-representation milestones.";
 
 const evaluate = (definition: CommandDefinition, context: GeometryModifyContext): GeometryModifyCommand => {
-  if (context.selectionCount < 1) {
+  const canTransformSelectedObject = context.hasSelectedObject && geometryModifyGizmoModes[definition.id];
+  if (context.selectionCount < 1 && !canTransformSelectedObject) {
     return { ...definition, status: "unavailable", explanation: "Select a semantic Geometry entity first." };
   }
   if (definition.requiresTopology && context.topologySelection !== definition.requiresTopology) {
@@ -277,7 +287,9 @@ export const inferGeometryModifyRepresentation = (input: {
 
 export const buildGeometryModifyGroups = (context: GeometryModifyContext): readonly GeometryModifyGroup[] => {
   if (!context.semanticKind) {
-    return [group("transform", "Transform", "Select an entity to reveal applicable Modify tools.", TRANSFORM_COMMANDS, context)];
+    const description = context.hasSelectedObject ? "Placement tools for the selected object."
+      : "Select an entity to reveal applicable Modify tools.";
+    return [group("transform", "Transform", description, TRANSFORM_COMMANDS, context)];
   }
   const groups: GeometryModifyGroup[] = [
     group("transform", "Transform", "Shared object and entity placement tools.", TRANSFORM_COMMANDS, context),

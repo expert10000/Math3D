@@ -273,27 +273,25 @@ type SurfaceMeshOverride = {
   };
 };
 
-export type SurfaceViewerGizmoTransform = {
-  meshKey?: string;
-  dragging: boolean;
-  axis: string | null;
+type GizmoPose = {
   position: Vec3;
   rotation: Vec3;
   scale: Vec3;
 };
 
-type SurfaceScalePose = Pick<SurfaceViewerGizmoTransform, "position" | "scale">;
-export type SurfaceViewerScalePreview = (info: SurfaceViewerGizmoTransform) => SurfaceScalePose | null;
+export type SurfaceViewerGizmoTransform = GizmoPose & {
+  meshKey?: string;
+  mode: "translate" | "rotate" | "scale";
+  dragging: boolean;
+  axis: string | null;
+  canceled?: boolean;
+};
+
+export type SurfaceViewerGizmoChange = (info: SurfaceViewerGizmoTransform, preview: boolean) => GizmoPose | null;
 
 const findGizmoMesh = (root: THREE.Object3D | null, meshKey: string) =>
   root?.userData.__surfaceMeshOverrideId === meshKey ? root :
     root?.children.find(child => child.userData.__surfaceMeshOverrideId === meshKey);
-
-const applyScalePose = (mesh: THREE.Object3D, { position, scale }: SurfaceScalePose) => {
-  mesh.position.set(position.x, position.y, position.z);
-  mesh.scale.set(scale.x, scale.y, scale.z);
-  mesh.updateMatrixWorld(true);
-};
 
 const getSurfaceMeshOverrideAdjacency = (
   override: SurfaceMeshOverride | FullMeshPreviewBufferPayload | null | undefined
@@ -509,6 +507,16 @@ const applySurfaceMeshOverrideTransform = (
   );
   object.updateMatrixWorld(true);
 };
+
+const readGizmoPose = (object: THREE.Object3D): GizmoPose => ({
+  position: object.position.clone(),
+  rotation: {
+    x: object.rotation.x * RAD_TO_DEG,
+    y: object.rotation.y * RAD_TO_DEG,
+    z: object.rotation.z * RAD_TO_DEG,
+  },
+  scale: object.scale.clone(),
+});
 
 export type OverlayPointSet = {
   sizePixels?: number;
@@ -1903,8 +1911,8 @@ type Props = {
   gizmoTranslationSnap?: number | null;
   gizmoRotationSnapDeg?: number | null;
   gizmoScaleSnap?: number | null;
-  onGizmoTransform?: (info: SurfaceViewerGizmoTransform) => void;
-  getGizmoScalePreview?: SurfaceViewerScalePreview;
+  onGizmoTransform?: SurfaceViewerGizmoChange;
+  previewGizmoTransform?: boolean;
   topologyGizmo?: SurfaceTopologyGizmoTarget | null;
   onTopologyGizmoDragStart?: (info: SurfaceTopologyGizmoDragInfo) => void;
   onTopologyGizmoDrag?: (info: SurfaceTopologyGizmoDragInfo) => void;
@@ -2130,7 +2138,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     gizmoRotationSnapDeg = null,
     gizmoScaleSnap = null,
     onGizmoTransform,
-    getGizmoScalePreview,
+    previewGizmoTransform = false,
     topologyGizmo = null,
     onTopologyGizmoDragStart,
     onTopologyGizmoDrag,
@@ -2301,8 +2309,9 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const onDragEndRef = useRef(onDragEnd);
   const onShiftWheelScaleRef = useRef(onShiftWheelScale);
   const onGizmoTransformRef = useRef(onGizmoTransform);
-  const getGizmoScalePreviewRef = useRef(getGizmoScalePreview);
-  const gizmoScalePreviewRef = useRef<{ meshKey: string; pose: SurfaceScalePose; original: SurfaceScalePose } | null>(null);
+  const previewGizmoTransformRef = useRef(previewGizmoTransform);
+  const gizmoPreviewRef = useRef<{ meshKey: string; pose: GizmoPose; original: GizmoPose } | null>(null);
+  const cancelGizmoDragRef = useRef<(() => void) | null>(null);
   const topologyGizmoRef = useRef<SurfaceTopologyGizmoTarget | null>(topologyGizmo);
   const onTopologyGizmoDragStartRef = useRef(onTopologyGizmoDragStart);
   const onTopologyGizmoDragRef = useRef(onTopologyGizmoDrag);
@@ -2808,8 +2817,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   }, [surfaceCellSelectionEnabled]);
   useEffect(() => {
     onGizmoTransformRef.current = onGizmoTransform;
-    getGizmoScalePreviewRef.current = getGizmoScalePreview;
-  }, [onGizmoTransform, getGizmoScalePreview]);
+    previewGizmoTransformRef.current = previewGizmoTransform;
+  }, [onGizmoTransform, previewGizmoTransform]);
   useEffect(() => {
     topologyGizmoRef.current = topologyGizmo;
   }, [topologyGizmo]);
@@ -4423,48 +4432,37 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     controls.addEventListener("start", handleControlsStart);
     controls.addEventListener("end", handleControlsEnd);
 
-    const emitGizmoObjectChange = () => {
-      const tc = transformControlsRef.current;
+    const emitGizmoObjectChange = (canceled = false) => {
+      const tc = transformControls;
       const cb = onGizmoTransformRef.current;
-      const target = tc?.object;
-      if (!cb || !tc || !target) return;
-      const meshKey = (target as any)?.userData?.__surfaceMeshOverrideId;
+      const target = tc.object;
+      if (!cb || !target) return;
+      const key = target.userData.__surfaceMeshOverrideId;
+      const meshKey = key == null ? undefined : String(key);
       const info: SurfaceViewerGizmoTransform = {
-        meshKey: meshKey != null ? String(meshKey) : undefined,
-        dragging: tc.dragging,
+        ...readGizmoPose(target),
+        meshKey,
+        mode: tc.mode,
+        dragging: tc.dragging && !canceled,
         axis: tc.axis,
-        position: {
-          x: target.position.x,
-          y: target.position.y,
-          z: target.position.z,
-        },
-        rotation: {
-          x: target.rotation.x * RAD_TO_DEG,
-          y: target.rotation.y * RAD_TO_DEG,
-          z: target.rotation.z * RAD_TO_DEG,
-        },
-        scale: {
-          x: target.scale.x,
-          y: target.scale.y,
-          z: target.scale.z,
-        },
+        canceled,
       };
-      if (tc.mode === "scale" && info.meshKey) {
-        const pose = getGizmoScalePreviewRef.current?.(info);
-        const mesh = pose && findGizmoMesh(surfaceObjRef.current, info.meshKey);
-        if (pose && mesh) {
-          if (info.dragging) {
-            const original = gizmoScalePreviewRef.current?.original ??
-              { position: mesh.position.clone(), scale: mesh.scale.clone() };
-            gizmoScalePreviewRef.current = { meshKey: info.meshKey, pose, original };
-          } else gizmoScalePreviewRef.current = null;
-          applyScalePose(mesh, pose);
-          markRenderDirty();
-          // Update the viewport during the drag. Commit the transform and history once.
-          if (info.dragging) return;
+      const mesh = meshKey && (previewGizmoTransformRef.current || gizmoPreviewRef.current)
+        ? findGizmoMesh(surfaceObjRef.current, meshKey) : undefined;
+      const pose = cb(info, !!mesh && info.dragging);
+      if (meshKey && mesh && pose) {
+        if (info.dragging) {
+          const original = gizmoPreviewRef.current?.original ?? readGizmoPose(mesh);
+          gizmoPreviewRef.current = { meshKey, pose, original };
         }
+        applySurfaceMeshOverrideTransform(mesh, pose);
+      } else if (gizmoPreviewRef.current) {
+        const preview = gizmoPreviewRef.current;
+        const previewMesh = findGizmoMesh(surfaceObjRef.current, preview.meshKey);
+        if (previewMesh) applySurfaceMeshOverrideTransform(previewMesh, preview.original);
       }
-      cb(info);
+      if (!info.dragging || !pose || !mesh) gizmoPreviewRef.current = null;
+      markRenderDirty();
     };
     let gizmoUsesInteractionLod = false;
     const handleGizmoDraggingChanged = (event: { value?: unknown }) => {
@@ -4472,7 +4470,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const ctrls = controlsRef.current;
       if (ctrls) ctrls.enabled = !dragging;
       if (dragging) {
-        gizmoUsesInteractionLod = transformControls.mode !== "scale" || !getGizmoScalePreviewRef.current;
+        gizmoUsesInteractionLod = !previewGizmoTransformRef.current;
         if (gizmoUsesInteractionLod) beginMeshInteraction();
       } else {
         emitGizmoObjectChange();
@@ -4483,6 +4481,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const handleGizmoObjectChange = () => {
       emitGizmoObjectChange();
     };
+    transformControls.addEventListener("change", markRenderDirty);
     transformControls.addEventListener("dragging-changed", handleGizmoDraggingChanged);
     transformControls.addEventListener("objectChange", handleGizmoObjectChange);
 
@@ -5671,13 +5670,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           return;
 
         const activeTransformControls = transformControlsRef.current;
-        if (
-          activeTransformControls?.enabled &&
-          activeTransformControls.dragging &&
-          (activeTransformControls.mode === "scale" || !dragPlaneAnchorRef.current?.meshKey)
-        ) {
-          return;
-        }
+        if (activeTransformControls?.dragging) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -6174,6 +6167,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     let lastInspectHoverPickAt = 0;
     const handlePointerMove = (event: PointerEvent) => {
+      if (transformControls.dragging) return;
       if (inspectPlacementRef.current) {
         if (!event.buttons) inspectPlacementRef.current.onHover(readPlacementPick(event));
         return;
@@ -6390,21 +6384,22 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
     };
 
-    const handleDragPointerCancel = (event: PointerEvent) => {
-      if (dragStateRef.current?.pointerId === event.pointerId) handlePointerUp(event);
-      if (transformControls.mode !== "scale" || !transformControls.dragging || !transformControls.object) return;
+    const cancelGizmoDrag = () => {
       const target = transformControls.object;
-      const preview = gizmoScalePreviewRef.current;
-      gizmoScalePreviewRef.current = null;
-      if (preview) {
-        const mesh = findGizmoMesh(surfaceObjRef.current, preview.meshKey);
-        if (mesh) applyScalePose(mesh, preview.original);
-        applyScalePose(target, preview.original);
-      }
+      if (!transformControls.dragging || !target) return;
+      const original = gizmoPreviewRef.current?.original;
+      emitGizmoObjectChange(true);
+      if (original) applySurfaceMeshOverrideTransform(target, original);
       transformControls.detach();
       transformControls.pointerUp(null);
       transformControls.attach(target);
       markRenderDirty();
+    };
+    cancelGizmoDragRef.current = cancelGizmoDrag;
+
+    const handleDragPointerCancel = (event: PointerEvent) => {
+      if (dragStateRef.current?.pointerId === event.pointerId) handlePointerUp(event);
+      cancelGizmoDrag();
     };
 
     const handleWheel = (event: WheelEvent) => {
@@ -6617,6 +6612,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
       controls.removeEventListener("start", handleControlsStart);
       controls.removeEventListener("end", handleControlsEnd);
+      cancelGizmoDragRef.current = null;
+      gizmoPreviewRef.current = null;
+      transformControls.removeEventListener("change", markRenderDirty);
       transformControls.removeEventListener("dragging-changed", handleGizmoDraggingChanged);
       transformControls.removeEventListener("objectChange", handleGizmoObjectChange);
       transformControls.detach();
@@ -6979,6 +6977,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   useEffect(() => {
     const tc = transformControlsRef.current;
     if (!tc) return;
+    if (tc.mode !== gizmoMode || tc.space !== gizmoSpace) cancelGizmoDragRef.current?.();
     tc.setSize(1.35);
     tc.setMode(gizmoMode);
     tc.setSpace(gizmoSpace);
@@ -7006,14 +7005,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       : null;
     const scene = sceneRef.current;
     const detach = () => {
-      const preview = gizmoScalePreviewRef.current;
-      gizmoScalePreviewRef.current = null;
-      if (preview) {
-        const mesh = findGizmoMesh(surfaceObjRef.current, preview.meshKey);
-        if (mesh) applyScalePose(mesh, preview.original);
-      }
+      cancelGizmoDragRef.current?.();
       tc.detach();
-      if (tc.dragging) tc.pointerUp(null);
     };
     if (!selectedOverride || !scene) {
       detach();
@@ -7033,7 +7026,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const sameTarget = tc.object === pivot && pivot.userData.__surfaceMeshOverrideId === selectedOverride.id;
     if (!sameTarget) detach();
     pivot.userData.__surfaceMeshOverrideId = selectedOverride.id;
-    if (!tc.dragging || !gizmoScalePreviewRef.current) applySurfaceMeshOverrideTransform(pivot, selectedOverride.transform);
+    if (!tc.dragging || !previewGizmoTransformRef.current) applySurfaceMeshOverrideTransform(pivot, selectedOverride.transform);
     if (!sameTarget) tc.attach(pivot);
     tc.enabled = true;
     requestOverlayRenderRef.current?.();
@@ -7850,10 +7843,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       bboxHelperRef.current = null;
     }
 
-    const scalePreview = gizmoScalePreviewRef.current;
-    if (scalePreview) {
-      const mesh = findGizmoMesh(surfaceObjRef.current, scalePreview.meshKey);
-      if (mesh) applyScalePose(mesh, scalePreview.pose);
+    const gizmoPreview = gizmoPreviewRef.current;
+    if (gizmoPreview) {
+      const mesh = findGizmoMesh(surfaceObjRef.current, gizmoPreview.meshKey);
+      if (mesh) applySurfaceMeshOverrideTransform(mesh, gizmoPreview.pose);
     }
 
     const renderer = rendererRef.current;

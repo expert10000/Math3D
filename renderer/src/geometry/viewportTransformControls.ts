@@ -2,17 +2,17 @@ import { Vector2 } from "three";
 import { TransformControls, TransformControlsGizmo } from "three/examples/jsm/controls/TransformControls.js";
 import type { Vec3 } from "./types";
 
-/** Give the rendered scale handles priority over the narrower built-in pick volumes. */
+/** Give visible handles priority when the built-in pick volumes overlap them. */
 export class ViewportTransformControls extends TransformControls {
   private readonly pointerPosition = new Vector2();
-  private readonly scaleHandles = this.getHelper().children.find(child => child instanceof TransformControlsGizmo)
-    ?.gizmo.scale.children ?? [];
+  private readonly gizmo = this.getHelper().children.find(child => child instanceof TransformControlsGizmo)?.gizmo;
 
   override pointerHover(pointer: Parameters<TransformControls["pointerHover"]>[0]): void {
-    if (this.mode === "scale" && this.object && !this.dragging) {
+    const handles = this.gizmo?.[this.mode];
+    if (handles?.visible && this.object && !this.dragging) {
       const ray = this.getRaycaster();
       if (pointer) ray.setFromCamera(this.pointerPosition.set(pointer.x, pointer.y), this.camera);
-      const hit = ray.intersectObjects(this.scaleHandles, false).find(item => item.object.visible);
+      const hit = ray.intersectObjects(handles.children, false).find(item => item.object.visible);
       if (hit) {
         this.axis = hit.object.name as TransformControls["axis"];
         return;

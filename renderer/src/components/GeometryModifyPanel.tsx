@@ -1,4 +1,5 @@
 import React from "react";
+import { geometryModifyGizmoModes } from "../geometry/modifyOperations";
 import type {
   GeometryModifyCommand,
   GeometryModifyCommandId,
@@ -10,8 +11,11 @@ import type { GeometrySemanticSelection } from "../geometry/semanticSelection";
 type GeometryModifyPanelProps = {
   semantic: GeometrySemanticSelection | null;
   selectionCount: number;
+  selectedObjectName?: string;
   representation: GeometryModifyRepresentation;
   groups: readonly GeometryModifyGroup[];
+  activeTransform: "translate" | "rotate" | "scale" | null;
+  transformUnavailableReason: string | null;
   onCommand: (command: GeometryModifyCommand) => void;
 };
 
@@ -27,43 +31,62 @@ const STATUS_LABEL: Record<GeometryModifyCommand["status"], string> = {
   unavailable: "UNAVAILABLE",
 };
 
-const CommandButton = ({ command, onCommand }: { command: GeometryModifyCommand; onCommand: (command: GeometryModifyCommand) => void }) => (
-  <button
-    type="button"
-    data-testid={`geometry-modify-command-${command.id}`}
-    data-status={command.status}
-    disabled={command.status === "unavailable"}
-    onClick={() => onCommand(command)}
-    title={command.explanation}
-    style={{
-      border: `1px solid ${STATUS_STYLE[command.status].borderColor}`,
-      borderRadius: 7,
-      background: "#fff",
-      color: "#0f172a",
-      padding: "6px 7px",
-      display: "grid",
-      gridTemplateColumns: "minmax(0, 1fr)",
-      minWidth: 0,
-      overflowWrap: "anywhere",
-      gap: 3,
-      textAlign: "left",
-      opacity: command.status === "unavailable" ? 0.72 : 1,
-    }}
-  >
-    <strong style={{ fontSize: 10.5 }}>{command.label}</strong>
-    <span style={{ ...STATUS_STYLE[command.status], border: "1px solid", borderRadius: 999, padding: "1px 5px", fontSize: 8, fontWeight: 900, justifySelf: "start", maxWidth: "100%", boxSizing: "border-box" }}>
-      {STATUS_LABEL[command.status]}
-    </span>
-    <span style={{ fontSize: 8.5, lineHeight: 1.25, color: "#64748b" }}>{command.explanation}</span>
-  </button>
-);
+const TRANSFORM_HINTS = {
+  translate: "Drag an arrow to move the object.",
+  rotate: "Drag a ring to rotate the object.",
+  scale: "Drag a cube to scale the object.",
+};
 
-const Group = ({ group, onCommand }: { group: GeometryModifyGroup; onCommand: (command: GeometryModifyCommand) => void }) => {
+type TransformControlsProps = Pick<GeometryModifyPanelProps, "activeTransform" | "transformUnavailableReason" | "onCommand">;
+
+const CommandButton = ({
+  command, activeTransform, transformUnavailableReason, onCommand,
+}: TransformControlsProps & { command: GeometryModifyCommand }) => {
+  const tool = geometryModifyGizmoModes[command.id];
+  const disabledReason = tool ? transformUnavailableReason : null;
+  const status = disabledReason ? "unavailable" : command.status;
+  const active = !!tool && status !== "unavailable" && tool === activeTransform;
+  const explanation = disabledReason ?? (active && tool ? TRANSFORM_HINTS[tool] : command.explanation);
+  const badgeColors = active ? { background: "#eff6ff", color: "#1d4ed8" } : STATUS_STYLE[status];
+  return (
+    <button
+      type="button"
+      data-testid={`geometry-modify-command-${command.id}`}
+      data-status={status}
+      disabled={status === "unavailable"}
+      aria-pressed={tool ? active : undefined}
+      onClick={() => onCommand(command)}
+      title={explanation}
+      style={{
+        border: `1px solid ${active ? "#2563eb" : STATUS_STYLE[status].borderColor}`,
+        borderRadius: 7,
+        background: active ? "#dbeafe" : "#fff",
+        color: "#0f172a",
+        padding: "6px 7px",
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        minWidth: 0,
+        overflowWrap: "anywhere",
+        gap: 3,
+        textAlign: "left",
+        opacity: status === "unavailable" ? 0.72 : 1,
+      }}
+    >
+      <strong style={{ fontSize: 10.5 }}>{command.label}</strong>
+      <span style={{ ...badgeColors, border: "1px solid", borderRadius: 999, padding: "1px 5px", fontSize: 8, fontWeight: 900, justifySelf: "start", maxWidth: "100%", boxSizing: "border-box" }}>
+        {active ? "ACTIVE" : STATUS_LABEL[status]}
+      </span>
+      <span style={{ fontSize: 8.5, lineHeight: 1.25, color: "#64748b" }}>{explanation}</span>
+    </button>
+  );
+};
+
+const Group = ({ group, ...controls }: TransformControlsProps & { group: GeometryModifyGroup }) => {
   const contents = (
     <div style={{ marginTop: 6 }}>
       <div style={{ fontSize: 9.5, color: "#64748b", marginBottom: 5 }}>{group.description}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 112px), 1fr))", gap: 5 }}>
-        {group.commands.map((command) => <CommandButton key={command.id} command={command} onCommand={onCommand} />)}
+        {group.commands.map((command) => <CommandButton key={command.id} command={command} {...controls} />)}
       </div>
     </div>
   );
@@ -83,9 +106,10 @@ const Group = ({ group, onCommand }: { group: GeometryModifyGroup; onCommand: (c
 export const GeometryModifyPanel: React.FC<GeometryModifyPanelProps> = ({
   semantic,
   selectionCount,
+  selectedObjectName,
   representation,
   groups,
-  onCommand,
+  ...controls
 }) => (
   <section
     data-testid="geometry-selection-driven-modify"
@@ -103,12 +127,12 @@ export const GeometryModifyPanel: React.FC<GeometryModifyPanelProps> = ({
       <div>
         <div style={{ fontSize: 12, fontWeight: 900, color: "#1e3a8a" }}>Modify selected entity</div>
         <div data-testid="geometry-modify-selection-summary" style={{ fontSize: 10.5, color: "#475569" }}>
-          {semantic ? `${semantic.label} · ${selectionCount} selected` : "No semantic entity selected"}
+          {semantic ? `${semantic.label} · ${selectionCount} selected` : selectedObjectName ?? "No entity selected"}
         </div>
       </div>
       <span style={{ fontSize: 9, fontWeight: 900, color: "#334155", textTransform: "uppercase" }}>{representation.replaceAll("-", " ")}</span>
     </div>
-    {groups.map((group) => <Group key={group.id} group={group} onCommand={onCommand} />)}
+    {groups.map((group) => <Group key={group.id} group={group} {...controls} />)}
   </section>
 );
 
