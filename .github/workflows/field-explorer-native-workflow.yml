@@ -5,6 +5,9 @@ on:
       - 'packages/core/src/fieldExplorerWorkflow.ts'
       - 'packages/core/src/vectorField3DDocument.ts'
       - 'renderer/src/vectorfield3d/**'
+      - 'renderer/src/graph2d/GraphsWorkspace.tsx'
+      - 'renderer/src/graph2d/focusGraphsWorkspaceNavigation*.ts'
+      - 'tests/e2e/field-explorer-gf06.spec.ts'
       - 'tests/e2e/field-explorer-native-workflow.spec.ts'
       - 'tests/e2e/field-explorer-scientific-workflow.spec.ts'
       - 'renderer/src/projects/scientificFieldAdmission.ts'
@@ -40,7 +43,7 @@ jobs:
         shell: bash
         run: npm ci && npm --prefix renderer ci
       - name: Targeted scientific and workflow regressions
-        run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts renderer/src/vectorfield3d/fieldExplorerWorkflow.test.tsx renderer/src/vectorfield3d/fieldExplorerScientificWorkflow.test.ts renderer/src/vectorfield3d/FieldExplorerProjectHierarchy.test.tsx renderer/src/vectorfield3d/vectorField3DGolden.test.ts renderer/src/vectorfield3d/vectorField3DSlices.test.ts tests/unit/vectorField3DLocalComparison.test.ts tests/unit/gf24ScientificComparison.test.ts renderer/src/projects/projectJourneyCapabilities.test.ts renderer/src/projects/flagshipNarrativeMatrix.test.ts renderer/src/surfaceAnalysis/derivedSurfaceMesh.test.ts --maxWorkers=2
+        run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts renderer/src/vectorfield3d/fieldExplorerWorkflow.test.tsx renderer/src/vectorfield3d/fieldExplorerScientificWorkflow.test.ts renderer/src/vectorfield3d/FieldExplorerProjectHierarchy.test.tsx renderer/src/graph2d/focusGraphsWorkspaceNavigation.test.ts renderer/src/vectorfield3d/vectorField3DGolden.test.ts renderer/src/vectorfield3d/vectorField3DSlices.test.ts tests/unit/vectorField3DLocalComparison.test.ts tests/unit/gf24ScientificComparison.test.ts renderer/src/projects/projectJourneyCapabilities.test.ts renderer/src/projects/flagshipNarrativeMatrix.test.ts renderer/src/surfaceAnalysis/derivedSurfaceMesh.test.ts --maxWorkers=2
       - name: Type check and build
         shell: bash
         run: npm run typecheck:noemit && npm run build:core

@@ -176,10 +176,18 @@ async function resolveSurfaceInput(page: Page, timeoutMs = 20_000): Promise<Loca
   throw new Error("Implicit surface input not visible.");
 }
 
-export async function selectSurfaceFamily(page: Page, family: "implicit" | "parametric"): Promise<void> {
+export async function selectSurfaceFamily(page: Page, family: "implicit" | "parametric" | "spline" | "weierstrass"): Promise<void> {
+  // The workspace navigation toggles this submenu; blindly clicking Surfaces can close it.
+  // Scope family controls to the visible submenu, not hidden copies in the preset gallery.
   const submenu = page.getByTestId("surface-type-submenu");
   if (!(await submenu.isVisible())) await page.getByTestId("workspace-nav-surfaces").click();
-  await submenu.getByTestId(`surface-family-${family}`).click();
+  await expect(submenu).toBeVisible();
+  const target = submenu.getByTestId(`surface-family-${family}`);
+  if (family === "weierstrass" && !(await target.isVisible())) {
+    await submenu.getByTestId("surface-family-more").click();
+  }
+  await expect(target).toBeVisible();
+  await target.click();
 }
 
 export async function openSurfaceGenerator(page: Page): Promise<void> {

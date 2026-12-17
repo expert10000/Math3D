@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import {
   assertGenerateButtonReset,
   clickGenerate,
@@ -574,4 +575,72 @@ test.describe("Surface functional flow", () => {
       await closeSurfaceApp(ctx);
     }
   });
+});
+
+
+test("MK-D08–D10 interactive native Atlas geometry study verifies maps, topology and qualification", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    const page = ctx.page;
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1050));
+    await openParametricSurface(page);
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    const atlas = page.getByTestId("native-surface-atlas");
+    await expect(atlas).toBeVisible();
+    if (await atlas.getAttribute("open") === null) await atlas.locator("summary").click();
+    await atlas.getByLabel("Reference surface").selectOption("torus");
+    await atlas.getByRole("button", { name: "Open editable Surface" }).click();
+    const study = page.getByTestId("native-geometry-study");
+    await expect(study).toBeVisible();
+    if (await study.getAttribute("open") === null) await study.locator("summary").click();
+    await expect(study).toContainText("Torus (Surface Atlas)");
+    await study.getByLabel("Start u (%)", { exact: true }).fill("40");
+    await study.getByLabel("Velocity v (%/time)", { exact: true }).fill("3");
+    await study.getByRole("button", { name: "Run 9 → 17 → 33 study" }).click();
+    const report = study.getByRole("region", { name: "Native geometry scientific report" });
+    await expect(report).toBeVisible();
+    await expect(report.getByRole("table", { name: "Common qualified interior UV curvature errors" })).toContainText("33²");
+    await report.getByLabel("Grid", { exact: true }).selectOption("9");
+    await report.getByLabel("Projection", { exact: true }).selectOption("xy");
+    const projected = report.getByRole("img", { name: "Triangular mesh with geodesic trajectory and native principal-curvature lines" });
+    await expect.poll(() => projected.locator("line").count()).toBeGreaterThan(0);
+    await expect(projected.locator("polyline")).toHaveCount(1);
+    await report.getByLabel("Principal directions", { exact: true }).uncheck();
+    await expect(projected.locator("line")).toHaveCount(0);
+    await report.getByLabel("Geodesic trajectory", { exact: true }).uncheck();
+    await expect(projected.locator("polyline")).toHaveCount(0);
+    await report.getByLabel("Principal directions", { exact: true }).check();
+    await report.getByLabel("Geodesic trajectory", { exact: true }).check();
+    const evidence = report.getByRole("region", { name: "Native geometry field and topology evidence" });
+    await expect(evidence).toHaveCount(1);
+    await expect(evidence).toContainText("81/81 values");
+    await evidence.getByLabel("Field", { exact: true }).selectOption("errorK");
+    await expect(evidence).toContainText("49/81 values");
+    await evidence.getByLabel("u sample", { exact: true }).fill("0");
+    await evidence.getByLabel("v sample", { exact: true }).fill("0");
+    await expect(evidence.getByRole("status")).toContainText("Unavailable");
+    await evidence.getByRole("img", { name: /Signed UV curvature field/ }).locator("rect").nth(40).click();
+    await expect(evidence.getByLabel("u sample", { exact: true })).toHaveValue("4");
+    await expect(evidence.getByLabel("v sample", { exact: true })).toHaveValue("4");
+    await evidence.getByRole("button", { name: "Analyze topology" }).click();
+    await expect(evidence).toContainText("χ=1");
+    await evidence.getByLabel("Analysis chart").selectOption("atlas-periodic");
+    await expect(evidence.getByRole("table", { name: "Intrinsic topology and Gauss–Bonnet evidence" })).toHaveCount(0);
+    await evidence.getByRole("button", { name: "Analyze topology" }).click();
+    await expect(evidence).toContainText("χ=0");
+    await expect(evidence).toContainText("genus 1");
+    const qualification = report.getByRole("region", { name: "Scientific qualification of native geometry" });
+    await expect(qualification).toHaveCount(1);
+    await qualification.getByRole("button", { name: "Run scientific qualification" }).click();
+    await expect(qualification.getByRole("status")).toContainText(/^qualified ·/);
+    await expect(qualification.getByRole("table", { name: "Scientific qualification checks" })).toContainText("smooth-gauss-bonnet");
+    const target = test.info().outputPath("native-geometry-qualification.json");
+    await ctx.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), target);
+    await qualification.getByRole("button", { name: "Export qualification JSON" }).click();
+    await expect.poll(() => { try { return JSON.parse(readFileSync(target, "utf8")).report.status; } catch { return ""; } }).toBe("qualified");
+    await study.getByLabel("Start u (%)", { exact: true }).fill("45");
+    await expect(report).toHaveCount(0);
+    await expect(page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
 });

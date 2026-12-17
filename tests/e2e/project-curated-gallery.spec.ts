@@ -589,14 +589,25 @@ test("guided Catenoid Study opens its saved Mesh curvature result after a cold r
     expect(exported.result.summary.analyticWaistGaussian).toBe(-1);
     expect(exported.result.provenance.operation.type).toBe("surface.catenoid-waist-comparison");
     await panel.getByTestId("project-save").click();
+    await expect(panel.getByTestId("project-message")).toContainText("Saved", { timeout: 60_000 });
+    await expect(panel.getByTestId("project-save")).toBeEnabled({ timeout: 60_000 });
     const profile = ctx.profileDir;
     await ctx.app.close();
     ctx = await launchSurfaceApp({}, profile); page = ctx.page; panel = page.getByTestId("project-explorer-panel");
     await openLastSavedProject(page);
-    if (!await panel.getByTestId("project-studies-panel").count())
-      await panel.getByTestId("project-gallery-layout-toggle").click();
-    if (!await panel.getByTestId("project-study-panes").count())
-      await panel.getByTestId("project-studies-panel").locator('[data-testid^="project-study-open-"]').click();
+    await expect(panel.getByTestId("project-message")).toContainText("Opened supported project", { timeout: 60_000 });
+    // The restored Project is displayed beside its saved source. The Studies shortcut
+    // must be directly usable in the companion as well as in the full research navigation.
+    const studiesNavigation = panel.getByTestId("project-research-nav-studies");
+    await expect(studiesNavigation).toBeVisible();
+    await studiesNavigation.click();
+    await panel.getByTestId("project-detail-tab-overview").click();
+    const reopenedStudies = panel.getByTestId("project-studies-panel");
+    await expect(reopenedStudies).toBeVisible({ timeout: 60_000 });
+    await expect.poll(async () => await reopenedStudies.getByTestId("project-study-panes").isVisible() ||
+      await reopenedStudies.getByTestId(`project-study-open-${study.id}`).isVisible()).toBe(true);
+    if (!await reopenedStudies.getByTestId("project-study-panes").isVisible())
+      await reopenedStudies.getByTestId(`project-study-open-${study.id}`).click();
     await expect(panel.getByTestId("project-catenoid-waist-evidence"))
       .toContainText("discrete estimate K=");
     await panel.getByTestId("project-study-open-result-pane-2").click();

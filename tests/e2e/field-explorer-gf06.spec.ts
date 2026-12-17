@@ -40,14 +40,16 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     }
     await expect(panel).not.toBeVisible();
     if (await compactNav.getAttribute("aria-expanded") !== "true") {
-      await compactNav.click();
+      await compactNav.press("Enter");
     }
     await expect(graphNav).toBeVisible();
-    await graphNav.click();
+    await graphNav.press("Enter");
     if (await compactNav.isVisible() && await compactNav.getAttribute("aria-expanded") === "true") {
-      await compactNav.click();
+      await compactNav.press("Enter");
     }
     await expect(panel).not.toBeVisible();
+    await expect(compactNav).toHaveAttribute("aria-expanded", "false");
+    await expect(graphNav).toBeHidden();
     const explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (!await explorer.isVisible()) {
       await page.locator(".graph2d-toolbar-menu > summary").click();
@@ -86,5 +88,9 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     expect(bounds.every(Boolean)).toBe(true);
     expect(bounds[0]!.y).toBeLessThan(bounds[1]!.y);
     expect(bounds[1]!.y).toBeLessThan(bounds[2]!.y);
+    // Closing the Explorer must not attempt to focus the hidden Graphs tab.
+    await explorer.getByRole("button", { name: "Back to Graphs", exact: true }).click();
+    await expect(explorer).toBeHidden();
+    await expect(compactNav).toBeFocused();
   } finally { await closeSurfaceApp(app); }
 });

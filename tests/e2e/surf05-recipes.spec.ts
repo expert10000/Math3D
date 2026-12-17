@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, resetSurfaceAppState, resizeSurfaceAppWindow, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 const recipes = [
   { family: "implicit", title: "Sphere", source: /implicit/i },
@@ -16,11 +16,7 @@ for (const recipe of recipes) {
       const page = ctx.page;
       await resetSurfaceAppState(page);
       await resizeSurfaceAppWindow(ctx, 1100, 750);
-      await page.getByRole("button", { name: "Surfaces", exact: true }).first().click();
-      if (recipe.family === "weierstrass" && !(await page.getByTestId("surface-family-weierstrass").first().isVisible())) {
-        await page.getByTestId("surface-family-more").first().click();
-      }
-      await page.getByTestId(`surface-family-${recipe.family}`).first().click();
+      await selectSurfaceFamily(page, recipe.family);
       const canvas = page.getByTestId("surface-primary-viewer").locator("canvas").first();
       await canvas.scrollIntoViewIfNeeded();
       await expect(canvas).toBeVisible();
@@ -59,7 +55,7 @@ test("SURF-05 source change retains history and withholds old curvature values",
     await page.getByTestId("surface-curvature-result").getByRole("button", { name: "Save", exact: true }).click();
     const savedBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!).savedResults);
     expect(savedBefore.some((result: { kind?: string }) => result.kind === "curvature-field")).toBe(true);
-    await page.getByTestId("surface-family-spline").first().click();
+    await selectSurfaceFamily(page, "spline");
     await page.getByTestId("surfaces-left-tab-analysis").click();
     await expect(page.getByTestId("surface-analysis-contract-identity")).not.toHaveText(source);
     await expect(page.getByTestId("surface-result-qualification")).toHaveAttribute("data-status", "unavailable");

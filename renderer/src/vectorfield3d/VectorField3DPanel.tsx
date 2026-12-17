@@ -314,9 +314,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     }));
     return () => { cancelRequested.current = true; cancelRunRef.current?.(); probeEpoch.current++;
-      previewEpoch.current++; cancelAnimationFrame(focusFrame);
-      requestAnimationFrame(() => globalThis.document.querySelector<HTMLElement>(
-        '[data-testid="workspace-nav-graphs"]')?.focus({ preventScroll: true })); };
+      previewEpoch.current++; cancelAnimationFrame(focusFrame); };
   }, []);
   useEffect(() => {
     if (!focusSelectionRequest) return;

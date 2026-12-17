@@ -2475,6 +2475,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
               <button type="button" onClick={() => openDetailPage("transfer", transferSection)}>Import / export</button>
             </div></details>
           </> : <>
+            {quick && viewerCompanion && !preview && !!project?.workspace.studies?.length && <button type="button"
+              data-testid="project-research-nav-studies" onClick={() => openResearchSection("studies")}>Studies</button>}
             {quick && ordinaryCatenoid && <button type="button" data-testid="project-open-guided-catenoid" onClick={browseGuidedCatenoid}>Find guided Catenoid journey</button>}
             {quick && surfaceMeshReview && <button type="button" data-testid="surface-mesh-review-resume" onClick={() => {
               setQuick(false); setViewerCompanion(false); setDetailView(true); setDetailPage("journey");

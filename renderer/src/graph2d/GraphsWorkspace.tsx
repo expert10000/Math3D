@@ -120,6 +120,7 @@ import { scientificFieldLineSelectionMatchesSlice } from "./reverifyScientificFi
 import { ScientificFieldGraphResultControls } from "./ScientificFieldGraphResultControls";
 import { invalidateVerifiedScientificFieldResults } from "./verifiedScientificFieldCache";
 import { DEFAULT_SCIENTIFIC_FIELD_TRANSFER, type ScientificFieldTransfer } from "./scientificFieldTransfer";
+import { focusGraphsWorkspaceNavigation } from "./focusGraphsWorkspaceNavigation";
 import { VectorField3DPanel, fieldExplorerSessionKey, readFieldExplorerSession } from "../vectorfield3d/VectorField3DPanel";
 import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenanceCard";
 import { useDerivedProfileProvenance } from "./useDerivedProfileProvenance";
@@ -5135,7 +5136,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           } : undefined}
           onClose={() => { window.sessionStorage.removeItem(fieldExplorerSessionKey);
             setVectorField3DOpen(false); setLinkedRegionFocus(null);
-            requestAnimationFrame(() => viewerRef.current?.querySelector<HTMLElement>(".graph2d-toolbar-menu > summary")?.focus()); }} />}
+            requestAnimationFrame(() => {
+              if (!focusGraphsWorkspaceNavigation())
+                viewerRef.current?.querySelector<HTMLElement>(".graph2d-toolbar-menu > summary")?.focus();
+            }); }} />}
         {vectorField2DOpen && vectorField2DDocument && <VectorField2DPanel
           key={vectorField2DDocument.identity.id} initialDocument={vectorField2DDocument}
           onSaveDocument={field => { setVectorField2DDocument(field); onSaveVectorField2D?.(field); }}

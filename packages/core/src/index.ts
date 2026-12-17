@@ -367,6 +367,9 @@ export * from "./atlas/atlasDocuments";
 export * from "./atlas/atlasConstructions";
 export * from "./atlas/atlasImplicit";
 
+export * from "./mathematicalSurfaceTopology";
+export * from "./mathematicalClosedSurfaceIntegral";
+
 export * from "./nativeSpecialFunctions";
 export * from "./nativeSpecialFunctionsBinary";
 
