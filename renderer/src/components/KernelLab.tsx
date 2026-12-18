@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { WORKBOOK_STAGE_ORDER, type Workbook } from "@math3d/workbook";
 import { matrixMethod, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "../kernel/mathProviders";
-import { executeMath, providers, type Policy } from "../kernel/mathRuntime";
+import { executeMath, previewMathRoute, providers, type Policy } from "../kernel/mathRuntime";
 import { runtimeSnapshot, subscribeRuntime, savePolicy } from "../kernel/mathPreferences";
 import { unavailable } from "../kernel/providerComparison";
 import { describeInput, initial, plotData, readLab, recipes, resultFormula, saveLab,
@@ -117,8 +117,8 @@ export function KernelLab(props:Props) {
   },[input]);
   const choices=providers.map(p=>({p,reason:parsed.request?unavailable(p,parsed.request,policy,inventory):parsed.error}));
   const ready=choices.filter(c=>!c.reason);
-  const blocked=!ready.length || (policy.verify&&ready.length<2) ||
-    (policy.provider!=="auto"&&!policy.fallback&&!ready.some(c=>c.p===policy.provider));
+  const plan=parsed.request?previewMathRoute(parsed.request,policy,inventory):null;
+  const blocked=!plan||!!plan.blocked;
   useEffect(()=>{
     try {setHistory(readLab(window.localStorage));} catch {setNotice("Saved history is unavailable or invalid.");}
   },[]);
@@ -163,6 +163,11 @@ export function KernelLab(props:Props) {
             {choices.map(({p,reason})=><option disabled={!!reason} value={p} key={p}>{engines[p]}{reason?" · "+reason:""}</option>)}
           </select></label>
           <label><input type="checkbox" checked={policy.verify} onChange={e=>savePolicy({...policy,verify:e.target.checked})}/> Compare independently</label>
+          {plan&&<details><summary>{plan.mode} · {plan.arithmetic} · {plan.domain} · {plan.blocked??plan.order.join(" → ")}</summary>
+            {plan.candidates.map(c=><p key={c.provider}>{engines[c.provider]} · {c.reason??
+              (plan.order.includes(c.provider)?"Eligible":plan.comparison.includes(c.provider)?"Comparison only":"Outside primary route")}</p>)}
+            <p>Maximum attempts per provider · {plan.attemptLimit}</p>
+          </details>}
           <button type="submit" className="lab-run" disabled={blocked||scanning}>Run calculation</button>
         </fieldset>
         {busy&&<button type="button" onClick={()=>controller.current?.abort()}>Cancel calculation</button>}

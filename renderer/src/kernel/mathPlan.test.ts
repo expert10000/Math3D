@@ -1,0 +1,24 @@
+import {it,expect} from "vitest";
+import {defaults,executeMath,local,previewMathRoute} from "./mathRuntime";
+import {parseOperation} from "./mathProviders";
+import type {MathBridge} from "@math3d/core/mathExecution";
+const request=parseOperation("x^2-1","differentiate","real");
+const pin={...defaults,provider:"sage" as const};
+const online={...local,sage:{available:true,version:"fixture"}};
+it("previews Auto, Prefer and Pinned before dispatch and records only permitted retries",async()=>{
+  let sends=0;
+  const bridge:MathBridge={probe:async()=>online.sage,cancel:async()=>{},run:async()=>{sends++;return "math3d-worker-busy";}};
+  const run=(fallback:boolean,inventory=local)=>executeMath(request,{...pin,fallback},inventory,bridge,new AbortController().signal);
+  expect(previewMathRoute(request,defaults,local).mode).toBe("Auto");
+  expect(previewMathRoute(request,pin,online).order).toEqual(["sage"]);
+  await expect(run(false)).rejects.toThrow(/unavailable/);
+  expect(sends).toBe(0);
+  const result=await run(true,online);
+  expect(result.plan.mode).toBe("Prefer");
+  expect(result.primary.attempts).toHaveLength(3);
+  expect(sends).toBe(2);
+  expect(result.primary.backendId).toBe("native");
+  const plan=previewMathRoute({...request,method:"quadrature"},{...defaults,exact:true},online);
+  expect(plan.arithmetic).toBe("binary64");
+  expect(plan.order).toHaveLength(0);
+});
