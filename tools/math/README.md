@@ -145,3 +145,55 @@ Use **Inspect linked Project offline** to check the file without replacing the o
 In **Kernel Lab → Native exact studies**, try `2*x*cos(x^2)` or `1/x`. The real primitive has a separate constant on each connected component. Rational partial fractions cover distinct simple rational poles. Repeated poles and unresolved factors return an unsupported result. For a triangular system try `x*(x^2-2)` and `x*y-1`. The second residual must be affine in y. A nonzero guard is evaluated at each isolated real root before division.
 
 Open **Notebook → Typed cells** to edit the version 2 JSON example. The example solves a named integer matrix equation and checks a primitive over a closed interval. References must point to earlier cells. Assumptions annotate subsequent outputs and never waive an exclusion. **Check cells** evaluates the input. **Open in Workbook** transfers the checked values, interval and conditions together as text blocks. The v1 polynomial study reader remains available.
+
+## Precision and numerical integration
+
+In **Kernel Lab → Precision, root enclosures and quadrature**, compare `(x+1)-x` at the exact decimal input `10000000000000000`. Exact arithmetic and fixed-scale decimal arithmetic return 1. Binary64 loses the increment and returns 0. Decimal mode rounds to nearest with ties to even after each operation, with 1–64 decimal places. Its rational output encodes the rounded value. No claim is made about verified digits. Approximate AST literals and binary64 bindings cannot be promoted. Use integer or rational constants inside the expression.
+
+**Root enclosure** supports rational arithmetic with positive integer powers up to 16. For `x^2-2` on [1,2], inspect the exact endpoint signs and outward-rounded residual. The certificate establishes existence in the bracket. It makes no uniqueness claim. An unresolved denominator anywhere on the initial interval blocks certification, including a sign change across a pole.
+
+The independent **Gauss–Kronrod 7/15** method records local estimates, estimated errors and work counts. Try `sin(400*x)` on [0,1], `abs(x-1)` on [−1,3] with breakpoint 1, and `1/sqrt(x)` on [0,1]. Affine trigonometric phases seed the partition. Excess work returns an unconverged result. Embedded error differences are heuristic. The original adaptive Simpson method remains available.
+
+## Catenoid study
+
+Open **Kernel Lab → Catenoid · Native and Mesh curvature**. The chart uses radius a in metres, azimuth u in [0,2π), and height v in [−a,a]. Its radial coordinate is a cosh(v/a). The normal follows Xu × Xv. The reference is K = −1/(a² cosh⁴(v/a)), H = 0. Native automatic differentiation checks one point per ring using rotational symmetry. Mesh errors compare every interior vertex with the analytical curvature at its stored Float32 height.
+
+The export reports vertex locators, the Mesh checksum, valid and boundary masks, barycentric dual areas, signed errors and both unweighted and area-weighted RMSE. The comparisons use the existing unweighted thresholds. Each of the three radii 0.5, 1 and 2 m gave the following dimensionless errors in the local reference run.
+
+| Grid | Interior vertices | RMSE of a²K | Maximum error in a²K | RMSE of aH | Maximum error in aH |
+|---|---:|---:|---:|---:|---:|
+| 16 × 8 | 112 | 0.012476 | 0.020274 | 0.011610 | 0.016105 |
+| 32 × 16 | 480 | 0.003070 | 0.005177 | 0.002869 | 0.004135 |
+| 64 × 32 | 1,984 | 0.000759 | 0.001319 | 0.000710 | 0.001051 |
+
+## D-09 and D-10 · Wolfram operation families
+
+**API & CLI → Wolfram · exact operations** lists each typed method, input constraints, domain, cost class, example and availability. Examples only fill the form. A run still requires an eligible development runtime and an explicit request.
+
+Run the expanded check from the development branch with the local engine activated.
+
+```powershell
+git rev-parse HEAD
+npm run math:wolfram -- --allow-wolfram --families
+if ($LASTEXITCODE -ne 0) { throw "Wolfram family qualification failed" }
+```
+
+The previous `--study` command still runs 11 stages. The new `--families` command includes those stages and seven further checks, for 18 total. Inspect the final manifest for the intended commit and all stage names.
+
+| Stage | Independent check |
+|---|---|
+| real-roots | Both roots of x² − 2 are represented by rational open isolators |
+| positive-roots | Only the positive root is selected |
+| repeated-root | Zero has multiplicity two for x² |
+| linear-cases | The fixed real family ax = b retains the unique, free and inconsistent branches |
+| exact-integral | The polynomial x² integrates to 1/3 on [0,1] |
+| row-reduction | The rational reduced row echelon form matches Native |
+| inverse-product | Exact multiplication gives the identity |
+
+The solution record retains ascending polynomial coefficients, every real isolator, multiplicities and zero-based selected indices. Native checks completeness using Sturm counts and square-free factorization. The positive-domain filter keeps the original real isolators as evidence. Older rational-list responses retain their previous verification semantics. No user-supplied Wolfram code crosses the worker boundary.
+
+Run the focused tests after installing the repository and renderer dependencies.
+
+```sh
+npm --prefix renderer test -- src/math/exactPrecision.test.ts src/math/exactEmbedded.test.ts src/kernel/catenoidStudy.test.ts src/kernel/wolframCatalog.test.ts src/kernel/wolframSolutions.test.ts src/kernel/operationCoverage.test.ts src/mesh/meshCurvatureResolutionReport.test.ts
+```
