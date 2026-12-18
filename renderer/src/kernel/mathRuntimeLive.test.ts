@@ -22,4 +22,12 @@ it.skipIf(!process.env.MATH3D_SCIENTIFIC_PYTHON)("executes every Python operatio
     assert.equal(result.primary.backendId, "python");
     assert.equal(result.verified, verify ? true : null, method);
   }
+  for (const expr of ["sin(x^2)", "cos(x^2)", "exp(x^2)", "sqrt(x^2)"]) {
+    for (const domain of ["real","positive"] as const) {
+      const input = parseOperation(expr, expr.startsWith("sqrt") ? "simplify" : "differentiate", domain);
+      const result = await executeMath(input, { ...defaults, provider: "python", verify:true },
+        { ...local, python }, bridge, new AbortController().signal);
+      assert.equal(result.verified, true, expr + " " + domain);
+    }
+  }
 }, 180000);

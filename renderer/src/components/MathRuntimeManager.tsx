@@ -98,13 +98,13 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
         setReceipt(undefined); setError("");
       }}>Load current expression</button>}
       {matrixJson && <button type="button" onClick={loadMatrix}>Load current matrix</button>}
-      <label>Provider <select value={policy.provider} onChange={e => savePolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
+      <label>Provider <select aria-label="Provider" value={policy.provider} onChange={e => savePolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
         {(["auto", ...providers] as const).map(p => <option key={p} value={p}>{names[p]}</option>)}
       </select></label>
-      <label>Method <select value={method} onChange={e => setMethod(e.target.value as Method)}>
+      <label>Method <select aria-label="Method" value={method} onChange={e => setMethod(e.target.value as Method)}>
         {methods.map(m => <option key={m}>{m}</option>)}
       </select></label>
-      {!isMatrix && <label>Domain <select value={domain} onChange={e => setDomain(e.target.value as Request["domain"])}>
+      {!isMatrix && <label>Domain <select aria-label="Domain" value={domain} onChange={e => setDomain(e.target.value as Request["domain"])}>
         <option value="real">Real x</option><option value="positive">Positive x</option>
       </select></label>}
       <label>{isMatrix ? "Rational matrix · separate rows with ;" : "Expression in x"}

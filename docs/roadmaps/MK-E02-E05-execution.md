@@ -66,8 +66,56 @@ npm --prefix renderer test -- src/kernel/mathRuntime.test.ts src/kernel/mathRunt
 ```
 
 The Python live test skips unless MATH3D_SCIENTIFIC_PYTHON is set. Each worker
-gets one job, a 30-second timeout and a 64 KiB stdout limit. The host allows four
+gets one job, a 30-second timeout (75 seconds for Sage) and a 64 KiB stdout limit. The host allows four
 processes. Input bounds and the managed broker limits do not enforce an OS heap cap.
 Test cancellation during an optional run, then repeat the same calculation.
 A browser session exposes Native only. Live Sage, licensed Wolfram, Windows WSL,
 installed desktop and full UI acceptance remain separate from fixture results.
+
+## MK-E06–E12 · extended execution and acceptance
+
+The extended profile adds exact inverses, rational roots and the monic GCD of p and
+its derivative on all four providers. Inverse outputs must multiply back to identity.
+Rational roots are distinct, checked by substitution and filtered by the requested domain.
+This is a different operation from Wolfram Solve, which rejects a non-rational answer.
+The expression parser also accepts sin(p), cos(p) and exp(p) for differentiation and
+sqrt(p^2) for simplification. The worker receives a fixed operator and coefficients,
+never expression text. A simplifier may conservatively retain |p|. Comparisons are
+structural, so different equivalent representations can produce a disagreement.
+
+Python adds symmetric matrix eigenvalues and evaluation at a rational point with
+16–150 significant digits. High precision requires at least 50 digits for approximate
+evaluation. Binary64 methods are excluded. The initial evaluation point is 1/2.
+The eigenvalue profile requires symmetric entries written identically across the diagonal.
+
+Open Compute → Runtimes to set the policy. Local preferences use math3d.execution.policy.v1.
+Only validated policy fields persist. Rediscover providers after restarting. The same
+panel appears in Graph and Geometry Services, CAS and Number Theory operations, Workbook
+formula cells and the Quantum scene inspector. Graph expressions and Workbook formulas
+can be copied into the panel. The portable input parser does not accept arbitrary LaTeX.
+Quantum offers independent matrix calculations, initially a Pauli X example. Existing
+domain tools, dedicated Sage console jobs and scene producers retain their original
+execution paths. An execution record describes the input actually run. It is not a
+replacement for an existing Project analysis artifact.
+
+The Windows source workflow exercises Native persistence and the live Python worker.
+To run acceptance against an installed build, set MATH3D_PACKAGED_APP_EXE to that
+executable. Use a configured Python interpreter and installed Sage or the default WSL
+distribution. In PowerShell, after building the source or selecting the installed app, run
+
+```powershell
+$env:MATH3D_LIVE_PROVIDERS = "python,sage"
+npx playwright test tests/e2e/math-runtime-desktop.spec.ts --workers=1
+```
+
+For Wolfram, use a separately activated development checkout with no packaged executable
+override. Set MATH3D_LIVE_PROVIDERS to wolfram and repeat. For Sage legacy agreement,
+from the repository root in the Sage environment run
+
+```sh
+sage -python -m unittest discover -s services/math-execution -p test_sage_parity.py -v
+```
+
+A skipped provider or missing receipt leaves that acceptance area open. Record each
+engine version, source commit, platform and whether the app was installed or source-built.
+No Wolfram redistribution rights or installer qualification are inferred.

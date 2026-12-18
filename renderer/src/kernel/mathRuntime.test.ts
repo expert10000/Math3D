@@ -89,3 +89,32 @@ it("checks Wolfram domains, exact integral, full simplification and rational sol
   assert.throws(() => normalizeOutput({ ...input, method: "solve", domain: "positive" }, ["-1"]));
   assert.throws(() => normalizeOutput({ ...input, method: "solve" }, ["2"]));
 });
+
+it("checks exact inverse products, repeated factors, roots and derivative GCD", async () => {
+  const run = async (text: string, method: "inverse" | "rationalRoots" | "derivativeGcd") =>
+    (await executeMath(parseOperation(text, method, "real"), defaults, local, undefined, signal())).primary.output.value;
+  assert.deepEqual(await run("1 2; 3 4", "inverse"), [["-2","1"],["3/2","-1/2"]]);
+  await assert.rejects(run("1 2; 2 4", "inverse"));
+  assert.throws(() => normalizeOutput(parseOperation("1 2; 3 4", "inverse", "real"), [["1","0"],["0","1"]]));
+  assert.deepEqual(await run("(x-1)^2*(x+2)", "rationalRoots"), ["-2","1"]);
+  assert.deepEqual(await run("(x-1)^2*(x+2)", "derivativeGcd"), ["-1","1"]);
+});
+it("checks chain derivatives and conditional simplification", async () => {
+  for (const [text, factor, coefficient] of [["sin(x^2)", "cos", "2"], ["cos(x^2)", "sin", "-2"], ["exp(x^2)", "exp", "2"]]) {
+    const job = await executeMath(parseOperation(text, "differentiate", "real"), defaults, local, undefined, signal());
+    assert.deepEqual(job.primary.output.value, { argument: ["0","0","1"], multiplier: ["0",coefficient], factor });
+  }
+  for (const domain of ["positive", "real"] as const) {
+    const job = await executeMath(parseOperation("sqrt(x^2)", "simplify", domain), defaults, local, undefined, signal());
+    assert.deepEqual(job.primary.output.value, { argument: ["0","1"], operator: domain === "positive" ? "identity" : "abs" });
+  }
+});
+it("rejects invalid precision, nonsymmetric matrices and untrusted functions", () => {
+  const evaluation = parseOperation("x", "evaluate", "positive");
+  for (const digits of [0, 15, 151, 2.5]) assert.equal(validRequest("python", { ...evaluation, digits }), false);
+  assert.throws(() => routes({ ...evaluation, digits: 24 }, { ...defaults, highPrecision: true }, inventory));
+  assert.equal(validRequest("python", { ...evaluation, point: "-1" }), false);
+  assert.equal(validRequest("python", parseOperation("1 0; 1 1", "eigenvalues", "real")), false);
+  assert.equal(validRequest("wolfram", { ...input, outer: "Run" as never }), false);
+  assert.equal(validRequest("sage", { ...input, rows: [new Array(3)] }), false);
+});
