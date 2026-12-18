@@ -5,14 +5,18 @@ import { FINITE_GROUP_PRESETS, analyzeFiniteGroup } from "./finiteGroup";
 import { upsertMath3DProjectAlgebraObject } from "./math3dProject";
 import type { Math3DProject } from "./math3dProject";
 
-export type AlgebraGalleryId = "gf5" | "c4" | "nilpotent-ideal" | "z6-module";
+export type AlgebraGalleryId = "gf5" | "gf9" | "c4" | "nilpotent-ideal" | "z6-module";
 export type AlgebraGalleryExample = Readonly<{ id: AlgebraGalleryId; title: string; category: string;
   explanation: string; expected: readonly string[]; failure: string }>;
 export const ALGEBRA_GALLERY_EXAMPLES: readonly AlgebraGalleryExample[] = Object.freeze([
   { id: "gf5", title: "Five-element field", category: "Fields",
     explanation: "GF(5) is the prime field with characteristic and cardinality five.",
     expected: ["characteristic = 5", "cardinality = 5", "every nonzero element has an inverse"],
-    failure: "GF(9) with characteristic 9 is invalid: 9 is not prime." },
+    failure: "Characteristic 9 is invalid because the characteristic must be prime. GF(9) has characteristic 3." },
+  { id: "gf9", title: "Nine-element extension field GF(9)", category: "Fields",
+    explanation: "GF(9) is a degree-two extension of GF(3). Its order is pⁿ = 3² = 9.",
+    expected: ["characteristic p = 3", "extension degree n = 2", "cardinality pⁿ = 9"],
+    failure: "No field has order 6. Every finite field has prime-power order, and 6 = 2 × 3 has two distinct prime factors." },
   { id: "c4", title: "Cyclic group C4", category: "Groups",
     explanation: "One cyclic generator has order four; its square has order two.",
     expected: ["group order = 4", "generator order = 4", "one element has order 2"],
@@ -49,6 +53,8 @@ export const installAlgebraGalleryExample = (project: Math3DProject, id: Algebra
   let primary: AlgebraObjectRef;
   if (id === "gf5") primary = add("field", "Gallery GF(5)", {
     kind: "finite-field", characteristic: 5, degree: 1, generator: "a", construction: "canonical" });
+  else if (id === "gf9") primary = add("field", "Gallery GF(9)", {
+    kind: "finite-field", characteristic: 3, degree: 2, generator: "a", construction: "canonical" });
   else if (id === "c4") {
     const preset = FINITE_GROUP_PRESETS.find((item) => item.id === "C4")!;
     if (analyzeFiniteGroup(preset.definition).order !== 4) throw new TypeError("Gallery C4 fixture changed.");
