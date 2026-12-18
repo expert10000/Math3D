@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { formatMathematicalExpression as show, mathematicalPolynomialToAst, reopenRationalForm, type RationalForm } from "@math3d/core";
+import { checkMathematicalCertificate, quotientCertificate, formatMathematicalExpression as show, mathematicalPolynomialToAst, reopenRationalForm, type RationalForm } from "@math3d/core";
 import { exactText, rationalPlot, rationalStudy } from "../kernel/rationalStudy";
 
 export function RationalStudy({text,bounds}:{text:string;bounds?:{min:number;max:number}}) {
@@ -7,7 +7,12 @@ export function RationalStudy({text,bounds}:{text:string;bounds?:{min:number;max
   const [message,setMessage]=useState("");
   const plot=form && rationalPlot(form,bounds?.min,bounds?.max);
   function load(read:()=>RationalForm) {
-    try { setForm(read()); setMessage(""); }
+    try {
+      const next=read();
+      const status=checkMathematicalCertificate({kind:"quotient",source:next.source,variableId:next.variableId},quotientCertificate(next));
+      if(status!=="verified") throw Error("Exact cancellation check "+status);
+      setForm(next); setMessage("");
+    }
     catch(error) { setForm(undefined); setMessage((error as Error).message); }
   }
   return <details className="lab-card">
@@ -25,7 +30,7 @@ export function RationalStudy({text,bounds}:{text:string;bounds?:{min:number;max
     {message && <p role="alert">{message}</p>}
     {form && <>
       <p>{show(form.source)} → <strong>{show(form.expression)}</strong></p>
-      <p>Required throughout · {show(mathematicalPolynomialToAst(form.exclusion))} ≠ 0</p>
+      <p>Checked cancellation · required throughout · {show(mathematicalPolynomialToAst(form.exclusion))} ≠ 0</p>
       {form.points.map(p=><p key={exactText(p.x)}>{p.limit===null?"Pole":"Hole"} at x = {exactText(p.x)}
         {p.limit!==null && " · limit "+exactText(p.limit)}</p>)}
       {plot ? <svg viewBox="0 0 400 180" role="img" aria-label="Reduced curve with open circles at excluded points">

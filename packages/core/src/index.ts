@@ -388,3 +388,4 @@ export * from "./atlas/atlasQuadraticCertificate";
 export * from "./atlas/atlasImplicitGeodesic";
 export * from "./atlas/atlasMinimalPeriods";
 
+export * from "./mathematicalCertificate";
