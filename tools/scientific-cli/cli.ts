@@ -1,4 +1,5 @@
-import {exportScienceProject,openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
+import {scienceRunEvidence,scientificOperationMaturity,SCIENTIFIC_INVENTORY_EVIDENCE,MATH3D_PLATFORM_DISCOVERY,
+  type ScientificOperationDescriptor,exportScienceProject,openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import { apiScientificOperationDocumentation, connectApiScientificOperations } from
   "../../packages/api-client/src/scientificOperations";
 import { readFile, stat, writeFile } from "node:fs/promises";
@@ -54,6 +55,7 @@ Usage:
       [--preflight] [--output FILE|--receipt FILE] [--url ORIGIN]
   math3d-science verify RECEIPT_FILE
   math3d-science replay PROJECT_FILE
+  math3d-science review PROJECT_FILE
   math3d-science compare SERIES_PAIR_FILE
 
 Add --errors-json to any command for a JSON error on stderr.
@@ -159,7 +161,7 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
-    if (extra || !["operations", "describe", "execute", "workflow", "verify", "replay", "compare"].includes(command ?? "") ||
+    if (extra || !["operations", "describe", "execute", "workflow", "verify", "replay", "compare", "review"].includes(command ?? "") ||
         output && receipt || project && (command !== "execute" || output || receipt) ||
         command === "operations" && (id || request || output || receipt || workflowOptions) ||
         command === "describe" && (!id || json || request || output || receipt || workflowOptions) ||
@@ -168,6 +170,14 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
           (["selected", "downstream"].includes(mode ?? "all") !== Boolean(selectedId))) ||
         ["verify","replay","compare"].includes(command) && (!id || json || request || output || receipt || workflowOptions || urlSpecified))
       throw new TypeError("Invalid command or arguments. Use --help for usage.");
+    if (command === "review") {
+      const raw = JSON.stringify(await readBoundedJson(id!, MAX_RECEIPT_BYTES));
+      const evidence = scienceRunEvidence(raw);
+      const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", evidence[0].operationId) as ScientificOperationDescriptor;
+      const maturity = scientificOperationMaturity(descriptor, [...SCIENTIFIC_INVENTORY_EVIDENCE, ...evidence], raw);
+      await writeResult({ scope: "single-run", maturity, evidence }, undefined, io);
+      return maturity === "C5" ? 0 : 1;
+    }
     if (command === "replay" || command === "compare") {
       const file = await readBoundedJson(id!, MAX_RECEIPT_BYTES);
       const pair = file as {left: Parameters<typeof compareScienceSeries>[0];

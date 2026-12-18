@@ -1,3 +1,4 @@
+import {scientificOperationMaturity,scienceRunEvidence,SCIENTIFIC_INVENTORY_EVIDENCE} from "@math3d/core";
 import {openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import {parseProjectPackage} from "../../renderer/src/projects/projectResources";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -36,13 +37,31 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli(["verify","replay","compare"].includes(args[0]) ? args : [...args, "--url", origin], {
+  const code = await runScientificCli(["verify","replay","compare","review"].includes(args[0]) ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
 };
 
 describe("scientific CLI discovery", () => {
+  it("reviews each fixture independently and requires every proof from the same run",async()=>{
+    const dir=await temporaryFolder("review-");
+    for(const [id,fixture] of [["surface.area.spherical-cap","spherical-cap"],["cas.differentiate.polynomial","polynomial-derivative"]]){
+      const file=path.join(dir,fixture+".m3d");
+      const args=["execute",id,"--request","tools/scientific-cli/fixtures/"+fixture+".json","--project"];
+      expect((await run(...args,file)).code).toBe(0);
+      const raw=await readFile(file,"utf8");
+      const proofs=scienceRunEvidence(raw);
+      const descriptor=MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",id) as ScientificOperationDescriptor;
+      const rating=(items:typeof proofs)=>scientificOperationMaturity(descriptor,[...SCIENTIFIC_INVENTORY_EVIDENCE,...items],raw);
+      expect(JSON.parse((await run("review",file)).out)).toMatchObject({scope:"single-run",maturity:"C5"});
+      expect(rating(proofs)).toBe("C5");
+      for(const remove of proofs)expect(rating(proofs.filter(p=>p!==remove))).toBe("C4");
+      expect((await run(...args,file+".other")).code).toBe(0);
+      const other=scienceRunEvidence(await readFile(file+".other","utf8"));
+      expect(rating([proofs[0],proofs[1],other[2]])).toBe("C4");
+    }
+  });
   it("opens a headless cap in the desktop Project reader and refuses overwrite",async()=>{
     const file=path.join(await temporaryFolder("science-"),"cap.m3d");
     const args=["execute","surface.area.spherical-cap","--request","tools/scientific-cli/fixtures/spherical-cap.json","--project",file];

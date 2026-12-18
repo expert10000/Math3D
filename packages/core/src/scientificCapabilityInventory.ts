@@ -1,3 +1,4 @@
+import {matchesScienceRunEvidence} from "./scientificRunReview";
 import { MODULE_SCIENTIFIC_OPERATIONS } from "./moduleScientificOperations";
 import { REVIEWED_SCIENTIFIC_REFERENCE_NOTES } from "./scientificReferenceNotes";
 import { SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_MODULES,
@@ -123,7 +124,8 @@ const evidenceKinds = (operationId: string, evidence: readonly ScientificInvento
 
 /** Maturity is derived from the contract and recorded evidence. Host availability is evaluated elsewhere. */
 export function scientificOperationMaturity(descriptor: ScientificOperationDescriptor,
-  evidence: readonly ScientificInventoryEvidence[] = SCIENTIFIC_INVENTORY_EVIDENCE): ScientificMaturityLevel {
+  evidence: readonly ScientificInventoryEvidence[] = SCIENTIFIC_INVENTORY_EVIDENCE,
+  projectPackage?:string): ScientificMaturityLevel {
   if (descriptor.schemaCompleteness !== "complete" || !descriptor.id || !descriptor.version ||
       !descriptor.description.trim() || !descriptor.inputSchema || !descriptor.outputSchema) return "C0";
   const kinds = evidenceKinds(descriptor.id, evidence);
@@ -133,7 +135,7 @@ export function scientificOperationMaturity(descriptor: ScientificOperationDescr
     kinds.has(kind as ScientificInventoryEvidenceKind))) return "C3";
   if (!["versioned-execution", "headless-parity", "portable-evidence"].every(kind =>
     kinds.has(kind as ScientificInventoryEvidenceKind))) return "C4";
-  return "C5";
+  return projectPackage && matchesScienceRunEvidence(descriptor,projectPackage,evidence) ? "C5" : "C4";
 }
 
 const maturityRank = (level: ScientificMaturityLevel) => SCIENTIFIC_MATURITY_LEVELS.indexOf(level);
