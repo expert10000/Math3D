@@ -231,3 +231,38 @@ This opt-in development command runs 23 stages, including the 18 family checks. 
 Open **Kernel Lab → Wolfram · Graph and Field Explorer** and load field-transfer.json. Native automatic differentiation checks the fixed input profile before transfer. Review the derivative of 1/x on [−4,0) and (0,4], or plot the zero divergence of (−y,x,0). Open the gradient of x²+y²+z² or the curl (0,0,2) as a Field Explorer document with dimensionless coordinates and reciprocal-second rates. The import accepts only this mathematical profile. It does not authenticate the origin of a file.
 
 The solid checks compare the exact sphere volume 32π/3 m³ (radius 2 m) and torus volume π² m³ (major radius 2 m, minor radius 0.5 m) with independent Native quadrature of cross sections. Each mesh-volumes receipt reports face and vertex counts, signed shell volume and errors at three refinement levels. Only a single closed outward shell qualifies. Relative error must fall below 1% at the finest level.
+
+## Native explorers and geometry
+
+Open **Kernel Lab**. The Native studies below work offline. Changing an input clears the current result. The history keeps the earlier calculation with its own inputs.
+
+| Study | Try it | What to check |
+| --- | --- | --- |
+| Matrix and SVD Explorer (MK-UI01–02) | Enter `1 0` and `0 0.00000001` on separate lines. Change the relative threshold from 1e-7 to 1e-10 and decompose after each edit. | Exact rank stays 2. Numerical rank changes from 1 to 2. Inspect the retained vectors, condition estimate and reconstruction residual. |
+| ODE solver (MK-UI03–04) | Integrate exponential growth with the default rising event. Move the accepted-sample slider. | The trajectory stops at y = 2 near t = 0.693147. The bracket refers to the interpolant. The oscillator example also reports energy drift. |
+| Optimization Explorer (MK-UI05–06) | Minimize (x − 3)² with the example bounds, then clear **Apply box bounds** and run again. | The constrained minimizer is x = 2 with zero projected norm and gradient norm 2. The unconstrained minimizer is x = 3. |
+| Precision, root enclosures and quadrature (MK-UI11) | Evaluate (x + 1) − x at x = 10000000000000000. | The exact result is 1. Binary64 loses the increment. Relative error is undefined for a zero reference. |
+| Computation history (MK-UI12) | Filter by operation or engine, then export filtered JSON. | The tab retains at most 50 recent records within its storage budget. Large inputs and results are truncated. Clearing session history leaves saved Lab runs intact. |
+
+In **Graph → Function Inspector → Native calculus**, choose an explicit function of x and an interval inside the saved domain (MK-UI07–09). Integrate x² on [−1, 1] for a signed area of 2/3. Inspect the Gauss–Kronrod panels and estimated error. The shading is sampled and does not prove continuity. Isolate the roots of (x + 2)(x − 1)² using `(x+2)*(x-1)^2` on [−2, 2]. Opening the left endpoint excludes −2. The double root at 1 remains. The listed rational isolators carry the certificate and the plot approximates their positions.
+
+In **Kernel Lab → Geometry studies**, compute a ring torus, change R and compute again. Undo restores the previous parameters, signed maps and mesh measurements. Compare area and volume separately. Save the Project and use **Replay offline** (MK-I07). For the moving plane z = c, try c = 1, 5 and 6 to obtain a circle of radius 2, a point and an empty section. Save and reopen each (MK-I08). Rotate the world view while inspecting a circle sample. The selected XYZ and XY coordinates remain linked and the saved probe survives replay. This extends the moving section as MK-I09, which was unassigned in the audit.
+
+MK-N19 compares differential quantities at matched chart points with an explicit transition. A singular chart is masked. MK-N20 enables opt-in continuation across checked periodic seams in the surface inspector. This solves an initial-value problem without claiming shortest distance. MK-N21 adds a local quadratic curvature fit in the Catenoid inspection. Compare common interior vertices and inspect the reason when a neighbourhood is rejected.
+
+## Topology, factor domains and numerical comparison
+
+Use an updated development checkout with dependencies installed. Record the revision before running the live comparisons. The full command uses Wolfram Engine and Sage. On Windows the default Sage command runs in the default WSL distribution and expects the checkout under a mounted drive. MATH3D_SAGE can instead point to a native Sage executable that accepts -python.
+
+```powershell
+git rev-parse HEAD
+$env:MATH3D_WOLFRAMSCRIPT = 'D:\Wolfram Research\Wolfram Engine\15.0\wolframscript.exe'
+npm run math:wolfram -- --allow-wolfram --algebra --allow-sage --numerics
+if ($LASTEXITCODE -ne 0) { throw "Provider qualification incomplete" }
+```
+
+Expect 26 passing stages. With Wolfram alone use `npm run math:wolfram -- --allow-wolfram --topology --numerics` for 25 stages through D-13 including the numerical reference. D-14 remains pending in that case. Match the commit, receipt names and count in complete.json against this run. Keep receipts local because they include machine paths.
+
+- D-13 checks the oriented torus chain over the rationals. Native verifies the boundary composition is zero before computing exact ranks and Betti numbers (1, 2, 1). Integer torsion claims are out of scope.
+- D-14 checks both providers on x⁴ − 1 over the rationals and the prime field with five elements. Native reconstructs each product and checks the coefficient order, embedding and field arithmetic.
+- MK-UI10 compares the current supported operation in **Kernel Lab → Native and Wolfram** when both providers are available and permitted. Fallback is disabled. For offline comparison, import numerical-reference.json from the receipt directory. Native recomputes two singular values, rank, event time, minimizer and minimum for the fixed examples. Imported values support comparison only and cannot establish the origin of a file.
