@@ -7,11 +7,13 @@ import { MATHEMATICAL_SCIENTIFIC_LIMITS as L, type ScientificControl, type Scien
 export type MathematicalOptimizationMethod="gradient-descent"|"safeguarded-newton";
 export type MathematicalOptimizationRequest=Readonly<{
   objective:MathematicalAst;variableIds:readonly string[];initialPoint:readonly number[];bindings?:Readonly<Record<string,number>>;assumptions?:unknown;
+  bounds?:Readonly<{lower:readonly number[];upper:readonly number[]}>;
   problemClass?:"unconstrained"|"constrained";
   settings:ScientificBudget & Readonly<{method:MathematicalOptimizationMethod;gradientTolerance?:number;stepTolerance?:number;
     initialStep?:number;armijo?:number;backtrackFactor?:number;maxBacktracks?:number;maxIterations?:number}>;
 }>;
 export type MathematicalOptimizationPoint=Readonly<{iteration:number;point:readonly number[];value:number;gradient:readonly number[];gradientNorm:number;
+  projectedGradientNorm?:number;feasible?:boolean;activeBounds?:readonly ("lower"|"upper"|"fixed"|null)[];
   stepSize:number|null;stepNorm:number|null;direction:"initial"|"gradient"|"newton"|"gradient-fallback";backtracks:number;fallbackReason:string|null}>;
 export type MathematicalOptimizationResult=Readonly<{
   schemaVersion:1;precision:"binary64";exact:false;status:"converged"|"stationary"|"invalid"|"unsupported"|"unconverged"|"limit"|"cancelled";reason:string;
@@ -22,7 +24,7 @@ export type MathematicalOptimizationResult=Readonly<{
   minimumHessianEigenvalue:number|null;diagnostic:Readonly<{code:string;message:string}>|null;lastRejectedTrialDiagnostic:Readonly<{code:string;message:string}>|null;
 }>;
 
-/** Real unconstrained minimization: Armijo backtracking, C05 jets, C04 Newton solve with a descent safeguard. */
+/** Real minimization with optional box constraints: Armijo backtracking, C05 jets, C04 Newton solve with a descent safeguard. */
 export function optimizeMathematicalExpression(request:MathematicalOptimizationRequest,control:ScientificControl={}):MathematicalOptimizationResult{
   const s=request.settings;let meter:ScientificMeter|undefined,variableIds:string[]=[],policy:MathematicalOptimizationResult["policy"]=null;
   const trajectory:MathematicalOptimizationPoint[]=[];
@@ -35,10 +37,16 @@ export function optimizeMathematicalExpression(request:MathematicalOptimizationR
   try{
     meter=scientificBudget(s,control);meter.check();
     if(s.method!=="gradient-descent"&&s.method!=="safeguarded-newton")stop("invalid","invalid-method");
-    if(request.problemClass==="constrained")stop("unsupported","constrained-optimization-not-supported");
-    if(request.problemClass!==undefined&&request.problemClass!=="unconstrained")stop("invalid","invalid-problem-class");
+    if(request.problemClass==="constrained"&&!request.bounds)stop("unsupported","constrained-optimization-not-supported");
+    if(request.problemClass!==undefined&&request.problemClass!=="unconstrained"&&request.problemClass!=="constrained")stop("invalid","invalid-problem-class");
     variableIds=ids(request.variableIds);let x=numbers(request.initialPoint);
     if(variableIds.length!==x.length)stop("invalid","variable-point-shape-mismatch");
+    const box=request.bounds===undefined?null:{lo:numbers(request.bounds.lower),hi:numbers(request.bounds.upper)};
+    if(box&&(box.lo.length!==x.length||box.hi.length!==x.length||x.some((v,i)=>v<box.lo[i]!||v>box.hi[i]!)))
+      stop("invalid","infeasible-initial-point-or-bounds");
+    const clip=(v:number,i:number)=>box?Math.max(box.lo[i]!,Math.min(box.hi[i]!,v)):v;
+    const projected=(g:readonly number[])=>g.map((v,i)=>box&&
+      ((v>0&&x[i]===box.lo[i])||(v<0&&x[i]===box.hi[i]))?0:v);
     const base=parameters(request.bindings,variableIds),plan=compileReal(request.objective,request.assumptions);
     const gradientTolerance=positive(s.gradientTolerance,1e-8,"gradient-tolerance"),stepTolerance=positive(s.stepTolerance,1e-14,"step-tolerance"),
       initialStep=positive(s.initialStep,1,"initial-step"),armijo=positive(s.armijo,1e-4,"armijo"),backtrackFactor=positive(s.backtrackFactor,.5,"backtrack-factor");
@@ -61,13 +69,15 @@ export function optimizeMathematicalExpression(request:MathematicalOptimizationR
     const options=()=>({maxWork:Math.min(meter!.remaining(),MATHEMATICAL_NUMERIC_LINEAR_LIMITS.maxWork),deadlineMs:finite(meter!.deadline)?meter!.deadline:undefined,signal:meter!.signal});
     const record=(r:Extract<MathematicalADResult,{status:"value"}>,iteration:number,direction:MathematicalOptimizationPoint["direction"],
       stepSize:number|null,stepNorm:number|null,backtracks:number,fallbackReason:string|null)=>{
-      const p:MathematicalOptimizationPoint={iteration,point:[...x],value:r.value,gradient:[...r.gradient],gradientNorm:norm(r.gradient),stepSize,stepNorm,direction,backtracks,fallbackReason};
+      const p:MathematicalOptimizationPoint={iteration,point:[...x],value:r.value,gradient:[...r.gradient],gradientNorm:norm(r.gradient),
+        ...(box?{projectedGradientNorm:norm(projected(r.gradient)),feasible:x.every((v,i)=>clip(v,i)===v),
+          activeBounds:x.map((v,i)=>box.lo[i]===box.hi[i]?"fixed" as const:v===box.lo[i]?"lower" as const:v===box.hi[i]?"upper" as const:null)}:{}),stepSize,stepNorm,direction,backtracks,fallbackReason};
       trajectory.push(p);return p;
     };
     let current=requireJet(jet(x,1)),row=record(current,0,"initial",null,null,0,null);
     for(let iteration=0;;iteration++){
       meter.check();
-      if(row.gradientNorm<=gradientTolerance){
+      if((row.projectedGradientNorm??row.gradientNorm)<=gradientTolerance){
         // A small gradient alone can also indicate a saddle or maximum.
         const h=jet(x,2);
         if(h.status==="limit"||h.status==="cancelled")requireJet(h);
@@ -80,21 +90,24 @@ export function optimizeMathematicalExpression(request:MathematicalOptimizationR
             stationaryType=minimumHessianEigenvalue < -threshold?"negative-curvature":minimumHessianEigenvalue>threshold?"positive-curvature":"indeterminate";
           }else stationaryType="unavailable";
         }else stationaryType="unavailable";
-        return finish(stationaryType==="positive-curvature"?"converged":"stationary",stationaryType==="positive-curvature"?"gradient-tolerance-positive-curvature":"gradient-tolerance-without-positive-curvature");
+        return finish(stationaryType==="positive-curvature"?"converged":"stationary",(box?"projected-":"")+(stationaryType==="positive-curvature"?"gradient-tolerance-positive-curvature":"gradient-tolerance-without-positive-curvature"));
       }
       if(iteration>=maxIterations)stop("unconverged","iteration-limit");
       let direction:MathematicalOptimizationPoint["direction"]="gradient",fallbackReason:string|null=null;
-      let d=current.gradient.map(v=>-v);
+      let d=projected(current.gradient).map(v=>-v);
       if(s.method==="safeguarded-newton"){
         const h=jet(x,2);
         if(h.status==="limit"||h.status==="cancelled")requireJet(h);
         if(h.status==="value"&&h.hessian&&meter.remaining()>0){
-          const solve=solveNumericLinearSystem(h.hessian,d,options());meter.consume(solve.work);
+          // Freeze outward active coordinates in the Newton system.
+          const frozen=d.map((v,i)=>!!box&&v===0&&(current.gradient[i]!==0||box.lo[i]===box.hi[i]));
+          const system=box?h.hessian.map((r,i)=>r.map((v,j)=>frozen[i]||frozen[j]?Number(i===j):v)):h.hessian;
+          const solve=solveNumericLinearSystem(system,d,options());meter.consume(solve.work);
           if(solve.status==="limit"||solve.status==="cancelled")stop(solve.status,solve.reason);
           if(solve.status==="value"&&solve.solution){
             const descent=slope(current.gradient,solve.solution);
             // Reject non-descent or numerically insignificant Newton directions.
-            if(finite(descent)&&descent < 0 && -descent > 1e-12*row.gradientNorm*norm(solve.solution)){
+            if((!box||solve.solution.every((v,i)=>!(x[i]===box.lo[i]&&v<0||x[i]===box.hi[i]&&v>0)))&&finite(descent)&&descent < 0 && -descent > 1e-12*row.gradientNorm*norm(solve.solution)){
               d=[...solve.solution];direction="newton";
             }else fallbackReason="non-descent-newton-direction";
           }else fallbackReason="hessian-solve-"+solve.status;
@@ -107,12 +120,13 @@ export function optimizeMathematicalExpression(request:MathematicalOptimizationR
       let alpha=initialStep,acceptedPoint:number[]|null=null,usedBacktracks=0;
       for(let trial=0;trial<=maxBacktracks;trial++){
         meter.check();
-        const p=x.map((v,i)=>v+alpha*d[i]!);
-        if(p.every(finite)&&p.some((v,i)=>v!==x[i])){
+        const p=x.map((v,i)=>clip(v+alpha*d[i]!,i));
+        const change=box?slope(current.gradient,p.map((v,i)=>v-x[i]!)):alpha*derivative;
+        if(change<0&&p.every(finite)&&p.some((v,i)=>v!==x[i])){
           meter.startEvaluation();const result=plan.evaluate(at(p),meter.evaluationBudget());meter.consume(result.operations);
           if(result.status==="limit")stop("limit",result.message);
           if(result.status==="unsupported")stop("unsupported",result.message);
-          const target=current.value+armijo*alpha*derivative;
+          const target=current.value+armijo*change;
           if(result.status==="value"&&typeof result.value==="number"&&finite(target)&&result.value<current.value&&result.value<=target){
             acceptedPoint=p;usedBacktracks=trial;break;
           }
@@ -125,7 +139,7 @@ export function optimizeMathematicalExpression(request:MathematicalOptimizationR
       const next=acceptedPoint as number[],stepNorm=norm(next.map((v,i)=>checked(v-x[i]!)));
       const nextJet=requireJet(jet(next,1));
       x=next;current=nextJet;row=record(current,iteration+1,direction,alpha,stepNorm,usedBacktracks,fallbackReason);
-      if(stepNorm<=stepTolerance*Math.max(1,norm(x))&&row.gradientNorm>gradientTolerance)stop("unconverged","step-stagnation");
+      if(stepNorm<=stepTolerance*Math.max(1,norm(x))&&(row.projectedGradientNorm??row.gradientNorm)>gradientTolerance)stop("unconverged","step-stagnation");
     }
   }catch(e){const r=statusOf(e);return finish(r.status,r.message);}
 }
