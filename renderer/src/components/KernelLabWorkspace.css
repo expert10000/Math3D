@@ -1,0 +1,43 @@
+.math3d-app > #kernel-lab-workspace:not([hidden]) ~ *,
+.math3d-app:has(> #kernel-lab-workspace:not([hidden])) > [data-testid="kernel-workspace-shell"],
+.math3d-app:has(> #kernel-lab-workspace:not([hidden])) > [data-testid="notes-toggle"] {display:none!important}
+#kernel-lab-workspace {
+  color-scheme:light dark;
+  --arch-border:light-dark(#ccd9e5,#41505f);
+  --arch-accent:light-dark(#006a68,#67dfcd);
+  --arch-node:light-dark(#f0f6fa,#1b2a38);
+  --arch-node-selected:light-dark(#ddf4ef,#143d40);
+  --lab-paper:light-dark(white,#132130);
+  background:var(--arch-node);
+  color:light-dark(#192f45,#e0edf5);
+  font:14px/1.5 system-ui,sans-serif;
+  min-width:0;min-height:0;overflow:auto;flex:1;
+  margin:0 10px 12px;padding:0 clamp(10px,2vw,28px) 24px;
+  border:1px solid var(--arch-border);border-radius:12px;
+}
+#kernel-lab-workspace * {box-sizing:border-box}
+#kernel-lab-workspace [hidden],#kernel-lab-workspace[hidden] {display:none!important}
+#kernel-lab-workspace > div {max-width:1450px;margin:auto}
+.lab-workspace-header,.lab-workspace-header [role=toolbar] {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lab-workspace-header {position:sticky;top:0;z-index:5;gap:12px 30px;background:var(--arch-node);padding:14px 0}
+.lab-workspace-header h2 {margin:0;font-size:20px;letter-spacing:-.4px}
+.lab-workspace-header h2 span {color:var(--arch-accent);margin-right:5px}
+#kernel-lab-workspace :is(button,input,select,textarea) {
+  font:inherit;max-width:100%;border:1px solid var(--arch-border);border-radius:7px;
+  color:inherit;background:var(--lab-paper);padding:6px 10px;accent-color:var(--arch-accent);
+}
+#kernel-lab-workspace :is(summary,button:not(:disabled)) {cursor:pointer}
+#kernel-lab-workspace button:disabled {opacity:.55}
+#kernel-lab-workspace button:not(:disabled):hover {border-color:var(--arch-accent)}
+#kernel-lab-workspace button:is(.lab-run,[aria-pressed=true]) {color:white;background:#066b69;border-color:#066b69;font-weight:600}
+#kernel-lab-workspace :focus-visible {outline:2px solid var(--arch-accent);outline-offset:2px}
+#kernel-lab-workspace :is(.lab-card,.math-notebook) {border:1px solid var(--arch-border);background:var(--lab-paper);border-radius:12px;padding:16px}
+#kernel-lab-workspace :is(h3,h4,p) {margin:0 0 8px}
+#kernel-lab-workspace .architecture-nav-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:10px}
+#kernel-lab-workspace pre {white-space:pre-wrap;overflow-wrap:anywhere}
+#kernel-lab-workspace svg {max-width:100%}
+@media(max-width:680px){
+  #kernel-lab-workspace {margin:0 3px;padding-inline:6px}
+  .lab-workspace-header {gap:6px;padding:8px 0}
+  #kernel-lab-workspace .lab-workspace-header button {font-size:13px;padding:6px 8px}
+}

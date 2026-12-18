@@ -2,7 +2,7 @@ import {useState,useSyncExternalStore} from "react";
 import {studySnapshot,subscribeStudies,clearStudies} from "../kernel/studyHistory";
 import type {Snapshot} from "../kernel/kernelLab";
 
-export function StudyHistory({saved}:{saved:Snapshot[]}){
+export function StudyHistory({saved,expanded}:{saved:Snapshot[];expanded?:boolean}){
   const entries=useSyncExternalStore(subscribeStudies,studySnapshot,studySnapshot);
   const [query,setQuery]=useState("");
   const all=[...entries,...saved.filter(s=>!entries.some(e=>e.result.includes(s.run.primary.jobId))).map(({input,run})=>({
@@ -15,7 +15,7 @@ export function StudyHistory({saved}:{saved:Snapshot[]}){
     a.href=URL.createObjectURL(new Blob([JSON.stringify(filtered,null,2)],{type:"application/json"}));
     a.download="math3d-computation-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
-  return <details className="lab-card native-study"><summary>Computation history ({all.length})</summary>
+  return <details open={expanded} className="lab-card native-study"><summary>Computation history ({all.length})</summary>
     <p>Up to 50 recent results in this tab, plus saved Kernel Lab runs. Large results show summaries.</p>
     <label>Filter history<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
     <div className="architecture-nav-actions">
