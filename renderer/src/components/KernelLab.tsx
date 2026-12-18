@@ -1,3 +1,5 @@
+import {NativeNumerics} from "./NativeNumerics";
+import {CatenoidStudyPanel} from "./CatenoidStudyPanel";
 import { ExactStudies } from "./ExactStudies";
 import { RationalStudy } from "./RationalStudy";
 import { MathExpressionEditor } from "./MathExpressionEditor";
@@ -176,6 +178,8 @@ export function KernelLab(props:Props) {
         {notice&&<p role="status">{notice}</p>}
       </form>
       <ExactStudies/>
+      <NativeNumerics/>
+      <CatenoidStudyPanel/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
       <details className="lab-card"><summary>Saved runs and timings ({history.length})</summary>
