@@ -1,0 +1,6 @@
+let f = x^3 - 3*x + 1
+d = differentiate f
+proof = verify d
+roots = solve d
+curve = plot d
+result = show d

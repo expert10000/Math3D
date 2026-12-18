@@ -94,6 +94,7 @@
     "start:scientific-api": "node output/scientific-api/server.mjs",
     "build:math": "node scripts/build-math.mjs",
     "math:bench": "node output/math/bench.cjs",
+    "math:journey": "node output/math/journey.cjs",
     "build:scientific-cli": "node scripts/build-scientific-cli.mjs",
     "science": "node output/scientific-cli/math3d-science.mjs",
     "test:scientific-cli": "npm run build:scientific-cli && npx vitest run tools/scientific-cli/cli.test.ts --maxWorkers=1",

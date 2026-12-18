@@ -1,0 +1,3 @@
+K = curvature torus
+reference = verify K
+result = show K
