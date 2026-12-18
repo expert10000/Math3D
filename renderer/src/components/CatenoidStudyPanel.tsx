@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {CatenoidInspection} from "./CatenoidInspection";
 import {catenoidWorkbook} from "../kernel/catenoidInspection";
 import type {Workbook} from "@math3d/workbook";
@@ -12,6 +13,7 @@ export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>vo
   function compute(){
     try{
       const result=runCatenoidFlow({radius,lower:-radius,upper:radius,unit:"m",azimuth,revision:1});
+      recordStudy("Catenoid",result.study,{mesh:result.mesh,K:result.K,H:result.H},result.status);
       setIndex(azimuth*azimuth/4);setReport(result);setMessage(result.status+" · "+(result.K?.count??0)+" / "+result.expected+" interior vertices");
     }catch(e){setReport(undefined);setMessage(String(e));}
   }

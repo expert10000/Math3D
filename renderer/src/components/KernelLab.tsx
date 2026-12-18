@@ -1,3 +1,5 @@
+import {recordStudy} from "../kernel/studyHistory";
+import {StudyHistory} from "./StudyHistory";
 import {NativeStudyComparison} from "./NativeStudyComparison";
 import {MatrixExplorer,OdeExplorer,OptimizationExplorer} from "./NativeExplorer";
 import {GeometryExperiments} from "./GeometryExperiments";
@@ -142,6 +144,8 @@ export function KernelLab(props:Props) {
       job.signal.throwIfAborted();setState("Running");
       const receipt=await executeMath(parsed.request,policy,inventory,window.mathExecution,job.signal);
       job.signal.throwIfAborted();
+      recordStudy(input.method,input,{job:receipt.primary.jobId,output:receipt.primary.output,comparison:receipt.comparison?.output},
+        receipt.verified===false?"discrepant":receipt.primary.evidence.check.status,receipt.primary.backendId);
       setSnapshot({input,run:receipt});
       setState(receipt.verified===false||receipt.primary.evidence.check.status==="discrepant"?"Discrepancy":
         input.domain==="positive"?"Completed under x > 0":"Completed");
@@ -208,6 +212,7 @@ export function KernelLab(props:Props) {
       <MatrixExplorer/>
       <OdeExplorer/>
       <OptimizationExplorer/>
+      <StudyHistory saved={history}/>
       <TorusExample/>
     </div>
   </section>;

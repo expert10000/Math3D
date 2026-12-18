@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {precisionStudy} from "../kernel/nativeStudyPrecision";
 import {useState} from "react";
 import {certifyArithmeticRoot,exactMathematicalDecimal,integrateEmbedded,
@@ -20,10 +21,11 @@ export function NativeNumerics(){
       const n=Number(places);
       if(mode==="precision"){
         const comparison=precisionStudy(text,point,n);
-        setPrecision(comparison);setSummary("Exact reference · "+comparison.reference);
+        recordStudy("Precision",{text,point,places:n},comparison);setPrecision(comparison);setSummary("Exact reference · "+comparison.reference);
       }else if(mode==="root"){
         const bracket={lower:exactMathematicalDecimal(lo),upper:exactMathematicalDecimal(hi)};
         const r=certifyArithmeticRoot(p.ast,"x",bracket,n);
+        recordStudy("Root enclosure",{text,lo,hi,places:n},r,r.status);
         if(r.status==="unknown"){setSummary("Unknown · "+r.reason);return;}
         setSummary("Root enclosed in ["+exactText(r.bracket.lower)+", "+exactText(r.bracket.upper)+"]\n"+
           "Residual in ["+exactText(r.residual.lower)+", "+exactText(r.residual.upper)+"] · "+r.iterations+" bisections");
@@ -32,6 +34,7 @@ export function NativeNumerics(){
         if(!lo.trim()||!hi.trim())throw Error("Enter both bounds.");
         const breakpoints=cuts.trim()?cuts.trim().split(/[ ,]+/).map(Number):[];
         const r=integrateEmbedded({expression:p.ast,variable:"x",lower:Number(lo),upper:Number(hi),breakpoints});
+        recordStudy("Quadrature",{text,lo,hi,breakpoints},r,r.status);
         setSummary([r.status+" · "+r.reason,r.estimate===null?"No complete estimate":
           "Estimate "+r.estimate+" · estimated error "+r.estimatedError,
           r.panels.length+" intervals · "+r.evaluations+" evaluations"].join("\n"));

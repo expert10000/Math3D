@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {useEffect,useRef,useState} from "react";
 import type {Request} from "@math3d/core/mathExecution";
 import type {Policy,Inventory} from "../kernel/mathRuntime";
@@ -18,7 +19,11 @@ export function NativeStudyComparison({request,policy,inventory}:{request:Reques
     setBusy(true);setResults(undefined);setMessage("");
     try{
       const rows=await compareProviders(request,policy,inventory,window.mathExecution,job.signal,["native","wolfram"]);
-      if(!job.signal.aborted)setResults(rows);
+      if(!job.signal.aborted){
+        setResults(rows);
+        recordStudy("Provider comparison",request,rows.map(r=>({provider:r.provider,result:r.run?.primary.output,check:r.result})),
+          rows.find(r=>r.comparison)?.comparison?.status??"unavailable","Native + Wolfram");
+      }
     }catch(e){if(!job.signal.aborted)setMessage(String(e));}
     finally{controller.current=null;setBusy(false);}
   }
@@ -28,7 +33,9 @@ export function NativeStudyComparison({request,policy,inventory}:{request:Reques
       if(file.size>65536)throw Error("Oversized reference.");
       const record=JSON.parse(await file.text());
       if(record?.name!=="numerical-reference"||record.schemaVersion!==1)throw Error("Choose numerical-reference.json.");
-      setReference(compareNativeNumerics(record.result.wire));
+      const result=compareNativeNumerics(record.result.wire);
+      setReference(result);
+      recordStudy("Numerical comparison",result.wire,result.rows,result.passes?"agreement":"discrepancy","Native + imported reference");
     }catch(e){setMessage(String(e));}
   }
   return <details className="lab-card native-study"><summary>Native and Wolfram · Side by side</summary>

@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {useState} from "react";
 import {matrixStudy} from "../kernel/nativeExplorer";
 import "./NativeExplorer.css";
@@ -10,7 +11,7 @@ export function MatrixExplorer(){
   return <details className="lab-card native-study"><summary>Matrix and SVD Explorer</summary>
     <form onChange={()=>{setResult(undefined);setError("");}} onSubmit={e=>{
       e.preventDefault();
-      try{setResult(matrixStudy(text,tol));}catch(e){setError(String(e));}
+      try{const result=matrixStudy(text,tol);setResult(result);recordStudy("Matrix SVD",{text,tol},result);}catch(e){setError(String(e));}
     }}>
       <label>Matrix · one row per line<textarea rows={4} maxLength={4096} value={text} spellCheck={false}
         onChange={e=>setText(e.target.value)}/></label>
@@ -73,7 +74,9 @@ export function OdeExplorer(){
     </div>
     <p>Use t, y and optional v. Separate equations with a semicolon and initial values with a comma.</p>
     <form onSubmit={e=>{e.preventDefault();try{
-      const result=odeStudy(input);setResult(result);setIndex(Math.max(0,result.trajectory.length-1));
+      const result=odeStudy(input);setResult(result);
+      recordStudy("ODE",input,{final:result.finalPoint,event:result.event,accepted:result.acceptedSteps,rejected:result.rejectedSteps,
+        drift:result.maxEnergyDrift,reason:result.reason},result.status);setIndex(Math.max(0,result.trajectory.length-1));
     }catch(e){setError(String(e));}}}>
       <label>Integrator<select value={input.method} onChange={e=>edit({method:e.target.value as typeof input.method,level:""})}>
         <option value="adaptive-rk4">Adaptive RK4</option><option value="rk4">RK4</option><option value="euler">Euler</option>
@@ -116,7 +119,7 @@ export function OptimizationExplorer(){
       <button type="button" onClick={()=>edit({...boxExample,objective:"(1-x)^2+100*(y-x^2)^2",initial:"-1.2,1",
         constrained:false,lower:"-2,-2",upper:"2,2"})}>Rosenbrock valley</button>
     </div>
-    <form onSubmit={e=>{e.preventDefault();try{setResult(optimizationStudy(input));}catch(e){setError(String(e));}}}>
+    <form onSubmit={e=>{e.preventDefault();try{const result=optimizationStudy(input);setResult(result);recordStudy("Optimization",input,{final:result.finalPoint,reason:result.reason},result.status);}catch(e){setError(String(e));}}}>
       <label>Algorithm<select value={input.method} onChange={e=>edit({method:e.target.value as typeof input.method})}>
         <option value="safeguarded-newton">Safeguarded Newton</option><option value="gradient-descent">Gradient descent</option>
       </select></label>

@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {useState,useMemo} from "react";
 import {movingSection,torusControl,replayExperiment,saveExperiment} from "../projects/geometryExperiment";
 
@@ -24,11 +25,16 @@ export function GeometryExperiments(){
       const restored=replayExperiment(await file.text());
       if("surface" in restored)select([...runs,restored]);
       else {setHeight(restored.data.plane.c);setIndex(restored.data.probe?.index??0);}
+      recordStudy("Offline replay",restored.data.kind,restored.data,"matched");
       setMessage("Offline replay matched the saved Project.");
     }catch(e){setMessage(String(e));}
   }
   return <details className="lab-card"><summary>Geometry studies · Torus and moving section</summary>
-    <form onSubmit={e=>{e.preventDefault();try{select([...runs,torusControl(Number(major),Number(minor))]);}
+    <form onSubmit={e=>{e.preventDefault();try{
+        const run=torusControl(Number(major),Number(minor));select([...runs,run]);
+        const {map,...summary}=run.data;
+        recordStudy("Atlas torus",{major,minor},summary,Object.values(summary.checks).every(Boolean)?"passed":"failed");
+      }
       catch(e){setMessage(String(e));}}}>
       <label>Major radius R<input required type="number" step="any" value={major} onChange={e=>setMajor(e.target.value)}/></label>
       <label>Tube radius r<input required type="number" step="any" value={minor} onChange={e=>setMinor(e.target.value)}/></label>
@@ -55,7 +61,8 @@ export function GeometryExperiments(){
     <label>Plane z = {height}<input type="range" min={-4} max={8} step={.05} value={height}
       onChange={e=>{setHeight(Number(e.target.value));setIndex(0);setMessage("");}}/></label>
     <SectionView data={section.data} select={setIndex}/>
-    <button type="button" onClick={()=>download(saveExperiment(section),"section")}>Save section Project</button>
+    <button type="button" onClick={()=>{download(saveExperiment(section),"section");
+      recordStudy("Moving section",{height,index},{kind:section.data.section,radius:section.data.radius,probe:section.data.probe},"exported");}}>Save section Project</button>
     <label>Replay offline<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void replay(f);e.target.value="";}}/></label>
     <p role="status">{message}</p>
   </details>;

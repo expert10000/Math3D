@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {useState} from "react";
 import type {Graph2DDomain} from "@math3d/core";
 import {graphStudy,graphRoots} from "../kernel/nativeGraph";
@@ -8,12 +9,14 @@ export function NativeGraphStudy({source,domain}:{source:string;domain:Graph2DDo
   const [r,setResult]=useState<ReturnType<typeof graphStudy>>(),[error,setError]=useState("");
   return <details className="native-study"><summary>Native calculus · Area and roots</summary>
     <form onChange={()=>{setResult(undefined);setCertificate(undefined);setError("");}} onSubmit={e=>{
-      e.preventDefault();setError("");try{setResult(graphStudy(source,domain,lo,hi));}catch(e){setError(String(e));}
+      e.preventDefault();setError("");try{const s=graphStudy(source,domain,lo,hi);setResult(s);
+        recordStudy("Graph integral",{source,domain,lo,hi},s.result,s.result.status);}catch(e){setError(String(e));}
     }}>
       <label>From x<input required type="number" step="any" value={lo} onChange={e=>setLo(e.target.value)}/></label>
       <label>To x<input required type="number" step="any" value={hi} onChange={e=>setHi(e.target.value)}/></label>
       <button>Integrate selected function</button>
-      <button type="button" onClick={()=>{setError("");try{setCertificate(graphRoots(source,domain,lo,hi));}
+      <button type="button" onClick={()=>{setError("");try{const s=graphRoots(source,domain,lo,hi);setCertificate(s);
+        recordStudy("Graph roots",{source,domain,lo,hi},s,"certified");}
         catch(e){setError(String(e));}}}>Isolate polynomial roots</button>
     </form>
     {error&&<p role="alert">{error}</p>}
