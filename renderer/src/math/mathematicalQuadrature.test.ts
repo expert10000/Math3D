@@ -63,3 +63,20 @@ describe("MK-C03 native quadrature", () => {
     expect(run("x", {}, {}, { deadlineMs: 0 }).reason).toBe("deadline");
   });
 });
+
+describe("MK-Q01 independent oscillation regressions (#153)", () => {
+  for (const method of ["trapezoid", "simpson", "adaptive-simpson"] as const) {
+    for (const initialPanels of [4, 6, 10]) for (const m of [32, 96, 480]) {
+      it(`${method}, n=${initialPanels}, cos(${m}πx) has zero integral`, () => {
+        const r = run(`cos(${m}*pi*x)`, { method, initialPanels });
+        if (r.status === "converged") {
+          expect(r.value).not.toBeNull();
+          expect(Math.abs(r.value!)).toBeLessThanOrEqual(1e-8);
+        } else {
+          expect(r.status).toBe("unconverged");
+          expect(r.value).toBeNull();
+        }
+      });
+    }
+  }
+});
