@@ -1,0 +1,36 @@
+import {it} from "vitest";
+import assert from "node:assert/strict";
+import {runFieldStudy,fieldBuffers,type FieldReply,type FieldInput} from "./fieldStudy";
+import {fieldStudyClient,type FieldDelivery} from "./fieldStudyClient";
+const input:FieldInput={n:16,domain:"square",orientation:1};
+it("transfers indexed buffers with the same accepted field as a direct calculation",()=>{
+  for(const domain of ["square","cylinder"] as const){
+    const a=runFieldStudy({...input,domain}),b=runFieldStudy({...input,domain});
+    const result=structuredClone(a,{transfer:fieldBuffers(a)});
+    assert.equal(a.positions.byteLength,0);
+    assert.deepEqual(result.grid,b.grid);assert.deepEqual(result.positions,b.positions);
+    assert.ok(result.indices.every(i=>i<result.positions.length/3));
+    assert.deepEqual(result.identities,b.identities);
+  }
+  assert.throws(()=>runFieldStudy({...input,n:4096}));
+});
+it("terminates stale workers, cancels cache delivery and isolates the two cached results",async()=>{
+  let stops=0;
+  const queue:(()=>void)[]=[];
+  const client=fieldStudyClient(()=>({
+    onerror:null,onmessage:null,terminate(){stops++;},
+    postMessage(data){queue.push(()=>this.onmessage?.({data:{result:runFieldStudy(data),sent:0}} as MessageEvent<FieldReply>));}
+  }));
+  const received:FieldDelivery[]=[];
+  const run=(n:number)=>client.run({...input,n},r=>received.push(r),m=>assert.fail(m));
+  run(8);run(16);queue.shift()!();queue.shift()!();
+  assert.equal(stops,2);assert.equal(received.length,1);
+  received[0].result.grid.values.fill(0);
+  run(16);client.cancel();await Promise.resolve();assert.equal(received.length,1);
+  run(16);await Promise.resolve();
+  assert.ok(received[1].cached&&received[1].result.grid.values[0]>0);
+  run(8);queue.shift()!();run(32);queue.shift()!();
+  assert.equal(client.cacheSize(),2);
+  run(16);assert.equal(queue.length,1);client.cancel();queue.shift()!();
+  assert.equal(received.length,4);
+});
