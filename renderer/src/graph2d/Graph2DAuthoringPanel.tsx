@@ -356,8 +356,13 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
   };
   return <div className="graph2d-authoring" data-palette={palette} data-modal-only={placement === "modal-only"}>
     {placement !== "modal-only" && <>
-    {labDraft && <button type="button" disabled={!onCommit || open || choosing} onClick={()=>{
-      beginCreate(); setDraft({...initialDraft(), label:"Kernel Lab", expression:labDraft.formula});
+    {labDraft && !labDraft.field && <button type="button" disabled={!onCommit || open || choosing} onClick={()=>{
+      if(labDraft.pieces){
+        beginCreatePiecewise();setPiecewiseDraft({...initialPiecewiseDraft(),label:"Wolfram derivative",pieces:labDraft.pieces});
+      }else{
+        beginCreate();const initial=initialDraft();
+        setDraft({...initial,label:"Kernel Lab",expression:labDraft.formula,domain:labDraft.domain??initial.domain});
+      }
       stageLabDraft("graph");
     }}>Review Kernel Lab function · {labDraft.formula.slice(0,60)}</button>}
     <div className="graph2d-left-palette" role="group" aria-label="Graph left panel palette">

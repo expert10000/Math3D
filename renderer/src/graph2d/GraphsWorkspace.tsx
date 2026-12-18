@@ -1,3 +1,4 @@
+import {stageLabDraft,useLabDraft} from "../kernel/labDraft";
 import { GraphNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
 import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
 import { graph2DLocalPointer } from "./graph2dPointerCoordinates";
@@ -936,6 +937,14 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     setLinkedExplorerProbe(current => current ?? openVectorField3DRequest.document.workspace?.linkedProbe ?? null);
     setVectorField3DOpen(true);
   }, [openVectorField3DRequest?.token]);
+  const labField=useLabDraft("graph")?.field;
+  useEffect(()=>{
+    if(!labField)return;
+    setVectorField3DDocument(labField);
+    setLinkedExplorerProbe(null);
+    setVectorField3DOpen(true);
+    stageLabDraft("graph");
+  },[labField]);
   const scientificImportAvailable = typeof window !== "undefined" && !!window.scientificScenes?.openGraphDataset;
   const scientificSelected = scientificImport?.datasets.find(item => `${item.datasetId}:${item.component}` === scientificDatasetId);
   const scientificManifest = useMemo(() => scientificImport ? parseScientificSceneManifest(scientificImport.manifestJson) : null,

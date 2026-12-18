@@ -1,3 +1,4 @@
+import {WolframTransfer} from "./WolframTransfer";
 import {NativeNumerics} from "./NativeNumerics";
 import {CatenoidStudyPanel} from "./CatenoidStudyPanel";
 import { ExactStudies } from "./ExactStudies";
@@ -179,6 +180,7 @@ export function KernelLab(props:Props) {
       </form>
       <ExactStudies/>
       <NativeNumerics/>
+      <WolframTransfer onGraph={props.onGraph}/>
       <CatenoidStudyPanel onWorkbook={props.onWorkbook}/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
