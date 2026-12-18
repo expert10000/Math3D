@@ -1,8 +1,49 @@
 import { expect, test } from "@playwright/test";
-import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
-import { readFileSync, existsSync } from "node:fs";
+import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const { getGraph2DPresetCatalog, instantiateGraph2DPreset } = require(resolve("packages/core/src/index.ts"));
+
+// Electron creates the destination before it finishes writing it. Await the
+// actual DownloadItem terminal state, not the appearance of a file on disk.
+type PublicationDownload = { path: string; state: string };
+type PublicationDownloadGlobal = typeof globalThis & { __math3dPublicationDownload?: PublicationDownload };
+
+async function preparePublicationDownload(app: LaunchedSurfaceApp, path: string) {
+  await app.app.evaluate(({ session }, target) => {
+    const receiver = globalThis as PublicationDownloadGlobal;
+    const download = { path: target, state: "waiting" };
+    receiver.__math3dPublicationDownload = download;
+    session.defaultSession.once("will-download", (_event, item) => {
+      item.setSavePath(target);
+      download.state = "started";
+      item.once("done", (_doneEvent, state) => { download.state = state; });
+    });
+  }, path);
+}
+
+async function readCompletedPublication(app: LaunchedSurfaceApp, path: string): Promise<Buffer> {
+  await expect.poll(
+    () => app.app.evaluate(() => (globalThis as PublicationDownloadGlobal).__math3dPublicationDownload),
+    { message: `Electron publication download must complete: ${path}` },
+  ).toEqual({ path, state: "completed" });
+
+  // Even after done, Windows can briefly retain a file handle. Retry only
+  // a transient not-yet-readable destination; other I/O errors remain failures.
+  // Read once into a buffer so the assertions inspect the same completed bytes.
+  let bytes: Buffer | undefined;
+  await expect.poll(() => {
+    try {
+      bytes = readFileSync(path);
+      return bytes.length;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EBUSY" || code === "ENOENT") return 0;
+      throw error;
+    }
+  }, { message: `Completed publication must contain readable bytes: ${path}` }).toBeGreaterThan(0);
+  return bytes!;
+}
 
 test("G2D36 Electron saves all publication formats without changing its Graph checkpoint", async ({}, info) => {
   const app = await launchSurfaceApp();
@@ -17,11 +58,11 @@ test("G2D36 Electron saves all publication formats without changing its Graph ch
     const snapshot = await dialog.locator("code").textContent();
     for (const format of ["svg", "png", "csv", "html"]) {
       const path = resolve(info.outputPath(`publication.${format}`));
-      await app.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), path);
+      await preparePublicationDownload(app, path);
       await dialog.getByRole("button", { name: format === "html" ? "Export HTML report" : `Export ${format.toUpperCase()}`, exact: true }).click();
-      await expect.poll(() => existsSync(path) && readFileSync(path).length > 0).toBe(true);
-      if (format === "png") expect([...readFileSync(path).subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-      else expect(readFileSync(path, "utf8")).toContain(snapshot!);
+      const bytes = await readCompletedPublication(app, path);
+      if (format === "png") expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      else expect(bytes.toString("utf8")).toContain(snapshot!);
     }
     await page.screenshot({ path: info.outputPath("export-dialog.png") });
     expect(await page.evaluate(() => localStorage.getItem("math3d.mixed-workspace.v1"))).toBe(before);
@@ -49,10 +90,9 @@ test("GGL14 presentation exits accessibly and capture recipe matches publication
     const dialog=page.getByTestId("graph2d-export");
     await expect(dialog.getByRole("button",{name:"Export capture recipe JSON"})).toBeEnabled();
     const path=resolve(info.outputPath("capture.json"));
-    await app.app.evaluate(({session},path)=>session.defaultSession.once("will-download",(_event,item)=>item.setSavePath(path)),path);
+    await preparePublicationDownload(app, path);
     await dialog.getByRole("button",{name:"Export capture recipe JSON"}).click();
-    await expect.poll(()=>existsSync(path)).toBe(true);
-    const recipe=JSON.parse(readFileSync(path,"utf8"));
+    const recipe=JSON.parse((await readCompletedPublication(app, path)).toString("utf8"));
     expect(recipe.format).toBe("math3d.graph2d-capture-recipe");
     expect(recipe.snapshotId).toBe(await dialog.locator("code").textContent());
     expect(recipe.view.publicationTheme).toBe("light");

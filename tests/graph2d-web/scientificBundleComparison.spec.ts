@@ -130,9 +130,27 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     await page.evaluate(({ id, bytes }) => localStorage.setItem(`math3d.project.v1.payload.${id}`, bytes), { id: ownerId, bytes: savedBytes });
 
     panel = await upload(page, bFiles, "current");
-    await expect(panel.getByTestId("project-import-preview")).toContainText("Scientific data for current Project");
+    const appendPreview = panel.getByTestId("project-import-preview");
+    await expect(appendPreview).toContainText("Scientific data for current Project");
     expect(await active(page)).toBe(before);
     await panel.getByTestId("project-import-open").click();
+    // Opening is an asynchronous, transactional operation (source verification,
+    // backup, IndexedDB commit and workspace restore). Wait for the actual review
+    // sheet to close, with the normal bounded action budget, before checking its
+    // final receipt. An error leaves the sheet open and still fails this test.
+    try {
+      await expect(appendPreview).toBeHidden({ timeout: 30_000 });
+    } catch (error) {
+      // Retain the last completed transaction phases for a genuine hang/failure.
+      const timings = await page.evaluate(() => performance.getEntriesByType("measure")
+        .filter(entry => entry.name.startsWith("project-open:"))
+        .map(entry => ({ name: entry.name, duration: entry.duration }))).catch(() => []);
+      const receipt = await panel.getByTestId("project-message").textContent({ timeout: 1_000 }).catch(() => null);
+      await test.info().attach("scientific-append-transaction", {
+        body: JSON.stringify({ receipt, timings }, null, 2), contentType: "application/json",
+      });
+      throw error;
+    }
     await expect(panel.getByTestId("project-message")).toContainText("Added verified scientific datasets");
     const combined = parseMath3DProject(await active(page));
     expect(combined.identity.id).toBe(ownerId);

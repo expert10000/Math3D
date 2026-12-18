@@ -308,7 +308,7 @@ test("Geometry pick readout commits object, face, edge, and vertex modes", async
 });
 
 for (const mode of ["face", "edge", "vertex"] as const) {
-  test(`Geometry Draft shows hovered and multiple selected sphere ${mode} picks`, async () => {
+  test(`Geometry Draft shows hovered and multiple selected sphere ${mode} picks`, async ({}, testInfo) => {
     const profileDir = mkdtempSync(path.join(os.tmpdir(), `math3d-e2e-${mode}-highlight-`));
     let app: ElectronApplication | null = null;
     try {
@@ -316,9 +316,11 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       app = launched.app;
       const { page } = launched;
       await resetStorage(page);
+      // Roomy desktop fixture for genuine pixel/pointer acceptance, not compact-layout testing.
       await page.setViewportSize({ width: 1680, height: 1100 });
       await openProceduralGeometry(page, "sphere");
       await collapseGeometryTasks(page);
+      await configureGeometryViewerForConstructionPicking(page);
       await fitGeometryViewport(page);
       await setGeometryViewportQuality(page, "Draft");
       await selectPickMode(page, mode);
@@ -328,13 +330,54 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       const hoverLabelPattern = mode === "edge" ? /^Sphere edge \[\d+,\s*\d+\]$/i : new RegExp(`^Sphere ${mode} #\\d+$`, "i");
       const hoverEntity = page.getByTestId("geometry-pick-hover").getByText(hoverLabelPattern);
       const box = await surfaceViewerPickBox(page);
+      expect(box.width, "Sphere picking needs a usable canvas width").toBeGreaterThan(120);
+      expect(box.height, "Sphere picking needs a usable canvas height below the toolbars").toBeGreaterThan(120);
+      // Observe genuine canvas events only (no synthetic hover or application
+      // state changes). If capture loses the hover, retain the evidence.
+      const readPointerEvidence = await page.evaluateHandle(() => {
+        const events: Array<{ type: string; x: number; y: number; time: number }> = [];
+        for (const type of ["pointerenter", "pointermove", "pointerleave"]) {
+          document.addEventListener(type, event => {
+            if (!(event instanceof PointerEvent) || !event.isTrusted ||
+                !(event.target instanceof HTMLCanvasElement) ||
+                !event.target.closest('[data-testid="surface-viewer-canvas-host"]')) return;
+            events.push({ type, x: event.clientX, y: event.clientY, time: performance.now() });
+            if (events.length > 32) events.shift();
+          }, true);
+        }
+        return events;
+      });
       const idPattern = mode === "edge" ? /\[\d+,\s*\d+\]/ : /#\d+/;
-      const candidates = pointGrid(box).filter(point =>
-        point.x > box.x + 14 && point.x < box.x + box.width - 14 &&
-        point.y > box.y + 14 && point.y < box.y + box.height - 14);
-      const findPick = async (previous?: { x: number; y: number; id: string }) => {
+      type CanvasBounds = { x: number; y: number; width: number; height: number };
+      type RealPick = { x: number; y: number; id: string; canvas: CanvasBounds };
+      const readCanvasBounds = async (): Promise<CanvasBounds> => {
+        const canvas = await page.getByTestId("surface-viewer-canvas-host").locator("canvas").boundingBox();
+        if (!canvas || canvas.width <= 0 || canvas.height <= 0) throw new Error("Missing live pick canvas bounds.");
+        return canvas;
+      };
+      // The context toolbar may grow after committing a vertex, moving and
+      // resizing the canvas. The viewer preserves camera pose/vertical FOV on
+      // resize (camera.aspect changes), so reproject around the new canvas
+      // center using the height ratio, rather than looking at a stale screen
+      // coordinate. No pixel search, radius increase or color relaxation.
+      const currentPickPoint = (pick: RealPick, canvas: CanvasBounds) => {
+        const scale = canvas.height / pick.canvas.height;
+        return {
+          x: canvas.x + canvas.width / 2 + (pick.x - pick.canvas.x - pick.canvas.width / 2) * scale,
+          y: canvas.y + canvas.height / 2 + (pick.y - pick.canvas.y - pick.canvas.height / 2) * scale,
+        };
+      };
+      const findPick = async (previous?: RealPick): Promise<RealPick> => {
+        const currentBox = await surfaceViewerPickBox(page);
+        expect(currentBox.width).toBeGreaterThan(120);
+        expect(currentBox.height).toBeGreaterThan(120);
+        const canvas = await readCanvasBounds();
+        const previousPoint = previous ? currentPickPoint(previous, canvas) : undefined;
+        const candidates = pointGrid(currentBox).filter(point =>
+          point.x > currentBox.x + 14 && point.x < currentBox.x + currentBox.width - 14 &&
+          point.y > currentBox.y + 14 && point.y < currentBox.y + currentBox.height - 14);
         for (const point of candidates) {
-          if (previous && Math.hypot(previous.x - point.x, previous.y - point.y) < 40) continue;
+          if (previousPoint && Math.hypot(previousPoint.x - point.x, previousPoint.y - point.y) < 40) continue;
           await page.mouse.move(point.x, point.y);
           if (mode !== "vertex") await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
           let id: string | undefined;
@@ -349,7 +392,10 @@ for (const mode of ["face", "edge", "vertex"] as const) {
           } catch {
             continue;
           }
-          if (id) return { ...point, id };
+          if (id) {
+            expect(await readCanvasBounds(), "Canvas must be stable during the real hover pick").toEqual(canvas);
+            return { ...point, id, canvas };
+          }
         }
         throw new Error(`The sphere did not expose a distinct ${mode} pick.`);
       };
@@ -367,21 +413,82 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         `Tooltip ${JSON.stringify(tooltipBox)} must clear pointer ${JSON.stringify(first)}`).toBe(true);
       }
 
-      const countHighlightPixels = async (point: { x: number; y: number }, color: "hover" | "selected") => {
+      let lastCapture: Buffer | undefined;
+      let lastCaptureEvidence: Record<string, unknown> | undefined;
+      const readCaptureViewport = (point: { x: number; y: number }) => page.evaluate(({ x, y }) => {
+        const canvas = document.querySelector('[data-testid="surface-viewer-canvas-host"] canvas');
+        const target = document.elementFromPoint(x, y);
+        const bounds = canvas?.getBoundingClientRect();
+        return {
+          time: performance.now(), width: window.innerWidth, height: window.innerHeight,
+          devicePixelRatio: window.devicePixelRatio, visualScale: window.visualViewport?.scale,
+          canvas: bounds && { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+          pointerTarget: target?.tagName, pointerTargetTestId: target?.closest('[data-testid]')?.getAttribute("data-testid"),
+        };
+      }, point);
+      const countHighlightPixels = async (pick: RealPick, color: "hover" | "selected") => {
         const radius = mode === "face" ? 22 : 15;
-        const clip = { x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2 };
-        const { data } = PNG.sync.read(await page.screenshot({ clip, scale: "css" }));
+        const canvas = await readCanvasBounds();
+        const point = color === "hover" ? pick : currentPickPoint(pick, canvas);
+        const left = Math.round(point.x - radius);
+        const top = Math.round(point.y - radius);
+        const size = radius * 2;
+        const hoverLabel = async () => ({
+          readout: await hoverEntity.textContent({ timeout: 100 }).catch(() => null),
+          overlay: mode === "vertex" ? null : await liveHover.getAttribute("data-pick-label", { timeout: 100 }).catch(() => null),
+        });
+        const before = color === "hover" ? await hoverLabel() : null;
+        const viewportBefore = await readCaptureViewport(point);
+        // CDP's small-clip capture can change the compositor's capture viewport.
+        // Capture the complete current CSS viewport instead and read exactly
+        // the same local square in Node, without moving the real pointer.
+        lastCapture = await page.screenshot({ scale: "css", caret: "initial" });
+        const viewportAfter = await readCaptureViewport(point);
+        const after = color === "hover" ? await hoverLabel() : null;
+        const { data, width, height } = PNG.sync.read(lastCapture);
+        lastCaptureEvidence = { pick, point, canvas, color, before, after, viewportBefore, viewportAfter, width, height, left, top, size };
+        expect(viewportBefore.canvas).toEqual(canvas);
+        expect(viewportAfter.canvas).toEqual(canvas);
+        expect(width).toBe(viewportBefore.width);
+        expect(height).toBe(viewportBefore.height);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(left + size).toBeLessThanOrEqual(width);
+        expect(top + size).toBeLessThanOrEqual(height);
         let pixels = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-          if (color === "hover" ? r > 225 && g >= 155 && g < 215 && b < 90
-            : r < 60 && g > 155 && b > 190 && b - g >= 10 && b - g < 65) pixels++;
+        for (let y = top; y < top + size; y++) {
+          for (let x = left; x < left + size; x++) {
+            const i = (y * width + x) * 4;
+            const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+            if (color === "hover" ? r > 225 && g >= 155 && g < 215 && b < 90
+              : r < 60 && g > 155 && b > 190 && b - g >= 10 && b - g < 65) pixels++;
+          }
         }
+        lastCaptureEvidence.pixels = pixels;
+        if (color === "hover" && (before?.readout?.match(idPattern)?.[0] !== pick.id ||
+            after?.readout?.match(idPattern)?.[0] !== pick.id ||
+            (mode !== "vertex" && (before?.overlay?.match(idPattern)?.[0] !== pick.id ||
+              after?.overlay?.match(idPattern)?.[0] !== pick.id)))) return 0;
         return pixels;
       };
-      if (mode === "vertex") {
-        await expect.poll(() => countHighlightPixels(first, "hover")).toBeGreaterThan(14);
-      } else {
+      const expectHighlight = async (point: RealPick, color: "hover" | "selected", visible = true) => {
+        try {
+          const observed = expect.poll(() => countHighlightPixels(point, color));
+          if (visible) await observed.toBeGreaterThan(14);
+          else await observed.toBeLessThan(8);
+        } catch (error) {
+          const pointerEvents = await readPointerEvidence.jsonValue().catch(() => null);
+          await testInfo.attach("highlight-capture-evidence", {
+            body: JSON.stringify({ ...lastCaptureEvidence, pointerEvents }, null, 2),
+            contentType: "application/json",
+          });
+          if (lastCapture) await testInfo.attach("highlight-capture-viewport", {
+            body: lastCapture, contentType: "image/png",
+          });
+          throw error;
+        }
+      };
+      if (mode !== "vertex") {
         await expect(liveHover).toHaveAttribute("data-pick-label", `Sphere ${mode} ${first.id}`);
         await expect(liveHover).toBeVisible();
         const paintedPixels = await liveHover.evaluate(element => {
@@ -396,6 +503,9 @@ for (const mode of ["face", "edge", "vertex"] as const) {
         });
         expect(paintedPixels).toBeGreaterThan(14);
       }
+      // Bitmap evidence is additional; require the actual composited viewport too.
+      await expect(hoverEntity).toContainText(first.id);
+      await expectHighlight(first, "hover");
 
       await page.mouse.click(first.x, first.y);
       const committed = page.getByTestId(`geometry-pick-${mode}`);
@@ -406,6 +516,8 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       await expect(page.getByTestId("unified-selection-inspector").getByText("Technical IDs")).toBeVisible();
       const second = await findPick(first);
       if (mode !== "vertex") {
+        // Additional deterministic frame-coalescing regression from main:
+        // actual hover discovery and pixel acceptance above remain genuine pointer events.
         const nextFrame = await liveHover.evaluate(async (overlay, targets) => {
           const viewport = overlay.previousElementSibling?.querySelector("canvas");
           if (!viewport) throw new Error("Missing pick viewport");
@@ -420,12 +532,13 @@ for (const mode of ["face", "edge", "vertex"] as const) {
             label: overlay.getAttribute("data-pick-label"),
             popupVisible: popup ? getComputedStyle(popup).visibility === "visible" : false,
           };
-        }, [second, first, second]);
+        }, [second, currentPickPoint(first, await readCanvasBounds()), second]);
         expect(nextFrame).toEqual({ label: `Sphere ${mode} ${second.id}`, popupVisible: false });
         await expect(hoverEntity).toContainText(second.id);
         if (mode === "edge") await expect(tooltip).toContainText(second.id);
       }
-      const clickWith = async (point: { x: number; y: number }, key: "Shift" | "Control") => {
+      const clickWith = async (pick: RealPick, key: "Shift" | "Control") => {
+        const point = currentPickPoint(pick, await readCanvasBounds());
         await page.keyboard.down(key);
         try { await page.mouse.click(point.x, point.y); }
         finally { await page.keyboard.up(key); }
@@ -446,14 +559,15 @@ for (const mode of ["face", "edge", "vertex"] as const) {
       await toolbar.hover();
       await expect(hoverEntity).toBeHidden();
       if (mode !== "vertex") await expect(liveHover).toBeHidden();
-      await expect.poll(() => countHighlightPixels(first, "selected")).toBeGreaterThan(14);
-      await expect.poll(() => countHighlightPixels(second, "selected")).toBeGreaterThan(14);
+      await expectHighlight(first, "selected");
+      await expectHighlight(second, "selected");
 
       await clickWith(second, "Control");
       await expect(count).toHaveText(`1 ${mode} selected`);
       await toolbar.hover();
-      await expect.poll(() => countHighlightPixels(first, "selected")).toBeGreaterThan(14);
-      await expect.poll(() => countHighlightPixels(second, "selected")).toBeLessThan(8);
+      await expectHighlight(first, "selected");
+      await expectHighlight(second, "selected", false);
+      await readPointerEvidence.dispose();
     } finally {
       if (app) await app.close().catch(() => undefined);
       await removeProfileDir(profileDir);
