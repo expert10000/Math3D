@@ -1,3 +1,4 @@
+import { stageLabDraft, useLabDraft } from "../../kernel/labDraft";
 import { MathRuntimeManager } from "../../components/MathRuntimeManager";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { isLocalSageOperation } from "../../integrations/sage/sageClient";
@@ -64,6 +65,7 @@ const SageSymbolicPanel: React.FC<{
     isLocalSageOperation(operations[0]?.id ?? "sage.symbolic.simplify") ? "local" : "docker"
   );
   const [operation, setOperation] = useState<SageSymbolicOperation>(operations[0]?.id ?? "sage.symbolic.simplify");
+  const labDraft = useLabDraft("algebra");
   const [expression, setExpression] = useState(DEFAULT_EXPRESSION);
   const [coefficientsText, setCoefficientsText] = useState("-1, 0, 1");
   const [variablesText, setVariablesText] = useState("x");
@@ -210,6 +212,10 @@ const SageSymbolicPanel: React.FC<{
       <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Symbolic Mathematics</summary>
       <div style={{ marginTop: 8, display: "grid", gap: 8, fontSize: 11 }}>
         <div style={{ display: "grid", gap: 3, padding: "7px 8px", borderRadius: 7, background: "#eef6ff" }}>
+          {workbench==="cas" && labDraft && <button type="button" disabled={busy!=="none"} onClick={()=>{
+            setExpression(labDraft.formula); setVariablesText("x"); setResponse(null); setError(null);
+            setOperation("sage.symbolic.simplify"); stageLabDraft("algebra");
+          }}>Load Kernel Lab expression · {labDraft.formula.slice(0,60)}</button>}
           {workbench && <MathRuntimeManager workbench={workbench}
             sourceExpression={sourceExpression ?? (expression === DEFAULT_EXPRESSION ? undefined : expression)}
             sourceId={sourceExpression ? sourceProvenance?.id : undefined}

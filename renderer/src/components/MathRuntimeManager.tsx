@@ -26,6 +26,7 @@ const hints: Partial<Record<Method, string>> = {
 };
 type Context = {
   workbench?: string;
+  settingsOnly?: boolean;
   sourceId?: string;
   sourceExpression?: string;
   matrixJson?: string;
@@ -35,7 +36,7 @@ type Receipt = Awaited<ReturnType<typeof executeMath>> & {
 };
 
 export function MathRuntimeManager({ workbench = "Scientific Computation", sourceExpression,
-    sourceId, matrixJson }: Context = {}) {
+    sourceId, matrixJson, settingsOnly }: Context = {}) {
   const { inventory, policy, scanning, temporary } = useSyncExternalStore(subscribeRuntime, runtimeSnapshot, runtimeSnapshot);
   const [method, setMethod] = useState<Method>(workbench === "quantum" ? "eigenvalues" :
     workbench === "number_theory" ? "rationalRoots" : "differentiate");
@@ -95,7 +96,8 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
     </details>)}
     <fieldset disabled={!!busy || scanning} style={{ display: "grid", gap: 8, minWidth: 0 }}
       onChange={() => { setError(""); setReceipt(undefined); }}>
-      <legend>Mathematical operation</legend>
+      <legend>{settingsOnly?"Execution policy":"Mathematical operation"}</legend>
+      {!settingsOnly && <>
       {sourceExpression && <button type="button" onClick={() => {
         setExpression(sourceExpression); if (isMatrix) setMethod("differentiate");
         setReceipt(undefined); setError("");
@@ -120,10 +122,11 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
           onChange={e => setDigits(Number(e.target.value))} /></label>
       </>}
       {hints[method] && <small>{hints[method]}</small>}
+      </>}
       {(Object.keys(flags) as (keyof typeof flags)[]).map(k => <label key={k}>
         <input type="checkbox" checked={policy[k]} onChange={e => savePolicy({ ...policy, [k]: e.target.checked })} /> {flags[k]}
       </label>)}
-      <button type="button" onClick={() => void run()}>Run operation</button>
+      {!settingsOnly && <button type="button" onClick={() => void run()}>Run operation</button>}
     </fieldset>
     {busy && <p role="status">{busy}… {controller.current &&
       <button type="button" onClick={() => controller.current?.abort()}>Cancel operation</button>}</p>}

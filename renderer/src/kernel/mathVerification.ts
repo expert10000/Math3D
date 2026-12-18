@@ -1,4 +1,4 @@
-import { addExact, multiplyExact, compareExact, makeExactRational, structuralHash,
+import { subtractExact, addExact, multiplyExact, compareExact, makeExactRational, structuralHash,
   type MathematicalExactValue as Q } from "@math3d/core";
 import { rational, type Request } from "../../../src/shared/mathExecution";
 import type { normalizeOutput } from "./mathProviders";
@@ -81,11 +81,48 @@ export function torusCheck(n=64): Check {
     " subdivisions gives "+coarse+" and "+fine+". Tolerance is half the refinement change with a 10⁻¹⁰ floor, an empirical estimate."};
 }
 
+// Q matrices in the broker profile have at most eight rows and columns.
+// Expand minors by their first row and memoize subdeterminants, independent
+// of the provider's row reduction or pivot ordering.
+function verifyMatrixScalar(matrix:string[][], value:string, method:"rank"|"determinant") {
+  const m=matrix.length,n=matrix[0].length;
+  if(!m||m>8||!n||n>8||matrix.some(r=>r.length!==n)||(method==="determinant"&&m!==n))throw Error();
+  const a=matrix.map(row);
+  const memo=new Map<number,Q>();
+  function det(rows:number,cols:number):Q {
+    if(!rows)return one;
+    const key=(rows<<8)|cols;
+    const saved=memo.get(key);
+    if(saved)return saved;
+    const i=31-Math.clz32(rows&-rows);
+    let sum:Q=zero,negative=false;
+    for(let j=0;j<n;j++)if(cols&(1<<j)){
+      if(!equal(a[i][j],zero)){
+        const term=multiplyExact(a[i][j],det(rows^(1<<i),cols^(1<<j)));
+        sum=negative?subtractExact(sum,term):addExact(sum,term);
+      }
+      negative=!negative;
+    }
+    memo.set(key,sum);
+    return sum;
+  }
+  if(method==="determinant")return exact(equal(det((1<<m)-1,(1<<n)-1),q(value)),"Determinant","Exact cofactor expansion over Q.");
+  const masks=Array.from({length:1<<Math.max(m,n)},(_,i)=>i);
+  const size=masks.map(x=>x.toString(2).replaceAll("0","").length);
+  for(let k=Math.min(m,n);k>0;k--) {
+    const cols=masks.filter(c=>c<(1<<n)&&size[c]===k);
+    for(const r of masks)if(r<(1<<m)&&size[r]===k)
+      for(const c of cols)if(!equal(det(r,c),zero))return exact(String(k)===value,"Rank","Largest nonzero minor has order "+k+".");
+  }
+  return exact(value==="0","Rank","All entries vanish.");
+}
+
 type Output = ReturnType<typeof normalizeOutput>;
 export function verifyMath(r: Request, output: Output): Check {
   const rule=r.method+" · "+r.domain;
   try {
     const v=output.value;
+    if (r.method==="determinant" || r.method==="rank") return verifyMatrixScalar(r.rows,v as string,r.method);
     if (r.method==="inverse") return matrixCheck(r.rows,v as string[][],"identity");
     const a=row(r.rows[0]);
     if (r.method==="factor") {

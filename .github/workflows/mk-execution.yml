@@ -1,4 +1,4 @@
-name: MK-E execution qualification
+name: Kernel execution and Lab qualification
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,13 @@ on:
     paths:
       - ".github/workflows/mk-execution.yml"
       - "renderer/src/kernel/math*.ts"
+      - "renderer/src/kernel/kernelLab*.ts"
+      - "renderer/src/kernel/providerComparison*.ts"
+      - "renderer/src/kernel/algorithmTrace.ts"
+      - "renderer/src/components/KernelLab.tsx"
+      - "renderer/src/components/AlgorithmExplorer.tsx"
+      - "renderer/src/components/ProviderExplorer.tsx"
+      - "tests/e2e/kernel-lab-desktop.spec.ts"
       - "renderer/src/components/MathRuntimeManager*"
       - "services/math-execution/**"
       - "src/shared/mathExecution.ts"
@@ -36,11 +43,11 @@ jobs:
       - run: npm --prefix renderer ci
       - run: npm run ensure:electron
       - name: Policy, renderer and live Python comparison
-        run: npm --prefix renderer test -- src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
+        run: npm --prefix renderer test -- src/kernel/mathVerification.test.ts src/kernel/kernelLab.test.ts src/kernel/providerComparison.test.ts src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
       - run: npm run typecheck:noemit
       - run: npm run build:core
       - name: Windows source-built Native and Python acceptance
-        run: npx playwright test tests/e2e/math-runtime-desktop.spec.ts --workers=1 --reporter=list,json
+        run: npx playwright test tests/e2e/math-runtime-desktop.spec.ts tests/e2e/kernel-lab-desktop.spec.ts --workers=1 --reporter=list,json
         env:
           MATH3D_LIVE_PROVIDERS: python
           PLAYWRIGHT_JSON_OUTPUT_FILE: mk-e-desktop.json

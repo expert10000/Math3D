@@ -28,3 +28,11 @@ it("never upgrades floating point agreement to proof",()=>{
   assert.equal(torusCheck().status,"numerical-agreement");
   assert.ok(torusCheck(64).residual! < torusCheck(32).residual!);
 });
+it("checks rank and determinant by independent minor expansion",()=>{
+  for(const [method,text] of [["rank","1/2 1 3; 1 2 6"],["determinant","0 1 2; 3 4 5; 6 7 9"]] as const){
+    const r=parseOperation(text,method,"real");
+    const result=normalizeOutput(r,nativeOperation(r));
+    assert.equal(verifyMath(r,result).status,"proven");
+    assert.equal(verifyMath(r,{...result,value:"0"}).status,"discrepant");
+  }
+});
