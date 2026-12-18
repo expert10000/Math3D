@@ -1,3 +1,4 @@
+import {runCatenoidFlow,openCatenoidProject,catenoidParity} from "../../renderer/src/projects/catenoidProject";
 import {scientificOperationMaturity,scienceRunEvidence,SCIENTIFIC_INVENTORY_EVIDENCE} from "@math3d/core";
 import {openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import {parseProjectPackage} from "../../renderer/src/projects/projectResources";
@@ -37,13 +38,24 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli(["verify","replay","compare","review"].includes(args[0]) ? args : [...args, "--url", origin], {
+  const code = await runScientificCli(["verify","replay","compare","review","catenoid"].includes(args[0]) ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
 };
 
 describe("scientific CLI discovery", () => {
+  it("uses the editor flow headlessly and opens the package without its original store",async()=>{
+    const dir=await temporaryFolder("catenoid-"),file=path.join(dir,"study.json");
+    const request="tools/scientific-cli/fixtures/catenoid.json";
+    const result=await run("catenoid","--request",request,"--project",file);
+    expect(result.code).toBe(0);
+    const raw=await readFile(file,"utf8");
+    await rm(file);
+    const saved=openCatenoidProject(raw);
+    expect(saved.index).toBe(67);
+    expect(catenoidParity(saved.report,runCatenoidFlow(JSON.parse(await readFile(request,"utf8"))))).toBe(true);
+  });
   it("reviews each fixture independently and requires every proof from the same run",async()=>{
     const dir=await temporaryFolder("review-");
     for(const [id,fixture] of [["surface.area.spherical-cap","spherical-cap"],["cas.differentiate.polynomial","polynomial-derivative"]]){

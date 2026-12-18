@@ -1,3 +1,4 @@
+import {runCatenoidFlow,exportCatenoidProject,openCatenoidProject} from "../../renderer/src/projects/catenoidProject";
 import {scienceRunEvidence,scientificOperationMaturity,SCIENTIFIC_INVENTORY_EVIDENCE,MATH3D_PLATFORM_DISCOVERY,
   type ScientificOperationDescriptor,exportScienceProject,openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import { apiScientificOperationDocumentation, connectApiScientificOperations } from
@@ -47,6 +48,7 @@ export type CliIo = {
 const usage = `Math3D scientific CLI
 
 Usage:
+  math3d-science catenoid --request FILE --project FILE
   math3d-science operations [--json] [--url ORIGIN]
   math3d-science describe OPERATION_ID [--url ORIGIN]
   math3d-science execute OPERATION_ID --request FILE|-
@@ -161,6 +163,14 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
+    if(command==="catenoid"&&!id&&request&&project&&!output&&!receipt&&!json&&!workflowOptions&&!urlSpecified){
+      const input=await readBoundedJson(request) as Parameters<typeof runCatenoidFlow>[0]&{index:number};
+      const report=runCatenoidFlow(input);
+      const raw=exportCatenoidProject(report,input.index);
+      openCatenoidProject(raw);
+      await writeResult(JSON.parse(raw),project,io);
+      return report.status==="passed"?0:1;
+    }
     if (extra || !["operations", "describe", "execute", "workflow", "verify", "replay", "compare", "review"].includes(command ?? "") ||
         output && receipt || project && (command !== "execute" || output || receipt) ||
         command === "operations" && (id || request || output || receipt || workflowOptions) ||

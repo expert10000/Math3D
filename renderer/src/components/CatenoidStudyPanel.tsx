@@ -2,27 +2,31 @@ import {CatenoidInspection} from "./CatenoidInspection";
 import {catenoidWorkbook} from "../kernel/catenoidInspection";
 import type {Workbook} from "@math3d/workbook";
 import {useState} from "react";
-import {defineCatenoid} from "../kernel/catenoidStudy";
-import {bindCatenoidMesh} from "../kernel/catenoidMesh";
-import {estimateCatenoid,pairedCatenoidErrors} from "../kernel/catenoidErrors";
+import {runCatenoidFlow,exportCatenoidProject,openCatenoidProject} from "../projects/catenoidProject";
 
-type Report=ReturnType<typeof pairedCatenoidErrors>;
+type Report=ReturnType<typeof runCatenoidFlow>;
 export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>void}){
   const [index,setIndex]=useState(0);
   const [radius,setRadius]=useState(1),[azimuth,setGrid]=useState<16|32|64>(16);
   const [report,setReport]=useState<Report>(),[message,setMessage]=useState("");
   function compute(){
     try{
-      const study=defineCatenoid({radius,lower:-radius,upper:radius,unit:"m",azimuth,revision:1});
-      const mesh=bindCatenoidMesh(study);
-      const result=pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh));
+      const result=runCatenoidFlow({radius,lower:-radius,upper:radius,unit:"m",azimuth,revision:1});
       setIndex(azimuth*azimuth/4);setReport(result);setMessage(result.status+" · "+(result.K?.count??0)+" / "+result.expected+" interior vertices");
     }catch(e){setReport(undefined);setMessage(String(e));}
   }
-  function save(r:Report){
+  async function reopen(file:File){
+    try{
+      if(file.size>32*1024*1024)throw Error("Project exceeds 32 MiB.");
+      const saved=openCatenoidProject(await file.text());
+      setReport(saved.report);setIndex(saved.index);setRadius(saved.report.study.radius);setGrid(saved.report.study.azimuth);
+      setMessage("Offline snapshot · "+saved.report.status+" · no recalculation");
+    }catch(e){setReport(undefined);setMessage(String(e));}
+  }
+  function save(r:Report,project=false){
     const link=document.createElement("a");
-    link.download="catenoid-"+radius+"m-"+azimuth+".json";
-    link.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:"application/json"}));
+    link.download="catenoid-"+radius+"m-"+azimuth+(project?".math3d.json":".json");
+    link.href=URL.createObjectURL(new Blob([project?exportCatenoidProject(r,index):JSON.stringify(r,null,2)],{type:"application/json"}));
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   return <details className="lab-card"><summary>Catenoid · Native and Mesh curvature</summary>
@@ -34,6 +38,9 @@ export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>vo
       {[16,32,64].map(n=><option key={n} value={n}>{n} × {n/2}</option>)}
     </select></label>
     <button type="button" onClick={compute}>Compare curvature</button>
+    <label>Open offline Project<input type="file" accept=".json" onChange={e=>{
+      const file=e.target.files?.[0];if(file)void reopen(file);e.target.value="";
+    }}/></label>
     <p role="status">{message}</p>
     {report&&<>
       <CatenoidInspection report={report} index={index} select={setIndex}/>
@@ -47,6 +54,7 @@ export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>vo
         })}</tbody>
       </table>
       <p>At the waist K = {-1/(radius*radius)} m⁻² and H = 0 m⁻¹.</p>
+      <button type="button" onClick={()=>save(report,true)}>Export portable Project</button>
       <button type="button" onClick={()=>save(report)}>Export paired vertex evidence</button>
     </>}
   </details>;

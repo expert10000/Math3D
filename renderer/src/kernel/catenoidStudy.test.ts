@@ -70,3 +70,17 @@ it("pins the same physical sample to the Workbook and explains excluded vertices
   expect(inspectCatenoid(r,0).text.includes("incomplete vertex")).toBe(true);
   expect(()=>inspectCatenoid(r,145)).toThrow();
 });
+
+import {runCatenoidFlow,exportCatenoidProject,openCatenoidProject,catenoidParity} from "../projects/catenoidProject";
+it("reopens self-contained evidence and applies tolerance only to measured values",()=>{
+  const r=runCatenoidFlow(input),raw=exportCatenoidProject(r,22);
+  const saved=openCatenoidProject(raw);
+  expect(saved.selection.locator.index).toBe(22);
+  expect(catenoidParity(saved.report,r)).toBe(true);
+  saved.report.rows[22].sample!.K+=1e-12;
+  expect(catenoidParity(saved.report,r)).toBe(true);
+  saved.report.rows[22].sample!.warning++;
+  expect(catenoidParity(saved.report,r)).toBe(false);
+  const broken=JSON.parse(raw);broken.resources.pop();
+  expect(()=>openCatenoidProject(JSON.stringify(broken))).toThrow();
+});

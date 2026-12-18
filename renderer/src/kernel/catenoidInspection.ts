@@ -1,3 +1,4 @@
+import {canonicalJsonStringify} from "@math3d/core";
 import {WORKBOOK_STAGE_ORDER,type Workbook} from "@math3d/workbook";
 import type {pairedCatenoidErrors} from "./catenoidErrors";
 
@@ -20,9 +21,9 @@ export function catenoidWorkbook(r:CatenoidReport,index:number):Workbook{
   const {text,locator}=inspectCatenoid(r,index);
   const book:Workbook={id:"catenoid-"+r.mesh+"-"+index,title:"Catenoid · vertex "+index,
     updatedAt:Date.now(),stages:WORKBOOK_STAGE_ORDER.map(stage=>({...stage,blocks:[]}))};
-  book.stages[0].blocks.push({id:"chart",type:"text",title:"Chart and units",text:JSON.stringify(r.study)});
-  book.stages[1].blocks.push({id:"locator",type:"text",title:"Mesh locator",text:JSON.stringify(locator)});
+  book.stages[0].blocks.push({id:"chart",type:"text",title:"Chart and units",text:canonicalJsonStringify(r.study)});
+  book.stages[1].blocks.push({id:"locator",type:"text",title:"Mesh locator",text:canonicalJsonStringify(locator)});
   book.stages[2].blocks.push({id:"sample",type:"text",title:"Paired curvature",text});
-  book.stages[3].blocks.push({id:"metrics",type:"text",title:"Interior residuals · "+r.status,text:JSON.stringify({K:r.K,H:r.H})});
+  book.stages[3].blocks.push({id:"metrics",type:"text",title:"Interior residuals · "+r.status,text:canonicalJsonStringify({K:r.K,H:r.H})});
   return book;
 }
