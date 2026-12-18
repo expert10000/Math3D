@@ -1,3 +1,4 @@
+import {compareNativeNumerics} from "../../renderer/src/kernel/wolframNumerical";
 import {compareFactorDomains} from "../../renderer/src/kernel/wolframFactorDomains";
 import {sageFactorDomains} from "./sageFactorDomains";
 import {verifyTorusChain} from "../../renderer/src/kernel/wolframTopology";
@@ -25,6 +26,7 @@ import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathPr
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
+const numerics=process.argv.includes("--numerics");
 const algebra=process.argv.includes("--algebra");
 const topology=algebra||process.argv.includes("--topology");
 const geometry=topology||process.argv.includes("--geometry");
@@ -56,7 +58,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries([...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+  const scripts = Object.fromEntries([...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -188,6 +190,11 @@ async function qualify() {
     });
   }
   if(topology)await check("torus-chain",async()=>verifyTorusChain(await geometryWire(script,root,permission,signal,"chain")));
+  if(numerics)await check("numerical-reference",async()=>{
+    const result=compareNativeNumerics(await geometryWire(script,root,permission,signal,"numeric"));
+    if(!result.passes)throw Error("Numerical reference disagrees with Native.");
+    return result;
+  });
   if(algebra)await check("factor-domains",async()=>{
     const wolfram=await geometryWire(script,root,permission,signal,"factor");
     const sage=await sageFactorDomains(root,signal);
