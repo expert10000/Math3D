@@ -1,3 +1,4 @@
+import {alignTorusRings} from "../../renderer/src/kernel/wolframTorusAlignment";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -11,12 +12,13 @@ import { checkWolframIsolation } from "./wolframIsolation";
 import { wolframEnvironment } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
 import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
-import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
+import { TORUS_SAMPLE_COUNT,type WolframTorusResult } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
-const patches=process.argv.includes("--patches");
+const study=process.argv.includes("--study");
+const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=patches?"D-02–06":extended?"D-02–04":"D-02";
+const scope=study?"D-02–07":patches?"D-02–06":extended?"D-02–04":"D-02";
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -80,11 +82,13 @@ async function qualify() {
     if (!numericVersion) throw Error("Kernel did not report a numeric version.");
     return smoke;
   });
+  const rings:WolframTorusResult[]=[];
   for (const minor of [1,2]) await check("torus-3-"+minor,async()=>{
     const input = {major:3,minor,sampleCount:TORUS_SAMPLE_COUNT};
     const reply = await runWolframTorus(script,path.join(root,"wolfram","torus-curvature.wls"),input,signal,true);
     if (!reply.ok) throw Error(reply.message);
     if (numericVersion !== reply.result.version) throw Error("Torus kernel version mismatch.");
+    rings.push(reply.result);
     return reply.result;
   });
   await check("portable",async()=>{
@@ -119,6 +123,7 @@ async function qualify() {
       return result;
     });
   }
+  if(study)await check("ring-alignment",async()=>rings.map(alignTorusRings));
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);
 }

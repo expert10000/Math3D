@@ -1,3 +1,4 @@
+import {alignTorusRings,compareTorusRings} from "../kernel/wolframTorusAlignment";
 import { parseMath3DProject, serializeMath3DProject } from "@math3d/core";
 import {
   TORUS_SAMPLE_COUNT, torusReferenceCurvature, torusReferenceMeasurements, WOLFRAM_TORUS_OPERATION,
@@ -53,4 +54,15 @@ describe("Torus investigation Projects", () => {
     expect(readTorusInvestigationProject(withoutResult.workspace, withoutResult.workspace.activeDocumentIds[0]))
       .toEqual({ source: first, records: [] });
   });
+});
+
+it("aligns both fundamental forms on all periodic rings and rejects shifts, gaps, masking and H inversion",()=>{
+  for(const source of [first,second]){
+    const exact=result(source.input,source.identity.revision).result;
+    const {native,nativeVersion,checks}=alignTorusRings(exact);
+    expect(checks.map(c=>c.count)).toEqual([24,24]);
+    for(const patch of [{coordinates:native.coordinates.slice(1).concat(0)},{gaussian:native.gaussian.slice(1)},
+      {valid:native.valid.map((v,i)=>v&&i!==1)},{mean:native.mean.map(x=>-x)}])
+      expect(()=>compareTorusRings(exact,{...native,...patch},nativeVersion)).toThrow();
+  }
 });
