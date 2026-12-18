@@ -7,7 +7,11 @@ export function MathNotebook() {
   const [results,setResults]=useState<Result[]>([]);
   const [message,setMessage]=useState("Ready");
   const pending=useRef<AbortController|null>(null);
-  useEffect(()=>()=>pending.current?.abort(),[]);
+  const cache=useRef<Result[]>([]);
+  useEffect(()=>{
+    const timer=setTimeout(()=>void run(true),180);
+    return ()=>{clearTimeout(timer);pending.current?.abort();};
+  },[book]);
   function edit(next:Notebook) {
     pending.current?.abort();
     setResults([]); setMessage("Changed"); setBook(next);
@@ -15,14 +19,15 @@ export function MathNotebook() {
   function change(index:number,patch:Partial<Cell>) {
     edit({...book,cells:book.cells.map((c,i)=>i===index?{...c,...patch}:c)});
   }
-  async function run() {
+  async function run(reuse=false) {
+    if(reuse && pending.current && !pending.current.signal.aborted)return;
     pending.current?.abort();
     const job=new AbortController();
     pending.current=job;
     setResults([]);setMessage("Calculating…");
     try {
-      const completed=await calculate(book,job.signal);
-      if(!job.signal.aborted) {setResults(completed);setMessage("Verified all cells");}
+      const completed=await calculate(book,job.signal,reuse?cache.current:[]);
+      if(!job.signal.aborted) {cache.current=completed;setResults(completed);setMessage("Verified all cells");}
     } catch (e) {if(!job.signal.aborted)setMessage((e as Error).message);}
   }
   function append() {
@@ -37,6 +42,7 @@ export function MathNotebook() {
       <button type="button" onClick={()=>void run()}>Run all</button>
     </div>
     <p>Native · Exact polynomials in x over ℚ · Real domain · Ctrl+Enter to run</p>
+    <p>Use a cell name inside another formula, for example <code>f + x</code>. Editing refreshes dependent cells automatically.</p>
     <p role="status">{message}</p>
     {book.cells.map((cell,i)=>{
       const result=results[i];
@@ -50,9 +56,10 @@ export function MathNotebook() {
             <button type="button" disabled={book.cells.length===1}
               onClick={()=>edit({...book,cells:book.cells.filter((_,k)=>k!==i)})}>Remove cell</button>
           </div>
-          <MathExpressionEditor polynomial label={"Formula "+(i+1)} value={cell.text} onChange={text=>change(i,{text})}/>
+          <MathExpressionEditor polynomial symbols={[...new Set(book.cells.map(c=>c.id).filter(name=>name!==cell.id&&!!name))]} label={"Formula "+(i+1)} value={cell.text} onChange={text=>change(i,{text})}/>
         </div>
         {result&&<div><h4>{cell.id}(x)</h4><output>{result.formula}</output>
+          <p>{result.dependencies.length?"Uses "+result.dependencies.join(", ")+" → "+result.input:"Independent cell"}</p>
           <p>{result.run.primary.evidence.check.detail}</p></div>}
       </article>;
     })}

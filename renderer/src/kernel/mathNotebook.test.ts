@@ -1,0 +1,27 @@
+import {it} from "vitest";
+import assert from "node:assert/strict";
+import {calculate, example, type Notebook} from "./mathNotebook";
+
+const signal=new AbortController().signal;
+it("recomputes dependent cells in topological order and preserves independent jobs",async()=>{
+  const book:Notebook={...example,cells:[{id:"g",text:"d+f",method:"expand"},...example.cells,
+    {id:"f2",text:"x+2",method:"integrate"}]};
+  const a=await calculate(book,signal);
+  assert.equal(a[2].formula,"3*x^2-3");
+  assert.deepEqual(a[0].dependencies,["d","f"]);
+  book.cells[1]={...book.cells[1],text:"x^2"};
+  const b=await calculate(book,signal,a);
+  assert.equal(b[0].formula,"x^2+2*x");
+  assert.notEqual(a[0].run.primary.jobId,b[0].run.primary.jobId);
+  assert.equal(a[3].run.primary.jobId,b[3].run.primary.jobId);
+  assert.equal(b[3].formula,"1/2*x^2+2*x");
+});
+it("blocks cycles, duplicate or missing names, executable input and cancellation",async()=>{
+  for(const text of ["f","d","missing","process.exit()","1/x"])
+    await assert.rejects(calculate({...example,cells:[{...example.cells[0],text},example.cells[1]]},signal));
+  await assert.rejects(calculate({...example,cells:[example.cells[0],example.cells[0]]},signal));
+  const job=new AbortController();
+  const running=calculate(example,job.signal);
+  job.abort();
+  await assert.rejects(running,/abort/i);
+});
