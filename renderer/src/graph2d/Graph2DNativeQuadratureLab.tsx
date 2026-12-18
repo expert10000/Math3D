@@ -69,10 +69,13 @@ export function Graph2DNativeQuadratureLab({ document, object, onPreview }: Calc
     {result && <>
       <p role="status"><strong>{result.status}</strong> · {result.reason}</p>
       <dl className="graph2d-calculus-metrics">
-        <div><dt>{result.value === null ? "Unqualified estimate" : "Integral estimate"}</dt><dd>{displayCalculusNumber(result.estimate)}</dd></div>
+        <div><dt>{result.value === null ? "Last complete estimate (unqualified)" : "Integral estimate"}</dt><dd>{displayCalculusNumber(result.estimate)}</dd></div>
         <div><dt>Estimated error</dt><dd>{displayCalculusNumber(result.errorEstimate)}</dd></div>
         <div><dt>Evaluations</dt><dd>{result.evaluations}</dd></div>
+        <div><dt>Off-grid probes</dt><dd>{result.probeEvaluations}</dd></div>
+        <div><dt>Rejected checks</dt><dd>{result.rejectedChecks}</dd></div>
       </dl>
+      {result.samplingWarning && <p role="note">{result.samplingWarning}</p>}
       {result.invalidSample && <p role="alert">Invalid sample at x = {displayCalculusNumber(result.invalidSample.x)} · {result.invalidSample.code}: {result.invalidSample.message}</p>}
       <p>{result.exactComparison ? <>B05 exact polynomial reference: {result.exactComparison.value.kind === "integer" ? result.exactComparison.value.value :
         result.exactComparison.value.numerator + "/" + result.exactComparison.value.denominator} · absolute difference {displayCalculusNumber(result.exactComparison.absoluteDifference)}</> :

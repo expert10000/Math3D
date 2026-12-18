@@ -34,6 +34,7 @@ export type MathematicalQuadratureResult = Readonly<{
   schemaVersion: 1; method: MathematicalQuadratureMethod; precision: "binary64"; exact: false;
   status: "converged" | "unconverged" | "invalid" | "unsupported" | "cancelled"; reason: string;
   orientation: 1 | -1; policy: MathematicalQuadraturePolicy | null; value: number | null; estimate: number | null; errorEstimate: number | null;
+  probeEvaluations: number; rejectedChecks: number; samplingWarning: string | null;
   tolerance: number | null; evaluations: number; operations: number; panels: readonly MathematicalQuadraturePanel[];
   trace: readonly MathematicalQuadratureStep[]; invalidSample: Readonly<{ x: number; code: string; message: string }> | null;
   exactComparison: Readonly<{ value: MathematicalExactValue; endpointPolicy: "exact-binary64"; absoluteDifference: number | null }> | null;
@@ -70,6 +71,9 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
     const retain = status === "converged" || status === "unconverged";
     return { schemaVersion: 1, method: s.method, precision: "binary64", exact: false, status, reason, orientation, policy,
       value: status === "converged" ? estimate : null, estimate: retain ? estimate : null, errorEstimate: retain ? errorEstimate : null,
+      probeEvaluations, rejectedChecks,
+      samplingWarning: rejectedChecks ? "Off-grid samples disagreed with the local interpolant. Refinement was required."
+        : status === "unconverged" ? "Sampling stopped before convergence could be verified." : null,
       tolerance: retain ? tolerance : null, evaluations, operations, panels: retain ? panels : [], trace, invalidSample, exactComparison: retain ? exactComparison : null };
   };
   const check = () => {
