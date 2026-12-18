@@ -1,5 +1,6 @@
 import { MathRuntimeManager } from "./MathRuntimeManager";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {runtimeSnapshot,subscribeRuntime,savePolicy} from "../kernel/mathPreferences";
+import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS, type WolframTorusRuntime } from "@math3d/core/wolframTorusContract";
 import { SurfaceViewer, type OverlayPolylineGroup } from "./SurfaceViewer";
@@ -74,17 +75,29 @@ export function ScientificComputationWorkspace({
   const checked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [nativeTools, nativeHost]);
+  const {policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const excluded=policy.offline||policy.openSource||
+    (policy.provider!=="auto"&&policy.provider!=="wolfram"&&!policy.fallback);
   const checkEngine = useCallback(async () => {
     checked.current = true;
     const check = ++checkSequence.current;
     const bridge = window.wolframTorus;
     setRuntime(null);
     setWolframState({ phase: "idle" });
-    const status = bridge ? await bridge.status(true).catch(() => ({
+    if(excluded){
+      setRuntime({available:false,message:"Wolfram excluded by execution policy. Review Offline, Open source only and Provider in Runtime Manager."});
+      return;
+    }
+    const status = bridge ? await bridge.status(true,policy).catch(() => ({
       available: false, message: "Math3D could not check the local Wolfram kernel.",
     })) : { available: false, message: "Open the desktop development build to use a local Wolfram Engine." };
     if (checkSequence.current === check) setRuntime(status);
-  }, []);
+  }, [excluded,policy]);
+  useEffect(()=>{
+    checked.current=false;
+    checkSequence.current++;
+    if(job.current){job.current.cancelled=true;job.current.handle.cancel();}
+  },[policy]);
   useEffect(() => {
     if (phase === "compute" && !checked.current) void checkEngine();
   }, [checkEngine, phase]);
@@ -124,9 +137,9 @@ export function ScientificComputationWorkspace({
 
   async function runTorus() {
     const bridge = window.wolframTorus;
-    if (!bridge || !runtime?.available || job.current) return;
+    if (excluded || !bridge || !runtime?.available || job.current) return;
     const submittedSource = investigationRef.current.source;
-    const running = { handle: startWolframTorus(bridge, submittedSource), cancelled: false };
+    const running = { handle: startWolframTorus(bridge, submittedSource,policy), cancelled: false };
     job.current = running;
     setWolframState({ phase: "running" });
     try {
@@ -319,6 +332,7 @@ export function ScientificComputationWorkspace({
           </form>
         </>}
         {phase === "compute" && <>
+          {policy.offline&&<button type="button" onClick={()=>savePolicy({...policy,offline:false})}>Turn off Offline mode for local Wolfram</button>}
           <WolframTorusPanel state={wolframState} record={record} runtime={runtime}
             onRun={() => void runTorus()} onCancel={cancelTorus} onCheck={() => void checkEngine()}
             onSetup={window.wolframTorus ? openSetup : undefined}

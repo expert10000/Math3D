@@ -8,15 +8,16 @@ export async function host(policy:Policy,signal:AbortSignal){
   const owner=Object.assign(new EventEmitter(),{id:0});
   const root=path.resolve(__dirname,"../..");
   const inventory:Inventory={...local};
+  const permission=process.env.MATH3D_ALLOW_WOLFRAM==="1"?policy:undefined;
   const bridge:MathBridge={
     async probe(p){
       try{
-        const version=await invokeWorker(owner,root,false,p,"probe-"+p,{method:"probe"});
+        const version=await invokeWorker(owner,root,false,p,"probe-"+p,{method:"probe"},false,permission);
         if(typeof version!=="string"||!version.trim()||version.length>80)throw Error("Invalid version");
         return {available:true,version};
       }catch(e){return {available:false,version:"",reason:String(e)};}
     },
-    async run(p,id,input){signal.throwIfAborted();return invokeWorker(owner,root,false,p,id,input);},
+    async run(p,id,input){signal.throwIfAborted();return invokeWorker(owner,root,false,p,id,input,false,permission);},
     async cancel(id){cancelWorker(owner.id,id);},
   };
   signal.throwIfAborted();

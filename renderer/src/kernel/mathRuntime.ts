@@ -21,7 +21,7 @@ export async function discover(bridge: MathBridge, policy = defaults): Promise<I
     if (p === "wolfram" && (policy.offline || policy.openSource)) return;
     const start = Date.now();
     try {
-      const probe = await bridge.probe(p);
+      const probe = await bridge.probe(p,policy);
       if (typeof probe?.available !== "boolean" || typeof probe.version !== "string" ||
           (probe.available && !probe.version.trim()) || probe.version.length > 80 ||
           (probe.reason !== undefined && typeof probe.reason !== "string")) throw Error("Malformed probe");
@@ -89,7 +89,7 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
         context.checkpoint();
         const input = payload as unknown as Request;
         if (!validRequest(provider, input)) throw Error("Invalid input");
-        const raw = provider === "native" ? nativeOperation(input) : await bridge!.run(provider, jobId, input);
+        const raw = provider === "native" ? nativeOperation(input) : await bridge!.run(provider, jobId, input, policy);
         context.checkpoint();
         if (raw === "math3d-worker-busy") {
           busy = true;

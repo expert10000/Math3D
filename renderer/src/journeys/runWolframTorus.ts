@@ -104,7 +104,7 @@ export function exportWolframTorusRecord(record: WolframTorusRecord, format: "js
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function startWolframTorus(bridge: WolframTorusBridge, { input, identity: source }: TorusSource) {
+export function startWolframTorus(bridge: WolframTorusBridge, { input, identity: source }: TorusSource, policy?:unknown) {
   const jobId = crypto.randomUUID();
   const started = performance.now();
   let cancelled = false;
@@ -123,7 +123,7 @@ export function startWolframTorus(bridge: WolframTorusBridge, { input, identity:
           : { available: false, operations: [], unavailableReason: state.message };
       },
       execute: async request => {
-        execution = bridge.run({ jobId: request.jobId, source: request.source, input });
+        execution = bridge.run({ jobId: request.jobId, source: request.source, input },policy);
         const response = await execution;
         const identity = { schemaVersion: 1 as const, jobId: request.jobId, source: request.source, operationType: request.operation.type };
         if (!response.ok) return { ...identity, ok: false, code: "adapter-failed", message: response.message };

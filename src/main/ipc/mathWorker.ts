@@ -1,3 +1,4 @@
+import {admitWolfram} from "../wolfram/dispatch";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { findWolframScript, stopOwnedProcess, runLocalWolfram } from "../wolfram/localProcess";
@@ -26,7 +27,7 @@ export function cancelWorker(owner:number,id:string){
 }
 export function workersBusy(){return active.size>=4;}
 const active = new Map<string, ()=>void>();
-export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }, qualification = false) {
+export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }, qualification = false, policy?:unknown) {
   if(input.method!=="probe"&&!validRequest(provider,input))throw Error("Invalid request");
   const key = owner.id + "/" + id;
   if (active.size >= 4 || active.has(key)) throw Error("Runtime unavailable or busy");
@@ -34,13 +35,15 @@ export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean
     if(packaged)throw Error("Development only");
     const executable=findWolframScript();
     if(!executable)throw Error("WL_UNAVAILABLE · WolframScript not installed");
+    const mode=["-file",path.join(rootDir,"wolfram","math-execution.wls"),JSON.stringify(input)];
+    const admission=admitWolfram(owner.id,id,qualification?"qualification":"portable",input.method,policy,packaged);
     const controller=new AbortController();
     const stop=()=>controller.abort();
     active.set(key,stop);
     owner.once("destroyed",stop);
     const cwd=path.join(rootDir,"wolfram");
-    const mode=["-file",path.join(cwd,"math-execution.wls"),JSON.stringify(input)];
-    return runLocalWolfram(executable,cwd,mode,25,30000,controller.signal,qualification,65536)
+    const {timeoutMs,maxOutputBytes}=admission.budget;
+    return runLocalWolfram(executable,cwd,mode,25,timeoutMs,controller.signal,qualification,maxOutputBytes)
       .then(reply=>{
         if(!reply.ok)throw Error(reply.message);
         if(controller.signal.aborted)throw Error("WL_CANCELLED · Wolfram computation cancelled.");
@@ -50,6 +53,7 @@ export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean
           return value as unknown;
         } catch {throw Error("WL_PROTOCOL · Malformed worker response");}
       }).finally(()=>{
+        admission.close();
         owner.removeListener("destroyed",stop);
         active.delete(key);
       });

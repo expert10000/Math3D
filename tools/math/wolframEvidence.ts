@@ -32,6 +32,7 @@ async function qualify() {
   }
   if (process.env.MATH3D_ALLOW_WOLFRAM !== "1" && !process.argv.includes("--allow-wolfram"))
     throw Error("Local development execution requires --allow-wolfram.");
+  const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
   const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[])]
@@ -83,11 +84,11 @@ async function qualify() {
     return reply.result;
   });
   await check("portable",async()=>{
-    const workerVersion = await invokeWorker(owner,root,false,"wolfram",randomUUID(),{method:"probe"},true);
+    const workerVersion = await invokeWorker(owner,root,false,"wolfram",randomUUID(),{method:"probe"},true,permission);
     if (typeof workerVersion !== "string" || numericVersion !== workerVersion)
       throw Error("Portable kernel version mismatch.");
     const request: Request = {domain:"real",method:"integrate",rows:[["0","0","1"]]};
-    const raw = await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true);
+    const raw = await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true,permission);
     const output = normalizeOutput(request,raw);
     if (JSON.stringify(output.value) !== '["0","0","0","1/3"]') throw Error("Portable integral mismatch.");
     return {workerVersion,request,output};
@@ -97,7 +98,7 @@ async function qualify() {
     await check("isolation",()=>checkWolframIsolation(script,root,signal));
     await check("portable-recovery",async()=>{
       const request:Request={method:"differentiate",domain:"real",rows:[["1","-4","0","1"]]};
-      const output=normalizeOutput(request,await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true));
+      const output=normalizeOutput(request,await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true,permission));
       if(JSON.stringify(output.value)!=='["-4","0","3"]')throw Error("Portable derivative mismatch after cancellation.");
       return {request,output};
     });

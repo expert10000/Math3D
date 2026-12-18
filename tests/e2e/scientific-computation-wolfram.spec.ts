@@ -61,6 +61,8 @@ test("Scientific Computation checks the engine, preserves verified evidence and 
     await flow.getByRole("button", { name: "Compute", exact: true }).click();
     const compute = workspace.getByRole("region", { name: "Exact torus curvature" });
     const run = compute.getByRole("button", { name: "Run with Wolfram" });
+    await expect(run).toBeDisabled();
+    await workspace.getByRole("button",{name:"Turn off Offline mode for local Wolfram"}).click();
     await expect(compute.getByRole("status")).toContainText("Activate the local Wolfram Engine.");
     await expect(run).toBeDisabled();
     await expect(compute.getByRole("button", { name: "Installation and activation" })).toBeVisible();
@@ -178,6 +180,7 @@ test("an edited torus rejects a delayed old run and saves both verified source r
     await expect(apply).toBeDisabled();
     await minor.fill("1");
     await step("Compute");
+    await workspace.getByRole("button",{name:"Turn off Offline mode for local Wolfram"}).click();
     await run.click();
     await expect(compute.getByRole("status")).toContainText("checked all 24 curvature rings");
     await again.click();
@@ -284,6 +287,7 @@ test("an activated local Wolfram Engine verifies both radius pairs through the d
     await page.getByTestId("workspace-nav-scientific-computation").click();
     await page.getByRole("navigation", { name: "Scientific Computation flow" }).getByRole("button", { name: "Compute" }).click();
     const compute = page.getByRole("region", { name: "Exact torus curvature" });
+    await page.getByRole("button",{name:"Turn off Offline mode for local Wolfram"}).click();
     await compute.getByRole("button", { name: "Run with Wolfram" }).click();
     await expect(compute.getByRole("status")).toContainText("Math3D checked all 24 curvature rings", { timeout: 60_000 });
     await expect(compute).toContainText(/Wolfram Engine \d+\.\d+/);
