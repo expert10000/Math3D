@@ -8,7 +8,8 @@ function download(raw:string,name:string){
 }
 export function GeometryExperiments(){
   const [height,setHeight]=useState(1);
-  const section=useMemo(()=>movingSection(height),[height]);
+  const [index,setIndex]=useState(0);
+  const section=useMemo(()=>movingSection(height,index),[height,index]);
   const [major,setMajor]=useState("3"),[minor,setMinor]=useState("1");
   const [runs,setRuns]=useState<ReturnType<typeof torusControl>[]>([]),[message,setMessage]=useState("");
   const run=runs.at(-1),d=run?.data;
@@ -22,7 +23,7 @@ export function GeometryExperiments(){
       if(file.size>8*1024*1024)throw Error("Maximum file size is 8 MiB.");
       const restored=replayExperiment(await file.text());
       if("surface" in restored)select([...runs,restored]);
-      else setHeight(restored.data.plane.c);
+      else {setHeight(restored.data.plane.c);setIndex(restored.data.probe?.index??0);}
       setMessage("Offline replay matched the saved Project.");
     }catch(e){setMessage(String(e));}
   }
@@ -52,20 +53,29 @@ export function GeometryExperiments(){
     </>}
     <h4>Moving section · z = 5 − x² − y²</h4>
     <label>Plane z = {height}<input type="range" min={-4} max={8} step={.05} value={height}
-      onChange={e=>{setHeight(Number(e.target.value));setMessage("");}}/></label>
-    <SectionView data={section.data}/>
+      onChange={e=>{setHeight(Number(e.target.value));setIndex(0);setMessage("");}}/></label>
+    <SectionView data={section.data} select={setIndex}/>
     <button type="button" onClick={()=>download(saveExperiment(section),"section")}>Save section Project</button>
     <label>Replay offline<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void replay(f);e.target.value="";}}/></label>
     <p role="status">{message}</p>
   </details>;
 }
 
-function SectionView({data:d}:{data:ReturnType<typeof movingSection>["data"]}){
+function SectionView({data:d,select}:{data:ReturnType<typeof movingSection>["data"];select:(i:number)=>void}){
+  const [yaw,setYaw]=useState(0);
   const c=d.plane.c;
-  const project=([x,y,z]:number[])=>[120+24*(x-.55*y),110+10*y-11*z];
+  const project=([x,y,z]:number[])=>{
+    const a=x*Math.cos(yaw)-y*Math.sin(yaw),b=x*Math.sin(yaw)+y*Math.cos(yaw);
+    return [120+22*(a-.55*b),110+9*b-11*z];
+  };
   const plane=[[-3,-3,c],[3,-3,c],[3,3,c],[-3,3,c]];
   return <>
     <p>{d.section} · {d.radius===null?"No intersection": "radius "+d.radius.toPrecision(5)+" · area "+d.area!.toPrecision(5)}</p>
+    <label>Rotate world view<input type="range" min={0} max={6.28} step={.02} value={yaw}
+      onChange={e=>setYaw(Number(e.target.value))}/></label>
+    {d.probe&&<p>Probe {d.probe.index} · XYZ ({d.probe.world.map(v=>v.toPrecision(5)).join(", ")})</p>}
+    {d.section==="circle"&&<label>Section sample<input type="range" min={0} max={127} value={d.probe!.index}
+      onChange={e=>select(Number(e.target.value))}/></label>}
     <svg viewBox="0 0 436 218" width="100%" aria-label="World surface and linked XY section">
       <text x="12" y="16" fill="currentColor">World XYZ</text>
       {Array.from({length:17},(_,j)=>{
@@ -80,6 +90,16 @@ function SectionView({data:d}:{data:ReturnType<typeof movingSection>["data"]}){
       <path d="M253 110H427M340 23V197" stroke="currentColor" opacity=".4"/>
       {d.radius!==null&&<circle cx={340} cy={110} r={d.radius===0?3:d.radius*27}
         stroke="#ea7a22" strokeWidth={2} fill="#ea7a22" fillOpacity={d.radius===0?1:.13}/>}
+      {d.probe&&<>
+        <circle cx={project(d.probe.world)[0]} cy={project(d.probe.world)[1]} r={4} fill="#0f988c"/>
+        <circle cx={340+27*d.probe.xy[0]} cy={110-27*d.probe.xy[1]} r={4} fill="#0f988c"/>
+      </>}
+      {d.section==="circle"&&<rect x={250} y={20} width={180} height={180} fill="transparent"
+        style={{cursor:"crosshair",touchAction:"none"}} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={e=>{if(e.buttons!==1)return;
+          const b=e.currentTarget.getBoundingClientRect();
+          select((Math.round(Math.atan2(b.top+b.height/2-e.clientY,e.clientX-b.left-b.width/2)*64/Math.PI)+128)%128);
+        }}/>}
     </svg>
   </>;
 }

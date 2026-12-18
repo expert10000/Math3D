@@ -61,7 +61,7 @@ export function replayExperiment(raw:string){
   const ref=mathResourceReference(project.workspace.artifacts[0]);
   const {experiment:e}=readMathResource(ref,resources.bytes({kind:"math-study",id:ref.id})!) as
     {experiment:ReturnType<typeof torusControl>["data"]|ReturnType<typeof movingSection>["data"]};
-  const run=e.kind==="torus"?torusControl(e.R,e.r):e.kind==="section"?movingSection(e.plane.c):null;
+  const run=e.kind==="torus"?torusControl(e.R,e.r):e.kind==="section"?movingSection(e.plane.c,e.probe?.index??0):null;
   if(!run)throw Error("Unknown study.");
   if(structuralHash(snapshot(run).project)!==structuralHash(project))throw Error("Study replay mismatch.");
   return run;
@@ -69,13 +69,15 @@ export function replayExperiment(raw:string){
 
 /** One shared Cartesian frame for both projections. The state is exact in c,
  * while the retained indexed graph and its contours are sampled displays. */
-export function movingSection(c:number){
+export function movingSection(c:number,index=0){
   if(!Number.isFinite(c)||c< -4||c>8)throw Error("Choose a height from −4 to 8.");
   const radius=c>5?null:Math.sqrt(5-c);
   const kind=radius===null?"empty":radius===0?"point":"circle";
   const point=(angle:number)=>[radius!*Math.cos(angle),radius!*Math.sin(angle),c];
   const contour=Array.from({length:radius===null?0:radius===0?1:128},(_,i)=>point(i*Math.PI/64));
-  const data={kind:"section" as const,source:"z = 5 − x² − y²",plane:{normal:[0,0,1],c},frame:"world XYZ",
+  if(!Number.isInteger(index)||index<0||index>=Math.max(1,contour.length))throw Error("Invalid section sample.");
+  const probe=contour.length?{index,world:contour[index],xy:contour[index].slice(0,2)}:null;
+  const data={probe,kind:"section" as const,source:"z = 5 − x² − y²",plane:{normal:[0,0,1],c},frame:"world XYZ",
     section:kind,radius,contour,area:radius===null?null:Math.PI*radius**2};
   const xyz:number[]=[],triangles:number[]=[];
   for(let j=0;j<=32;j++)for(let i=0;i<=32;i++){

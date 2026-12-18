@@ -16,3 +16,9 @@ it("reopens the circle, point and empty intersection at a common height",()=>{
     for(const [x,y,z] of r.contour)assert.ok(z===c&&Math.abs(z+x*x+y*y-5)<1e-10);
   }
 });
+it("binds the selected XY sample to an immutable world position through replay",()=>{
+  const r=movingSection(1,32),s=replayExperiment(saveExperiment(r)).data;
+  assert.ok(s.kind==="section");assert.deepEqual(s.probe,r.data.probe);
+  assert.ok(Math.abs(s.probe!.world[1]-2)<1e-12);
+  assert.throws(()=>movingSection(6,32));assert.equal(movingSection(6).data.probe,null);
+});
