@@ -1,3 +1,4 @@
+import {estimateCatenoid,pairedCatenoidErrors} from "./catenoidErrors";
 import {bindCatenoidMesh,checkCatenoidMesh} from "./catenoidMesh";
 import {it,expect} from "vitest";
 import {defineCatenoid,catenoidReferenceAt,nativeCatenoid} from "./catenoidStudy";
@@ -26,4 +27,36 @@ it("retains the original periodic mesh bytes and excludes the two boundary rings
   linked.bytes[5]^=1;
   linked.mesh.positions[0]+=1;
   expect(()=>checkCatenoidMesh(study,linked)).toThrow();
+});
+
+it("meets the existing dimensionless K and H limits at all nine scales and grids",()=>{
+  for(const radius of [.5,1,2]){
+    let previous=Infinity;
+    for(const azimuth of [16,32,64] as const){
+      const study=defineCatenoid({...input,radius,lower:-radius,upper:radius,azimuth});
+      const mesh=bindCatenoidMesh(study);
+      const r=pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh));
+      expect(r.status).toBe("passed");
+      expect(r.K!.normalizedRmse).toBeLessThan(previous/2);
+      previous=r.K!.normalizedRmse;
+      expect(r.H!.count).toBe(azimuth*(azimuth/2-1));
+      expect(r.rows.filter(row=>row.reason==="boundary")).toHaveLength(2*azimuth);
+      expect(r.rows.every(row=>row.sample!.area>0)).toBe(true);
+    }
+  }
+});
+it("keeps every failed locator and prevents promotion on missing or shifted data",()=>{
+  const study=defineCatenoid(input),mesh=bindCatenoidMesh(study),field=estimateCatenoid(study,mesh);
+  field.samples[17].K=Infinity;
+  field.samples[18].index=20;
+  field.samples[19].valid=false;
+  field.samples.splice(20,1);
+  const r=pairedCatenoidErrors(study,mesh,field);
+  expect(r.status).toBe("failed");
+  expect(r.rows).toHaveLength(144);
+  expect(r.rows[17].reason).toBe("invalid value");
+  expect(r.rows[18].reason).toBe("locator mismatch");
+  expect(r.rows[143].reason).toBe("missing");
+  expect(r.failed).toBeGreaterThan(3);
+  expect(()=>pairedCatenoidErrors(study,mesh,{...field,mesh:"sha256:wrong" as typeof field.mesh})).toThrow();
 });

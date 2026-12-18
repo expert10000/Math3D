@@ -209,7 +209,11 @@ export const readMeshDifferentialGeometryProbe = (
   };
 };
 
-export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDifferentialGeometryResult | null => {
+export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDifferentialGeometryResult | null =>
+  computeMeshCurvatureWithAreas(mesh)?.field ?? null;
+
+export const computeMeshCurvatureWithAreas = (mesh: SurfaceMeshData):
+  {field:MeshDifferentialGeometryResult;dualArea:Float64Array}|null => {
   const positions = mesh.positions;
   const vertexCount = Math.floor(positions.length / 3);
   const rawFaceCount = mesh.indices ? Math.floor(mesh.indices.length / 3) : Math.floor(vertexCount / 3);
@@ -518,7 +522,7 @@ export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDiff
     validVertexCount += validMask[index];
     directionValidVertexCount += directionValidMask[index];
   }
-  return {
+  return {dualArea:vertexArea,field:{
     K, H, k1, k2, shapeIndex, curvedness, normals, d1, d2,
     validMask, directionValidMask, warningMask, gaussianIdentityResidual, meanIdentityResidual,
     conventions: CONVENTIONS,
@@ -541,7 +545,7 @@ export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDiff
       maxGaussianIdentityResidual,
       maxMeanIdentityResidual,
     },
-  };
+  }};
 };
 
 export type VtkCurvatureReference = {
