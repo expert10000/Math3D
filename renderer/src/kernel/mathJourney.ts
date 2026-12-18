@@ -1,3 +1,4 @@
+import {atlasTorus,torusStudy} from "./mathTorus";
 import { createStableDocumentId, structuralHash } from "@math3d/core";
 import { type MathBridge, type Provider, type Request } from "../../../src/shared/mathExecution";
 import { parseOperation } from "./mathProviders";
@@ -7,12 +8,12 @@ import { curvature } from "./mathSurface";
 import { plotData, resultFormula } from "./kernelLab";
 import type { Run } from "./providerComparison";
 
-export const commands=["let","define","differentiate","solve","evaluate","integrate","quadrature","curvature","verify","plot","show"] as const;
+export const commands=["let","define","differentiate","solve","evaluate","integrate","quadrature","atlas","curvature","verify","plot","show"] as const;
 export type Step={id:string;op:typeof commands[number];input:string};
 export type Journey={version:1;revision:number;domain:Request["domain"];policy:Policy;steps:Step[];outputs:string[]};
 export const examples={
   algebra:"let f = x^3 - 3*x + 1\nd = differentiate f\nproof = verify d\nroots = solve d\ncurve = plot d\nresult = show d",
-  torus:"K = curvature torus\nreference = verify K\nresult = show K",
+  torus:"K = atlas 3,1\nreference = verify K\nresult = show K",
 };
 const identifier=/^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 const literal=(s:Step)=>s.op==="let"||s.op==="define";
@@ -36,8 +37,9 @@ export function validateJourney(value:unknown):Journey{
     if(literal(s)){
       if(!/^[0-9x+*/^().\s-]+$/.test(s.input))throw Error("Expected a polynomial in x");
       parseOperation(s.input,"simplify",j.domain);
-    }else if(s.op==="curvature"){
-      if(s.input!=="torus"||j.policy.provider!=="native"||j.policy.exact||j.policy.highPrecision||j.policy.verify)
+    }else if(s.op==="atlas"||s.op==="curvature"){
+      if(s.op==="atlas")atlasTorus(s.input);
+      if((s.op==="curvature"&&s.input!=="torus")||j.policy.provider!=="native"||j.policy.exact||j.policy.highPrecision||j.policy.verify)
         throw Error("Torus curvature requires Native binary64 with a local analytic check");
     }else if(!ids.has(s.input))throw Error("Missing, cyclic or forward reference at "+s.id);
     ids.add(s.id);
@@ -52,7 +54,7 @@ export function parseJourney(text:string,policy:Policy={...defaults,provider:"na
   const steps=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const declaration=/^(let|define) (\w+)\s*=\s*(.+)$/.exec(line);
     if(declaration)return {id:declaration[2],op:declaration[1],input:declaration[3]};
-    const command=/^(\w+)\s*=\s*([a-z]+) +(\w+)$/.exec(line);
+    const command=/^(\w+)\s*=\s*([a-z]+) +([\w.,]+)$/.exec(line);
     if(!command||["let","define"].includes(command[2]))throw Error("Invalid command "+line.slice(0,40));
     return {id:command[1],op:command[2],input:command[3]};
   });
@@ -88,7 +90,10 @@ export async function runJourney(input:Journey,options:Options={}):Promise<Recei
     const previous=records.get(s.input);
     let entry:RecordEntry;
     if(literal(s))entry={id:s.id,value:s.input,formula:s.input};
-    else if(s.op==="curvature"){
+    else if(s.op==="atlas"){
+      const value=await torusStudy(s.input,signal);
+      entry={id:s.id,value,check:numericCheck(value.integral.areaRelativeError,0,1e-8,"Atlas K, H, mesh replay and torus area")};
+    }else if(s.op==="curvature"){
       const value=curvature("torus");
       entry={id:s.id,value,check:numericCheck(value,1/12,1e-10,"K(0,0) for R=4, r=2")};
     }else if(!previous)throw Error("Missing input");

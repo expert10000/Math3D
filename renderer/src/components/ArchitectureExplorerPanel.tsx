@@ -135,7 +135,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       {theoremsOpened&&<TheoremExplorer/>}
     </div>
     <div className="architecture-ast-container" hidden={view!=="journeys"}>
-      {journeysOpened&&<JourneyBuilder onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined}/>}
+      {journeysOpened&&<JourneyBuilder atlas={linkedAtlas} onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined}/>}
     </div>
     <div className="architecture-ast-container" hidden={view!=="dashboard"}>
       {dashboardOpened&&<ReproducibilityDashboard/>}

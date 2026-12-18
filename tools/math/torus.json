@@ -14,8 +14,8 @@
   "steps": [
     {
       "id": "K",
-      "op": "curvature",
-      "input": "torus"
+      "op": "atlas",
+      "input": "3,1"
     },
     {
       "id": "reference",

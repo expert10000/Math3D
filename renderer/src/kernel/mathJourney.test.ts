@@ -17,7 +17,11 @@ it("replays exact algebra with stable links and new jobs",async()=>{
 });
 it("checks torus curvature using an independent analytic reference",async()=>{
   const a=await runJourney(parseJourney(examples.torus));
-  assert.ok(Math.abs(Number(a.records[0].value)-1/12)<1e-10);
+  const value=a.records[0].value as import("./mathTorus").TorusStudy;
+  value.samples.forEach((s,i)=>assert.ok(Math.abs(s.values.K!-[.25,0,-.5][i])<1e-10));
+  assert.ok(value.refinement.every(r=>r.observation==="decreased"));
+  assert.ok(Math.abs(value.integral.area-12*Math.PI**2)<1e-9);
+  assert.throws(()=>parseJourney("K = atlas 1,3"));
   assert.equal(a.records[1].value,"numerical-agreement");
   await runJourney(a.journey,{replay:a.manifest});
 });

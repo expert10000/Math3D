@@ -1,6 +1,8 @@
+import {TorusEvidence} from "./TorusEvidence";
+import type {TorusStudy} from "../kernel/mathTorus";
 import {retain} from "../kernel/mathArchive";
 import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
-import {structuralHash} from "@math3d/core";
+import {structuralHash,type AtlasSurfaceReference} from "@math3d/core";
 import {WORKBOOK_STAGE_ORDER,type Workbook} from "@math3d/workbook";
 import {commands,examples,parseJourney,runJourney,validateJourney,type Journey,type Receipt,type Manifest,type Step} from "../kernel/mathJourney";
 import {providers} from "../kernel/mathRuntime";
@@ -17,12 +19,19 @@ function workbook(receipt:Receipt):Workbook{
     stages:WORKBOOK_STAGE_ORDER.map(stage=>({...stage,blocks:[]}))};
   book.stages[0].blocks.push({id:id(),type:"text",title:"Journey definition",text:json(receipt.journey)});
   for(const record of receipt.records.filter(r=>receipt.journey.outputs.includes(r.id))){
-    book.stages[1].blocks.push({id:id(),type:"text",title:record.id,text:record.formula??json(record.value)});
+    book.stages[1].blocks.push({id:id(),type:"text",title:record.id,text:record.formula??summary(record.value)});
   }
   book.stages[3].blocks.push({id:id(),type:"text",title:"Reproducibility manifest",text:json(receipt.manifest)});
   return book;
 }
-export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void}){
+function summary(value:unknown){
+  if(value&&typeof value==="object"&&"studyHash" in value){
+    const t=value as TorusStudy;
+    return json({reference:t.reference,studyHash:t.studyHash,area:t.integral.area,refinement:t.refinement});
+  }
+  return json(value);
+}
+export function JourneyBuilder({onWorkbook,atlas}:{atlas?:AtlasSurfaceReference;onWorkbook?:(book:Workbook)=>void}){
   const {inventory,policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
   const [text,setText]=useState<string>(examples.algebra);
   const [receipt,setReceipt]=useState<Receipt>();
@@ -40,7 +49,9 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
     catch(error){return {error:String(error)};}
   },[text,revision]);
   const j=parsed.journey;
-  function edit(value:string){
+  const [undo,setUndo]=useState<string[]>([]),[redo,setRedo]=useState<string[]>([]);
+  function edit(value:string,remember=true){
+    if(remember){setUndo(old=>[...old.slice(-19),text]);setRedo([]);}
     setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
   }
   function change(patch:Partial<Journey>){
@@ -48,7 +59,7 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
     try{edit(json(validateJourney({...j,...patch,revision:j.revision+1})));}
     catch(e){setMessage(String(e));}
   }
-  const literal=op==="let"||op==="define";
+  const literal=op==="atlas"||op==="let"||op==="define";
   const source=op==="curvature"?"torus":literal?input:input||j?.steps[0]?.id||"";
   function append(){
     if(!j)return;
@@ -93,7 +104,10 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
       <fieldset disabled={busy}>
         <button type="button" onClick={()=>edit(examples.algebra)}>Algebra example</button>
         <button type="button" onClick={()=>edit(examples.torus)}>Torus example</button>
+        {atlas?.surfaceId==="torus"&&<button type="button" onClick={()=>edit(examples.torus.replace("3,1",atlas.parameters.R+","+atlas.parameters.r))}>Use linked Atlas torus</button>}
         <button type="button" onClick={reopen}>Reopen journey</button>
+        <button type="button" disabled={!undo.length} onClick={()=>{setRedo([...redo,text]);edit(undo.at(-1)!,false);setUndo(undo.slice(0,-1));}}>Undo edit</button>
+        <button type="button" disabled={!redo.length} onClick={()=>{setUndo([...undo,text]);edit(redo.at(-1)!,false);setRedo(redo.slice(0,-1));}}>Redo edit</button>
         <label>Steps or journey JSON<textarea rows={9} style={{width:"100%",fontFamily:"monospace"}} maxLength={80000}
           value={text} onChange={e=>edit(e.target.value)}/></label>
         <p>Declare a polynomial with let f = x^2. Refer to it with d = differentiate f. Use earlier IDs only.</p>
@@ -107,7 +121,7 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
           <label>Step ID<input value={id} maxLength={32} onChange={e=>setId(e.target.value)}/></label>
           <label>Command<select value={op} onChange={e=>{setOp(e.target.value as Step["op"]);setInput("");}}>
             {commands.map(c=><option key={c}>{c}</option>)}</select></label>
-          {literal?<label>Polynomial<input value={input} onChange={e=>setInput(e.target.value)}/></label>:
+          {literal?<label>{op==="atlas"?"R,r":"Polynomial"}<input value={input} onChange={e=>setInput(e.target.value)}/></label>:
             op!=="curvature"&&<label>Input step<select value={source} onChange={e=>setInput(e.target.value)}>
               {j.steps.map(s=><option key={s.id}>{s.id}</option>)}</select></label>}
           <button type="button" onClick={append}>Add step</button>
@@ -128,7 +142,8 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
         <ol>{j.steps.map((s,i)=>{
           const r=receipt?.records[i];
           return <li key={s.id}><strong>{s.id}</strong> ← {s.op} <code>{s.input}</code>
-            {r&&<><output className="lab-formula">{r.formula??json(r.value)}</output>
+            {r&&<><output className="lab-formula">{r.formula??summary(r.value)}</output>
+              {s.op==="atlas"&&<TorusEvidence study={r.value as TorusStudy}/>}
               {r.check&&<p>{r.check.status} · {r.check.detail}</p>}
               {r.plot&&<svg viewBox="0 0 500 190" role="img" aria-label={"Plot "+s.id}>
                 <path d={r.plot.path} fill="none" stroke="currentColor" strokeWidth="2"/></svg>}

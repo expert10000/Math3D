@@ -1,3 +1,3 @@
-K = curvature torus
+K = atlas 3,1
 reference = verify K
 result = show K
