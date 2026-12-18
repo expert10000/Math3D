@@ -121,3 +121,23 @@
 .architecture-ast-source mark { background:#ffdf8a; color:#202124; border-bottom:2px solid #8e5a00; }
 @media (max-width:899px) { .architecture-ast-columns { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:599px) { .architecture-ast-container { padding:10px; } .architecture-view-tabs { padding:8px 10px; } }
+
+/* Bounded assumption inspection shares the transient Architecture panel. */
+.architecture-assumptions-container { flex:1; min-height:0; overflow:auto; padding:16px; }
+.architecture-assumptions-container[hidden] { display:none; }
+.architecture-assumptions-inspector { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.architecture-assumptions-form { display:grid; gap:10px; min-width:0; }
+.architecture-assumptions-form fieldset { border:1px solid var(--arch-border); border-radius:8px; padding:10px; min-width:0; margin:0; }
+.architecture-assumptions-form legend { font-weight:600; padding:0 6px; }
+.architecture-assumptions-form .architecture-nav-actions { margin:0; }
+.architecture-assumptions-predicate { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:8px; align-items:end; min-width:0; }
+.architecture-assumptions-predicate + .architecture-assumptions-predicate { margin-top:10px; padding-top:10px; border-top:1px solid var(--arch-border); }
+.architecture-assumptions-form select { width:100%; min-width:0; max-width:100%; }
+.architecture-assumptions-check { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.architecture-assumptions-check input { width:auto; }
+.architecture-assumptions-table { width:100%; border-collapse:collapse; text-align:start; font-size:13px; }
+.architecture-assumptions-table th,.architecture-assumptions-table td { border-bottom:1px solid var(--arch-border); padding:6px; text-align:start; overflow-wrap:anywhere; }
+.architecture-assumptions-table-scroll { overflow:auto; min-width:0; }
+.architecture-assumptions-conditions { margin:0; padding-inline-start:20px; }
+.architecture-assumptions-conditions li { margin-bottom:6px; }
+@media (max-width:599px) { .architecture-assumptions-container { padding:10px; } }
