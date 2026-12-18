@@ -121,3 +121,27 @@ On desktop, the portable worker and Scientific Computation share the execution p
 Kernel Lab previews **Auto**, **Prefer** and **Pinned**. Selecting a provider with fallback enabled expresses a preference. Disabling fallback pins that provider. Independent comparison is a separate request. A failed pin cannot select another primary provider.
 
 In **API & CLI**, run a supported operation and choose **Export kernel study**. The project package contains three linked resources for the definition, run record and output. **Inspect saved study or operation** reads them offline. Older operation.json files open as definitions. Import never launches a computation or restores user preferences. The content hash checks recorded bytes. The reuse hash includes the source generation, mathematical context, input and resolved plan and excludes timing and display colour. Neither hash authenticates the file's author.
+
+## D-07 and D-08 · periodic rings and portable investigation
+
+Use the isolated development checkout with its installed dependencies. In PowerShell 5.1, adjust the executable path for the activated machine.
+
+```powershell
+$env:MATH3D_WOLFRAMSCRIPT = 'D:\Wolfram Research\Wolfram Engine\15.0\wolframscript.exe'
+npm run math:wolfram -- --allow-wolfram --study
+if ($LASTEXITCODE -ne 0) { throw "Wolfram qualification failed" }
+```
+
+The study includes the nine earlier stages and adds `ring-alignment` and `linked-project`. Check the 11 names in `complete.json` and compare its commit to `git rev-parse HEAD`. A successful run saves `torus.math3d.json` beside the receipts. Keep receipts private because they contain machine paths.
+
+Both inputs use R = 3, with r = 1 and r = 2. At u = 0 and v = 2πi/24 for i = 0…23, Native differentiates the parametric map by automatic differentiation. It converts the second form to −n·Xij for the ordered Xu × Xv normal. All 24 samples must be valid in each field. Gaussian curvature uses inverse squared model length and mean curvature uses inverse model length. Both comparisons use an absolute tolerance of 10⁻¹⁰.
+
+In **Scientific Computation → Record**, choose **Export linked Project** with a current Wolfram result. The ordinary library snapshot remains available. The linked export includes retained exact records and their Surface revisions, the current Native comparison, a periodic 48 × 24 Mesh and a Workbook citing the exact result and Mesh. After a radius edit a stale result cannot be exported as current. **Undo radius edit** restores the preceding investigation.
+
+Use **Inspect linked Project offline** to check the file without replacing the open investigation. The check validates the saved values, source revisions, Mesh bytes and Workbook links without calling the external engine. Missing or changed provider versions block strict replay. Version eligibility alone never counts as a replay.
+
+## Native primitives, systems and typed cells
+
+In **Kernel Lab → Native exact studies**, try `2*x*cos(x^2)` or `1/x`. The real primitive has a separate constant on each connected component. Rational partial fractions cover distinct simple rational poles. Repeated poles and unresolved factors return an unsupported result. For a triangular system try `x*(x^2-2)` and `x*y-1`. The second residual must be affine in y. A nonzero guard is evaluated at each isolated real root before division.
+
+Open **Notebook → Typed cells** to edit the version 2 JSON example. The example solves a named integer matrix equation and checks a primitive over a closed interval. References must point to earlier cells. Assumptions annotate subsequent outputs and never waive an exclusion. **Check cells** evaluates the input. **Open in Workbook** transfers the checked values, interval and conditions together as text blocks. The v1 polynomial study reader remains available.
