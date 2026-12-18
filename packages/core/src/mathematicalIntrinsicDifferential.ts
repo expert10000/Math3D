@@ -138,3 +138,27 @@ export function compareMathematicalIntrinsicCoordinates(old:IntrinsicFieldResult
     return Object.values(residuals).every(v=>v<=tolerance)?finish("consistent","pointwise-coordinate-transformation-verified"):finish("inconsistent","coordinate-transformation-residual");
   }catch(e){return finish("unavailable",statusOf(e).message);}
 }
+
+/** Evaluate old coordinates as functions of the new ones. Store the map and its
+ * two-jet together so a Jacobian from another point cannot be substituted. */
+export function inspectChartTransition(old:IntrinsicFieldPlan,current:IntrinsicFieldPlan,
+  components:readonly [MathematicalAst,MathematicalAst],point:IntrinsicVector2,tolerance=1e-8){
+  const axes=current.surface.axes;
+  const names=axes.map(a=>a.id);
+  const transition=differentiateMathematicalNumericVector(components.map(c=>compileReal(c,undefined)),
+    bind({},names,point),names,{order:2});
+  const map={from:current.surface.source,to:old.surface.source,axes,components,input:[...point],
+    output:transition.status==="value"?transition.values:null,J:transition.status==="value"?transition.jacobian:null,
+    H:transition.status==="value"?transition.hessians:null};
+  const masked=(reason:string)=>({map,status:"masked" as const,reason});
+  if(!map.output||!map.J||!map.H)return masked("transition-derivative-unavailable");
+  const a=old.evaluate(map.output),b=current.evaluate(point);
+  if(a.status!=="value"||b.status!=="value")return masked(a.status!=="value"?a.reason:b.reason);
+  const evidence=compareMathematicalIntrinsicCoordinates(a,b,map.J as MathematicalSurfaceMatrix2,
+    map.H as IntrinsicTensor3,tolerance);
+  if(evidence.status==="unavailable")return masked(evidence.reason);
+  const capture=(r:IntrinsicFieldResult)=>({metric:r.connection!.metric,tangents:r.connection!.tangents,
+    vector:r.ambientVector??r.ambientGradient,hessian:r.covariantHessian});
+  return {map,...evidence,old:capture(a),current:capture(b),
+    orientation:map.J[0][0]*map.J[1][1]-map.J[0][1]*map.J[1][0]>0?"preserved":"reversed"};
+}

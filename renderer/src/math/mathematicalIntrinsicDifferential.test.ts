@@ -100,3 +100,18 @@ describe("MK-D05 geodesic IVPs through shared C06 engine",()=>{
     const limited=solveMathematicalSurfaceGeodesic(plane(),[0,0],[1,0],0,1,{...settings,maxEvaluations:2});assert.equal(limited.status,"limit");assert.equal(limited.trajectory.length,1);
   });
 });
+
+import {inspectChartTransition} from "../../../packages/core/src/mathematicalIntrinsicDifferential";
+it("retains a nonlinear transition and masks a polar singularity",()=>{
+  const pull=surface(["u+v^2","v","0"]);
+  const map=asts(["u+v^2","v"],axes);
+  const r=inspectChartTransition(field(plane(),"scalar",["u^2+v^2"]),field(pull,"scalar",["(u+v^2)^2+v^2"]),
+    [map[0],map[1]],[.3,.5]);
+  assert.equal(r.status,"consistent",r.reason);
+  assert.equal(r.map.H![0][1][1],2);
+  const pole=field(sphere(),"scalar",["cos(v)"]);
+  const id=asts(["u","v"],sphereAxes);
+  const masked=inspectChartTransition(pole,pole,[id[0],id[1]],[0,0]);
+  assert.equal(masked.status,"masked");
+  assert.ok(masked.reason);
+});
