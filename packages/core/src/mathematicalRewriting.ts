@@ -1,3 +1,4 @@
+import { inspectDefinedness, type MathematicalDefinedness } from "./mathematicalDefinedness";
 import { findExactRewrite } from "./mathematicalExactRewriteRules";
 import { MATHEMATICAL_AST_LIMITS, MATHEMATICAL_FUNCTIONS, validateMathematicalAst, serializeMathematicalAst,
   type MathematicalAst, type MathematicalCallName, mathematicalCallArity, type MathematicalNode } from "./mathematicalAst";
@@ -33,7 +34,7 @@ export type MathematicalRewriteStep = Readonly<{
 export type MathematicalRewriteOutcome = Readonly<{
   schemaVersion:1; status:"fixed-point"|"cycle"|"step-limit"|"work-limit"|"size-limit"|"storage-limit";
   source:MathematicalAst; expression:MathematicalAst; context:MathematicalAssumptionContext;
-  steps:readonly MathematicalRewriteStep[]; work:number; storedChars:number;
+  definedness:MathematicalDefinedness; steps:readonly MathematicalRewriteStep[]; work:number; storedChars:number;
 }>;
 const bad=(message:string):never=>{throw new TypeError(message);};
 const idPattern=/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
@@ -219,7 +220,7 @@ export function rewriteMathematicalExpression(input:unknown,options:Readonly<{
   let expression=source,work=0,storedChars=0;
   const seen=new Set<string>();
   const finish=(status:MathematicalRewriteOutcome["status"]):MathematicalRewriteOutcome=>
-    Object.freeze({schemaVersion:1,status,source,expression,context,steps:Object.freeze(steps),work,storedChars});
+    Object.freeze({schemaVersion:1,status,source,expression,context,definedness:inspectDefinedness(source,context),steps:Object.freeze(steps),work,storedChars});
   const tick=(n=1)=>{if(work+n>budget.maxWork)throw new WorkLimit();work+=n;};
   const equal=(a:MathematicalNode,b:MathematicalNode)=>{const aKey=key(a),bKey=key(b);tick(1+Math.ceil((aKey.length+bKey.length)/64));return aKey===bKey;};
   function match(p:MathematicalRewritePattern,n:MathematicalNode,bindings:Map<string,MathematicalNode>):boolean{

@@ -209,3 +209,18 @@ describe("MK-E01 native mathematical broker", () => {
     expect(late.artifacts.listMetadata()).toEqual([]);
   });
 });
+
+describe("MK-N03 publication", () => {
+  it("labels an open exclusion and withholds an undefined quotient", async () => {
+    const f = fixture();
+    const quotient = (denominator: MathematicalNode): MathematicalOperation => ({
+      type: "math.symbolic.simplify", payload: {expression: ast({kind:"divide",numerator:x,denominator},true)}
+    });
+    expect(await f.publish(f.request(quotient(x),{}, "job:hole"))).toMatchObject({
+      publication:"published",result:{status:"recognized"},output:{definedness:{status:"conditional"}}
+    });
+    expect(await f.publish(f.request(quotient(integer(0)),{}, "job:undefined"))).toMatchObject({
+      publication:"incomplete",result:null,output:{value:null,definedness:{status:"undefined"}}
+    });
+  });
+});

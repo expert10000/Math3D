@@ -8,6 +8,7 @@ import { checkMathematicalPredicate, type MathematicalAssumptionContext,
   type MathematicalRuleCondition, type MathematicalPredicate } from "./mathematicalAssumptions";
 import { differentiateMathematicalExpression, type MathematicalDerivativeCondition,
   type MathematicalDerivativeOutcome } from "./mathematicalDifferentiation";
+import { inspectDefinedness, type MathematicalDefinedness } from "./mathematicalDefinedness";
 import { simplifyMathematicalExpression, type MathematicalSimplificationOutcome } from "./mathematicalSimplification";
 import { evaluateMathematicalNumericExpression, type MathematicalNumericResult } from "./mathematicalNumericEvaluator";
 import { getNativeMathematicalOperation } from "./nativeMathematicalOperationRegistry";
@@ -22,7 +23,7 @@ export type NativeMathematicalResult =
       conditions: readonly MathematicalDerivativeCondition[]; diagnostics: readonly Diagnostic[] }>)
   | (Base & Readonly<{ operationType: "math.symbolic.simplify"; status: MathematicalSimplificationOutcome["status"];
       value: MathematicalAst | null; context: MathematicalAssumptionContext;
-      conditions: readonly MathematicalRuleCondition[] }>)
+      definedness: MathematicalDefinedness; conditions: readonly MathematicalRuleCondition[] }>)
   | (Base & Readonly<{ operationType: "math.numeric.evaluate"; status: MathematicalNumericResult["status"];
       value: number | null; precision: "binary64"; exact: false; diagnostics: readonly Diagnostic[] }>);
 
@@ -121,7 +122,8 @@ export function executeNativeMathematicalOperation(input: unknown, maxWorkUnits:
       // Only a completed fixed-point is published; conditionalCandidate is a
       // preview, not an executed transformation. Preserve proved step obligations.
       output = { ...base, operationType: operation.type, status: result.status, work: result.work,
-        value: result.status === "fixed-point" ? result.expression : null, context: result.context,
+        value: result.status === "fixed-point" && result.definedness.status !== "undefined" ? result.expression : null,
+        context: result.context, definedness: result.definedness,
         conditions: result.steps.flatMap(step => step.conditions) };
       break;
     }
@@ -149,7 +151,7 @@ export function validateNativeMathematicalResult(input: unknown, request: unknow
   assertBoundedResultData(input);
   const r = record(input, [...shared, ...(operation.type === "math.numeric.evaluate"
     ? ["precision", "exact", "diagnostics"] : operation.type === "math.symbolic.differentiate"
-      ? ["context", "conditions", "diagnostics"] : ["context", "conditions"])]);
+      ? ["context", "conditions", "diagnostics"] : ["context", "conditions", "definedness"])]);
   if (r.schemaVersion !== 1 || r.operationType !== operation.type || r.inputHash !== structuralHash(prepared.request) ||
       r.expressionId !== prepared.expressionId || !same(r.requestContext, prepared.context) ||
       !integer(maxWorkUnits, 1, definition.maxWorkUnits) || !integer(r.work, 0, maxWorkUnits))
@@ -194,7 +196,9 @@ export function validateNativeMathematicalResult(input: unknown, request: unknow
     } else {
       if (!oneOf(r.status, ["fixed-point", "cycle", "step-limit", "work-limit", "size-limit", "storage-limit"]))
         return fail("Invalid simplification status.");
-      if (r.status === "fixed-point") validateValue(); else if (r.value !== null) return fail("Incomplete simplification cannot carry a value.");
+      const definedness = inspectDefinedness(source,context);
+      if (!same(r.definedness,definedness)) return fail("Missing or altered source restrictions.");
+      if (r.status === "fixed-point" && definedness.status !== "undefined") validateValue(); else if (r.value !== null) return fail("Incomplete simplification cannot carry a value.");
       for (const raw of array(r.conditions, 4096)) {
         const c = record(raw, ["predicate", "role", "truth"]);
         if (!oneOf(c.role, ["required-assumption", "source-domain"]) || c.truth !== "true" ||

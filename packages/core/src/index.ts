@@ -13,6 +13,7 @@ export * from "./mathExpressionService";
 export * from "./mathematicalAst";
 export * from "./mathematicalIdentity";
 export * from "./mathematicalRequestContext";
+export type { MathematicalDefinedness, MathematicalObligation } from "./mathematicalDefinedness";
 export * from "./nativeMathematicalOperationRegistry";
 export * from "./nativeMathematicalOperations";
 export * from "./mathematicalTypes";

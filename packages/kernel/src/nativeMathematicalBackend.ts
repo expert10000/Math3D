@@ -133,7 +133,8 @@ export async function publishNativeMathematicalJob(options: {
   const key = structuralHash({ jobId: request.jobId, source: request.source, inputHash: output.inputHash }).slice(7);
   const artifact: AnalysisArtifactHandle = { artifactId: "native-math:" + key, kind: "other", role: "native-mathematical-result" };
   const numeric = output.operationType === "math.numeric.evaluate";
-  const conditional = output.status === "conditional";
+  const conditional = output.status === "conditional" ||
+    output.operationType === "math.symbolic.simplify" && output.definedness.status === "conditional";
   const analysis = createAnalysisResultFromScientificJob({
     resultId: "native-math-result:" + key, status: numeric ? "numerical" : conditional ? "recognized" : "exact",
     jobResult: broker.result, currentSource, algorithm: definition.algorithm, algorithmVersion: NATIVE_MATHEMATICAL_BACKEND_VERSION,

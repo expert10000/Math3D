@@ -123,7 +123,7 @@ function run(request:CanonicalJsonValue):Run{
     const ctx=context(),out=r.kind==="rewrite"?rewriteMathematicalExpression(source,{context:ctx}):simplifyMathematicalExpression(source,{context:ctx});
     const candidate=r.kind==="simplify"?(out as MathematicalSimplificationOutcome).conditionalCandidate:undefined;
     return {status:out.status,result:{expression:out.expression,...(candidate?{conditionalCandidate:candidate}:{})},
-      conditions:[...out.steps.flatMap(s=>s.conditions),...(candidate?.conditions??[])],nativeTruncated:out.status!=="fixed-point",
+      conditions:[...out.definedness.obligations,...out.steps.flatMap(s=>s.conditions),...(candidate?.conditions??[])],nativeTruncated:out.status!=="fixed-point",
       emit:fn=>{for(const s of out.steps)if(!fn(rewriteStep(s)))break;}};
   }
   if(r.kind==="differentiate"){
@@ -149,7 +149,7 @@ function run(request:CanonicalJsonValue):Run{
   }
   if(r.kind==="substitute"){
     record(request,["kind","input","bindings"]);const out=substituteMathematicalExpression(source,r.bindings);
-    return {status:"value",result:out.expression,conditions:[],emit:fn=>{if(out.replacedOccurrences)fn({ruleId:"simultaneous-substitution",
+    return {status:out.definedness.status==="defined"?"value":out.definedness.status,result:out.expression,conditions:out.definedness.obligations,emit:fn=>{if(out.replacedOccurrences)fn({ruleId:"simultaneous-substitution",
       before:source,after:out.expression,explanation:"Substitute the bound free symbols simultaneously.",detail:{bindings:out.bindings,replacedOccurrences:out.replacedOccurrences}});}};
   }
   if(r.kind==="polynomial-expand"){

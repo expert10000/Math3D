@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mathematicalExpressionIdentity as identity, exactMathematicalDecimal, parseMathematicalExpression } from "@math3d/core";
+import { executeNativeMathematicalOperation as execute, validateNativeMathematicalResult as validate,
+  createMathematicalAssumptions, simplifyMathematicalExpression, substituteMathematicalSimplification,
+  substituteMathematicalExpression, mathematicalExpressionIdentity as identity, exactMathematicalDecimal, parseMathematicalExpression } from "@math3d/core";
 
 const ast = (text: string) => {
   const result = parseMathematicalExpression(text, ["x","y","z"].map(id => ({ id, name: id })));
@@ -24,7 +26,6 @@ describe("MK-N01 typed scoped expressions", () => {
   });
 });
 
-import { executeNativeMathematicalOperation as execute, validateNativeMathematicalResult as validate } from "@math3d/core";
 const simplifyRequest = (text:string, context:unknown = {}) =>
   ({ type:"math.symbolic.simplify", payload:{expression:ast(text),context} });
 const zero = {kind:"integer",value:"0"} as const;
@@ -51,5 +52,27 @@ describe("MK-N02 native execution context", () => {
     const result = execute({type:"math.numeric.evaluate",payload:{expression,
       bindings:expression.symbols.map(s=>({symbolId:s.id,value:zero})),context:{assumptions:[comparison("gt")]}}},4096);
     expect(result).toMatchObject({status:"invalid",value:null,requestContext:{arithmetic:"binary64"}});
+  });
+});
+
+describe("MK-N03 source restrictions", () => {
+  it("rechecks the original hole after proven cancellation", () => {
+    const source = ast("x/x");
+    const context = createMathematicalAssumptions(source,[{kind:"domain",symbolId:"x",domain:"real"},comparison("neq")]);
+    const reduced = simplifyMathematicalExpression(source,{context});
+    expect(reduced.expression.root).toEqual({kind:"integer",value:"1"});
+    expect(reduced.definedness.obligations[0]).toMatchObject({symbolId:"x",requirement:"nonzero",truth:"true"});
+    const replace = (text:string) => substituteMathematicalSimplification(reduced,[{symbolId:"x",expression:ast(text)}]);
+    expect(replace("0")).toMatchObject({value:null,simplification:{definedness:{status:"undefined"}}});
+    expect(replace("2").value?.root).toEqual({kind:"integer",value:"1"});
+    expect(replace("y").simplification.definedness.status).toBe("conditional");
+  });
+  it("retains nested and introduced obligations even without a rewrite", () => {
+    const r = execute(simplifyRequest("1+sin(x/x)"),8192);
+    expect(r).toMatchObject({definedness:{status:"conditional",obligations:[{requirement:"nonzero",truth:"unknown",symbolId:"x"}]}});
+    expect(() => validate({...r,definedness:{status:"defined",obligations:[]}},simplifyRequest("1+sin(x/x)"),8192)).toThrow();
+    expect(substituteMathematicalExpression(ast("x+2"),[{symbolId:"x",expression:ast("1/y")}]).definedness.status).toBe("conditional");
+    expect(execute(simplifyRequest("1/0"),8192)).toMatchObject({value:null,definedness:{status:"undefined"}});
+    expect(execute(simplifyRequest("x^-1",{assumptions:[comparison("eq")]}),8192)).toMatchObject({value:null});
   });
 });
