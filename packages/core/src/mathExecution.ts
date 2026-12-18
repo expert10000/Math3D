@@ -1,3 +1,6 @@
+import type { Method, Provider, Request } from "./mathExecutionTypes";
+export type { Method, Provider, Request } from "./mathExecutionTypes";
+
 // Q[x] in ascending powers, or rectangular matrices over Q. No source text crosses IPC.
 const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as const;
 export const capabilities = {
@@ -5,10 +8,7 @@ export const capabilities = {
   sage: [...common, "inverse", "rationalRoots", "derivativeGcd", "integrate", "limit", "expand"],
   python: [...common, "inverse", "rationalRoots", "derivativeGcd", "evaluate", "eigenvalues", "integrate", "expand", "limit", "evaluate50", "singularValues", "quadrature", "root", "minimum", "interpolate", "ode"],
   wolfram: [...common, "inverse", "rationalRoots", "derivativeGcd", "fullSimplify", "expand", "integrate", "limit", "solve"],
-} as const;
-export type Provider = keyof typeof capabilities;
-export type Method = typeof capabilities[Provider][number];
-export type Request = { method: Method; digits?: number; point?: string; outer?: "sin" | "cos" | "exp" | "sqrtSquare"; rows: string[][]; domain: "real" | "positive" };
+} as const satisfies Record<Provider, readonly Method[]>;
 export type Runtime = { available: boolean; version: string; reason?: string; checkedAt?: number; elapsedMs?: number };
 export type MathBridge = {
   probe(provider: Provider): Promise<Runtime>;

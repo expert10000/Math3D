@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
-import {capabilities,matrixMethod,type Method,type Provider} from "../../../src/shared/mathExecution";
+import {capabilities,matrixMethod,type Method,type Provider} from "@math3d/core/mathExecution";
 import {runtimeSnapshot,subscribeRuntime} from "../kernel/mathPreferences";
 import {executeMath,providers} from "../kernel/mathRuntime";
 import {parseOperation} from "../kernel/mathProviders";

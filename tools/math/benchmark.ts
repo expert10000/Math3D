@@ -3,7 +3,7 @@ import { analyzeMathematicalSurfaceTopology, structuralHash } from "@math3d/core
 import { defaults, executeMath, local, type Inventory } from "../../renderer/src/kernel/mathRuntime";
 import { parseOperation } from "../../renderer/src/kernel/mathProviders";
 import { curvature, surfaces } from "../../renderer/src/kernel/mathSurface";
-import { validRequest, type MathBridge, type Provider, type Method } from "../../src/shared/mathExecution";
+import { validRequest, type MathBridge, type Provider, type Method } from "../../packages/core/src/mathExecution";
 
 const mesh={positions:[1,1,1,-1,-1,1,-1,1,-1,1,-1,-1],indices:[0,2,1,0,1,3,0,3,2,1,2,3]};
 type Fixture={id:string;method:Method|"topology"|keyof typeof surfaces;text:string;expected:unknown;tolerance?:number};

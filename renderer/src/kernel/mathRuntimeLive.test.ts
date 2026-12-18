@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defaults, executeMath, local } from "./mathRuntime";
 import { parseOperation } from "./mathProviders";
-import { capabilities, matrixMethod, supported, type MathBridge } from "../../../src/shared/mathExecution";
+import { capabilities, matrixMethod, supported, type MathBridge } from "@math3d/core/mathExecution";
 
 it.skipIf(!process.env.MATH3D_SCIENTIFIC_PYTHON)("executes every Python operation through F08 and compares shared Native results", async () => {
   const worker = fileURLToPath(new URL("../../../services/math-execution/python_worker.py", import.meta.url));

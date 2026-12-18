@@ -1,5 +1,5 @@
 import { executeMath, providers, routes, type Policy, type Inventory } from "./mathRuntime";
-import { validRequest, supported, type MathBridge, type Provider, type Request } from "../../../src/shared/mathExecution";
+import { validRequest, supported, type MathBridge, type Provider, type Request } from "@math3d/core/mathExecution";
 import { check, numericCheck } from "./mathVerification";
 
 export type Run = Awaited<ReturnType<typeof executeMath>>;

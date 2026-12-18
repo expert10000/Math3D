@@ -2,7 +2,7 @@ import { retainChecks } from "../kernel/mathVerification";
 import { MathExpressionEditor } from "./MathExpressionEditor";
 import { MathCheck } from "./MathCheck";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { capabilities, matrixMethod, type Method, type Provider, type Request } from "../../../src/shared/mathExecution";
+import { capabilities, matrixMethod, type Method, type Provider, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "../kernel/mathProviders";
 import { defaults, executeMath, providers, type Policy } from "../kernel/mathRuntime";
 

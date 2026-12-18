@@ -2,7 +2,7 @@ import { it } from "vitest";
 import assert from "node:assert/strict";
 import { defaults, discover, executeMath, local, routes } from "./mathRuntime";
 import { normalizeOutput, parseOperation } from "./mathProviders";
-import { validRequest, type MathBridge } from "../../../src/shared/mathExecution";
+import { validRequest, type MathBridge } from "@math3d/core/mathExecution";
 
 const available = { available: true, version: "fixture" };
 const inventory = { ...local, sage: available, python: available, wolfram: available };

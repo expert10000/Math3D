@@ -1,4 +1,4 @@
-import type {Request} from "../../../src/shared/mathExecution";
+import type {Request} from "@math3d/core/mathExecution";
 import {createAtlasReference,createAtlasSurfaceDocument,sampleMathematicalSurfaceAtlas} from "@math3d/core";
 import {runNativeGeometryStudy} from "../surfaceAnalysis/nativeGeometryStudy";
 import {nativeGeometryQualificationSteps} from "../surfaceAnalysis/nativeGeometryQualification";

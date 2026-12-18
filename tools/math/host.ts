@@ -1,7 +1,7 @@
 import {EventEmitter} from "node:events";
 import path from "node:path";
 import {invokeWorker,cancelWorker} from "../../src/main/ipc/mathWorker";
-import {type MathBridge,type Provider} from "../../src/shared/mathExecution";
+import {type MathBridge,type Provider} from "../../packages/core/src/mathExecution";
 import {local,providers,type Inventory,type Policy} from "../../renderer/src/kernel/mathRuntime";
 
 export async function host(policy:Policy,signal:AbortSignal){

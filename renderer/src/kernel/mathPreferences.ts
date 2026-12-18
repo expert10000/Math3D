@@ -1,5 +1,5 @@
 import { defaults, discover, local, providers, type Inventory, type Policy } from "./mathRuntime";
-import type { MathBridge } from "../../../src/shared/mathExecution";
+import type { MathBridge } from "@math3d/core/mathExecution";
 
 const key = "math3d.execution.policy.v1";
 export function readPolicy(raw: string | null): Policy {

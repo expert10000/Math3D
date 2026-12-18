@@ -3,7 +3,7 @@ import { compareProviders } from "../kernel/providerComparison";
 import { providers } from "../kernel/mathRuntime";
 import { runtimeSnapshot, subscribeRuntime, scanRuntimes } from "../kernel/mathPreferences";
 import { parseOperation } from "../kernel/mathProviders";
-import { matrixMethod, type Method, type Provider } from "../../../src/shared/mathExecution";
+import { matrixMethod, type Method, type Provider } from "@math3d/core/mathExecution";
 import { MathCheck } from "./MathCheck";
 
 export function ProviderExplorer() {

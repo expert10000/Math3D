@@ -5,7 +5,7 @@ import {
   validateMathematicalAst, parseMathematicalExpression, rankMathematicalMatrix, type MathematicalAst,
   type MathematicalExactValue, type MathematicalPolynomial,
 } from "@math3d/core";
-import { matrixMethod, rational, validRequest, type Method, type Request } from "../../../src/shared/mathExecution";
+import { matrixMethod, rational, validRequest, type Method, type Request } from "@math3d/core/mathExecution";
 
 const variable = { id: "x", name: "x" };
 function exact(s: string) {

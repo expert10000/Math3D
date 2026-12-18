@@ -1,5 +1,5 @@
 import { compileMathematicalNumericExpression, formatMathematicalLatex, parseMathematicalExpression, structuralHash } from "@math3d/core";
-import { matrixMethod, rational, type Method, type Request } from "../../../src/shared/mathExecution";
+import { matrixMethod, rational, type Method, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "./mathProviders";
 import { retainChecks } from "./mathVerification";
 import type { Run } from "./providerComparison";

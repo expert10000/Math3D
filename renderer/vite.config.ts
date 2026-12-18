@@ -146,9 +146,13 @@ export default defineConfig({
   // Atlas browser specifications are owned by playwright.atlas.config.ts.
   // Keep the normal Vitest defaults and all renderer unit tests intact.
   test: { exclude: [...configDefaults.exclude, "**/tests/atlas-browser/**"] },
+  // Many worker bundles concurrently traverse Core. Bound each Rollup queue so
+  // Windows can open the renderer and worker modules without exhausting file handles.
+  worker: { rollupOptions: { maxParallelFileOps: 16 } },
   build: {
     chunkSizeWarningLimit: 2400,
     rollupOptions: {
+      maxParallelFileOps: 64,
       output: {
         manualChunks(id) {
           const mod = id.replace(/\\/g, "/");

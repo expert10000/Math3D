@@ -2,7 +2,7 @@ import {evidenceReport} from "../../renderer/src/kernel/mathReport";
 import {readFileSync,statSync} from "node:fs";
 import {parseJourney,runJourney,validateJourney} from "../../renderer/src/kernel/mathJourney";
 import {defaults,executeMath,providers,type Policy} from "../../renderer/src/kernel/mathRuntime";
-import {validRequest} from "../../src/shared/mathExecution";
+import {validRequest} from "../../packages/core/src/mathExecution";
 import {host} from "./host";
 
 async function main(){

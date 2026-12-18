@@ -2,7 +2,7 @@ import { it } from "vitest";
 import assert from "node:assert/strict";
 import { defaults, local } from "./mathRuntime";
 import { cancelScan, readPolicy, runtimeSnapshot, savePolicy, scanRuntimes, subscribeRuntime } from "./mathPreferences";
-import type { MathBridge } from "../../../src/shared/mathExecution";
+import type { MathBridge } from "@math3d/core/mathExecution";
 
 it("restores only a versioned, complete policy and fails closed on corrupt settings", () => {
   const policy = { ...defaults, provider: "python", verify: true };

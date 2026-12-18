@@ -1,7 +1,7 @@
 import { MathExpressionEditor } from "./MathExpressionEditor";
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WORKBOOK_STAGE_ORDER, type Workbook } from "@math3d/workbook";
-import { matrixMethod, type Request } from "../../../src/shared/mathExecution";
+import { matrixMethod, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "../kernel/mathProviders";
 import { executeMath, providers, type Policy } from "../kernel/mathRuntime";
 import { runtimeSnapshot, subscribeRuntime, savePolicy } from "../kernel/mathPreferences";

@@ -1,6 +1,6 @@
 import {resultFormula} from "./kernelLab";
 import {structuralHash} from "@math3d/core";
-import {validRequest} from "../../../src/shared/mathExecution";
+import {validRequest} from "@math3d/core/mathExecution";
 import {parseOperation} from "./mathProviders";
 import {verifyMath} from "./mathVerification";
 import type {Cell,Result} from "./mathNotebook";

@@ -3,7 +3,7 @@ import { createScientificJobRequest, createStableDocumentId, structuralHash,
   type CanonicalJsonValue, type ScientificSourceGeneration } from "@math3d/core";
 import { createInProcessScientificJobService, createScientificExecutionBroker,
   ScientificTransportError, type ScientificExecutionBackend } from "@math3d/kernel";
-import { validRequest, type MathBridge, type Provider, type Request, type Runtime } from "../../../src/shared/mathExecution";
+import { validRequest, type MathBridge, type Provider, type Request, type Runtime } from "@math3d/core/mathExecution";
 import { floating, nativeOperation, normalizeOutput } from "./mathProviders";
 
 export type Policy = {

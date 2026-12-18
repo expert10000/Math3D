@@ -972,7 +972,7 @@ declare global {
       run: (request: { jobId: string; code: string; scope?: string }) => Promise<import("./features/sageLab/sageConsoleTypes").SageConsoleResponse>;
       cancel: (jobId: string) => Promise<{ ok: boolean }>;
     };
-    mathExecution?: import("../../src/shared/mathExecution").MathBridge;
+    mathExecution?: import("@math3d/core/mathExecution").MathBridge;
     wolframTorus?: import("@math3d/core/wolframTorusContract").WolframTorusBridge;
     computeEngines?: {
       getStatus: () => Promise<ComputeEngineSnapshot>;

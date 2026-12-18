@@ -1,6 +1,6 @@
 import {atlasTorus,torusStudy} from "./mathTorus";
 import { createStableDocumentId, structuralHash } from "@math3d/core";
-import { type MathBridge, type Provider, type Request } from "../../../src/shared/mathExecution";
+import { type MathBridge, type Provider, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "./mathProviders";
 import { defaults, executeMath, local, providers, type Inventory, type Policy } from "./mathRuntime";
 import { numericCheck, type Check } from "./mathVerification";

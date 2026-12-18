@@ -1,6 +1,6 @@
 import { subtractExact, addExact, multiplyExact, compareExact, makeExactRational, structuralHash,
   type MathematicalExactValue as Q } from "@math3d/core";
-import { rational, type Request } from "../../../src/shared/mathExecution";
+import { rational, type Request } from "@math3d/core/mathExecution";
 import type { normalizeOutput } from "./mathProviders";
 
 export type Verdict = "proven" | "certified" | "numerical-agreement" | "discrepant" | "inconclusive" | "unchecked" | "unavailable";
