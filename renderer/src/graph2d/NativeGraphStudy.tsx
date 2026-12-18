@@ -1,19 +1,35 @@
 import {useState} from "react";
 import type {Graph2DDomain} from "@math3d/core";
-import {graphStudy} from "../kernel/nativeGraph";
+import {graphStudy,graphRoots} from "../kernel/nativeGraph";
 
 export function NativeGraphStudy({source,domain}:{source:string;domain:Graph2DDomain}){
   const [lo,setLo]=useState(String(domain.min)),[hi,setHi]=useState(String(domain.max));
+  const [certificate,setCertificate]=useState<ReturnType<typeof graphRoots>>();
   const [r,setResult]=useState<ReturnType<typeof graphStudy>>(),[error,setError]=useState("");
-  return <details className="native-study"><summary>Native calculus · Signed area</summary>
-    <form onChange={()=>{setResult(undefined);setError("");}} onSubmit={e=>{
-      e.preventDefault();try{setResult(graphStudy(source,domain,lo,hi));}catch(e){setError(String(e));}
+  return <details className="native-study"><summary>Native calculus · Area and roots</summary>
+    <form onChange={()=>{setResult(undefined);setCertificate(undefined);setError("");}} onSubmit={e=>{
+      e.preventDefault();setError("");try{setResult(graphStudy(source,domain,lo,hi));}catch(e){setError(String(e));}
     }}>
       <label>From x<input required type="number" step="any" value={lo} onChange={e=>setLo(e.target.value)}/></label>
       <label>To x<input required type="number" step="any" value={hi} onChange={e=>setHi(e.target.value)}/></label>
       <button>Integrate selected function</button>
+      <button type="button" onClick={()=>{setError("");try{setCertificate(graphRoots(source,domain,lo,hi));}
+        catch(e){setError(String(e));}}}>Isolate polynomial roots</button>
     </form>
     {error&&<p role="alert">{error}</p>}
+    {certificate&&<section aria-live="polite">
+      <p>{certificate.method} · {certificate.roots.length} of {certificate.total} distinct real roots in range</p>
+      <svg viewBox="0 0 340 62" role="img" aria-label="Certified roots on the selected interval">
+        <path d="M12 30H328" stroke="currentColor"/>
+        {certificate.roots.map((p,i)=>p.marker!==null&&<g key={i}>
+          <circle cx={12+316*p.marker} cy={30} r={5} fill="#0f988c"/>
+          <text x={12+316*p.marker} y={17} fill="currentColor" textAnchor="middle" fontSize="12">{i+1}</text>
+        </g>)}
+        <text x="12" y="53" fill="currentColor">{lo}</text><text x="328" y="53" textAnchor="end" fill="currentColor">{hi}</text>
+      </svg>
+      <ol>{certificate.roots.map((p,i)=><li key={i}>{p.exact?p.lower:"("+p.lower+", "+p.upper+")"}
+        {" · multiplicity "+p.multiplicity}</li>)}</ol>
+    </section>}
     {r&&<section aria-live="polite">
       <p>Gauss–Kronrod 7/15 · {r.result.status} · {r.result.reason}</p>
       {r.result.estimate!==null&&<p>Signed integral {r.result.estimate.toPrecision(10)} · estimated error {r.result.estimatedError?.toExponential(3)}</p>}

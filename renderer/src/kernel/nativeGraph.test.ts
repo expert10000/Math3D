@@ -9,3 +9,13 @@ it("shades the saved function and refuses a pole or an outside interval",()=>{
   assert.throws(()=>graphStudy("x",domain,"-3","1"));
   assert.throws(()=>graphStudy("x+a",domain,"-1","1"));
 });
+
+import {graphRoots} from "./nativeGraph";
+it("retains multiplicity and excludes saved open endpoints from the certificate view",()=>{
+  const text="(x+2)*(x-1)^2";
+  const r=graphRoots(text,{...domain,includeMin:false},"-2","2");
+  assert.equal(r.total,2);assert.equal(r.roots.length,1);assert.equal(r.roots[0].multiplicity,2);
+  assert.equal(graphRoots("x^2-2",domain,"0","2").roots.length,1);
+  assert.equal(graphRoots("x^2+1",domain,"-2","2").roots.length,0);
+  assert.throws(()=>graphRoots("1/x",domain,"-2","2"));
+});
