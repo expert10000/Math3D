@@ -46,6 +46,7 @@ export * from "./mathematicalRewriting";
 export * from "./mathematicalSimplification";
 export * from "./mathematicalDifferentiation";
 export * from "./mathematicalPolynomial";
+export * from "./mathematicalRationalForm";
 export * from "./mathematicalAlgebra";
 export * from "./mathematicalLinearAlgebra";
 export * from "./mathematicalNumericLinearAlgebra";
