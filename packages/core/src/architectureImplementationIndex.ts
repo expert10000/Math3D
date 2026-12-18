@@ -1,4 +1,5 @@
 import type { ArchitectureCapability } from "./architectureExplorer";
+import { getNativeMathematicalOperation } from "./nativeMathematicalOperationRegistry";
 import { MATH3D_WORKER_OPERATION_REGISTRY } from "./workerOperationRegistry";
 import { MODULE_SCIENTIFIC_OPERATIONS } from "./moduleScientificOperations";
 import { EXTENDED_SCIENTIFIC_OPERATIONS_A } from "./moduleScientificOperationsExtendedA";
@@ -26,6 +27,11 @@ const opIds = new Set(MODULE_SCIENTIFIC_OPERATIONS.map(op=>op.id));
 const aIds = new Set(EXTENDED_SCIENTIFIC_OPERATIONS_A.map(op=>op.id));
 const bIds = new Set(EXTENDED_SCIENTIFIC_OPERATIONS_B.map(op=>op.id));
 const audited: Readonly<Record<string, readonly ArchitectureSourceLink[]>> = {
+  // These algorithms exist at the pinned historical source reference; the
+  // new adapter is not misrepresented as existing at that older revision.
+  "math.symbolic.differentiate":[link("packages/core/src/mathematicalDifferentiation.ts","differentiateMathematicalExpression","algorithm")],
+  "math.symbolic.simplify":[link("packages/core/src/mathematicalSimplification.ts","simplifyMathematicalExpression","algorithm")],
+  "math.numeric.evaluate":[link("packages/core/src/mathematicalNumericEvaluator.ts","evaluateMathematicalNumericExpression","algorithm")],
   "surface.curvature.compute":[link("renderer/src/surfaceAnalysis/surfaceCurvatureOperation.ts","surfaceCurvatureOperation","binding")],
   "surface.curvature.parametric":[link("renderer/src/surfaceAnalysis/parametricCurvatureOperation.ts","parametricSurfaceCurvatureOperation","binding")],
   "surface.curvature.analytic-reference":[link("renderer/src/surfaceAnalysis/analyticCurvatureOperation.ts","analyticSurfaceCurvatureOperation","binding")],
@@ -52,7 +58,7 @@ export function architectureImplementations(capability: ArchitectureCapability):
           ?link("packages/core/src/moduleScientificOperationsExtendedB.ts","EXTENDED_SCIENTIFIC_OPERATIONS_B","algorithm")
           :link("packages/core/src/moduleScientificOperations.ts","MODULE_SCIENTIFIC_OPERATIONS","algorithm"));
     }
-    if(worker) refs.push(link("packages/core/src/workerOperationRegistry.ts","MATH3D_WORKER_OPERATION_REGISTRY","declaration"));
+    if(worker&&!getNativeMathematicalOperation(operation.id)) refs.push(link("packages/core/src/workerOperationRegistry.ts","MATH3D_WORKER_OPERATION_REGISTRY","declaration"));
     if(worker?.canonicalOwner==="sage") refs.push(link("renderer/src/services/sageOperationExecution.ts","SageExecutionRegistry","binding"));
     return {id:operation.implementationId,operationId:operation.id,
       owner:worker?.canonicalOwner??(operation.implementationId.startsWith("math3d.")?"math3d-js":"unmapped"),

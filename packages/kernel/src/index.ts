@@ -3,6 +3,7 @@ export * from "./contracts";
 export * from "./inMemoryDocumentKernel";
 export * from "./scientificJobService";
 export * from "./scientificExecutionBroker";
+export * from "./nativeMathematicalBackend";
 export * from "./derivedFieldProfileJob";
 export * from "./graph2dParameterStudyJob";
 export * from "./executionService";
@@ -15,3 +16,4 @@ export { Graph2DCommandAdapter, type Graph2DReplayBundle } from "./graph2dComman
 export { CurveCommandAdapter, type CurveReplayBundle } from "./curveCommandAdapter";
 
 export { SurfaceCommandAdapter, type SurfaceReplayBundle } from "./surfaceCommandAdapter";
+

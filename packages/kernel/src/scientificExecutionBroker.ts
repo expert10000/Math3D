@@ -454,6 +454,10 @@ export class ScientificExecutionBroker {
           const rawOutcome = await route.backend.execute(request);
           active.currentBackend = null;
           const outcome = validateBackendOutcome(rawOutcome, request);
+          // A synchronous or uncooperative backend may return after its absolute deadline
+          // before the timer callback is scheduled. Never admit that late result.
+          if (active.cancelled) return this.#failure(request.jobId, "cancelled", "Scientific execution was cancelled.", attempts, request);
+          if (this.#runtime.now() >= request.limits.deadlineAt) return this.#failure(request.jobId, "deadline-exceeded", "Scientific execution deadline was exceeded.", attempts, request);
           const currentSource = this.#readCurrentSource(request.source.documentId);
           if (!currentSource || !matchesScientificSourceGeneration(request.source, currentSource)) {
             attempts.push(this.#attempt(route, attemptNumber, "stale-source", false));
@@ -663,3 +667,4 @@ export const createInProcessScientificBackend = (
 export const createScientificExecutionBroker = (
   options: ScientificExecutionBrokerOptions
 ): ScientificExecutionBroker => new ScientificExecutionBroker(options);
+

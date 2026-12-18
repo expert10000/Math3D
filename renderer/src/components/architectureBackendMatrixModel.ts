@@ -23,7 +23,7 @@ const ownerProvider:Readonly<Record<string,MatrixProviderId>>={
 };
 /** Only exact reviewed broker backend identifiers may attribute a live route to a provider. */
 const backendProvider:Readonly<Record<string,MatrixProviderId>>={
-  "curve-worker":"native","volume-native-worker":"native","mesh-analysis-worker":"native",
+  "curve-worker":"native","volume-native-worker":"native","mesh-analysis-worker":"native","math3d-native-math":"native",
   "sage-local-wsl":"sage","sage-docker":"sage","sage-private-gateway":"sage",
   wolfram:"wolfram","legacy-vtk-bridge":"vtk",
 };

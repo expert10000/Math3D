@@ -11,6 +11,8 @@ export * from "./complexExpressionEvaluation";
 export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";
 export * from "./mathematicalAst";
+export * from "./nativeMathematicalOperationRegistry";
+export * from "./nativeMathematicalOperations";
 export * from "./mathematicalTypes";
 export * from "./mathematicalExactArithmetic";
 export * from "./mathematicalAssumptions";
@@ -380,3 +382,4 @@ export * from "./atlas/atlasImplicitDifferential";
 export * from "./atlas/atlasQuadraticCertificate";
 export * from "./atlas/atlasImplicitGeodesic";
 export * from "./atlas/atlasMinimalPeriods";
+
