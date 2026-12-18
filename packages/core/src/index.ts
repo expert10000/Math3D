@@ -404,3 +404,4 @@ export * from "./mathematicalPrecision";
 export * from "./mathematicalEnclosure";
 export * from "./mathematicalEmbeddedQuadrature";
 export * from "./mathematicalIntegralIdentities";
+export * from "./mathematicalSparsePoisson";
