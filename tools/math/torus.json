@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "revision": 1,
+  "policy": {
+    "provider": "native",
+    "exact": false,
+    "highPrecision": false,
+    "openSource": false,
+    "offline": true,
+    "fallback": false,
+    "verify": false
+  },
+  "domain": "real",
+  "steps": [
+    {
+      "id": "K",
+      "op": "atlas",
+      "input": "3,1"
+    },
+    {
+      "id": "reference",
+      "op": "verify",
+      "input": "K"
+    },
+    {
+      "id": "result",
+      "op": "show",
+      "input": "K"
+    }
+  ],
+  "outputs": [
+    "reference",
+    "result"
+  ]
+}

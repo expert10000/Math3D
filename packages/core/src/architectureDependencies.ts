@@ -8,7 +8,7 @@ import { architectureImplementations, type ArchitectureSourceLink } from "./arch
 export const ARCHITECTURE_DEPENDENCY_KINDS = ["requires","declares-implementation","declares-provider"] as const;
 export type ArchitectureDependencyKind = typeof ARCHITECTURE_DEPENDENCY_KINDS[number];
 export type ArchitectureDependencyNode = Readonly<{
-  id: string; title: string; kind: "capability"|"implementation"|"provider";
+  id: string; title: string; kind: "capability"|"implementation"|"provider"|"theorem";
   capabilityId?: string; sourceLinks?: readonly ArchitectureSourceLink[];
 }>;
 export type ArchitectureDependencyEdge = Readonly<{

@@ -1,5 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {findWolframScript,stopOwnedProcess} from "./localProcess";
+export {findWolframScript,stopOwnedProcess};
 import path from "node:path";
 import { isWolframTorusResult, type WolframTorusInput, type WolframTorusReply, type WolframTorusRuntime } from "../../shared/wolframTorusContract";
 
@@ -7,18 +8,6 @@ const RESULT_PREFIX = "MATH3D_WOLFRAM_TORUS ";
 const READY_MARKER = "MATH3D_WOLFRAM_READY";
 const MAX_OUTPUT_BYTES = 96 * 1024;
 const TIMEOUT_MS = 45_000;
-
-export function findWolframScript(env = process.env): string | undefined {
-  const file = process.platform === "win32" ? "wolframscript.exe" : "wolframscript";
-  const configured = env.MATH3D_WOLFRAMSCRIPT?.trim();
-  if (configured) return path.isAbsolute(configured) && existsSync(configured) ? configured : undefined;
-
-  const directories = (env.PATH ?? "").split(path.delimiter).map(dir => dir.replace(/^"|"$/g, ""));
-  if (process.platform === "win32" && env.ProgramFiles) {
-    directories.push(path.join(env.ProgramFiles, "Wolfram Research", "WolframScript"));
-  }
-  return directories.filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, file)).find(existsSync);
-}
 
 export function readWolframTorusOutput(stdout: string, input: WolframTorusInput): WolframTorusReply {
   const records = stdout.split(/\r?\n/).filter(line => line.startsWith(RESULT_PREFIX));
@@ -31,19 +20,6 @@ export function readWolframTorusOutput(stdout: string, input: WolframTorusInput)
     }
   }
   return { ok: false, message: "Wolfram did not return a complete torus result that passed Math3D’s reference checks." };
-}
-
-function stopOwnedProcess(child: ChildProcess) {
-  const pid = child.pid;
-  if (!pid || child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === "win32" && process.env.SystemRoot) {
-    const terminator = spawn(path.join(process.env.SystemRoot, "System32", "taskkill.exe"),
-      ["/pid", String(pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
-    terminator.once("error", () => child.kill());
-    terminator.once("close", code => { if (code !== 0) child.kill(); });
-  } else {
-    try { process.kill(-pid, "SIGKILL"); } catch { child.kill(); }
-  }
 }
 
 type ProcessReply = { ok: true; stdout: string; diagnostic: string; exitCode: number | null }

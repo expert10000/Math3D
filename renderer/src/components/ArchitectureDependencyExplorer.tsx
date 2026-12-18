@@ -4,15 +4,15 @@ import { ARCHITECTURE_DEPENDENCY_GRAPH, ARCHITECTURE_DEPENDENCY_KINDS, exploreAr
 const labels:Record<ArchitectureDependencyKind,string>={requires:"Mathematical / source prerequisite",
   "declares-implementation":"Implementation declaration","declares-provider":"Canonical provider declaration"};
 const shorten=(value:string)=>value.length>27?value.slice(0,24)+"…":value;
-export function ArchitectureDependencyExplorer({capability,onNavigateCapability}:{
-  capability:ArchitectureCapability;onNavigateCapability?:(id:string)=>void;
+export function ArchitectureDependencyExplorer({capability,onNavigateCapability,graph=ARCHITECTURE_DEPENDENCY_GRAPH}:{
+  graph?:typeof ARCHITECTURE_DEPENDENCY_GRAPH;capability:ArchitectureCapability;onNavigateCapability?:(id:string)=>void;
 }){
   const [direction,setDirection]=useState<"prerequisites"|"dependents">("prerequisites");
   const [kind,setKind]=useState<ArchitectureDependencyKind|"all">("requires");
   const [depth,setDepth]=useState(3);
   const [selectedId,setSelectedId]=useState("");
   const markerId=useId().replace(/:/g,"");
-  const result=exploreArchitectureDependencies(ARCHITECTURE_DEPENDENCY_GRAPH,capability.id,{
+  const result=exploreArchitectureDependencies(graph,capability.id,{
     direction,kinds:kind==="all"?ARCHITECTURE_DEPENDENCY_KINDS:[kind],depth,maxNodes:24,
   });
   const selected=result.nodes.find(n=>n.id===selectedId)??result.nodes[0];

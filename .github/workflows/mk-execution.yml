@@ -1,0 +1,188 @@
+name: Kernel execution and Lab qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/mk-e02-e05-execution, main]
+    paths:
+      - "tools/math/**"
+      - "tests/kernel-web/**"
+      - "playwright.kernel.config.ts"
+      - "renderer/src/components/TorusEvidence.tsx"
+      - "renderer/src/components/ReproducibilityDashboard.tsx"
+      - "renderer/src/components/CapabilityExplorer.tsx"
+      - "src/main/ipc/mathWorker.ts"
+      - "src/main/wolfram/localProcess.ts"
+      - "scripts/build-math.mjs"
+      - ".github/workflows/mk-execution.yml"
+      - "renderer/src/kernel/math*.ts"
+      - "renderer/src/kernel/kernelLab*.ts"
+      - "renderer/src/kernel/providerComparison*.ts"
+      - "renderer/src/kernel/algorithmTrace.ts"
+      - "renderer/src/components/KernelLab.tsx"
+      - "renderer/src/components/MathExpressionEditor.tsx"
+      - "renderer/src/components/MathNotebook.tsx"
+      - "renderer/src/components/Notebook*.tsx"
+      - "renderer/src/components/TheoremExplorer.tsx"
+      - "renderer/src/components/JourneyBuilder.tsx"
+      - "renderer/src/components/Architecture*Explorer*.tsx"
+      - "renderer/src/components/AlgorithmExplorer.tsx"
+      - "renderer/src/components/ProviderExplorer.tsx"
+      - "tests/e2e/kernel-lab-desktop.spec.ts"
+      - "renderer/src/components/MathRuntimeManager*"
+      - "services/math-execution/**"
+      - "packages/core/src/mathExecution*.ts"
+      - "src/shared/mathExecution.d.ts"
+      - "tsconfig.scientific.json"
+      - "renderer/vite.config.ts"
+      - "src/main/ipc/mathExecutionIpc.ts"
+      - "tests/e2e/math-runtime-desktop.spec.ts"
+      - "wolfram/math-execution.wls"
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install scientific environment
+        shell: pwsh
+        run: |
+          python -m pip install -r services/math-execution/requirements.txt
+          "MATH3D_SCIENTIFIC_PYTHON=$((Get-Command python).Source)" >> $env:GITHUB_ENV
+      - run: python -m unittest discover -s services/math-execution -v
+      - run: npm ci
+      - run: npm --prefix renderer ci
+      - run: npm run build:math
+      - run: npm run math:bench -- 5
+      - name: Replay mathematical journeys
+        shell: bash
+        run: |
+          set -e
+          node output/math/journey.cjs run tools/math/algebra-python.json > mk-python.json
+          node output/math/journey.cjs replay mk-python.json > mk-python-replay.json
+          for example in algebra torus; do
+            node output/math/journey.cjs run tools/math/$example.math > receipt.json
+            node output/math/journey.cjs replay receipt.json > replay.json
+            node output/math/journey.cjs run tools/math/$example.json > direct.json
+            node -e "const a=require('node:assert/strict'); for(const name of ['replay','direct']) a.deepEqual(require('./receipt.json').manifest,require('./'+name+'.json').manifest)"
+          done
+          node output/math/journey.cjs report receipt.json > mk-torus.md
+          node output/math/journey.cjs csv receipt.json > mk-torus.csv
+      - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/benchmark.test.ts
+      - run: npm run ensure:electron
+      - name: Policy, renderer and live Python comparison
+        run: npm --prefix renderer test -- --testTimeout=60000 src/kernel/mathNotebook.test.ts src/kernel/mathJourneyProject.test.ts src/kernel/mathArchive.test.ts src/kernel/mathReport.test.ts src/kernel/mathJourney.test.ts src/kernel/mathTheorems.test.ts src/kernel/mathVerification.test.ts src/kernel/kernelLab.test.ts src/kernel/providerComparison.test.ts src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
+      - run: npm run typecheck:noemit
+      - run: npm run build:core
+      - name: Windows source-built Native and Python acceptance
+        run: npx playwright test tests/e2e/math-runtime-desktop.spec.ts tests/e2e/kernel-lab-desktop.spec.ts --workers=1 --reporter=list,json
+        env:
+          MATH3D_LIVE_PROVIDERS: python
+          PLAYWRIGHT_JSON_OUTPUT_FILE: mk-e-desktop.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mk-e-source-${{ github.sha }}
+          path: |
+            mk-e-results.json
+            mk-benchmark.*
+            mk-python*.json
+            mk-torus.*
+            mk-e-desktop.json
+            test-results/
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm --prefix renderer ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:web
+      - run: npx playwright test --config playwright.kernel.config.ts --reporter=list,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: mk-web.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mk-web-${{ github.sha }}
+          path: |
+            mk-web.json
+            test-results/
+  installed:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: npm ci
+      - run: npm --prefix renderer ci
+      - run: npm run ensure:electron
+      - run: python -m pip install -c python/worker/build-requirements.freeze.txt -c python/worker/requirements.freeze.txt pyinstaller numpy scipy sympy vtk
+      - name: Build and install unsigned Dev on the temporary runner
+        shell: pwsh
+        run: ./scripts/release-smoke.ps1 -SourceDev -SkipLaunchCheck
+      - name: Exercise installed application with isolated profiles
+        shell: pwsh
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: mk-installed.json
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'Math3D-smoke-install/Math3D Dev.exe'
+          $installers = @(Get-ChildItem release-dev -Filter '*.exe' -File)
+          if ($installers.Count -ne 1 -or !(Test-Path $app -PathType Leaf)) { throw 'Installed Dev or installer missing' }
+          $env:MATH3D_PACKAGED_APP_EXE = $app
+          @{ commit=$env:GITHUB_SHA; channel='unsigned-dev'; executable=(Get-FileHash $app).Hash; installer=(Get-FileHash $installers[0].FullName).Hash } |
+            ConvertTo-Json | Set-Content mk-installed-identity.json
+          npx playwright test tests/e2e/kernel-lab-desktop.spec.ts --workers=1 --reporter=list,json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mk-installed-${{ github.sha }}
+          path: |
+            mk-installed*.json
+            test-results/
+  acceptance:
+    needs: [source, web, installed]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tools/math/acceptance.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mk-*-${{ github.sha }}
+          path: evidence
+      - name: Check evidence for this commit and workflow run
+        env:
+          SOURCE: ${{ needs.source.result }}
+          WEB: ${{ needs.web.result }}
+          INSTALLED: ${{ needs.installed.result }}
+        run: |
+          node tools/math/acceptance.mjs evidence "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mk-acceptance-${{ github.sha }}
+          path: mk-acceptance.json
+          if-no-files-found: error

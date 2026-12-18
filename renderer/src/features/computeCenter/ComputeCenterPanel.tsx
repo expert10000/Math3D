@@ -1,3 +1,4 @@
+import { MathRuntimeManager } from "../../components/MathRuntimeManager";
 import React, { useCallback, useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { cgalHealth } from "../../services/cgalMeshClient";
 import { getMeshBackendCapabilities } from "../../services/meshBackend";
@@ -199,6 +200,7 @@ export default function ComputeCenterPanel({ onClose, initialTab = "overview" }:
       </div></section>
       </>}
       {activeTab === "runtimes" && <div data-testid="compute-runtimes" style={{ display: "grid", gap: 12 }}>
+        <MathRuntimeManager workbench="compute-center" />
         <button type="button" style={{ ...button, justifySelf: "start" }} data-testid="runtime-export-receipt" disabled={!runtimeReport.checkedAt || refreshing} onClick={exportReceipt}>Export capability receipt</button>
         {receiptStatus && <div role="status" style={{ fontSize: 11 }}>{receiptStatus}</div>}
         <section style={card} aria-label="Operation route admission" data-testid="runtime-operation-admission">

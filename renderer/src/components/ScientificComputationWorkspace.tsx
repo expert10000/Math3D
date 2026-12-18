@@ -1,3 +1,4 @@
+import { MathRuntimeManager } from "./MathRuntimeManager";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS, type WolframTorusRuntime } from "@math3d/core/wolframTorusContract";
@@ -291,6 +292,7 @@ export function ScientificComputationWorkspace({
         </div>
       </div>}
       <aside className="scientific-computation-inspector" aria-label="Scientific Computation task">
+        <MathRuntimeManager />
         {nativeTools && !nativeSourceCurrent && <>
           <p role="status">The viewer has a different working copy. These controls describe the torus source above.</p>
           <button type="button" onClick={() => onOpenModule(view, source, torusRingAngle(source.input, ring), curvature)}>

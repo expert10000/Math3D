@@ -91,10 +91,12 @@ export type KernelWorkspacePanelProps = {
 
 export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock, projectNavigation, projectsOpen, onProjectsOpenChange, onOpenScientificComputation, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, bindVolumeArchive, bindMeshArchive, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
   const [open, setOpen] = useState(false);
+  const [startLab,setStartLab]=useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(() => typeof window !== "undefined" && readArchitectureLink(window.location.href).present);
   const [architectureRequest,setArchitectureRequest]=useState<{atlas:AtlasSurfaceReference;serial:number}|null>(null);
   useEffect(() => {
     const openArchitecture = (event:Event) => {
+      setStartLab(false);
       const atlas=parseArchitectureAtlasRequest((event as CustomEvent<{atlas?:unknown}>).detail?.atlas);
       setArchitectureRequest(previous=>atlas?{atlas,serial:(previous?.serial??0)+1}:null);
       setArchitectureOpen(true);
@@ -228,7 +230,10 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
   return (
     <div data-testid="kernel-workspace-shell" style={{ position: "fixed", right: 14, bottom: 14, zIndex: 2500, fontSize: 11 }}>
       {architectureOpen && typeof document !== "undefined" && createPortal(
-        <ArchitectureExplorerPanel key={architectureRequest?.serial??"default"} initialSelection={architectureRequest?atlasArchitectureSelection():undefined} initialAtlas={architectureRequest?.atlas} onClose={() => {setArchitectureOpen(false);setArchitectureRequest(null);}} onOpenWorkbook={onOpenWorkbook?workbook=>onOpenWorkbook(workbook,"compute"):undefined} />, document.body)}
+        <ArchitectureExplorerPanel startLab={startLab} onGraph={onNavigateModule?()=>{setOpen(false);onNavigateModule("graph2d");}:undefined}
+          onSurface={onNavigateModule?()=>{setOpen(false);onNavigateModule("surface");}:undefined}
+          onAlgebra={onOpenCasGallery?()=>{setOpen(false);onOpenCasGallery();}:undefined}
+          key={architectureRequest?.serial??(startLab?"lab":"default")} initialSelection={architectureRequest?atlasArchitectureSelection():undefined} initialAtlas={architectureRequest?.atlas} onClose={() => {setArchitectureOpen(false);setArchitectureRequest(null);}} onOpenWorkbook={onOpenWorkbook?workbook=>onOpenWorkbook(workbook,"compute"):undefined} />, document.body)}
       <ProjectWorkspacePanel projectNavigation={projectNavigation} activeProjectDocumentId={activeProjectDocumentId} activeModule={activeModule} activeEvidence={activeEvidence} captureProjectThumbnail={captureProjectThumbnail} resourceReader={resourceReader} open={projectsOpen} onOpenChange={onProjectsOpenChange} onOpenScientificComputation={onOpenScientificComputation} onCurrentProjectChange={onCurrentProjectChange} verifiedQuantumScene={verifiedQuantumScene} onImportQuantumScene={onImportQuantumScene} onOpenCasGallery={onOpenCasGallery} onImportScientificScene={onImportScientificScene} onOpenQuantumScene={onOpenQuantumScene} onVerifyQuantumSceneDocument={onVerifyQuantumSceneDocument} onRelinkQuantumScene={onRelinkQuantumScene} verifiedScientificScene={verifiedScientificScene} onOpenScientificScene={onOpenScientificScene} onRelinkScientificScene={onRelinkScientificScene} captureActiveWorkbook={captureActiveWorkbook} onOpenWorkbook={onOpenWorkbook} onViewProjectWorkbook={onViewProjectWorkbook} onViewProjectDetail={onViewProjectDetail} noteRequest={noteRequest} studyRequest={studyRequest} resultRequest={resultRequest} pairRequest={pairRequest} regionResultStatuses={regionResultStatuses} captureNoteSelection={captureNoteSelection} capture={capture} onNavigateDocument={onNavigateDocument} onOpenAlgebra={onOpenAlgebra} onOpenAnalysis={onOpenAnalysis} canNavigateDocument={canNavigateDocument} artifactAvailable={artifactAvailable} onRestoreWorkspace={onRestoreProject ?? onReopen} />
       {!dock && <button type="button" data-testid="kernel-workspace-toggle" onClick={() => setOpen((value) => !value)}
         style={{ border: "1px solid #64748b", borderRadius: 8, background: "#f8fafc", color: "#0f172a", padding: "7px 10px", fontWeight: 700 }}>
@@ -238,7 +243,8 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         width: 360, maxWidth: "calc(100vw - 28px)", maxHeight: "min(70vh, 620px)", overflow: "auto", marginBottom: 7,
         border: "1px solid #94a3b8", borderRadius: 10, background: "#fff", boxShadow: "0 10px 30px #0f172a30", padding: 12, display: "grid", gap: 8 }}>
         <strong>Shared Viewer / Inspector provenance</strong>
-        <button type="button" data-testid="kernel-open-architecture" onClick={() => setArchitectureOpen(true)}>Architecture &amp; capabilities</button>
+        <button type="button" data-testid="kernel-open-architecture" onClick={() => {setStartLab(false);setArchitectureOpen(true);}}>Architecture &amp; capabilities</button>
+        <button type="button" data-testid="kernel-open-lab" onClick={()=>{setArchitectureRequest(null);setStartLab(true);setArchitectureOpen(true);}}>Kernel Lab</button>
         {dock?.selection && <div data-testid="geometry-kernel-inspector-input" style={{ display: "grid", gap: 3 }}>
           <strong>{dock.selection.name}</strong>
           <code style={{ overflowWrap: "anywhere" }}>{dock.selection.definition}</code>

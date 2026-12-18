@@ -1,3 +1,11 @@
+import { MathNotebook } from "./MathNotebook";
+import { CapabilityExplorer } from "./CapabilityExplorer";
+import { ReproducibilityDashboard } from "./ReproducibilityDashboard";
+import { JourneyBuilder } from "./JourneyBuilder";
+import { TheoremExplorer } from "./TheoremExplorer";
+import { KernelLab } from "./KernelLab";
+import { ProviderExplorer } from "./ProviderExplorer";
+import { AlgorithmExplorer } from "./AlgorithmExplorer";
 import React, { useEffect, useState } from "react";
 import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS,
   atlasSurfaceReferenceFromSearch, type ArchitectureNodeId, type AtlasSurfaceReference } from "@math3d/core";
@@ -55,7 +63,7 @@ const getInitialLocation = () => typeof window === "undefined"
   ? { selection: DEFAULT_ARCHITECTURE_SELECTION, invalid: false }
   : readArchitectureLink(window.location.href);
 
-export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAtlas, onOpenWorkbook }: { onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
+export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAtlas, onOpenWorkbook, startLab, onGraph, onSurface, onAlgebra }: { startLab?:boolean; onGraph?:()=>void; onSurface?:()=>void; onAlgebra?:()=>void; onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
   const [initial] = useState(getInitialLocation);
   const [linkedAtlas]=useState<AtlasSurfaceReference|undefined>(()=>{
     if(initialAtlas)return initialAtlas;
@@ -63,7 +71,15 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"architecture"|"backends"|"ast"|"assumptions">("architecture");
+  const [view,setView] = useState<"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
+  const [comparisonOpened,setProviderExplorerOpened]=useState(false);
+  const [notebookOpened,setNotebookOpened]=useState(false);
+  const [labOpened,setKernelLabOpened]=useState(!!startLab);
+  const [theoremsOpened,setTheoremExplorerOpened]=useState(false);
+  const [journeysOpened,setJourneyBuilderOpened]=useState(false);
+  const [dashboardOpened,setReproducibilityDashboardOpened]=useState(false);
+  const [apiOpened,setCapabilityExplorerOpened]=useState(false);
   const [backendsOpened,setBackendsOpened]=useState(false);
   const [astOpened,setAstOpened]=useState(false);
   const [assumptionsOpened,setAssumptionsOpened]=useState(false);
@@ -100,7 +116,41 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="backends"} onClick={()=>{setBackendsOpened(true);setView("backends");}}>Backend matrix</button>
       <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
       <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
+      <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
+      <button type="button" aria-pressed={view==="comparison"} onClick={()=>{setProviderExplorerOpened(true);setView("comparison");}}>Compare engines</button>
+      <button type="button" aria-pressed={view==="lab"} onClick={()=>{setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
+      <button type="button" aria-pressed={view==="notebook"} onClick={()=>{setNotebookOpened(true);setView("notebook");}}>Notebook</button>
+      <button type="button" aria-pressed={view==="theorems"} onClick={()=>{setTheoremExplorerOpened(true);setView("theorems");}}>Theorem graph</button>
+      <button type="button" aria-pressed={view==="journeys"} onClick={()=>{setJourneyBuilderOpened(true);setView("journeys");}}>Journey builder</button>
+      <button type="button" aria-pressed={view==="dashboard"} onClick={()=>{setReproducibilityDashboardOpened(true);setView("dashboard");}}>Reproducibility</button>
+      <button type="button" aria-pressed={view==="api"} onClick={()=>{setCapabilityExplorerOpened(true);setView("api");}}>API & CLI</button>
     </nav>
+    <div className="architecture-ast-container" hidden={view!=="steps"}>
+      {stepsOpened&&<AlgorithmExplorer/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="comparison"}>
+      {comparisonOpened&&<ProviderExplorer/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="lab"}>
+      {labOpened&&<KernelLab onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined} onSurface={onSurface?()=>{onSurface();close();}:undefined} onGraph={onGraph?()=>{onGraph();close();}:undefined} onAlgebra={onAlgebra?()=>{onAlgebra();close();}:undefined}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="notebook"}>
+      {notebookOpened&&<MathNotebook/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="theorems"}>
+      {theoremsOpened&&<TheoremExplorer/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="journeys"}>
+      {journeysOpened&&<JourneyBuilder atlas={linkedAtlas} targets={{
+        graph:onGraph?()=>{onGraph();close();}:undefined,surface:onSurface?()=>{onSurface();close();}:undefined,
+        algebra:onAlgebra?()=>{onAlgebra();close();}:undefined}} onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="dashboard"}>
+      {dashboardOpened&&<ReproducibilityDashboard/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="api"}>
+      {apiOpened&&<CapabilityExplorer/>}
+    </div>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
         const target=model.entries.find(e=>e.id===id);

@@ -1,3 +1,4 @@
+import { useLabDraft } from "../../kernel/labDraft";
 import { useEffect, useState, type ReactNode } from "react";
 import { ScientificServicesPanel } from "../scientificServices/ScientificServicesPanel";
 import type { ScientificServiceContext } from "../scientificServices/operationCatalog";
@@ -52,6 +53,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
   const [leftTab, setLeftTab] = useState<"structures" | "operations" | "recipes">(structures?.projectId ? "structures" : "operations");
   const [rightTab, setRightTab] = useState<"results" | "structure" | "verification" | "execution" | "compare" | "runtimes">(structures?.projectId ? "structure" : "results");
   const [resultSource, setResultSource] = useState<"evidence" | "freeform">("evidence");
+  const labDraft = useLabDraft("algebra");
   const isNumberTheory = context === "number_theory";
   const projectTitle = structures?.projectTitle;
   const projectRun = isNumberTheory ? projectTitle?.match(/^(.*?)\s+·\s+(run-[a-z0-9]+)$/i) : null;
@@ -66,6 +68,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
   useEffect(() => { if (structures?.study) setRightTab("structure"); }, [structures?.study?.focusKey]);
   useEffect(() => { if (requestedLeftTab) setLeftTab(requestedLeftTab.tab); }, [requestedLeftTab?.token]);
   useEffect(() => { if (requestedRightTab) setRightTab(requestedRightTab.tab); }, [requestedRightTab?.token]);
+  useEffect(()=>{ if(context==="cas" && labDraft) setLeftTab("operations"); },[context,labDraft]);
   return <main data-testid={testId} aria-label={`${title} workspace`}
     style={{ position: "fixed", inset: 0, zIndex: 2100, background: "#f3f7fc", color: "#172b4d", display: "flex", flexDirection: "column", overflow: "auto" }}>
     <header style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid #cbd5e1", background: "#fff" }}>

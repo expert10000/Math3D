@@ -1,3 +1,4 @@
+import { stageLabDraft, useLabDraft } from "../kernel/labDraft";
 import { GRAPH2D_MAX_OBJECTS, validateGraph2DFunctionDraft, validateGraph2DParametricDraft,
   validateGraph2DPolarDraft, validateGraph2DImplicitDraft, validateGraph2DInequalityDraft,
   validateGraph2DSlopeFieldDraft,
@@ -66,6 +67,7 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
   const returningFromPreviewRef = useRef(false);
   const pendingCreateCount = useRef<number | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const labDraft = useLabDraft("graph");
   const [draft, setDraft] = useState<Graph2DFunctionDraft>(initialDraft);
   const [parametricDraft, setParametricDraft] = useState<Graph2DParametricDraft>(initialParametricDraft);
   const [polarDraft, setPolarDraft] = useState<Graph2DPolarDraft>(initialPolarDraft);
@@ -354,6 +356,10 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
   };
   return <div className="graph2d-authoring" data-palette={palette} data-modal-only={placement === "modal-only"}>
     {placement !== "modal-only" && <>
+    {labDraft && <button type="button" disabled={!onCommit || open || choosing} onClick={()=>{
+      beginCreate(); setDraft({...initialDraft(), label:"Kernel Lab", expression:labDraft.formula});
+      stageLabDraft("graph");
+    }}>Review Kernel Lab function · {labDraft.formula.slice(0,60)}</button>}
     <div className="graph2d-left-palette" role="group" aria-label="Graph left panel palette">
       <span>Panel palette</span>
       {(["classic", "geometry"] as const).map((option) => (
