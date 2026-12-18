@@ -1,0 +1,60 @@
+import {useEffect, useRef, useState} from "react";
+import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
+import {MathExpressionEditor} from "./MathExpressionEditor";
+
+export function MathNotebook() {
+  const [book,setBook]=useState<Notebook>(example);
+  const [results,setResults]=useState<Result[]>([]);
+  const [message,setMessage]=useState("Ready");
+  const pending=useRef<AbortController|null>(null);
+  useEffect(()=>()=>pending.current?.abort(),[]);
+  function edit(next:Notebook) {
+    pending.current?.abort();
+    setResults([]); setMessage("Changed"); setBook(next);
+  }
+  function change(index:number,patch:Partial<Cell>) {
+    edit({...book,cells:book.cells.map((c,i)=>i===index?{...c,...patch}:c)});
+  }
+  async function run() {
+    pending.current?.abort();
+    const job=new AbortController();
+    pending.current=job;
+    setResults([]);setMessage("Calculating…");
+    try {
+      const completed=await calculate(book,job.signal);
+      if(!job.signal.aborted) {setResults(completed);setMessage("Verified all cells");}
+    } catch (e) {if(!job.signal.aborted)setMessage((e as Error).message);}
+  }
+  function append() {
+    let n=1;
+    while(book.cells.some(c=>c.id==="c"+n)) n++;
+    edit({...book,cells:[...book.cells,{id:"c"+n,method:"simplify",text:"x^2"}]});
+  }
+  return <section className="math-notebook" aria-label="Symbolic notebook">
+    <div className="architecture-nav-actions">
+      <label>Notebook title <input maxLength={100} value={book.title} onChange={e=>edit({...book,title:e.target.value})}/></label>
+      <button type="button" disabled={book.cells.length>=16} onClick={append}>Add cell</button>
+      <button type="button" onClick={()=>void run()}>Run all</button>
+    </div>
+    <p>Native · Exact polynomials in x over ℚ · Real domain · Ctrl+Enter to run</p>
+    <p role="status">{message}</p>
+    {book.cells.map((cell,i)=>{
+      const result=results[i];
+      return <article key={i} className="notebook-cell" aria-label={"Cell "+(i+1)}
+        onKeyDown={e=>{if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();void run();}}}>
+        <div>
+          <div className="architecture-nav-actions">
+            <label>Name <input size={8} maxLength={12} value={cell.id} onChange={e=>change(i,{id:e.target.value})}/></label>
+            <label>Operation <select value={cell.method} onChange={e=>change(i,{method:e.target.value as Cell["method"]})}>
+              {methods.map(m=><option key={m}>{m}</option>)}</select></label>
+            <button type="button" disabled={book.cells.length===1}
+              onClick={()=>edit({...book,cells:book.cells.filter((_,k)=>k!==i)})}>Remove cell</button>
+          </div>
+          <MathExpressionEditor polynomial label={"Formula "+(i+1)} value={cell.text} onChange={text=>change(i,{text})}/>
+        </div>
+        {result&&<div><h4>{cell.id}(x)</h4><output>{result.formula}</output>
+          <p>{result.run.primary.evidence.check.detail}</p></div>}
+      </article>;
+    })}
+  </section>;
+}

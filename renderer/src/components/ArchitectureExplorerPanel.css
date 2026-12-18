@@ -168,3 +168,9 @@
 .math-editor .architecture-nav-actions button {padding:3px 8px;font-size:.86em}
 .math-editor summary {cursor:pointer}
 .math-editor input[aria-invalid=true] {border-color:#cf7d41}
+.math-notebook {max-width:1120px;margin:auto}
+.notebook-cell {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px;padding:16px;margin-block:12px;border:1px solid var(--arch-border);border-radius:10px}
+.notebook-cell > div {min-width:0;overflow-wrap:anywhere}
+.notebook-cell h4 {margin:0 0 8px}
+.notebook-cell output {display:block;padding:10px;background:var(--arch-node);font:1.15rem/1.5 monospace}
+.math-notebook .architecture-nav-actions {flex-wrap:wrap}

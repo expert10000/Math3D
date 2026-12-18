@@ -1,3 +1,4 @@
+import { MathNotebook } from "./MathNotebook";
 import { CapabilityExplorer } from "./CapabilityExplorer";
 import { ReproducibilityDashboard } from "./ReproducibilityDashboard";
 import { JourneyBuilder } from "./JourneyBuilder";
@@ -70,9 +71,10 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [view,setView] = useState<"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
   const [comparisonOpened,setProviderExplorerOpened]=useState(false);
+  const [notebookOpened,setNotebookOpened]=useState(false);
   const [labOpened,setKernelLabOpened]=useState(!!startLab);
   const [theoremsOpened,setTheoremExplorerOpened]=useState(false);
   const [journeysOpened,setJourneyBuilderOpened]=useState(false);
@@ -117,6 +119,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
       <button type="button" aria-pressed={view==="comparison"} onClick={()=>{setProviderExplorerOpened(true);setView("comparison");}}>Compare engines</button>
       <button type="button" aria-pressed={view==="lab"} onClick={()=>{setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
+      <button type="button" aria-pressed={view==="notebook"} onClick={()=>{setNotebookOpened(true);setView("notebook");}}>Notebook</button>
       <button type="button" aria-pressed={view==="theorems"} onClick={()=>{setTheoremExplorerOpened(true);setView("theorems");}}>Theorem graph</button>
       <button type="button" aria-pressed={view==="journeys"} onClick={()=>{setJourneyBuilderOpened(true);setView("journeys");}}>Journey builder</button>
       <button type="button" aria-pressed={view==="dashboard"} onClick={()=>{setReproducibilityDashboardOpened(true);setView("dashboard");}}>Reproducibility</button>
@@ -130,6 +133,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     </div>
     <div className="architecture-ast-container" hidden={view!=="lab"}>
       {labOpened&&<KernelLab onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined} onSurface={onSurface?()=>{onSurface();close();}:undefined} onGraph={onGraph?()=>{onGraph();close();}:undefined} onAlgebra={onAlgebra?()=>{onAlgebra();close();}:undefined}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="notebook"}>
+      {notebookOpened&&<MathNotebook/>}
     </div>
     <div className="architecture-ast-container" hidden={view!=="theorems"}>
       {theoremsOpened&&<TheoremExplorer/>}
