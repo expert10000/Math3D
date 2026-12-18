@@ -1,3 +1,4 @@
+import {MatrixExplorer} from "./NativeExplorer";
 import {GeometryExperiments} from "./GeometryExperiments";
 import {WolframTransfer} from "./WolframTransfer";
 import {NativeNumerics} from "./NativeNumerics";
@@ -202,6 +203,7 @@ export function KernelLab(props:Props) {
         <p>Available for this input · {ready.map(c=>engines[c.p]).join(", ")||"None"}</p>
         {choices.filter(c=>c.reason).map(({p,reason})=><p key={p}>{engines[p]} · {reason}</p>)}
       </article>}
+      <MatrixExplorer/>
       <TorusExample/>
     </div>
   </section>;
