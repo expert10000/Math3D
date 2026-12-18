@@ -837,3 +837,9 @@ contextBridge.exposeInMainWorld("appRuntime", {
     ipcRenderer.send("app:mesh-trace-finished", packet);
   },
 });
+
+contextBridge.exposeInMainWorld("mathExecution", Object.freeze({
+  probe: (provider: string) => ipcRenderer.invoke("math:probe", provider),
+  run: (provider: string, id: string, input: unknown) => ipcRenderer.invoke("math:run", provider, id, input),
+  cancel: (id: string) => ipcRenderer.invoke("math:cancel", id),
+}));

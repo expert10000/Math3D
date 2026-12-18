@@ -26,6 +26,7 @@ const config = {
     "py/**/*",
   ],
   extraResources: [
+    { from: "services/math-execution", to: "services/math-execution", filter: ["*.py", "!test*"] },
     {
       from: "LICENSE",
       to: "LICENSE",

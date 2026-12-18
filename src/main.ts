@@ -10,6 +10,7 @@ import { registerCgalMeshIpc } from "./main/ipc/cgalMeshIpc";
 import { registerVtkMeshIpc } from "./main/ipc/vtkMeshIpc";
 import { registerSageServiceIpc } from "./main/ipc/sageServiceIpc";
 import { registerComputeEngineManagerIpc } from "./main/ipc/computeEngineManagerIpc";
+import { registerMathExecutionIpc } from "./main/ipc/mathExecutionIpc";
 import { registerWolframTorusIpc } from "./main/ipc/wolframTorusIpc";
 import { quantumSceneLaunchDirectory, registerQuantumSceneIpc } from "./main/ipc/quantumSceneIpc";
 import { quantumStudyLaunchArguments } from "./main/quantumScene/studyHandoff";
@@ -1042,6 +1043,7 @@ app.whenReady().then(async () => {
   registerSageServiceIpc();
   registerComputeEngineManagerIpc();
   registerWolframTorusIpc();
+  registerMathExecutionIpc();
   let launchQuantumScene: string | null = null;
   let launchQuantumSceneError: string | null = null;
   let launchQuantumStudy: ReturnType<typeof quantumStudyLaunchArguments> = null;

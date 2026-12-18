@@ -1,0 +1,35 @@
+// Q[x] in ascending powers, or rectangular matrices over Q. No source text crosses IPC.
+const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as const;
+export const capabilities = {
+  native: [...common, "integrate", "expand", "limit"],
+  sage: common,
+} as const;
+export type Provider = keyof typeof capabilities;
+export type Method = typeof capabilities[Provider][number];
+export type Request = { method: Method; rows: string[][]; domain: "real" | "positive" };
+export type Runtime = { available: boolean; version: string; reason?: string };
+export type MathBridge = {
+  probe(provider: Provider): Promise<Runtime>;
+  run(provider: Provider, id: string, request: Request): Promise<unknown>;
+  cancel(id: string): Promise<void>;
+};
+export function supported(provider: Provider, method: Method) {
+  return (capabilities[provider] as readonly string[]).includes(method);
+}
+export function matrixMethod(method: Method) {
+  return ["rank", "determinant"].includes(method);
+}
+export function rational(x: unknown, digits = 12): x is string {
+  return typeof x === "string" && x.length <= digits * 2 + 2 &&
+    /^-?(0|[1-9]\d*)(\/[1-9]\d*)?$/.test(x) && x.split("/").every(s => s.replace("-", "").length <= digits);
+}
+export function validRequest(provider: Provider, r: Request) {
+  if (!r || typeof r.method !== "string" || !supported(provider, r.method) ||
+      !["positive","real"].includes(r.domain) || Object.keys(r).length !== 3 ||
+      !Array.isArray(r.rows) || !Array.isArray(r.rows[0])) return false;
+  const n = r.rows[0].length;
+  if (!n || r.rows.length > 8 || r.rows.some(row => !Array.isArray(row) ||
+      row.length !== n || !row.every(x => rational(x)))) return false;
+  if (matrixMethod(r.method)) return n <= 8 && (r.method !== "determinant" || n === r.rows.length);
+  return r.rows.length === 1 && n <= 13 && !(r.method === "factor" && n === 1);
+}

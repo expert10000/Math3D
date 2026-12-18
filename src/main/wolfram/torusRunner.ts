@@ -33,7 +33,7 @@ export function readWolframTorusOutput(stdout: string, input: WolframTorusInput)
   return { ok: false, message: "Wolfram did not return a complete torus result that passed Math3D’s reference checks." };
 }
 
-function stopOwnedProcess(child: ChildProcess) {
+export function stopOwnedProcess(child: ChildProcess) {
   const pid = child.pid;
   if (!pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32" && process.env.SystemRoot) {
