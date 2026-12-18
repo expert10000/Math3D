@@ -35,6 +35,7 @@ function PreparedInspector({differential,plan}:{differential:ParametricDifferent
   const [components,setComponents]=useState<string[]>(["1","0"]);
   const [velocity,setVelocity]=useState<string[]>(["1","0"]);
   const [duration,setDuration]=useState("1");
+  const [continuePeriodic,setPeriodic]=useState(false);
   const [method,setMethod]=useState<MathematicalOdeMethod>("adaptive-rk4");
   const [result,setResult]=useState<IntrinsicFieldResult|null>(null);
   const [geodesic,setGeodesic]=useState<MathematicalSurfaceGeodesicResult|null>(null);
@@ -56,7 +57,7 @@ function PreparedInspector({differential,plan}:{differential:ParametricDifferent
     const end=duration.trim()?Number(duration):NaN,speed=velocity.map(s=>s.trim()?Number(s):NaN);
     if(!Number.isFinite(end)||!speed.every(Number.isFinite)){setError("Enter finite affine time and velocity.");return;}
     setGeodesic(solveMathematicalSurfaceGeodesic(plan,point,speed,0,end,
-      {method,stepSize:Math.abs(end)/100||.01,maxSteps:512,maxAttempts:1024,maxEvaluations:4096,maxWork:1000000,stabilityCheck:false}));
+      {method,continuePeriodic,stepSize:Math.abs(end)/100||.01,maxSteps:512,maxAttempts:1024,maxEvaluations:4096,maxWork:1000000,stabilityCheck:false}));
   };
   const selected=geodesic?.trajectory[pathIndex];
   return <div data-testid="native-intrinsic-prepared" style={{display:"grid",gap:6}}>
@@ -85,6 +86,8 @@ function PreparedInspector({differential,plan}:{differential:ParametricDifferent
       <label>Integrator <select value={method} onChange={e=>{setMethod(e.target.value as MathematicalOdeMethod);setGeodesic(null);}}>
         <option value="adaptive-rk4">Adaptive RK4</option><option value="rk4">RK4</option><option value="euler">Euler</option>
       </select></label>
+      {plan.axes.some(a=>a.periodic&&a.includeMin)&&<label><input type="checkbox" checked={continuePeriodic}
+        onChange={e=>{setPeriodic(e.target.checked);setGeodesic(null);}}/> Continue across checked periodic seams</label>}
       <button type="button" onClick={integrate}>Integrate geodesic</button>
       {geodesic&&<section data-testid="native-geodesic-result" data-status={geodesic.status}>
         <p role="status">{geodesic.status} · {geodesic.reason}</p>
@@ -92,6 +95,7 @@ function PreparedInspector({differential,plan}:{differential:ParametricDifferent
         <div>Initial speed {format(geodesic.initialSpeed)} · maximum absolute speed drift {format(geodesic.maxAbsoluteSpeedDrift)}</div>
         <div>Maximum relative speed drift: {format(geodesic.maxRelativeSpeedDrift)}</div>
         <div>Final ambient point: {vector(geodesic.trajectory.at(-1)?.position??null)}</div>
+        {selected?.turns&&<div>Signed turns {vector(selected.turns)}</div>}
         {selected&&<><label>Inspect path point <input type="range" min={0} max={Math.max(0,geodesic.trajectory.length-1)} value={pathIndex}
           onChange={e=>setPathIndex(Number(e.target.value))}/></label>
           <div>t = {format(selected.time)} · chart {vector(selected.parameters)} · position {vector(selected.position)} · velocity {vector(selected.velocity)}</div></>}

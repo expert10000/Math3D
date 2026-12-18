@@ -115,3 +115,16 @@ it("retains a nonlinear transition and masks a polar singularity",()=>{
   assert.equal(masked.status,"masked");
   assert.ok(masked.reason);
 });
+it("continues a helix on a checked seam and stops at unregistered or discontinuous edges",()=>{
+  const domain=[{...axis("u",0,2*Math.PI),periodic:true,includeMax:false},axis("v")];
+  const run=(p:ParametricDifferentialPlan,continuePeriodic=true)=>solveMathematicalSurfaceGeodesic(
+    p,[6,0],[1,.5],0,1,{method:"rk4",stepSize:.1,continuePeriodic});
+  const round=surface(["cos(u)","sin(u)","v"],domain);
+  const r=run(round),last=r.trajectory.at(-1)!;
+  assert.equal(r.status,"completed",r.reason);
+  tuple(last.position,[Math.cos(7),Math.sin(7),.5]);
+  tuple(last.velocity,[1,.5]);assert.deepEqual(last.turns,[1,0]);
+  assert.equal(run(round,false).status,"unconverged");
+  assert.match(run(surface(["u","v","0"],domain)).reason,/unqualified-periodic-seam/);
+  assert.match(run(surface(["cos(u)","sin(u)","v"],domain.map(a=>({...a,periodic:false})))).reason,/chart-boundary/);
+});
