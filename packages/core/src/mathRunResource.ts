@@ -2,7 +2,7 @@ import {canonicalJsonStringify as json,isStructuralHash,sha256Checksum} from "./
 import {requireBoundedMathData} from "./mathematicalCertificate";
 import type {MixedWorkspaceArtifact} from "./mixedWorkspace";
 
-export const MATH_RESOURCE_ROLES=["math-definition","math-output","math-run","science-execution"] as const;
+export const MATH_RESOURCE_ROLES=["math-definition","math-output","math-run","science-execution","torus-alignment"] as const;
 type Role=typeof MATH_RESOURCE_ROLES[number];
 export type MathResourceReference={role:Role;id:string;checksum:string;byteLength:number};
 export function mathResourceReference(artifact:MixedWorkspaceArtifact):MathResourceReference {

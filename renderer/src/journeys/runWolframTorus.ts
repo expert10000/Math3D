@@ -154,3 +154,11 @@ export function startWolframTorus(bridge: WolframTorusBridge, { input, identity:
       completedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), source, result }),
     cancel: () => { cancelled = broker.cancel(jobId) || cancelled; } };
 }
+
+/** One reversible radius edit. The previous source and its evidence remain immutable. */
+export function editTorusRadii(previous:TorusInvestigation,input:TorusSource["input"]){
+  if(!isWolframTorusInput(input)||previous.source.identity.revision>=Number.MAX_SAFE_INTEGER-1)
+    throw Error("Invalid torus edit.");
+  const source=createTorusSource(input,previous.source.identity.revision+1);
+  return {current:{...previous,source},undo:previous};
+}
