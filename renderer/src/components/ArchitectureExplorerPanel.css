@@ -161,3 +161,10 @@
 .kernel-lab .architecture-nav-actions {margin:10px 0;align-items:center;flex-wrap:wrap}
 .kernel-lab a {color:var(--arch-accent)}
 @media(max-width:740px){.kernel-lab{grid-template-columns:minmax(0,1fr)}.architecture-view-tabs{max-height:22vh;overflow:auto}}
+
+.math-editor {min-width:0;display:grid;gap:6px;overflow-wrap:anywhere;flex:1 1 270px}
+.math-editor input {width:100%;box-sizing:border-box;font:1rem/1.5 monospace}
+.math-editor .architecture-nav-actions {margin:0;gap:4px;flex-wrap:wrap}
+.math-editor .architecture-nav-actions button {padding:3px 8px;font-size:.86em}
+.math-editor summary {cursor:pointer}
+.math-editor input[aria-invalid=true] {border-color:#cf7d41}

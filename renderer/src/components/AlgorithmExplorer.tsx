@@ -1,3 +1,4 @@
+import { MathExpressionEditor } from "./MathExpressionEditor";
 import React, { useState } from "react";
 import type { MathematicalDerivation } from "@math3d/core";
 import { algorithms, replay, stageText, traceAlgorithm, type Algorithm } from "../kernel/algorithmTrace";
@@ -46,7 +47,7 @@ export function AlgorithmExplorer() {
       try {setTrace(traceAlgorithm(text,method,positive?"positive":"real"));}
       catch(e){setError((e as Error).message);}
     }}>
-      <label>Expression <input maxLength={2048} value={text} onChange={e=>setText(e.target.value)} /></label>
+      <MathExpressionEditor label="Expression" value={text} onChange={value=>{setText(value);setTrace(undefined);setError("");}}/>
       <select aria-label="Algorithm" value={method} onChange={e=>setMethod(e.target.value as Algorithm)}>
         {algorithms.map(m=><option key={m}>{m}</option>)}
       </select>

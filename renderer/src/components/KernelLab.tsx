@@ -1,3 +1,4 @@
+import { MathExpressionEditor } from "./MathExpressionEditor";
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WORKBOOK_STAGE_ORDER, type Workbook } from "@math3d/workbook";
 import { matrixMethod, type Request } from "../../../src/shared/mathExecution";
@@ -10,7 +11,6 @@ import { describeInput, initial, plotData, readLab, recipes, resultFormula, save
 import { algorithms, traceAlgorithm, type Algorithm } from "../kernel/algorithmTrace";
 import { torusCheck } from "../kernel/mathVerification";
 import { stageLabDraft, type Destination } from "../kernel/labDraft";
-import { inspectArchitectureAst } from "./architectureAstExplorerModel";
 import { MathRuntimeManager } from "./MathRuntimeManager";
 import { TraceInspector } from "./AlgorithmExplorer";
 import { MathCheck } from "./MathCheck";
@@ -113,7 +113,6 @@ export function KernelLab(props:Props) {
     try {return {request:parseOperation(input.text,input.method,input.domain),error:""};}
     catch(e){return {request:null,error:(e as Error).message};}
   },[input]);
-  const ast=useMemo(()=>matrix?null:inspectArchitectureAst(input.text,"x"),[input,matrix]);
   const choices=providers.map(p=>({p,reason:parsed.request?unavailable(p,parsed.request,policy,inventory):parsed.error}));
   const ready=choices.filter(c=>!c.reason);
   const blocked=!ready.length || (policy.verify&&ready.length<2) ||
@@ -151,8 +150,9 @@ export function KernelLab(props:Props) {
             edit({method,...(matrixMethod(method)!==matrix?{text:matrix?"x^3 - 3*x + 1":"1 2; 3 4",domain:"real" as const}:{})});
           }}>{Object.keys(recipes).map(m=><option key={m}>{m}</option>)}</select></label>
           <p>{recipes[input.method]}</p>
-          <label>{matrix?"Rational matrix":"Expression in x"}<input aria-label="Lab input" value={input.text}
-            maxLength={2048} onChange={e=>edit({text:e.target.value})}/></label>
+          {matrix?<label>Rational matrix<input aria-label="Lab input" value={input.text}
+            maxLength={2048} onChange={e=>edit({text:e.target.value})}/></label>:
+            <MathExpressionEditor label="Lab input" value={input.text} onChange={text=>edit({text})}/>}
           {!matrix&&<label>Domain<select value={input.domain} onChange={e=>edit({domain:e.target.value as Request["domain"]})}>
             <option value="real">Real x</option><option value="positive">Positive x</option></select></label>}
           <label>Engine<select aria-label="Lab engine" value={policy.provider}
@@ -167,9 +167,6 @@ export function KernelLab(props:Props) {
         <p role="status">{parsed.error?"Unsupported · "+parsed.error:blocked?"Unavailable · check provider, comparison and precision requirements":state}</p>
         {policyChanged&&<p>Saved result uses different settings. Run again to apply the selected policy.</p>}
         {notice&&<p role="status">{notice}</p>}
-        {ast?.ok&&<details><summary>Expression tree · {ast.nodeCount} nodes</summary>
-          <p>{describeInput(input)} · {ast.root.node.kind}</p><code>{ast.latex}</code>
-          <pre className="architecture-json">{JSON.stringify(ast.ast,null,2)}</pre></details>}
       </form>
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
       <details className="lab-card"><summary>Saved runs and timings ({history.length})</summary>
