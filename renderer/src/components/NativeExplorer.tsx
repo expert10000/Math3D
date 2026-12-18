@@ -101,3 +101,47 @@ export function OdeExplorer(){
     </section>}
   </details>;
 }
+
+import {boxExample,optimizationStudy} from "../kernel/nativeExplorer";
+export function OptimizationExplorer(){
+  const [input,setInput]=useState(boxExample),[error,setError]=useState("");
+  const [r,setResult]=useState<ReturnType<typeof optimizationStudy>>();
+  function edit(changes:Partial<typeof boxExample>){setResult(undefined);setError("");setInput({...input,...changes});}
+  const final=r?.finalPoint;
+  const fields={objective:"Objective",initial:"Initial point",lower:"Lower bounds",upper:"Upper bounds",tolerance:"Gradient tolerance"};
+  return <details className="lab-card native-study"><summary>Optimization Explorer · Box constraints</summary>
+    <p>Use x, y, z in order. Separate coordinates with commas.</p>
+    <div className="architecture-nav-actions">
+      <button type="button" onClick={()=>edit(boxExample)}>Bounded minimum</button>
+      <button type="button" onClick={()=>edit({...boxExample,objective:"(1-x)^2+100*(y-x^2)^2",initial:"-1.2,1",
+        constrained:false,lower:"-2,-2",upper:"2,2"})}>Rosenbrock valley</button>
+    </div>
+    <form onSubmit={e=>{e.preventDefault();try{setResult(optimizationStudy(input));}catch(e){setError(String(e));}}}>
+      <label>Algorithm<select value={input.method} onChange={e=>edit({method:e.target.value as typeof input.method})}>
+        <option value="safeguarded-newton">Safeguarded Newton</option><option value="gradient-descent">Gradient descent</option>
+      </select></label>
+      <label><input type="checkbox" checked={input.constrained} onChange={e=>edit({constrained:e.target.checked})}/> Apply box bounds</label>
+      {(Object.keys(fields) as (keyof typeof fields)[]).filter(k=>input.constrained||k!=="lower"&&k!=="upper").map(k=>
+        <label className={k==="objective"?"wide":""} key={k}>{fields[k]}<input maxLength={512} required value={input[k]}
+          onChange={e=>edit({[k]:e.target.value})}/></label>)}
+      <button className="lab-run">Minimize objective</button>
+    </form>
+    {error&&<p role="alert">{error}</p>}
+    {r&&<p role="status">{r.status} · {r.reason}</p>}
+    {r&&final&&<>
+      <dl><dt>Final point</dt><dd>({list(final.point)})</dd><dt>Objective</dt><dd>{fmt(final.value)}</dd>
+        <dt>Gradient norm</dt><dd>{fmt(final.gradientNorm)}</dd>
+        {final.activeBounds&&<><dt>Projected norm</dt><dd>{fmt(final.projectedGradientNorm!)}</dd>
+          <dt>Constraints</dt><dd>{final.activeBounds.map((v,i)=>r.variableIds[i]+" "+(v??"interior")).join(", ")}</dd>
+          <dt>Feasible path</dt><dd>{r.trajectory.every(p=>p.feasible)?"Yes":"No"}</dd></>}
+      </dl>
+      {r.iterations>0&&<Trace xLabel="iteration" xs={r.trajectory.map(p=>p.iteration)}
+        series={[{label:"Objective",color:"#099f94",values:r.trajectory.map(p=>p.value)}]}/>}
+      <details><summary>Iteration history · {r.iterations} steps</summary><div className="ledger"><table>
+        <thead><tr><th>Step</th><th>Point</th><th>Value</th><th>Residual</th><th>Backtracks</th></tr></thead>
+        <tbody>{r.trajectory.map(p=><tr key={p.iteration}><td>{p.iteration}</td><td>{list(p.point)}</td>
+          <td>{fmt(p.value)}</td><td>{fmt(p.projectedGradientNorm??p.gradientNorm)}</td><td>{p.backtracks}</td></tr>)}</tbody>
+      </table></div></details>
+    </>}
+  </details>;
+}

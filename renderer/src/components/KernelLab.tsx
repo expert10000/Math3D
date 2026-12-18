@@ -1,4 +1,4 @@
-import {MatrixExplorer,OdeExplorer} from "./NativeExplorer";
+import {MatrixExplorer,OdeExplorer,OptimizationExplorer} from "./NativeExplorer";
 import {GeometryExperiments} from "./GeometryExperiments";
 import {WolframTransfer} from "./WolframTransfer";
 import {NativeNumerics} from "./NativeNumerics";
@@ -205,6 +205,7 @@ export function KernelLab(props:Props) {
       </article>}
       <MatrixExplorer/>
       <OdeExplorer/>
+      <OptimizationExplorer/>
       <TorusExample/>
     </div>
   </section>;

@@ -38,3 +38,16 @@ export function odeStudy(input:typeof growth){
       absoluteTolerance:tolerance,relativeTolerance:tolerance,denseOutput:adaptive,terminalEvent:event,
       maxSteps:1024,maxAttempts:2048,maxWork:1000000,unitOscillatorEnergy:input.rhs.replace(/\s/g,"")==="v;-y"}});
 }
+
+import {optimizeMathematicalExpression,type MathematicalOptimizationMethod} from "@math3d/core";
+export const boxExample={objective:"(x-3)^2",initial:"0",constrained:true,lower:"0",upper:"2",
+  method:"safeguarded-newton" as MathematicalOptimizationMethod,tolerance:"1e-8"};
+export function optimizationStudy(input:typeof boxExample){
+  const vector=(s:string)=>s.split(",").map(scalar);
+  const initialPoint=vector(input.initial);
+  if(initialPoint.length>3)throw Error("Choose one to three initial coordinates.");
+  const variableIds=["x","y","z"].slice(0,initialPoint.length);
+  return optimizeMathematicalExpression({objective:expression(input.objective,variableIds),variableIds,initialPoint,
+    bounds:input.constrained?{lower:vector(input.lower),upper:vector(input.upper)}:undefined,
+    settings:{method:input.method,gradientTolerance:scalar(input.tolerance),maxIterations:200,maxWork:1000000}});
+}
