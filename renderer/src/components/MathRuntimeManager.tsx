@@ -1,3 +1,5 @@
+import { retainChecks } from "../kernel/mathVerification";
+import { MathCheck } from "./MathCheck";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { capabilities, matrixMethod, type Method, type Provider, type Request } from "../../../src/shared/mathExecution";
 import { parseOperation } from "../kernel/mathProviders";
@@ -42,6 +44,7 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
   const [point, setPoint] = useState("1/2");
   const [expression, setExpression] = useState(sourceExpression ?? "x^2 - 1");
   const [matrix, setMatrix] = useState(workbench === "quantum" ? "0 1; 1 0" : "1/2 1; 1 2");
+  const [evidenceMessage,setEvidenceMessage]=useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
@@ -55,7 +58,7 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
   async function run() {
     const job = new AbortController();
     controller.current = job;
-    setBusy("Running"); setError(""); setReceipt(undefined);
+    setEvidenceMessage(""); setBusy("Running"); setError(""); setReceipt(undefined);
     try {
       const input = parseOperation(isMatrix ? matrix : expression, method, domain);
       if (method === "evaluate") Object.assign(input, { digits, point });
@@ -131,8 +134,17 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
       <p>Requested {names[receipt.policy.provider]} · {receipt.primary.backendVersion} · {receipt.elapsedMs} ms</p>
       <p style={{ overflowWrap: "anywhere" }}>{receipt.primary.output.kind} {JSON.stringify(receipt.primary.output.value)}</p>
       {!isMatrix && <small>Coefficient lists start at the constant term. {method === "factor" && "The first factor is the unit."}</small>}
+      <MathCheck result={receipt.primary.evidence.check} />
       {receipt.fallback && <p>{receipt.fallback}</p>}
       {receipt.comparison && <p>{receipt.comparison.backendId} · {receipt.verified ? "Agreement" : "Disagreement"}</p>}
+      <button type="button" onClick={()=>{
+        try {
+          retainChecks(localStorage,[receipt.primary,...(receipt.comparison?[receipt.comparison]:[])].map(job=>
+            ({...job.evidence,backendId:job.backendId,backendVersion:job.backendVersion})));
+          setEvidenceMessage("Verification saved locally.");
+        } catch { setEvidenceMessage("Unable to save verification."); }
+      }}>Save verification</button>
+      {evidenceMessage && <p role="status">{evidenceMessage}</p>}
       <details><summary>Execution record</summary>
         <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(receipt, null, 2)}</pre>
       </details>

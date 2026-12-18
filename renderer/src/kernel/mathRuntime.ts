@@ -1,3 +1,4 @@
+import { verificationRecord } from "./mathVerification";
 import { createScientificJobRequest, createStableDocumentId, structuralHash,
   type CanonicalJsonValue, type ScientificSourceGeneration } from "@math3d/core";
 import { createInProcessScientificJobService, createScientificExecutionBroker,
@@ -107,7 +108,8 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
       const result = await broker.submit(job, { preferredBackendIds: candidates, allowFallback: fallback });
       signal.throwIfAborted();
       if (!result.ok) throw Error(result.scientificFailure?.message || result.message);
-      return { ...result.backend, jobId, attempts: result.attempts, output: result.result.output as ReturnType<typeof normalizeOutput> };
+      const output = result.result.output as ReturnType<typeof normalizeOutput>;
+      return { ...result.backend, jobId, attempts: result.attempts, output, evidence: verificationRecord(request, output, jobId) };
     } finally { signal.removeEventListener("abort", cancel); }
   }
   const primary = await submit(order, policy.fallback);
