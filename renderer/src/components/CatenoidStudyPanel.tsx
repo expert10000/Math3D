@@ -1,10 +1,14 @@
+import {CatenoidInspection} from "./CatenoidInspection";
+import {catenoidWorkbook} from "../kernel/catenoidInspection";
+import type {Workbook} from "@math3d/workbook";
 import {useState} from "react";
 import {defineCatenoid} from "../kernel/catenoidStudy";
 import {bindCatenoidMesh} from "../kernel/catenoidMesh";
 import {estimateCatenoid,pairedCatenoidErrors} from "../kernel/catenoidErrors";
 
 type Report=ReturnType<typeof pairedCatenoidErrors>;
-export function CatenoidStudyPanel(){
+export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>void}){
+  const [index,setIndex]=useState(0);
   const [radius,setRadius]=useState(1),[azimuth,setGrid]=useState<16|32|64>(16);
   const [report,setReport]=useState<Report>(),[message,setMessage]=useState("");
   function compute(){
@@ -12,7 +16,7 @@ export function CatenoidStudyPanel(){
       const study=defineCatenoid({radius,lower:-radius,upper:radius,unit:"m",azimuth,revision:1});
       const mesh=bindCatenoidMesh(study);
       const result=pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh));
-      setReport(result);setMessage(result.status+" · "+(result.K?.count??0)+" / "+result.expected+" interior vertices");
+      setIndex(azimuth*azimuth/4);setReport(result);setMessage(result.status+" · "+(result.K?.count??0)+" / "+result.expected+" interior vertices");
     }catch(e){setReport(undefined);setMessage(String(e));}
   }
   function save(r:Report){
@@ -32,6 +36,8 @@ export function CatenoidStudyPanel(){
     <button type="button" onClick={compute}>Compare curvature</button>
     <p role="status">{message}</p>
     {report&&<>
+      <CatenoidInspection report={report} index={index} select={setIndex}/>
+      {onWorkbook&&<button type="button" onClick={()=>onWorkbook(catenoidWorkbook(report,index))}>Open vertex in Workbook</button>}
       <p>Native maximum scaled error · {Math.max(...report.native.map(r=>r.error)).toExponential(3)}</p>
       <table><caption>Dimensionless Mesh errors</caption><thead><tr><th>Field</th><th>RMSE</th><th>Maximum</th><th>Max limit</th></tr></thead>
         <tbody>{(["K","H"] as const).map(field=>{

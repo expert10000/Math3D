@@ -179,7 +179,7 @@ export function KernelLab(props:Props) {
       </form>
       <ExactStudies/>
       <NativeNumerics/>
-      <CatenoidStudyPanel/>
+      <CatenoidStudyPanel onWorkbook={props.onWorkbook}/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
       <details className="lab-card"><summary>Saved runs and timings ({history.length})</summary>

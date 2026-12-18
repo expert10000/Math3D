@@ -60,3 +60,13 @@ it("keeps every failed locator and prevents promotion on missing or shifted data
   expect(r.failed).toBeGreaterThan(3);
   expect(()=>pairedCatenoidErrors(study,mesh,{...field,mesh:"sha256:wrong" as typeof field.mesh})).toThrow();
 });
+
+import {inspectCatenoid,catenoidWorkbook} from "./catenoidInspection";
+it("pins the same physical sample to the Workbook and explains excluded vertices",()=>{
+  const study=defineCatenoid(input),mesh=bindCatenoidMesh(study);
+  const r=pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh));
+  const book=JSON.parse(JSON.stringify(catenoidWorkbook(r,44)));
+  expect(JSON.parse(book.stages[1].blocks[0].text)).toEqual(inspectCatenoid(r,44).locator);
+  expect(inspectCatenoid(r,0).text.includes("incomplete vertex")).toBe(true);
+  expect(()=>inspectCatenoid(r,145)).toThrow();
+});
