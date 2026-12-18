@@ -44,3 +44,17 @@ Run `node output/math/journey.cjs discover` to probe Python and Sage (WSL by def
 The mk-execution workflow builds three independent evidence sets for one commit. Source Windows checks include live Python, CLI replay, the Native benchmark corpus and Electron. Chromium tests the built web app. The installed Windows job builds and installs an unsigned Dev package on a temporary runner and records hashes for both installer and executable. Its isolated-profile test reopens the project after a cold restart.
 
 The acceptance job consumes only artifacts from the same workflow run and SHA. It requires successful jobs, the complete benchmark corpus, live Python versus Native, matching replay manifests, and named Playwright tests with a single passing attempt. Run `node --test tools/math/acceptance.test.mjs` to test rejection behavior. To audit downloaded artifacts in their original named directories, run `node tools/math/acceptance.mjs evidence FULL_COMMIT_SHA`. The output is mk-acceptance.json. A blocked or missing receipt leaves acceptance open. Live Sage and Wolfram, upgrades, installer signing and release distribution remain separate qualifications.
+
+## D-02 · Local Wolfram development qualification
+
+On the activated development machine, use a checkout with the usual renderer dependencies installed. From the repository root in PowerShell, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram
+```
+
+This opt-in applies to one run. Discovery uses the configured absolute `MATH3D_WOLFRAMSCRIPT` path, PATH or the default Windows WolframScript folder. If necessary, set the variable to the location of `wolframscript.exe`. The client launches the local kernel. No credentials, installation commands or activation changes are involved.
+
+The command builds the CLI and writes a new private directory under `output/wolfram-d02/<run-id>/`. The five JSON receipts cover the kernel probe, exact arithmetic and calculus, two torus studies with 24 rings each, and a portable polynomial request. The exact checks include 2 + 2, 2^80 + 1, the derivative of a primitive of sin²(x) and the definite integral over [0, π]. The portable worker must return x³/3 for x². Each study uses the standard torus validator. The reports include the Git revision, script and bundle hashes, elapsed times, executable paths, WolframScript version and kernel version. Keep machine paths private.
+
+Only a successful run writes `complete.json`. Treat partial runs as incomplete. Successful local computation demonstrates technical availability for this development experiment. It does not establish redistribution rights or packaged-app qualification.

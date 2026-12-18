@@ -1,3 +1,4 @@
+import { readWolframQualification } from "./qualificationResult";
 import { spawn } from "node:child_process";
 import {findWolframScript,stopOwnedProcess} from "./localProcess";
 export {findWolframScript,stopOwnedProcess};
@@ -98,4 +99,13 @@ export async function runWolframTorus(executable: string, scriptPath: string, in
       ? "Wolfram stopped before producing a complete exact result."
       : `WolframScript finished without a torus result${reply.exitCode === null ? "." : ` (exit ${reply.exitCode}).`}`);
   return { ok: false, message };
+}
+
+/** Fixed local development diagnostic. Keep arbitrary Wolfram code outside the host API. */
+export async function runWolframQualification(executable: string, root: string, signal: AbortSignal) {
+  const cwd = path.join(root, "wolfram");
+  const reply = await runLocalWolfram(executable, cwd, ["-file", path.join(cwd,"qualification.wls")], 25, 30_000, signal);
+  if (!reply.ok) throw Error(reply.message);
+  if (reply.exitCode !== 0) throw Error(runtimeDiagnostic(reply.diagnostic) ?? "Wolfram qualification failed.");
+  return readWolframQualification(reply.stdout);
 }
