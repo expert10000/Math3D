@@ -1,3 +1,4 @@
+import { TheoremExplorer } from "./TheoremExplorer";
 import { KernelLab } from "./KernelLab";
 import { ProviderExplorer } from "./ProviderExplorer";
 import { AlgorithmExplorer } from "./AlgorithmExplorer";
@@ -66,10 +67,11 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [view,setView] = useState<"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
   const [comparisonOpened,setProviderExplorerOpened]=useState(false);
   const [labOpened,setKernelLabOpened]=useState(!!startLab);
+  const [theoremsOpened,setTheoremExplorerOpened]=useState(false);
   const [backendsOpened,setBackendsOpened]=useState(false);
   const [astOpened,setAstOpened]=useState(false);
   const [assumptionsOpened,setAssumptionsOpened]=useState(false);
@@ -109,6 +111,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
       <button type="button" aria-pressed={view==="comparison"} onClick={()=>{setProviderExplorerOpened(true);setView("comparison");}}>Compare engines</button>
       <button type="button" aria-pressed={view==="lab"} onClick={()=>{setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
+      <button type="button" aria-pressed={view==="theorems"} onClick={()=>{setTheoremExplorerOpened(true);setView("theorems");}}>Theorem graph</button>
     </nav>
     <div className="architecture-ast-container" hidden={view!=="steps"}>
       {stepsOpened&&<AlgorithmExplorer/>}
@@ -118,6 +121,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     </div>
     <div className="architecture-ast-container" hidden={view!=="lab"}>
       {labOpened&&<KernelLab onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined} onSurface={onSurface?()=>{onSurface();close();}:undefined} onGraph={onGraph?()=>{onGraph();close();}:undefined} onAlgebra={onAlgebra?()=>{onAlgebra();close();}:undefined}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="theorems"}>
+      {theoremsOpened&&<TheoremExplorer/>}
     </div>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
