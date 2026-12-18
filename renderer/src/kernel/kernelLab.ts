@@ -49,6 +49,10 @@ export function resultFormula(run:Run):string|null {
   return null;
 }
 export function plotData(formula:string,domain:Request["domain"]) {
+  const sampled=samplePlot(formula,domain);
+  return sampled?.plot??null;
+}
+export function samplePlot(formula:string,domain:Request["domain"]) {
   const parsed=parseMathematicalExpression(formula,[{id:"x",name:"x"}]);
   if(!parsed.ok)return null;
   const plan=compileMathematicalNumericExpression(parsed.ast);
@@ -61,8 +65,9 @@ export function plotData(formula:string,domain:Request["domain"]) {
   const min=Math.min(0,...points.map(p=>p.y)),max=Math.max(0,...points.map(p=>p.y));
   const sx=(x:number)=>38+440*(x-left)/(right-left);
   const sy=(y:number)=>168-145*(y-min)/(max-min||1);
-  return {left,right,min,max,axisX:sx(Math.max(0,left)),axisY:sy(0),latex:formatMathematicalLatex(parsed.ast),
-    path:points.map(({x,y},i)=>(i?"L":"M")+sx(x).toFixed(2)+" "+sy(y).toFixed(2)).join(" ")};
+  if(!Number.isFinite(max-min))throw Error("Plot range overflow");
+  return {samples:points.map(({x,y})=>({x,y,cx:sx(x),cy:sy(y)})),plot:{left,right,min,max,axisX:sx(Math.max(0,left)),axisY:sy(0),latex:formatMathematicalLatex(parsed.ast),
+    path:points.map(({x,y},i)=>(i?"L":"M")+sx(x).toFixed(2)+" "+sy(y).toFixed(2)).join(" ")}};
 }
 const key="math3d.kernelLab.v1";
 export function readLab(storage:Storage):Snapshot[] {

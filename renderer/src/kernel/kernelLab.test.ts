@@ -18,3 +18,12 @@ it("derives, plots and cold-reopens the original record without dispatching a ne
   data.set(k,data.get(k)!.replace("proven","unchecked"));
   assert.throws(()=>readLab(storage),/integrity/);
 });
+
+import {samplePlot} from "./kernelLab";
+it("keeps the movable probe on the plotted grid and respects positive domains",()=>{
+  const s=samplePlot("x^2","real")!;
+  assert.equal(s.samples.length,201);
+  assert.deepEqual(s.samples[100],{x:0,y:0,cx:s.plot.axisX,cy:s.plot.axisY});
+  assert.equal(s.samples[200].y,9);
+  assert.ok(samplePlot("x","positive")!.samples.every(p=>p.x>0));
+});

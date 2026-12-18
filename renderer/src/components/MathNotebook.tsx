@@ -1,3 +1,5 @@
+import type {LabInput} from "../kernel/kernelLab";
+import {recordStudy} from "../kernel/studyHistory";
 import {TypedNotebook} from "./TypedNotebook";
 import {exportNotebook,notebookKey,replayNotebook,sizeLimit} from "../kernel/mathNotebookProject";
 import {NotebookProof} from "./NotebookProof";
@@ -6,7 +8,7 @@ import {useEffect, useRef, useState} from "react";
 import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
 import {MathExpressionEditor} from "./MathExpressionEditor";
 
-export function MathNotebook(props:Parameters<typeof TypedNotebook>[0]) {
+export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?:LabInput}) {
   const [selected,setSelected]=useState(0);
   const [book,setBook]=useState<Notebook>(example);
   const [results,setResults]=useState<Result[]>([]);
@@ -19,6 +21,18 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0]) {
     const timer=setTimeout(()=>void run(true),180);
     return ()=>{clearTimeout(timer);pending.current?.abort();};
   },[book]);
+  const consumed=useRef<LabInput|undefined>(undefined);
+  useEffect(()=>{
+    const draft=props.draft;
+    if(!draft||consumed.current===draft)return;
+    consumed.current=draft;
+    const method=methods.find(m=>m===draft.method);
+    if(!method||draft.domain!=="real"||book.cells.length>=16){
+      setMessage("Cannot add this calculation. Use a real polynomial and at most 16 cells.");
+      return;
+    }
+    append({method,text:draft.text});
+  },[props.draft]);
   function edit(next:Notebook) {
     pending.current?.abort();
     setResults([]); setMessage("Changed"); setBook(next);
@@ -34,7 +48,9 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0]) {
     setResults([]);setMessage("Calculating…");
     try {
       const completed=await calculate(book,job.signal,reuse?cache.current:[]);
-      if(!job.signal.aborted) {cache.current=completed;setResults(completed);setMessage("Verified all cells");}
+      if(!job.signal.aborted) {
+        if(!reuse)recordStudy("Notebook · "+book.title,book,completed.map(({id,formula})=>({id,formula})),"proven");
+        cache.current=completed;setResults(completed);setMessage("Verified all cells");}
     } catch (e) {if(!job.signal.aborted)setMessage((e as Error).message);}
   }
   function save(download:boolean) {
@@ -71,16 +87,17 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0]) {
       setMessage("Replay matched · cells, evidence and all three documents");
     } catch(e) {if(!job.signal.aborted)setMessage((e as Error).message);}
   }
-  function append() {
+  function append(cell:Omit<Cell,"id">={method:"simplify",text:"x^2"}) {
     let n=1;
     while(book.cells.some(c=>c.id==="c"+n)) n++;
-    edit({...book,cells:[...book.cells,{id:"c"+n,method:"simplify",text:"x^2"}]});
+    setSelected(book.cells.length);
+    edit({...book,cells:[...book.cells,{id:"c"+n,...cell}]});
   }
   return <section className="math-notebook" aria-label="Symbolic notebook">
     <TypedNotebook {...props}/>
     <div className="architecture-nav-actions">
       <label>Notebook title <input maxLength={100} value={book.title} onChange={e=>edit({...book,title:e.target.value})}/></label>
-      <button type="button" disabled={book.cells.length>=16} onClick={append}>Add cell</button>
+      <button type="button" disabled={book.cells.length>=16} onClick={()=>append()}>Add cell</button>
       <button type="button" onClick={()=>void run()}>Run all</button>
     </div>
     <div className="architecture-nav-actions">

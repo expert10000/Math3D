@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ComponentProps} from "react";
 import {KernelLab} from "./KernelLab";
 import {MathNotebook} from "./MathNotebook";
 import {StudyHistory} from "./StudyHistory";
-import {readLab} from "../kernel/kernelLab";
+import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Notebook", "History"] as const;
@@ -13,6 +13,7 @@ export function KernelLabWorkspace({active, ...targets}: Props) {
   const [view, setView] = useState<View>("Calculate");
   const [visited, setVisited] = useState(false);
   const [notebook, setNotebook] = useState(false);
+  const [draft,setDraft] = useState<LabInput>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (active) {
@@ -42,8 +43,8 @@ export function KernelLabWorkspace({active, ...targets}: Props) {
           tabIndex={name===view ? 0 : -1} onClick={() => select(name)}>{name}</button>)}
       </div>
     </header>
-    <div hidden={view!=="Calculate"}><KernelLab {...targets}/></div>
-    {notebook && <div hidden={view!=="Notebook"}><MathNotebook onWorkbook={targets.onWorkbook}/></div>}
+    <div hidden={view!=="Calculate"}><KernelLab {...targets} onCell={input=>{setDraft({...input});select("Notebook");}}/></div>
+    {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>;
 }
