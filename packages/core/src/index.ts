@@ -392,3 +392,4 @@ export * from "./mathematicalCertificate";
 export * from "./integerDerivativeAdapter";
 export * from "./wolframValues";
 export * from "./mathematicalSparsePolynomial";
+export * from "./mathematicalRootSet";

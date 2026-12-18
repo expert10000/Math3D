@@ -12,9 +12,9 @@ const degree=(p:P)=>p.terms[0]?.exponent ?? -1;
 
 /** Exact open-interval root count. Remove multiplicities before constructing
  * the signed Euclidean remainder sequence. Endpoints must be regular. */
-function count(p:P, lo:Q, hi:Q) {
-  if (degree(p)<1) return 0;
-  if (!sign(p,lo)||!sign(p,hi)) throw RangeError("Root at an isolating endpoint.");
+export function sturmIntervalCounter(input:unknown) {
+  const p=normalizeMathematicalPolynomial(input);
+  if(degree(p)<1 || degree(p)>12)throw RangeError("Sturm profile requires degree 1–12.");
   const squareFree=divide(p,gcd(p,derivative(p))).quotient;
   const chain=[squareFree,derivative(squareFree)];
   while(degree(chain[chain.length-1])>0) {
@@ -34,7 +34,13 @@ function count(p:P, lo:Q, hi:Q) {
     }
     return changes;
   }
-  return variations(lo)-variations(hi);
+  return (lo:Q,hi:Q)=>{
+    if(compareExact(lo,hi)>=0||!sign(p,lo)||!sign(p,hi))throw RangeError("Invalid endpoints for an open root interval.");
+    return variations(lo)-variations(hi);
+  };
+}
+function count(p:P,lo:Q,hi:Q) {
+  return degree(p)<1?0:sturmIntervalCounter(p)(lo,hi);
 }
 
 export type AlgebraicReal = Readonly<{ kind:"algebraic-real"; version:1; polynomial:P; lower:Q; upper:Q }>;
