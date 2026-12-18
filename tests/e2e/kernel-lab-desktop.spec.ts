@@ -68,3 +68,32 @@ test("theorem links and saved journeys retain checked results across restart",as
     await expect.poll(()=>ctx.page.evaluate(()=>localStorage.getItem("math3d.workbooks.v1"))).toContain("Reproducibility manifest");
   }finally{await closeSurfaceApp(ctx);}
 });
+
+test("Atlas evidence survives a cold restart and project import",async()=>{
+  let ctx=await launchSurfaceApp();
+  try{
+    await resetSurfaceAppState(ctx.page);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Journey builder",exact:true}).click();
+    const builder=ctx.page.getByRole("region",{name:"Scientific journey",exact:true});
+    await builder.getByRole("button",{name:"Torus example"}).click();
+    await builder.getByRole("button",{name:"Run journey"}).click();
+    await expect(builder).toContainText("numerical-agreement",{timeout:45000});
+    await builder.getByLabel("Curvature field").selectOption("H");
+    await expect(builder.getByRole("link",{name:"Scientific report"})).toHaveAttribute("download","journey.md");
+    const download=ctx.page.waitForEvent("download");
+    await builder.getByRole("button",{name:"Export Surface and Mesh project"}).click();
+    const file=ctx.profileDir+"/study.json";
+    await (await download).saveAs(file);
+    const profile=ctx.profileDir;
+    await ctx.app.close();
+    ctx=await launchSurfaceApp({},profile);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Journey builder",exact:true}).click();
+    const restored=ctx.page.getByRole("region",{name:"Scientific journey",exact:true});
+    await restored.getByLabel("Open torus project").setInputFiles(file);
+    await restored.getByRole("button",{name:"Replay journey"}).click();
+    await expect(restored).toContainText("Replay matched",{timeout:45000});
+    await expect(restored.getByLabel("Curvature field")).toHaveValue("H");
+  }finally{await closeSurfaceApp(ctx);}
+});
