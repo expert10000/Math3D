@@ -19,7 +19,13 @@ test("web Native API and saved torus replay",async({page})=>{
   await expect(journey.getByRole("img",{name:"Torus parameter map"})).toBeVisible();
   await journey.getByRole("button",{name:"Save journey"}).click();
   await expect(journey).toContainText("Journey saved locally");
-  await page.reload();await lab();
+  await page.reload();
+  // Reload restores the explorer from its URL above the workspace toggle.
+  const explorer=page.getByTestId("architecture-explorer-panel");
+  await expect(explorer).toBeVisible();
+  await explorer.getByRole("button",{name:"Close architecture",exact:true}).click();
+  await expect(explorer).toHaveCount(0);
+  await lab();
   await page.getByRole("button",{name:"Reproducibility",exact:true}).click();
   const dashboard=page.getByRole("region",{name:"Reproducibility dashboard"});
   await dashboard.getByRole("button",{name:"Replay receipt"}).click();
