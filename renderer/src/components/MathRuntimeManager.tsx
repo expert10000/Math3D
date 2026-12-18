@@ -10,6 +10,10 @@ const flags = { offline: "Offline (exclude Wolfram)", openSource: "Open source o
   exact: "Exact only", highPrecision: "Require high precision", fallback: "Allow fallback if unavailable or busy",
   verify: "Compare two providers" };
 const hints: Partial<Record<Method, string>> = {
+  evaluate: "Exact rational input, rounded to the requested number of significant digits",
+  eigenvalues: "Symmetric rational matrix, eigenvalues in ascending order",
+  differentiate: "Also supports sin(p), cos(p) and exp(p) for polynomial p",
+  simplify: "Try sqrt(x^2) with real and positive x",
   limit: "Right limit at zero", solve: "Solve p(x) = 0, rational answers only",
   evaluate50: "Evaluate at ½ to 50 digits", quadrature: "Integral on [0,1] and error estimate",
   root: "Bracketed root on [0,1]", minimum: "Local minimum on [0,1], returning x and p(x)",
@@ -23,6 +27,8 @@ export function MathRuntimeManager() {
   const [policy, setPolicy] = useState<Policy>(defaults);
   const [method, setMethod] = useState<Method>("differentiate");
   const [domain, setDomain] = useState<Request["domain"]>("real");
+  const [digits, setDigits] = useState(50);
+  const [point, setPoint] = useState("1/2");
   const [expression, setExpression] = useState("x^2 - 1");
   const [matrix, setMatrix] = useState("1/2 1; 1 2");
   const [busy, setBusy] = useState("");
@@ -38,6 +44,7 @@ export function MathRuntimeManager() {
     setBusy("Running"); setError(""); setReceipt(undefined);
     try {
       const input = parseOperation(isMatrix ? matrix : expression, method, domain);
+      if (method === "evaluate") Object.assign(input, { digits, point });
       const result = await executeMath(input, policy, inventory, bridge, job.signal);
       if (!job.signal.aborted) setReceipt(result);
     } catch (e) { setError(job.signal.aborted ? "Cancelled" : (e as Error).message); }
@@ -70,6 +77,11 @@ export function MathRuntimeManager() {
         <input value={isMatrix ? matrix : expression} maxLength={2048}
           onChange={e => (isMatrix ? setMatrix : setExpression)(e.target.value)} />
       </label>
+      {method === "evaluate" && <>
+        <label>Rational x <input value={point} maxLength={26} onChange={e => setPoint(e.target.value)} /></label>
+        <label>Digits (16–150) <input type="number" min={16} max={150} value={digits}
+          onChange={e => setDigits(Number(e.target.value))} /></label>
+      </>}
       {hints[method] && <small>{hints[method]}</small>}
       {(Object.keys(flags) as (keyof typeof flags)[]).map(k => <label key={k}>
         <input type="checkbox" checked={policy[k]} onChange={e => setPolicy({ ...policy, [k]: e.target.checked })} /> {flags[k]}

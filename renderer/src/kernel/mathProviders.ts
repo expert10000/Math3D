@@ -110,7 +110,7 @@ export function nativeOperation(r: Request) {
   }
 }
 
-export const floating = ["singularValues","quadrature","root","minimum","interpolate","ode"];
+export const floating = ["eigenvalues","singularValues","quadrature","root","minimum","interpolate","ode"];
 function invalid(): never { throw Error("Invalid mathematical response"); }
 function vector(v: unknown): v is string[] {
   return Array.isArray(v) && v.length > 0 && v.length <= 14 && v.every(x => rational(x, 256));
@@ -119,7 +119,7 @@ export function normalizeOutput(r: Request, value: unknown) {
   const method = r.method;
   const meta = { method, domain: matrixMethod(method) ? "Q" : r.domain };
   if (floating.includes(method)) {
-    const size = method === "singularValues" ? Math.min(r.rows.length, r.rows[0].length)
+    const size = method === "eigenvalues" || method === "singularValues" ? Math.min(r.rows.length, r.rows[0].length)
       : ["quadrature", "minimum"].includes(method) ? 2 : 0;
     if (size ? !Array.isArray(value) || value.length !== size || !value.every(Number.isFinite) :
       typeof value !== "number" || !Number.isFinite(value)) invalid();
@@ -129,9 +129,9 @@ export function normalizeOutput(r: Request, value: unknown) {
         (method === "minimum" && (value[0] < 0 || value[0] > 1)))) invalid();
     return { ...meta, kind: "numeric", precision: "binary64", value: value as number | number[] };
   }
-  if (method === "evaluate50") {
-    if (typeof value !== "string" || !/^-?\d{1,60}(\.\d{1,60})?(e[+-]?\d{1,3})?$/.test(value)) invalid();
-    return { ...meta, kind: "decimal", precision: "50 digits", value };
+  if (method === "evaluate50" || method === "evaluate") {
+    if (typeof value !== "string" || !/^-?\d{1,180}(\.\d{1,180})?(e[+-]?\d{1,3})?$/.test(value)) invalid();
+    return { ...meta, kind: "decimal", precision: (r.digits ?? 50) + " digits", value };
   }
   const base = { ...meta, precision: "exact" };
   if (r.outer === "sqrtSquare") {

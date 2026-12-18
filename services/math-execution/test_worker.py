@@ -29,6 +29,15 @@ class ScientificTests(unittest.TestCase):
         for value, expected in zip(self.compute("singularValues", ["3","0"], ["0","2"]), [3.,2.], strict=True):
             self.assertAlmostEqual(value, expected, places=12)
 
+    def test_extended(self):
+        self.assertEqual(self.compute("inverse", ["1","2"], ["3","4"]), [["-2","1"],["3/2","-1/2"]])
+        self.assertEqual(self.compute("eigenvalues", ["2","0"], ["0","3"]), [2.,3.])
+        self.assertEqual(run(dict(method="evaluate", rows=[["0","1"]], domain="real", digits=100, point="1/3")), "0."+"3"*100)
+        for domain, result in [("real", "abs"), ("positive", "identity")]:
+            self.assertEqual(run(dict(method="simplify", rows=[["0","1"]], domain=domain, outer="sqrtSquare")), result)
+        self.assertEqual(run(dict(method="differentiate", rows=[["0","0","1"]], domain="real", outer="cos")),
+                         {"factor": "sin", "multiplier": ["0","-2"]})
+
     def test_restart(self):
         def launch(payload):
             return subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("python_worker.py"))],

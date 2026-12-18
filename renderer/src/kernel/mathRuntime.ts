@@ -24,10 +24,12 @@ export async function discover(bridge: MathBridge, policy = defaults): Promise<I
   return inventory;
 }
 export function routes(request: Request, policy: Policy, inventory: Inventory) {
-  const approximate = floating.includes(request.method) || request.method === "evaluate50";
+  const decimal = request.method === "evaluate50" || request.method === "evaluate";
+  const approximate = floating.includes(request.method) || decimal;
   if (policy.exact && approximate) throw Error("Exact arithmetic required");
-  if (policy.highPrecision && approximate && request.method !== "evaluate50")
+  if (policy.highPrecision && approximate && !decimal)
     throw Error("This method only supports binary64");
+  if (policy.highPrecision && decimal && (request.digits ?? 50) < 50) throw Error("Select at least 50 digits");
   // Every registered worker is local. Wolfram licensing may require connectivity.
   const allowed = providers.filter(p => inventory[p]?.available && validRequest(p, request) &&
     !(p === "wolfram" && (policy.offline || policy.openSource)));

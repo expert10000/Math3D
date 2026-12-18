@@ -15,7 +15,7 @@ it.skipIf(!process.env.MATH3D_SCIENTIFIC_PYTHON)("executes every Python operatio
   const bridge: MathBridge = { probe: async () => python, cancel: async () => {},
     run: async (_, _id, request) => invoke(request) };
   for (const method of capabilities.python) {
-    const input = parseOperation(matrixMethod(method) ? "1/2 1; 1 2" : "(x^2-1)/2", method, "real");
+    const input = parseOperation(matrixMethod(method) ? "1/2 1; 1 3" : "(x^2-1)/2", method, "real");
     const verify = supported("native", method);
     const result = await executeMath(input, { ...defaults, provider: "python", verify },
       { ...local, python }, bridge, new AbortController().signal);
