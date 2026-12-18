@@ -7,6 +7,7 @@ import { architectureBack, architectureLink, architectureNavigate, architectureU
 import type { Workbook } from "@math3d/workbook";
 import { ArchitectureBackendMatrix } from "./ArchitectureBackendMatrix";
 import { ArchitectureCapabilityInspector } from "./ArchitectureCapabilityInspector";
+import { ArchitectureAstExplorer } from "./ArchitectureAstExplorer";
 import "./ArchitectureExplorerPanel.css";
 
 const model = ARCHITECTURE_PROJECTION;
@@ -61,8 +62,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"architecture"|"backends">("architecture");
+  const [view,setView] = useState<"architecture"|"backends"|"ast">("architecture");
   const [backendsOpened,setBackendsOpened]=useState(false);
+  const [astOpened,setAstOpened]=useState(false);
   const [linkUnavailable,setLinkUnavailable] = useState(false);
   const selected = navigation.current;
   const node = model.nodes.find(n=>n.id===selected.node)!;
@@ -94,6 +96,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     <nav className="architecture-view-tabs" aria-label="Architecture explorer views">
       <button type="button" aria-pressed={view==="architecture"} onClick={()=>setView("architecture")}>Architecture</button>
       <button type="button" aria-pressed={view==="backends"} onClick={()=>{setBackendsOpened(true);setView("backends");}}>Backend matrix</button>
+      <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
     </nav>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
@@ -101,6 +104,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
         if(!target)return;
         navigate({node:"mathematical-kernel",module:target.module,family:target.category,capability:id});setView("architecture");
       }}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="ast"}>
+      {astOpened&&<ArchitectureAstExplorer/>}
     </div>
     {view==="architecture"&&<div className="architecture-body">
       <ArchitectureMap selected={selected.node} onSelect={id=>navigate({node:id})}/>
