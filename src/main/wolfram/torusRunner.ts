@@ -1,12 +1,12 @@
 import { readWolframQualification } from "./qualificationResult";
 import { spawn } from "node:child_process";
-import {findWolframScript,stopOwnedProcess} from "./localProcess";
+import {findWolframScript,stopOwnedProcess,localWolframArgs,QUALIFICATION_TIMEOUT_MS,QUALIFICATION_KERNEL_SECONDS} from "./localProcess";
 export {findWolframScript,stopOwnedProcess};
 import path from "node:path";
 import { isWolframTorusResult, type WolframTorusInput, type WolframTorusReply, type WolframTorusRuntime } from "../../shared/wolframTorusContract";
 
 const RESULT_PREFIX = "MATH3D_WOLFRAM_TORUS ";
-const READY_MARKER = "MATH3D_WOLFRAM_READY";
+
 const MAX_OUTPUT_BYTES = 96 * 1024;
 const TIMEOUT_MS = 45_000;
 
@@ -27,9 +27,15 @@ type ProcessReply = { ok: true; stdout: string; diagnostic: string; exitCode: nu
   | { ok: false; message: string };
 
 function runLocalWolfram(executable: string, cwd: string, mode: string[], kernelSeconds: number, timeoutMs: number,
-  signal: AbortSignal): Promise<ProcessReply> {
+  signal: AbortSignal, qualification = false): Promise<ProcessReply> {
   if (signal.aborted) return Promise.resolve({ ok: false, message: "Wolfram computation cancelled." });
-  const args = ["-local", "-timeout", String(kernelSeconds), "-charset", "UTF8", ...mode];
+  if (qualification) {
+    timeoutMs = QUALIFICATION_TIMEOUT_MS;
+    kernelSeconds = QUALIFICATION_KERNEL_SECONDS;
+  }
+  let args: string[];
+  try { args = [...localWolframArgs(executable), "-timeout", String(kernelSeconds), "-charset", "UTF8", ...mode]; }
+  catch (error) { return Promise.resolve({ok:false, message: error instanceof Error ? error.message : "Invalid local kernel."}); }
   return new Promise(resolve => {
     const child = spawn(executable, args, {
       cwd, windowsHide: true, shell: false,
@@ -47,7 +53,10 @@ function runLocalWolfram(executable: string, cwd: string, mode: string[], kernel
     };
     const abort = () => stop("Wolfram computation cancelled.");
     signal.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(() => stop(`Wolfram did not respond within ${timeoutMs / 1000} seconds.`), timeoutMs);
+    const timer = setTimeout(() => {
+      const diagnostic = Buffer.concat([...stderr, ...stdout]).toString("utf8");
+      stop(runtimeDiagnostic(diagnostic) ?? `Wolfram did not respond within ${timeoutMs / 1000} seconds.`);
+    }, timeoutMs);
     const collect = (target: Buffer[], chunk: Buffer) => {
       if (stopped) return;
       received += chunk.length;
@@ -76,20 +85,20 @@ function runtimeDiagnostic(diagnostic: string): string | undefined {
   }
 }
 
-export async function probeWolframKernel(executable: string, cwd: string, signal: AbortSignal): Promise<WolframTorusRuntime> {
-  const reply = await runLocalWolfram(executable, cwd, ["-code", `Print["${READY_MARKER}"]`], 12, 16_000, signal);
+export async function probeWolframKernel(executable: string, cwd: string, signal: AbortSignal, qualification = false): Promise<WolframTorusRuntime> {
+  const reply = await runLocalWolfram(executable, cwd, ["-code", "2+2"], 12, 16_000, signal, qualification);
   if (!reply.ok) return { available: false, message: reply.message };
-  if (reply.exitCode === 0 && reply.stdout.split(/\r?\n/).some(line => line.trim() === READY_MARKER)) {
+  if (reply.exitCode === 0 && reply.stdout.trim() === "4") {
     return { available: true, message: "Local Wolfram kernel ready." };
   }
   return { available: false, message: runtimeDiagnostic(reply.diagnostic) ??
     "The local Wolfram kernel could not start. Check WolframScript configuration and activation." };
 }
 
-export async function runWolframTorus(executable: string, scriptPath: string, input: WolframTorusInput, signal: AbortSignal): Promise<WolframTorusReply> {
+export async function runWolframTorus(executable: string, scriptPath: string, input: WolframTorusInput, signal: AbortSignal, qualification = false): Promise<WolframTorusReply> {
   const { major, minor, sampleCount } = input;
   const mode = ["-file", scriptPath, String(major), String(minor), String(sampleCount)];
-  const reply = await runLocalWolfram(executable, path.dirname(scriptPath), mode, 35, TIMEOUT_MS, signal);
+  const reply = await runLocalWolfram(executable, path.dirname(scriptPath), mode, 35, TIMEOUT_MS, signal, qualification);
   if (!reply.ok) return reply;
   if (reply.exitCode === 0 && reply.stdout.split(/\r?\n/).some(line => line.startsWith(RESULT_PREFIX))) {
     return readWolframTorusOutput(reply.stdout, input);
@@ -104,7 +113,7 @@ export async function runWolframTorus(executable: string, scriptPath: string, in
 /** Fixed local development diagnostic. Keep arbitrary Wolfram code outside the host API. */
 export async function runWolframQualification(executable: string, root: string, signal: AbortSignal) {
   const cwd = path.join(root, "wolfram");
-  const reply = await runLocalWolfram(executable, cwd, ["-file", path.join(cwd,"qualification.wls")], 25, 30_000, signal);
+  const reply = await runLocalWolfram(executable, cwd, ["-file", path.join(cwd,"qualification.wls")], 25, 30_000, signal, true);
   if (!reply.ok) throw Error(reply.message);
   if (reply.exitCode !== 0) throw Error(runtimeDiagnostic(reply.diagnostic) ?? "Wolfram qualification failed.");
   return readWolframQualification(reply.stdout);

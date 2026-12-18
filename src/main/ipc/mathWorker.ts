@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { findWolframScript, stopOwnedProcess } from "../wolfram/localProcess";
+import { findWolframScript, stopOwnedProcess, localWolframArgs, QUALIFICATION_KERNEL_SECONDS, QUALIFICATION_TIMEOUT_MS } from "../wolfram/localProcess";
 import { validRequest, type Provider, type Request } from "../../shared/mathExecution";
 
-function command(provider: Provider, rootDir:string, packaged:boolean) {
+function command(provider: Provider, rootDir:string, packaged:boolean, qualification:boolean) {
   const root = path.join(rootDir, "services", "math-execution");
   if (provider === "python") {
     const executable = process.env.MATH3D_SCIENTIFIC_PYTHON || (process.platform === "win32" ? "python.exe" : "python3");
@@ -21,7 +21,7 @@ function command(provider: Provider, rootDir:string, packaged:boolean) {
     if (packaged) throw Error("Development only");
     const executable = findWolframScript();
     if (!executable) throw Error("WolframScript not installed");
-    return [executable, "-local", "-timeout", "25", "-charset", "UTF8", "-file", path.join(rootDir, "wolfram", "math-execution.wls")];
+    return [executable, ...localWolframArgs(executable), "-timeout", String(qualification ? QUALIFICATION_KERNEL_SECONDS : 25), "-charset", "UTF8", "-file", path.join(rootDir, "wolfram", "math-execution.wls")];
   }
   throw Error("Unsupported provider");
 }
@@ -33,18 +33,18 @@ export function cancelWorker(owner:number,id:string){
 }
 export function workersBusy(){return active.size>=4;}
 const active = new Map<string, ChildProcess>();
-export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }) {
+export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }, qualification = false) {
   if(input.method!=="probe"&&!validRequest(provider,input))throw Error("Invalid request");
   const key = owner.id + "/" + id;
   if (active.size >= 4 || active.has(key)) throw Error("Runtime unavailable or busy");
-  const [file, ...args] = command(provider,rootDir,packaged);
+  const [file, ...args] = command(provider,rootDir,packaged,qualification);
   if (provider === "wolfram") args.push(JSON.stringify(input));
   return new Promise<unknown>((resolve, reject) => {
     const child = spawn(file, args, { windowsHide: true, detached: process.platform !== "win32", shell: false });
     active.set(key, child);
     let output = "", diagnostic = "", bytes = 0;
     const stop = () => stopOwnedProcess(child);
-    const timer = setTimeout(() => { stop(); reject(Error("Runtime timed out")); }, provider === "sage" ? 75000 : 30000);
+    const timer = setTimeout(() => { stop(); reject(Error("Runtime timed out")); }, provider === "wolfram" && qualification ? QUALIFICATION_TIMEOUT_MS : provider === "sage" ? 75000 : 30000);
     owner.once("destroyed", stop);
     child.on("error", () => reject(Error("Runtime not installed")));
     child.stdout.on("data", chunk => {

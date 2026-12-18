@@ -53,7 +53,22 @@ On the activated development machine, use a checkout with the usual renderer dep
 npm run math:wolfram -- --allow-wolfram
 ```
 
-This opt-in applies to one run. Discovery uses the configured absolute `MATH3D_WOLFRAMSCRIPT` path, PATH or the default Windows WolframScript folder. If necessary, set the variable to the location of `wolframscript.exe`. The client launches the local kernel. No credentials, installation commands or activation changes are involved.
+This opt-in applies to one run. Discovery honors the absolute `MATH3D_WOLFRAMSCRIPT` override first. Without an override, it checks PATH and then the standard Windows program folders under Wolfram Research, including versioned Wolfram Engine installations. For a custom drive, use a session override in PowerShell, replacing the example path with your installation.
+
+```powershell
+$env:MATH3D_WOLFRAMSCRIPT = 'D:\Wolfram Research\Wolfram Engine\15.0\wolframscript.exe'
+npm run math:wolfram -- --allow-wolfram
+```
+
+A stale override disables automatic discovery. To resume it, run `Remove-Item Env:MATH3D_WOLFRAMSCRIPT -ErrorAction SilentlyContinue`. The client launches the local kernel. No credentials, installation commands or activation changes are involved.
+
+The qualification command uses the adjacent `WolframKernel.exe` when available. Set `MATH3D_WOLFRAM_KERNEL` to an absolute path for another local kernel. Each diagnostic starts a new process with a 90-second WolframScript timeout and a 100-second host deadline. Individual mathematical scripts retain their own evaluation limits. The probe expects exactly 4 from 2 + 2. If a probe stalls, use an interactive PowerShell window to check the selected kernel directly.
+
+```powershell
+$ws = $env:MATH3D_WOLFRAMSCRIPT
+$kernel = Join-Path (Split-Path $ws) 'WolframKernel.exe'
+& $ws -local $kernel -code '2+2'
+```
 
 The command builds the CLI and writes a new private directory under `output/wolfram-d02/<run-id>/`. The five JSON receipts cover the kernel probe, exact arithmetic and calculus, two torus studies with 24 rings each, and a portable polynomial request. The exact checks include 2 + 2, 2^80 + 1, the derivative of a primitive of sin²(x) and the definite integral over [0, π]. The portable worker must return x³/3 for x². Each study uses the standard torus validator. The reports include the Git revision, script and bundle hashes, elapsed times, executable paths, WolframScript version and kernel version. Keep machine paths private.
 

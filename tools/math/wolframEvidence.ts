@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { findWolframScript, probeWolframKernel, runWolframQualification, runWolframTorus } from "../../src/main/wolfram/torusRunner";
+import { localWolframArgs } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
 import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
@@ -20,7 +21,12 @@ process.once("SIGTERM", stop);
 
 async function qualify() {
   const script = findWolframScript();
-  if (!script) throw Error("WolframScript unavailable. Set MATH3D_WOLFRAMSCRIPT to its absolute path.");
+  if (!script) {
+    if (process.env.MATH3D_WOLFRAMSCRIPT?.trim())
+      throw Error("MATH3D_WOLFRAMSCRIPT must point to an existing absolute executable path. Check the override or clear it to enable discovery.");
+    throw Error("WolframScript unavailable. Set MATH3D_WOLFRAMSCRIPT to the full path of " +
+      (process.platform === "win32" ? "wolframscript.exe in the Wolfram installation folder." : "wolframscript."));
+  }
   if (process.env.MATH3D_ALLOW_WOLFRAM !== "1" && !process.argv.includes("--allow-wolfram"))
     throw Error("Local development execution requires --allow-wolfram.");
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
@@ -30,13 +36,20 @@ async function qualify() {
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
   if (!/\d+\.\d+/.test(adapterVersion) || adapterVersion.length > 512) throw Error("Invalid WolframScript version.");
+  const [, kernel] = localWolframArgs(script);
+  console.log(adapterVersion);
+  console.log(kernel ? "Using local kernel " + kernel : "Using WolframScript local kernel discovery");
   mkdirSync(directory,{recursive:true});
   const signal = controller.signal;
   const receipts: string[] = [];
   async function check(name:string, run:()=>Promise<unknown>) {
     signal.throwIfAborted();
     const started = Date.now();
-    const result = await run();
+    console.log("RUN",name);
+    const result = await run().catch(error => {
+      const reason = error instanceof Error ? error.message : "Local execution failed";
+      throw Error(`${name} after ${Date.now()-started} ms. ${reason}`);
+    });
     signal.throwIfAborted();
     const receipt = {schemaVersion:1, runId, name, commit, scope:"local-development", script, adapterVersion,
       scripts, bundleSha256:sha256(__filename), startedAt:new Date(started).toISOString(), elapsedMs:Date.now()-started, result};
@@ -45,7 +58,7 @@ async function qualify() {
     console.log("PASS",name);
   }
   await check("probe",async()=>{
-    const probe = await probeWolframKernel(script,root,signal);
+    const probe = await probeWolframKernel(script,root,signal,true);
     if (!probe.available) throw Error(probe.message);
     return probe;
   });
@@ -59,17 +72,17 @@ async function qualify() {
   });
   for (const minor of [1,2]) await check("torus-3-"+minor,async()=>{
     const input = {major:3,minor,sampleCount:TORUS_SAMPLE_COUNT};
-    const reply = await runWolframTorus(script,path.join(root,"wolfram","torus-curvature.wls"),input,signal);
+    const reply = await runWolframTorus(script,path.join(root,"wolfram","torus-curvature.wls"),input,signal,true);
     if (!reply.ok) throw Error(reply.message);
     if (numericVersion !== reply.result.version) throw Error("Torus kernel version mismatch.");
     return reply.result;
   });
   await check("portable",async()=>{
-    const workerVersion = await invokeWorker(owner,root,false,"wolfram",randomUUID(),{method:"probe"});
+    const workerVersion = await invokeWorker(owner,root,false,"wolfram",randomUUID(),{method:"probe"},true);
     if (typeof workerVersion !== "string" || numericVersion !== workerVersion)
       throw Error("Portable kernel version mismatch.");
     const request: Request = {domain:"real",method:"integrate",rows:[["0","0","1"]]};
-    const raw = await invokeWorker(owner,root,false,"wolfram",randomUUID(),request);
+    const raw = await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true);
     const output = normalizeOutput(request,raw);
     if (JSON.stringify(output.value) !== '["0","0","0","1/3"]') throw Error("Portable integral mismatch.");
     return {workerVersion,request,output};
