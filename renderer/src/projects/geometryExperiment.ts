@@ -40,7 +40,7 @@ export function torusControl(R:number,r:number){
 }
 
 type Experiment={data:{kind:string};mesh:SurfaceMeshData;surface?:ReturnType<typeof createAtlasSurfaceDocument>};
-function snapshot({data,mesh,surface}:Experiment){
+export function geometrySnapshot({data,mesh,surface}:Experiment){
   const adapter=MeshDocumentAdapter.fromMesh(mesh),document=adapter.document();
   const entry=mathResource("math-output",{experiment:data,mesh:document.identity});
   const workspace=createMixedWorkspaceDocument({
@@ -51,7 +51,7 @@ function snapshot({data,mesh,surface}:Experiment){
   return {adapter,entry,project:createMath3DProject(workspace,{stableKey:entry.id,title:"Native geometry · "+data.kind})};
 }
 export function saveExperiment(study:Experiment){
-  const {adapter,entry,project}=snapshot(study);
+  const {adapter,entry,project}=geometrySnapshot(study);
   return exportProjectPackage(project,captureProjectResources(project,item=>item.id===entry.id?entry.bytes:
     item.kind==="mesh-buffers"?adapter.resources.bytes(item.reference as never):null));
 }
@@ -63,7 +63,7 @@ export function replayExperiment(raw:string){
     {experiment:ReturnType<typeof torusControl>["data"]|ReturnType<typeof movingSection>["data"]};
   const run=e.kind==="torus"?torusControl(e.R,e.r):e.kind==="section"?movingSection(e.plane.c,e.probe?.index??0):null;
   if(!run)throw Error("Unknown study.");
-  if(structuralHash(snapshot(run).project)!==structuralHash(project))throw Error("Study replay mismatch.");
+  if(structuralHash(geometrySnapshot(run).project)!==structuralHash(project))throw Error("Study replay mismatch.");
   return run;
 }
 

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {fieldProbe,refinedProbe,type FieldInput,type FieldResult} from "../kernel/fieldStudy";
 import {fieldStudyClient,type FieldDelivery} from "../kernel/fieldStudyClient";
+import type {ProjectReply,ProjectTask} from "../workers/fieldProjectWorker";
 import {recordStudy} from "../kernel/studyHistory";
 
 const fmt=(x:number)=>Number(x.toPrecision(7)).toString();
@@ -90,9 +91,42 @@ export function FieldExplorerLab({active}:{active:boolean}){
   const [client]=useState(()=>fieldStudyClient());
   const [input,setInput]=useState(initial),[delivery,setDelivery]=useState<FieldDelivery>();
   const [index,select]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
-  useEffect(()=>()=>client.cancel(),[client]);
-  useEffect(()=>{if(!active){client.cancel();setBusy(false);}},[active,client]);
-  function clear(){client.cancel();setBusy(false);setMessage("");setDelivery(undefined);}
+  const projectWorker=useRef<Worker|null>(null);
+  function stop(){
+    client.cancel();projectWorker.current?.terminate();projectWorker.current=null;
+  }
+  useEffect(()=>stop,[client]);
+  useEffect(()=>{if(!active){stop();setBusy(false);}},[active,client]);
+  function clear(){stop();setBusy(false);setMessage("");setDelivery(undefined);}
+  function project(task:ProjectTask){
+    stop();setMessage("");setBusy(true);
+    const start=performance.now();
+    function fail(message:string){stop();setBusy(false);setMessage(message);}
+    try{
+      if("file" in task&&task.file.size>8*1024*1024)throw Error("Field Project exceeds 8 MiB.");
+      const worker=new Worker(new URL("../workers/fieldProjectWorker.ts",import.meta.url),{type:"module"});
+      projectWorker.current=worker;
+      worker.onerror=e=>{if(projectWorker.current===worker)fail(e.message||"Project worker failed.");};
+      worker.onmessage=({data}:MessageEvent<ProjectReply>)=>{
+        if(projectWorker.current!==worker)return;
+        stop();setBusy(false);
+        if("error" in data){setMessage(data.error);return;}
+        if("raw" in data){
+          const a=document.createElement("a");
+          a.href=URL.createObjectURL(new Blob([data.raw],{type:"application/json"}));
+          a.download="field.math3d.project.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+          setMessage("Project exported with mesh and field evidence.");
+        }else{
+          const now=performance.now();
+          setInput(data.result.input);select(data.index);
+          setDelivery({result:data.result,cached:false,elapsedMs:now-start,transferMs:Math.max(0,performance.timeOrigin+now-data.sent)});
+          recordStudy("Field replay",data.result.input,fieldProbe(data.result,data.index),"matched");
+          setMessage("Replay matched the mesh, solution and selected vertex.");
+        }
+      };
+      worker.postMessage(task);
+    }catch(error){fail(String(error));}
+  }
   function run(next:FieldInput,probe?:number){
     clear();setInput(next);setBusy(true);
     client.run(next,reply=>{
@@ -118,9 +152,13 @@ export function FieldExplorerLab({active}:{active:boolean}){
         {delivery&&<button type="button" disabled={input.n>=256} onClick={()=>{
           const next=refinedProbe(delivery.result,index);run(next.input,next.index);
         }}>Refine at probe</button>}
-        {busy&&<button type="button" onClick={()=>{clear();setMessage("Cancelled");}}>Cancel refinement</button>}
+        {delivery&&<button type="button" disabled={busy} onClick={()=>project({result:delivery.result,index})}>Export field Project</button>}
+        <label>Replay field Project<input type="file" accept=".json" onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";if(file)project({file});
+        }}/></label>
+        {busy&&<button type="button" onClick={()=>{stop();setBusy(false);setMessage("Cancelled");}}>Cancel job</button>}
       </div>
-      <span role="status">{busy?"Computing in worker…":message}</span>
+      <span role="status">{busy?"Working…":message}</span>
     </article>
     {delivery&&<>
       <FieldMap result={delivery.result} index={index} select={select}/>
