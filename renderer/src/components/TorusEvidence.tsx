@@ -1,9 +1,8 @@
 import React,{useEffect,useRef,useState} from "react";
 import {atlasReferenceUrl} from "@math3d/core";
-import type {TorusStudy} from "../kernel/mathTorus";
+import {torusEquation,type TorusStudy} from "../kernel/mathTorus";
 import {runtimeSnapshot} from "../kernel/mathPreferences";
 import {compareProviders} from "../kernel/providerComparison";
-import {parseOperation} from "../kernel/mathProviders";
 
 type Field="K"|"H"|"k1"|"k2";
 export function TorusEvidence({study,initial="K",onExport}:{study:TorusStudy;initial?:Field;onExport:(field:Field)=>void}){
@@ -21,7 +20,7 @@ export function TorusEvidence({study,initial="K",onExport}:{study:TorusStudy;ini
     try{
       const data=[];
       for(const sign of [1,-1]){
-        const request=parseOperation(r+"*("+R+(sign===1?"+":"-")+r+")*x-"+sign,"rationalRoots","real");
+        const request=torusEquation(study,sign);
         const response=await compareProviders(request,policy,inventory,window.mathExecution,c.signal);
         c.signal.throwIfAborted();
         data.push({cosV:sign,request,response});

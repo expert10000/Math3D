@@ -152,3 +152,31 @@ jobs:
           path: |
             mk-installed*.json
             test-results/
+  acceptance:
+    needs: [source, web, installed]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tools/math/acceptance.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mk-*-${{ github.sha }}
+          path: evidence
+      - name: Check evidence for this commit and workflow run
+        env:
+          SOURCE: ${{ needs.source.result }}
+          WEB: ${{ needs.web.result }}
+          INSTALLED: ${{ needs.installed.result }}
+        run: |
+          node tools/math/acceptance.mjs evidence "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mk-acceptance-${{ github.sha }}
+          path: mk-acceptance.json
+          if-no-files-found: error

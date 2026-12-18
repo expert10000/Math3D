@@ -32,3 +32,15 @@ Open Kernel Lab and choose **Theorem graph** to navigate five mathematical justi
 ## Local providers
 
 Run `node output/math/journey.cjs discover` to probe Python and Sage (WSL by default on Windows). Use `operation operation.json` with an API explorer download. For journeys set policy.provider to native, python, sage or wolfram in a JSON definition. Enable policy.verify for an independent second provider. Replay rejects changed versions and result hashes. Wolfram development runs require explicit MATH3D_ALLOW_WOLFRAM=1, an activated local installation and policy.offline and policy.openSource both false. Bundled CLI files stay in output/math so the worker paths resolve against the repository. Never supply executable paths in mathematical documents.
+
+## MK-ARCH-19–20 and MK-F05–F10 qualification
+
+- Open **API & CLI** from Kernel Lab. Select the method, provider and input to inspect the typed request, run it or download operation.json.
+- In **Journey builder**, run the torus example. The syntax `K = atlas 3,1` uses major and minor radii in that order. The 17 × 17 map shows K, H and principal curvatures. Inspect the metric and derivatives, then compare the exact inner and outer curvature equations using discovered providers. This optional comparison covers those equations only. Geometry, mesh curvature and the area calculation use Native.
+- Use **Export Surface and Mesh project** for a portable project with linked source, mesh bytes, study provenance, selected field and replay inputs. Reopen using **Open torus project**, then replay. Proven real scalar results can be sent to Graph, Algebra or Surface as reviewable drafts.
+- Save a completed run to add a receipt to **Reproducibility**. A local integrity check is separate from replay. The dashboard compares discovered versions and runs a fresh replay on request.
+- Export a Markdown report, CSV and receipt. CLI equivalents are `node output/math/journey.cjs report receipt.json` and `node output/math/journey.cjs csv receipt.json`. Both rerun the pinned definition first.
+
+The mk-execution workflow builds three independent evidence sets for one commit. Source Windows checks include live Python, CLI replay, the Native benchmark corpus and Electron. Chromium tests the built web app. The installed Windows job builds and installs an unsigned Dev package on a temporary runner and records hashes for both installer and executable. Its isolated-profile test reopens the project after a cold restart.
+
+The acceptance job consumes only artifacts from the same workflow run and SHA. It requires successful jobs, the complete benchmark corpus, live Python versus Native, matching replay manifests, and named Playwright tests with a single passing attempt. Run `node --test tools/math/acceptance.test.mjs` to test rejection behavior. To audit downloaded artifacts in their original named directories, run `node tools/math/acceptance.mjs evidence FULL_COMMIT_SHA`. The output is mk-acceptance.json. A blocked or missing receipt leaves acceptance open. Live Sage and Wolfram, upgrades, installer signing and release distribution remain separate qualifications.

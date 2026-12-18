@@ -1,3 +1,4 @@
+import type {Request} from "../../../src/shared/mathExecution";
 import {createAtlasReference,createAtlasSurfaceDocument,sampleMathematicalSurfaceAtlas} from "@math3d/core";
 import {runNativeGeometryStudy} from "../surfaceAnalysis/nativeGeometryStudy";
 import {nativeGeometryQualificationSteps} from "../surfaceAnalysis/nativeGeometryQualification";
@@ -37,3 +38,15 @@ export async function torusStudy(input:string,signal:AbortSignal){
     field:grid.samples.map(s=>({point:s.point,K:s.values.K,H:s.values.H,k1:s.values.k1,k2:s.values.k2}))};
 }
 export type TorusStudy=Awaited<ReturnType<typeof torusStudy>>;
+
+// Clear the decimal scale before asking providers to solve r(R ± r)K = ±1.
+export function torusEquation(study:TorusStudy,sign:1|-1):Request{
+  const {R,r}=study.reference.parameters;
+  const scale=10000;
+  const a=BigInt(Math.round(R!*scale)),b=BigInt(Math.round(r!*scale));
+  const coefficient=b*(a+BigInt(sign)*b);
+  const target=BigInt(sign)*BigInt(scale)**2n;
+  let u=coefficient,v=target<0n?-target:target;
+  while(v){[u,v]=[v,u%v];}
+  return {method:"rationalRoots",domain:"real",rows:[[String(-target/u),String(coefficient/u)]]};
+}

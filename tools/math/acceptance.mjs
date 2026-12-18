@@ -1,0 +1,96 @@
+import {readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {join,resolve} from "node:path";
+import {pathToFileURL} from "node:url";
+import assert from "node:assert/strict";
+
+export const desktop=[
+  "Kernel Lab verifies, plots, reopens and transfers a mathematical snapshot",
+  "theorem links and saved journeys retain checked results across restart",
+  "Atlas evidence survives a cold restart and project import",
+];
+export function checkTests(report,required){
+  assert.equal(report.errors.length,0);
+  assert.equal(report.stats.unexpected,0);
+  assert.equal(report.stats.flaky,0);
+  const specs=[];
+  function walk(suites){
+    for(const suite of suites){
+      specs.push(...suite.specs);
+      walk(suite.suites??[]);
+    }
+  }
+  walk(report.suites);
+  for(const name of required){
+    const hits=specs.filter(s=>s.title===name);
+    assert.equal(hits.length,1,name);
+    const tests=hits[0].tests;
+    assert.ok(tests.length&&tests.every(t=>t.status==="expected"&&t.expectedStatus==="passed"&&
+      t.results.length===1&&t.results[0].status==="passed"),name);
+  }
+  return required;
+}
+export function checkBench(report){
+  assert.equal(report.schema,"math3d.benchmark/1");
+  assert.ok(Number.isInteger(report.count)&&report.count>=5);
+  const ids=["arithmetic","algebra","derivative","primitive","integral","roots","matrix","Euler","sphere","torus","catenoid","unsupported","cancellation"];
+  assert.deepEqual(report.rows.map(r=>r.id),ids);
+  for(const row of report.rows){
+    assert.equal(row.status,"pass",row.id);
+    assert.equal(row.provider,"native");
+    assert.equal(row.n,report.count);
+    assert.equal(row.warmMs.length,row.n);
+    assert.ok([row.firstMs,row.medianMs,row.p95Ms,...row.warmMs].every(n=>Number.isFinite(n)&&n>=0));
+    if(row.tolerance===undefined)assert.deepEqual(row.actual,row.expected);
+    else assert.ok(Number.isFinite(row.actual)&&Number.isFinite(row.expected)&&Math.abs(row.actual-row.expected)<=row.tolerance);
+  }
+  return report.corpusHash;
+}
+export function qualify(dir,sha){
+  assert.match(sha,/^[a-f0-9]{40}$/);
+  const hashes={};
+  function read(job,file){
+    const key=job+"-"+sha+"/"+file;
+    const raw=readFileSync(join(dir,key));
+    hashes[key]=createHash("sha256").update(raw).digest("hex");
+    return JSON.parse(raw.toString("utf8"));
+  }
+  const source=file=>read("mk-e-source",file);
+  const identity=read("mk-installed","mk-installed-identity.json");
+  assert.equal(identity.commit,sha);
+  assert.equal(identity.channel,"unsigned-dev");
+  for(const key of ["executable","installer"])assert.match(identity[key],/^[a-f0-9]{64}$/i);
+  assert.notEqual(identity.executable,identity.installer);
+  const bench=checkBench(source("mk-benchmark.json"));
+  const unit=source("mk-e-results.json");
+  assert.ok(unit.success&&unit.numFailedTests===0&&unit.numPassedTests>0);
+  const first=source("mk-python.json"),second=source("mk-python-replay.json");
+  assert.deepEqual(first.manifest,second.manifest);
+  assert.equal(first.manifest.backend,"python");
+  for(const id of ["d","roots"]){
+    const a=first.records.find(r=>r.id===id).run,b=second.records.find(r=>r.id===id).run;
+    assert.notEqual(a.primary.jobId,b.primary.jobId);
+    for(const run of [a,b]){
+      assert.equal(run.primary.backendId,"python");
+      assert.equal(run.comparison.backendId,"native");
+      assert.equal(run.verified,true);
+    }
+  }
+  const sourceTests=checkTests(source("mk-e-desktop.json"),[...desktop,
+    "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
+  const web=checkTests(read("mk-web","mk-web.json"),["web Native API and saved torus replay"]);
+  const installed=checkTests(read("mk-installed","mk-installed.json"),desktop);
+  return {schema:"math3d.kernel.acceptance/1",sha,status:"passed",bench,unitTests:unit.numPassedTests,
+    sourceTests,web,installed,identity,hashes,excluded:["live Sage","live Wolfram","upgrade","signing","release distribution"]};
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  const [, ,dir,sha]=process.argv;
+  let result;
+  try{
+    result=qualify(dir,sha);
+    if(process.env.GITHUB_ACTIONS==="true")for(const key of ["SOURCE","WEB","INSTALLED"])assert.equal(process.env[key],"success",key);
+  }
+  catch(error){result={schema:"math3d.kernel.acceptance/1",sha,status:"blocked",reason:String(error)};process.exitCode=1;}
+  writeFileSync("mk-acceptance.json",JSON.stringify(result,null,2));
+  console.log(result);
+}

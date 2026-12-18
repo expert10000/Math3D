@@ -1,3 +1,4 @@
+import {torusEquation} from "./mathTorus";
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {parseJourney,runJourney,examples,validateJourney} from "./mathJourney";
@@ -19,6 +20,8 @@ it("checks torus curvature using an independent analytic reference",async()=>{
   const a=await runJourney(parseJourney(examples.torus));
   const value=a.records[0].value as import("./mathTorus").TorusStudy;
   value.samples.forEach((s,i)=>assert.ok(Math.abs(s.values.K!-[.25,0,-.5][i])<1e-10));
+  assert.deepEqual(torusEquation(value,-1).rows,[["1","2"]]);
+  assert.deepEqual(torusEquation(value,1).rows,[["-1","4"]]);
   assert.ok(value.refinement.every(r=>r.observation==="decreased"));
   assert.ok(Math.abs(value.integral.area-12*Math.PI**2)<1e-9);
   assert.throws(()=>parseJourney("K = atlas 1,3"));
