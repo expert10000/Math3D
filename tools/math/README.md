@@ -97,3 +97,27 @@ In Kernel Lab, open **API & CLI** and choose **Check Wolfram exact-values.json a
 - Under **Exact rational functions**, reduce a quotient of univariate polynomials over Q, up to degree 32. The original denominator remains a domain constraint. Export the study and reopen it in Kernel Lab to recheck the reduction and see the open circle at x = 1. Graph2D also offers the preview for quotient expressions. A preview is withheld when the exclusions cannot all be located as rational points.
 - The algebraic real API accepts a degree 1–12 polynomial and an open rational interval containing one distinct root. The checker verifies the given interval and polynomial. Value equality can also compare different polynomial presentations. Unsupported proofs remain inconclusive.
 - **Export operation coverage** in **API & CLI** generates the scientific, portable and specialist inventory from the registries. It describes declared capabilities independently of installed runtimes. Only the integer polynomial derivative profiles cross the workflow boundary. The portable coefficient row trims trailing zeroes. The CAS workflow preserves its original output width. The Graph2D adapter returns the value and derivative at a safe integer point when both results are safe integers. Existing wider numeric workflows retain their previous behavior.
+
+## D-05 and D-06 · Policy and reviewed surface patches
+
+From a development checkout with an activated engine, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --patches
+```
+
+This includes the eight extended stages and adds `surface-forms`. The default radius is 3 and the tube radius is 1. Add `--patch-radius=4 --patch-tube=2` to change them. Use integers with 1 ≤ tube < radius ≤ 10. Only these two numeric parameters reach the fixed Wolfram script.
+
+The script computes the derivatives of a skew plane, a sphere, a cylinder, the saddle z = uv and a ring torus. It checks symbolic identities for both fundamental forms, using the ordered normal Xu × Xv and the existing torus convention II = −n · Xij. The sphere uses latitude strictly between −π/2 and π/2. All five patches require real parameters. The script emits the checked expressions in the order uu, uv, vv. The Native metric uses +n · Xij, so the comparison negates those three entries exactly once.
+
+Math3D independently differentiates the original coordinates at 27 regular points and compares 162 entries with tolerance 1e-10 scaled by max(1, |reference|). These binary64 checks include an inner and a parabolic torus ring. They are numerical evidence. The symbolic identity checks run in Wolfram. Require all nine stage names and the intended commit in `complete.json`. To inspect the comparative results offline, open `surface-forms.json` in Kernel Lab under **API & CLI**. Keep the receipt directory private.
+
+On desktop, the portable worker and Scientific Computation share the execution policy. Offline mode is enabled by default. To use the activated development engine, disable Offline in Runtime Manager and allow proprietary providers. A different pinned provider excludes the torus operation. The host records capability, owner and limits before dispatch in a bounded in-memory history. A blocked or failed invocation produces no new accepted result. Prior verified records remain inspectable.
+
+## Native studies and saved runs
+
+**Native exact studies** in Kernel Lab supports sparse polynomials over Q, complete real root isolation to degree 12, and one-sided limits and series. Try (x+y)^3, (x-1)^2*(x^2-2), sin(x)/x, 1/x and cos(x). The series API supports rational functions at rational points and sine or cosine, optionally divided by x, at zero. An exhausted budget or unsupported function is reported explicitly.
+
+Kernel Lab previews **Auto**, **Prefer** and **Pinned**. Selecting a provider with fallback enabled expresses a preference. Disabling fallback pins that provider. Independent comparison is a separate request. A failed pin cannot select another primary provider.
+
+In **API & CLI**, run a supported operation and choose **Export kernel study**. The project package contains three linked resources for the definition, run record and output. **Inspect saved study or operation** reads them offline. Older operation.json files open as definitions. Import never launches a computation or restores user preferences. The content hash checks recorded bytes. The reuse hash includes the source generation, mathematical context, input and resolved plan and excludes timing and display colour. Neither hash authenticates the file's author.

@@ -45,7 +45,9 @@ export function CapabilityExplorer(){
       if(file.size>262144)throw Error("Comparison receipt too large.");
       const {compareWolframValues}=await import("../kernel/wolframComparison");
       const data=JSON.parse(await file.text());
-      const comparison=compareWolframValues(data?.result?.envelope??data);
+      const comparison=data?.name==="surface-forms"?
+        (await import("../kernel/wolframSurfaceForms")).compareSurfaceForms(data?.result?.data):
+        compareWolframValues(data?.result?.envelope??data);
       setResult("Local comparison passed. File provenance is unverified.\n"+JSON.stringify(comparison,null,2));
     } catch(error) { setResult(String(error)); }
   }
@@ -79,7 +81,7 @@ export function CapabilityExplorer(){
       <label>Inspect saved study or operation<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];if(file)void openStudy(file);
       }}/></label>
-      <label>Check Wolfram exact-values.json against Native<input type="file" accept=".json" onChange={e=>{
+      <label>Check Wolfram exact-values.json or surface-forms.json against Native<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];if(file)void inspectValues(file);
       }}/></label>
       <label>Method<select value={method} onChange={e=>{

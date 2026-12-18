@@ -5,6 +5,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { compareWolframValues } from "../../renderer/src/kernel/wolframComparison";
 import { runWolframExactValues, findWolframScript, probeWolframKernel, runWolframQualification, runWolframTorus } from "../../src/main/wolfram/torusRunner";
+import {qualifyPatches} from "./wolframPatches";
+import {wolframDispatchHistory} from "../../src/main/wolfram/dispatch";
 import { checkWolframIsolation } from "./wolframIsolation";
 import { wolframEnvironment } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
@@ -12,7 +14,9 @@ import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
-const extended = process.argv.includes("--extended");
+const patches=process.argv.includes("--patches");
+const extended=patches||process.argv.includes("--extended");
+const scope=patches?"D-02–06":extended?"D-02–04":"D-02";
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -35,7 +39,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[])]
+  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -103,10 +107,22 @@ async function qualify() {
       return {request,output};
     });
   }
-  writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts},null,2)+"\n",{flag:"wx"});
-  console.log(extended?"D-02–04 receipts":"D-02 receipts",directory);
+  if(patches){
+    const number=(flag:string,fallback:number)=>{
+      const option=process.argv.find(arg=>arg.startsWith(flag+"="));
+      return option===undefined?fallback:Number(option.slice(flag.length+1));
+    };
+    const radius=number("--patch-radius",3),tube=number("--patch-tube",1);
+    await check("surface-forms",async()=>{
+      const result=await qualifyPatches(script,root,permission,signal,radius,tube);
+      for(const row of result.checks)console.log("CHECK",row.patch,row.entries,"entries",row.maxRelativeError);
+      return result;
+    });
+  }
+  writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
+  console.log(scope+" receipts",directory);
 }
 qualify().catch(error=>{
-  console.error(extended?"D-02–04 incomplete":"D-02 incomplete",error instanceof Error ? error.message : "Local execution failed.");
+  console.error(scope+" incomplete",error instanceof Error ? error.message : "Local execution failed.");
   process.exitCode = 1;
 });
