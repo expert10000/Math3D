@@ -1,4 +1,4 @@
-import {exportScienceProject} from "@math3d/core";
+import {exportScienceProject,openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import { apiScientificOperationDocumentation, connectApiScientificOperations } from
   "../../packages/api-client/src/scientificOperations";
 import { readFile, stat, writeFile } from "node:fs/promises";
@@ -53,6 +53,8 @@ Usage:
   math3d-science workflow --request FILE|- [--mode MODE --selected STEP_ID]
       [--preflight] [--output FILE|--receipt FILE] [--url ORIGIN]
   math3d-science verify RECEIPT_FILE
+  math3d-science replay PROJECT_FILE
+  math3d-science compare SERIES_PAIR_FILE
 
 Add --errors-json to any command for a JSON error on stderr.
 Successful output is limited to 32 MiB; requests to 8 MiB.
@@ -157,15 +159,24 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
-    if (extra || !["operations", "describe", "execute", "workflow", "verify"].includes(command ?? "") ||
+    if (extra || !["operations", "describe", "execute", "workflow", "verify", "replay", "compare"].includes(command ?? "") ||
         output && receipt || project && (command !== "execute" || output || receipt) ||
         command === "operations" && (id || request || output || receipt || workflowOptions) ||
         command === "describe" && (!id || json || request || output || receipt || workflowOptions) ||
         command === "execute" && (!id || !request || json || workflowOptions) ||
         command === "workflow" && (id || !request || json || preflight && receipt ||
           (["selected", "downstream"].includes(mode ?? "all") !== Boolean(selectedId))) ||
-        command === "verify" && (!id || json || request || output || receipt || workflowOptions || urlSpecified))
+        ["verify","replay","compare"].includes(command) && (!id || json || request || output || receipt || workflowOptions || urlSpecified))
       throw new TypeError("Invalid command or arguments. Use --help for usage.");
+    if (command === "replay" || command === "compare") {
+      const file = await readBoundedJson(id!, MAX_RECEIPT_BYTES);
+      const pair = file as {left: Parameters<typeof compareScienceSeries>[0];
+        right: Parameters<typeof compareScienceSeries>[1]; tolerance: Parameters<typeof compareScienceSeries>[2]};
+      const report = command === "replay" ? strictScienceReplay(openScienceProject(JSON.stringify(file))) :
+        compareScienceSeries(pair.left, pair.right, pair.tolerance);
+      await writeResult(report, undefined, io);
+      return report.agrees ? 0 : 1;
+    }
     if (command === "verify") {
       const report = verifyScientificCliReceipt(await readBoundedJson(id!, MAX_RECEIPT_BYTES));
       await writeResult(report, undefined, io);

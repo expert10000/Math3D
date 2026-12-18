@@ -398,3 +398,4 @@ export * from "./mathRunResource";
 export * from "./mathematicalPrimitive";
 export * from "./mathematicalSystems";
 export * from "./scientificExecutionProject";
+export * from "./scientificReplay";

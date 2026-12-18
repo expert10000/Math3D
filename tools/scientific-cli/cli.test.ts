@@ -1,4 +1,4 @@
-import {openScienceProject} from "@math3d/core";
+import {openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
 import {parseProjectPackage} from "../../renderer/src/projects/projectResources";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
@@ -36,7 +36,7 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli(args[0] === "verify" ? args : [...args, "--url", origin], {
+  const code = await runScientificCli(["verify","replay","compare"].includes(args[0]) ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
@@ -50,6 +50,18 @@ describe("scientific CLI discovery", () => {
     const raw=await readFile(file,"utf8");
     expect(parseProjectPackage(raw).project.workspace.artifacts).toHaveLength(1);
     const {receipt}=openScienceProject(raw);
+    expect(JSON.parse((await run("replay",file)).out)).toMatchObject({mode:"strict-replay",agrees:true});
+    const old={...openScienceProject(raw),providerVersion:"older"};
+    expect(()=>strictScienceReplay(old)).toThrow(/version/);
+    const area=(old.receipt.result.output as {area:number}).area;
+    const left={unit:"m^2" as const,coordinates:[0,1],valid:[true,false],values:[area,null]};
+    const right={...left,unit:"cm^2" as const,values:[8*Math.PI*10000,null]};
+    const tolerance={absolute:1e-12,relative:0};
+    await writeFile(file+".pair",JSON.stringify({left,right,tolerance}));
+    expect(JSON.parse((await run("compare",file+".pair")).out)).toMatchObject({mode:"new-numerical-comparison",agrees:true,count:1});
+    for(const patch of [{valid:[false,false]},{coordinates:[1,0]},{unit:"m" as const}])
+      expect(()=>compareScienceSeries(left,{...right,...patch},tolerance)).toThrow();
+    expect(compareScienceSeries(left,{...left,values:[0,null]},tolerance).agrees).toBe(false);
     expect(Math.abs((receipt.result.output as {area:number}).area-8*Math.PI)).toBeLessThanOrEqual(1e-12);
     expect((await run(...args)).code).toBe(1);
     expect(await readFile(file,"utf8")).toBe(raw);
