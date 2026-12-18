@@ -1,0 +1,118 @@
+import { createScientificJobRequest, createStableDocumentId, structuralHash,
+  type CanonicalJsonValue, type ScientificSourceGeneration } from "@math3d/core";
+import { createInProcessScientificJobService, createScientificExecutionBroker,
+  ScientificTransportError, type ScientificExecutionBackend } from "@math3d/kernel";
+import { validRequest, type MathBridge, type Provider, type Request, type Runtime } from "../../../src/shared/mathExecution";
+import { floating, nativeOperation, normalizeOutput } from "./mathProviders";
+
+export type Policy = {
+  provider: Provider | "auto"; exact: boolean; highPrecision: boolean; openSource: boolean;
+  offline: boolean; fallback: boolean; verify: boolean;
+};
+export const defaults: Policy = { provider: "auto", exact: false, highPrecision: false,
+  openSource: false, offline: true, fallback: false, verify: false };
+export const providers: Provider[] = ["native", "sage", "python", "wolfram"];
+export const local: Partial<Record<Provider, Runtime>> = { native: { available: true, version: "1" } };
+export type Inventory = typeof local;
+export async function discover(bridge: MathBridge, policy = defaults): Promise<Inventory> {
+  const inventory = { ...local };
+  await Promise.all(providers.slice(1).map(async p => {
+    if (p === "wolfram" && (policy.offline || policy.openSource)) return;
+    try { inventory[p] = await bridge.probe(p); }
+    catch { inventory[p] = { available: false, version: "", reason: "Probe failed" }; }
+  }));
+  return inventory;
+}
+export function routes(request: Request, policy: Policy, inventory: Inventory) {
+  const approximate = floating.includes(request.method) || request.method === "evaluate50";
+  if (policy.exact && approximate) throw Error("Exact arithmetic required");
+  if (policy.highPrecision && approximate && request.method !== "evaluate50")
+    throw Error("This method only supports binary64");
+  // Every registered worker is local. Wolfram licensing may require connectivity.
+  const allowed = providers.filter(p => inventory[p]?.available && validRequest(p, request) &&
+    !(p === "wolfram" && (policy.offline || policy.openSource)));
+  const pin = policy.provider;
+  if (pin !== "auto" && !allowed.includes(pin) && !policy.fallback)
+    throw Error(pin + " unavailable, excluded by policy or unsupported");
+  if (!allowed.length) throw Error("No matching runtime. Check input, policies and discovery.");
+  if (pin !== "auto" && allowed.includes(pin)) allowed.unshift(...allowed.splice(allowed.indexOf(pin), 1));
+  if (policy.verify && allowed.length < 2) throw Error("Verification requires two available providers");
+  return allowed;
+}
+const limits = { maxInputBytes: 8192, maxOutputBytes: 65536, maxMemoryBytes: 8388608, maxWorkUnits: 100000 };
+export async function executeMath(request: Request, policy: Policy, inventory: Inventory,
+    bridge: MathBridge | undefined, signal: AbortSignal, document?: {
+      source: ScientificSourceGeneration; current: () => ScientificSourceGeneration | null;
+    }) {
+  const order = routes(request, policy, inventory);
+  const source = document?.source ?? { documentId: createStableDocumentId("math", request),
+    revision: 1, generation: 1, structuralHash: structuralHash(request) };
+  const resolveSource = document?.current ?? (() => source);
+  const operationType = "math.provider." + request.method.toLowerCase();
+  const deadlineAt = Date.now() + 60000;
+  function adapter(provider: Provider): ScientificExecutionBackend {
+    let busy = false;
+    const service = createInProcessScientificJobService({ resolveSource, adapters: [{
+      operationType, execute: async ({ payload, jobId }, context) => {
+        context.checkpoint();
+        const input = payload as unknown as Request;
+        if (!validRequest(provider, input)) throw Error("Invalid input");
+        const raw = provider === "native" ? nativeOperation(input) : await bridge!.run(provider, jobId, input);
+        context.checkpoint();
+        if (raw === "math3d-worker-busy") {
+          busy = true;
+          throw Error("Worker busy");
+        }
+        return normalizeOutput(input, raw) as CanonicalJsonValue;
+      },
+    }] });
+    return {
+      backendId: provider, backendVersion: inventory[provider]!.version, priority: 100,
+      transport: provider === "native" ? "in-process" : "worker", supportsCancellation: true,
+      discover: () => ({ available: true, operations: [{ operationType, retrySafety: "idempotent", ...limits }] }),
+      execute: async job => {
+        busy = false;
+        const outcome = await service.submit(job);
+        if (busy && !outcome.ok && outcome.code === "adapter-failed")
+          throw new ScientificTransportError("transport-unavailable", "Worker busy", true);
+        return outcome;
+      },
+      cancel: id => {
+        service.cancel(id);
+        if (provider !== "native") return bridge?.cancel(id);
+      },
+    };
+  }
+  async function submit(candidates: Provider[], fallback: boolean) {
+    signal.throwIfAborted();
+    const jobId = "job-" + crypto.randomUUID();
+    const broker = createScientificExecutionBroker({ resolveSource, backends: candidates.map(adapter),
+      maxAttemptsPerBackend: fallback ? 2 : 1 });
+    const cancel = () => broker.cancel(jobId);
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      const job = createScientificJobRequest({ jobId, source, limits: { ...limits, deadlineAt },
+        operation: { type: operationType, payload: request as unknown as CanonicalJsonValue } });
+      const result = await broker.submit(job, { preferredBackendIds: candidates, allowFallback: fallback });
+      signal.throwIfAborted();
+      if (!result.ok) throw Error(result.scientificFailure?.message || result.message);
+      return { ...result.backend, jobId, attempts: result.attempts, output: result.result.output as ReturnType<typeof normalizeOutput> };
+    } finally { signal.removeEventListener("abort", cancel); }
+  }
+  const primary = await submit(order, policy.fallback);
+  const comparison = policy.verify ? await submit(order.filter(p => p !== primary.backendId), false) : null;
+  let verified: boolean | null = null;
+  if (comparison) {
+    // Factor order and redistribution of units differ. Both products have already
+    // been reconstructed in Q[x]. Quadrature error estimators need not coincide.
+    if (request.method === "quadrature") {
+      const [a] = primary.output.value as number[];
+      const [b] = comparison.output.value as number[];
+      verified = Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+    } else verified = request.method === "factor" ||
+      JSON.stringify(primary.output) === JSON.stringify(comparison.output);
+  }
+  return { source, request, policy, primary, comparison, verified,
+    fallback: primary.backendId !== order[0] ? "Worker busy" : policy.provider !== "auto" && policy.provider !== primary.backendId
+      ? "Requested provider unavailable, unsupported or excluded by policy" : null };
+}

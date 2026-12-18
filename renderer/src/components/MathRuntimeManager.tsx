@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import { capabilities, matrixMethod, type Method, type Provider, type Request } from "../../../src/shared/mathExecution";
+import { parseOperation } from "../kernel/mathProviders";
+import { defaults, discover, executeMath, local, providers, type Policy } from "../kernel/mathRuntime";
+
+const names = { auto: "Automatic", native: "Math3D Native", sage: "SageMath",
+  python: "Python Scientific", wolfram: "Wolfram Engine (development)" };
+const methods = [...new Set<Method>(Object.values(capabilities).flat())];
+const flags = { offline: "Offline (exclude Wolfram)", openSource: "Open source only",
+  exact: "Exact only", highPrecision: "Require high precision", fallback: "Allow fallback if unavailable or busy",
+  verify: "Compare two providers" };
+const hints: Partial<Record<Method, string>> = {
+  limit: "Right limit at zero", solve: "Solve p(x) = 0, rational answers only",
+  evaluate50: "Evaluate at ½ to 50 digits", quadrature: "Integral on [0,1] and error estimate",
+  root: "Bracketed root on [0,1]", minimum: "Local minimum on [0,1], returning x and p(x)",
+  interpolate: "Cubic spline at ½ from six equally spaced samples on [0,1]",
+  ode: "y′ = p(t)y, y(0) = 1. Returns y(1).", integrate: "Primitive with zero constant",
+};
+type Receipt = Awaited<ReturnType<typeof executeMath>>;
+
+export function MathRuntimeManager() {
+  const [inventory, setInventory] = useState(local);
+  const [policy, setPolicy] = useState<Policy>(defaults);
+  const [method, setMethod] = useState<Method>("differentiate");
+  const [domain, setDomain] = useState<Request["domain"]>("real");
+  const [expression, setExpression] = useState("x^2 - 1");
+  const [matrix, setMatrix] = useState("1/2 1; 1 2");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<Receipt>();
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  const bridge = window.mathExecution;
+  const isMatrix = matrixMethod(method);
+  async function run() {
+    const job = new AbortController();
+    controller.current = job;
+    setBusy("Running"); setError(""); setReceipt(undefined);
+    try {
+      const input = parseOperation(isMatrix ? matrix : expression, method, domain);
+      const result = await executeMath(input, policy, inventory, bridge, job.signal);
+      if (!job.signal.aborted) setReceipt(result);
+    } catch (e) { setError(job.signal.aborted ? "Cancelled" : (e as Error).message); }
+    finally { controller.current = null; setBusy(""); }
+  }
+  return <details className="wolfram-torus-panel">
+    <summary>Scientific execution · Runtime Manager</summary>
+    <p>{bridge ? "Discover installed engines before selecting an optional provider." : "This session supports Native only."}</p>
+    <button type="button" disabled={!bridge || !!busy} onClick={async () => {
+      setBusy("Discovering");
+      try { setInventory(await discover(bridge!, policy)); } finally { setBusy(""); }
+    }}>Discover runtimes</button>
+    {providers.map(p => <details key={p}>
+      <summary>{names[p]} · {inventory[p]?.version || inventory[p]?.reason || "Unchecked"}</summary>
+      <small>{capabilities[p].join(", ")}</small>
+    </details>)}
+    <fieldset disabled={!!busy} style={{ display: "grid", gap: 8, minWidth: 0 }}
+      onChange={() => { setError(""); setReceipt(undefined); }}>
+      <legend>Mathematical operation</legend>
+      <label>Provider <select value={policy.provider} onChange={e => setPolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
+        {(["auto", ...providers] as const).map(p => <option key={p} value={p}>{names[p]}</option>)}
+      </select></label>
+      <label>Method <select value={method} onChange={e => setMethod(e.target.value as Method)}>
+        {methods.map(m => <option key={m}>{m}</option>)}
+      </select></label>
+      {!isMatrix && <label>Domain <select value={domain} onChange={e => setDomain(e.target.value as Request["domain"])}>
+        <option value="real">Real x</option><option value="positive">Positive x</option>
+      </select></label>}
+      <label>{isMatrix ? "Rational matrix · separate rows with ;" : "Polynomial in x over Q"}
+        <input value={isMatrix ? matrix : expression} maxLength={2048}
+          onChange={e => (isMatrix ? setMatrix : setExpression)(e.target.value)} />
+      </label>
+      {hints[method] && <small>{hints[method]}</small>}
+      {(Object.keys(flags) as (keyof typeof flags)[]).map(k => <label key={k}>
+        <input type="checkbox" checked={policy[k]} onChange={e => setPolicy({ ...policy, [k]: e.target.checked })} /> {flags[k]}
+      </label>)}
+      <button type="button" onClick={() => void run()}>Run operation</button>
+    </fieldset>
+    {busy && <p role="status">{busy}… {controller.current &&
+      <button type="button" onClick={() => controller.current?.abort()}>Cancel operation</button>}</p>}
+    {error && <p role="alert">{error}</p>}
+    {receipt && <section aria-live="polite">
+      <strong>{names[receipt.primary.backendId as Provider]} · {receipt.primary.output.precision}</strong>
+      <p style={{ overflowWrap: "anywhere" }}>{receipt.primary.output.kind} {JSON.stringify(receipt.primary.output.value)}</p>
+      {!isMatrix && <small>Coefficient lists start at the constant term. The first factor is the unit.</small>}
+      {receipt.fallback && <p>{receipt.fallback}</p>}
+      {receipt.comparison && <p>{receipt.comparison.backendId} · {receipt.verified ? "Agreement" : "Disagreement"}</p>}
+      <details><summary>Execution record</summary>
+        <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(receipt, null, 2)}</pre>
+      </details>
+      <a download="math3d-execution.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(receipt, null, 2))}>Save execution record</a>
+    </section>}
+  </details>;
+}

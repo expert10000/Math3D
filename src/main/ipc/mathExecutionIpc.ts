@@ -54,7 +54,11 @@ function invoke(event: IpcMainInvokeEvent, provider: Provider, id: string, input
       active.delete(key);
       if (code !== 0) return reject(Error(/activat/i.test(diagnostic) ? "Not activated" :
         /licen[cs]/i.test(diagnostic) ? "License unavailable" : "Worker failed or dependency unavailable"));
-      try { resolve(JSON.parse(output)); } catch { reject(Error("Malformed worker response")); }
+      try {
+        const value = JSON.parse(output);
+        if (value === "math3d-worker-busy") throw Error();
+        resolve(value);
+      } catch { reject(Error("Malformed worker response")); }
     });
     child.stdin.on("error", stop);
     child.stdin.end(provider === "wolfram" ? "" : JSON.stringify(input) + "\n");
@@ -74,6 +78,7 @@ export function registerMathExecutionIpc() {
   ipcMain.handle("math:run", (event, provider: Provider, id: string, input: Request) => {
     if (typeof id !== "string" || !/^job-[a-zA-Z0-9-]{1,90}$/.test(id) || !validRequest(provider, input))
       throw Error("Invalid mathematical request");
+    if (active.size >= 4) return "math3d-worker-busy";
     return invoke(event, provider, id, input);
   });
   ipcMain.handle("math:cancel", (event, id: string) => {

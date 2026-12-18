@@ -1,7 +1,7 @@
 // Q[x] in ascending powers, or rectangular matrices over Q. No source text crosses IPC.
 const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as const;
 export const capabilities = {
-  native: [...common, "integrate", "expand", "limit"],
+  native: [...common, "quadrature", "integrate", "expand", "limit"],
   sage: common,
   python: [...common, "integrate", "expand", "limit", "evaluate50", "singularValues", "quadrature", "root", "minimum", "interpolate", "ode"],
   wolfram: [...common, "fullSimplify", "expand", "integrate", "limit", "solve"],
@@ -16,7 +16,7 @@ export type MathBridge = {
   cancel(id: string): Promise<void>;
 };
 export function supported(provider: Provider, method: Method) {
-  return (capabilities[provider] as readonly string[]).includes(method);
+  return Object.hasOwn(capabilities, provider) && (capabilities[provider] as readonly string[]).includes(method);
 }
 export function matrixMethod(method: Method) {
   return ["rank", "determinant", "singularValues"].includes(method);
@@ -33,5 +33,6 @@ export function validRequest(provider: Provider, r: Request) {
   if (!n || r.rows.length > 8 || r.rows.some(row => !Array.isArray(row) ||
       row.length !== n || !row.every(x => rational(x)))) return false;
   if (matrixMethod(r.method)) return n <= 8 && (r.method !== "determinant" || n === r.rows.length);
+  if (n > 1 && /^-?0(\/|$)/.test(r.rows[0][n-1])) return false;
   return r.rows.length === 1 && n <= 13 && !(["factor", "solve"].includes(r.method) && n === 1);
 }
