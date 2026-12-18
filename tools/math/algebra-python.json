@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "revision": 1,
+  "policy": {
+    "provider": "python",
+    "exact": false,
+    "highPrecision": false,
+    "openSource": false,
+    "offline": true,
+    "fallback": false,
+    "verify": true
+  },
+  "domain": "real",
+  "steps": [
+    {
+      "id": "f",
+      "op": "let",
+      "input": "x^3 - 3*x + 1"
+    },
+    {
+      "id": "d",
+      "op": "differentiate",
+      "input": "f"
+    },
+    {
+      "id": "proof",
+      "op": "verify",
+      "input": "d"
+    },
+    {
+      "id": "roots",
+      "op": "solve",
+      "input": "d"
+    },
+    {
+      "id": "curve",
+      "op": "plot",
+      "input": "d"
+    },
+    {
+      "id": "result",
+      "op": "show",
+      "input": "d"
+    }
+  ],
+  "outputs": [
+    "proof",
+    "curve",
+    "result"
+  ]
+}

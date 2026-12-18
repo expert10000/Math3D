@@ -15,7 +15,7 @@ node output/math/journey.cjs replay receipt.json
 node output/math/journey.cjs run tools/math/torus.json
 ```
 
-The CLI has a Native inventory. The typed API in renderer/src/kernel/mathJourney.ts accepts discovered inventory, a MathBridge for external jobs, AbortSignal, current source hash callback and optional replay manifest. The same validator accepts the JSON examples in this directory. A revision, real or positive x domain, explicit pinned policy without fallback, ordered steps and named outputs form a journey. A step takes one input. Only earlier identifiers are legal. Work is capped at 32 steps and cancellation is cooperative between synchronous calls.
+The CLI discovers local runtimes from the same bounded workers as Electron. The typed API in renderer/src/kernel/mathJourney.ts accepts discovered inventory, a MathBridge for external jobs, AbortSignal, current source hash callback and optional replay manifest. The same validator accepts the JSON examples in this directory. A revision, real or positive x domain, explicit pinned policy without fallback, ordered steps and named outputs form a journey. A step takes one input. Only earlier identifiers are legal. Work is capped at 32 steps and cancellation is cooperative between synchronous calls.
 
 Use `let f = x^2-1` or `define f = x^2-1` for Q[x]. Write `id = command source` for differentiate, evaluate (exact polynomial normalization), integrate (zero constant), solve (distinct rational roots), quadrature ([0,1]), plot, verify and show. The special command `K = curvature torus` calls the Native two-jet geometry kernel at (0,0) with R=4 and r=2. Verify requires a successful independent check. Plot exports an SVG path. No scripts or dynamic calls are accepted.
 
@@ -28,3 +28,7 @@ Open Kernel Lab and choose **Theorem graph** to navigate five mathematical justi
 ## Local conformance evidence
 
 [native-linux-smoke.json](native-linux-smoke.json) captures one Linux x64 host using Node 24, TypeScript CommonJS output and the benchmark source introduced in 2e16ac6. All 13 fixtures passed one initial call and 20 warm trials each. These measurements cover the source implementation on this host. Desktop packaging, startup and comparisons against other engines require separate experiments.
+
+## Local providers
+
+Run `node output/math/journey.cjs discover` to probe Python and Sage (WSL by default on Windows). Use `operation operation.json` with an API explorer download. For journeys set policy.provider to native, python, sage or wolfram in a JSON definition. Enable policy.verify for an independent second provider. Replay rejects changed versions and result hashes. Wolfram development runs require explicit MATH3D_ALLOW_WOLFRAM=1, an activated local installation and policy.offline and policy.openSource both false. Bundled CLI files stay in output/math so the worker paths resolve against the repository. Never supply executable paths in mathematical documents.
