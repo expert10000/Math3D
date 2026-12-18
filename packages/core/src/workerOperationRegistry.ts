@@ -1,10 +1,12 @@
 import type { WorkerRequest } from "./workerContracts";
+import { NATIVE_MATHEMATICAL_OPERATIONS, type NativeMathematicalOperationId } from "./nativeMathematicalOperationRegistry";
 
 /**
  * Stable mathematical operation IDs used by the backend-neutral execution
  * platform. They describe intent, never a transport or implementation detail.
  */
 export type Math3DWorkerOperationId =
+  | NativeMathematicalOperationId
   | "mesh.import.obj"
   | "mesh.normals.compute"
   | "mesh.validation"
@@ -87,6 +89,10 @@ export type Math3DWorkerOperationDefinition = Readonly<{
 }>;
 
 const definitions = [
+  ...NATIVE_MATHEMATICAL_OPERATIONS.map(operation => ({ id: operation.id, title: operation.title,
+    canonicalOwner: "math3d-js" as const, method: operation.method,
+    environments: ["browser", "desktop", "server", "mobile"] as const,
+    legacyRequestKinds: [] as const })),
   {
     id: "mesh.import.obj",
     title: "OBJ import",
@@ -540,3 +546,4 @@ export const getMath3DWorkerOperation = (
 export const getMath3DWorkerOperationForLegacyRequest = (
   kind: LegacyWorkerRequestKind
 ): Math3DWorkerOperationDefinition | null => operationByLegacyKind.get(kind) ?? null;
+

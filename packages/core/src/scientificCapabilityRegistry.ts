@@ -1,3 +1,4 @@
+import { getNativeMathematicalOperation } from "./nativeMathematicalOperationRegistry";
 /** Discoverable scientific intent, distinct from a host's executable implementation. */
 import { MATH3D_WORKER_OPERATION_REGISTRY, type Math3DWorkerOperationDefinition } from "./workerOperationRegistry";
 import { MODULE_SCIENTIFIC_OPERATIONS } from "./moduleScientificOperations";
@@ -187,17 +188,18 @@ const workerCapabilities: ScientificCapability[] = MATH3D_WORKER_OPERATION_REGIS
   .filter(operation => operation.id !== "mesh.normals.compute").map(operation => ({
   schemaVersion: 1, id: `implementation.${operation.id}`, version: "1.0.0",
   module: scientificModuleForWorkerOperation(operation), title: operation.title,
-  category: "canonical-worker-operation", status: "operation-registered",
-  inputs: [{ name: "request", type: "WorkerRequest" }], parameters: [],
-  outputs: [{ name: "response", type: "WorkerResponse" }],
-  methods: [operation.method], validation: ["worker-request-contract"], execution: null,
+  category: getNativeMathematicalOperation(operation.id) ? "native-mathematical-operation" : "canonical-worker-operation", status: "operation-registered",
+  inputs: [{ name: "request", type: getNativeMathematicalOperation(operation.id) ? "MathematicalOperation" : "WorkerRequest" }], parameters: [],
+  outputs: [{ name: "response", type: getNativeMathematicalOperation(operation.id) ? "NativeMathematicalResult" : "WorkerResponse" }],
+  methods: [operation.method], validation: getNativeMathematicalOperation(operation.id) ? ["portable-ast-contract", "native-result-contract"] : ["worker-request-contract"],
+  execution: getNativeMathematicalOperation(operation.id) ? { deterministic: true, cancellable: false, supportsProgress: false } : null,
 }));
 
 const workerOperations: ScientificOperation[] = MATH3D_WORKER_OPERATION_REGISTRY.map(operation => ({
   id: operation.id, version: "1.0.0", capabilityIds: [operation.id === "mesh.normals.compute"
     ? "mesh.normals" : `implementation.${operation.id}`],
   method: operation.method, environments: operation.environments,
-  implementationId: `worker:${operation.id}`,
+  implementationId: getNativeMathematicalOperation(operation.id) ? `math3d.${operation.id}` : `worker:${operation.id}`,
 }));
 
 export const SCIENTIFIC_CAPABILITY_REGISTRY = createScientificCapabilityRegistry(
@@ -218,3 +220,4 @@ export const SCIENTIFIC_CAPABILITY_REGISTRY = createScientificCapabilityRegistry
     implementationId: `math3d.${operation.id}`,
   })), ...workerOperations],
 );
+
