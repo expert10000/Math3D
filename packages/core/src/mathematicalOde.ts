@@ -3,13 +3,24 @@ import { differentiateMathematicalNumericVector, MATHEMATICAL_AD_LIMITS } from "
 import { MATHEMATICAL_SCIENTIFIC_LIMITS as L, type ScientificControl, type ScientificBudget, type ScientificMeter,
   cap, positive, finite, checked, stop, dense, ids, numbers, parameters, bind, compileReal, scientificBudget, statusOf } from "./mathematicalScientificSolverControl";
 
+export type OdeDenseSegment = Readonly<{
+  from:number; to:number; step:number; coefficients:readonly (readonly number[])[];
+}>;
+/** Cubic Hermite interpolation restricted to the accepted portion of a step. */
+export function sampleOdeSegment(segment:OdeDenseSegment,time:number):number[] {
+  const {from,to,step,coefficients}=segment;
+  if(!finite(time)||time<Math.min(from,to)||time>Math.max(from,to))throw RangeError("outside accepted step");
+  const u=(time-from)/step;
+  return coefficients.map(c=>checked(c[0]!+u*(c[1]!+u*(c[2]!+u*c[3]!))));
+}
 export type MathematicalOdeMethod="euler"|"rk4"|"adaptive-rk4";
 export type MathematicalOdeRequest=Readonly<{
   rhs: readonly MathematicalAst[]; timeId: string; stateIds: readonly string[]; initialState: readonly number[];
   start: number; end: number; bindings?:Readonly<Record<string,number>>; assumptions?:unknown;
   problemClass?:"nonstiff"|"stiff";
   settings: ScientificBudget & Readonly<{method:MathematicalOdeMethod; stepSize?:number; minStep?:number; maxStep?:number;
-    absoluteTolerance?:number; relativeTolerance?:number; maxSteps?:number; maxAttempts?:number; stabilityCheck?:boolean}>;
+    absoluteTolerance?:number; relativeTolerance?:number; maxSteps?:number; maxAttempts?:number; stabilityCheck?:boolean; denseOutput?:boolean; unitOscillatorEnergy?:boolean;
+    terminalEvent?:Readonly<{component:number;level:number;direction?:-1|0|1;timeTolerance?:number}>}>;
 }>;
 /** Trusted native services can supply an RHS evaluated with the remaining numerical budget.
  * A callback also runs at each accepted state (including the initial state) before publishing it.
@@ -27,6 +38,8 @@ export type MathematicalOdeResult=Readonly<{
   schemaVersion:1;precision:"binary64";exact:false;status:"completed"|"invalid"|"unsupported"|"unconverged"|"limit"|"cancelled";reason:string;
   method:MathematicalOdeMethod;timeId:string;stateIds:readonly string[];requestedInterval:readonly[number,number]|null;
   policy:Readonly<{stepSize:number;minStep:number;maxStep:number;absoluteTolerance:number;relativeTolerance:number;maxSteps:number;maxAttempts:number;maxEvaluations:number;maxWork:number;stabilityCheck:boolean}>|null;
+  segments?:readonly OdeDenseSegment[]; maxEnergyDrift?:number;
+  event?:Readonly<{component:number;level:number;time:number;bracket:readonly [number,number]}>;
   trajectory:readonly MathematicalOdePoint[];attempts:readonly MathematicalOdeStep[];
   finalPoint:MathematicalOdePoint|null;acceptedSteps:number;rejectedSteps:number;evaluations:number;work:number;
   invalidSample:Readonly<{time:number;component:number;code:string;message:string}>|null;stability:MathematicalOdeStability;
@@ -44,10 +57,13 @@ function solveOde(request:MathematicalOdeRequest|MathematicalOdeSystemRequest,co
   const s=request.settings,native="evaluateRhs" in request?request.evaluateRhs:null;
   let m:ScientificMeter|undefined,stateIds:string[]=[],timeId="",interval:MathematicalOdeResult["requestedInterval"]=null,policy:MathematicalOdeResult["policy"]=null;
   const trajectory:MathematicalOdePoint[]=[],attempts:MathematicalOdeStep[]=[];
+  const segments:OdeDenseSegment[]=[],trigger=s.terminalEvent;
+  let event:MathematicalOdeResult["event"],maxEnergyDrift=0;
   let accepted=0,rejected=0,smallest:number|null=null,invalidSample:MathematicalOdeResult["invalidSample"]=null;
   let initialJacobianInfinityNorm:number|null=null,initialScaledNorm:number|null=null,warning:MathematicalOdeStability["warning"]=null;
   const finish=(status:MathematicalOdeResult["status"],reason:string):MathematicalOdeResult=>({
     schemaVersion:1,precision:"binary64",exact:false,status,reason,method:s.method,timeId,stateIds,requestedInterval:interval,policy,
+    ...(s.denseOutput?{segments}:{}),...(event?{event}:{}),...(s.unitOscillatorEnergy?{maxEnergyDrift}:{}),
     trajectory,attempts,finalPoint:trajectory.at(-1)??null,acceptedSteps:accepted,rejectedSteps:rejected,...(m?.usage()??{evaluations:0,work:0}),invalidSample,
     stability:{initialJacobianInfinityNorm,initialScaledNorm,warning,rejectedSteps:rejected,smallestAcceptedStep:smallest}
   });
@@ -64,6 +80,14 @@ function solveOde(request:MathematicalOdeRequest|MathematicalOdeSystemRequest,co
     if(typeof timeId!=="string"||!timeId.length||timeId.length>128||stateIds.includes(timeId))stop("invalid","invalid-time-id");
     const initial=numbers(request.initialState),sources="rhs" in request?dense(request.rhs,L.maxDimension):null;
     if(initial.length!==stateIds.length||sources&&sources.length!==stateIds.length)stop("invalid","state-rhs-shape-mismatch");
+    if([s.denseOutput,s.unitOscillatorEnergy].some(v=>v!==undefined&&typeof v!=="boolean")||
+       (s.unitOscillatorEnergy&&initial.length!==2))stop("invalid","invalid-output-options");
+    if((s.denseOutput||trigger)&&s.method!=="adaptive-rk4")stop("unsupported","dense-output-requires-adaptive-rk4");
+    if(trigger!==undefined&&(!trigger||!Number.isInteger(trigger.component)||trigger.component<0||trigger.component>=initial.length||
+       !finite(trigger.level)||![0,1,-1].includes(trigger.direction??0)))stop("invalid","invalid-terminal-event");
+    const timeTolerance=positive(trigger?.timeTolerance,1e-10,"event-time-tolerance");
+    const energy=(v:number[])=>checked(0.5*(v[0]!**2+v[1]!**2));
+    const initialEnergy=s.unitOscillatorEnergy?energy(initial):0;
     const base=parameters("bindings" in request?request.bindings:undefined,[timeId,...stateIds]);
     const plans=(sources??[]).map(a=>compileReal(a as MathematicalAst,"assumptions" in request?request.assumptions:undefined));
     const maxSteps=cap(s.maxSteps,4096,L.maxSteps,"step-limit"),maxAttempts=cap(s.maxAttempts,8192,L.maxAttempts,"attempt-limit");
@@ -101,6 +125,10 @@ function solveOde(request:MathematicalOdeRequest|MathematicalOdeSystemRequest,co
     let t=t0,y=initial,h=Math.min(maxStep,s.method==="adaptive-rk4"?Math.max(minStep,stepSize):stepSize),direction=end<t0?-1:1;
     if(native)rhs(t,y,"accepted");
     trajectory.push({time:t,state:[...y]});
+    if(trigger&&y[trigger.component]===trigger.level){
+      event={component:trigger.component,level:trigger.level,time:t,bracket:[t,t]};
+      return finish("completed","terminal-event");
+    }
     if(t===end)return finish("completed","endpoint-reached");
     if(native&&s.stabilityCheck!==false)warning="diagnostic-unavailable";
     if(!native&&s.stabilityCheck!==false){
@@ -144,9 +172,41 @@ function solveOde(request:MathematicalOdeRequest|MathematicalOdeSystemRequest,co
         scaled=Math.max(...errors.map((e,i)=>checked(e/checked(abs+rel*Math.max(Math.abs(y[i]!),Math.abs(next[i]!))))));
         ok=scaled<=1;
       }
-      if(ok&&native)rhs(target,next,"accepted");
       attempts.push({from:t,to:target,step:actual,accepted:ok,errorEstimate:error,scaledError:scaled});
-      if(ok){t=target;y=next;accepted++;smallest=smallest===null?Math.abs(actual):Math.min(smallest,Math.abs(actual));trajectory.push({time:t,state:[...y]});}
+      if(ok){
+        let until=target,segment:OdeDenseSegment|undefined,hit:MathematicalOdeResult["event"];
+        if(s.denseOutput||trigger){
+          const startSlope=rhs(t,y),endSlope=rhs(target,next);
+          segment={from:t,to:target,step:actual,coefficients:y.map((v,i)=>{
+            const a=actual*startSlope[i]!,b=actual*endSlope[i]!,delta=next[i]!-v;
+            return [v,a,3*delta-2*a-b,a+b-2*delta].map(checked);
+          })};
+          if(trigger){
+            const {component:i,level}=trigger,rising=y[i]!<level;
+            if((rising?next[i]!>=level:next[i]!<=level)&&(!trigger.direction||trigger.direction===(rising?1:-1))){
+              let lo=t,hi=target;
+              if(next[i]===level)lo=hi;
+              for(let k=0;k<80&&Math.abs(hi-lo)>timeTolerance;k++){
+                m.check();m.consume(y.length);
+                const mid=lo+(hi-lo)/2;
+                if(mid===lo||mid===hi)break;
+                if((sampleOdeSegment(segment,mid)[i]!<level)===rising)lo=mid;else hi=mid;
+              }
+              if(Math.abs(hi-lo)>timeTolerance)stop("unconverged","event-time-resolution");
+              until=hi;
+              if(until!==target)next=sampleOdeSegment(segment,until);
+              hit={component:i,level,time:until,bracket:[lo,hi]};
+            }
+          }
+        }
+        if(native)rhs(until,next,"accepted");
+        if(s.unitOscillatorEnergy)maxEnergyDrift=Math.max(maxEnergyDrift,Math.abs(energy(next)-initialEnergy));
+        if(segment&&s.denseOutput)segments.push({...segment,to:until});
+        const length=Math.abs(until-t);
+        t=until;y=next;accepted++;smallest=smallest===null?length:Math.min(smallest,length);
+        trajectory.push({time:t,state:[...y]});
+        if(hit){event=hit;return finish("completed","terminal-event");}
+      }
       else rejected++;
       if(s.method==="adaptive-rk4"&&t!==end){
         const factor=scaled===0?5:Math.min(5,Math.max(.2,.9*Math.pow(scaled!,-.2)));

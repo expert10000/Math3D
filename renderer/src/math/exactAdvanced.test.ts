@@ -20,3 +20,23 @@ it("separates numerical rank from exact rank and bounds the dilation",()=>{
   assert.equal(numericSvd(a,{maxWork:2}).status,"limit");
   assert.equal(numericSvd([Array(32).fill(1)]).status,"limit");
 });
+
+import { solveMathematicalOdeSystem, sampleOdeSegment } from "../../../packages/core/src/mathematicalOde";
+const adaptive={method:"adaptive-rk4" as const,stepSize:2,absoluteTolerance:1e-11,relativeTolerance:1e-10,denseOutput:true};
+it("localizes a bracketed event only on accepted steps, clipping dense output",()=>{
+  const r=solveMathematicalOdeSystem({timeId:"t",stateIds:["y"],initialState:[1],start:0,end:2,
+    settings:{...adaptive,terminalEvent:{component:0,level:2,direction:1}},
+    evaluateRhs:(_,y)=>({status:"value",reason:"growth",values:y,work:1})});
+  assert.equal(r.reason,"terminal-event");
+  assert.ok(r.rejectedSteps>0 && r.segments!.length===r.acceptedSteps);
+  assert.ok(Math.abs(r.event!.time-Math.log(2))<1e-7);
+  assert.ok(Math.abs(sampleOdeSegment(r.segments![0],.001)[0]-Math.exp(.001))<1e-7);
+  assert.throws(()=>sampleOdeSegment(r.segments!.at(-1)!,r.event!.time+.001));
+});
+it("measures maximum accepted-state energy drift of the unit oscillator",()=>{
+  const r=solveMathematicalOdeSystem({timeId:"t",stateIds:["q","p"],initialState:[1,0],start:0,end:2*Math.PI,
+    settings:{...adaptive,unitOscillatorEnergy:true},
+    evaluateRhs:(_,[q,p])=>({status:"value",reason:"oscillator",values:[p,-q],work:2})});
+  assert.equal(r.status,"completed");
+  assert.ok(r.maxEnergyDrift!<1e-8);
+});
