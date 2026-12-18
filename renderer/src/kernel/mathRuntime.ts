@@ -71,6 +71,10 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     }) {
   const plan=previewMathRoute(request,policy,inventory);
   if(plan.blocked)throw Error(plan.blocked);
+  // Detach the plan inputs before any asynchronous dispatch.
+  request=structuredClone(request);
+  policy={...policy};
+  inventory=structuredClone(inventory);
   const order=plan.order;
   const source = document?.source ?? { documentId: createStableDocumentId("math", request),
     revision: 1, generation: 1, structuralHash: structuralHash(request) };
@@ -129,7 +133,9 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     } finally { signal.removeEventListener("abort", cancel); }
   }
   const primary = await submit(order, policy.fallback);
-  const comparison = policy.verify ? await submit(plan.comparison.filter(p => p !== primary.backendId).slice(0,1), false) : null;
+  const remaining=plan.comparison.filter(p=>!primary.attempts.some(a=>a.backendId===p));
+  if(policy.verify&&!remaining.length)throw Error("No independent provider remains after retries");
+  const comparison=policy.verify?await submit(remaining.slice(0,1),false):null;
   let verified: boolean | null = null;
   if (comparison) {
     // Factor order and redistribution of units differ. Both products have already

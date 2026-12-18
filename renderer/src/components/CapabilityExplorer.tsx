@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {capabilities,matrixMethod,type Method,type Provider} from "@math3d/core/mathExecution";
 import {runtimeSnapshot,subscribeRuntime} from "../kernel/mathPreferences";
 import {executeMath,providers} from "../kernel/mathRuntime";
+import {createMathRunRecord} from "../kernel/mathRunRecord";
 import {parseOperation} from "../kernel/mathProviders";
 import {unavailable} from "../kernel/providerComparison";
 
@@ -44,7 +45,7 @@ export function CapabilityExplorer(){
     const c=new AbortController();job.current=c;setResult("Running…");
     try{
       const data=await executeMath(request,pinned,inventory,window.mathExecution,c.signal);
-      if(!c.signal.aborted)setResult(JSON.stringify(data,null,2));
+      if(!c.signal.aborted)setResult(JSON.stringify(createMathRunRecord(data),null,2));
     }catch(e){if(job.current===c)setResult(c.signal.aborted?"Cancelled":String(e));}
   }
   return <section className="kernel-lab" aria-label="API and CLI explorer">
