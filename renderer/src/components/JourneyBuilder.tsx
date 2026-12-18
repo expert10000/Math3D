@@ -1,3 +1,5 @@
+import {journeyProject,readJourneyProject} from "../kernel/mathJourneyProject";
+import {stageLabDraft,type Destination} from "../kernel/labDraft";
 import {TorusEvidence} from "./TorusEvidence";
 import type {TorusStudy} from "../kernel/mathTorus";
 import {retain} from "../kernel/mathArchive";
@@ -31,11 +33,29 @@ function summary(value:unknown){
   }
   return json(value);
 }
-export function JourneyBuilder({onWorkbook,atlas}:{atlas?:AtlasSurfaceReference;onWorkbook?:(book:Workbook)=>void}){
+export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Record<Destination,()=>void>>;atlas?:AtlasSurfaceReference;onWorkbook?:(book:Workbook)=>void}){
   const {inventory,policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
   const [text,setText]=useState<string>(examples.algebra);
   const [receipt,setReceipt]=useState<Receipt>();
   const [pin,setPin]=useState<Manifest>();
+  const [restored,setRestored]=useState<ReturnType<typeof readJourneyProject>>();
+  function exportProject(index:number,field:"K"|"H"|"k1"|"k2"){
+    if(!receipt)return;
+    try{
+      const data=journeyProject(receipt,index,field);
+      const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download="torus.resources.math3d.project.json";link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setMessage(String(e));}
+  }
+  async function importProject(file?:File){
+    if(!file)return;
+    try{
+      if(file.size>4000000)throw Error("Project too large");
+      const data=readJourneyProject(await file.text());
+      edit(json(data.journey));setRestored(data);setPin(data.manifest);setMessage("Surface and Mesh verified. Replay to regenerate results.");
+    }catch(e){setMessage(String(e));}
+  }
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [op,setOp]=useState<Step["op"]>("differentiate");
@@ -52,7 +72,7 @@ export function JourneyBuilder({onWorkbook,atlas}:{atlas?:AtlasSurfaceReference;
   const [undo,setUndo]=useState<string[]>([]),[redo,setRedo]=useState<string[]>([]);
   function edit(value:string,remember=true){
     if(remember){setUndo(old=>[...old.slice(-19),text]);setRedo([]);}
-    setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
+    setRestored(undefined);setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
   }
   function change(patch:Partial<Journey>){
     if(!j)return;
@@ -108,6 +128,7 @@ export function JourneyBuilder({onWorkbook,atlas}:{atlas?:AtlasSurfaceReference;
         <button type="button" onClick={reopen}>Reopen journey</button>
         <button type="button" disabled={!undo.length} onClick={()=>{setRedo([...redo,text]);edit(undo.at(-1)!,false);setUndo(undo.slice(0,-1));}}>Undo edit</button>
         <button type="button" disabled={!redo.length} onClick={()=>{setUndo([...undo,text]);edit(redo.at(-1)!,false);setRedo(redo.slice(0,-1));}}>Redo edit</button>
+        <label>Open torus project<input type="file" accept=".json" onChange={e=>void importProject(e.target.files?.[0])}/></label>
         <label>Steps or journey JSON<textarea rows={9} style={{width:"100%",fontFamily:"monospace"}} maxLength={80000}
           value={text} onChange={e=>edit(e.target.value)}/></label>
         <p>Declare a polynomial with let f = x^2. Refer to it with d = differentiate f. Use earlier IDs only.</p>
@@ -143,10 +164,14 @@ export function JourneyBuilder({onWorkbook,atlas}:{atlas?:AtlasSurfaceReference;
           const r=receipt?.records[i];
           return <li key={s.id}><strong>{s.id}</strong> ← {s.op} <code>{s.input}</code>
             {r&&<><output className="lab-formula">{r.formula??summary(r.value)}</output>
-              {s.op==="atlas"&&<TorusEvidence study={r.value as TorusStudy}/>}
+              {s.op==="atlas"&&<TorusEvidence study={r.value as TorusStudy} initial={restored?.index===i?restored.field:undefined}
+                onExport={field=>exportProject(i,field)}/>}
               {r.check&&<p>{r.check.status} · {r.check.detail}</p>}
               {r.plot&&<svg viewBox="0 0 500 190" role="img" aria-label={"Plot "+s.id}>
                 <path d={r.plot.path} fill="none" stroke="currentColor" strokeWidth="2"/></svg>}
+              {r.run&&r.formula&&j.domain==="real"&&r.check?.status==="proven"&&
+                (["graph","surface","algebra"] as const).map(target=>targets?.[target]&&<button type="button" key={target}
+                  onClick={()=>{stageLabDraft(target,{formula:r.formula!,jobId:r.run!.primary.jobId});targets[target]?.();}}>Send to {target}</button>)}
               {r.run&&<details><summary>Job and provenance</summary><pre className="architecture-json">{json(r.run)}</pre></details>}</>}
           </li>;
         })}</ol></>}

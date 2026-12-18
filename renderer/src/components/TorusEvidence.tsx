@@ -5,8 +5,9 @@ import {runtimeSnapshot} from "../kernel/mathPreferences";
 import {compareProviders} from "../kernel/providerComparison";
 import {parseOperation} from "../kernel/mathProviders";
 
-export function TorusEvidence({study}:{study:TorusStudy}){
-  const [field,setField]=useState<"K"|"H"|"k1"|"k2">("K");
+type Field="K"|"H"|"k1"|"k2";
+export function TorusEvidence({study,initial="K",onExport}:{study:TorusStudy;initial?:Field;onExport:(field:Field)=>void}){
+  const [field,setField]=useState<Field>(initial);
   const [point,setPoint]=useState(0),[comparison,setComparison]=useState("");
   const job=useRef<AbortController|null>(null);
   useEffect(()=>()=>job.current?.abort(),[]);
@@ -31,6 +32,7 @@ export function TorusEvidence({study}:{study:TorusStudy}){
   return <section aria-label="Atlas torus evidence">
     <h4>Atlas torus · R = {R}, r = {r}</h4>
     <a target="_blank" rel="noopener noreferrer" href={atlasReferenceUrl(study.reference)}>Open Atlas reference</a>
+    <button type="button" onClick={()=>onExport(field)}>Export Surface and Mesh project</button>
     <p>K = cos(v) / (r (R + r cos(v))) · Area {study.integral.area.toPrecision(9)}</p>
     <label>Curvature field<select value={field} onChange={e=>setField(e.target.value as typeof field)}>
       {["K","H","k1","k2"].map(k=><option key={k}>{k}</option>)}</select></label>
