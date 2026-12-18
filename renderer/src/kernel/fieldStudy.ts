@@ -46,3 +46,13 @@ export function runFieldStudy(input:FieldInput){
 export type FieldResult=ReturnType<typeof runFieldStudy>;
 export const fieldBuffers=(r:FieldResult)=>[r.positions.buffer,r.indices.buffer,r.grid.values.buffer,r.grid.exact.buffer];
 export type FieldReply={result:FieldResult;sent:number}|{error:string};
+
+export function fieldProbe(result:FieldResult,index:number){
+  const {grid:g,stride,positions}=result;
+  if(!Number.isInteger(index)||index<0||index>=g.size)throw Error("Choose an interior grid node.");
+  const column=index%g.width,row=Math.floor(index/g.width);
+  const i=column+(g.domain==="square"?1:0),j=row+1,vertex=j*stride+i;
+  const value=g.values[index],exact=g.exact[index];
+  return {index,column,row,vertex,u:i*g.du,v:j*g.dv,value,exact,error:value-exact,
+    xyz:Array.from(positions.subarray(3*vertex,3*vertex+3))};
+}

@@ -1,3 +1,4 @@
+import {FieldExplorerLab} from "./FieldExplorerLab";
 import {useEffect, useRef, useState, type ComponentProps} from "react";
 import {KernelLab} from "./KernelLab";
 import {MathNotebook} from "./MathNotebook";
@@ -5,7 +6,7 @@ import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
-const views = ["Calculate", "Notebook", "History"] as const;
+const views = ["Calculate", "Fields", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {active: boolean};
 
@@ -44,6 +45,7 @@ export function KernelLabWorkspace({active, ...targets}: Props) {
       </div>
     </header>
     <div hidden={view!=="Calculate"}><KernelLab {...targets} onCell={input=>{setDraft({...input});select("Notebook");}}/></div>
+    <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>;

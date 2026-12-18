@@ -34,3 +34,13 @@ it("terminates stale workers, cancels cache delivery and isolates the two cached
   run(16);assert.equal(queue.length,1);client.cancel();queue.shift()!();
   assert.equal(received.length,4);
 });
+
+import {fieldProbe} from "./fieldStudy";
+it("links the plot to the correct mesh node on the square and on the shared cylinder seam",()=>{
+  for(const domain of ["square","cylinder"] as const){
+    const r=runFieldStudy({...input,domain}),p=fieldProbe(r,7*r.grid.width+(domain==="square"?7:0));
+    assert.equal(p.exact,1);
+    assert.deepEqual(p.xyz,domain==="square"?[.5,.5,Math.fround(p.value)]:[1,0,.5]);
+    assert.throws(()=>fieldProbe(r,r.grid.size));
+  }
+});
