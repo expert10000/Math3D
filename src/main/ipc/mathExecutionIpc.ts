@@ -6,6 +6,10 @@ import { validRequest, type Provider, type Request } from "../../shared/mathExec
 
 function command(provider: Provider) {
   const root = path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "services", "math-execution");
+  if (provider === "python") {
+    const executable = process.env.MATH3D_SCIENTIFIC_PYTHON || (process.platform === "win32" ? "python.exe" : "python3");
+    return [executable, "-I", path.join(root, "python_worker.py")];
+  }
   if (provider === "sage") {
     const script = path.join(root, "sage_worker.py");
     if (process.platform === "win32" && !process.env.MATH3D_SAGE) {

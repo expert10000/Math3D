@@ -3,6 +3,7 @@ const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as
 export const capabilities = {
   native: [...common, "integrate", "expand", "limit"],
   sage: common,
+  python: [...common, "integrate", "expand", "limit", "evaluate50", "singularValues", "quadrature", "root", "minimum", "interpolate", "ode"],
   wolfram: [...common, "fullSimplify", "expand", "integrate", "limit", "solve"],
 } as const;
 export type Provider = keyof typeof capabilities;
@@ -18,7 +19,7 @@ export function supported(provider: Provider, method: Method) {
   return (capabilities[provider] as readonly string[]).includes(method);
 }
 export function matrixMethod(method: Method) {
-  return ["rank", "determinant"].includes(method);
+  return ["rank", "determinant", "singularValues"].includes(method);
 }
 export function rational(x: unknown, digits = 12): x is string {
   return typeof x === "string" && x.length <= digits * 2 + 2 &&
