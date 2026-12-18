@@ -1,3 +1,4 @@
+import {compareProfile,independentProfiles} from "../../renderer/src/kernel/wolframProfiles";
 import {compareEvolution} from "../../renderer/src/kernel/wolframEvolution";
 import {compareNativeNumerics} from "../../renderer/src/kernel/wolframNumerical";
 import {compareFactorDomains} from "../../renderer/src/kernel/wolframFactorDomains";
@@ -27,7 +28,9 @@ import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathPr
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
-const evolution=process.argv.includes("--evolution");
+const profiles=process.argv.includes("--profiles");
+const selectedProfiles=independentProfiles.filter(name=>profiles||process.argv.includes("--"+name));
+const evolution=profiles||process.argv.includes("--evolution");
 const numerics=process.argv.includes("--numerics");
 const algebra=process.argv.includes("--algebra");
 const topology=algebra||process.argv.includes("--topology");
@@ -36,7 +39,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -60,7 +63,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries([...(evolution?["oscillator.wls","heat.wls"]:[]),...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+  const scripts = Object.fromEntries([...selectedProfiles.map(name=>name+".wls"),...(evolution?["oscillator.wls","heat.wls"]:[]),...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -206,6 +209,12 @@ async function qualify() {
     const result=compareEvolution(kind,await geometryWire(script,root,permission,signal,kind));
     if(!result.passes)throw Error(kind+" evolution comparison failed.");
     console.log("CHECK",kind,result.rows.length,"samples · max error",Math.max(...result.rows.map(r=>r.error)));
+    return result;
+  });
+  for(const kind of selectedProfiles)await check(kind,async()=>{
+    const result=compareProfile(kind,await geometryWire(script,root,permission,signal,kind));
+    if(!result.passes)throw Error(kind+" independent comparison failed.");
+    console.log("CHECK",kind,result.rows.length,"entries · max error",Math.max(...result.rows.map(r=>r.error)));
     return result;
   });
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
