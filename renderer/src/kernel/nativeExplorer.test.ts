@@ -9,3 +9,12 @@ it("keeps exact decimal rank independent of the selected SVD threshold",()=>{
   assert.throws(()=>matrixStudy("1;1 2","1e-7"));
   assert.throws(()=>matrixStudy("1 2","0"));
 });
+
+import {odeStudy,growth,oscillator} from "./nativeExplorer";
+it("runs editable scalar and two-state problems with a terminal event and oscillator drift",()=>{
+  const a=odeStudy(growth),b=odeStudy(oscillator);
+  assert.ok(Math.abs(a.event!.time-Math.log(2))<1e-6);
+  assert.equal(b.status,"completed",b.reason);
+  assert.ok(b.maxEnergyDrift!<1e-6);
+  assert.throws(()=>odeStudy({...growth,method:"euler"}));
+});

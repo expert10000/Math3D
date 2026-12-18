@@ -1,4 +1,4 @@
-import {MatrixExplorer} from "./NativeExplorer";
+import {MatrixExplorer,OdeExplorer} from "./NativeExplorer";
 import {GeometryExperiments} from "./GeometryExperiments";
 import {WolframTransfer} from "./WolframTransfer";
 import {NativeNumerics} from "./NativeNumerics";
@@ -204,6 +204,7 @@ export function KernelLab(props:Props) {
         {choices.filter(c=>c.reason).map(({p,reason})=><p key={p}>{engines[p]} · {reason}</p>)}
       </article>}
       <MatrixExplorer/>
+      <OdeExplorer/>
       <TorusExample/>
     </div>
   </section>;
