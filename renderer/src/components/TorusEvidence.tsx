@@ -19,7 +19,7 @@ export function TorusEvidence({study,initial="K",onExport}:{study:TorusStudy;ini
     setComparison("Comparing…");
     try{
       const data=[];
-      for(const sign of [1,-1]){
+      for(const sign of [1,-1] as const){
         const request=torusEquation(study,sign);
         const response=await compareProviders(request,policy,inventory,window.mathExecution,c.signal);
         c.signal.throwIfAborted();
