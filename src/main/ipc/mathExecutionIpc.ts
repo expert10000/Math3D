@@ -22,7 +22,7 @@ function command(provider: Provider) {
     if (app.isPackaged) throw Error("Development only");
     const executable = findWolframScript();
     if (!executable) throw Error("WolframScript not installed");
-    return [executable, "-local", "-file", path.join(app.getAppPath(), "wolfram", "math-execution.wls")];
+    return [executable, "-local", "-timeout", "25", "-charset", "UTF8", "-file", path.join(app.getAppPath(), "wolfram", "math-execution.wls")];
   }
   throw Error("Unsupported provider");
 }
@@ -39,7 +39,7 @@ function invoke(event: IpcMainInvokeEvent, provider: Provider, id: string, input
     active.set(key, child);
     let output = "", diagnostic = "", bytes = 0;
     const stop = () => stopOwnedProcess(child);
-    const timer = setTimeout(() => { stop(); reject(Error("Runtime timed out")); }, 30000);
+    const timer = setTimeout(() => { stop(); reject(Error("Runtime timed out")); }, provider === "sage" ? 75000 : 30000);
     owner.once("destroyed", stop);
     child.on("error", () => reject(Error("Runtime not installed")));
     child.stdout.on("data", chunk => {
@@ -52,8 +52,13 @@ function invoke(event: IpcMainInvokeEvent, provider: Provider, id: string, input
       clearTimeout(timer);
       owner.removeListener("destroyed", stop);
       active.delete(key);
-      if (code !== 0) return reject(Error(/activat/i.test(diagnostic) ? "Not activated" :
-        /licen[cs]/i.test(diagnostic) ? "License unavailable" : "Worker failed or dependency unavailable"));
+      const message = diagnostic + output.slice(0, 2048);
+      if (provider === "wolfram" && /activat/i.test(message)) return reject(Error("Not activated"));
+      if (provider === "wolfram" && /licen[cs]/i.test(message)) return reject(Error("License unavailable"));
+      if (code !== 0) {
+        const dependency = /No module named ['"](numpy|sympy|scipy|sage|mpmath)['"]/.exec(diagnostic);
+        return reject(Error(dependency ? "Missing dependency " + dependency[1] : "Worker failed or dependency unavailable"));
+      }
       try {
         const value = JSON.parse(output);
         if (value === "math3d-worker-busy") throw Error();
@@ -82,7 +87,8 @@ export function registerMathExecutionIpc() {
     return invoke(event, provider, id, input);
   });
   ipcMain.handle("math:cancel", (event, id: string) => {
-    if (event.senderFrame !== event.sender.mainFrame || typeof id !== "string") return;
+    if (event.senderFrame !== event.sender.mainFrame || typeof id !== "string" ||
+        !/^(?:job-[a-zA-Z0-9-]{1,90}|probe-(?:sage|python|wolfram))$/.test(id)) return;
     const child = active.get(event.sender.id + "/" + id);
     if (child) stopOwnedProcess(child);
   });

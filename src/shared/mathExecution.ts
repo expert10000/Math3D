@@ -9,7 +9,7 @@ export const capabilities = {
 export type Provider = keyof typeof capabilities;
 export type Method = typeof capabilities[Provider][number];
 export type Request = { method: Method; digits?: number; point?: string; outer?: "sin" | "cos" | "exp" | "sqrtSquare"; rows: string[][]; domain: "real" | "positive" };
-export type Runtime = { available: boolean; version: string; reason?: string };
+export type Runtime = { available: boolean; version: string; reason?: string; checkedAt?: number; elapsedMs?: number };
 export type MathBridge = {
   probe(provider: Provider): Promise<Runtime>;
   run(provider: Provider, id: string, request: Request): Promise<unknown>;

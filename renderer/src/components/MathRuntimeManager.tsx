@@ -3,7 +3,7 @@ import { capabilities, matrixMethod, type Method, type Provider, type Request } 
 import { parseOperation } from "../kernel/mathProviders";
 import { defaults, executeMath, providers, type Policy } from "../kernel/mathRuntime";
 
-import { runtimeSnapshot, subscribeRuntime, savePolicy, scanRuntimes } from "../kernel/mathPreferences";
+import { cancelScan, runtimeSnapshot, subscribeRuntime, savePolicy, scanRuntimes } from "../kernel/mathPreferences";
 
 const names = { auto: "Automatic", native: "Math3D Native", sage: "SageMath",
   python: "Python Scientific", wolfram: "Wolfram Engine (development)" };
@@ -50,7 +50,7 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
     setReceipt(undefined);
     return () => controller.current?.abort();
   }, [policy, sourceId, sourceExpression, matrixJson]);
-  const bridge = window.mathExecution;
+  const bridge = typeof window === "undefined" ? undefined : window.mathExecution;
   const isMatrix = matrixMethod(method);
   async function run() {
     const job = new AbortController();
@@ -82,10 +82,12 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
     <p>{bridge ? "Discover installed engines before selecting an optional provider." : "This session supports Native only."}</p>
     <button type="button" disabled={!bridge || !!busy || scanning} onClick={() => bridge && void scanRuntimes(bridge)}>
       {scanning ? "Discovering…" : "Discover runtimes"}</button>
+    {scanning && <button type="button" onClick={cancelScan}>Cancel discovery</button>}
     <button type="button" disabled={!!busy || scanning} onClick={() => savePolicy(defaults)}>Reset policy</button>
     <small>{temporary ? "Storage unavailable. Policy applies to this session only." : "Policy shared across workbenches."}</small>
     {providers.map(p => <details key={p}>
       <summary>{names[p]} · {inventory[p]?.version || inventory[p]?.reason || "Unchecked"}</summary>
+      {inventory[p]?.checkedAt && <p>Checked {new Date(inventory[p]!.checkedAt!).toLocaleTimeString()} · {inventory[p]?.elapsedMs} ms</p>}
       <small>{capabilities[p].join(", ")}</small>
     </details>)}
     <fieldset disabled={!!busy || scanning} style={{ display: "grid", gap: 8, minWidth: 0 }}
@@ -122,9 +124,11 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
     </fieldset>
     {busy && <p role="status">{busy}… {controller.current &&
       <button type="button" onClick={() => controller.current?.abort()}>Cancel operation</button>}</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error} {bridge && !scanning && !busy &&
+      <button type="button" onClick={() => void scanRuntimes(bridge)}>Recheck engines</button>}</p>}
     {receipt && <section aria-live="polite">
       <strong>{names[receipt.primary.backendId as Provider]} · {receipt.primary.output.precision}</strong>
+      <p>Requested {names[receipt.policy.provider]} · {receipt.primary.backendVersion} · {receipt.elapsedMs} ms</p>
       <p style={{ overflowWrap: "anywhere" }}>{receipt.primary.output.kind} {JSON.stringify(receipt.primary.output.value)}</p>
       {!isMatrix && <small>Coefficient lists start at the constant term. {method === "factor" && "The first factor is the unit."}</small>}
       {receipt.fallback && <p>{receipt.fallback}</p>}

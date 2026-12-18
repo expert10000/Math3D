@@ -18,8 +18,16 @@ export async function discover(bridge: MathBridge, policy = defaults): Promise<I
   const inventory = { ...local };
   await Promise.all(providers.slice(1).map(async p => {
     if (p === "wolfram" && (policy.offline || policy.openSource)) return;
-    try { inventory[p] = await bridge.probe(p); }
-    catch { inventory[p] = { available: false, version: "", reason: "Probe failed" }; }
+    const start = Date.now();
+    try {
+      const probe = await bridge.probe(p);
+      if (typeof probe?.available !== "boolean" || typeof probe.version !== "string" ||
+          (probe.available && !probe.version.trim()) || probe.version.length > 80 ||
+          (probe.reason !== undefined && typeof probe.reason !== "string")) throw Error("Malformed probe");
+      inventory[p] = probe;
+    } catch { inventory[p] = { available: false, version: "", reason: "Probe failed" }; }
+    const checkedAt = Date.now();
+    inventory[p] = { ...inventory[p]!, checkedAt, elapsedMs: Math.max(0, checkedAt - start) };
   }));
   return inventory;
 }
@@ -51,7 +59,8 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     revision: 1, generation: 1, structuralHash: structuralHash(request) };
   const resolveSource = document?.current ?? (() => source);
   const operationType = "math.provider." + request.method.toLowerCase();
-  const deadlineAt = Date.now() + 60000;
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + 90000;
   function adapter(provider: Provider): ScientificExecutionBackend {
     let busy = false;
     const service = createInProcessScientificJobService({ resolveSource, adapters: [{
@@ -114,7 +123,7 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     } else verified = request.method === "factor" ||
       JSON.stringify(primary.output) === JSON.stringify(comparison.output);
   }
-  return { source, request, policy, primary, comparison, verified,
+  return { source, request, policy, primary, comparison, verified, startedAt, elapsedMs: Date.now() - startedAt,
     fallback: primary.backendId !== order[0] ? "Worker busy" : policy.provider !== "auto" && policy.provider !== primary.backendId
       ? "Requested provider unavailable, unsupported or excluded by policy" : null };
 }

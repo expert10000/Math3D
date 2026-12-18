@@ -2,7 +2,7 @@ import {
   invertMathematicalMatrix, gcdMathematicalPolynomials, addExact, multiplyExact, createExactMathematicalMatrix, createMathematicalPolynomial, determinantMathematicalMatrix,
   differentiateMathematicalPolynomial, factorMathematicalPolynomial, integrateMathematicalPolynomial,
   integrateMathematicalNumeric, mathematicalPolynomialToAst, makeExactRational, mathematicalPolynomialFromAst, multiplyMathematicalPolynomials,
-  parseMathematicalExpression, rankMathematicalMatrix, type MathematicalAst,
+  validateMathematicalAst, parseMathematicalExpression, rankMathematicalMatrix, type MathematicalAst,
   type MathematicalExactValue, type MathematicalPolynomial,
 } from "@math3d/core";
 import { matrixMethod, rational, validRequest, type Method, type Request } from "../../../src/shared/mathExecution";
@@ -26,7 +26,7 @@ function coefficients(p: MathematicalPolynomial): string[] {
 export function fromPolynomialAst(ast: MathematicalAst, method: Method, domain: Request["domain"]): Request {
   if (matrixMethod(method)) throw Error("Matrix required");
   let outer: Request["outer"];
-  let root = ast.root;
+  let root = validateMathematicalAst(ast).root;
   if (root.kind === "call") {
     const arg = root.args[0];
     if (method === "differentiate" && (root.name === "sin" || root.name === "cos" || root.name === "exp")) {
