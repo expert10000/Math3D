@@ -18,6 +18,15 @@ export function CapabilityExplorer(){
     try{return {request:parseOperation(text,method,"real")};}catch(e){return {error:String(e)};}
   })();
   const request=parsed.request;
+  async function inspectValues(file:File){
+    try {
+      if(file.size>262144)throw Error("Comparison receipt too large.");
+      const {compareWolframValues}=await import("../kernel/wolframComparison");
+      const data=JSON.parse(await file.text());
+      const comparison=compareWolframValues(data?.result?.envelope??data);
+      setResult("Local comparison passed. File provenance is unverified.\n"+JSON.stringify(comparison,null,2));
+    } catch(error) { setResult(String(error)); }
+  }
   async function downloadInventory(){
     try {
       const {operationCoverage}=await import("../kernel/operationCoverage");
@@ -41,6 +50,9 @@ export function CapabilityExplorer(){
   return <section className="kernel-lab" aria-label="API and CLI explorer">
     <article className="lab-card"><h3>Operation capabilities</h3>
       <button type="button" onClick={()=>void downloadInventory()}>Export operation coverage</button>
+      <label>Check Wolfram exact-values.json against Native<input type="file" accept=".json" onChange={e=>{
+        const file=e.target.files?.[0];if(file)void inspectValues(file);
+      }}/></label>
       <label>Method<select value={method} onChange={e=>{
         const m=e.target.value as Method;setMethod(m);
         if(matrixMethod(method)!==matrixMethod(m))setText(matrixMethod(m)?"2 1;1 3":"x^2-1");

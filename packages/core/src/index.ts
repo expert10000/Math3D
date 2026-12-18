@@ -390,3 +390,4 @@ export * from "./atlas/atlasMinimalPeriods";
 
 export * from "./mathematicalCertificate";
 export * from "./integerDerivativeAdapter";
+export * from "./wolframValues";

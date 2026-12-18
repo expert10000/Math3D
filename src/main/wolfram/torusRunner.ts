@@ -118,3 +118,13 @@ export async function runWolframQualification(executable: string, root: string, 
   if (reply.exitCode !== 0) throw Error(runtimeDiagnostic(reply.diagnostic) ?? "Wolfram qualification failed.");
   return readWolframQualification(reply.stdout);
 }
+
+export async function runWolframExactValues(executable:string, root:string, signal:AbortSignal) {
+  const cwd=path.join(root,"wolfram");
+  const reply=await runLocalWolfram(executable,cwd,["-file",path.join(cwd,"exact-values.wls")],25,30000,signal,true);
+  if(!reply.ok)throw Error(reply.message);
+  const prefix="MATH3D_VALUES ";
+  const records=reply.stdout.split(/\r?\n/).filter(line=>line.startsWith(prefix));
+  if(reply.exitCode!==0 || records.length!==1)throw Error("Expected one exact Wolfram result.");
+  return JSON.parse(records[0].slice(prefix.length)) as unknown;
+}

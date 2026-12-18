@@ -3,13 +3,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { findWolframScript, probeWolframKernel, runWolframQualification, runWolframTorus } from "../../src/main/wolfram/torusRunner";
+import { compareWolframValues } from "../../renderer/src/kernel/wolframComparison";
+import { runWolframExactValues, findWolframScript, probeWolframKernel, runWolframQualification, runWolframTorus } from "../../src/main/wolfram/torusRunner";
 import { localWolframArgs } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
 import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
+const extended = process.argv.includes("--extended");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -31,7 +33,7 @@ async function qualify() {
     throw Error("Local development execution requires --allow-wolfram.");
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls"]
+  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -87,6 +89,9 @@ async function qualify() {
     if (JSON.stringify(output.value) !== '["0","0","0","1/3"]') throw Error("Portable integral mismatch.");
     return {workerVersion,request,output};
   });
+  if(extended) {
+    await check("exact-values",async()=>compareWolframValues(await runWolframExactValues(script,root,signal)));
+  }
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,adapterVersion,kernelVersion:version,receipts},null,2)+"\n",{flag:"wx"});
   console.log("D-02 receipts",directory);
 }
