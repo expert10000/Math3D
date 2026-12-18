@@ -1,3 +1,4 @@
+import {exportNotebook,notebookKey,replayNotebook,sizeLimit} from "../kernel/mathNotebookProject";
 import {NotebookProof} from "./NotebookProof";
 import {NotebookViews} from "./NotebookViews";
 import {useEffect, useRef, useState} from "react";
@@ -10,8 +11,10 @@ export function MathNotebook() {
   const [results,setResults]=useState<Result[]>([]);
   const [message,setMessage]=useState("Ready");
   const pending=useRef<AbortController|null>(null);
+  const restored=useRef<Notebook|null>(null);
   const cache=useRef<Result[]>([]);
   useEffect(()=>{
+    if(restored.current===book) return ()=>pending.current?.abort();
     const timer=setTimeout(()=>void run(true),180);
     return ()=>{clearTimeout(timer);pending.current?.abort();};
   },[book]);
@@ -33,6 +36,40 @@ export function MathNotebook() {
       if(!job.signal.aborted) {cache.current=completed;setResults(completed);setMessage("Verified all cells");}
     } catch (e) {if(!job.signal.aborted)setMessage((e as Error).message);}
   }
+  function save(download:boolean) {
+    try {
+      const raw=exportNotebook(book,results,selected);
+      if(download) {
+        const link=document.createElement("a");
+        const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+        link.href=url;
+        link.download="notebook.resources.math3d.project.json";
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+        setMessage("Project exported · open in Projects to inspect the three documents");
+      } else {
+        window.localStorage.setItem(notebookKey,raw);
+        setMessage("Notebook saved locally");
+      }
+    } catch(e) {setMessage((e as Error).message);}
+  }
+  async function reopen(file?:File) {
+    pending.current?.abort();
+    const job=new AbortController();
+    pending.current=job;
+    setMessage("Replaying saved study…");
+    try {
+      if(file&&file.size>sizeLimit) throw Error("Notebook file is too large");
+      const raw=file?await file.text():window.localStorage.getItem(notebookKey);
+      if(!raw) throw Error("No saved notebook");
+      const fresh=await replayNotebook(raw,job.signal);
+      job.signal.throwIfAborted();
+      restored.current=fresh.book;
+      cache.current=fresh.results;
+      setBook(fresh.book);setSelected(fresh.selected);setResults(fresh.results);
+      setMessage("Replay matched · cells, evidence and all three documents");
+    } catch(e) {if(!job.signal.aborted)setMessage((e as Error).message);}
+  }
   function append() {
     let n=1;
     while(book.cells.some(c=>c.id==="c"+n)) n++;
@@ -44,6 +81,16 @@ export function MathNotebook() {
       <button type="button" disabled={book.cells.length>=16} onClick={append}>Add cell</button>
       <button type="button" onClick={()=>void run()}>Run all</button>
     </div>
+    <div className="architecture-nav-actions">
+      <button type="button" disabled={!results[selected]} onClick={()=>save(false)}>Save notebook</button>
+      <button type="button" onClick={()=>void reopen()}>Reopen notebook</button>
+      <button type="button" disabled={!results[selected]} onClick={()=>save(true)}>Export Math3D project</button>
+      <label>Open notebook project <input type="file" accept=".json" onChange={event=>{
+        const file=event.target.files?.[0];
+        event.target.value="";
+        if(file) void reopen(file);
+      }}/></label>
+    </div>
     <p>Native · Exact polynomials in x over ℚ · Real domain · Ctrl+Enter to run</p>
     <p>Use a cell name inside another formula, for example <code>f + x</code>. Editing refreshes dependent cells automatically.</p>
     <div className="architecture-nav-actions">
@@ -51,7 +98,7 @@ export function MathNotebook() {
         <input aria-label={"Parameter "+name} type="range" min={name==="a"?1:-10} max={10}
           value={book.parameters[name]} onChange={e=>edit({...book,parameters:{...book.parameters,[name]:Number(e.target.value)}})}/>
       </label>)}
-      <label>Plot cell <select value={selected} onChange={e=>setSelected(Number(e.target.value))}>
+      <label>Plot cell <select value={selected} onChange={e=>{setSelected(Number(e.target.value));setMessage("Plot selection changed");}}>
         {book.cells.map((c,i)=><option key={i} value={i}>{c.id}</option>)}
       </select></label>
     </div>

@@ -97,3 +97,26 @@ test("Atlas evidence survives a cold restart and project import",async()=>{
     await expect(restored.getByLabel("Curvature field")).toHaveValue("H");
   }finally{await closeSurfaceApp(ctx);}
 });
+
+test("symbolic notebook reopens the verified project after cold restart",async()=>{
+  let ctx=await launchSurfaceApp();
+  try {
+    await resetSurfaceAppState(ctx.page);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Notebook",exact:true}).click();
+    let book=ctx.page.getByRole("region",{name:"Symbolic notebook"});
+    await book.getByLabel("Formula 1",{exact:true}).fill("x^4");
+    await expect(book.locator("output").last()).toHaveText("4*x^3");
+    await book.getByRole("button",{name:"Save notebook"}).click();
+    await expect(book).toContainText("Notebook saved locally");
+    const profile=ctx.profileDir;
+    await ctx.app.close();
+    ctx=await launchSurfaceApp({},profile);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Notebook",exact:true}).click();
+    book=ctx.page.getByRole("region",{name:"Symbolic notebook"});
+    await book.getByRole("button",{name:"Reopen notebook"}).click();
+    await expect(book).toContainText("Replay matched");
+    await expect(book.locator("output").last()).toHaveText("4*x^3");
+  } finally {await closeSurfaceApp(ctx);}
+});

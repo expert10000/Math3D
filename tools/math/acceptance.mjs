@@ -5,6 +5,7 @@ import {pathToFileURL} from "node:url";
 import assert from "node:assert/strict";
 
 export const desktop=[
+  "symbolic notebook reopens the verified project after cold restart",
   "Kernel Lab verifies, plots, reopens and transfers a mathematical snapshot",
   "theorem links and saved journeys retain checked results across restart",
   "Atlas evidence survives a cold restart and project import",
@@ -78,7 +79,7 @@ export function qualify(dir,sha){
   }
   const sourceTests=checkTests(source("mk-e-desktop.json"),[...desktop,
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
-  const web=checkTests(read("mk-web","mk-web.json"),["web Native API and saved torus replay"]);
+  const web=checkTests(read("mk-web","mk-web.json"),["web Native API and saved torus replay","notebook updates a dependent proof and replays its project"]);
   const installed=checkTests(read("mk-installed","mk-installed.json"),desktop);
   return {schema:"math3d.kernel.acceptance/1",sha,status:"passed",bench,unitTests:unit.numPassedTests,
     sourceTests,web,installed,identity,hashes,excluded:["live Sage","live Wolfram","upgrade","signing","release distribution"]};

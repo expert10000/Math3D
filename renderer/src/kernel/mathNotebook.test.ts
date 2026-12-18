@@ -49,3 +49,21 @@ it("replays the native derivation and compares expanded and factored claims",asy
   assert.match(checkClaim(example.cells[1],r,"3*x^2+3").detail,/Different coefficient at x\^0/);
   assert.throws(()=>checkClaim(example.cells[1],{...r,input:"x"},"1"),/changed/);
 });
+
+import {exportNotebook,replayNotebook} from "./mathNotebookProject";
+import {parseProjectPackage,exportProjectPackage,replaceMath3DProjectWorkspace} from "@math3d/core";
+it("reopens all three documents and freshly verifies the saved study",async()=>{
+  const results=await calculate(example,signal);
+  const raw=exportNotebook(example,results,1);
+  const reopened=await replayNotebook(raw,signal);
+  assert.deepEqual(reopened.book,example);
+  assert.equal(reopened.selected,1);
+  assert.equal(reopened.project.workspace.entries.length,3);
+  assert.notEqual(reopened.results[0].run.primary.jobId,results[0].run.primary.jobId);
+  assert.equal(exportNotebook(reopened.book,reopened.results,1),raw);
+  const {project,resources}=parseProjectPackage(raw);
+  const replaced=replaceMath3DProjectWorkspace(project,notebookScene(example,results[0]).workspace);
+  await assert.rejects(replayNotebook(exportProjectPackage(replaced,resources),signal),/mismatch/);
+  await assert.rejects(replayNotebook(raw.replace("x^3 - a*x","x^2 - a*x"),signal));
+  await assert.rejects(replayNotebook(raw,AbortSignal.abort()));
+});

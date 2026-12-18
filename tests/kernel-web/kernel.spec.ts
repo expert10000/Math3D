@@ -31,3 +31,29 @@ test("web Native API and saved torus replay",async({page})=>{
   await dashboard.getByRole("button",{name:"Replay receipt"}).click();
   await expect(dashboard).toContainText("Replay matched");
 });
+
+test("notebook updates a dependent proof and replays its project",async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1"));
+  await page.goto("/");
+  await page.getByTestId("kernel-workspace-toggle").click();
+  await page.getByTestId("kernel-open-lab").click();
+  await page.getByRole("button",{name:"Notebook",exact:true}).click();
+  const book=page.getByRole("region",{name:"Symbolic notebook"});
+  const derivative=book.getByRole("article",{name:"Cell 2"});
+  await expect(derivative.locator("output")).toHaveText("3*x^2-3");
+  await book.getByLabel("Parameter a",{exact:true}).press("ArrowRight");
+  await expect(derivative.locator("output")).toHaveText("3*x^2-4");
+  await expect(book.getByRole("img",{name:"Profile extrusion"})).toBeVisible();
+  await derivative.getByText("Explore proof and derivation").click();
+  await derivative.getByLabel("Proposed result",{exact:true}).fill("3*x^2-4");
+  await derivative.getByRole("button",{name:"Check identity"}).click();
+  await expect(derivative).toContainText("Identity proven");
+  await book.getByRole("button",{name:"Save notebook"}).click();
+  await expect(book).toContainText("Notebook saved locally");
+  await book.getByLabel("Formula 1",{exact:true}).fill("d");
+  await expect(book).toContainText("Cycle");
+  await expect(derivative.locator("output")).toHaveCount(0);
+  await book.getByRole("button",{name:"Reopen notebook"}).click();
+  await expect(book).toContainText("Replay matched");
+  await expect(derivative.locator("output")).toHaveText("3*x^2-4");
+});

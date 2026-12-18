@@ -19,6 +19,9 @@ on:
       - "renderer/src/kernel/providerComparison*.ts"
       - "renderer/src/kernel/algorithmTrace.ts"
       - "renderer/src/components/KernelLab.tsx"
+      - "renderer/src/components/MathExpressionEditor.tsx"
+      - "renderer/src/components/MathNotebook.tsx"
+      - "renderer/src/components/Notebook*.tsx"
       - "renderer/src/components/TheoremExplorer.tsx"
       - "renderer/src/components/JourneyBuilder.tsx"
       - "renderer/src/components/Architecture*Explorer*.tsx"
@@ -72,7 +75,7 @@ jobs:
       - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/benchmark.test.ts
       - run: npm run ensure:electron
       - name: Policy, renderer and live Python comparison
-        run: npm --prefix renderer test -- --testTimeout=60000 src/kernel/mathJourneyProject.test.ts src/kernel/mathArchive.test.ts src/kernel/mathReport.test.ts src/kernel/mathJourney.test.ts src/kernel/mathTheorems.test.ts src/kernel/mathVerification.test.ts src/kernel/kernelLab.test.ts src/kernel/providerComparison.test.ts src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
+        run: npm --prefix renderer test -- --testTimeout=60000 src/kernel/mathNotebook.test.ts src/kernel/mathJourneyProject.test.ts src/kernel/mathArchive.test.ts src/kernel/mathReport.test.ts src/kernel/mathJourney.test.ts src/kernel/mathTheorems.test.ts src/kernel/mathVerification.test.ts src/kernel/kernelLab.test.ts src/kernel/providerComparison.test.ts src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
       - run: npm run typecheck:noemit
       - run: npm run build:core
       - name: Windows source-built Native and Python acceptance
