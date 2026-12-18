@@ -19,3 +19,9 @@ it("retains multiplicity and excludes saved open endpoints from the certificate 
   assert.equal(graphRoots("x^2+1",domain,"-2","2").roots.length,0);
   assert.throws(()=>graphRoots("1/x",domain,"-2","2"));
 });
+
+it("respects Graph precedence and checks exact boundaries before binary rounding",()=>{
+  assert.equal(graphRoots("-x^2+1",domain,"-2","2").roots.length,2);
+  assert.throws(()=>graphRoots("x-1",{...domain,min:1},"0.99999999999999999","2"),/beyond/);
+  assert.throws(()=>graphRoots("symbol(x)",domain,"-1","1"),/Graph polynomial/);
+});

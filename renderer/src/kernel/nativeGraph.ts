@@ -39,6 +39,12 @@ export function graphRoots(source:string,domain:Graph2DDomain,from:string,to:str
   const lo=scalar(from),hi=scalar(to);
   if(lo<domain.min||hi>domain.max||!(hi>lo)||!Number.isFinite(hi-lo))throw Error("Choose an increasing interval inside the saved domain.");
   const a=exactMathematicalDecimal(from),b=exactMathematicalDecimal(to);
+  // Distinct decimal bounds can round to the same Graph double. Only an
+  // exact match inherits the corresponding open endpoint.
+  const atMin=lo===domain.min?compareExact(a,exactMathematicalDecimal(String(domain.min))):1;
+  const atMax=hi===domain.max?compareExact(b,exactMathematicalDecimal(String(domain.max))):-1;
+  if(atMin<0||atMax>0)throw Error("Exact endpoints extend beyond the saved domain.");
+  if(!parseGraph2DExpression(source,["x"]).ok)throw Error("Use a Graph polynomial in x alone.");
   const p=mathematicalPolynomialFromAst(expression(source,["x"]),"x","Q");
   if(p.status!=="value"||!p.polynomial.terms.length)throw Error("Use a nonzero polynomial in x over ℚ.");
   const polynomial=p.polynomial;
@@ -48,7 +54,7 @@ export function graphRoots(source:string,domain:Graph2DDomain,from:string,to:str
   const zero=makeExactInteger("0"),two=makeExactInteger("2");
   const roots=set.roots.flatMap(({root,multiplicity})=>{
     const left=compareAlgebraicToRational(root,a),right=compareAlgebraicToRational(root,b);
-    if(left<0||right>0||(!left&&lo===domain.min&&!domain.includeMin)||(!right&&hi===domain.max&&!domain.includeMax))return [];
+    if(left<0||right>0||(!left&&atMin===0&&!domain.includeMin)||(!right&&atMax===0&&!domain.includeMax))return [];
     let {lower,upper}=root;
     for(let i=0;i<32;i++){
       const m=divideExact(addExact(lower,upper),two);
