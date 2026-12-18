@@ -91,6 +91,7 @@ export function saveLab(storage:Storage,snapshot:Snapshot) {
   retainChecks(storage,[run.primary,...(run.comparison?[run.comparison]:[])].map(job=>
     ({...job.evidence,backendId:job.backendId,backendVersion:job.backendVersion})));
   storage.setItem(key,raw);
+  if(typeof window!=="undefined")window.dispatchEvent(new Event("journey-saved"));
   return snapshots;
 }
 export function describeInput(input:LabInput) {

@@ -1,3 +1,4 @@
+import { ReproducibilityDashboard } from "./ReproducibilityDashboard";
 import { JourneyBuilder } from "./JourneyBuilder";
 import { TheoremExplorer } from "./TheoremExplorer";
 import { KernelLab } from "./KernelLab";
@@ -68,12 +69,13 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [view,setView] = useState<"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
   const [comparisonOpened,setProviderExplorerOpened]=useState(false);
   const [labOpened,setKernelLabOpened]=useState(!!startLab);
   const [theoremsOpened,setTheoremExplorerOpened]=useState(false);
   const [journeysOpened,setJourneyBuilderOpened]=useState(false);
+  const [dashboardOpened,setReproducibilityDashboardOpened]=useState(false);
   const [backendsOpened,setBackendsOpened]=useState(false);
   const [astOpened,setAstOpened]=useState(false);
   const [assumptionsOpened,setAssumptionsOpened]=useState(false);
@@ -115,6 +117,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="lab"} onClick={()=>{setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
       <button type="button" aria-pressed={view==="theorems"} onClick={()=>{setTheoremExplorerOpened(true);setView("theorems");}}>Theorem graph</button>
       <button type="button" aria-pressed={view==="journeys"} onClick={()=>{setJourneyBuilderOpened(true);setView("journeys");}}>Journey builder</button>
+      <button type="button" aria-pressed={view==="dashboard"} onClick={()=>{setReproducibilityDashboardOpened(true);setView("dashboard");}}>Reproducibility</button>
     </nav>
     <div className="architecture-ast-container" hidden={view!=="steps"}>
       {stepsOpened&&<AlgorithmExplorer/>}
@@ -130,6 +133,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     </div>
     <div className="architecture-ast-container" hidden={view!=="journeys"}>
       {journeysOpened&&<JourneyBuilder onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined}/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="dashboard"}>
+      {dashboardOpened&&<ReproducibilityDashboard/>}
     </div>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{

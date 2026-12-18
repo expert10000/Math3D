@@ -1,3 +1,4 @@
+import {retain} from "../kernel/mathArchive";
 import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {structuralHash} from "@math3d/core";
 import {WORKBOOK_STAGE_ORDER,type Workbook} from "@math3d/workbook";
@@ -71,7 +72,7 @@ export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void})
     try{
       if(!j)return;
       const data=JSON.stringify({journey:j,manifest:pin});
-      localStorage.setItem(key,data);setMessage("Journey saved locally");
+      localStorage.setItem(key,data);if(receipt)retain(localStorage,receipt);setMessage("Journey saved locally");
     }catch(e){setMessage(String(e));}
   }
   function reopen(){
