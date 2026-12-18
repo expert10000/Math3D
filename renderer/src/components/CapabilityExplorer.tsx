@@ -18,6 +18,17 @@ export function CapabilityExplorer(){
     try{return {request:parseOperation(text,method,"real")};}catch(e){return {error:String(e)};}
   })();
   const request=parsed.request;
+  async function downloadInventory(){
+    try {
+      const {operationCoverage}=await import("../kernel/operationCoverage");
+      const data=JSON.stringify(operationCoverage(),null,2);
+      const link=document.createElement("a");
+      link.download="operation-coverage.json";
+      link.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    } catch(error) { setResult(String(error)); }
+  }
   async function run(){
     if(!request)return;
     job.current?.abort();
@@ -29,6 +40,7 @@ export function CapabilityExplorer(){
   }
   return <section className="kernel-lab" aria-label="API and CLI explorer">
     <article className="lab-card"><h3>Operation capabilities</h3>
+      <button type="button" onClick={()=>void downloadInventory()}>Export operation coverage</button>
       <label>Method<select value={method} onChange={e=>{
         const m=e.target.value as Method;setMethod(m);
         if(matrixMethod(method)!==matrixMethod(m))setText(matrixMethod(m)?"2 1;1 3":"x^2-1");
