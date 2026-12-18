@@ -4,6 +4,8 @@ on:
   push:
     branches: [codex/mk-e02-e05-execution, main]
     paths:
+      - "tools/math/**"
+      - "scripts/build-math.mjs"
       - ".github/workflows/mk-execution.yml"
       - "renderer/src/kernel/math*.ts"
       - "renderer/src/kernel/kernelLab*.ts"
@@ -41,6 +43,9 @@ jobs:
       - run: python -m unittest discover -s services/math-execution -v
       - run: npm ci
       - run: npm --prefix renderer ci
+      - run: npm run build:math
+      - run: npm run math:bench -- 5
+      - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/benchmark.test.ts
       - run: npm run ensure:electron
       - name: Policy, renderer and live Python comparison
         run: npm --prefix renderer test -- src/kernel/mathVerification.test.ts src/kernel/kernelLab.test.ts src/kernel/providerComparison.test.ts src/kernel/mathPreferences.test.ts src/kernel/mathRuntime.test.ts src/kernel/mathRuntimeLive.test.ts src/components/MathRuntimeManager.test.tsx --reporter=default --reporter=json --outputFile.json=../mk-e-results.json
@@ -57,5 +62,6 @@ jobs:
           name: mk-e-source-${{ github.sha }}
           path: |
             mk-e-results.json
+            mk-benchmark.*
             mk-e-desktop.json
             test-results/
