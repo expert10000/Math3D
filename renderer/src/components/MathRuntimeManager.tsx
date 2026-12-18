@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { capabilities, matrixMethod, type Method, type Provider, type Request } from "../../../src/shared/mathExecution";
 import { parseOperation } from "../kernel/mathProviders";
-import { defaults, discover, executeMath, local, providers, type Policy } from "../kernel/mathRuntime";
+import { defaults, executeMath, providers, type Policy } from "../kernel/mathRuntime";
+
+import { runtimeSnapshot, subscribeRuntime, savePolicy, scanRuntimes } from "../kernel/mathPreferences";
 
 const names = { auto: "Automatic", native: "Math3D Native", sage: "SageMath",
   python: "Python Scientific", wolfram: "Wolfram Engine (development)" };
@@ -23,8 +25,7 @@ const hints: Partial<Record<Method, string>> = {
 type Receipt = Awaited<ReturnType<typeof executeMath>>;
 
 export function MathRuntimeManager() {
-  const [inventory, setInventory] = useState(local);
-  const [policy, setPolicy] = useState<Policy>(defaults);
+  const { inventory, policy, scanning, temporary } = useSyncExternalStore(subscribeRuntime, runtimeSnapshot, runtimeSnapshot);
   const [method, setMethod] = useState<Method>("differentiate");
   const [domain, setDomain] = useState<Request["domain"]>("real");
   const [digits, setDigits] = useState(50);
@@ -35,7 +36,10 @@ export function MathRuntimeManager() {
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    setReceipt(undefined);
+    return () => controller.current?.abort();
+  }, [policy]);
   const bridge = window.mathExecution;
   const isMatrix = matrixMethod(method);
   async function run() {
@@ -53,18 +57,18 @@ export function MathRuntimeManager() {
   return <details className="wolfram-torus-panel">
     <summary>Scientific execution · Runtime Manager</summary>
     <p>{bridge ? "Discover installed engines before selecting an optional provider." : "This session supports Native only."}</p>
-    <button type="button" disabled={!bridge || !!busy} onClick={async () => {
-      setBusy("Discovering");
-      try { setInventory(await discover(bridge!, policy)); } finally { setBusy(""); }
-    }}>Discover runtimes</button>
+    <button type="button" disabled={!bridge || !!busy || scanning} onClick={() => bridge && void scanRuntimes(bridge)}>
+      {scanning ? "Discovering…" : "Discover runtimes"}</button>
+    <button type="button" disabled={!!busy || scanning} onClick={() => savePolicy(defaults)}>Reset policy</button>
+    <small>{temporary ? "Storage unavailable. Policy applies to this session only." : "Policy shared across workbenches."}</small>
     {providers.map(p => <details key={p}>
       <summary>{names[p]} · {inventory[p]?.version || inventory[p]?.reason || "Unchecked"}</summary>
       <small>{capabilities[p].join(", ")}</small>
     </details>)}
-    <fieldset disabled={!!busy} style={{ display: "grid", gap: 8, minWidth: 0 }}
+    <fieldset disabled={!!busy || scanning} style={{ display: "grid", gap: 8, minWidth: 0 }}
       onChange={() => { setError(""); setReceipt(undefined); }}>
       <legend>Mathematical operation</legend>
-      <label>Provider <select value={policy.provider} onChange={e => setPolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
+      <label>Provider <select value={policy.provider} onChange={e => savePolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
         {(["auto", ...providers] as const).map(p => <option key={p} value={p}>{names[p]}</option>)}
       </select></label>
       <label>Method <select value={method} onChange={e => setMethod(e.target.value as Method)}>
@@ -84,7 +88,7 @@ export function MathRuntimeManager() {
       </>}
       {hints[method] && <small>{hints[method]}</small>}
       {(Object.keys(flags) as (keyof typeof flags)[]).map(k => <label key={k}>
-        <input type="checkbox" checked={policy[k]} onChange={e => setPolicy({ ...policy, [k]: e.target.checked })} /> {flags[k]}
+        <input type="checkbox" checked={policy[k]} onChange={e => savePolicy({ ...policy, [k]: e.target.checked })} /> {flags[k]}
       </label>)}
       <button type="button" onClick={() => void run()}>Run operation</button>
     </fieldset>
