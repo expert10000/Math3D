@@ -16,7 +16,8 @@ const checker:Record<Method,string|null>={
   simplify:"coefficients or branch sign",fullSimplify:"coefficients or branch sign",
   rank:"exact rank",determinant:"exact determinant",inverse:"matrix identity",
   integrate:"derivative and integration constant",expand:"coefficient identity",limit:"continuity at zero",
-  rationalRoots:"substitution and degree bound",solve:"substitution and degree bound",
+  rationalRoots:"substitution and degree bound",solve:"Sturm counts, multiplicity and domain",
+  integral01:"exact endpoint difference",rowReduce:"Native rational row reduction",linearCases:"rank split and substitution",
   quadrature:"numerical comparison",root:"numerical residual",
   derivativeGcd:null,evaluate:null,evaluate50:null,eigenvalues:null,singularValues:null,
   minimum:null,interpolate:null,ode:null
@@ -55,7 +56,7 @@ export function operationCoverage(bindings=SCIENTIFIC_OPERATION_BINDINGS,
     return methods.map(method=>{
       const enabled=supported(provider,method);
       return {method,provider,host:hosts[provider],implementation:enabled?provider+"."+method:null,
-        subset:matrixMethod(method)?"validRequest matrix over Q ≤8×8":"validRequest polynomial over Q, degree ≤12",
+        subset:method==="linearCases"?"Fixed real family a*x=b":matrixMethod(method)?"validRequest matrix over Q ≤8×8":"validRequest polynomial over Q, degree ≤12",
         checker:enabled?checker[method]:null,excluded:enabled?null:"Method absent from provider capabilities",
         unchecked:enabled && !checker[method]?"No independent checker registered":null};
     });

@@ -14,14 +14,16 @@ import {wolframDispatchHistory} from "../../src/main/wolfram/dispatch";
 import { checkWolframIsolation } from "./wolframIsolation";
 import { wolframEnvironment } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
-import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
+import {verifyMath} from "../../renderer/src/kernel/mathVerification";
+import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathProviders";
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
-const study=process.argv.includes("--study");
+const families=process.argv.includes("--families");
+const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
+const scope=families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -141,6 +143,22 @@ async function qualify() {
         reopened.investigation.records.some((r,i)=>r.runId!==records[i].runId))throw Error("Offline recovery failed.");
       return {file:path.basename(file),sha256:sha256(file),project:reopened.project.identity,
         revisions:records.map(r=>r.source),strictReplay:reopened.strictReplay,checks:reopened.alignment.checks};
+    });
+  }
+  if(families){
+    const examples=[
+      ["real-roots","x^2-2","solve","real"],["positive-roots","x^2-2","solve","positive"],
+      ["repeated-root","x^2","solve","real"],["linear-cases","a*x=b","linearCases","real"],
+      ["exact-integral","x^2","integral01","real"],["row-reduction","1 2;2 4","rowReduce","real"],
+      ["inverse-product","2 1;1 2","inverse","real"]
+    ] as const;
+    for(const [name,text,method,domain] of examples)await check(name,async()=>{
+      const request=parseOperation(text,method,domain),jobId=randomUUID();
+      const raw=await invokeWorker(owner,root,false,"wolfram",jobId,request,true,permission);
+      const output=normalizeOutput(request,raw),proof=verifyMath(request,output);
+      if(proof.status!=="proven"||(method==="solve"&&output.kind!=="solution-set"))
+        throw Error("Exact family verification failed.");
+      return {jobId,request,output,proof};
     });
   }
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});

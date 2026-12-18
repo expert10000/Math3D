@@ -19,7 +19,10 @@ export const wolframProfiles:readonly WolframProfile[]=[
   poly("limit","right limit at zero","1+x"),
   poly("rationalRoots","distinct rational roots","x^2-1"),
   poly("derivativeGcd","monic gcd with derivative","(x-1)^2"),
-  {...poly("solve","real roots in the selected domain","x^2-1"),cost:"symbolic"},
+  {...poly("solve","isolated real solution set with multiplicities","x^2-2"),cost:"symbolic"},
+  {...poly("integral01","definite integral on [0,1]","x^2"),domain:"real"},
+  {...poly("linearCases","conditions, ranks and solution sets","a*x=b","Fixed family a*x=b"),domain:"real",cost:"symbolic"},
+  matrix("rowReduce","reduced row echelon form",false),
   matrix("rank","integer rank",false),matrix("determinant","rational determinant"),matrix("inverse","checked inverse")
 ];
 export const capabilities = {
@@ -38,7 +41,7 @@ export function supported(provider: Provider, method: Method) {
   return Object.prototype.hasOwnProperty.call(capabilities, provider) && (capabilities[provider] as readonly string[]).includes(method);
 }
 export function matrixMethod(method: Method) {
-  return ["rank", "determinant", "inverse", "eigenvalues", "singularValues"].includes(method);
+  return ["rank", "determinant", "inverse", "rowReduce", "eigenvalues", "singularValues"].includes(method);
 }
 export function rational(x: unknown, digits = 12): x is string {
   return typeof x === "string" && x.length <= digits * 2 + 2 &&
@@ -47,7 +50,9 @@ export function rational(x: unknown, digits = 12): x is string {
 export function validRequest(provider: Provider, r: Request) {
   if (!r || typeof r.method !== "string" || !supported(provider, r.method) ||
       !["positive","real"].includes(r.domain) || Object.keys(r).some(k => !["method","domain","rows","outer","digits","point"].includes(k)) ||
-      !Array.isArray(r.rows) || !Array.isArray(r.rows[0])) return false;
+      !Array.isArray(r.rows)) return false;
+  if(r.method==="linearCases")return r.domain==="real"&&r.rows.length===0&&Object.keys(r.rows).length===0&&Object.keys(r).length===3;
+  if(!Array.isArray(r.rows[0])||(r.method==="integral01"&&r.domain!=="real"))return false;
   if (r.method === "evaluate") {
     const digits = r.digits ?? 50, point = r.point ?? "1/2";
     if (!Number.isInteger(digits) || digits < 16 || digits > 150 || !rational(point) ||

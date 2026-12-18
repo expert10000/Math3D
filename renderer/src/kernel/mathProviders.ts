@@ -1,3 +1,4 @@
+import {checkWolframResult} from "./wolframSolutions";
 import {
   invertMathematicalMatrix, gcdMathematicalPolynomials, addExact, multiplyExact, createExactMathematicalMatrix, createMathematicalPolynomial, determinantMathematicalMatrix,
   differentiateMathematicalPolynomial, factorMathematicalPolynomial, integrateMathematicalPolynomial,
@@ -43,6 +44,10 @@ export function fromPolynomialAst(ast: MathematicalAst, method: Method, domain: 
   return { method, domain, ...(outer ? { outer } : {}), rows: [coefficients(converted.polynomial)] };
 }
 export function parseOperation(text: string, method: Method, domain: Request["domain"]): Request {
+  if(method==="linearCases"){
+    if(text.replace(/\s/g,"")!=="a*x=b"||domain!=="real")throw Error("Use a*x=b over the reals.");
+    return {method,domain,rows:[]};
+  }
   if (text.length > 2048) throw Error("Input too long");
   if (matrixMethod(method)) return { method, domain, rows: text.split(";").map(row => row.trim().split(/[ ,]+/)) };
   const parsed = parseMathematicalExpression(text, [variable]);
@@ -161,6 +166,10 @@ export function normalizeOutput(r: Request, value: unknown) {
       if (display(entry) !== (i === j ? "1" : "0")) invalid();
     }
     return { ...base, kind: "matrix", value: inverse.map(row => row.map(display)) };
+  }
+  if(method==="rowReduce"||method==="integral01"||method==="linearCases"||(method==="solve"&&!Array.isArray(value))){
+    const checked=checkWolframResult(r,value);
+    return {...base,...checked};
   }
   if (method === "solve" || method === "rationalRoots") {
     if (!Array.isArray(value) || value.length > 12 || !value.every(x => rational(x, 256)))
