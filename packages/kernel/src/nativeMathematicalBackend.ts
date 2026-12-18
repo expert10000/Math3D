@@ -1,7 +1,7 @@
 import {
   NATIVE_MATHEMATICAL_BACKEND_ID, NATIVE_MATHEMATICAL_BACKEND_VERSION, NATIVE_MATHEMATICAL_OPERATIONS,
   NATIVE_MATHEMATICAL_TRACE_LIMIT, executeNativeMathematicalOperation, getNativeMathematicalOperation,
-  validateNativeMathematicalResult, nativeMathematicalResultIsComplete, validateMathematicalOperation,
+  validateNativeMathematicalResult, nativeMathematicalResultIsComplete, prepareNativeMathematicalOperation,
   canonicalJsonByteLength, canonicalJsonStringify, structuralHash, matchesScientificSourceGeneration,
   normalizeScientificJobRequest, createAnalysisResultFromScientificJob,
   type CanonicalJsonValue, type ScientificJobRequest, type ScientificJobFailure, type ScientificJobFailureCode,
@@ -108,7 +108,7 @@ export async function publishNativeMathematicalJob(options: {
   const normalized = normalizeScientificJobRequest(options.request);
   if (!normalized.ok) throw new TypeError(normalized.errors.join(" "));
   const request = normalized.value;
-  const operation = validateMathematicalOperation(request.operation);
+  const operation = prepareNativeMathematicalOperation(request.operation).request;
   const definition = getNativeMathematicalOperation(operation.type)!;
   const now = options.now ?? Date.now;
   const started = now();

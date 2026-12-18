@@ -12,6 +12,7 @@ export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";
 export * from "./mathematicalAst";
 export * from "./mathematicalIdentity";
+export * from "./mathematicalRequestContext";
 export * from "./nativeMathematicalOperationRegistry";
 export * from "./nativeMathematicalOperations";
 export * from "./mathematicalTypes";
