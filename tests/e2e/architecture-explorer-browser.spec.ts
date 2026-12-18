@@ -116,3 +116,52 @@ test("MK-ARCH-12 responsive Theory navigation and native-only fallback",async({p
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
+
+test("MK-ARCH-13 offline portable AST inspection, exact literals, source spans and invalidation", async ({ page, context }) => {
+  await page.goto("/?m3dArchitecture=mathematical-kernel");
+  const panel = page.getByTestId("architecture-explorer-panel");
+  await panel.getByRole("button", { name: "AST explorer", exact: true }).click();
+  const ast = panel.getByTestId("architecture-ast-explorer");
+  const location = page.url();
+  const stored = await page.evaluate(() => localStorage.getItem("math3d.workbooks.v1"));
+  await context.setOffline(true);
+  try {
+    await ast.getByLabel("Expression", { exact: true }).fill("9007199254740993 + sin(x)^2");
+    await ast.getByRole("button", { name: "Parse expression", exact: true }).click();
+    await expect(ast.getByRole("status")).toContainText("AST v1 · 6 node occurrences");
+    const exact = ast.getByTestId("architecture-ast-node-root/0");
+    await exact.focus();
+    await page.keyboard.press("Enter");
+    await expect(exact).toHaveAttribute("aria-pressed", "true");
+    await expect(ast.getByTestId("architecture-ast-highlight")).toHaveText("9007199254740993");
+    await expect(ast.getByTestId("architecture-ast-node-json")).toContainText('"value": "9007199254740993"');
+    const hash = await ast.getByTestId("architecture-ast-hash").innerText();
+    expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    await ast.getByRole("button", { name: "Expand root/1", exact: true }).click();
+    await ast.getByRole("button", { name: "Expand root/1/0", exact: true }).click();
+    await ast.getByTestId("architecture-ast-node-root/1/0/0").click();
+    await expect(ast.getByTestId("architecture-ast-highlight")).toHaveText("x");
+    await expect(ast.getByTestId("architecture-ast-node-json")).toContainText('"id": "s_x"');
+    await ast.getByRole("button", { name: "Collapse root/1", exact: true }).click();
+    await expect(ast.getByTestId("architecture-ast-node-root/1")).toHaveAttribute("aria-pressed", "true");
+    await expect(ast.getByTestId("architecture-ast-highlight")).toHaveText("sin(x)^2");
+    await ast.getByText("Canonical AST JSON", { exact: true }).click();
+    const portable = JSON.parse((await ast.getByTestId("architecture-ast-json").textContent())!);
+    expect(portable.root.args[0]).toEqual({ kind: "integer", value: "9007199254740993" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
+    await ast.getByLabel("Expression", { exact: true }).fill("sin(y)");
+    await expect(ast.getByTestId("architecture-ast-hash")).toHaveCount(0);
+    await ast.getByRole("button", { name: "Parse expression", exact: true }).click();
+    await expect(ast.getByTestId("architecture-ast-diagnostic")).toContainText("Unknown symbol");
+    await expect(ast.getByTestId("architecture-ast-selected")).toHaveCount(0);
+    await ast.getByRole("button", { name: "Load example", exact: true }).click();
+    await ast.getByRole("button", { name: "Parse expression", exact: true }).click();
+    await expect(ast.getByTestId("architecture-ast-highlight")).toHaveText("x^2 + sin(x)");
+    await panel.getByRole("button", { name: "Architecture", exact: true }).click();
+    await panel.getByRole("button", { name: "AST explorer", exact: true }).click();
+    await expect(ast.getByTestId("architecture-ast-highlight")).toHaveText("x^2 + sin(x)");
+    expect(page.url()).toBe(location);
+    expect(await page.evaluate(() => localStorage.getItem("math3d.workbooks.v1"))).toBe(stored);
+  } finally { await context.setOffline(false); }
+});
