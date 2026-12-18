@@ -73,3 +73,27 @@ $kernel = Join-Path (Split-Path $ws) 'WolframKernel.exe'
 The command builds the CLI and writes a new private directory under `output/wolfram-d02/<run-id>/`. The five JSON receipts cover the kernel probe, exact arithmetic and calculus, two torus studies with 24 rings each, and a portable polynomial request. The exact checks include 2 + 2, 2^80 + 1, the derivative of a primitive of sin²(x) and the definite integral over [0, π]. The portable worker must return x³/3 for x². Each study uses the standard torus validator. The reports include the Git revision, script and bundle hashes, elapsed times, executable paths, WolframScript version and kernel version. Keep machine paths private.
 
 Only a successful run writes `complete.json`. Treat partial runs as incomplete. Successful local computation demonstrates technical availability for this development experiment. It does not establish redistribution rights or packaged-app qualification.
+
+## D-03 and D-04 · Compare Native with a local kernel
+
+Run the development check with the same environment as D-02. Allow several cold kernel starts.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --extended
+```
+
+The five D-02 stages run first. The additional receipts in the same private run directory are
+
+- `exact-values.json` compares eight fixed results. They cover 1/3 + 1/6, (2^80 + 1)/7, the negative and positive roots of x² − 2, the inverse of [[2,1],[1,2]], √(x²) over the reals, cancellation of (x² − 1)/(x − 1) with x ≠ 1, and the derivative of 1 − 4x + x³. Math3D checks the typed data, serializes it, reopens it and compares against Native. The two roots must pass signed interval checks. The fixed script accepts no user expression.
+- `isolation.json` records a deliberate cancellation. A disposable kernel changes a sentinel, assumptions and precision and writes a readiness file. The supervisor stops the owned process tree and checks that the reported kernel PID has exited. A new kernel must start clean. A machine with nonstandard startup assumptions can fail this check. Investigate before accepting the result.
+- `portable-recovery.json` requires the ordinary worker to return [−4, 0, 3] after cancellation.
+
+Only accept the extended run when `complete.json` lists all eight stages for the expected commit. The shared fingerprint hashes platform, architecture, executable paths, file sizes and modification times. An automatically selected kernel is recorded as auto in the fingerprint. Review the real kernel path and version in the exact receipt separately. Neither the fingerprint nor importing a file authenticates its origin.
+
+In Kernel Lab, open **API & CLI** and choose **Check Wolfram exact-values.json against Native** to repeat the eight comparisons offline. The file is treated as data. Unknown heads, invalid bindings, conflicting conditions and malformed matrices fail closed. The separate v1 value envelope leaves the existing portable request and scene formats unchanged. General symbolic solving, packaged Wolfram execution and automatic provider selection remain outside this check.
+
+## Native studies and operation coverage
+
+- Under **Exact rational functions**, reduce a quotient of univariate polynomials over Q, up to degree 32. The original denominator remains a domain constraint. Export the study and reopen it in Kernel Lab to recheck the reduction and see the open circle at x = 1. Graph2D also offers the preview for quotient expressions. A preview is withheld when the exclusions cannot all be located as rational points.
+- The algebraic real API accepts a degree 1–12 polynomial and an open rational interval containing one distinct root. The checker verifies the given interval and polynomial. Value equality can also compare different polynomial presentations. Unsupported proofs remain inconclusive.
+- **Export operation coverage** in **API & CLI** generates the scientific, portable and specialist inventory from the registries. It describes declared capabilities independently of installed runtimes. Only the integer polynomial derivative profiles cross the workflow boundary. The portable coefficient row trims trailing zeroes. The CAS workflow preserves its original output width. The Graph2D adapter returns the value and derivative at a safe integer point when both results are safe integers. Existing wider numeric workflows retain their previous behavior.

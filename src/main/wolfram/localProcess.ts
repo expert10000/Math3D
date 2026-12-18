@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -66,5 +67,91 @@ export function stopOwnedProcess(child: ChildProcess) {
     terminator.once("close", code => { if (code !== 0) child.kill(); });
   } else {
     try { process.kill(-pid, "SIGKILL"); } catch { child.kill(); }
+  }
+}
+
+type FailureCode="WL_UNAVAILABLE"|"WL_KERNEL"|"WL_LICENSE"|"WL_TIMEOUT"|"WL_CANCELLED"|
+  "WL_OUTPUT_LIMIT"|"WL_EXIT"|"WL_START";
+type Failure={ok:false;code:FailureCode;message:string};
+type Reply=Failure|{ok:true;stdout:string};
+const fail=(code:FailureCode,reason:string):Failure=>({ok:false,code,message:code+" · "+reason});
+
+export function wolframEnvironment(executable:string) {
+  const local=localWolframArgs(executable);
+  const describe=(file:string)=>{
+    const info=statSync(file);
+    return [path.resolve(file),info.size,info.mtimeMs];
+  };
+  // No activation data, user environment dump or raw path in the fingerprint.
+  const identity=[process.platform,process.arch,describe(executable),local[1]?describe(local[1]):"auto"];
+  return {local,fingerprint:createHash("sha256").update(JSON.stringify(identity)).digest("hex")};
+}
+
+function diagnostic(text:string) {
+  if(/location could not be determined|kernelpath|no wolfram product/i.test(text))
+    return fail("WL_KERNEL","WolframScript found no local kernel. Check its configured path.");
+  if(/activat(?:ion|e|ed)|please sign in|licen[cs]e|entitlement|mathematica password|wolfram id/i.test(text))
+    return fail("WL_LICENSE","Check local Wolfram Engine activation and license availability.");
+  if(/\$TimedOut|\$Aborted/.test(text))return fail("WL_TIMEOUT","Wolfram stopped before completing the job.");
+}
+
+/** Main-process only. Every job gets its own process tree. Wait for close before
+ * releasing its slot, even after cancellation, timeout or excessive output. */
+export function superviseLocalProcess(executable:string,cwd:string,args:string[],timeoutMs:number,
+  signal:AbortSignal,maxBytes:number):Promise<Reply> {
+  const cancelled=()=>fail("WL_CANCELLED","Wolfram computation cancelled.");
+  if(signal.aborted)return Promise.resolve(cancelled());
+  return new Promise(resolve=>{
+    const child=spawn(executable,args,{cwd,windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"],
+      detached:process.platform!=="win32"});
+    const stdout:Buffer[]=[],stderr:Buffer[]=[];
+    const details=()=>Buffer.concat([...stderr,...stdout]).toString("utf8");
+    let received=0,stopped:Failure|undefined;
+    function stop(reason:Failure) {
+      if(stopped)return;
+      stopped=reason;
+      stopOwnedProcess(child);
+    }
+    const abort=()=>stop(cancelled());
+    signal.addEventListener("abort",abort,{once:true});
+    const timer=setTimeout(()=>stop(diagnostic(details())??
+      fail("WL_TIMEOUT","Wolfram did not respond within "+timeoutMs/1000+" seconds.")),timeoutMs);
+    function collect(target:Buffer[],chunk:Buffer) {
+      if(stopped)return;
+      received+=chunk.length;
+      if(received>maxBytes)stop(fail("WL_OUTPUT_LIMIT","Wolfram exceeded the output limit."));
+      else target.push(chunk);
+    }
+    child.stdout.on("data",chunk=>collect(stdout,chunk));
+    child.stderr.on("data",chunk=>collect(stderr,chunk));
+    child.once("error",()=>{stopped??=fail("WL_START","Could not start WolframScript.");});
+    child.once("close",code=>{
+      clearTimeout(timer);
+      signal.removeEventListener("abort",abort);
+      if(stopped)return resolve(stopped);
+      const output=Buffer.concat(stdout).toString("utf8");
+      // A successful JSON record contains kernelPath, which is also a CLI error keyword.
+      const error=diagnostic(code===0 && /^\s*(?:MATH3D_|[{"\[]|4\s*$)/.test(output)
+        ?Buffer.concat(stderr).toString("utf8"):details());
+      if(error)return resolve(error);
+      if(code!==0)return resolve(fail("WL_EXIT","WolframScript failed with exit code "+code+"."));
+      resolve({ok:true,stdout:output});
+    });
+  });
+}
+
+export async function runLocalWolfram(executable:string,cwd:string,mode:string[],kernelSeconds:number,
+  timeoutMs:number,signal:AbortSignal,qualification=false,maxBytes=96*1024) {
+  if(qualification){
+    timeoutMs=QUALIFICATION_TIMEOUT_MS;
+    kernelSeconds=QUALIFICATION_KERNEL_SECONDS;
+  }
+  try {
+    const {local,fingerprint}=wolframEnvironment(executable);
+    const args=[...local,"-timeout",String(kernelSeconds),"-charset","UTF8",...mode];
+    const reply=await superviseLocalProcess(executable,cwd,args,timeoutMs,signal,maxBytes);
+    return {...reply,fingerprint};
+  } catch(error) {
+    return fail("WL_KERNEL",error instanceof Error?error.message:"Invalid local kernel.");
   }
 }
