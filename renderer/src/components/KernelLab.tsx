@@ -1,3 +1,4 @@
+import { ExactStudies } from "./ExactStudies";
 import { RationalStudy } from "./RationalStudy";
 import { MathExpressionEditor } from "./MathExpressionEditor";
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -169,6 +170,7 @@ export function KernelLab(props:Props) {
         {policyChanged&&<p>Saved result uses different settings. Run again to apply the selected policy.</p>}
         {notice&&<p role="status">{notice}</p>}
       </form>
+      <ExactStudies/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
       <details className="lab-card"><summary>Saved runs and timings ({history.length})</summary>
