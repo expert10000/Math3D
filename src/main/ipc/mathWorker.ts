@@ -12,7 +12,7 @@ function command(provider: Provider, rootDir:string, packaged:boolean) {
   if (provider === "sage") {
     const script = path.join(root, "sage_worker.py");
     if (process.platform === "win32" && !process.env.MATH3D_SAGE) {
-      const file = script.replace(/^([a-z]):/i, (_, drive: string) => "/mnt/" + drive.toLowerCase()).replaceAll("\\", "/");
+      const file = script.replace(/^([a-z]):/i, (_, drive: string) => "/mnt/" + drive.toLowerCase()).replace(/\\/g, "/");
       return ["wsl.exe", "--exec", "sage", "-python", file];
     }
     return [process.env.MATH3D_SAGE || "sage", "-python", script];

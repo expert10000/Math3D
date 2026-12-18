@@ -16,7 +16,7 @@ export type MathBridge = {
   cancel(id: string): Promise<void>;
 };
 export function supported(provider: Provider, method: Method) {
-  return Object.hasOwn(capabilities, provider) && (capabilities[provider] as readonly string[]).includes(method);
+  return Object.prototype.hasOwnProperty.call(capabilities, provider) && (capabilities[provider] as readonly string[]).includes(method);
 }
 export function matrixMethod(method: Method) {
   return ["rank", "determinant", "inverse", "eigenvalues", "singularValues"].includes(method);
