@@ -33,3 +33,38 @@ test("Kernel Lab verifies, plots, reopens and transfers a mathematical snapshot"
     await expect.poll(()=>ctx.page.evaluate(()=>localStorage.getItem("math3d.workbooks.v1"))).toContain("Kernel Lab execution snapshot");
   } finally {await closeSurfaceApp(ctx);}
 });
+
+test("theorem links and saved journeys retain checked results across restart",async()=>{
+  let ctx=await launchSurfaceApp();
+  try{
+    await resetSurfaceAppState(ctx.page);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Theorem graph",exact:true}).click();
+    const graph=ctx.page.getByRole("region",{name:"Mathematical theorems"});
+    await graph.getByRole("button",{name:"Gauss equation",exact:true}).first().click();
+    await expect(graph.getByTestId("architecture-dependency-details")).toContainText("EG − F²");
+    await ctx.page.getByRole("button",{name:"Journey builder",exact:true}).click();
+    let builder=ctx.page.getByRole("region",{name:"Scientific journey",exact:true});
+    await builder.getByRole("button",{name:"Run journey"}).click();
+    await expect(builder).toContainText("Journey complete");
+    await expect(builder.locator("output").last()).toHaveText("3*x^2-3");
+    await expect(builder.getByRole("img",{name:"Plot curve"})).toBeVisible();
+    await builder.getByRole("button",{name:"Save journey"}).click();
+    await expect(builder).toContainText("Journey saved locally");
+    const profile=ctx.profileDir;
+    await ctx.app.close();
+    ctx=await launchSurfaceApp({},profile);
+    await open(ctx.page);
+    await ctx.page.getByRole("button",{name:"Journey builder",exact:true}).click();
+    builder=ctx.page.getByRole("region",{name:"Scientific journey",exact:true});
+    await builder.getByRole("button",{name:"Reopen journey"}).click();
+    await builder.getByRole("button",{name:"Replay journey"}).click();
+    await expect(builder).toContainText("Replay matched");
+    await builder.getByRole("button",{name:"Torus example"}).click();
+    await expect(builder.locator("output")).toHaveCount(0);
+    await builder.getByRole("button",{name:"Run journey"}).click();
+    await expect(builder).toContainText("numerical-agreement");
+    await builder.getByRole("button",{name:"Create journey Workbook"}).click();
+    await expect.poll(()=>ctx.page.evaluate(()=>localStorage.getItem("math3d.workbooks.v1"))).toContain("Reproducibility manifest");
+  }finally{await closeSurfaceApp(ctx);}
+});

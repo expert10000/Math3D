@@ -20,3 +20,11 @@ The CLI has a Native inventory. The typed API in renderer/src/kernel/mathJourney
 Use `let f = x^2-1` or `define f = x^2-1` for Q[x]. Write `id = command source` for differentiate, evaluate (exact polynomial normalization), integrate (zero constant), solve (distinct rational roots), quadrature ([0,1]), plot, verify and show. The special command `K = curvature torus` calls the Native two-jet geometry kernel at (0,0) with R=4 and r=2. Verify requires a successful independent check. Plot exports an SVG path. No scripts or dynamic calls are accepted.
 
 Receipts retain the definition, result links, checks, F08 jobs and a replay manifest. Replay recomputes and compares source, engine version, comparison provider and per-step result hashes including verdict. Exact hash matching can flag floating-point differences between hosts even when the analytic tolerance passes. Hashes detect changes and do not authenticate authors.
+
+## Interactive use
+
+Open Kernel Lab and choose **Theorem graph** to navigate five mathematical justifications and their prerequisites. Use **Journey builder** to start with Algebra or Torus, enter DSL or paste a JSON definition. Select an engine, apply the current runtime restrictions, and add named outputs using earlier steps. Structured edits switch the editor to JSON. Run, inspect job evidence and export the definition or complete receipt. Save stores one local definition with its last manifest. Reopen and replay regenerate the results. Editing invalidates prior evidence. Creating a Workbook copies the definition, named outputs and manifest into the existing stages.
+
+## Local conformance evidence
+
+[native-linux-smoke.json](native-linux-smoke.json) captures one Linux x64 host using Node 24, TypeScript CommonJS output and the benchmark source introduced in 2e16ac6. All 13 fixtures passed one initial call and 20 warm trials each. These measurements cover the source implementation on this host. Desktop packaging, startup and comparisons against other engines require separate experiments.

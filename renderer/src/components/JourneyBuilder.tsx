@@ -1,0 +1,141 @@
+import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
+import {structuralHash} from "@math3d/core";
+import {WORKBOOK_STAGE_ORDER,type Workbook} from "@math3d/workbook";
+import {commands,examples,parseJourney,runJourney,validateJourney,type Journey,type Receipt,type Manifest,type Step} from "../kernel/mathJourney";
+import {providers} from "../kernel/mathRuntime";
+import {runtimeSnapshot,subscribeRuntime} from "../kernel/mathPreferences";
+
+const key="math3d.journey.v1";
+const json=(value:unknown)=>JSON.stringify(value,null,2);
+function Download({name,data}:{name:string;data:unknown}){
+  return <a download={name} href={"data:application/json,"+encodeURIComponent(json(data))}>{name}</a>;
+}
+function workbook(receipt:Receipt):Workbook{
+  const id=()=>crypto.randomUUID();
+  const book:Workbook={id:id(),title:"Scientific journey",updatedAt:Date.now(),
+    stages:WORKBOOK_STAGE_ORDER.map(stage=>({...stage,blocks:[]}))};
+  book.stages[0].blocks.push({id:id(),type:"text",title:"Journey definition",text:json(receipt.journey)});
+  for(const record of receipt.records.filter(r=>receipt.journey.outputs.includes(r.id))){
+    book.stages[1].blocks.push({id:id(),type:"text",title:record.id,text:record.formula??json(record.value)});
+  }
+  book.stages[3].blocks.push({id:id(),type:"text",title:"Reproducibility manifest",text:json(receipt.manifest)});
+  return book;
+}
+export function JourneyBuilder({onWorkbook}:{onWorkbook?:(book:Workbook)=>void}){
+  const {inventory,policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const [text,setText]=useState<string>(examples.algebra);
+  const [receipt,setReceipt]=useState<Receipt>();
+  const [pin,setPin]=useState<Manifest>();
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [op,setOp]=useState<Step["op"]>("differentiate");
+  const [id,setId]=useState("next");
+  const [input,setInput]=useState("");
+  const [revision,setRevision]=useState(1);
+  const controller=useRef<AbortController|null>(null);
+  useEffect(()=>()=>controller.current?.abort(),[]);
+  const parsed=useMemo(()=>{
+    try{return {journey:parseJourney(text,undefined,"real",revision)};}
+    catch(error){return {error:String(error)};}
+  },[text,revision]);
+  const j=parsed.journey;
+  function edit(value:string){
+    setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
+  }
+  function change(patch:Partial<Journey>){
+    if(!j)return;
+    try{edit(json(validateJourney({...j,...patch,revision:j.revision+1})));}
+    catch(e){setMessage(String(e));}
+  }
+  const literal=op==="let"||op==="define";
+  const source=op==="curvature"?"torus":literal?input:input||j?.steps[0]?.id||"";
+  function append(){
+    if(!j)return;
+    change({steps:[...j.steps,{id,op,input:source}],outputs:[...j.outputs,id]});
+    setId("step"+(j.steps.length+2));
+  }
+  async function run(replay?:Manifest){
+    if(!j||controller.current)return;
+    const job=new AbortController();
+    controller.current=job;
+    setBusy(true);setReceipt(undefined);setMessage("Running…");
+    try{
+      const snapshot=runtimeSnapshot();
+      const result=await runJourney(j,{inventory,bridge:window.mathExecution,signal:job.signal,replay,
+        current:()=>runtimeSnapshot()===snapshot?structuralHash(j):null});
+      setReceipt(result);setPin(result.manifest);setMessage(replay?"Replay matched":"Journey complete");
+    }catch(error){setMessage(job.signal.aborted?"Cancelled":String(error));}
+    finally{controller.current=null;setBusy(false);}
+  }
+  function save(){
+    try{
+      if(!j)return;
+      const data=JSON.stringify({journey:j,manifest:pin});
+      localStorage.setItem(key,data);setMessage("Journey saved locally");
+    }catch(e){setMessage(String(e));}
+  }
+  function reopen(){
+    try{
+      const raw=localStorage.getItem(key);
+      if(!raw||raw.length>200000)throw Error("No valid saved journey");
+      const data=JSON.parse(raw);
+      const journey=validateJourney(data.journey);
+      if(data.manifest&&data.manifest.sourceHash!==structuralHash(journey))throw Error("Saved source changed");
+      edit(json(journey));setPin(data.manifest);setMessage("Journey reopened. Run to regenerate results.");
+    }catch(e){setMessage(String(e));}
+  }
+  const blocked=j&&((policy.offline&&!j.policy.offline)||(policy.openSource&&!j.policy.openSource)||
+    (policy.exact&&!j.policy.exact)||(policy.highPrecision&&!j.policy.highPrecision)||(policy.verify&&!j.policy.verify));
+  return <section className="kernel-lab" aria-label="Scientific journey">
+    <article className="lab-card">
+      <h3>Journey builder</h3>
+      <fieldset disabled={busy}>
+        <button type="button" onClick={()=>edit(examples.algebra)}>Algebra example</button>
+        <button type="button" onClick={()=>edit(examples.torus)}>Torus example</button>
+        <button type="button" onClick={reopen}>Reopen journey</button>
+        <label>Steps or journey JSON<textarea rows={9} style={{width:"100%",fontFamily:"monospace"}} maxLength={80000}
+          value={text} onChange={e=>edit(e.target.value)}/></label>
+        <p>Declare a polynomial with let f = x^2. Refer to it with d = differentiate f. Use earlier IDs only.</p>
+        {j&&<>
+          <label>Engine<select value={j.policy.provider} onChange={e=>change({policy:{...j.policy,provider:e.target.value as Journey["policy"]["provider"]}})}>
+            {providers.map(p=><option key={p} value={p}>{p} · {inventory[p]?.available?inventory[p]?.version:"unavailable"}</option>)}</select></label>
+          <label>Domain<select value={j.domain} onChange={e=>change({domain:e.target.value as Journey["domain"]})}>
+            <option value="real">Real x</option><option value="positive">Positive x</option></select></label>
+          <button type="button" onClick={()=>change({policy:{...policy,provider:policy.provider==="auto"?j.policy.provider:policy.provider,fallback:false}})}>Apply runtime policy</button>
+          <h4>Add an output step</h4>
+          <label>Step ID<input value={id} maxLength={32} onChange={e=>setId(e.target.value)}/></label>
+          <label>Command<select value={op} onChange={e=>{setOp(e.target.value as Step["op"]);setInput("");}}>
+            {commands.map(c=><option key={c}>{c}</option>)}</select></label>
+          {literal?<label>Polynomial<input value={input} onChange={e=>setInput(e.target.value)}/></label>:
+            op!=="curvature"&&<label>Input step<select value={source} onChange={e=>setInput(e.target.value)}>
+              {j.steps.map(s=><option key={s.id}>{s.id}</option>)}</select></label>}
+          <button type="button" onClick={append}>Add step</button>
+          <button type="button" onClick={save}>Save journey</button>
+          <Download name="journey.json" data={j}/>
+          {blocked?<p>Apply your runtime restrictions before running this definition.</p>:<>
+            <button type="button" className="lab-run" onClick={()=>void run()}>Run journey</button>
+            {pin&&<button type="button" onClick={()=>void run(pin)}>Replay journey</button>}
+          </>}
+        </>}
+      </fieldset>
+      {busy&&<button type="button" onClick={()=>controller.current?.abort()}>Cancel journey</button>}
+      <p role="status">{parsed.error||message}</p>
+    </article>
+    <article className="lab-card">
+      <h3>Dependencies and results</h3>
+      {j&&<><p>Revision {j.revision} · {j.policy.provider} · {j.domain} · outputs {j.outputs.join(", ")}</p>
+        <ol>{j.steps.map((s,i)=>{
+          const r=receipt?.records[i];
+          return <li key={s.id}><strong>{s.id}</strong> ← {s.op} <code>{s.input}</code>
+            {r&&<><output className="lab-formula">{r.formula??json(r.value)}</output>
+              {r.check&&<p>{r.check.status} · {r.check.detail}</p>}
+              {r.plot&&<svg viewBox="0 0 500 190" role="img" aria-label={"Plot "+s.id}>
+                <path d={r.plot.path} fill="none" stroke="currentColor" strokeWidth="2"/></svg>}
+              {r.run&&<details><summary>Job and provenance</summary><pre className="architecture-json">{json(r.run)}</pre></details>}</>}
+          </li>;
+        })}</ol></>}
+      {receipt&&<><Download name="receipt.json" data={receipt}/>
+        {onWorkbook&&<button type="button" onClick={()=>onWorkbook(workbook(receipt))}>Create journey Workbook</button>}</>}
+    </article>
+  </section>;
+}

@@ -13,6 +13,7 @@ on:
       - "renderer/src/kernel/algorithmTrace.ts"
       - "renderer/src/components/KernelLab.tsx"
       - "renderer/src/components/TheoremExplorer.tsx"
+      - "renderer/src/components/JourneyBuilder.tsx"
       - "renderer/src/components/Architecture*Explorer*.tsx"
       - "renderer/src/components/AlgorithmExplorer.tsx"
       - "renderer/src/components/ProviderExplorer.tsx"
