@@ -1,5 +1,5 @@
 import {
-  addExact, multiplyExact, createExactMathematicalMatrix, createMathematicalPolynomial, determinantMathematicalMatrix,
+  invertMathematicalMatrix, gcdMathematicalPolynomials, addExact, multiplyExact, createExactMathematicalMatrix, createMathematicalPolynomial, determinantMathematicalMatrix,
   differentiateMathematicalPolynomial, factorMathematicalPolynomial, integrateMathematicalPolynomial,
   integrateMathematicalNumeric, mathematicalPolynomialToAst, makeExactRational, mathematicalPolynomialFromAst, multiplyMathematicalPolynomials,
   parseMathematicalExpression, rankMathematicalMatrix, type MathematicalAst,
@@ -41,6 +41,11 @@ export function nativeOperation(r: Request) {
   if (!validRequest("native", r)) throw Error("Unsupported Native request");
   if (matrixMethod(r.method)) {
     const m = createExactMathematicalMatrix(r.rows.map(row => row.map(exact)));
+    if (r.method === "inverse") {
+      const result = invertMathematicalMatrix(m);
+      if (!result.inverse || !result.verified) throw Error("Singular matrix or inverse budget exhausted");
+      return result.inverse.values.map(row => row.map(display));
+    }
     if (r.method === "rank") {
       const rank = rankMathematicalMatrix(m).rank;
       if (rank !== null) return String(rank);
@@ -68,9 +73,13 @@ export function nativeOperation(r: Request) {
       if (!result.primitive) throw Error("Native integral incomplete");
       return coefficients(result.primitive);
     }
+    case "derivativeGcd": return coefficients(gcdMathematicalPolynomials(p, differentiateMathematicalPolynomial(p)));
+    case "rationalRoots":
     case "factor": {
       const f = factorMathematicalPolynomial(p);
       if (f.status !== "complete") throw Error(f.message || "Native factorization incomplete");
+      if (r.method === "rationalRoots") return f.factors.flatMap(q =>
+        q.root && (r.domain === "real" || BigInt(exact(display(q.root)).numerator) > 0n) ? [display(q.root)] : []);
       return [[display(f.unit)], ...f.factors.flatMap(q => Array<string[]>(q.multiplicity).fill(coefficients(q.polynomial)))];
     }
     default: throw Error("Unsupported Native operation");
@@ -108,7 +117,18 @@ export function normalizeOutput(r: Request, value: unknown) {
     if (coefficients(product).join() !== coefficients(polynomial(r.rows[0])).join()) invalid();
     return { ...base, kind: "factors", value: value as string[][] };
   }
-  if (method === "solve") {
+  if (method === "inverse") {
+    const n = r.rows.length;
+    if (!Array.isArray(value) || value.length !== n || !value.every(row => vector(row) && row.length === n)) invalid();
+    const inverse = (value as string[][]).map(row => row.map(exact));
+    for (let i=0; i<n; i++) for (let j=0; j<n; j++) {
+      const entry = r.rows[i].reduce<MathematicalExactValue>((sum, c, k) =>
+        addExact(sum, multiplyExact(exact(c), inverse[k][j])), exact("0"));
+      if (display(entry) !== (i === j ? "1" : "0")) invalid();
+    }
+    return { ...base, kind: "matrix", value: inverse.map(row => row.map(display)) };
+  }
+  if (method === "solve" || method === "rationalRoots") {
     if (!Array.isArray(value) || value.length > 12 || !value.every(x => rational(x, 256)))
       throw Error("Only rational solutions are supported");
     const roots = value.map(x => display(exact(x)));
@@ -119,7 +139,7 @@ export function normalizeOutput(r: Request, value: unknown) {
         (acc, c) => addExact(multiplyExact(acc, exact(x)), exact(c)), exact("0"));
       if (display(evaluated) !== "0") invalid();
     }
-    return { ...base, kind: "roots", value: roots };
+    return { ...base, kind: "roots", value: roots.sort() };
   }
   if (matrixMethod(method) || method === "limit") {
     if (!rational(value, 256)) invalid();

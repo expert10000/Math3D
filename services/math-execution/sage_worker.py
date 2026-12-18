@@ -14,8 +14,10 @@ def run(request):
     if method == "probe":
         return version
     rows = [[QQ(c) for c in row] for row in request["rows"]]
-    if method in ("rank", "determinant"):
+    if method in ("rank", "determinant", "inverse"):
         m = matrix(QQ, rows)
+        if method == "inverse":
+            return [[str(c) for c in row] for row in m.inverse().rows()]
         return str(m.rank() if method == "rank" else m.det())
     p = PolynomialRing(QQ, "x")(rows[0])
     if method == "factor":
@@ -23,9 +25,18 @@ def run(request):
         return [[str(f.unit())]] + [coefficients(q) for q, count in f for _ in range(count)]
     if method == "differentiate":
         return coefficients(p.derivative())
-    if method == "simplify":
+    if method == "integrate":
+        return coefficients(p.integral())
+    if method == "limit":
+        return str(p[0])
+    if method == "derivativeGcd":
+        return coefficients(p.gcd(p.derivative()).monic())
+    if method == "rationalRoots":
+        return [str(x) for x in p.roots(multiplicities=False) if request["domain"] == "real" or x > 0]
+    if method in ("simplify", "expand"):
         return coefficients(p)
     raise ValueError("unsupported operation")
 
 
-print(json.dumps(run(json.load(sys.stdin))))
+if __name__ == "__main__":
+    print(json.dumps(run(json.load(sys.stdin))))

@@ -1,8 +1,8 @@
 // Q[x] in ascending powers, or rectangular matrices over Q. No source text crosses IPC.
 const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as const;
 export const capabilities = {
-  native: [...common, "quadrature", "integrate", "expand", "limit"],
-  sage: common,
+  native: [...common, "inverse", "rationalRoots", "derivativeGcd", "quadrature", "integrate", "expand", "limit"],
+  sage: [...common, "inverse", "rationalRoots", "derivativeGcd", "integrate", "limit", "expand"],
   python: [...common, "integrate", "expand", "limit", "evaluate50", "singularValues", "quadrature", "root", "minimum", "interpolate", "ode"],
   wolfram: [...common, "fullSimplify", "expand", "integrate", "limit", "solve"],
 } as const;
@@ -19,7 +19,7 @@ export function supported(provider: Provider, method: Method) {
   return Object.hasOwn(capabilities, provider) && (capabilities[provider] as readonly string[]).includes(method);
 }
 export function matrixMethod(method: Method) {
-  return ["rank", "determinant", "singularValues"].includes(method);
+  return ["rank", "determinant", "inverse", "singularValues"].includes(method);
 }
 export function rational(x: unknown, digits = 12): x is string {
   return typeof x === "string" && x.length <= digits * 2 + 2 &&
@@ -30,9 +30,9 @@ export function validRequest(provider: Provider, r: Request) {
       !["positive","real"].includes(r.domain) || Object.keys(r).length !== 3 ||
       !Array.isArray(r.rows) || !Array.isArray(r.rows[0])) return false;
   const n = r.rows[0].length;
-  if (!n || r.rows.length > 8 || r.rows.some(row => !Array.isArray(row) ||
-      row.length !== n || !row.every(x => rational(x)))) return false;
-  if (matrixMethod(r.method)) return n <= 8 && (r.method !== "determinant" || n === r.rows.length);
+  if (!n || n > 13 || r.rows.length > 8 || Object.keys(r.rows).length !== r.rows.length || r.rows.some(row => !Array.isArray(row) ||
+      row.length !== n || Object.keys(row).length !== n || !row.every(x => rational(x)))) return false;
+  if (matrixMethod(r.method)) return n <= 8 && (!["determinant","inverse"].includes(r.method) || n === r.rows.length);
   if (n > 1 && /^-?0(\/|$)/.test(r.rows[0][n-1])) return false;
-  return r.rows.length === 1 && n <= 13 && !(["factor", "solve"].includes(r.method) && n === 1);
+  return r.rows.length === 1 && n <= 13 && !(["factor", "solve", "rationalRoots", "derivativeGcd"].includes(r.method) && n === 1);
 }
