@@ -8,20 +8,27 @@ import { ARCHITECTURE_PROJECTION, ARCHITECTURE_NATIVE_SOURCE_IDS, architectureIm
 const root=fileURLToPath(new URL("../../",import.meta.url));
 describe("MK-ARCH-05 source navigation",()=>{
   it("has actual checked-in source files and exported symbols for every reference",()=>{
+    // The catalog has many links into the same source file. Parse each immutable
+    // checked-in file once per test, while still asserting every individual link.
+    const exportedNamesByPath = new Map<string, (string | undefined)[]>();
     for(const entry of ARCHITECTURE_PROJECTION.entries) {
       if(entry.origin==="native-source") for(const file of entry.source.testReferences)
         expect(existsSync(resolve(root,file)),file).toBe(true);
       for(const implementation of architectureImplementations(entry)) for(const ref of implementation.sourceLinks) {
         const path=resolve(root,ref.path);
         expect(existsSync(path),ref.path).toBe(true);
-        const source=ts.createSourceFile(path,readFileSync(path,"utf8"),ts.ScriptTarget.Latest,true);
-        const names=source.statements.flatMap(statement=>{
-          const modifiers=ts.canHaveModifiers(statement)?ts.getModifiers(statement):undefined;
-          if(!modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword))return [];
-          if(ts.isVariableStatement(statement))return statement.declarationList.declarations.map(d=>d.name.getText(source));
-          if(ts.isFunctionDeclaration(statement)||ts.isClassDeclaration(statement))return [statement.name?.text];
-          return [];
-        });
+        let names = exportedNamesByPath.get(path);
+        if (!names) {
+          const source=ts.createSourceFile(path,readFileSync(path,"utf8"),ts.ScriptTarget.Latest,true);
+          names=source.statements.flatMap(statement=>{
+            const modifiers=ts.canHaveModifiers(statement)?ts.getModifiers(statement):undefined;
+            if(!modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword))return [];
+            if(ts.isVariableStatement(statement))return statement.declarationList.declarations.map(d=>d.name.getText(source));
+            if(ts.isFunctionDeclaration(statement)||ts.isClassDeclaration(statement))return [statement.name?.text];
+            return [];
+          });
+          exportedNamesByPath.set(path, names);
+        }
         expect(names,`${ref.path}:${ref.symbol}`).toContain(ref.symbol);
         expect(architectureSourceUrl(ref)).toContain(ARCHITECTURE_SOURCE_REFERENCE_REVISION);
       }
