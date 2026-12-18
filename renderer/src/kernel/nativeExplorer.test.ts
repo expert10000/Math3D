@@ -29,3 +29,12 @@ it("recomputes active sides and gradient residuals for both methods",()=>{
     assert.equal(optimizationStudy({...boxExample,method,upper:"-1"}).status,"invalid");
   }
 });
+
+import {precisionStudy} from "./nativeStudyPrecision";
+it("measures cancellation and hidden rounding before any floating reference conversion",()=>{
+  assert.equal(precisionStudy("(x+1)-x","10000000000000000",10).rows[1].absolute,"1");
+  const tenth=precisionStudy("x","0.1",6);
+  assert.equal(tenth.rows[0].absolute,"0");
+  assert.equal(tenth.rows[1].absolute,"1/180143985094819840");
+  assert.equal(precisionStudy("x","0",4).rows[1].relative,"undefined at zero");
+});

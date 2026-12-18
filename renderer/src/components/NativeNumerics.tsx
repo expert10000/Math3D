@@ -1,5 +1,6 @@
+import {precisionStudy} from "../kernel/nativeStudyPrecision";
 import {useState} from "react";
-import {certifyArithmeticRoot,evaluateWithPrecision,exactMathematicalDecimal,integrateEmbedded,
+import {certifyArithmeticRoot,exactMathematicalDecimal,integrateEmbedded,
   parseMathematicalExpression} from "@math3d/core";
 import {exactText} from "../kernel/rationalStudy";
 
@@ -9,7 +10,8 @@ export function NativeNumerics(){
   const [text,setText]=useState(examples.precision),[point,setPoint]=useState("10000000000000000");
   const [lo,setLo]=useState("1"),[hi,setHi]=useState("2"),[cuts,setCuts]=useState("");
   const [places,setPlaces]=useState("16"),[summary,setSummary]=useState(""),[detail,setDetail]=useState("");
-  function clear(){setSummary("");setDetail("");}
+  const [precision,setPrecision]=useState<ReturnType<typeof precisionStudy>>();
+  function clear(){setPrecision(undefined);setSummary("");setDetail("");}
   function run(){
     clear();
     try{
@@ -17,13 +19,8 @@ export function NativeNumerics(){
       if(!p.ok)throw Error(p.diagnostic.message);
       const n=Number(places);
       if(mode==="precision"){
-        const x=exactMathematicalDecimal(point);
-        const exact=evaluateWithPrecision(p.ast,{mode:"exact"},{x});
-        const rounded=evaluateWithPrecision(p.ast,{mode:"decimal",places:n},{x});
-        const binary=evaluateWithPrecision(p.ast,{mode:"binary64"},{x:Number(point)});
-        if(typeof exact.value==="number"||typeof rounded.value==="number")throw Error("Invalid precision.");
-        setSummary(["Exact · "+exactText(exact.value),"Decimal ("+n+" places, ties to even) · "+exactText(rounded.value),
-          "Binary64 · "+binary.value].join("\n"));
+        const comparison=precisionStudy(text,point,n);
+        setPrecision(comparison);setSummary("Exact reference · "+comparison.reference);
       }else if(mode==="root"){
         const bracket={lower:exactMathematicalDecimal(lo),upper:exactMathematicalDecimal(hi)};
         const r=certifyArithmeticRoot(p.ast,"x",bracket,n);
@@ -42,7 +39,7 @@ export function NativeNumerics(){
       }
     }catch(error){setSummary(String(error));}
   }
-  return <details className="lab-card"><summary>Precision, root enclosures and quadrature</summary>
+  return <details className="lab-card native-study"><summary>Precision, root enclosures and quadrature</summary>
     <form onChange={clear} onSubmit={e=>{e.preventDefault();run();}}>
       <label>Numerical study<select value={mode} onChange={e=>{
         const m=e.target.value as keyof typeof examples;
@@ -61,6 +58,13 @@ export function NativeNumerics(){
       <button type="submit">Run numerical study</button>
     </form>
     <pre className="architecture-json" role="status">{summary}</pre>
+    {precision&&<>
+      <h4>Error and precision inspector</h4>
+      <p>Errors use exact fractions. Decimal operations round ties to even.</p>
+      {precision.rows.map(row=><details key={row.label} open><summary>{row.label} · {row.value}</summary>
+        <dl><dt>Absolute error</dt><dd>{row.absolute}</dd><dt>Relative error</dt><dd>{row.relative}</dd></dl>
+      </details>)}
+    </>}
     {detail&&<details><summary>Inspect numerical evidence</summary><pre className="architecture-json">{detail}</pre></details>}
   </details>;
 }
