@@ -20,6 +20,20 @@ def run(request):
             return [[str(c) for c in row] for row in m.inverse().rows()]
         return str(m.rank() if method == "rank" else m.det())
     p = PolynomialRing(QQ, "x")(rows[0])
+    outer = request.get("outer")
+    if outer == "sqrtSquare":
+        if all(request["domain"] == "positive" or i % 2 == 0 for i in p.exponents()):
+            if all(c >= 0 for c in p.list()):
+                return "identity"
+            if all(c <= 0 for c in p.list()):
+                return "negate"
+        return "abs"
+    if outer:
+        from sage.all import SR, sin, cos, exp
+        x = SR.var("x")
+        f, g, name = {"sin": (sin, cos, "cos"), "cos": (cos, sin, "sin"), "exp": (exp, exp, "exp")}[outer]
+        multiplier = (f(p(x)).diff(x) / g(p(x))).simplify_rational()
+        return {"factor": name, "multiplier": coefficients(p.parent()(multiplier))}
     if method == "factor":
         f = p.factor()
         return [[str(f.unit())]] + [coefficients(q) for q, count in f for _ in range(count)]

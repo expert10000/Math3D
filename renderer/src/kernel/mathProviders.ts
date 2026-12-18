@@ -25,9 +25,22 @@ function coefficients(p: MathematicalPolynomial): string[] {
 }
 export function fromPolynomialAst(ast: MathematicalAst, method: Method, domain: Request["domain"]): Request {
   if (matrixMethod(method)) throw Error("Matrix required");
-  const converted = mathematicalPolynomialFromAst(ast, "x", "Q");
+  let outer: Request["outer"];
+  let root = ast.root;
+  if (root.kind === "call") {
+    const arg = root.args[0];
+    if (method === "differentiate" && (root.name === "sin" || root.name === "cos" || root.name === "exp")) {
+      outer = root.name;
+      root = arg;
+    } else if (["simplify","fullSimplify"].includes(method) && root.name === "sqrt" &&
+        arg.kind === "power" && arg.exponent.kind === "integer" && arg.exponent.value === "2") {
+      outer = "sqrtSquare";
+      root = arg.base;
+    }
+  }
+  const converted = mathematicalPolynomialFromAst({ ...ast, root }, "x", "Q");
   if (!converted.polynomial) throw Error(converted.message);
-  return { method, domain, rows: [coefficients(converted.polynomial)] };
+  return { method, domain, ...(outer ? { outer } : {}), rows: [coefficients(converted.polynomial)] };
 }
 export function parseOperation(text: string, method: Method, domain: Request["domain"]): Request {
   if (text.length > 2048) throw Error("Input too long");
@@ -56,6 +69,17 @@ export function nativeOperation(r: Request) {
     throw Error("Native matrix budget exhausted");
   }
   const p = polynomial(r.rows[0]);
+  if (r.outer === "sqrtSquare") {
+    const fixedSign = p.terms.every(t => r.domain === "positive" || t.exponent % 2 === 0);
+    if (fixedSign && p.terms.every(t => !display(t.coefficient).startsWith("-"))) return "identity";
+    if (fixedSign && p.terms.every(t => display(t.coefficient).startsWith("-"))) return "negate";
+    return "abs";
+  }
+  if (r.outer) {
+    const d = coefficients(differentiateMathematicalPolynomial(p));
+    return { factor: r.outer === "sin" ? "cos" : r.outer === "cos" ? "sin" : "exp",
+      multiplier: r.outer === "cos" ? d.map(c => display(multiplyExact(exact("-1"), exact(c)))) : d };
+  }
   switch (r.method) {
     case "quadrature": {
       const result = integrateMathematicalNumeric({ expression: mathematicalPolynomialToAst(p), variableId: "x",
@@ -110,6 +134,16 @@ export function normalizeOutput(r: Request, value: unknown) {
     return { ...meta, kind: "decimal", precision: "50 digits", value };
   }
   const base = { ...meta, precision: "exact" };
+  if (r.outer === "sqrtSquare") {
+    if (value !== "abs" && value !== "identity" && value !== "negate") invalid();
+    return { ...base, kind: "expression", value: { operator: value, argument: r.rows[0] } };
+  }
+  if (r.outer) {
+    const v = value as { factor: string; multiplier: unknown };
+    if (!v || !["sin","cos","exp"].includes(v.factor) || !vector(v.multiplier)) invalid();
+    return { ...base, kind: "product", value: { factor: v.factor, argument: r.rows[0],
+      multiplier: coefficients(polynomial(v.multiplier)) } };
+  }
   if (method === "factor") {
     if (!Array.isArray(value) || value.length < 2 || value.length > 13 ||
         !value.every(vector) || value[0].length !== 1 || value.slice(1).some(row => row.length < 2)) invalid();
