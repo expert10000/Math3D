@@ -3,6 +3,7 @@ const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as
 export const capabilities = {
   native: [...common, "integrate", "expand", "limit"],
   sage: common,
+  wolfram: [...common, "fullSimplify", "expand", "integrate", "limit", "solve"],
 } as const;
 export type Provider = keyof typeof capabilities;
 export type Method = typeof capabilities[Provider][number];
@@ -31,5 +32,5 @@ export function validRequest(provider: Provider, r: Request) {
   if (!n || r.rows.length > 8 || r.rows.some(row => !Array.isArray(row) ||
       row.length !== n || !row.every(x => rational(x)))) return false;
   if (matrixMethod(r.method)) return n <= 8 && (r.method !== "determinant" || n === r.rows.length);
-  return r.rows.length === 1 && n <= 13 && !(r.method === "factor" && n === 1);
+  return r.rows.length === 1 && n <= 13 && !(["factor", "solve"].includes(r.method) && n === 1);
 }

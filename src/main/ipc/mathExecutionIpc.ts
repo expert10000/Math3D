@@ -1,7 +1,7 @@
 import { app, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { stopOwnedProcess } from "../wolfram/torusRunner";
+import { findWolframScript, stopOwnedProcess } from "../wolfram/torusRunner";
 import { validRequest, type Provider, type Request } from "../../shared/mathExecution";
 
 function command(provider: Provider) {
@@ -14,6 +14,12 @@ function command(provider: Provider) {
     }
     return [process.env.MATH3D_SAGE || "sage", "-python", script];
   }
+  if (provider === "wolfram") {
+    if (app.isPackaged) throw Error("Development only");
+    const executable = findWolframScript();
+    if (!executable) throw Error("WolframScript not installed");
+    return [executable, "-local", "-file", path.join(app.getAppPath(), "wolfram", "math-execution.wls")];
+  }
   throw Error("Unsupported provider");
 }
 
@@ -23,6 +29,7 @@ function invoke(event: IpcMainInvokeEvent, provider: Provider, id: string, input
   const key = owner.id + "/" + id;
   if (event.senderFrame !== owner.mainFrame || active.size >= 4 || active.has(key)) throw Error("Runtime unavailable or busy");
   const [file, ...args] = command(provider);
+  if (provider === "wolfram") args.push(JSON.stringify(input));
   return new Promise<unknown>((resolve, reject) => {
     const child = spawn(file, args, { windowsHide: true, detached: process.platform !== "win32", shell: false });
     active.set(key, child);
@@ -46,7 +53,7 @@ function invoke(event: IpcMainInvokeEvent, provider: Provider, id: string, input
       try { resolve(JSON.parse(output)); } catch { reject(Error("Malformed worker response")); }
     });
     child.stdin.on("error", stop);
-    child.stdin.end(JSON.stringify(input) + "\n");
+    child.stdin.end(provider === "wolfram" ? "" : JSON.stringify(input) + "\n");
   });
 }
 
