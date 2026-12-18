@@ -8,7 +8,7 @@ import type {Run} from "./providerComparison";
 export const methods = ["simplify", "expand", "differentiate", "integrate", "factor"] as const;
 export type Cell = {id:string; method:typeof methods[number]; text:string};
 export type Notebook = {version:1; title:string; parameters:{a:number;b:number}; cells:Cell[]};
-export type Result = {dependencies:string[]; fingerprint:string; id:string; input:string; formula:string; run:Run};
+export type Result = {dependencies:string[]; fingerprint:ReturnType<typeof structuralHash>; id:string; input:string; formula:string; run:Run};
 export const example:Notebook = {version:1, title:"Polynomial study", parameters:{a:3,b:1}, cells:[
   {id:"f", method:"expand", text:"x^3 - a*x + b"},
   {id:"d", method:"differentiate", text:"f"},
@@ -32,7 +32,7 @@ export function validateNotebook(value:unknown):Notebook {
   return book;
 }
 
-async function compute(cell:Cell, input:string, dependencies:string[], fingerprint:string, signal:AbortSignal):Promise<Result> {
+async function compute(cell:Cell, input:string, dependencies:string[], fingerprint:ReturnType<typeof structuralHash>, signal:AbortSignal):Promise<Result> {
   const request=parseOperation(input,cell.method,"real");
   if(request.outer) throw Error("Expected a polynomial over the rationals");
   const source={documentId:createStableDocumentId("notebook",[cell.id,input,cell.method]),

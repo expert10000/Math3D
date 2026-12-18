@@ -39,3 +39,13 @@ it("rebuilds graph, linked extrusion and parameter sphere together",async()=>{
   assert.equal(workspace.entries[2].expected.structuralHash!==notebookScene(example,a[0]).workspace.entries[2].expected.structuralHash,true);
   await assert.rejects(calculate({...book,parameters:{a:0,b:1}},signal));
 });
+
+import {checkClaim} from "./mathNotebookProof";
+import {traceAlgorithm,replay} from "./algorithmTrace";
+it("replays the native derivation and compares expanded and factored claims",async()=>{
+  const [,r]=await calculate(example,signal);
+  assert.match(replay(traceAlgorithm(r.input,"differentiate","real")),/Native replay matches/);
+  assert.ok(checkClaim(example.cells[1],r,"3*(x-1)*(x+1)").ok);
+  assert.match(checkClaim(example.cells[1],r,"3*x^2+3").detail,/Different coefficient at x\^0/);
+  assert.throws(()=>checkClaim(example.cells[1],{...r,input:"x"},"1"),/changed/);
+});

@@ -1,3 +1,4 @@
+import {NotebookProof} from "./NotebookProof";
 import {NotebookViews} from "./NotebookViews";
 import {useEffect, useRef, useState} from "react";
 import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
@@ -72,7 +73,7 @@ export function MathNotebook() {
         </div>
         {result&&<div><h4>{cell.id}(x)</h4><output>{result.formula}</output>
           <p>{result.dependencies.length?"Uses "+result.dependencies.join(", ")+" → "+result.input:"Independent cell"}</p>
-          <p>{result.run.primary.evidence.check.detail}</p></div>}
+          <p>{result.run.primary.evidence.check.detail}</p><NotebookProof cell={cell} result={result}/></div>}
       </article>;
     })}
   </section>;
