@@ -1,3 +1,4 @@
+import {curvatureEvidence,reviewCurvature} from "../../renderer/src/projects/catenoidReview";
 import {runCatenoidFlow,exportCatenoidProject,openCatenoidProject} from "../../renderer/src/projects/catenoidProject";
 import {scienceRunEvidence,scientificOperationMaturity,SCIENTIFIC_INVENTORY_EVIDENCE,MATH3D_PLATFORM_DISCOVERY,
   type ScientificOperationDescriptor,exportScienceProject,openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
@@ -48,6 +49,7 @@ export type CliIo = {
 const usage = `Math3D scientific CLI
 
 Usage:
+  math3d-science review-curvature PROJECT_FILE
   math3d-science catenoid --request FILE --project FILE
   math3d-science operations [--json] [--url ORIGIN]
   math3d-science describe OPERATION_ID [--url ORIGIN]
@@ -163,6 +165,12 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
+    if(command==="review-curvature"&&id&&!extra&&!request&&!project&&!output&&!receipt&&!json&&!workflowOptions&&!urlSpecified){
+      const raw=JSON.stringify(await readBoundedJson(id,MAX_RECEIPT_BYTES));
+      const evidence=curvatureEvidence(raw),maturity=reviewCurvature(raw,evidence);
+      await writeResult({scope:"unit cylinder and saved Catenoid only",maturity,evidence},undefined,io);
+      return maturity==="C5"?0:1;
+    }
     if(command==="catenoid"&&!id&&request&&project&&!output&&!receipt&&!json&&!workflowOptions&&!urlSpecified){
       const input=await readBoundedJson(request) as Parameters<typeof runCatenoidFlow>[0]&{index:number};
       const report=runCatenoidFlow(input);

@@ -84,3 +84,13 @@ it("reopens self-contained evidence and applies tolerance only to measured value
   const broken=JSON.parse(raw);broken.resources.pop();
   expect(()=>openCatenoidProject(JSON.stringify(broken))).toThrow();
 });
+
+import {curvatureEvidence,reviewCurvature} from "../projects/catenoidReview";
+it("requires all three run-bound curvature proofs and keeps changed methods or scope open",()=>{
+  const r=runCatenoidFlow(input),raw=exportCatenoidProject(r,22),records=curvatureEvidence(raw);
+  expect(reviewCurvature(raw,records)).toBe("C5");
+  for(const omitted of records)expect(reviewCurvature(raw,records.filter(p=>p!==omitted))).toBe("open");
+  const changed={...r,method:{...r.method,version:"other"}} as unknown as typeof r;
+  expect(reviewCurvature(exportCatenoidProject(changed,22),records)).toBe("open");
+  expect(reviewCurvature(exportCatenoidProject(runCatenoidFlow({...input,upper:.8}),22),records)).toBe("open");
+});

@@ -1,3 +1,4 @@
+import {parametricWitness} from "../kernel/catenoidParametric";
 import {captureProjectResources,createMixedWorkspaceDocument,createMath3DProject,exportProjectPackage,
   mathResource,mathResourceReference,parseProjectPackage,readMathResource,structuralHash,
   upsertMath3DProjectWorkbook,SCIENCE_PROVIDER_VERSION} from "@math3d/core";
@@ -11,10 +12,11 @@ import {canonicalJsonStringify,createStableDocumentId,sha256Checksum} from "@mat
 export const catenoidTolerance={absolute:1e-10,relative:1e-8} as const;
 export function runCatenoidFlow(input:CatenoidInput){
   const study=defineCatenoid(input),mesh=bindCatenoidMesh(study);
-  return pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh));
+  return {...pairedCatenoidErrors(study,mesh,estimateCatenoid(study,mesh)),parametric:parametricWitness(study)};
 }
 
-function snapshot(report:CatenoidReport,index:number){
+type FlowReport=ReturnType<typeof runCatenoidFlow>;
+function snapshot(report:FlowReport,index:number){
   const {rows,...summary}=report;
   const linked=bindCatenoidMesh(report.study);
   if(linked.hash!==report.mesh||rows.length!==linked.binding.vertices.length||
@@ -37,7 +39,7 @@ function snapshot(report:CatenoidReport,index:number){
   const project=upsertMath3DProjectWorkbook(base,book.reference);
   return {project,adapter,book,entries};
 }
-export function exportCatenoidProject(report:CatenoidReport,index:number){
+export function exportCatenoidProject(report:FlowReport,index:number){
   const {project,adapter,book,entries}=snapshot(report,index);
   return exportProjectPackage(project,captureProjectResources(project,item=>
     item.kind==="mesh-buffers"?adapter.resources.bytes(item.reference as never):
@@ -53,7 +55,7 @@ export function openCatenoidProject(raw:string){
     return [ref.id,readMathResource(ref,resources.bytes({kind:"math-study",id:ref.id})!)];
   }));
   const manifest=[...data.values()].find(d=>d&&typeof d==="object"&&"summary" in d) as
-    {summary:Omit<CatenoidReport,"rows">;index:number;parts:string[]};
+    {summary:Omit<FlowReport,"rows">;index:number;parts:string[]};
   if(!manifest||!Array.isArray(manifest.parts)||manifest.parts.length>44||
     new Set(manifest.parts).size!==manifest.parts.length)throw Error("Invalid Catenoid manifest.");
   const rows=manifest.parts.flatMap(id=>(data.get(id) as Pick<CatenoidReport,"rows">).rows);

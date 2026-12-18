@@ -38,7 +38,7 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli(["verify","replay","compare","review","catenoid"].includes(args[0]) ? args : [...args, "--url", origin], {
+  const code = await runScientificCli(["verify","replay","compare","review","catenoid","review-curvature"].includes(args[0]) ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
@@ -51,6 +51,12 @@ describe("scientific CLI discovery", () => {
     const result=await run("catenoid","--request",request,"--project",file);
     expect(result.code).toBe(0);
     const raw=await readFile(file,"utf8");
+    const review=await run("review-curvature",file);
+    expect(JSON.parse(review.out).maturity).toBe("C5");
+    const cylinder=JSON.parse(await readFile("tools/scientific-cli/fixtures/curvature-flow.json","utf8")).steps[0];
+    const witness=openCatenoidProject(raw).report.parametric;
+    expect(witness.cylinder.surface).toEqual(cylinder.input.surface);
+    expect(witness.parameters).toEqual(cylinder.parameters);
     await rm(file);
     const saved=openCatenoidProject(raw);
     expect(saved.index).toBe(67);
