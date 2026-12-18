@@ -22,16 +22,26 @@ const hints: Partial<Record<Method, string>> = {
   interpolate: "Cubic spline at ½ from six equally spaced samples on [0,1]",
   ode: "y′ = p(t)y, y(0) = 1. Returns y(1).", integrate: "Primitive with zero constant",
 };
-type Receipt = Awaited<ReturnType<typeof executeMath>>;
+type Context = {
+  workbench?: string;
+  sourceId?: string;
+  sourceExpression?: string;
+  matrixJson?: string;
+};
+type Receipt = Awaited<ReturnType<typeof executeMath>> & {
+  workbench: string; inputText: string; sourceId?: string;
+};
 
-export function MathRuntimeManager() {
+export function MathRuntimeManager({ workbench = "Scientific Computation", sourceExpression,
+    sourceId, matrixJson }: Context = {}) {
   const { inventory, policy, scanning, temporary } = useSyncExternalStore(subscribeRuntime, runtimeSnapshot, runtimeSnapshot);
-  const [method, setMethod] = useState<Method>("differentiate");
+  const [method, setMethod] = useState<Method>(workbench === "quantum" ? "eigenvalues" :
+    workbench === "number_theory" ? "rationalRoots" : "differentiate");
   const [domain, setDomain] = useState<Request["domain"]>("real");
   const [digits, setDigits] = useState(50);
   const [point, setPoint] = useState("1/2");
-  const [expression, setExpression] = useState("x^2 - 1");
-  const [matrix, setMatrix] = useState("1/2 1; 1 2");
+  const [expression, setExpression] = useState(sourceExpression ?? "x^2 - 1");
+  const [matrix, setMatrix] = useState(workbench === "quantum" ? "0 1; 1 0" : "1/2 1; 1 2");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
@@ -39,7 +49,7 @@ export function MathRuntimeManager() {
   useEffect(() => {
     setReceipt(undefined);
     return () => controller.current?.abort();
-  }, [policy]);
+  }, [policy, sourceId, sourceExpression, matrixJson]);
   const bridge = window.mathExecution;
   const isMatrix = matrixMethod(method);
   async function run() {
@@ -50,12 +60,25 @@ export function MathRuntimeManager() {
       const input = parseOperation(isMatrix ? matrix : expression, method, domain);
       if (method === "evaluate") Object.assign(input, { digits, point });
       const result = await executeMath(input, policy, inventory, bridge, job.signal);
-      if (!job.signal.aborted) setReceipt(result);
+      if (!job.signal.aborted) setReceipt({ ...result, workbench, inputText: isMatrix ? matrix : expression,
+        ...(!isMatrix && sourceId && expression === sourceExpression ? { sourceId } : {}) });
     } catch (e) { setError(job.signal.aborted ? "Cancelled" : (e as Error).message); }
     finally { controller.current = null; setBusy(""); }
   }
-  return <details className="wolfram-torus-panel">
-    <summary>Scientific execution · Runtime Manager</summary>
+  function loadMatrix() {
+    try {
+      const rows = JSON.parse(matrixJson ?? "");
+      if (!Array.isArray(rows) || !rows.length || rows.length > 8 || !rows.every(row =>
+        Array.isArray(row) && row.length <= 8 && row.every(x => Number.isSafeInteger(x) ||
+          (typeof x === "string" && /^-?\d+(\/[1-9]\d*)?$/.test(x))))) throw Error();
+      setMatrix(rows.map(row => row.join(" ")).join("; "));
+      setMethod("rank"); setReceipt(undefined); setError("");
+    } catch { setError("Enter a JSON matrix of safe integers or quoted fractions."); }
+  }
+  return <details data-testid={"math-runtime-" + workbench} style={{ minWidth: 0, padding: 8,
+    border: "1px solid var(--border, #b9c9d6)", borderRadius: 6, overflowWrap: "anywhere" }}>
+    <summary style={{ cursor: "pointer", fontWeight: 600 }}>Scientific execution · Runtime Manager</summary>
+    {workbench === "quantum" && <p>Independent matrix calculation. The initial matrix is a Pauli X example.</p>}
     <p>{bridge ? "Discover installed engines before selecting an optional provider." : "This session supports Native only."}</p>
     <button type="button" disabled={!bridge || !!busy || scanning} onClick={() => bridge && void scanRuntimes(bridge)}>
       {scanning ? "Discovering…" : "Discover runtimes"}</button>
@@ -68,6 +91,11 @@ export function MathRuntimeManager() {
     <fieldset disabled={!!busy || scanning} style={{ display: "grid", gap: 8, minWidth: 0 }}
       onChange={() => { setError(""); setReceipt(undefined); }}>
       <legend>Mathematical operation</legend>
+      {sourceExpression && <button type="button" onClick={() => {
+        setExpression(sourceExpression); if (isMatrix) setMethod("differentiate");
+        setReceipt(undefined); setError("");
+      }}>Load current expression</button>}
+      {matrixJson && <button type="button" onClick={loadMatrix}>Load current matrix</button>}
       <label>Provider <select value={policy.provider} onChange={e => savePolicy({ ...policy, provider: e.target.value as Policy["provider"] })}>
         {(["auto", ...providers] as const).map(p => <option key={p} value={p}>{names[p]}</option>)}
       </select></label>
@@ -77,7 +105,7 @@ export function MathRuntimeManager() {
       {!isMatrix && <label>Domain <select value={domain} onChange={e => setDomain(e.target.value as Request["domain"])}>
         <option value="real">Real x</option><option value="positive">Positive x</option>
       </select></label>}
-      <label>{isMatrix ? "Rational matrix · separate rows with ;" : "Polynomial in x over Q"}
+      <label>{isMatrix ? "Rational matrix · separate rows with ;" : "Expression in x"}
         <input value={isMatrix ? matrix : expression} maxLength={2048}
           onChange={e => (isMatrix ? setMatrix : setExpression)(e.target.value)} />
       </label>
@@ -98,7 +126,7 @@ export function MathRuntimeManager() {
     {receipt && <section aria-live="polite">
       <strong>{names[receipt.primary.backendId as Provider]} · {receipt.primary.output.precision}</strong>
       <p style={{ overflowWrap: "anywhere" }}>{receipt.primary.output.kind} {JSON.stringify(receipt.primary.output.value)}</p>
-      {!isMatrix && <small>Coefficient lists start at the constant term. The first factor is the unit.</small>}
+      {!isMatrix && <small>Coefficient lists start at the constant term. {method === "factor" && "The first factor is the unit."}</small>}
       {receipt.fallback && <p>{receipt.fallback}</p>}
       {receipt.comparison && <p>{receipt.comparison.backendId} · {receipt.verified ? "Agreement" : "Disagreement"}</p>}
       <details><summary>Execution record</summary>

@@ -32,7 +32,7 @@ export const ScientificServicesPanel: React.FC<{
       Inspect completed results in Inspector → Analysis.
     </div>
     {operations.length
-      ? <SageSymbolicPanel key={preset} compact sourceExpression={sourceExpression} sourceProvenance={sourceProvenance}
+      ? <SageSymbolicPanel workbench={context} key={preset} compact sourceExpression={sourceExpression} sourceProvenance={sourceProvenance}
           sourceLabel={sourceLabel} sourceVariables={sourceVariables}
           operations={operations} onResult={onResult} onOpenRuntimes={onOpenRuntimes} />
       : <div role="status" style={{ fontSize: 11, color: "#667085" }}>No {preset.toLowerCase()} operation is registered for {context} yet.</div>}

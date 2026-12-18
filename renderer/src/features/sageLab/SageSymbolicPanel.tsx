@@ -1,3 +1,4 @@
+import { MathRuntimeManager } from "../../components/MathRuntimeManager";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { isLocalSageOperation } from "../../integrations/sage/sageClient";
 import { isBrokeredSageOperation, sageExecutionRegistry, SAGE_JOB_OPERATIONS, type SageBackend, type SageOperationHandle } from "../../services/sageOperationExecution";
@@ -49,6 +50,7 @@ const resultText = (response: SageRunResponse | null): string => {
 
 const SageSymbolicPanel: React.FC<{
   compact?: boolean;
+  workbench?: string;
   sourceExpression?: string;
   sourceProvenance?: SymbolicResultRecord["source"];
   sourceLabel?: string;
@@ -56,7 +58,7 @@ const SageSymbolicPanel: React.FC<{
   operations?: readonly ScientificOperationEntry[];
   onResult?: (record: SymbolicResultRecord) => void;
   onOpenRuntimes?: () => void;
-}> = ({ compact = false, sourceExpression, sourceProvenance, sourceLabel = "Use current surface F(x,y,z)", sourceVariables = "x,y,z",
+}> = ({ workbench, compact = false, sourceExpression, sourceProvenance, sourceLabel = "Use current surface F(x,y,z)", sourceVariables = "x,y,z",
   operations = SCIENTIFIC_OPERATION_CATALOG, onResult, onOpenRuntimes }) => {
   const [backend, setBackend] = useState<SageBackend>(
     isLocalSageOperation(operations[0]?.id ?? "sage.symbolic.simplify") ? "local" : "docker"
@@ -208,6 +210,10 @@ const SageSymbolicPanel: React.FC<{
       <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Symbolic Mathematics</summary>
       <div style={{ marginTop: 8, display: "grid", gap: 8, fontSize: 11 }}>
         <div style={{ display: "grid", gap: 3, padding: "7px 8px", borderRadius: 7, background: "#eef6ff" }}>
+          {workbench && <MathRuntimeManager workbench={workbench}
+            sourceExpression={sourceExpression ?? (expression === DEFAULT_EXPRESSION ? undefined : expression)}
+            sourceId={sourceExpression ? sourceProvenance?.id : undefined}
+            matrixJson={matrixOperation ? matrixText : undefined} />}
           <strong>Scientific engines</strong>
           <span>Choose an operation here. Inspect its exact result and actions in Analysis.</span>
         </div>

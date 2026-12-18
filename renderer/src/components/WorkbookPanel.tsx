@@ -1,3 +1,4 @@
+import { MathRuntimeManager } from "./MathRuntimeManager";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KernelWorkspaceModule, Math3DProject } from "@math3d/core";
 import type { NotebookReference } from "@math3d/workbook";
@@ -1890,6 +1891,8 @@ export const WorkbookPanel: React.FC<WorkbookPanelProps> = ({
                 />
               )}
 
+              {block.type === "formula" && <MathRuntimeManager workbench="workbook"
+                sourceId={activeWorkbookId + "/" + activeStageId + "/" + block.id} sourceExpression={block.formula ?? ""} />}
               {block.type === "sage-code" && activeWorkbook && <WorkbookSageCodeCell
                 workbook={activeWorkbook} block={block} freshness={freshnessById.get(block.id)} project={dependencyProject} readOnly={readOnly || !enabled}
                 onChange={(patch) => onUpdateBlock(activeStageId, block.id, patch)} />}

@@ -1,3 +1,4 @@
+import { MathRuntimeManager } from "./MathRuntimeManager";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GeometryScene } from "../geometry/types";
@@ -887,6 +888,7 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
               evidenceStatus={evidenceStatus} onExportSupport={exportSupport} supportStatus={supportStatus} />
             {inspectorSourceStatus !== "current" ?
               <p role="status" data-testid="quantum-detailed-source-withheld">Detailed source values withheld while the bundle is unverified or changed.</p> : <>
+            <MathRuntimeManager key={opened.reference.sceneFingerprint} workbench="quantum" />
             <h3>Detailed source inspection</h3>
             {scene.time?.tracks.some(track => track.id === "bloch") && <section data-testid="quantum-dynamics-inspector" style={{ border: "1px solid var(--border, #cbd5e1)", borderRadius: 8, padding: 10, marginBottom: 14 }}>
               <h3 style={{ marginTop: 0 }}>Recorded dynamics</h3>
