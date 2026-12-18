@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {capabilities,matrixMethod,type Method,type Provider} from "@math3d/core/mathExecution";
 import {runtimeSnapshot,subscribeRuntime} from "../kernel/mathPreferences";
 import {executeMath,providers} from "../kernel/mathRuntime";
-import {createMathRunRecord} from "../kernel/mathRunRecord";
+import {exportMathRunProject,openMathRunProject} from "../kernel/mathRunProject";
+import {createMathRunRecord,type MathRunRecord} from "../kernel/mathRunRecord";
 import {parseOperation} from "../kernel/mathProviders";
 import {unavailable} from "../kernel/providerComparison";
 
@@ -12,14 +13,34 @@ export function CapabilityExplorer(){
   const [method,setMethod]=useState<Method>("differentiate"),[text,setText]=useState("x^3 - 3*x + 1");
   const [provider,setProvider]=useState<Provider>("native");
   const [result,setResult]=useState("");
+  const [record,setRecord]=useState<MathRunRecord>();
   const job=useRef<AbortController|null>(null);
-  useEffect(()=>{setResult("");return ()=>job.current?.abort();},[text,method,provider,policy,inventory]);
+  useEffect(()=>{setResult("");setRecord(undefined);return ()=>job.current?.abort();},[text,method,provider,policy,inventory]);
   const pinned={...policy,provider,fallback:false};
   const parsed=(()=>{
     try{return {request:parseOperation(text,method,"real")};}catch(e){return {error:String(e)};}
   })();
   const request=parsed.request;
+  function saveStudy(){
+    if(!record)return;
+    try{
+      const link=document.createElement("a");
+      link.download="kernel-study.math3d.json";
+      link.href=URL.createObjectURL(new Blob([exportMathRunProject(record)],{type:"application/json"}));
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    }catch(error){setResult(String(error));}
+  }
+  async function openStudy(file:File){
+    job.current?.abort();setRecord(undefined);
+    try{
+      if(file.size>1048576)throw Error("Kernel study exceeds 1 MiB");
+      const data=openMathRunProject(await file.text());
+      if(data.kind==="run")setRecord(data.record);
+      setResult("Offline inspection · saved data only\n"+JSON.stringify(data,null,2));
+    }catch(error){setResult(String(error));}
+  }
   async function inspectValues(file:File){
+    job.current?.abort();setRecord(undefined);
     try {
       if(file.size>262144)throw Error("Comparison receipt too large.");
       const {compareWolframValues}=await import("../kernel/wolframComparison");
@@ -42,15 +63,22 @@ export function CapabilityExplorer(){
   async function run(){
     if(!request)return;
     job.current?.abort();
-    const c=new AbortController();job.current=c;setResult("Running…");
+    const c=new AbortController();job.current=c;setRecord(undefined);setResult("Running…");
     try{
       const data=await executeMath(request,pinned,inventory,window.mathExecution,c.signal);
-      if(!c.signal.aborted)setResult(JSON.stringify(createMathRunRecord(data),null,2));
+      if(!c.signal.aborted){
+        const next=createMathRunRecord(data);
+        setRecord(next);setResult(JSON.stringify(next,null,2));
+      }
     }catch(e){if(job.current===c)setResult(c.signal.aborted?"Cancelled":String(e));}
   }
   return <section className="kernel-lab" aria-label="API and CLI explorer">
     <article className="lab-card"><h3>Operation capabilities</h3>
       <button type="button" onClick={()=>void downloadInventory()}>Export operation coverage</button>
+      <button type="button" disabled={!record} onClick={saveStudy}>Export kernel study</button>
+      <label>Inspect saved study or operation<input type="file" accept=".json" onChange={e=>{
+        const file=e.target.files?.[0];if(file)void openStudy(file);
+      }}/></label>
       <label>Check Wolfram exact-values.json against Native<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];if(file)void inspectValues(file);
       }}/></label>

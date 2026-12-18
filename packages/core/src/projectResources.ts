@@ -1,3 +1,4 @@
+import {MATH_RESOURCE_ROLES,mathResourceReference,readMathResource,type MathResourceReference} from "./mathRunResource";
 import { canonicalJsonStringify, sha256Checksum, structuralHash } from "./documentIdentity";
 import type { CommandEnvelope } from "./commands";
 import { Graph2DPointTableStore } from "./graph2dPointSeries";
@@ -20,10 +21,10 @@ export type ProjectResourceContext = { resolveWorkspace?: (workspace: MixedWorks
 export const MAX_PROJECT_RESOURCE_BYTES = 64 * 1024 * 1024;
 export const MAX_PROJECT_PACKAGE_BYTES = 112 * 1024 * 1024;
 export type ProjectResourceKind = "mesh-buffers" | "graph-point-table" | "volume-payload" | "workbook-payload" |
-  "scientific-manifest" | "scientific-component" | "mathematical-derivation";
+  "scientific-manifest" | "scientific-component" | "mathematical-derivation" | "math-study";
 export type ProjectResourceRequirement = {
   id: string; kind: ProjectResourceKind; checksum: string | null; encoding: string; shape: readonly number[];
-  owners: string[]; required: boolean; reference: MeshResourceReference | Graph2DPointTableReference | NonNullable<VolumeDocument["source"]["payload"]> | ProjectWorkbookReference | Graph2DFieldReference | MathematicalDerivationArtifactReference;
+  owners: string[]; required: boolean; reference: MeshResourceReference | Graph2DPointTableReference | NonNullable<VolumeDocument["source"]["payload"]> | ProjectWorkbookReference | Graph2DFieldReference | MathematicalDerivationArtifactReference | MathResourceReference;
 };
 export type ProjectResourceSidecar = Omit<ProjectResourceRequirement, "required" | "reference"> & { checksum: string; byteLength: number; data: string };
 /** Structured-clone storage keeps source bytes binary until a portable export is requested. */
@@ -99,6 +100,13 @@ export const projectResourceInventory = (project: Math3DProject, context: Projec
     add(result.provenance.source.documentId, { id: reference.artifactId, kind: "mathematical-derivation",
       checksum: reference.checksum, encoding: MATHEMATICAL_DERIVATION_ARTIFACT_ENCODING, shape: [reference.byteLength], reference, required: false });
   }
+  const math=project.workspace.artifacts.filter(a=>MATH_RESOURCE_ROLES.some(role=>role===a.handle.role));
+  if(math.length>96)throw Error("Too many math study resources.");
+  for(const artifact of math){
+    const ref=mathResourceReference(artifact);
+    add(project.identity.id,{kind:"math-study",id:ref.id,encoding:"math3d."+ref.role+".v1.json.utf8",
+      shape:[ref.byteLength],checksum:ref.checksum,reference:ref,required:true});
+  }
   return [...inventory.values()].sort((a, b) => key(a).localeCompare(key(b)));
 };
 export const encodeProjectResourceBytes = (bytes: Uint8Array): string => {
@@ -144,6 +152,8 @@ export const verifyProjectResourceBytes = (item: ProjectResourceRequirement, byt
       workbook.stages.some((stage: unknown) => !stage || typeof stage !== "object" || !Array.isArray((stage as { blocks?: unknown }).blocks)) ||
       canonicalJsonStringify(workbook) !== content)
       throw new TypeError("Workbook payload is not a canonical Workbook for this Project reference.");
+  } else if(item.kind==="math-study"){
+    readMathResource(item.reference as MathResourceReference,bytes);
   } else if (item.kind === "mathematical-derivation") {
     readMathematicalDerivationArtifact(item.reference as MathematicalDerivationArtifactReference, bytes);
   } else if (item.kind === "scientific-manifest") {
@@ -200,6 +210,7 @@ export class VerifiedProjectResources {
     for (const sidecar of sidecars) {
       if (!sidecar || Object.keys(sidecar).sort().join() !== ["id", "kind", "checksum", "encoding", "shape", "owners", "byteLength", "data"].sort().join()) throw new TypeError("Unsupported resource descriptor.");
       const item = inventory.get(key(sidecar));
+      if(sidecar.kind==="math-study"&&this.#bytes.has(key(sidecar)))throw Error("Duplicate math resource "+sidecar.id);
       if (!item || this.#bytes.has(key(sidecar)) || sidecar.encoding !== item.encoding || canonicalJsonStringify(sidecar.shape) !== canonicalJsonStringify(item.shape) ||
         canonicalJsonStringify(sidecar.owners) !== canonicalJsonStringify(item.owners)) throw new TypeError("Resource ownership, shape or encoding does not match the project.");
       const bytes = decode(sidecar); total += bytes.length;
@@ -259,18 +270,27 @@ export const exportProjectPackage = (project: Math3DProject, resources: Verified
   for (const workbook of checked.workbooks ?? []) if (!resources.bytes({ kind: "workbook-payload", id: workbook.id }))
     throw new TypeError(`Workbook resource '${workbook.id}' is missing from this Project package.`);
   const sidecars = new VerifiedProjectResources(checked, resources.sidecars(), context).sidecars();
+  assertMathResources(checked,resources);
   const schemaVersion = projectHasScientificFields(checked) ? 2 : 1;
   if (schemaVersion === 2) assertScientificProjectResources(checked, item => resources.bytes(item));
   const raw = JSON.stringify({ format: "math3d.project-package", schemaVersion, project: checked, resources: sidecars });
   if (new TextEncoder().encode(raw).length > MAX_PROJECT_PACKAGE_BYTES) throw new TypeError("Project package exceeds its size limit.");
   return raw;
 };
+function assertMathResources(project:Math3DProject,resources:VerifiedProjectResources){
+  for(const a of project.workspace.artifacts){
+    if(!MATH_RESOURCE_ROLES.some(role=>role===a.handle.role))continue;
+    if(!resources.checksum({kind:"math-study",id:a.handle.artifactId}))
+      throw Error("Missing math resource "+a.handle.artifactId);
+  }
+}
 export const parseProjectPackage = (raw: string, context: ProjectResourceContext = {}) => {
   if (new TextEncoder().encode(raw).length > MAX_PROJECT_PACKAGE_BYTES) throw new TypeError("Project package exceeds its size limit.");
   const value = JSON.parse(raw);
   if (!value || Object.keys(value).sort().join() !== ["format", "schemaVersion", "project", "resources"].sort().join() || value.format !== "math3d.project-package" || ![1, 2].includes(value.schemaVersion)) throw new TypeError("Unsupported project package.");
   const project = parseMath3DProject(JSON.stringify(value.project));
   const resources = new VerifiedProjectResources(project, value.resources, context);
+  assertMathResources(project,resources);
   if (value.schemaVersion === 2) assertScientificProjectResources(project, item => resources.bytes(item));
   for (const workbook of project.workbooks ?? []) if (!resources.bytes({ kind: "workbook-payload", id: workbook.id }))
     throw new TypeError(`Workbook resource '${workbook.id}' is missing from this Project package.`);
