@@ -3,11 +3,30 @@ export type { Method, Provider, Request } from "./mathExecutionTypes";
 
 // Q[x] in ascending powers, or rectangular matrices over Q. No source text crosses IPC.
 const common = ["differentiate", "simplify", "factor", "rank", "determinant"] as const;
+type WolframProfile={method:Method;input:string;domain:"real or positive"|"Q"|"real";
+  output:string;cost:"polynomial"|"matrix"|"symbolic";example:string;exact:true};
+const poly=(method:Method,output:string,example:string,input="Q[x], degree ≤12"):WolframProfile=>
+  ({method,input,domain:"real or positive",output,example,cost:"polynomial",exact:true});
+const matrix=(method:Method,output:string,square=true):WolframProfile=>
+  ({method,input:(square?"Square ":"")+"rational matrix ≤8×8",domain:"Q",output,example:"2 1;1 2",cost:"matrix",exact:true});
+export const wolframProfiles:readonly WolframProfile[]=[
+  poly("differentiate","coefficients or chain rule","sin(x^2)","Polynomial or sin, cos, exp of a polynomial"),
+  poly("simplify","reduced expression","sqrt(x^2)","Polynomial or square root of its square"),
+  poly("fullSimplify","conditional branch","sqrt(x^2)","Polynomial or square root of its square"),
+  poly("expand","coefficients","(x+1)^3"),
+  poly("factor","factors over Q","x^2-1"),
+  poly("integrate","primitive with zero constant","x^3-3*x"),
+  poly("limit","right limit at zero","1+x"),
+  poly("rationalRoots","distinct rational roots","x^2-1"),
+  poly("derivativeGcd","monic gcd with derivative","(x-1)^2"),
+  {...poly("solve","real roots in the selected domain","x^2-1"),cost:"symbolic"},
+  matrix("rank","integer rank",false),matrix("determinant","rational determinant"),matrix("inverse","checked inverse")
+];
 export const capabilities = {
   native: [...common, "inverse", "rationalRoots", "derivativeGcd", "quadrature", "integrate", "expand", "limit"],
   sage: [...common, "inverse", "rationalRoots", "derivativeGcd", "integrate", "limit", "expand"],
   python: [...common, "inverse", "rationalRoots", "derivativeGcd", "evaluate", "eigenvalues", "integrate", "expand", "limit", "evaluate50", "singularValues", "quadrature", "root", "minimum", "interpolate", "ode"],
-  wolfram: [...common, "inverse", "rationalRoots", "derivativeGcd", "fullSimplify", "expand", "integrate", "limit", "solve"],
+  wolfram: wolframProfiles.map(profile=>profile.method),
 } as const satisfies Record<Provider, readonly Method[]>;
 export type Runtime = { available: boolean; version: string; reason?: string; checkedAt?: number; elapsedMs?: number };
 export type MathBridge = {

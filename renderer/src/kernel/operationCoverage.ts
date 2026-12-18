@@ -1,5 +1,5 @@
 import { MATH3D_PLATFORM_DISCOVERY, type ScientificOperationDescriptor, scientificOperationMaturity } from "@math3d/core";
-import { capabilities, matrixMethod, supported, type Method, type Provider } from "@math3d/core/mathExecution";
+import { wolframProfiles, capabilities, matrixMethod, supported, type Method, type Provider } from "@math3d/core/mathExecution";
 import { ALGEBRA_OPERATION_REGISTRY } from "@math3d/core/algebraOperationRegistry";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "../scientificOperationBindings";
 
@@ -63,5 +63,5 @@ export function operationCoverage(bindings=SCIENTIFIC_OPERATION_BINDINGS,
   const specialist=ALGEBRA_OPERATION_REGISTRY.map(d=>({descriptor:d.id,implementation:d.capability,
     host:d.backends,subset:d.accepts,domain:d.domain,input:d.inputSchema,output:d.outputSchema,
     method:null,checker:null,excluded:"Requires a saved algebra parent and a specialist worker contract"}));
-  return {version:1,scientific,portable,specialist};
+  return {version:1,scientific,portable,specialist,wolframProfiles};
 }

@@ -1,3 +1,4 @@
+import {wolframCatalog} from "../kernel/wolframCatalog";
 import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {capabilities,matrixMethod,type Method,type Provider} from "@math3d/core/mathExecution";
 import {runtimeSnapshot,subscribeRuntime} from "../kernel/mathPreferences";
@@ -11,14 +12,15 @@ const methods=[...new Set(Object.values(capabilities).flat())].sort();
 export function CapabilityExplorer(){
   const {policy,inventory}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
   const [method,setMethod]=useState<Method>("differentiate"),[text,setText]=useState("x^3 - 3*x + 1");
+  const [domain,setDomain]=useState<"real"|"positive">("real");
   const [provider,setProvider]=useState<Provider>("native");
   const [result,setResult]=useState("");
   const [record,setRecord]=useState<MathRunRecord>();
   const job=useRef<AbortController|null>(null);
-  useEffect(()=>{setResult("");setRecord(undefined);return ()=>job.current?.abort();},[text,method,provider,policy,inventory]);
+  useEffect(()=>{setResult("");setRecord(undefined);return ()=>job.current?.abort();},[text,method,provider,policy,inventory,domain]);
   const pinned={...policy,provider,fallback:false};
   const parsed=(()=>{
-    try{return {request:parseOperation(text,method,"real")};}catch(e){return {error:String(e)};}
+    try{return {request:parseOperation(text,method,matrixMethod(method)?"real":domain)};}catch(e){return {error:String(e)};}
   })();
   const request=parsed.request;
   function saveStudy(){
@@ -84,10 +86,22 @@ export function CapabilityExplorer(){
       <label>Check Wolfram exact-values.json or surface-forms.json against Native<input type="file" accept=".json" onChange={e=>{
         const file=e.target.files?.[0];if(file)void inspectValues(file);
       }}/></label>
+      <details><summary>Wolfram · exact operations</summary>
+        <p>Examples fill the request form. Runtime and policy checks still apply.</p>
+        {wolframCatalog(pinned,inventory,request).map(p=><p key={p.method}>
+          <button type="button" onClick={()=>{setMethod(p.method);setText(p.example);setDomain("real");setProvider("wolfram");}}>
+            {p.method} · {p.example}</button>
+          <br/>{p.input} · {p.domain} · exact {p.output} · {p.cost} cost
+          <br/>{p.reason??"Available"}
+        </p>)}
+      </details>
       <label>Method<select value={method} onChange={e=>{
         const m=e.target.value as Method;setMethod(m);
         if(matrixMethod(method)!==matrixMethod(m))setText(matrixMethod(m)?"2 1;1 3":"x^2-1");
       }}>{methods.map(m=><option key={m}>{m}</option>)}</select></label>
+      {!matrixMethod(method)&&<label>Domain<select value={domain} onChange={e=>setDomain(e.target.value as typeof domain)}>
+        <option value="real">Real</option><option value="positive">Positive</option>
+      </select></label>}
       <label>Real input<input value={text} maxLength={2048} onChange={e=>setText(e.target.value)}/></label>
       {providers.map(p=><p key={p}><button type="button" aria-pressed={p===provider} onClick={()=>setProvider(p)}>{p}</button>
         {" · "}{request?unavailable(p,request,policy,inventory)??"Available · "+inventory[p]?.version:parsed.error}</p>)}
