@@ -395,3 +395,4 @@ export * from "./mathematicalSparsePolynomial";
 export * from "./mathematicalRootSet";
 export * from "./mathematicalLocalSeries";
 export * from "./mathRunResource";
+export * from "./mathematicalPrimitive";
