@@ -1,6 +1,10 @@
+import {useState} from "react";
+import {compareVertexCurvature} from "../mesh/quadraticCurvature";
+import {bindCatenoidMesh} from "../kernel/catenoidMesh";
 import {inspectCatenoid,type CatenoidReport} from "../kernel/catenoidInspection";
 
 export function CatenoidInspection({report:r,index,select}:{report:CatenoidReport;index:number;select:(i:number)=>void}){
+  const [fit,setFit]=useState<ReturnType<typeof compareVertexCurvature>["rows"][number]>();
   const {azimuth:n,axial:m,radius:a}=r.study;
   const maximum=Math.max(1e-14,...r.rows.map(row=>Math.abs(row.errors?.K??0)));
   const plots=["Chart · u, v","Mesh · oblique projection","Signed K error · vertex order"];
@@ -27,6 +31,11 @@ export function CatenoidInspection({report:r,index,select}:{report:CatenoidRepor
         </div>;
       })}
     </div>
+    <button type="button" onClick={()=>setFit(compareVertexCurvature(bindCatenoidMesh(r.study).mesh,[index],r.study.unit).rows[0])}>
+      Fit local quadratic at vertex {index}</button>
+    {fit?.index===index&&<p>One ring · {fit.neighbours.length} neighbours · condition {fit.condition?.toPrecision(4)??"unavailable"}
+      {fit.fit&&<> · K {fit.fit.K.toPrecision(6)} {r.study.units.K} · H {fit.fit.H.toPrecision(6)} {r.study.units.H}</>}
+      {fit.reason&&" · "+fit.reason}</p>}
     <p>Grey vertices are excluded. The orange ring marks the selection in all three views.</p>
     <p style={{whiteSpace:"pre-line"}}>{inspectCatenoid(r,index).text}</p>
   </>;

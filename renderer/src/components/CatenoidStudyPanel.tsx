@@ -43,7 +43,7 @@ export function CatenoidStudyPanel({onWorkbook}:{onWorkbook?:(book:Workbook)=>vo
     }}/></label>
     <p role="status">{message}</p>
     {report&&<>
-      <CatenoidInspection report={report} index={index} select={setIndex}/>
+      <CatenoidInspection key={report.mesh} report={report} index={index} select={setIndex}/>
       {onWorkbook&&<button type="button" onClick={()=>onWorkbook(catenoidWorkbook(report,index))}>Open vertex in Workbook</button>}
       <p>Native maximum scaled error · {Math.max(...report.native.map(r=>r.error)).toExponential(3)}</p>
       <table><caption>Dimensionless Mesh errors</caption><thead><tr><th>Field</th><th>RMSE</th><th>Maximum</th><th>Max limit</th></tr></thead>
