@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {fieldProbe,type FieldInput,type FieldResult} from "../kernel/fieldStudy";
+import {fieldProbe,refinedProbe,type FieldInput,type FieldResult} from "../kernel/fieldStudy";
 import {fieldStudyClient,type FieldDelivery} from "../kernel/fieldStudyClient";
 import {recordStudy} from "../kernel/studyHistory";
 
@@ -93,13 +93,13 @@ export function FieldExplorerLab({active}:{active:boolean}){
   useEffect(()=>()=>client.cancel(),[client]);
   useEffect(()=>{if(!active){client.cancel();setBusy(false);}},[active,client]);
   function clear(){client.cancel();setBusy(false);setMessage("");setDelivery(undefined);}
-  function run(next:FieldInput){
+  function run(next:FieldInput,probe?:number){
     clear();setInput(next);setBusy(true);
     client.run(next,reply=>{
       const g=reply.result.grid;
-      setDelivery(reply);select((g.n/2-1)*g.width+(g.domain==="square"?g.n/2-1:0));setBusy(false);
+      setDelivery(reply);select(probe??((g.n/2-1)*g.width+(g.domain==="square"?g.n/2-1:0)));setBusy(false);
       recordStudy("Poisson and integral identities",next,{maxError:g.maxError,rms:g.rms,
-        relativeResidual:g.relativeResidual,identities:reply.result.identities},"completed");
+        relativeResidual:g.relativeResidual,convergence:reply.result.convergence,identities:reply.result.identities},"completed");
     },error=>{setBusy(false);setMessage(error);});
   }
   return <section className="lab-fields native-study" aria-label="Field laboratory">
@@ -115,12 +115,26 @@ export function FieldExplorerLab({active}:{active:boolean}){
         <label>Integral orientation<select value={input.orientation} onChange={e=>{clear();setInput({...input,orientation:e.target.value==="1"?1:-1});}}>
           <option value={1}>Positive</option><option value={-1}>Reversed</option></select></label>
         <button type="button" className="lab-run" onClick={()=>run(input)}>Solve field</button>
+        {delivery&&<button type="button" disabled={input.n>=256} onClick={()=>{
+          const next=refinedProbe(delivery.result,index);run(next.input,next.index);
+        }}>Refine at probe</button>}
         {busy&&<button type="button" onClick={()=>{clear();setMessage("Cancelled");}}>Cancel refinement</button>}
       </div>
       <span role="status">{busy?"Computing in worker…":message}</span>
     </article>
     {delivery&&<>
       <FieldMap result={delivery.result} index={index} select={select}/>
+      <article>
+        <h3>Grid convergence</h3>
+        <p>Each row doubles the subdivision count. Order is log₂ of the previous maximum error divided by the current one.</p>
+        <div style={{overflowX:"auto"}}><table>
+          <thead><tr><th>Grid</th><th>Unknowns</th><th>Maximum error</th><th>RMS error</th><th>Relative residual</th><th>Order</th></tr></thead>
+          <tbody>{delivery.result.convergence.map(row=><tr key={row.n}>
+            <th>{row.n} × {row.n}</th><td>{row.size}</td><td>{fmt(row.maxError)}</td>
+            <td>{fmt(row.rms)}</td><td>{fmt(row.relativeResidual)}</td><td>{row.order?.toFixed(3)??"—"}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </article>
       <IntegralTable identities={delivery.result.identities}/>
       <details><summary>Performance · {delivery.cached?"cache hit":"worker"} · {delivery.elapsedMs.toFixed(1)} ms</summary>
         <p>Original worker timings in ms · {Object.entries(delivery.result.profile).map(([k,v])=>k+" "+v.toFixed(2)).join(" · ")}</p>

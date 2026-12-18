@@ -44,3 +44,17 @@ it("links the plot to the correct mesh node on the square and on the shared cyli
     assert.throws(()=>fieldProbe(r,r.grid.size));
   }
 });
+
+import {refinedProbe} from "./fieldStudy";
+it("preserves chart coordinates across nested grids and reports the measured order",()=>{
+  for(const domain of ["square","cylinder"] as const){
+    const a=runFieldStudy({...input,domain}),b=runFieldStudy({...input,n:32,domain});
+    for(const k of [0,23,a.grid.size-1]){
+      const old=fieldProbe(a,k),next=refinedProbe(a,k),fresh=fieldProbe(b,next.index);
+      assert.deepEqual(next.input,b.input);
+      assert.deepEqual([old.u,old.v],[fresh.u,fresh.v]);
+    }
+    assert.ok(Math.abs(b.convergence.at(-1)!.order!-2)<.05);
+    assert.equal(b.convergence.at(-1)!.maxError,b.grid.maxError);
+  }
+});

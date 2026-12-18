@@ -17,6 +17,7 @@ export function runFieldStudy(input:FieldInput){
   if(!parsed.ok)throw Error(parsed.diagnostic.message);
   const t1=performance.now(),plan=compileMathematicalNumericExpression(parsed.ast);
   const t2=performance.now(),grid=manufacturedPoisson(input);
+  const convergence=convergenceRows(input,grid);
   const t3=performance.now();
   // Check a nine-point cross-section with the expression evaluator independently
   // of the manufactured solution used for the load.
@@ -40,7 +41,7 @@ export function runFieldStudy(input:FieldInput){
     }
   }
   const t6=performance.now();
-  return {input:{domain,n,orientation},grid,identities,positions,indices,stride,
+  return {input:{domain,n,orientation},grid,convergence,identities,positions,indices,stride,
     profile:{parse:t1-t0,compile:t2-t1,solve:t3-t2,evaluate:t4-t3,integrals:t5-t4,mesh:t6-t5}};
 }
 export type FieldResult=ReturnType<typeof runFieldStudy>;
@@ -55,4 +56,25 @@ export function fieldProbe(result:FieldResult,index:number){
   const value=g.values[index],exact=g.exact[index];
   return {index,column,row,vertex,u:i*g.du,v:j*g.dv,value,exact,error:value-exact,
     xyz:Array.from(positions.subarray(3*vertex,3*vertex+3))};
+}
+
+export function refinedProbe(result:FieldResult,index:number){
+  const p=fieldProbe(result,index);
+  const {domain,n,orientation}=result.input;
+  if(n>=256)throw Error("Finest supported grid reached.");
+  const offset=domain==="square"?1:0;
+  return {input:{domain,n:n*2,orientation},index:(2*p.row+1)*(2*n-offset)+2*p.column+offset};
+}
+
+function convergenceRows(input:FieldInput,current:ReturnType<typeof manufacturedPoisson>){
+  let previous:number|undefined;
+  const rows=[];
+  for(let n=Math.max(input.n/4,4);n<=input.n;n*=2){
+    const g=n===input.n?current:manufacturedPoisson({...input,n});
+    const {size,maxError,rms,relativeResidual}=g;
+    const order=previous===undefined?null:Math.log2(previous/maxError);
+    rows.push({n,size,maxError,rms,relativeResidual,order});
+    previous=maxError;
+  }
+  return rows;
 }
