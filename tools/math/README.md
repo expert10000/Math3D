@@ -197,3 +197,37 @@ Run the focused tests after installing the repository and renderer dependencies.
 ```sh
 npm --prefix renderer test -- src/math/exactPrecision.test.ts src/math/exactEmbedded.test.ts src/kernel/catenoidStudy.test.ts src/kernel/wolframCatalog.test.ts src/kernel/wolframSolutions.test.ts src/kernel/operationCoverage.test.ts src/mesh/meshCurvatureResolutionReport.test.ts
 ```
+
+## Numerical diagnostics and linked curvature studies
+
+- MK-N16 exposes `numericSvd` for real matrices with at most 32 rows and columns combined. The retained thin factors are arrays of singular vectors. Rank uses a relative threshold (default 1e-10, minimum 1e-13) against the largest singular value. The report includes the absolute cutoff, relative Frobenius reconstruction error, orthogonality error and full-rank condition estimate. Exact rank remains a separate operation.
+- MK-N17 adds `denseOutput`, `terminalEvent` and `unitOscillatorEnergy` settings. Adaptive RK4 brackets component crossings on accepted endpoints and bisects a cubic Hermite interpolant. Direction follows integration order. Initial equality stops immediately. Tangencies and multiple crossings inside one step can be missed. Reduce the maximum step to resolve closely spaced events. The time tolerance bounds interpolation bracket width. Stiff inputs require an implicit solver.
+- MK-N18 accepts finite `bounds.lower` and `bounds.upper` arrays with a feasible initial point. History includes active sides, feasibility and the norm of the gradient projected onto feasible descent directions. The original gradient is retained. General constraints remain unsupported.
+
+In the Catenoid panel, select a vertex in the chart, projected Mesh or residual plot. The slider reaches every sample, including boundary vertices. Open the selection in Workbook or export the whole Project. **Open offline Project** reads the bound resources without evaluating curvature. The explicit review command recomputes the study.
+
+```powershell
+npm run build:scientific-cli
+if ($LASTEXITCODE -ne 0) { throw "Scientific CLI build failed" }
+$file = Join-Path $env:TEMP ("catenoid-" + [guid]::NewGuid() + ".math3d.json")
+npm run science -- catenoid --request tools/scientific-cli/fixtures/catenoid.json --project $file
+if ($LASTEXITCODE -ne 0) { throw "Catenoid export failed" }
+npm run science -- review-curvature $file
+if ($LASTEXITCODE -ne 0) { throw "Curvature review failed" }
+```
+
+The example saves vertex 67. Copy the file to another profile and open it offline. Identity, coordinates and masks must match exactly. Measured values allow 1e-10 absolute plus 1e-8 relative error. The C5 review is scoped to the saved execution, the matching 9 × 7 unit-cylinder fixture and the declared periodic Catenoid in metres. It compares normalized K and H on a separate 9 × 7 grid within 0.001 and requires all three proofs for the same run. The general registry rating stays unchanged.
+
+## Wolfram field and volume checks
+
+```powershell
+git rev-parse HEAD
+npm run math:wolfram -- --allow-wolfram --geometry
+if ($LASTEXITCODE -ne 0) { throw "Wolfram geometry qualification failed" }
+```
+
+This opt-in development command runs 23 stages, including the 18 family checks. The remaining five are field-transfer, graph-domain, field-explorer, solid-measures and mesh-volumes. Match the commit and all receipt names in complete.json. Keep the receipt folder local because it contains machine paths.
+
+Open **Kernel Lab → Wolfram · Graph and Field Explorer** and load field-transfer.json. Native automatic differentiation checks the fixed input profile before transfer. Review the derivative of 1/x on [−4,0) and (0,4], or plot the zero divergence of (−y,x,0). Open the gradient of x²+y²+z² or the curl (0,0,2) as a Field Explorer document with dimensionless coordinates and reciprocal-second rates. The import accepts only this mathematical profile. It does not authenticate the origin of a file.
+
+The solid checks compare the exact sphere volume 32π/3 m³ (radius 2 m) and torus volume π² m³ (major radius 2 m, minor radius 0.5 m) with independent Native quadrature of cross sections. Each mesh-volumes receipt reports face and vertex counts, signed shell volume and errors at three refinement levels. Only a single closed outward shell qualifies. Relative error must fall below 1% at the finest level.

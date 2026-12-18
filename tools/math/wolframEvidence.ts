@@ -1,3 +1,4 @@
+import {compareWolframSolids} from "../../renderer/src/kernel/wolframSolid";
 import {geometryWire} from "./wolframGeometry";
 import {verifyWolframField,fieldTransfers} from "../../renderer/src/kernel/wolframField";
 import {exportTorusStudy,openTorusStudy} from "../../renderer/src/projects/torusStudyProject";
@@ -26,7 +27,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=geometry?"D-02–11":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
+const scope=geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -49,7 +50,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries([...(geometry?["field-transfer.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+  const scripts = Object.fromEntries([...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -170,6 +171,15 @@ async function qualify() {
     const drafts=fieldTransfers(record.result.wire);
     await check("graph-domain",async()=>({derivative:drafts.derivative,divergence:drafts.divergence}));
     await check("field-explorer",async()=>({gradient:drafts.gradient.source.field,curl:drafts.curl.source.field}));
+    await check("solid-measures",async()=>compareWolframSolids(await geometryWire(script,root,permission,signal,"solid")));
+    await check("mesh-volumes",async()=>{
+      const saved=JSON.parse(readFileSync(path.join(directory,"solid-measures.json"),"utf8")).result;
+      const verified=compareWolframSolids(saved.wire);
+      if(JSON.stringify(saved)!==JSON.stringify(verified))throw Error("Solid receipt changed.");
+      for(const s of [verified.sphere,verified.torus])
+        console.log("CHECK",s.shape,s.exact,s.unit,s.meshes[2].faces,"faces · relative error",s.meshes[2].relativeError);
+      return [verified.sphere.meshes,verified.torus.meshes];
+    });
   }
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);
