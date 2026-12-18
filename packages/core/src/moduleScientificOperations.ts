@@ -1,3 +1,4 @@
+import { integerDerivativeAdapter, integerDerivativeSubset } from "./integerDerivativeAdapter";
 import type { DiscoveryJsonSchema } from "./platformDiscovery";
 import type { ScientificMethod, ScientificModule } from "./scientificCapabilityRegistry";
 import { EXTENDED_SCIENTIFIC_OPERATIONS_A } from "./moduleScientificOperationsExtendedA";
@@ -137,6 +138,7 @@ const BASE_MODULE_SCIENTIFIC_OPERATIONS: readonly ModuleOperation[] = [
     outputSchema: obj({ coefficients: arr(integer, 1, 255) }),
     execute: input => {
       const source = input.coefficients as number[];
+      if (integerDerivativeSubset(input.coefficients,12)) return integerDerivativeAdapter(source).result;
       return { coefficients: source.length === 1 ? [0] : source.slice(1).map((value, i) => value * (i + 1)) };
     } },
   { id: "number-theory.modular-inverse.compute", module: "number-theory", capability: "modular-arithmetic",
