@@ -277,7 +277,7 @@ export const exportProjectPackage = (project: Math3DProject, resources: Verified
   if (new TextEncoder().encode(raw).length > MAX_PROJECT_PACKAGE_BYTES) throw new TypeError("Project package exceeds its size limit.");
   return raw;
 };
-function assertMathResources(project:Math3DProject,resources:VerifiedProjectResources){
+export function assertMathResources(project:Math3DProject,resources:VerifiedProjectResources){
   for(const a of project.workspace.artifacts){
     if(!MATH_RESOURCE_ROLES.some(role=>role===a.handle.role))continue;
     if(!resources.checksum({kind:"math-study",id:a.handle.artifactId}))

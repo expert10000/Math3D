@@ -19,3 +19,12 @@ it("migrates the old CLI request to a definition without claiming a run",()=>{
   expect(open(JSON.stringify({request,policy:defaults})).kind).toBe("definition");
   expect(()=>open(JSON.stringify({request,policy:{}}))).toThrow();
 });
+it("also checks required run artifacts at the desktop project boundary",async()=>{
+  const {parseProjectPackage,exportProjectPackage}=await import("../projects/projectResources");
+  const record=createMathRunRecord(await executeMath(request,defaults,local,undefined,new AbortController().signal));
+  const raw=save(record),{project,resources}=parseProjectPackage(raw);
+  expect(open(exportProjectPackage(project,resources))).toEqual({kind:"run",record});
+  const missing=JSON.parse(raw);
+  missing.resources.pop();
+  expect(()=>parseProjectPackage(JSON.stringify(missing))).toThrow(/Missing math resource/);
+});
