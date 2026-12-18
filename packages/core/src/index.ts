@@ -402,3 +402,4 @@ export * from "./scientificReplay";
 export * from "./scientificRunReview";
 export * from "./mathematicalPrecision";
 export * from "./mathematicalEnclosure";
+export * from "./mathematicalEmbeddedQuadrature";
