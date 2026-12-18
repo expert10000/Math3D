@@ -1,3 +1,4 @@
+import {evidenceReport} from "../../renderer/src/kernel/mathReport";
 import {readFileSync,statSync} from "node:fs";
 import {parseJourney,runJourney,validateJourney} from "../../renderer/src/kernel/mathJourney";
 import {defaults,executeMath,providers,type Policy} from "../../renderer/src/kernel/mathRuntime";
@@ -11,8 +12,8 @@ async function main(){
   process.once("SIGINT",()=>controller.abort());
   if(mode==="discover"&&!args.length)
     return (await host({...defaults,offline:process.env.MATH3D_ALLOW_WOLFRAM!=="1"},signal)).inventory;
-  if(!["run","replay","differentiate","operation"].includes(mode)||args.length!==1)
-    throw Error("Usage: journey discover | operation FILE | run FILE | replay RECEIPT | differentiate POLYNOMIAL");
+  if(!["run","replay","report","csv","differentiate","operation"].includes(mode)||args.length!==1)
+    throw Error("Usage: journey discover | report RECEIPT | csv RECEIPT | operation FILE | run FILE | replay RECEIPT | differentiate POLYNOMIAL");
   if(mode==="differentiate"){
     if(/[\r\n]/.test(args[0]))throw Error("One polynomial required");
     return runJourney(parseJourney("let f = "+args[0]+"\nd = differentiate f"),{signal});
@@ -28,11 +29,13 @@ async function main(){
     const {inventory,bridge}=await host(policy,signal);
     return executeMath(request,policy,inventory,bridge,signal);
   }
-  const receipt=mode==="replay"?JSON.parse(text):null;
-  if(mode==="replay"&&!receipt?.manifest)throw Error("Missing manifest");
+  const receipt=mode!=="run"?JSON.parse(text):null;
+  if(mode!=="run"&&!receipt?.manifest)throw Error("Missing manifest");
   const journey=receipt?validateJourney(receipt.journey):parseJourney(text);
-  return runJourney(journey,{...await host(journey.policy,signal),replay:receipt?.manifest});
+  const result=await runJourney(journey,{...await host(journey.policy,signal),replay:receipt?.manifest});
+  if(mode==="report"||mode==="csv")return evidenceReport(result)[mode==="report"?"md":"csv"];
+  return result;
 }
-main().then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{
+main().then(result=>console.log(typeof result==="string"?result:JSON.stringify(result,null,2))).catch(error=>{
   console.error(String(error));process.exitCode=1;
 });

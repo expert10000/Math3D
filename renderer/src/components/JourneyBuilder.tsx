@@ -1,3 +1,4 @@
+import {evidenceReport} from "../kernel/mathReport";
 import {journeyProject,readJourneyProject} from "../kernel/mathJourneyProject";
 import {stageLabDraft,type Destination} from "../kernel/labDraft";
 import {TorusEvidence} from "./TorusEvidence";
@@ -37,6 +38,7 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
   const {inventory,policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
   const [text,setText]=useState<string>(examples.algebra);
   const [receipt,setReceipt]=useState<Receipt>();
+  const report=useMemo(()=>receipt?evidenceReport(receipt):null,[receipt]);
   const [pin,setPin]=useState<Manifest>();
   const [restored,setRestored]=useState<ReturnType<typeof readJourneyProject>>();
   function exportProject(index:number,field:"K"|"H"|"k1"|"k2"){
@@ -176,6 +178,8 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
           </li>;
         })}</ol></>}
       {receipt&&<><Download name="receipt.json" data={receipt}/>
+        {report&&<p><a download="journey.md" href={"data:text/markdown;charset=utf-8,"+encodeURIComponent(report.md)}>Scientific report</a>
+          {" · "}<a download="journey.csv" href={"data:text/csv;charset=utf-8,"+encodeURIComponent(report.csv)}>Evidence CSV</a></p>}
         {onWorkbook&&<button type="button" onClick={()=>onWorkbook(workbook(receipt))}>Create journey Workbook</button>}</>}
     </article>
   </section>;
