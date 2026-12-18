@@ -1,3 +1,4 @@
+import {bindCatenoidMesh,checkCatenoidMesh} from "./catenoidMesh";
 import {it,expect} from "vitest";
 import {defineCatenoid,catenoidReferenceAt,nativeCatenoid} from "./catenoidStudy";
 const input={radius:1,lower:-1,upper:1,unit:"m",azimuth:16,revision:1} as const;
@@ -10,4 +11,19 @@ it("pins the chart, principal curvatures, orientation and units at the waist",()
   for(const patch of [{radius:0},{radius:-1},{lower:2},{upper:Infinity},{lower:NaN},{revision:0}])
     expect(()=>defineCatenoid({...input,...patch})).toThrow();
   expect(defineCatenoid({...input,unit:"cm"}).hash).not.toBe(study.hash);
+});
+
+it("retains the original periodic mesh bytes and excludes the two boundary rings",()=>{
+  const study=defineCatenoid(input),linked=bindCatenoidMesh(study);
+  expect(linked.binding.vertices.filter(v=>v.eligible)).toHaveLength(112);
+  expect(linked.binding.vertices).toHaveLength(144);
+  expect(linked.mesh.indices![15*6+1]).toBe(0);
+  checkCatenoidMesh(study,linked);
+  expect(()=>checkCatenoidMesh({...study,seam:"split"},linked)).toThrow();
+  expect(()=>checkCatenoidMesh(defineCatenoid({...input,revision:2}),linked)).toThrow();
+  linked.bytes[5]^=1;
+  expect(()=>checkCatenoidMesh(study,linked)).toThrow();
+  linked.bytes[5]^=1;
+  linked.mesh.positions[0]+=1;
+  expect(()=>checkCatenoidMesh(study,linked)).toThrow();
 });

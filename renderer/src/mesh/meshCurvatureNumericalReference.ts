@@ -24,16 +24,17 @@ const meshData = (label: string, positions: Float32Array, indices: Uint32Array):
   label, positions, indices, normals: null, source: { kind: "proceduralObjects" },
 });
 
-/** Unit-neck catenoid; matches the original focused reference mesh exactly. */
-export const catenoidReference = (azimuthSegments: number, axialSegments: number): CurvatureReference => {
+/** Defaults reproduce the original unit-neck fixture byte for byte. */
+export const catenoidReference = (azimuthSegments: number, axialSegments: number,
+  {radius:a,lower,upper}={radius:1,lower:-1,upper:1}): CurvatureReference => {
   const positions = new Float32Array((axialSegments + 1) * azimuthSegments * 3);
   const indices = new Uint32Array(axialSegments * azimuthSegments * 6);
   const vertex = (ring: number, azimuth: number): number =>
     ring * azimuthSegments + azimuth % azimuthSegments;
 
   for (let ring = 0; ring <= axialSegments; ring += 1) {
-    const z = -1 + 2 * ring / axialSegments;
-    const radius = Math.cosh(z);
+    const z = ring===axialSegments?upper:lower+(upper-lower)*ring/axialSegments;
+    const radius = a*Math.cosh(z/a);
     for (let azimuth = 0; azimuth < azimuthSegments; azimuth += 1) {
       const theta = 2 * Math.PI * azimuth / azimuthSegments;
       const base = 3 * vertex(ring, azimuth);
@@ -54,14 +55,14 @@ export const catenoidReference = (azimuthSegments: number, axialSegments: number
       offset += 6;
     }
   }
-  const mesh = meshData("Unit catenoid reference", positions, indices);
+  const mesh = meshData(a===1?"Unit catenoid reference":"Catenoid reference", positions, indices);
   return {
     name: "catenoid", mesh,
     sampleIndices: Array.from({ length: (axialSegments - 1) * azimuthSegments }, (_, index) =>
       azimuthSegments + index),
     boundaryVertexCount: 2 * azimuthSegments,
     // Use stored z, preserving the established Float32 quantization policy.
-    oracle: (index) => ({ K: -1 / Math.cosh(mesh.positions[3 * index + 2]) ** 4, H: 0 }),
+    oracle: (index) => ({ K: -1 / (a*a*Math.cosh(mesh.positions[3 * index + 2]/a) ** 4), H: 0 }),
   };
 };
 
