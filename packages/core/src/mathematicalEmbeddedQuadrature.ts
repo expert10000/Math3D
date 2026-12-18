@@ -30,8 +30,10 @@ export function integrateEmbedded(request:EmbeddedIntegral){
     const ast=validateMathematicalAst(request.expression);
     const isVariable=(n:Node)=>n.kind==="symbol"&&n.id===variable;
     const r=ast.root;
-    if(r.kind==="divide"&&r.numerator.kind==="integer"&&r.numerator.value==="1"&&
-      isVariable(r.denominator)&&a<=0&&b>=0)return finish("divergent","1/x has a pole on the interval.");
+    const reciprocal=r.kind==="divide"&&r.numerator.kind==="integer"&&r.numerator.value!=="0"&&
+      (isVariable(r.denominator)||(r.denominator.kind==="power"&&isVariable(r.denominator.base)&&
+        r.denominator.exponent.kind==="integer"&&Number(r.denominator.exponent.value)>0));
+    if(reciprocal&&a<=0&&b>=0)return finish("divergent","The reciprocal has a pole on the interval.");
     const transform=a===0&&r.kind==="divide"&&r.numerator.kind==="integer"&&r.numerator.value==="1"&&
       r.denominator.kind==="call"&&r.denominator.name==="sqrt"&&isVariable(r.denominator.args[0]);
     // Bound the phase of a product by the sum of its affine frequencies.
@@ -56,7 +58,7 @@ export function integrateEmbedded(request:EmbeddedIntegral){
       }
       throw Error("Outside the bounded quadrature profile.");
     }
-    frequency=transform?0:inspect(r);
+    frequency=transform||reciprocal?0:inspect(r);
     const plan=compileMathematicalNumericExpression(ast);
     const sample=(t:number)=>{
       evaluations++;
@@ -64,6 +66,7 @@ export function integrateEmbedded(request:EmbeddedIntegral){
       const result=plan.evaluate({[variable]:x});
       operations+=result.operations;
       if(operations>limits.maxOperations)throw RangeError("Operation budget.");
+      if(result.status==="limit")throw RangeError("Sample work limit.");
       if(result.status!=="value"||typeof result.value!=="number"||!Number.isFinite(result.value))
         throw Error("Undefined sample.");
       return transform?2*t*result.value:result.value;

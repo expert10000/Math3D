@@ -24,3 +24,8 @@ it("resolves affine phases or returns a budget failure and rejects unreviewed po
   expect(run("1/(x-1)",0,2).status).toBe("unsupported");
   expect(run("x",0,1,[1]).status).toBe("unsupported");
 });
+it("distinguishes reciprocal tails, poles and reversed bounds",()=>{
+  expect(run("1/x",2,1).estimate).toBeCloseTo(-Math.log(2),10);
+  expect(run("1/x^2",0,1).status).toBe("divergent");
+  expect(run("1/x^2",1,2).estimate).toBeCloseTo(.5,10);
+});

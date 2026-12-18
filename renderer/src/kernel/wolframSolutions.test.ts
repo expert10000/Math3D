@@ -44,3 +44,9 @@ it("rejects forged case splits, integrals, reduced matrices and inverse products
   expect(validRequest("wolfram",{method:"linearCases",domain:"real",rows:[["1"]]})).toBe(false);
   expect(()=>parseOperation("a*x=b;1","linearCases","real")).toThrow();
 });
+it("distinguishes an empty real set from an omitted real root",()=>{
+  const request=parseOperation("x^2+1","solve","real");
+  const wire={version:1,domain:"real",coefficients:["1","0","1"],roots:[],selected:[]};
+  expect(verifyMath(request,normalizeOutput(request,wire)).status).toBe("proven");
+  expect(()=>normalizeOutput(parseOperation("x^2-1","solve","real"),{...wire,coefficients:["-1","0","1"]})).toThrow();
+});

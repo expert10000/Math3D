@@ -24,13 +24,13 @@ If[op == "inverse", emit[Map[str, Inverse[rows], {2}]]];
 p = FromDigits[Reverse[First[rows]], x];
 If[op == "integral01", emit[str[Integrate[p, {x,0,1}]]]];
 If[op == "solve",
-  roots = Sort[DeleteDuplicates[RootReduce /@ (x /. Solve[p == 0, x, Reals])], Less];
+  roots = Sort[DeleteDuplicates[Function[rule, RootReduce[x /. rule]] /@ Solve[p == 0, x, Reals]], Less];
   (* Dyadic open isolators. Refine until disjoint and separated from zero. *)
   isolate[t_] := Module[{d = 1024, lo, hi, mult},
     While[d <= 2^96,
       lo = (Floor[d*t]-1)/d; hi = (Ceiling[d*t]+1)/d;
       If[TrueQ[(t == 0 || lo > 0 || hi < 0) &&
-          And @@ ((# == t || Abs[#-t] > 4/d)& /@ roots)], Break[]];
+          (And @@ ((# == t || Abs[#-t] > 4/d)& /@ roots))], Break[]];
       d *= 2];
     If[d > 2^96, Exit[4]];
     mult = SelectFirst[Range[Exponent[p,x]], Function[k, TrueQ[RootReduce[D[p,{x,k}] /. x -> t] != 0]]];
@@ -48,7 +48,7 @@ If[MemberQ[{"sin", "cos", "exp"}, outer],
   {f, g, name} = Switch[outer, "sin", {Sin, Cos, "cos"}, "cos", {Cos, Sin, "sin"}, "exp", {Exp, Exp, "exp"}];
   emit[<|"factor" -> name, "multiplier" -> coeff[Cancel[D[f[p], x]/g[p]]]|>]];
 answer = Switch[op,
-  "rationalRoots", str /@ Select[x /. Solve[p == 0, x, Rationals], data["domain"] == "real" || # > 0 &],
+  "rationalRoots", str /@ Select[Function[rule, x /. rule] /@ Solve[p == 0, x, Rationals], data["domain"] == "real" || # > 0 &],
   "derivativeGcd", With[{h = PolynomialGCD[p, D[p, x]]}, coeff[Expand[h/Last[CoefficientList[h, x]]]]],
   "differentiate", coeff[D[p, x]],
   "simplify", coeff[Simplify[p, assume]],
