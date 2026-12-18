@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { type MathematicalSymbol } from "@math3d/core";
 import {
   architectureAstNodeLabel, findArchitectureAstNode, inspectArchitectureAst,
@@ -34,6 +34,9 @@ function AstBranch({ item, selected, expanded, symbols, onSelect, onToggle }: {
 
 /** An independent transient lens over the portable mathematical parser. */
 export function ArchitectureAstExplorer() {
+  const formId = useId();
+  const expressionId = formId + "-expression";
+  const symbolsId = formId + "-symbols";
   const [source, setSource] = useState(SAMPLE);
   const [declarations, setDeclarations] = useState(SAMPLE_SCOPE);
   const [inspection, setInspection] = useState<ArchitectureAstInspection | null>(null);
@@ -66,14 +69,16 @@ export function ArchitectureAstExplorer() {
     <h3>Portable mathematical AST</h3>
     <p>Inspect the expression structure, exact literals and source spans. Parsing does not establish mathematical validity or execute a calculation.</p>
     <form className="architecture-ast-form" onSubmit={event => { event.preventDefault(); parse(); }}>
-      <label>Expression
-        <textarea value={source} rows={3} spellCheck={false} aria-invalid={diagnostic?.field === "expression"}
+      <div className="architecture-ast-field">
+        <label htmlFor={expressionId}>Expression</label>
+        <textarea id={expressionId} value={source} rows={3} spellCheck={false} aria-invalid={diagnostic?.field === "expression"}
           onChange={event => { setSource(event.target.value); invalidate(); }} />
-      </label>
-      <label>Declared symbols (id:name or name, comma-separated)
-        <input value={declarations} spellCheck={false} aria-invalid={diagnostic?.field === "symbols"}
+      </div>
+      <div className="architecture-ast-field">
+        <label htmlFor={symbolsId}>Declared symbols (id:name or name, comma-separated)</label>
+        <input id={symbolsId} value={declarations} spellCheck={false} aria-invalid={diagnostic?.field === "symbols"}
           onChange={event => { setDeclarations(event.target.value); invalidate(); }} />
-      </label>
+      </div>
       <div className="architecture-nav-actions">
         <button type="submit">Parse expression</button>
         <button type="button" onClick={() => { setSource(SAMPLE); setDeclarations(SAMPLE_SCOPE); invalidate(); }}>Load example</button>

@@ -94,7 +94,7 @@
 .architecture-ast-container[hidden] { display:none; }
 .architecture-ast-explorer { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
 .architecture-ast-form { display:grid; gap:8px; }
-.architecture-ast-form label { display:grid; gap:4px; min-width:0; }
+.architecture-ast-field { display:grid; gap:4px; min-width:0; }
 .architecture-ast-form textarea, .architecture-ast-form input {
   width:100%; min-width:0; max-width:100%;
 }
