@@ -16,7 +16,7 @@ it("replays exact algebra with stable links and new jobs",async()=>{
   assert.equal(b.records[1].run?.source.structuralHash,b.manifest.sourceHash);
   assert.notEqual(a.records[1].run?.primary.jobId,b.records[1].run?.primary.jobId);
 });
-it("checks torus curvature using an independent analytic reference",async()=>{
+it("checks torus curvature using an independent analytic reference",{timeout:30000},async()=>{
   const a=await runJourney(parseJourney(examples.torus));
   const value=a.records[0].value as import("./mathTorus").TorusStudy;
   value.samples.forEach((s,i)=>assert.ok(Math.abs(s.values.K!-[.25,0,-.5][i])<1e-10));

@@ -56,4 +56,24 @@ test("notebook updates a dependent proof and replays its project",async({page})=
   await book.getByRole("button",{name:"Reopen notebook"}).click();
   await expect(book).toContainText("Replay matched");
   await expect(derivative.locator("output")).toHaveText("3*x^2-4");
+
+  // Round-trip a separate file so local storage cannot satisfy this check.
+  await book.getByLabel("Plot cell").selectOption("1");
+  const download=page.waitForEvent("download");
+  await book.getByRole("button",{name:"Export Math3D project"}).click();
+  const project=await download;
+  expect(project.suggestedFilename()).toBe("notebook.resources.math3d.project.json");
+  const file=await project.path();
+  if(!file) throw Error("Notebook project download failed");
+  const first=book.getByRole("article",{name:"Cell 1",exact:true});
+  const input=first.getByRole("textbox",{name:"Formula 1",exact:true});
+  await input.selectText();
+  await first.getByRole("button",{name:"b",exact:true}).click();
+  await expect(input).toHaveValue("b");
+  await expect(derivative.locator("output")).toHaveText("0");
+  await book.getByLabel("Plot cell").selectOption("0");
+  await book.getByLabel("Open notebook project").setInputFiles(file);
+  await expect(book).toContainText("Replay matched");
+  await expect(book.getByLabel("Plot cell")).toHaveValue("1");
+  await expect(derivative.locator("output")).toHaveText("3*x^2-4");
 });

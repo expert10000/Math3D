@@ -8,7 +8,8 @@ a file cannot select a third-party runtime. Kernel Lab retains its provider sele
 
 1. **G01.** Select part of a formula and press Square or Halve. Expand its preview for LaTeX
    and the portable expression tree. Locate error selects the parser span when available.
-   The same editor appears in Kernel Lab and Algorithm steps. Matrix input keeps its row syntax.
+   Symbol buttons replace the selection. The same editor appears in Kernel Lab, Algorithm steps
+   and the Runtime Manager under Formula in x. Matrix input keeps its row syntax.
 2. **G02.** Start with `f = x^3 - a*x + b` and differentiate `f` in cell `d`.
    With a = 3 and b = 1 the result is `3*x^2-3`. Add a cell, select integrate and enter `d`.
    The primitive is `x^3-3*x` because its integration constant is zero.

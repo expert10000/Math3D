@@ -1,4 +1,5 @@
 import { retainChecks } from "../kernel/mathVerification";
+import { MathExpressionEditor } from "./MathExpressionEditor";
 import { MathCheck } from "./MathCheck";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { capabilities, matrixMethod, type Method, type Provider, type Request } from "../../../src/shared/mathExecution";
@@ -112,10 +113,14 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
       {!isMatrix && <label>Domain <select aria-label="Domain" value={domain} onChange={e => setDomain(e.target.value as Request["domain"])}>
         <option value="real">Real x</option><option value="positive">Positive x</option>
       </select></label>}
-      <label>{isMatrix ? "Rational matrix · separate rows with ;" : "Expression in x"}
-        <input value={isMatrix ? matrix : expression} maxLength={2048}
-          onChange={e => (isMatrix ? setMatrix : setExpression)(e.target.value)} />
-      </label>
+      {isMatrix ? <label>Rational matrix · separate rows with ;
+        <input value={matrix} maxLength={2048} onChange={e => setMatrix(e.target.value)} />
+      </label> : <MathExpressionEditor label="Formula in x" value={expression} onChange={text => {
+        setExpression(text);
+        // Tool buttons insert text without a bubbling input change.
+        setReceipt(undefined);
+        setError("");
+      }} />}
       {method === "evaluate" && <>
         <label>Rational x <input value={point} maxLength={26} onChange={e => setPoint(e.target.value)} /></label>
         <label>Digits (16–150) <input type="number" min={16} max={150} value={digits}

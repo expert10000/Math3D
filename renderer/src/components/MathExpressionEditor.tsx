@@ -14,11 +14,12 @@ export function MathExpressionEditor({ label, value, onChange, symbols = [], pol
   const hint = useId();
   const scope = ["x", ...symbols].join(",");
   const parsed = useMemo(() => inspectArchitectureAst(value, scope), [value, scope]);
-  function insert(before: string, after = "", fallback = "x") {
+  function insert(before: string, after = "", fallback: string | null = "x") {
     const field = input.current!;
     const start = field.selectionStart ?? value.length;
     const end = field.selectionEnd ?? start;
-    const body = value.slice(start, end) || fallback;
+    // Symbols replace the selection. Unary operators wrap it.
+    const body = fallback === null ? "" : value.slice(start, end) || fallback;
     const next = value.slice(0, start) + before + body + after + value.slice(end);
     if (next.length > 2048) return;
     onChange(next);
@@ -35,7 +36,7 @@ export function MathExpressionEditor({ label, value, onChange, symbols = [], pol
       {!polynomial && ["sin", "cos", "exp", "sqrt"].map(fn =>
         <button type="button" key={fn} onClick={() => insert(fn + "(", ")")}>{fn}</button>)}
       {symbols.map(name => <button type="button" key={name}
-        onClick={() => insert(name, "", "")}>{name}</button>)}
+        onClick={() => insert(name, "", null)}>{name}</button>)}
     </div>
     <div id={hint}>
       {parsed.ok ? <details><summary><code>{parsed.canonicalText}</code></summary>

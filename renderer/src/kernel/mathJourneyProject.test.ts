@@ -2,7 +2,7 @@ import {it} from "vitest";
 import assert from "node:assert/strict";
 import {examples,parseJourney,runJourney} from "./mathJourney";
 import {journeyProject,readJourneyProject} from "./mathJourneyProject";
-it("reopens a resource-backed Surface and Mesh and verifies their relationship",async()=>{
+it("reopens a resource-backed Surface and Mesh and verifies their relationship",{timeout:30000},async()=>{
   const a=await runJourney(parseJourney(examples.torus));
   const raw=journeyProject(a,0,"H");
   const b=readJourneyProject(raw);

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect,test,type Page } from "@playwright/test";
 import { launchSurfaceApp,resetSurfaceAppState,closeSurfaceApp } from "./helpers/surfaceAppHarness";
 
@@ -11,8 +12,8 @@ test("Kernel Lab verifies, plots, reopens and transfers a mathematical snapshot"
   try {
     await resetSurfaceAppState(ctx.page);
     const lab=await open(ctx.page);
-    await lab.getByLabel("Lab input").fill("x^3 - 3*x + 1");
-    await lab.getByLabel("Lab input").press("Enter");
+    await lab.getByRole("textbox",{name:"Lab input",exact:true}).fill("x^3 - 3*x + 1");
+    await lab.getByRole("textbox",{name:"Lab input",exact:true}).press("Enter");
     await expect(lab.locator("output")).toHaveText("3*x^2-3");
     await expect(lab.locator('[data-verdict="proven"]')).toBeVisible();
     await expect(lab.getByRole("img",{name:/Result plot/})).toBeVisible();
@@ -81,10 +82,21 @@ test("Atlas evidence survives a cold restart and project import",async()=>{
     await expect(builder).toContainText("numerical-agreement",{timeout:45000});
     await builder.getByLabel("Curvature field").selectOption("H");
     await expect(builder.getByRole("link",{name:"Scientific report"})).toHaveAttribute("download","journey.md");
-    const download=ctx.page.waitForEvent("download");
+    // Electron owns the save dialog. Wait for the DownloadItem to finish writing
+    // before closing the process and reopening the exported project.
+    const file=join(ctx.profileDir,"study.json");
+    type DownloadState = typeof globalThis & { torusDownload?: string };
+    await ctx.app.evaluate(({session},target)=>{
+      const state=globalThis as DownloadState;
+      state.torusDownload="waiting";
+      session.defaultSession.once("will-download",(_event,item)=>{
+        item.setSavePath(target);
+        item.once("done",(_event,status)=>{state.torusDownload=status;});
+      });
+    },file);
     await builder.getByRole("button",{name:"Export Surface and Mesh project"}).click();
-    const file=ctx.profileDir+"/study.json";
-    await (await download).saveAs(file);
+    await expect.poll(()=>ctx.app.evaluate(()=>(globalThis as DownloadState).torusDownload),
+      {timeout:30000}).toBe("completed");
     const profile=ctx.profileDir;
     await ctx.app.close();
     ctx=await launchSurfaceApp({},profile);
@@ -92,6 +104,7 @@ test("Atlas evidence survives a cold restart and project import",async()=>{
     await ctx.page.getByRole("button",{name:"Journey builder",exact:true}).click();
     const restored=ctx.page.getByRole("region",{name:"Scientific journey",exact:true});
     await restored.getByLabel("Open torus project").setInputFiles(file);
+    await expect(restored).toContainText("Surface and Mesh verified");
     await restored.getByRole("button",{name:"Replay journey"}).click();
     await expect(restored).toContainText("Replay matched",{timeout:45000});
     await expect(restored.getByLabel("Curvature field")).toHaveValue("H");

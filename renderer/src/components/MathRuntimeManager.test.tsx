@@ -9,6 +9,8 @@ it("exposes the shared execution policy in the scientific workbenches", () => {
     const html = renderToStaticMarkup(<ScientificServicesPanel context={context} onResult={() => {}} />);
     expect(html).toContain('data-testid="math-runtime-' + context + '"');
     expect(html).toContain("Compare two providers");
+    expect(html).toContain('aria-label="Formula in x"');
+    expect(html).toContain('aria-label="Formula in x tools"');
   }
   for (const workbench of ["quantum","workbook"]) {
     const html = renderToStaticMarkup(<MathRuntimeManager workbench={workbench} sourceExpression="x^3" />);

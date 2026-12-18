@@ -325,7 +325,7 @@ test("Surface Services runs exact calculus and Analysis exposes its result actio
   const panel = page.getByText("Symbolic Mathematics", { exact: true }).locator("..");
   await panel.getByLabel("SageMath backend").selectOption("docker");
   await panel.getByRole("button", { name: "Gradient", exact: true }).click();
-  await expect(panel.getByLabel("Expression")).toHaveValue(/x.*y.*z/);
+  await expect(panel.getByRole("textbox", { name: "Expression", exact: true })).toHaveValue(/x.*y.*z/);
   await panel.getByRole("button", { name: "Run", exact: true }).click();
   const analysis = page.getByTestId("sage-analysis-result");
   await expect(analysis).toContainText("Gradient", { timeout: 60_000 });
@@ -411,7 +411,7 @@ test("Chrome Sage panel explicitly routes shared operations to Docker when selec
   ] as const;
   for (const item of symbolicCases) {
     await panel.getByLabel("Operation").selectOption(item.operation);
-    await panel.getByLabel("Expression").fill("x^2+y^2+z^2-1");
+    await panel.getByRole("textbox", { name: "Expression", exact: true }).fill("x^2+y^2+z^2-1");
     await panel.getByLabel("Variables").fill("x,y,z");
     await panel.getByRole("button", { name: "Run", exact: true }).click();
     await expect(page.getByTestId("sage-analysis-result")).toContainText(item.label);

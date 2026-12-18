@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { launchSurfaceApp, resetSurfaceAppState, closeSurfaceApp } from "./helpers/surfaceAppHarness";
 
 async function openRuntime(page: Page) {
-  await page.getByTestId("top-compute-center-button").click();
+  // The compact desktop layout hides the top bar shortcut.
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByTestId("global-command-palette");
+  await palette.locator("input").fill("Open Compute Center");
+  await palette.getByTestId("command-palette-view:compute-center").click();
   await page.getByTestId("compute-center").getByRole("button", {name:"Runtimes", exact:true}).click();
   const panel = page.getByTestId("math-runtime-compute-center");
   await panel.locator(":scope > summary").click();
@@ -45,7 +49,7 @@ for (const provider of ["python","sage","wolfram"] as const) {
       for (const [method, text] of [["differentiate","sin(x^2)"],["factor","(x^2-1)/2"],
           ["rank","1/2 1; 1 2"],["integrate","x^2"],["simplify","sqrt(x^2)"]]) {
         await panel.getByLabel("Method", {exact:true}).selectOption(method);
-        await panel.getByLabel(method === "rank" ? /Rational matrix/ : "Expression in x").fill(text);
+        await panel.getByRole("textbox", {name:method === "rank" ? /^Rational matrix/ : /^Formula in x$/}).fill(text);
         if (method === "simplify") await panel.getByLabel("Domain", {exact:true}).selectOption("positive");
         await panel.getByRole("button", {name:"Run operation"}).click();
         await expect(panel.locator("section")).toContainText("Agreement", {timeout:95000});
