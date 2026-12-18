@@ -135,7 +135,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       {labOpened&&<KernelLab onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined} onSurface={onSurface?()=>{onSurface();close();}:undefined} onGraph={onGraph?()=>{onGraph();close();}:undefined} onAlgebra={onAlgebra?()=>{onAlgebra();close();}:undefined}/>}
     </div>
     <div className="architecture-ast-container" hidden={view!=="notebook"}>
-      {notebookOpened&&<MathNotebook/>}
+      {notebookOpened&&<MathNotebook onWorkbook={onOpenWorkbook?book=>{onOpenWorkbook(book);close();}:undefined}/>}
     </div>
     <div className="architecture-ast-container" hidden={view!=="theorems"}>
       {theoremsOpened&&<TheoremExplorer/>}

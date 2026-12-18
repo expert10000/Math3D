@@ -1,3 +1,4 @@
+import {TypedNotebook} from "./TypedNotebook";
 import {exportNotebook,notebookKey,replayNotebook,sizeLimit} from "../kernel/mathNotebookProject";
 import {NotebookProof} from "./NotebookProof";
 import {NotebookViews} from "./NotebookViews";
@@ -5,7 +6,7 @@ import {useEffect, useRef, useState} from "react";
 import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
 import {MathExpressionEditor} from "./MathExpressionEditor";
 
-export function MathNotebook() {
+export function MathNotebook(props:Parameters<typeof TypedNotebook>[0]) {
   const [selected,setSelected]=useState(0);
   const [book,setBook]=useState<Notebook>(example);
   const [results,setResults]=useState<Result[]>([]);
@@ -76,6 +77,7 @@ export function MathNotebook() {
     edit({...book,cells:[...book.cells,{id:"c"+n,method:"simplify",text:"x^2"}]});
   }
   return <section className="math-notebook" aria-label="Symbolic notebook">
+    <TypedNotebook {...props}/>
     <div className="architecture-nav-actions">
       <label>Notebook title <input maxLength={100} value={book.title} onChange={e=>edit({...book,title:e.target.value})}/></label>
       <button type="button" disabled={book.cells.length>=16} onClick={append}>Add cell</button>
