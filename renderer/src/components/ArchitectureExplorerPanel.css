@@ -174,3 +174,6 @@
 .notebook-cell h4 {margin:0 0 8px}
 .notebook-cell output {display:block;padding:10px;background:var(--arch-node);font:1.15rem/1.5 monospace}
 .math-notebook .architecture-nav-actions {flex-wrap:wrap}
+.notebook-views {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.notebook-views figure {margin:0;padding:12px;background:var(--arch-node);border-radius:8px;overflow-wrap:anywhere}
+.notebook-views svg {width:100%;height:130px}

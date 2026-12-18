@@ -25,3 +25,17 @@ it("blocks cycles, duplicate or missing names, executable input and cancellation
   job.abort();
   await assert.rejects(running,/abort/i);
 });
+
+import {notebookScene} from "./mathNotebookScene";
+it("rebuilds graph, linked extrusion and parameter sphere together",async()=>{
+  const a=await calculate(example,signal);
+  const book={...example,parameters:{a:5,b:-2}};
+  const b=await calculate(book,signal,a);
+  assert.equal(b[0].formula,"x^3-5*x-2");
+  assert.equal(b[1].formula,"3*x^2-5");
+  const {workspace}=notebookScene(book,b[0]);
+  assert.deepEqual(workspace.entries.map(e=>e.module),["graph2d","surface","geometry"]);
+  assert.equal(workspace.relations[0].kind,"promoted-from");
+  assert.equal(workspace.entries[2].expected.structuralHash!==notebookScene(example,a[0]).workspace.entries[2].expected.structuralHash,true);
+  await assert.rejects(calculate({...book,parameters:{a:0,b:1}},signal));
+});

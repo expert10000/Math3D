@@ -7,10 +7,10 @@ import type {Run} from "./providerComparison";
 
 export const methods = ["simplify", "expand", "differentiate", "integrate", "factor"] as const;
 export type Cell = {id:string; method:typeof methods[number]; text:string};
-export type Notebook = {version:1; title:string; cells:Cell[]};
+export type Notebook = {version:1; title:string; parameters:{a:number;b:number}; cells:Cell[]};
 export type Result = {dependencies:string[]; fingerprint:string; id:string; input:string; formula:string; run:Run};
-export const example:Notebook = {version:1, title:"Polynomial study", cells:[
-  {id:"f", method:"expand", text:"x^3 - 3*x + 1"},
+export const example:Notebook = {version:1, title:"Polynomial study", parameters:{a:3,b:1}, cells:[
+  {id:"f", method:"expand", text:"x^3 - a*x + b"},
   {id:"d", method:"differentiate", text:"f"},
 ]};
 
@@ -19,10 +19,12 @@ export function validateNotebook(value:unknown):Notebook {
   if (!book || book.version!==1 || typeof book.title!=="string" || !book.title.trim() ||
       book.title.length>100 || !Array.isArray(book.cells) || !book.cells.length || book.cells.length>16)
     throw Error("Provide a title and 1–16 cells");
+  if(!book.parameters || !Number.isInteger(book.parameters.a) || book.parameters.a<1 || book.parameters.a>10 ||
+      !Number.isInteger(book.parameters.b) || Math.abs(book.parameters.b)>10) throw Error("Invalid parameter range");
   const ids=new Set<string>();
   for (const cell of book.cells) {
     if (!cell || typeof cell.id!=="string" || !/^[a-z][a-z0-9]{0,11}$/.test(cell.id) ||
-        ["x","pi","e","sin","cos","exp","sqrt","abs"].includes(cell.id) || ids.has(cell.id) ||
+        ["a","b","x","pi","e","sin","cos","exp","sqrt","abs"].includes(cell.id) || ids.has(cell.id) ||
         !methods.includes(cell.method) || typeof cell.text!=="string" || !cell.text.trim() || cell.text.length>2048)
       throw Error("Use unique lowercase cell names, a supported method and a formula");
     ids.add(cell.id);
@@ -69,13 +71,19 @@ export async function calculate(input:Notebook, signal:AbortSignal, cache:Result
     if(!cell) throw Error("Missing cell "+id);
     if(visiting.has(id)) throw Error("Cycle · "+[...visiting,id].join(" → "));
     visiting.add(id);
-    const uses=references(cell,[...cells.keys()]);
+    const uses=references(cell,["a","b",...cells.keys()]);
     const dependencies=[...new Set(uses.map(u=>u.name))].reverse();
     const hashes:string[]=[];
-    for(const dep of dependencies) hashes.push((await visit(dep)).fingerprint);
+    const values=new Map<string,string>([["a",String(book.parameters.a)],["b",String(book.parameters.b)]]);
+    for(const dep of dependencies) {
+      if(values.has(dep)) continue;
+      const upstream=await visit(dep);
+      values.set(dep,upstream.formula);
+      hashes.push(upstream.fingerprint);
+    }
     let text=cell.text;
     for(const use of uses) {
-      text=text.slice(0,use.start)+"("+completed.get(use.name)!.formula+")"+text.slice(use.end);
+      text=text.slice(0,use.start)+"("+values.get(use.name)+")"+text.slice(use.end);
       if(text.length>2048) throw Error(id+" · Expanded formula too long");
     }
     const fingerprint=structuralHash([cell,text,hashes,local.native!.version]);

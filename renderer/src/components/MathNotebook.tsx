@@ -1,8 +1,10 @@
+import {NotebookViews} from "./NotebookViews";
 import {useEffect, useRef, useState} from "react";
 import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
 import {MathExpressionEditor} from "./MathExpressionEditor";
 
 export function MathNotebook() {
+  const [selected,setSelected]=useState(0);
   const [book,setBook]=useState<Notebook>(example);
   const [results,setResults]=useState<Result[]>([]);
   const [message,setMessage]=useState("Ready");
@@ -43,7 +45,17 @@ export function MathNotebook() {
     </div>
     <p>Native · Exact polynomials in x over ℚ · Real domain · Ctrl+Enter to run</p>
     <p>Use a cell name inside another formula, for example <code>f + x</code>. Editing refreshes dependent cells automatically.</p>
+    <div className="architecture-nav-actions">
+      {(["a","b"] as const).map(name=><label key={name}>{name} = {book.parameters[name]}
+        <input aria-label={"Parameter "+name} type="range" min={name==="a"?1:-10} max={10}
+          value={book.parameters[name]} onChange={e=>edit({...book,parameters:{...book.parameters,[name]:Number(e.target.value)}})}/>
+      </label>)}
+      <label>Plot cell <select value={selected} onChange={e=>setSelected(Number(e.target.value))}>
+        {book.cells.map((c,i)=><option key={i} value={i}>{c.id}</option>)}
+      </select></label>
+    </div>
     <p role="status">{message}</p>
+    {results[selected]&&<NotebookViews book={book} result={results[selected]}/>}
     {book.cells.map((cell,i)=>{
       const result=results[i];
       return <article key={i} className="notebook-cell" aria-label={"Cell "+(i+1)}
@@ -54,9 +66,9 @@ export function MathNotebook() {
             <label>Operation <select value={cell.method} onChange={e=>change(i,{method:e.target.value as Cell["method"]})}>
               {methods.map(m=><option key={m}>{m}</option>)}</select></label>
             <button type="button" disabled={book.cells.length===1}
-              onClick={()=>edit({...book,cells:book.cells.filter((_,k)=>k!==i)})}>Remove cell</button>
+              onClick={()=>{setSelected(0);edit({...book,cells:book.cells.filter((_,k)=>k!==i)});}}>Remove cell</button>
           </div>
-          <MathExpressionEditor polynomial symbols={[...new Set(book.cells.map(c=>c.id).filter(name=>name!==cell.id&&!!name))]} label={"Formula "+(i+1)} value={cell.text} onChange={text=>change(i,{text})}/>
+          <MathExpressionEditor polynomial symbols={["a","b",...new Set(book.cells.map(c=>c.id).filter(name=>!["a","b",cell.id].includes(name)&&!!name))]} label={"Formula "+(i+1)} value={cell.text} onChange={text=>change(i,{text})}/>
         </div>
         {result&&<div><h4>{cell.id}(x)</h4><output>{result.formula}</output>
           <p>{result.dependencies.length?"Uses "+result.dependencies.join(", ")+" → "+result.input:"Independent cell"}</p>
