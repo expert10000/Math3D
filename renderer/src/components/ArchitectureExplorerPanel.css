@@ -141,3 +141,7 @@
 .architecture-assumptions-conditions { margin:0; padding-inline-start:20px; }
 .architecture-assumptions-conditions li { margin-bottom:6px; }
 @media (max-width:599px) { .architecture-assumptions-container { padding:10px; } }
+.math-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:10px;margin:12px 0}
+.math-comparison article {border:1px solid var(--arch-border);border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.math-comparison h4 {text-transform:capitalize}
+[data-verdict="discrepant"] {border-inline-start:4px solid #bc4632;padding-inline-start:8px}

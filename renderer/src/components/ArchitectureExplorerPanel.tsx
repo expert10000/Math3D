@@ -1,3 +1,4 @@
+import { ProviderExplorer } from "./ProviderExplorer";
 import { AlgorithmExplorer } from "./AlgorithmExplorer";
 import React, { useEffect, useState } from "react";
 import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS,
@@ -64,8 +65,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"steps"|"architecture"|"backends"|"ast"|"assumptions">("architecture");
+  const [view,setView] = useState<"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">("architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
+  const [comparisonOpened,setProviderExplorerOpened]=useState(false);
   const [backendsOpened,setBackendsOpened]=useState(false);
   const [astOpened,setAstOpened]=useState(false);
   const [assumptionsOpened,setAssumptionsOpened]=useState(false);
@@ -103,9 +105,13 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
       <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
+      <button type="button" aria-pressed={view==="comparison"} onClick={()=>{setProviderExplorerOpened(true);setView("comparison");}}>Compare engines</button>
     </nav>
     <div className="architecture-ast-container" hidden={view!=="steps"}>
       {stepsOpened&&<AlgorithmExplorer/>}
+    </div>
+    <div className="architecture-ast-container" hidden={view!=="comparison"}>
+      {comparisonOpened&&<ProviderExplorer/>}
     </div>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
