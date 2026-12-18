@@ -21,7 +21,7 @@ export function scienceRunEvidence(raw:string){
   };
   return (Object.keys(proofs) as (keyof typeof proofs)[]).map(kind=>({
     kind,operationId:id,status:"passed" as const,id:kind+":"+replay.run,
-    reference:proofs[kind],run:replay.run,contract:replay.contract,providerVersion:run.providerVersion
+    reference:proofs[kind],run:replay.run,runId:run.runId,contract:replay.contract,providerVersion:run.providerVersion
   }));
 }
 export function matchesScienceRunEvidence(descriptor:ScientificOperationDescriptor,raw:string,records:readonly unknown[]){

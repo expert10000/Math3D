@@ -9,7 +9,7 @@ import {requireBoundedMathData} from "./mathematicalCertificate";
 // Bump when the Native scientific bindings change independently of their schemas.
 export const SCIENCE_PROVIDER_VERSION="2.0.1";
 export type ScienceExecution={
-  provider:"math3d-native";providerVersion:string;
+  provider:"math3d-native";providerVersion:string;runId:string;
   receipt:{format:string;schemaVersion:number;kind:string;createdAt:string;serverOrigin:string;
     contracts:{operationId:string;version:string;implementationId:string}[];
     request:{operationId:string;input:unknown;parameters:unknown};
@@ -21,7 +21,8 @@ export function checkScienceExecution(value:unknown){
   const run=value as ScienceExecution;
   const {integrity,...body}=run.receipt;
   const {request,result,contracts}=body;
-  if(run.provider!=="math3d-native"||typeof run.providerVersion!=="string"||!run.providerVersion.trim()||
+  if(typeof run.runId!=="string"||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run.runId)||
+    run.provider!=="math3d-native"||typeof run.providerVersion!=="string"||!run.providerVersion.trim()||
     body.format!=="math3d.scientific-cli-receipt"||body.schemaVersion!==1||body.kind!=="operation"||
     !Number.isFinite(Date.parse(body.createdAt))||typeof body.serverOrigin!=="string"||
     !Array.isArray(contracts)||contracts.length!==1||

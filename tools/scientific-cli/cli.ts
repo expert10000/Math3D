@@ -246,7 +246,7 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
             headers.get("X-Math3D-Operation-Version") !== descriptor.version)
           throw new TypeError("Project requires a versioned server binding.");
         const raw = exportScienceProject({ provider: "math3d-native",
-          providerVersion: headers.get("X-Math3D-Native-Version"), receipt: value });
+          runId: headers.get("X-Math3D-Run"), providerVersion: headers.get("X-Math3D-Native-Version"), receipt: value });
         await writeResult(JSON.parse(raw), project, io);
         return 0;
       }

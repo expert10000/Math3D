@@ -1,18 +1,42 @@
 import {useState} from "react";
-import {expandSparsePolynomial,isolateRealRoots,localMathematicalSeries,makeExactRational,
+import {checkedRealPrimitive,formatMathematicalExpression,mathematicalPolynomialToAst,
+  solveTriangularSystem,scalarRankCases,solveScalarRankCase,makeExactInteger,expandSparsePolynomial,isolateRealRoots,localMathematicalSeries,makeExactRational,
   mathematicalPolynomialFromAst,parseMathematicalExpression,verifyRealRootSet,type MonomialOrder} from "@math3d/core";
 import {exactText} from "../kernel/rationalStudy";
 
-const examples={expand:"(x+y)^3",roots:"(x-1)^2*(x^2-2)",series:"sin(x)/x"};
+const examples={expand:"(x+y)^3",roots:"(x-1)^2*(x^2-2)",series:"sin(x)/x",primitive:"2*x*cos(x^2)",system:"x*(x^2-2)",rank:"3"};
 export function ExactStudies(){
   const [mode,setMode]=useState<keyof typeof examples>("expand"),[text,setText]=useState(examples.expand);
   const [order,setOrder]=useState<MonomialOrder>("lex"),[at,setAt]=useState("0"),[message,setMessage]=useState("");
+  const [second,setSecond]=useState("x*y-1"),[guard,setGuard]=useState(""),[rhs,setRhs]=useState("1");
   function run(){
     try {
-      const ids=mode==="expand"?["x","y"]:["x"];
+      if(mode==="rank"){
+        const result=solveScalarRankCase(makeExactInteger(text),makeExactInteger(rhs));
+        setMessage([result.status+("x" in result?" · x = "+exactText(result.x):""),
+          ...scalarRankCases.map(c=>c.condition+" · rank "+c.rank+" · augmented rank "+c.augmentedRank+" · "+c.solution)].join("\n"));
+        return;
+      }
+      const ids=mode==="expand"||mode==="system"?["x","y"]:["x"];
       const parsed=parseMathematicalExpression(text,ids.map(id=>({id,name:id})));
       if(!parsed.ok)throw Error(parsed.diagnostic.message);
-      if(mode==="expand"){
+      if(mode==="primitive"){
+        const r=checkedRealPrimitive(parsed.ast,"x");
+        if(r.status!=="verified")throw Error(r.reason);
+        setMessage([r.rule,...r.intervals.map(i=>
+          "("+(i.lower?exactText(i.lower):"−∞")+", "+(i.upper?exactText(i.upper):"+∞")+") · "+
+          formatMathematicalExpression(r.expression)+" + "+i.constant)].join("\n"));
+      }else if(mode==="system"){
+        const parse=(expression:string)=>{
+          const p=parseMathematicalExpression(expression,ids.map(id=>({id,name:id})));
+          if(!p.ok)throw Error(p.diagnostic.message);
+          return p.ast;
+        };
+        const solutions=solveTriangularSystem(parsed.ast,parse(second),guard.trim()?[parse(guard)]:[]);
+        const show=(p:typeof solutions.constraints[number])=>formatMathematicalExpression(mathematicalPolynomialToAst(p));
+        setMessage(solutions.fibres.map(f=>"x ∈ ("+exactText(f.x.lower)+", "+exactText(f.x.upper)+") · "+f.status+
+          (f.y?" · y = ("+show(f.y.numerator)+")/("+show(f.y.denominator)+")":"")).join("\n")||"No real roots");
+      }else if(mode==="expand"){
         const p=expandSparsePolynomial(parsed.ast,ids,order);
         if(p.status!=="complete")throw Error(p.reason);
         setMessage(p.terms.map(t=>[exactText(t.coefficient),...t.powers.map((n,i)=>n?ids[i]+(n>1?"^"+n:""):"")]
@@ -41,8 +65,16 @@ export function ExactStudies(){
     <label>Study<select value={mode} onChange={e=>{
       const next=e.target.value as keyof typeof examples;setMode(next);setText(examples[next]);setMessage("");
     }}><option value="expand">Expand in x, y</option><option value="roots">All real roots</option>
+      <option value="primitive">Real primitive by interval</option>
+      <option value="system">Triangular system</option>
+      <option value="rank">Rank cases · ax = b</option>
       <option value="series">One-sided limits and local series</option></select></label>
-    <label>Expression<input value={text} maxLength={1024} onChange={e=>{setText(e.target.value);setMessage("");}}/></label>
+    <label>{mode==="rank"?"Integer a":mode==="system"?"First residual p(x) = 0":"Expression"}<input value={text} maxLength={1024} onChange={e=>{setText(e.target.value);setMessage("");}}/></label>
+    {mode==="system"&&<>
+      <label>Second residual A(x)y + B(x) = 0<input value={second} maxLength={1024} onChange={e=>{setSecond(e.target.value);setMessage("");}}/></label>
+      <label>Optional guard g(x) ≠ 0<input value={guard} maxLength={1024} onChange={e=>{setGuard(e.target.value);setMessage("");}}/></label>
+    </>}
+    {mode==="rank"&&<label>Integer b<input value={rhs} maxLength={128} onChange={e=>{setRhs(e.target.value);setMessage("");}}/></label>}
     {mode==="expand"&&<label>Term order<select value={order} onChange={e=>{setOrder(e.target.value as MonomialOrder);setMessage("");}}>
       <option value="lex">Lexicographic</option><option value="graded-lex">Graded lexicographic</option></select></label>}
     {mode==="series"&&<><label>Expansion point<input value={at} maxLength={64} onChange={e=>{setAt(e.target.value);setMessage("");}}/></label>
