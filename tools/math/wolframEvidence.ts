@@ -1,0 +1,152 @@
+import {exportTorusStudy,openTorusStudy} from "../../renderer/src/projects/torusStudyProject";
+import {createTorusSource} from "../../renderer/src/journeys/scientificComputationTorus";
+import {editTorusRadii,type WolframTorusRecord} from "../../renderer/src/journeys/runWolframTorus";
+import {alignTorusRings} from "../../renderer/src/kernel/wolframTorusAlignment";
+import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { compareWolframValues } from "../../renderer/src/kernel/wolframComparison";
+import { runWolframExactValues, findWolframScript, probeWolframKernel, runWolframQualification, runWolframTorus } from "../../src/main/wolfram/torusRunner";
+import {qualifyPatches} from "./wolframPatches";
+import {wolframDispatchHistory} from "../../src/main/wolfram/dispatch";
+import { checkWolframIsolation } from "./wolframIsolation";
+import { wolframEnvironment } from "../../src/main/wolfram/localProcess";
+import { invokeWorker } from "../../src/main/ipc/mathWorker";
+import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
+import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
+import type { Request } from "../../packages/core/src/mathExecution";
+
+const study=process.argv.includes("--study");
+const patches=study||process.argv.includes("--patches");
+const extended=patches||process.argv.includes("--extended");
+const scope=study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
+const root = path.resolve(__dirname, "../..");
+const runId = randomUUID();
+const directory = path.join(root,"output","wolfram-d02",runId);
+const owner = Object.assign(new EventEmitter(), {id: 0});
+const controller = new AbortController();
+const stop = () => { controller.abort(); owner.emit("destroyed"); };
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);
+
+async function qualify() {
+  const script = findWolframScript();
+  if (!script) {
+    if (process.env.MATH3D_WOLFRAMSCRIPT?.trim())
+      throw Error("MATH3D_WOLFRAMSCRIPT must point to an existing absolute executable path. Check the override or clear it to enable discovery.");
+    throw Error("WolframScript unavailable. Set MATH3D_WOLFRAMSCRIPT to the full path of " +
+      (process.platform === "win32" ? "wolframscript.exe in the Wolfram installation folder." : "wolframscript."));
+  }
+  if (process.env.MATH3D_ALLOW_WOLFRAM !== "1" && !process.argv.includes("--allow-wolfram"))
+    throw Error("Local development execution requires --allow-wolfram.");
+  const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
+  const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
+  const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+    .map(name => [name,sha256(path.join(root,"wolfram",name))]));
+  const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
+    windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
+  if (!/\d+\.\d+/.test(adapterVersion) || adapterVersion.length > 512) throw Error("Invalid WolframScript version.");
+  const {local:[,kernel],fingerprint}=wolframEnvironment(script);
+  console.log(adapterVersion);
+  console.log(kernel ? "Using local kernel " + kernel : "Using WolframScript local kernel discovery");
+  mkdirSync(directory,{recursive:true});
+  const signal = controller.signal;
+  const receipts: string[] = [];
+  async function check(name:string, run:()=>Promise<unknown>) {
+    signal.throwIfAborted();
+    const started = Date.now();
+    console.log("RUN",name);
+    const result = await run().catch(error => {
+      const reason = error instanceof Error ? error.message : "Local execution failed";
+      throw Error(`${name} after ${Date.now()-started} ms. ${reason}`);
+    });
+    signal.throwIfAborted();
+    if(!script || wolframEnvironment(script).fingerprint!==fingerprint || findWolframScript()!==script)
+      throw Error("Wolfram environment changed during qualification.");
+    const receipt = {schemaVersion:1,fingerprint, runId, name, commit, scope:"local-development", script, adapterVersion,
+      scripts, bundleSha256:sha256(__filename), startedAt:new Date(started).toISOString(), elapsedMs:Date.now()-started, result};
+    writeFileSync(path.join(directory,name+".json"),JSON.stringify(receipt,null,2)+"\n",{flag:"wx"});
+    receipts.push(name);
+    console.log("PASS",name);
+  }
+  await check("probe",async()=>{
+    const probe = await probeWolframKernel(script,root,signal,true);
+    if (!probe.available) throw Error(probe.message);
+    return probe;
+  });
+  let version = "", numericVersion = "";
+  await check("exact",async()=>{
+    const smoke = await runWolframQualification(script,root,signal);
+    version = smoke.kernelVersion;
+    numericVersion = version.match(/\d+\.\d+(?:\.\d+){0,2}/)?.[0] ?? "";
+    if (!numericVersion) throw Error("Kernel did not report a numeric version.");
+    return smoke;
+  });
+  const records:WolframTorusRecord[]=[];
+  for (const minor of [1,2]) await check("torus-3-"+minor,async()=>{
+    const input = {major:3,minor,sampleCount:TORUS_SAMPLE_COUNT};
+    const started=Date.now();
+    const reply = await runWolframTorus(script,path.join(root,"wolfram","torus-curvature.wls"),input,signal,true);
+    if (!reply.ok) throw Error(reply.message);
+    if (numericVersion !== reply.result.version) throw Error("Torus kernel version mismatch.");
+    records.unshift({schemaVersion:1,source:createTorusSource(input,minor).identity,result:reply.result,
+      runId:randomUUID(),completedAt:new Date().toISOString(),durationMs:Date.now()-started});
+    return study?records[0]:reply.result;
+  });
+  await check("portable",async()=>{
+    const workerVersion = await invokeWorker(owner,root,false,"wolfram",randomUUID(),{method:"probe"},true,permission);
+    if (typeof workerVersion !== "string" || numericVersion !== workerVersion)
+      throw Error("Portable kernel version mismatch.");
+    const request: Request = {domain:"real",method:"integrate",rows:[["0","0","1"]]};
+    const raw = await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true,permission);
+    const output = normalizeOutput(request,raw);
+    if (JSON.stringify(output.value) !== '["0","0","0","1/3"]') throw Error("Portable integral mismatch.");
+    return {workerVersion,request,output};
+  });
+  if(extended) {
+    await check("exact-values",async()=>compareWolframValues(await runWolframExactValues(script,root,signal)));
+    await check("isolation",()=>checkWolframIsolation(script,root,signal));
+    await check("portable-recovery",async()=>{
+      const request:Request={method:"differentiate",domain:"real",rows:[["1","-4","0","1"]]};
+      const output=normalizeOutput(request,await invokeWorker(owner,root,false,"wolfram",randomUUID(),request,true,permission));
+      if(JSON.stringify(output.value)!=='["-4","0","3"]')throw Error("Portable derivative mismatch after cancellation.");
+      return {request,output};
+    });
+  }
+  if(patches){
+    const number=(flag:string,fallback:number)=>{
+      const option=process.argv.find(arg=>arg.startsWith(flag+"="));
+      return option===undefined?fallback:Number(option.slice(flag.length+1));
+    };
+    const radius=number("--patch-radius",3),tube=number("--patch-tube",1);
+    await check("surface-forms",async()=>{
+      const result=await qualifyPatches(script,root,permission,signal,radius,tube);
+      for(const row of result.checks)console.log("CHECK",row.patch,row.entries,"entries",row.maxRelativeError);
+      return result;
+    });
+  }
+  if(study){
+    await check("ring-alignment",async()=>records.map(record=>({runId:record.runId,...alignTorusRings(record.result)})));
+    await check("linked-project",async()=>{
+      const source=createTorusSource(records[0].result.input,2);
+      const edit=editTorusRadii({source,records},records[1].result.input);
+      if(edit.current.source.identity.revision!==3)throw Error("Radius edit failed.");
+      const file=path.join(directory,"torus.math3d.json");
+      writeFileSync(file,exportTorusStudy(edit.undo),{flag:"wx"});
+      const reopened=openTorusStudy(readFileSync(file,"utf8"));
+      if(reopened.strictReplay!=="blocked"||reopened.investigation.records.length!==2||
+        reopened.investigation.records.some((r,i)=>r.runId!==records[i].runId))throw Error("Offline recovery failed.");
+      return {file:path.basename(file),sha256:sha256(file),project:reopened.project.identity,
+        revisions:records.map(r=>r.source),strictReplay:reopened.strictReplay,checks:reopened.alignment.checks};
+    });
+  }
+  writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
+  console.log(scope+" receipts",directory);
+}
+qualify().catch(error=>{
+  console.error(scope+" incomplete",error instanceof Error ? error.message : "Local execution failed.");
+  process.exitCode = 1;
+});

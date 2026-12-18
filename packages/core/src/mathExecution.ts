@@ -11,8 +11,8 @@ export const capabilities = {
 } as const satisfies Record<Provider, readonly Method[]>;
 export type Runtime = { available: boolean; version: string; reason?: string; checkedAt?: number; elapsedMs?: number };
 export type MathBridge = {
-  probe(provider: Provider): Promise<Runtime>;
-  run(provider: Provider, id: string, request: Request): Promise<unknown>;
+  probe(provider: Provider, policy?:unknown): Promise<Runtime>;
+  run(provider: Provider, id: string, request: Request, policy?:unknown): Promise<unknown>;
   cancel(id: string): Promise<void>;
 };
 export function supported(provider: Provider, method: Method) {

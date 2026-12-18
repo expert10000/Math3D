@@ -1,3 +1,4 @@
+import {admitWolfram} from "../wolfram/dispatch";
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -19,16 +20,22 @@ export function registerWolframTorusIpc() {
       : { message: "Install and activate a local Wolfram Engine, or configure WolframScript, to run this operation." };
   }
 
-  ipcMain.handle("wolfram:torus-status", (event, checkKernel: unknown) => {
+  ipcMain.handle("wolfram:torus-status", (event, checkKernel: unknown, policy:unknown) => {
     if (!isMainFrame(event)) return { available: false, message: "Open Scientific Computation in the Math3D window." };
     const state = runtime();
     if (!state.executable || checkKernel !== true) return { available: !!state.executable, message: state.message };
-    if (active) return { available: true, message: "A local Wolfram computation is running." };
-    if (!probe) {
+    if (active) return { available: false, message: "A local Wolfram computation is running." };
+    if (probe) return {available:false,message:"WL_BUSY · Kernel check in progress."};
+    let admission:ReturnType<typeof admitWolfram>;
+    try{admission=admitWolfram(event.sender.id,"torus-probe","torus","probe",policy,app.isPackaged);}
+    catch(error){return {available:false,message:(error as Error).message};}
+    {
       const controller = new AbortController();
+      const abort=()=>controller.abort();
+      event.sender.once("destroyed",abort);
       const result = probeWolframKernel(state.executable, path.dirname(script), controller.signal)
         .catch(() => ({ available: false, message: "Math3D could not check the local Wolfram kernel." }))
-        .finally(() => { probe = undefined; });
+        .finally(() => { admission.close();event.sender.removeListener("destroyed",abort);probe = undefined; });
       probe = { controller, result };
     }
     return probe.result;
@@ -38,7 +45,7 @@ export function registerWolframTorusIpc() {
     if (isMainFrame(event)) await shell.openExternal("https://support.wolfram.com/46069");
   });
 
-  ipcMain.handle("wolfram:torus-run", async (event, request: unknown): Promise<WolframTorusReply> => {
+  ipcMain.handle("wolfram:torus-run", async (event, request: unknown, policy:unknown): Promise<WolframTorusReply> => {
     if (!isMainFrame(event) || !isWolframTorusRequest(request)) {
       return { ok: false, message: "Invalid torus job request." };
     }
@@ -48,6 +55,9 @@ export function registerWolframTorusIpc() {
     if (probe) return { ok: false, message: "Wait for the local kernel check to finish, then run again." };
 
     const owner = event.sender;
+    let admission:ReturnType<typeof admitWolfram>;
+    try{admission=admitWolfram(owner.id,request.jobId,"torus","surface.differential-geometry.exact",policy,app.isPackaged);}
+    catch(error){return {ok:false,message:(error as Error).message};}
     const controller = new AbortController();
     active = { id: request.jobId, owner: owner.id, controller };
     const abort = () => controller.abort();
@@ -57,6 +67,7 @@ export function registerWolframTorusIpc() {
     } catch {
       return { ok: false, message: "Math3D could not run the local Wolfram torus operation." };
     } finally {
+      admission.close();
       owner.removeListener("destroyed", abort);
       active = undefined;
     }

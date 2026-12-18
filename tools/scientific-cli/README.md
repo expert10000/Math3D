@@ -3,8 +3,7 @@
 This headless command connects to the existing scientific API. It uses the
 same descriptor-checked TypeScript client as other API consumers, so an
 operation appears only when the server reports a complete contract and a
-verified implementation binding. It does not launch a worker, evaluate
-formulas locally, or make a Project record.
+verified implementation binding. Execute uses the API. Replay, comparison and review run locally.
 
 From the repository root, in separate terminals:
 
@@ -106,6 +105,32 @@ Successful JSON output is limited to 32 MiB, including receipts. With
 `HOST_UNAVAILABLE`, `API_FAILURE`, and `INTERRUPTED`. Normal failures exit 1;
 an aborted transport exits 130. SIGINT or SIGTERM aborts an outstanding CLI
 HTTP request, but the server may finish a computation already in progress;
-the curvature operation is not advertised as cancellable. This slice does not
-create a Project package or claim cold-reopen parity. That gate depends on
-the separate Project portability work.
+the curvature operation is not advertised as cancellable.
+
+## Portable execution and per-run review
+
+Rebuild and restart the API before exporting. A Project requires the server's Native version, operation version, implementation ID and unique execution ID. Choose one output option per execution. Existing files are never overwritten. The existing `--receipt` and `verify` commands remain available.
+
+```sh
+npm run science -- execute surface.area.spherical-cap --request tools/scientific-cli/fixtures/spherical-cap.json --project cap.math3d.json
+npm run science -- execute cas.differentiate.polynomial --request tools/scientific-cli/fixtures/polynomial-derivative.json --project derivative.math3d.json
+npm run science -- replay cap.math3d.json
+npm run science -- review cap.math3d.json
+npm run science -- review derivative.math3d.json
+```
+
+The desktop Project reader opens the saved evidence offline. A Note summarizes the operation, input and output. Execution artifacts are limited to 128 KiB and the bounded mathematical data profile. Strict replay invokes the local registered module binding only when the recorded provider and contract versions match. The replay compares canonical output hashes.
+
+The two review fixtures check the cap against 8π within 10⁻¹² and the ascending derivative coefficients against [-4, 0, 3]. Each C5 decision requires versioned execution, parity with a fresh local execution and the portable Project for that exact run. The general inventory remains C4. Checksums detect changes and do not authenticate the issuing server.
+
+For a separate numerical comparison, save the following as `pair.json` and run `npm run science -- compare pair.json`. This remains available across provider versions. It compares only the supplied samples and never advances a replay or maturity claim.
+
+```json
+{
+  "left":  {"unit":"m^2", "coordinates":[0,1],"valid":[true,false],"values":[2,null]},
+  "right": {"unit":"cm^2","coordinates":[0,1],"valid":[true,false],"values":[20000,null]},
+  "tolerance":{"absolute":1e-12,"relative":0}
+}
+```
+
+Coordinates and validity masks must align exactly. Use null for invalid samples. The right series is converted to the left unit. Each error must be at most the absolute tolerance plus the relative tolerance times the larger absolute value. A mismatch exits with code 1.

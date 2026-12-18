@@ -1,3 +1,4 @@
+import { integerSlopeAdapter, integerDerivativeSubset } from "./integerDerivativeAdapter";
 import type { ModuleOperation } from "./moduleScientificOperations";
 import { a, cross, dot, finiteResult as f, magnitude, n, o, positive, t, unit, v2, v3, x } from
   "./moduleScientificOperationSupport";
@@ -35,6 +36,10 @@ export const EXTENDED_SCIENTIFIC_OPERATIONS_A: readonly ModuleOperation[] = [
     outputSchema: o({ value: n, derivative: n }),
     execute: input => {
       const coefficients = input.coefficients as number[], at = input.at as number;
+      if (integerDerivativeSubset(coefficients,8) && Number.isSafeInteger(at)) {
+        try { return integerSlopeAdapter(coefficients,at); }
+        catch (error) { if (!(error instanceof RangeError)) throw error; } // Wider legacy numeric profile below.
+      }
       return { value: f(value(coefficients, at), "Polynomial value"),
         derivative: f(value(coefficients.slice(1).map((v, i) => v * (i + 1)), at), "Derivative") };
     } },

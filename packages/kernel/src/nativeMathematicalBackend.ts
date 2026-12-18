@@ -1,7 +1,7 @@
 import {
   NATIVE_MATHEMATICAL_BACKEND_ID, NATIVE_MATHEMATICAL_BACKEND_VERSION, NATIVE_MATHEMATICAL_OPERATIONS,
   NATIVE_MATHEMATICAL_TRACE_LIMIT, executeNativeMathematicalOperation, getNativeMathematicalOperation,
-  validateNativeMathematicalResult, nativeMathematicalResultIsComplete, validateMathematicalOperation,
+  validateNativeMathematicalResult, nativeMathematicalResultIsComplete, prepareNativeMathematicalOperation,
   canonicalJsonByteLength, canonicalJsonStringify, structuralHash, matchesScientificSourceGeneration,
   normalizeScientificJobRequest, createAnalysisResultFromScientificJob,
   type CanonicalJsonValue, type ScientificJobRequest, type ScientificJobFailure, type ScientificJobFailureCode,
@@ -108,7 +108,7 @@ export async function publishNativeMathematicalJob(options: {
   const normalized = normalizeScientificJobRequest(options.request);
   if (!normalized.ok) throw new TypeError(normalized.errors.join(" "));
   const request = normalized.value;
-  const operation = validateMathematicalOperation(request.operation);
+  const operation = prepareNativeMathematicalOperation(request.operation).request;
   const definition = getNativeMathematicalOperation(operation.type)!;
   const now = options.now ?? Date.now;
   const started = now();
@@ -133,7 +133,8 @@ export async function publishNativeMathematicalJob(options: {
   const key = structuralHash({ jobId: request.jobId, source: request.source, inputHash: output.inputHash }).slice(7);
   const artifact: AnalysisArtifactHandle = { artifactId: "native-math:" + key, kind: "other", role: "native-mathematical-result" };
   const numeric = output.operationType === "math.numeric.evaluate";
-  const conditional = output.status === "conditional";
+  const conditional = output.status === "conditional" ||
+    output.operationType === "math.symbolic.simplify" && output.definedness.status === "conditional";
   const analysis = createAnalysisResultFromScientificJob({
     resultId: "native-math-result:" + key, status: numeric ? "numerical" : conditional ? "recognized" : "exact",
     jobResult: broker.result, currentSource, algorithm: definition.algorithm, algorithmVersion: NATIVE_MATHEMATICAL_BACKEND_VERSION,

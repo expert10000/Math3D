@@ -50,3 +50,7 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local development evidence contains machine paths
+/output/wolfram-d02/
+/output/math/wolframEvidence.cjs

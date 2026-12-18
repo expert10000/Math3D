@@ -1,19 +1,21 @@
 import { canonicalJsonByteLength } from "./scientificJobs";
 import { canonicalJsonStringify, structuralHash, type StructuralHash } from "./documentIdentity";
 import { immutableCanonicalJsonClone } from "./commands";
-import { validateMathematicalAst, validateMathematicalOperation, type MathematicalAst,
-  type MathematicalOperation, type MathematicalLiteral } from "./mathematicalAst";
-import { createMathematicalAssumptions, checkMathematicalPredicate, type MathematicalAssumptionContext,
+import { validateMathematicalAst, type MathematicalAst,
+  type MathematicalLiteral } from "./mathematicalAst";
+import { prepareNativeMathematicalOperation, type MathematicalRequestContext } from "./mathematicalRequestContext";
+import { checkMathematicalPredicate, type MathematicalAssumptionContext,
   type MathematicalRuleCondition, type MathematicalPredicate } from "./mathematicalAssumptions";
 import { differentiateMathematicalExpression, type MathematicalDerivativeCondition,
   type MathematicalDerivativeOutcome } from "./mathematicalDifferentiation";
+import { inspectDefinedness, type MathematicalDefinedness } from "./mathematicalDefinedness";
 import { simplifyMathematicalExpression, type MathematicalSimplificationOutcome } from "./mathematicalSimplification";
 import { evaluateMathematicalNumericExpression, type MathematicalNumericResult } from "./mathematicalNumericEvaluator";
 import { getNativeMathematicalOperation } from "./nativeMathematicalOperationRegistry";
 
 export const NATIVE_MATHEMATICAL_RESULT_VERSION = 1 as const;
 export const NATIVE_MATHEMATICAL_TRACE_LIMIT = 64 * 1024;
-type Base = Readonly<{ schemaVersion: 1; inputHash: StructuralHash; work: number }>;
+type Base = Readonly<{ schemaVersion: 1; inputHash: StructuralHash; expressionId: StructuralHash; requestContext: MathematicalRequestContext; work: number }>;
 type Diagnostic = Readonly<{ code: string; message: string }>;
 export type NativeMathematicalResult =
   | (Base & Readonly<{ operationType: "math.symbolic.differentiate"; status: MathematicalDerivativeOutcome["status"];
@@ -21,7 +23,7 @@ export type NativeMathematicalResult =
       conditions: readonly MathematicalDerivativeCondition[]; diagnostics: readonly Diagnostic[] }>)
   | (Base & Readonly<{ operationType: "math.symbolic.simplify"; status: MathematicalSimplificationOutcome["status"];
       value: MathematicalAst | null; context: MathematicalAssumptionContext;
-      conditions: readonly MathematicalRuleCondition[] }>)
+      definedness: MathematicalDefinedness; conditions: readonly MathematicalRuleCondition[] }>)
   | (Base & Readonly<{ operationType: "math.numeric.evaluate"; status: MathematicalNumericResult["status"];
       value: number | null; precision: "binary64"; exact: false; diagnostics: readonly Diagnostic[] }>);
 
@@ -98,17 +100,17 @@ export function nativeMathematicalResultIsComplete(result: NativeMathematicalRes
  */
 export function executeNativeMathematicalOperation(input: unknown, maxWorkUnits: number,
   traceLimit = NATIVE_MATHEMATICAL_TRACE_LIMIT): NativeMathematicalResult {
-  const operation = validateMathematicalOperation(input);
+  const {operation, scope, context, request, expressionId} = prepareNativeMathematicalOperation(input);
   const definition = getNativeMathematicalOperation(operation.type)!;
   if (!integer(maxWorkUnits, 1, definition.maxWorkUnits) || !integer(traceLimit, 1, NATIVE_MATHEMATICAL_TRACE_LIMIT))
     return fail("Invalid native operation budget.");
-  if (canonicalJsonByteLength(operation.payload) > definition.maxInputBytes) return fail("Native input exceeds bounded profile.");
-  const base = { schemaVersion: 1 as const, inputHash: structuralHash(operation) };
+  if (canonicalJsonByteLength(request.payload) > definition.maxInputBytes) return fail("Native input exceeds bounded profile.");
+  const base = { schemaVersion: 1 as const, inputHash: structuralHash(request), expressionId, requestContext: context };
   let output: NativeMathematicalResult;
   switch (operation.type) {
     case "math.symbolic.differentiate": {
       const result = differentiateMathematicalExpression(operation.payload.expression, operation.payload.variableId,
-        { maxWork: maxWorkUnits, maxTraceChars: traceLimit });
+        { context: scope, maxWork: maxWorkUnits, maxTraceChars: traceLimit });
       output = { ...base, operationType: operation.type, status: result.status, work: result.work,
         value: result.derivative, context: result.context, conditions: result.conditions,
         diagnostics: result.diagnostics.map(({ code, message }) => ({ code, message })) };
@@ -116,18 +118,19 @@ export function executeNativeMathematicalOperation(input: unknown, maxWorkUnits:
     }
     case "math.symbolic.simplify": {
       const result = simplifyMathematicalExpression(operation.payload.expression,
-        { budget: { maxWork: maxWorkUnits, maxStoredChars: traceLimit } });
+        { context: scope, budget: { maxWork: maxWorkUnits, maxStoredChars: traceLimit } });
       // Only a completed fixed-point is published; conditionalCandidate is a
       // preview, not an executed transformation. Preserve proved step obligations.
       output = { ...base, operationType: operation.type, status: result.status, work: result.work,
-        value: result.status === "fixed-point" ? result.expression : null, context: result.context,
+        value: result.status === "fixed-point" && result.definedness.status !== "undefined" ? result.expression : null,
+        context: result.context, definedness: result.definedness,
         conditions: result.steps.flatMap(step => step.conditions) };
       break;
     }
     case "math.numeric.evaluate": {
       const bindings = Object.fromEntries(operation.payload.bindings.map(b => [b.symbolId, toNumber(b.value)]));
       const result = evaluateMathematicalNumericExpression(operation.payload.expression, bindings,
-        { domain: "real" }, { maxOperations: maxWorkUnits });
+        { domain: "real", assumptions: scope.assumptions }, { maxOperations: maxWorkUnits });
       output = { ...base, operationType: operation.type, status: result.status, work: result.operations,
         value: result.status === "value" && typeof result.value === "number" ? result.value : null,
         precision: "binary64", exact: false, diagnostics: result.status === "value" ? [] :
@@ -135,20 +138,22 @@ export function executeNativeMathematicalOperation(input: unknown, maxWorkUnits:
       break;
     }
   }
-  return validateNativeMathematicalResult(output, operation, maxWorkUnits);
+  return validateNativeMathematicalResult(output, request, maxWorkUnits);
 }
 
 /** Strict wire/result validation, independent of executing the mathematical algorithm. */
 export function validateNativeMathematicalResult(input: unknown, request: unknown,
   maxWorkUnits: number): NativeMathematicalResult {
-  const operation: MathematicalOperation = validateMathematicalOperation(request);
+  const prepared = prepareNativeMathematicalOperation(request);
+  const {operation} = prepared;
   const definition = getNativeMathematicalOperation(operation.type)!;
-  const shared = ["schemaVersion", "operationType", "inputHash", "work", "status", "value"];
+  const shared = ["schemaVersion", "operationType", "inputHash", "requestContext", "expressionId", "work", "status", "value"];
   assertBoundedResultData(input);
   const r = record(input, [...shared, ...(operation.type === "math.numeric.evaluate"
     ? ["precision", "exact", "diagnostics"] : operation.type === "math.symbolic.differentiate"
-      ? ["context", "conditions", "diagnostics"] : ["context", "conditions"])]);
-  if (r.schemaVersion !== 1 || r.operationType !== operation.type || r.inputHash !== structuralHash(operation) ||
+      ? ["context", "conditions", "diagnostics"] : ["context", "conditions", "definedness"])]);
+  if (r.schemaVersion !== 1 || r.operationType !== operation.type || r.inputHash !== structuralHash(prepared.request) ||
+      r.expressionId !== prepared.expressionId || !same(r.requestContext, prepared.context) ||
       !integer(maxWorkUnits, 1, definition.maxWorkUnits) || !integer(r.work, 0, maxWorkUnits))
     return fail("Invalid result identity or work budget.");
   if (canonicalJsonByteLength(r) > definition.maxOutputBytes) return fail("Native output exceeds bounded profile.");
@@ -162,7 +167,7 @@ export function validateNativeMathematicalResult(input: unknown, request: unknow
       return fail("Invalid numerical diagnostic.");
   } else {
     const source = operation.payload.expression;
-    const context = createMathematicalAssumptions(source);
+    const context = prepared.scope;
     if (!same(r.context, context)) return fail("Result assumptions differ from the v1 source scope.");
     const validateValue = () => {
       const ast = validateMathematicalAst(r.value);
@@ -191,7 +196,9 @@ export function validateNativeMathematicalResult(input: unknown, request: unknow
     } else {
       if (!oneOf(r.status, ["fixed-point", "cycle", "step-limit", "work-limit", "size-limit", "storage-limit"]))
         return fail("Invalid simplification status.");
-      if (r.status === "fixed-point") validateValue(); else if (r.value !== null) return fail("Incomplete simplification cannot carry a value.");
+      const definedness = inspectDefinedness(source,context);
+      if (!same(r.definedness,definedness)) return fail("Missing or altered source restrictions.");
+      if (r.status === "fixed-point" && definedness.status !== "undefined") validateValue(); else if (r.value !== null) return fail("Incomplete simplification cannot carry a value.");
       for (const raw of array(r.conditions, 4096)) {
         const c = record(raw, ["predicate", "role", "truth"]);
         if (!oneOf(c.role, ["required-assumption", "source-domain"]) || c.truth !== "true" ||

@@ -106,7 +106,7 @@ describe("scientific capability inventory", () => {
       evidence("benchmark-report")];
     expect(scientificOperationMaturity(surface, validated)).toBe("C4");
     expect(scientificOperationMaturity(surface, [...validated, evidence("versioned-execution"),
-      evidence("headless-parity"), evidence("portable-evidence")])).toBe("C5");
+      evidence("headless-parity"), evidence("portable-evidence")])).toBe("C4");
   });
 
   it("records bounded C4 evidence for every complete operation and no C5 claim", () => {

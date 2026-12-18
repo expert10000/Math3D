@@ -3,7 +3,7 @@ import { createScientificJobRequest, createStableDocumentId, structuralHash,
   type CanonicalJsonValue, type ScientificSourceGeneration } from "@math3d/core";
 import { createInProcessScientificJobService, createScientificExecutionBroker,
   ScientificTransportError, type ScientificExecutionBackend } from "@math3d/kernel";
-import { validRequest, type MathBridge, type Provider, type Request, type Runtime } from "@math3d/core/mathExecution";
+import { supported, validRequest, type MathBridge, type Provider, type Request, type Runtime } from "@math3d/core/mathExecution";
 import { floating, nativeOperation, normalizeOutput } from "./mathProviders";
 
 export type Policy = {
@@ -21,7 +21,7 @@ export async function discover(bridge: MathBridge, policy = defaults): Promise<I
     if (p === "wolfram" && (policy.offline || policy.openSource)) return;
     const start = Date.now();
     try {
-      const probe = await bridge.probe(p);
+      const probe = await bridge.probe(p,policy);
       if (typeof probe?.available !== "boolean" || typeof probe.version !== "string" ||
           (probe.available && !probe.version.trim()) || probe.version.length > 80 ||
           (probe.reason !== undefined && typeof probe.reason !== "string")) throw Error("Malformed probe");
@@ -32,30 +32,50 @@ export async function discover(bridge: MathBridge, policy = defaults): Promise<I
   }));
   return inventory;
 }
-export function routes(request: Request, policy: Policy, inventory: Inventory) {
-  const decimal = request.method === "evaluate50" || request.method === "evaluate";
-  const approximate = floating.includes(request.method) || decimal;
-  if (policy.exact && approximate) throw Error("Exact arithmetic required");
-  if (policy.highPrecision && approximate && !decimal)
-    throw Error("This method only supports binary64");
-  if (policy.highPrecision && decimal && (request.digits ?? 50) < 50) throw Error("Select at least 50 digits");
-  // Every registered worker is local. Wolfram licensing may require connectivity.
-  const allowed = providers.filter(p => inventory[p]?.available && validRequest(p, request) &&
-    !(p === "wolfram" && (policy.offline || policy.openSource)));
-  const pin = policy.provider;
-  if (pin !== "auto" && !allowed.includes(pin) && !policy.fallback)
-    throw Error(pin + " unavailable, excluded by policy or unsupported");
-  if (!allowed.length) throw Error("No matching runtime. Check input, policies and discovery.");
-  if (pin !== "auto" && allowed.includes(pin)) allowed.unshift(...allowed.splice(allowed.indexOf(pin), 1));
-  if (policy.verify && allowed.length < 2) throw Error("Verification requires two available providers");
-  return allowed;
+/** Preserve the v1 saved policy. A selected engine with fallback is a preference. */
+export function previewMathRoute(request:Request,policy:Policy,inventory:Inventory) {
+  const mode=policy.provider==="auto"?"Auto":policy.fallback?"Prefer":"Pinned";
+  const decimal=request.method==="evaluate50"||request.method==="evaluate";
+  const arithmetic=decimal?"decimal":floating.includes(request.method)?"binary64":"exact";
+  const restriction=policy.exact&&arithmetic!=="exact"?"Exact arithmetic required":
+    policy.highPrecision&&arithmetic==="binary64"?"This method only supports binary64":
+    policy.highPrecision&&decimal&&(request.digits??50)<50?"Select at least 50 digits":null;
+  const candidates=providers.map(provider=>{
+    const runtime=inventory[provider];
+    const reason=restriction??(
+      provider==="wolfram"&&(policy.offline||policy.openSource)?"Excluded by offline or open-source policy":
+      !supported(provider,request.method)?"Unsupported operation":
+      !validRequest(provider,request)?"Unsupported input shape or domain":
+      !runtime?.available?runtime?.reason||"Runtime not discovered":null);
+    return {provider,version:runtime?.version??"",reason};
+  });
+  const eligible=candidates.filter(c=>!c.reason).map(c=>c.provider);
+  const pin=policy.provider;
+  if(pin!=="auto"&&eligible.includes(pin))eligible.unshift(...eligible.splice(eligible.indexOf(pin),1));
+  const blocked=restriction??(pin!=="auto"&&!eligible.includes(pin)&&mode==="Pinned"?
+    pin+" unavailable, excluded by policy or unsupported":!eligible.length?"No matching runtime. Check input, policies and discovery.":
+    policy.verify&&eligible.length<2?"Verification requires two available providers":null);
+  const order=blocked?[]:policy.fallback?eligible:eligible.slice(0,1);
+  return {version:1 as const,mode,arithmetic,domain:request.domain,digits:decimal?request.digits??50:null,
+    candidates,order,comparison:!blocked&&policy.verify?eligible:[],blocked,attemptLimit:policy.fallback?2:1};
+}
+export function routes(request:Request,policy:Policy,inventory:Inventory) {
+  const plan=previewMathRoute(request,policy,inventory);
+  if(plan.blocked)throw Error(plan.blocked);
+  return plan.order;
 }
 const limits = { maxInputBytes: 8192, maxOutputBytes: 65536, maxMemoryBytes: 8388608, maxWorkUnits: 100000 };
 export async function executeMath(request: Request, policy: Policy, inventory: Inventory,
     bridge: MathBridge | undefined, signal: AbortSignal, document?: {
       source: ScientificSourceGeneration; current: () => ScientificSourceGeneration | null;
     }) {
-  const order = routes(request, policy, inventory);
+  const plan=previewMathRoute(request,policy,inventory);
+  if(plan.blocked)throw Error(plan.blocked);
+  // Detach the plan inputs before any asynchronous dispatch.
+  request=structuredClone(request);
+  policy={...policy};
+  inventory=structuredClone(inventory);
+  const order=plan.order;
   const source = document?.source ?? { documentId: createStableDocumentId("math", request),
     revision: 1, generation: 1, structuralHash: structuralHash(request) };
   const resolveSource = document?.current ?? (() => source);
@@ -69,7 +89,7 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
         context.checkpoint();
         const input = payload as unknown as Request;
         if (!validRequest(provider, input)) throw Error("Invalid input");
-        const raw = provider === "native" ? nativeOperation(input) : await bridge!.run(provider, jobId, input);
+        const raw = provider === "native" ? nativeOperation(input) : await bridge!.run(provider, jobId, input, policy);
         context.checkpoint();
         if (raw === "math3d-worker-busy") {
           busy = true;
@@ -113,7 +133,9 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     } finally { signal.removeEventListener("abort", cancel); }
   }
   const primary = await submit(order, policy.fallback);
-  const comparison = policy.verify ? await submit(order.filter(p => p !== primary.backendId), false) : null;
+  const remaining=plan.comparison.filter(p=>!primary.attempts.some(a=>a.backendId===p));
+  if(policy.verify&&!remaining.length)throw Error("No independent provider remains after retries");
+  const comparison=policy.verify?await submit(remaining.slice(0,1),false):null;
   let verified: boolean | null = null;
   if (comparison) {
     // Factor order and redistribution of units differ. Both products have already
@@ -125,7 +147,7 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
     } else verified = request.method === "factor" ||
       JSON.stringify(primary.output) === JSON.stringify(comparison.output);
   }
-  return { source, request, policy, primary, comparison, verified, startedAt, elapsedMs: Date.now() - startedAt,
+  return { source, request, policy, plan, primary, comparison, verified, startedAt, elapsedMs: Date.now() - startedAt,
     fallback: primary.backendId !== order[0] ? "Worker busy" : policy.provider !== "auto" && policy.provider !== primary.backendId
       ? "Requested provider unavailable, unsupported or excluded by policy" : null };
 }

@@ -104,7 +104,7 @@ export function exportWolframTorusRecord(record: WolframTorusRecord, format: "js
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function startWolframTorus(bridge: WolframTorusBridge, { input, identity: source }: TorusSource) {
+export function startWolframTorus(bridge: WolframTorusBridge, { input, identity: source }: TorusSource, policy?:unknown) {
   const jobId = crypto.randomUUID();
   const started = performance.now();
   let cancelled = false;
@@ -123,7 +123,7 @@ export function startWolframTorus(bridge: WolframTorusBridge, { input, identity:
           : { available: false, operations: [], unavailableReason: state.message };
       },
       execute: async request => {
-        execution = bridge.run({ jobId: request.jobId, source: request.source, input });
+        execution = bridge.run({ jobId: request.jobId, source: request.source, input },policy);
         const response = await execution;
         const identity = { schemaVersion: 1 as const, jobId: request.jobId, source: request.source, operationType: request.operation.type };
         if (!response.ok) return { ...identity, ok: false, code: "adapter-failed", message: response.message };
@@ -153,4 +153,12 @@ export function startWolframTorus(bridge: WolframTorusBridge, { input, identity:
     record: (result: WolframTorusResult): WolframTorusRecord => ({ schemaVersion: 1, runId: jobId,
       completedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), source, result }),
     cancel: () => { cancelled = broker.cancel(jobId) || cancelled; } };
+}
+
+/** One reversible radius edit. The previous source and its evidence remain immutable. */
+export function editTorusRadii(previous:TorusInvestigation,input:TorusSource["input"]){
+  if(!isWolframTorusInput(input)||previous.source.identity.revision>=Number.MAX_SAFE_INTEGER-1)
+    throw Error("Invalid torus edit.");
+  const source=createTorusSource(input,previous.source.identity.revision+1);
+  return {current:{...previous,source},undo:previous};
 }

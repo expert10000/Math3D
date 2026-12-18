@@ -806,9 +806,9 @@ contextBridge.exposeInMainWorld("sageConsole", {
 });
 
 contextBridge.exposeInMainWorld("wolframTorus", Object.freeze({
-  status: (probe = false) => ipcRenderer.invoke("wolfram:torus-status", probe),
+  status: (probe = false, policy?:unknown) => ipcRenderer.invoke("wolfram:torus-status", probe, policy),
   openSetup: () => ipcRenderer.invoke("wolfram:torus-setup"),
-  run: (request: import("./shared/wolframTorusContract").WolframTorusRequest) => ipcRenderer.invoke("wolfram:torus-run", request),
+  run: (request: import("./shared/wolframTorusContract").WolframTorusRequest, policy?:unknown) => ipcRenderer.invoke("wolfram:torus-run", request, policy),
   cancel: (jobId: string) => ipcRenderer.invoke("wolfram:torus-cancel", jobId),
 }));
 
@@ -839,7 +839,7 @@ contextBridge.exposeInMainWorld("appRuntime", {
 });
 
 contextBridge.exposeInMainWorld("mathExecution", Object.freeze({
-  probe: (provider: string) => ipcRenderer.invoke("math:probe", provider),
-  run: (provider: string, id: string, input: unknown) => ipcRenderer.invoke("math:run", provider, id, input),
+  probe: (provider: string, policy?:unknown) => ipcRenderer.invoke("math:probe", provider, policy),
+  run: (provider: string, id: string, input: unknown, policy?:unknown) => ipcRenderer.invoke("math:run", provider, id, input, policy),
   cancel: (id: string) => ipcRenderer.invoke("math:cancel", id),
 }));

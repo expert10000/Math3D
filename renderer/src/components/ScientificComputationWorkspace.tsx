@@ -1,10 +1,12 @@
+import {exportTorusStudy,openTorusStudy} from "../projects/torusStudyProject";
 import { MathRuntimeManager } from "./MathRuntimeManager";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {runtimeSnapshot,subscribeRuntime,savePolicy} from "../kernel/mathPreferences";
+import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS, type WolframTorusRuntime } from "@math3d/core/wolframTorusContract";
 import { SurfaceViewer, type OverlayPolylineGroup } from "./SurfaceViewer";
-import { createTorusSource, sampleScientificComputationTorus, torusExpressions, torusPrincipalCurvaturesAtRing, torusRingAngle, TORUS_CURVATURE_FIELDS, TORUS_MAJOR_SEGMENTS, type TorusCurvatureField, type TorusSource } from "../journeys/scientificComputationTorus";
-import { currentTorusRecord, loadTorusInvestigation, retainTorusRecord, startWolframTorus, storeTorusInvestigation, type TorusInvestigation } from "../journeys/runWolframTorus";
+import { sampleScientificComputationTorus, torusExpressions, torusPrincipalCurvaturesAtRing, torusRingAngle, TORUS_CURVATURE_FIELDS, TORUS_MAJOR_SEGMENTS, type TorusCurvatureField, type TorusSource } from "../journeys/scientificComputationTorus";
+import { editTorusRadii, currentTorusRecord, loadTorusInvestigation, retainTorusRecord, startWolframTorus, storeTorusInvestigation, type TorusInvestigation } from "../journeys/runWolframTorus";
 import { colorFromPalette, getAutoRange } from "../math/colorMaps";
 import { TorusCurvatureProfile } from "./TorusCurvatureProfile";
 import { WolframTorusChecks, WolframTorusPanel, WolframTorusRecordPanel, type WolframTorusRunState } from "./WolframTorusPanel";
@@ -59,6 +61,7 @@ export function ScientificComputationWorkspace({
   const [investigation, setInvestigation] = useState(() => projectInvestigation ?? loadTorusInvestigation());
   const [persisted, setPersisted] = useState(!projectInvestigation && investigation.records.length > 0);
   const [projectSaveMessage, setProjectSaveMessage] = useState<{ ok: boolean; message: string } | null>(null);
+  const [undo,setUndo]=useState<TorusInvestigation|null>(null);
   const investigationRef = useRef(investigation);
   const { source } = investigation;
   const { major, minor, sampleCount } = source.input;
@@ -74,17 +77,29 @@ export function ScientificComputationWorkspace({
   const checked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [nativeTools, nativeHost]);
+  const {policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const excluded=policy.offline||policy.openSource||
+    (policy.provider!=="auto"&&policy.provider!=="wolfram"&&!policy.fallback);
   const checkEngine = useCallback(async () => {
     checked.current = true;
     const check = ++checkSequence.current;
     const bridge = window.wolframTorus;
     setRuntime(null);
     setWolframState({ phase: "idle" });
-    const status = bridge ? await bridge.status(true).catch(() => ({
+    if(excluded){
+      setRuntime({available:false,message:"Wolfram excluded by execution policy. Review Offline, Open source only and Provider in Runtime Manager."});
+      return;
+    }
+    const status = bridge ? await bridge.status(true,policy).catch(() => ({
       available: false, message: "Math3D could not check the local Wolfram kernel.",
     })) : { available: false, message: "Open the desktop development build to use a local Wolfram Engine." };
     if (checkSequence.current === check) setRuntime(status);
-  }, []);
+  }, [excluded,policy]);
+  useEffect(()=>{
+    checked.current=false;
+    checkSequence.current++;
+    if(job.current){job.current.cancelled=true;job.current.handle.cancel();}
+  },[policy]);
   useEffect(() => {
     if (phase === "compute" && !checked.current) void checkEngine();
   }, [checkEngine, phase]);
@@ -112,11 +127,49 @@ export function ScientificComputationWorkspace({
     }
   }
 
+  function downloadStudy(){
+    try{
+      const raw=exportTorusStudy(investigationRef.current);
+      const {alignment,project}=openTorusStudy(raw);
+      const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));
+      const link=document.createElement("a");
+      link.href=url;
+      link.download="torus-"+project.workspace.results[0].resultId+".math3d.json";
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setProjectSaveMessage({ok:true,message:"Checked "+alignment.checks[0].count+" rings. Mesh and Workbook included."});
+    }catch(error){setProjectSaveMessage({ok:false,message:String(error)});}
+  }
+
+  async function inspectStudy(file:File){
+    try{
+      if(file.size>4194304)throw Error("Study exceeds 4 MiB.");
+      const study=openTorusStudy(await file.text());
+      const run=currentTorusRecord(study.investigation)!;
+      setProjectSaveMessage({ok:true,message:"Offline inspection · "+run.runId+" · revision "+run.source.revision+
+        " · Wolfram "+run.result.version+" · Native "+study.alignment.nativeVersion+" · "+
+        study.workbook.stages[3].blocks[0].text+" · Strict replay blocked until both versions are verified."});
+    }catch(error){setProjectSaveMessage({ok:false,message:String(error)});}
+  }
+
+  function undoRadii(){
+    if(!undo)return;
+    if(job.current)cancelTorus();
+    else setWolframState({phase:"idle"});
+    setMajorDraft(String(undo.source.input.major));
+    setMinorDraft(String(undo.source.input.minor));
+    saveInvestigation(undo);
+    setUndo(null);
+    if(nativeTools)onOpenModule(view,undo.source,torusRingAngle(undo.source.input,ring),curvature);
+  }
+
   function applyRadii() {
     if (!draftValid || !radiiChanged) return;
     const previous = investigationRef.current;
-    const edited = createTorusSource(draftInput, previous.source.identity.revision + 1);
-    saveInvestigation({ ...previous, source: edited });
+    const edit=editTorusRadii(previous,draftInput);
+    setUndo(edit.undo);
+    const edited=edit.current.source;
+    saveInvestigation(edit.current);
     if (nativeTools) onOpenModule(view, edited, torusRingAngle(edited.input, ring), curvature);
     if (job.current) cancelTorus();
     else setWolframState({ phase: "idle" });
@@ -124,9 +177,9 @@ export function ScientificComputationWorkspace({
 
   async function runTorus() {
     const bridge = window.wolframTorus;
-    if (!bridge || !runtime?.available || job.current) return;
+    if (excluded || !bridge || !runtime?.available || job.current) return;
     const submittedSource = investigationRef.current.source;
-    const running = { handle: startWolframTorus(bridge, submittedSource), cancelled: false };
+    const running = { handle: startWolframTorus(bridge, submittedSource,policy), cancelled: false };
     job.current = running;
     setWolframState({ phase: "running" });
     try {
@@ -316,9 +369,11 @@ export function ScientificComputationWorkspace({
             </label>
             {!draftValid && <p role="alert">Enter valid major and minor radii to update the torus.</p>}
             <button type="submit" disabled={!draftValid || !radiiChanged}>Apply radii</button>
+            {undo&&<button type="button" onClick={undoRadii}>Undo radius edit</button>}
           </form>
         </>}
         {phase === "compute" && <>
+          {policy.offline&&<button type="button" onClick={()=>savePolicy({...policy,offline:false})}>Turn off Offline mode for local Wolfram</button>}
           <WolframTorusPanel state={wolframState} record={record} runtime={runtime}
             onRun={() => void runTorus()} onCancel={cancelTorus} onCheck={() => void checkEngine()}
             onSetup={window.wolframTorus ? openSetup : undefined}
@@ -343,6 +398,14 @@ export function ScientificComputationWorkspace({
             persisted={persisted} projectSnapshot={!!projectInvestigation} onCompute={() => setPhase("compute")} />
           <div className="wolfram-runtime-actions">
             <button type="button" onClick={saveProject}>Save investigation as Project</button>
+            <button type="button" disabled={!record} onClick={downloadStudy}>Export linked Project</button>
+            <label>Inspect linked Project offline
+              <input type="file" accept=".json" onChange={event=>{
+                const file=event.target.files?.[0];
+                event.target.value="";
+                if(file)void inspectStudy(file);
+              }}/>
+            </label>
           </div>
           {projectSaveMessage && <p role={projectSaveMessage.ok ? "status" : "alert"}>{projectSaveMessage.message}</p>}
         </>}

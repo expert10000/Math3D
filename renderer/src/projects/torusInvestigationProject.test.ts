@@ -1,3 +1,6 @@
+import {editTorusRadii} from "../journeys/runWolframTorus";
+import {exportTorusStudy,openTorusStudy} from "./torusStudyProject";
+import {alignTorusRings,compareTorusRings} from "../kernel/wolframTorusAlignment";
 import { parseMath3DProject, serializeMath3DProject } from "@math3d/core";
 import {
   TORUS_SAMPLE_COUNT, torusReferenceCurvature, torusReferenceMeasurements, WOLFRAM_TORUS_OPERATION,
@@ -53,4 +56,33 @@ describe("Torus investigation Projects", () => {
     expect(readTorusInvestigationProject(withoutResult.workspace, withoutResult.workspace.activeDocumentIds[0]))
       .toEqual({ source: first, records: [] });
   });
+});
+
+it("aligns both fundamental forms on all periodic rings and rejects shifts, gaps, masking and H inversion",()=>{
+  for(const source of [first,second]){
+    const exact=result(source.input,source.identity.revision).result;
+    const {native,nativeVersion,checks}=alignTorusRings(exact);
+    expect(checks.map(c=>c.count)).toEqual([24,24]);
+    for(const patch of [{coordinates:native.coordinates.slice(1).concat(0)},{gaussian:native.gaussian.slice(1)},
+      {valid:native.valid.map((v,i)=>v&&i!==1)},{mean:native.mean.map(x=>-x)}])
+      expect(()=>compareTorusRings(exact,{...native,...patch},nativeVersion)).toThrow();
+  }
+});
+
+it("reopens a linked revision after edit and undo with neither engine installed",()=>{
+  const saved={source:second,records:[result(second.input,2),result(first.input,1)]};
+  const {current:edited,undo}=editTorusRadii(saved,first.input);
+  expect(()=>exportTorusStudy(edited)).toThrow();
+  const raw=exportTorusStudy(undo);
+  const restored=openTorusStudy(raw);
+  expect(restored.investigation).toEqual(saved);
+  expect(restored.strictReplay).toBe("blocked");
+  expect(restored.alignment.native.mean).toHaveLength(24);
+  expect(restored.workbook.stages[0].blocks[0].notebookReference?.targetId).toBe(saved.records[0].runId);
+  expect(restored.project.workspace.entries).toHaveLength(3);
+  const versions={native:restored.alignment.nativeVersion,wolfram:saved.records[0].result.version};
+  expect(openTorusStudy(raw,versions).strictReplay).toBe("eligible");
+  expect(openTorusStudy(raw,{...versions,wolfram:"14.0"}).strictReplay).toBe("blocked");
+  const damaged=JSON.parse(raw);
+  expect(()=>openTorusStudy(JSON.stringify({...damaged,resources:[]}))).toThrow();
 });

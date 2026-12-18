@@ -1,3 +1,4 @@
+import { RationalStudy } from "../components/RationalStudy";
 import { useState } from "react";
 import type { Graph2DDomain, Graph2DFunctionPointInspection, Graph2DFunctionRangeInspection,
   Graph2DIntervalPartition } from "@math3d/core";
@@ -83,6 +84,7 @@ function PointInspector({ model, derivativeVisible, onDerivative, onLine, linesV
         onClick={onDerivative}>Derivative</button>
     </div>
     <p className="graph2d-function-inspector-note">Point scope · x = {number(point.x)} · {local?.state ?? "unavailable"}</p>
+    {object.expression.source.includes("/") && <RationalStudy key={object.expression.source} text={object.expression.source} bounds={object.domain}/>}
     <details className="graph2d-inspector-more">
       <summary>Limits and continuity</summary>
       <p>{continuity[point.continuity]} The limits use bounded samples.</p>

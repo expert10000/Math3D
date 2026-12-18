@@ -1,3 +1,6 @@
+import {scientificOperationMaturity,scienceRunEvidence,SCIENTIFIC_INVENTORY_EVIDENCE} from "@math3d/core";
+import {openScienceProject,strictScienceReplay,compareScienceSeries} from "@math3d/core";
+import {parseProjectPackage} from "../../renderer/src/projects/projectResources";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -34,13 +37,57 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli(args[0] === "verify" ? args : [...args, "--url", origin], {
+  const code = await runScientificCli(["verify","replay","compare","review"].includes(args[0]) ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
 };
 
 describe("scientific CLI discovery", () => {
+  it("reviews each fixture independently and requires every proof from the same run",async()=>{
+    const dir=await temporaryFolder("review-");
+    for(const [id,fixture] of [["surface.area.spherical-cap","spherical-cap"],["cas.differentiate.polynomial","polynomial-derivative"]]){
+      const file=path.join(dir,fixture+".m3d");
+      const args=["execute",id,"--request","tools/scientific-cli/fixtures/"+fixture+".json","--project"];
+      expect((await run(...args,file)).code).toBe(0);
+      const raw=await readFile(file,"utf8");
+      const proofs=scienceRunEvidence(raw);
+      const descriptor=MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",id) as ScientificOperationDescriptor;
+      const rating=(items:typeof proofs)=>scientificOperationMaturity(descriptor,[...SCIENTIFIC_INVENTORY_EVIDENCE,...items],raw);
+      expect(JSON.parse((await run("review",file)).out)).toMatchObject({scope:"single-run",maturity:"C5"});
+      expect(rating(proofs)).toBe("C5");
+      for(const remove of proofs)expect(rating(proofs.filter(p=>p!==remove))).toBe("C4");
+      expect((await run(...args,file+".other")).code).toBe(0);
+      const other=scienceRunEvidence(await readFile(file+".other","utf8"));
+      expect(rating([proofs[0],proofs[1],other[2]])).toBe("C4");
+    }
+  });
+  it("opens a headless cap in the desktop Project reader and refuses overwrite",async()=>{
+    const file=path.join(await temporaryFolder("science-"),"cap.m3d");
+    const args=["execute","surface.area.spherical-cap","--request","tools/scientific-cli/fixtures/spherical-cap.json","--project",file];
+    expect(await run(...args)).toMatchObject({code:0});
+    const raw=await readFile(file,"utf8");
+    expect(parseProjectPackage(raw).project.workspace.artifacts).toHaveLength(1);
+    const {receipt}=openScienceProject(raw);
+    expect(JSON.parse((await run("replay",file)).out)).toMatchObject({mode:"strict-replay",agrees:true});
+    const old={...openScienceProject(raw),providerVersion:"older"};
+    expect(()=>strictScienceReplay(old)).toThrow(/version/);
+    const area=(old.receipt.result.output as {area:number}).area;
+    const left={unit:"m^2" as const,coordinates:[0,1],valid:[true,false],values:[area,null]};
+    const right={...left,unit:"cm^2" as const,values:[8*Math.PI*10000,null]};
+    const tolerance={absolute:1e-12,relative:0};
+    await writeFile(file+".pair",JSON.stringify({left,right,tolerance}));
+    expect(JSON.parse((await run("compare",file+".pair")).out)).toMatchObject({mode:"new-numerical-comparison",agrees:true,count:1});
+    for(const patch of [{valid:[false,false]},{coordinates:[1,0]},{unit:"m" as const}])
+      expect(()=>compareScienceSeries(left,{...right,...patch},tolerance)).toThrow();
+    expect(compareScienceSeries(left,{...left,values:[0,null]},tolerance).agrees).toBe(false);
+    expect(Math.abs((receipt.result.output as {area:number}).area-8*Math.PI)).toBeLessThanOrEqual(1e-12);
+    expect((await run(...args)).code).toBe(1);
+    expect(await readFile(file,"utf8")).toBe(raw);
+    expect((await run(...args,"--receipt",file+".receipt")).code).toBe(1);
+    expect((await run(...args.slice(0,3),file,"--project",file+".bad")).code).toBe(1);
+    await expect(readFile(file+".bad")).rejects.toThrow();
+  });
   it("lists only verified server operations in text and JSON", async () => {
     const listed = await run("operations");
     expect(listed.code).toBe(0);

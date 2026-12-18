@@ -27,8 +27,8 @@ export type WolframTorusRuntime = {
 };
 
 export type WolframTorusBridge = {
-  status(probe?: boolean): Promise<WolframTorusRuntime>;
+  status(probe?: boolean, policy?:unknown): Promise<WolframTorusRuntime>;
   openSetup(): Promise<void>;
-  run(request: WolframTorusRequest): Promise<WolframTorusReply>;
+  run(request: WolframTorusRequest, policy?:unknown): Promise<WolframTorusReply>;
   cancel(jobId: string): Promise<void>;
 };

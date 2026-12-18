@@ -34,6 +34,7 @@ export type MathematicalQuadratureResult = Readonly<{
   schemaVersion: 1; method: MathematicalQuadratureMethod; precision: "binary64"; exact: false;
   status: "converged" | "unconverged" | "invalid" | "unsupported" | "cancelled"; reason: string;
   orientation: 1 | -1; policy: MathematicalQuadraturePolicy | null; value: number | null; estimate: number | null; errorEstimate: number | null;
+  probeEvaluations: number; rejectedChecks: number; samplingWarning: string | null;
   tolerance: number | null; evaluations: number; operations: number; panels: readonly MathematicalQuadraturePanel[];
   trace: readonly MathematicalQuadratureStep[]; invalidSample: Readonly<{ x: number; code: string; message: string }> | null;
   exactComparison: Readonly<{ value: MathematicalExactValue; endpointPolicy: "exact-binary64"; absoluteDifference: number | null }> | null;
@@ -61,6 +62,7 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
   const s = request.settings;
   const orientation = s.upper < s.lower ? -1 : 1;
   let panels: MathematicalQuadraturePanel[] = [], estimate: number | null = null, errorEstimate: number | null = null, tolerance: number | null = null;
+  let probeEvaluations = 0, rejectedChecks = 0;
   let evaluations = 0, operations = 0, invalidSample: MathematicalQuadratureResult["invalidSample"] = null;
   const trace: MathematicalQuadratureStep[] = [];
   let policy: MathematicalQuadraturePolicy | null = null;
@@ -69,6 +71,9 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
     const retain = status === "converged" || status === "unconverged";
     return { schemaVersion: 1, method: s.method, precision: "binary64", exact: false, status, reason, orientation, policy,
       value: status === "converged" ? estimate : null, estimate: retain ? estimate : null, errorEstimate: retain ? errorEstimate : null,
+      probeEvaluations, rejectedChecks,
+      samplingWarning: rejectedChecks ? "Off-grid samples disagreed with the local interpolant. Refinement was required."
+        : status === "unconverged" ? "Sampling stopped before convergence could be verified." : null,
       tolerance: retain ? tolerance : null, evaluations, operations, panels: retain ? panels : [], trace, invalidSample, exactComparison: retain ? exactComparison : null };
   };
   const check = () => {
@@ -115,10 +120,11 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
     try { plan = compileMathematicalNumericExpression(ast, { assumptions: request.assumptions }); }
     catch { return finish("unsupported", "native-expression-unavailable"); }
     const cache = new Map<number, MathematicalQuadratureSample>();
-    const sample = (x: number): MathematicalQuadratureSample => {
+    const sample = (x: number, probe = false): MathematicalQuadratureSample => {
       check();
       const old = cache.get(x); if (old) return old;
       if (evaluations >= maxEvaluations || operations >= maxOperations) stop("unconverged", "evaluation-budget");
+      if (probe) probeEvaluations++;
       evaluations++; bindings[request.variableId] = x;
       const r = plan.evaluate(bindings, { maxOperations: Math.min(MATHEMATICAL_NUMERIC_LIMITS.maxOperations, maxOperations - operations), deadlineMs: control.deadlineMs });
       operations += r.operations; check();
@@ -128,6 +134,24 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
         return stop(r.status === "unsupported" ? "unsupported" : "invalid", "invalid-sample");
       }
       const p = { x, y: r.value }; cache.set(x, p); return p;
+    };
+    // Compare an independent sample to the local Lagrange polynomial (at most quartic).
+    // Work in relative coordinates to avoid large offsets. Do not silently reuse a node.
+    const challenge = (nodes: readonly MathematicalQuadratureSample[], x: number) => {
+      if (!(x > nodes[0].x && x < nodes[nodes.length - 1].x) || nodes.some(p => x === p.x))
+        stop("unconverged", "probe-resolution");
+      const y = sample(x, true).y;
+      const predicted = sum(nodes.map(p => {
+        let term = p.y;
+        for (const q of nodes) if (p !== q) term *= (x - q.x) / (p.x - q.x);
+        return term;
+      }));
+      return checked(Math.abs(y - predicted));
+    };
+    const defect = (nodes: readonly MathematicalQuadratureSample[]) => {
+      const l = nodes[0].x, width = nodes[nodes.length - 1].x - l;
+      return checked(width * Math.max(challenge(nodes, l + width / Math.sqrt(15)),
+        challenge(nodes, l + width / Math.sqrt(2))));
     };
     const simpson = (l: MathematicalQuadratureSample, m: MathematicalQuadratureSample, r: MathematicalQuadratureSample) =>
       checked((r.x - l.x) * (l.y / 6 + m.y * (2 / 3) + r.y / 6));
@@ -152,7 +176,25 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
       };
       const xs = grid(initial), first = xs.slice(1).map((r, i) => panel(xs[i], r, 0));
       record(first, sum(first.map(p => p.errorEstimate!)));
-      while (!meets()) {
+      // Challenge only candidate partitions. Retain the defect on suspicious leaves
+      // so the ordinary largest-error splitter revisits them first.
+      const tested = new WeakMap<MathematicalQuadraturePanel, number>();
+      for (;;) {
+        if (meets()) {
+          const guarded = panels.map(p => {
+            const error = tested.get(p) ?? Math.max(p.errorEstimate!, defect(p.samples));
+            tested.set(p, error);
+            if (error === p.errorEstimate) return p;
+            const updated = { ...p, errorEstimate: error };
+            tested.set(updated, error);
+            return updated;
+          });
+          const err = sum(guarded.map(p => p.errorEstimate!));
+          panels = guarded; errorEstimate = err;
+          trace[trace.length - 1] = { ...trace[trace.length - 1], errorEstimate: err, evaluations };
+          if (meets()) break;
+          rejectedChecks++;
+        }
         check();
         if (panels.length >= maxPanels) stop("unconverged", "panel-budget");
         let index = 0;
@@ -168,14 +210,39 @@ export function integrateMathematicalNumeric(request: MathematicalQuadratureRequ
         check();
         if (n > maxPanels) stop("unconverged", "panel-budget");
         const xs = grid(n), next: MathematicalQuadraturePanel[] = [], stride = s.method === "simpson" ? 2 : 1;
+        // The largest trapezoid grid consumes all 16385 evaluations. Use off-centre
+        // splits as embedded probes on that final refinement instead of raising the cap.
+        const embedded = stride === 1 && n === MATHEMATICAL_QUADRATURE_LIMITS.maxPanels;
+        const fraction = 0.5 + Math.SQRT2 / 50;
+        let embeddedError = 0;
+        if (embedded) {
+          for (let i = 0; i < n; i += 4) {
+            const nodes = [i, i+2, i+4].map(j => sample(xs[j]));
+            for (const j of [i+1, i+3]) xs[j] = xs[j-1] + fraction * (xs[j+1] - xs[j-1]);
+            embeddedError += (xs[i+4] - xs[i]) * Math.max(challenge(nodes, xs[i+1]), challenge(nodes, xs[i+3]));
+          }
+        }
         for (let i = 0; i < n; i += stride) {
-          const p = xs.slice(i, i + stride + 1).map(sample), l = p[0], r = p[stride];
+          const p = xs.slice(i, i + stride + 1).map(x => sample(x)), l = p[0], r = p[stride];
           const v = stride === 2 ? simpson(l, p[1], r) : checked((r.x - l.x) * (l.y / 2 + r.y / 2));
           next.push({ a: l.x, b: r.x, depth: trace.length, samples: p, estimate: v, errorEstimate: null });
         }
         const previous = estimate, current = checked(orientation * sum(next.map(p => p.estimate)));
-        record(next, previous === null ? null : checked(Math.abs(current - previous) / (stride === 2 ? 15 : 3)));
-        if (meets()) break;
+        // For a split at t the leading trapezoid error scales by t³ + (1-t)³.
+        const ratio = embedded ? fraction ** 3 + (1 - fraction) ** 3 : stride === 2 ? 1/16 : 1/4;
+        record(next, previous === null ? null : checked(Math.abs(current - previous) * ratio / (1 - ratio)));
+        if (meets()) {
+          let residual = embeddedError;
+          if (!embedded) {
+            for (let i = 0; i < n; i += 4) {
+              residual += defect(xs.slice(i, i + 5).map(x => sample(x)));
+            }
+          }
+          errorEstimate = checked(Math.max(errorEstimate!, residual));
+          trace[trace.length - 1] = { ...trace[trace.length - 1], errorEstimate, evaluations };
+          if (meets()) break;
+          rejectedChecks++;
+        }
       }
     }
     check();

@@ -63,3 +63,50 @@ describe("MK-C03 native quadrature", () => {
     expect(run("x", {}, {}, { deadlineMs: 0 }).reason).toBe("deadline");
   });
 });
+
+describe("MK-Q01 independent oscillation regressions (#153)", () => {
+  for (const method of ["trapezoid", "simpson", "adaptive-simpson"] as const) {
+    for (const initialPanels of [4, 6, 10]) for (const m of [32, 96, 480]) {
+      it(`${method}, n=${initialPanels}, cos(${m}πx) has zero integral`, () => {
+        const r = run(`cos(${m}*pi*x)`, { method, initialPanels });
+        if (r.status === "converged") {
+          expect(r.value).not.toBeNull();
+          expect(Math.abs(r.value!)).toBeLessThanOrEqual(1e-8);
+        } else {
+          expect(r.status).toBe("unconverged");
+          expect(r.value).toBeNull();
+        }
+      });
+    }
+  }
+});
+
+describe("MK-Q03 sampling evidence", () => {
+  for (const method of ["trapezoid", "simpson", "adaptive-simpson"] as const) {
+    it(`${method} verifies shifted, reversed and phase-shifted periods`, () => {
+      const r = run("cos(32*pi*(x-2)+1/3)", { method, lower: 3, upper: 2 });
+      expect(r.probeEvaluations).toBeGreaterThan(0);
+      expect(r.rejectedChecks).toBeGreaterThan(0);
+      expect(r.samplingWarning).toBeTruthy();
+      expect(r.status).toBe("converged");
+      expect(Math.abs(r.value!)).toBeLessThanOrEqual(1e-8);
+    });
+    it(`${method} counts attempted probes against the existing budget`, () => {
+      const maxEvaluations = method === "adaptive-simpson" ? 18 : 10;
+      const r = run("3", { method, maxEvaluations });
+      expect(JSON.parse(JSON.stringify(r))).toMatchObject({ status: "unconverged", value: null,
+        reason: "evaluation-budget", evaluations: maxEvaluations, probeEvaluations: 1 });
+      expect(r.estimate).toBeCloseTo(3);
+      expect(r.samplingWarning).toBeTruthy();
+      expect(run("3", { method }).value).toBeCloseTo(3);
+    });
+  }
+  it("resolves a narrow peak and preserves cancellation and invalid-sample diagnostics", () => {
+    const peak = run("1/(1+10000*(x-1/3)^2)");
+    expect(peak.status).toBe("converged");
+    expect(Math.abs(peak.value! - (Math.atan(100/3) + Math.atan(200/3))/100)).toBeLessThanOrEqual(1e-8);
+    let polls = 0;
+    expect(run("3", {}, {}, { shouldCancel: () => ++polls > 40 })).toMatchObject({ status: "cancelled", value: null });
+    expect(run("1/(x-1/2)")).toMatchObject({ status: "invalid", value: null, invalidSample: { x: .5 } });
+  });
+});

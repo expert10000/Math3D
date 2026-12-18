@@ -16,6 +16,11 @@ describe("SAGE-H04 curated algebra gallery", () => {
     expect(primary).toBeDefined();
     expect(installed.records).toBe(id === "nilpotent-ideal" ? 3 : id === "z6-module" ? 2 : 1);
     expect(installAlgebraGalleryExample(reopened, id).records).toBe(0);
+    if (id === "gf9") {
+      expect(primary?.definition).toMatchObject({ kind: "finite-field", characteristic: 3, degree: 2 });
+      expect(() => createAlgebraObjectRecord({ id: primary!.id, revision: 1, label: "Invalid",
+        definition: { kind: "finite-field", characteristic: 9, degree: 1, generator: "a", construction: "canonical" } })).toThrow();
+    }
     if (id === "gf5") expect(primary?.definition).toMatchObject({ characteristic: 5, degree: 1 });
     if (id === "c4") expect(primary?.definition).toMatchObject({ kind: "finite-group" });
     if (id === "nilpotent-ideal") expect(primary?.definition).toMatchObject({

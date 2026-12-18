@@ -1,6 +1,7 @@
 import { MATHEMATICAL_AST_LIMITS, validateMathematicalAst, serializeMathematicalAst,
   type MathematicalAst, type MathematicalNode, type MathematicalSymbol } from "./mathematicalAst";
-import { rewriteMathematicalWithAssumptions, type MathematicalAssumptionContext, type MathematicalRewriteResult } from "./mathematicalAssumptions";
+import { inspectDefinedness, type MathematicalDefinedness } from "./mathematicalDefinedness";
+import { createMathematicalAssumptions, rewriteMathematicalWithAssumptions, type MathematicalAssumptionContext, type MathematicalRewriteResult } from "./mathematicalAssumptions";
 import { rewriteMathematicalExpression, type MathematicalRewriteOutcome, type MathematicalRewriteBudget } from "./mathematicalRewriting";
 
 /** Local core capabilities, not broker/adapter registration or backend dispatch. */
@@ -28,7 +29,7 @@ export type MathematicalSubstitutionBinding=Readonly<{symbolId:string;expression
 export type MathematicalSubstitutionResult=Readonly<{
   schemaVersion:1;source:MathematicalAst;expression:MathematicalAst;
   bindings:readonly MathematicalSubstitutionBinding[];
-  replacedOccurrences:number;
+  replacedOccurrences:number; definedness:MathematicalDefinedness;
 }>;
 const bad=(message:string):never=>{throw new TypeError(message);};
 function record(value:unknown):Record<string,unknown>{
@@ -94,7 +95,8 @@ export function substituteMathematicalExpression(input:unknown,bindingsInput:unk
   // Full validation expands shared occurrences under A02's node/depth/JSON caps; no partially
   // substituted value escapes if the resulting tree is too large.
   const expression=validateMathematicalAst({schemaVersion:1,symbols:[...byId.values()],root:replace(source.root)});
-  return Object.freeze({schemaVersion:1,source,expression,bindings:Object.freeze(bindings),replacedOccurrences});
+  return Object.freeze({schemaVersion:1,source,expression,bindings:Object.freeze(bindings),replacedOccurrences,
+    definedness:inspectDefinedness(expression,createMathematicalAssumptions(expression))});
 }
 
 /** Convenience composition; context, if supplied, must match the substituted symbol table. */
@@ -103,4 +105,14 @@ export function substituteAndSimplifyMathematicalExpression(input:unknown,bindin
 }>={}):Readonly<{substitution:MathematicalSubstitutionResult;simplification:MathematicalSimplificationOutcome}>{
   const substitution=substituteMathematicalExpression(input,bindings);
   return Object.freeze({substitution,simplification:simplifyMathematicalExpression(substitution.expression,options)});
+}
+
+/** Re-evaluate the original restrictions, even when the displayed AST is a constant.
+ * No old assumption about a replaced symbol is inherited by a new expression. */
+export function substituteMathematicalSimplification(previous: MathematicalSimplificationOutcome, bindings: unknown,
+    options: Parameters<typeof substituteAndSimplifyMathematicalExpression>[2] = {}) {
+  const result = substituteAndSimplifyMathematicalExpression(previous.source,bindings,options);
+  const {simplification} = result;
+  return Object.freeze({...result, value: simplification.status === "fixed-point" &&
+    simplification.definedness.status === "defined" ? simplification.expression : null});
 }
