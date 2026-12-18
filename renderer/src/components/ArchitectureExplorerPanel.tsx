@@ -8,6 +8,7 @@ import type { Workbook } from "@math3d/workbook";
 import { ArchitectureBackendMatrix } from "./ArchitectureBackendMatrix";
 import { ArchitectureCapabilityInspector } from "./ArchitectureCapabilityInspector";
 import { ArchitectureAstExplorer } from "./ArchitectureAstExplorer";
+import { ArchitectureAssumptionsInspector } from "./ArchitectureAssumptionsInspector";
 import "./ArchitectureExplorerPanel.css";
 
 const model = ARCHITECTURE_PROJECTION;
@@ -62,9 +63,10 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
   });
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
-  const [view,setView] = useState<"architecture"|"backends"|"ast">("architecture");
+  const [view,setView] = useState<"architecture"|"backends"|"ast"|"assumptions">("architecture");
   const [backendsOpened,setBackendsOpened]=useState(false);
   const [astOpened,setAstOpened]=useState(false);
+  const [assumptionsOpened,setAssumptionsOpened]=useState(false);
   const [linkUnavailable,setLinkUnavailable] = useState(false);
   const selected = navigation.current;
   const node = model.nodes.find(n=>n.id===selected.node)!;
@@ -97,6 +99,7 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="architecture"} onClick={()=>setView("architecture")}>Architecture</button>
       <button type="button" aria-pressed={view==="backends"} onClick={()=>{setBackendsOpened(true);setView("backends");}}>Backend matrix</button>
       <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
+      <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
     </nav>
     <div className="architecture-matrix-container" hidden={view!=="backends"}>
       {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
@@ -107,6 +110,9 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     </div>
     <div className="architecture-ast-container" hidden={view!=="ast"}>
       {astOpened&&<ArchitectureAstExplorer/>}
+    </div>
+    <div className="architecture-assumptions-container" hidden={view!=="assumptions"}>
+      {assumptionsOpened&&<ArchitectureAssumptionsInspector/>}
     </div>
     {view==="architecture"&&<div className="architecture-body">
       <ArchitectureMap selected={selected.node} onSelect={id=>navigate({node:id})}/>
