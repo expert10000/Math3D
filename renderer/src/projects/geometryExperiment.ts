@@ -60,9 +60,32 @@ export function replayExperiment(raw:string){
   if(project.workspace.artifacts.length!==1)throw Error("Expected one study.");
   const ref=mathResourceReference(project.workspace.artifacts[0]);
   const {experiment:e}=readMathResource(ref,resources.bytes({kind:"math-study",id:ref.id})!) as
-    {experiment:ReturnType<typeof torusControl>["data"]};
-  if(e.kind!=="torus")throw Error("Unknown study.");
-  const run=torusControl(e.R,e.r);
+    {experiment:ReturnType<typeof torusControl>["data"]|ReturnType<typeof movingSection>["data"]};
+  const run=e.kind==="torus"?torusControl(e.R,e.r):e.kind==="section"?movingSection(e.plane.c):null;
+  if(!run)throw Error("Unknown study.");
   if(structuralHash(snapshot(run).project)!==structuralHash(project))throw Error("Study replay mismatch.");
   return run;
+}
+
+/** One shared Cartesian frame for both projections. The state is exact in c,
+ * while the retained indexed graph and its contours are sampled displays. */
+export function movingSection(c:number){
+  if(!Number.isFinite(c)||c< -4||c>8)throw Error("Choose a height from −4 to 8.");
+  const radius=c>5?null:Math.sqrt(5-c);
+  const kind=radius===null?"empty":radius===0?"point":"circle";
+  const point=(angle:number)=>[radius!*Math.cos(angle),radius!*Math.sin(angle),c];
+  const contour=Array.from({length:radius===null?0:radius===0?1:128},(_,i)=>point(i*Math.PI/64));
+  const data={kind:"section" as const,source:"z = 5 − x² − y²",plane:{normal:[0,0,1],c},frame:"world XYZ",
+    section:kind,radius,contour,area:radius===null?null:Math.PI*radius**2};
+  const xyz:number[]=[],triangles:number[]=[];
+  for(let j=0;j<=32;j++)for(let i=0;i<=32;i++){
+    const x=(i-16)*3/16,y=(j-16)*3/16,a=33*j+i;
+    xyz.push(x,y,5-x*x-y*y);
+    if(i<32&&j<32)triangles.push(a,a+1,a+34,a,a+34,a+33);
+  }
+  const b=xyz.length/3;
+  xyz.push(-3,-3,c,3,-3,c,3,3,c,-3,3,c);triangles.push(b,b+1,b+2,b,b+2,b+3);
+  const mesh:SurfaceMeshData={positions:Float32Array.from(xyz),indices:Uint32Array.from(triangles),
+    normals:null,label:"Paraboloid and z = "+c,source:{kind:"proceduralObjects"}};
+  return {data,mesh};
 }

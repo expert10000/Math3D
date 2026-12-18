@@ -1,5 +1,5 @@
-import {useState} from "react";
-import {torusControl,replayExperiment,saveExperiment} from "../projects/geometryExperiment";
+import {useState,useMemo} from "react";
+import {movingSection,torusControl,replayExperiment,saveExperiment} from "../projects/geometryExperiment";
 
 function download(raw:string,name:string){
   const a=document.createElement("a");
@@ -7,6 +7,8 @@ function download(raw:string,name:string){
   a.download=name+".math3d.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 export function GeometryExperiments(){
+  const [height,setHeight]=useState(1);
+  const section=useMemo(()=>movingSection(height),[height]);
   const [major,setMajor]=useState("3"),[minor,setMinor]=useState("1");
   const [runs,setRuns]=useState<ReturnType<typeof torusControl>[]>([]),[message,setMessage]=useState("");
   const run=runs.at(-1),d=run?.data;
@@ -19,10 +21,12 @@ export function GeometryExperiments(){
     try{
       if(file.size>8*1024*1024)throw Error("Maximum file size is 8 MiB.");
       const restored=replayExperiment(await file.text());
-      select([...runs,restored]);setMessage("Offline replay matched the saved Project.");
+      if("surface" in restored)select([...runs,restored]);
+      else setHeight(restored.data.plane.c);
+      setMessage("Offline replay matched the saved Project.");
     }catch(e){setMessage(String(e));}
   }
-  return <details className="lab-card"><summary>Geometry studies · Atlas torus</summary>
+  return <details className="lab-card"><summary>Geometry studies · Torus and moving section</summary>
     <form onSubmit={e=>{e.preventDefault();try{select([...runs,torusControl(Number(major),Number(minor))]);}
       catch(e){setMessage(String(e));}}}>
       <label>Major radius R<input required type="number" step="any" value={major} onChange={e=>setMajor(e.target.value)}/></label>
@@ -46,7 +50,36 @@ export function GeometryExperiments(){
       <small>Teal positive · orange negative · grey zero · 17 × 17 samples</small>
       <button type="button" onClick={()=>download(saveExperiment(run),"torus")}>Save torus Project</button>
     </>}
+    <h4>Moving section · z = 5 − x² − y²</h4>
+    <label>Plane z = {height}<input type="range" min={-4} max={8} step={.05} value={height}
+      onChange={e=>{setHeight(Number(e.target.value));setMessage("");}}/></label>
+    <SectionView data={section.data}/>
+    <button type="button" onClick={()=>download(saveExperiment(section),"section")}>Save section Project</button>
     <label>Replay offline<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void replay(f);e.target.value="";}}/></label>
     <p role="status">{message}</p>
   </details>;
+}
+
+function SectionView({data:d}:{data:ReturnType<typeof movingSection>["data"]}){
+  const c=d.plane.c;
+  const project=([x,y,z]:number[])=>[120+24*(x-.55*y),110+10*y-11*z];
+  const plane=[[-3,-3,c],[3,-3,c],[3,3,c],[-3,3,c]];
+  return <>
+    <p>{d.section} · {d.radius===null?"No intersection": "radius "+d.radius.toPrecision(5)+" · area "+d.area!.toPrecision(5)}</p>
+    <svg viewBox="0 0 436 218" width="100%" aria-label="World surface and linked XY section">
+      <text x="12" y="16" fill="currentColor">World XYZ</text>
+      {Array.from({length:17},(_,j)=>{
+        const y=(j-8)/4;
+        const curve=Array.from({length:41},(_,i)=>{const x=(i-20)/8;return project([x,y,5-x*x-y*y]);});
+        return <polyline points={curve.join(" ")} key={j} stroke="currentColor" opacity={.35} fill="none"/>;
+      })}
+      <polygon points={plane.map(project).join(" ")} fill="#0891b2" fillOpacity=".16" stroke="#0891b2"/>
+      {d.contour.length>1&&<polygon points={d.contour.map(project).join(" ")} fill="none" stroke="#ea7a22" strokeWidth={3}/>}
+      {d.section==="point"&&<circle cx={120} cy={55} r={4} fill="#ea7a22"/>}
+      <text x="261" y="16" fill="currentColor">XY · z = {c}</text>
+      <path d="M253 110H427M340 23V197" stroke="currentColor" opacity=".4"/>
+      {d.radius!==null&&<circle cx={340} cy={110} r={d.radius===0?3:d.radius*27}
+        stroke="#ea7a22" strokeWidth={2} fill="#ea7a22" fillOpacity={d.radius===0?1:.13}/>}
+    </svg>
+  </>;
 }
