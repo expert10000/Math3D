@@ -1,3 +1,5 @@
+import {openScienceProject} from "@math3d/core";
+import {parseProjectPackage} from "../../renderer/src/projects/projectResources";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -41,6 +43,20 @@ const run = async (...args: string[]) => {
 };
 
 describe("scientific CLI discovery", () => {
+  it("opens a headless cap in the desktop Project reader and refuses overwrite",async()=>{
+    const file=path.join(await temporaryFolder("science-"),"cap.m3d");
+    const args=["execute","surface.area.spherical-cap","--request","tools/scientific-cli/fixtures/spherical-cap.json","--project",file];
+    expect(await run(...args)).toMatchObject({code:0});
+    const raw=await readFile(file,"utf8");
+    expect(parseProjectPackage(raw).project.workspace.artifacts).toHaveLength(1);
+    const {receipt}=openScienceProject(raw);
+    expect(Math.abs((receipt.result.output as {area:number}).area-8*Math.PI)).toBeLessThanOrEqual(1e-12);
+    expect((await run(...args)).code).toBe(1);
+    expect(await readFile(file,"utf8")).toBe(raw);
+    expect((await run(...args,"--receipt",file+".receipt")).code).toBe(1);
+    expect((await run(...args.slice(0,3),file,"--project",file+".bad")).code).toBe(1);
+    await expect(readFile(file+".bad")).rejects.toThrow();
+  });
   it("lists only verified server operations in text and JSON", async () => {
     const listed = await run("operations");
     expect(listed.code).toBe(0);

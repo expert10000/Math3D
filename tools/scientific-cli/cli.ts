@@ -1,3 +1,4 @@
+import {exportScienceProject} from "@math3d/core";
 import { apiScientificOperationDocumentation, connectApiScientificOperations } from
   "../../packages/api-client/src/scientificOperations";
 import { readFile, stat, writeFile } from "node:fs/promises";
@@ -48,7 +49,7 @@ Usage:
   math3d-science operations [--json] [--url ORIGIN]
   math3d-science describe OPERATION_ID [--url ORIGIN]
   math3d-science execute OPERATION_ID --request FILE|-
-      [--output FILE|--receipt FILE] [--url ORIGIN]
+      [--output FILE|--receipt FILE|--project FILE] [--url ORIGIN]
   math3d-science workflow --request FILE|- [--mode MODE --selected STEP_ID]
       [--preflight] [--output FILE|--receipt FILE] [--url ORIGIN]
   math3d-science verify RECEIPT_FILE
@@ -70,16 +71,18 @@ const parse = (argv: readonly string[]) => {
   let mode: ScientificWorkflowExecutionMode | undefined;
   let selectedId: string | undefined;
   let preflight = false;
+  let project: string | undefined;
   let receipt: string | undefined;
   let errorsJson = false;
   for (let at = 0; at < argv.length; at += 1) {
     const token = argv[at];
-    if (["--url", "--request", "--output", "--receipt", "--mode", "--selected"].includes(token)) {
+    if (["--url", "--request", "--output", "--receipt", "--project", "--mode", "--selected"].includes(token)) {
       const value = argv[++at];
       if (!value || value.startsWith("--")) throw new TypeError(`${token} requires a value.`);
       if (token === "--url") { url = value; urlSpecified = true; }
       if (token === "--request") request = value;
       if (token === "--output") output = value;
+      if (token === "--project") project = value;
       if (token === "--receipt") receipt = value;
       if (token === "--mode") {
         if (!["all", "selected", "downstream", "missing"].includes(value))
@@ -99,7 +102,7 @@ const parse = (argv: readonly string[]) => {
       positionals.push(token);
     }
   }
-  return { positionals, url, urlSpecified, json, request, output, receipt, mode,
+  return { positionals, url, urlSpecified, json, request, output, project, receipt, mode,
     selectedId, preflight, errorsJson };
 };
 
@@ -150,12 +153,12 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
   }
   const errorsJson = argv.includes("--errors-json");
   try {
-    const { positionals, url, urlSpecified, json, request, output, receipt,
+    const { positionals, url, urlSpecified, json, request, output, project, receipt,
       mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
     if (extra || !["operations", "describe", "execute", "workflow", "verify"].includes(command ?? "") ||
-        output && receipt ||
+        output && receipt || project && (command !== "execute" || output || receipt) ||
         command === "operations" && (id || request || output || receipt || workflowOptions) ||
         command === "describe" && (!id || json || request || output || receipt || workflowOptions) ||
         command === "execute" && (!id || !request || json || workflowOptions) ||
@@ -168,7 +171,12 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       await writeResult(report, undefined, io);
       return 0;
     }
-    const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, signal });
+    let headers: Headers | undefined;
+    const fetcher: typeof fetch = async (input, init) => {
+      const response = await fetch(input, { ...init, signal });
+      if (init?.method === "POST") headers = response.headers;
+      return response;
+    };
     const client = await connectApiScientificOperations(url, fetcher);
     if (command === "operations") {
       const operations = [...client.operations].sort((a, b) => a.id.localeCompare(b.id));
@@ -208,9 +216,19 @@ export async function runScientificCli(argv: readonly string[], io: CliIo,
       const { input, parameters = {} } = body as { input: unknown; parameters?: unknown };
       const result = await client.execute(id!, input, parameters);
       const envelope = { operationId: id, operationVersion: descriptor.version, output: result };
-      const value = receipt ? createScientificCliReceipt({ kind: "operation", serverOrigin: url,
+      const value = receipt || project ? createScientificCliReceipt({ kind: "operation", serverOrigin: url,
         request: { operationId: id, input, parameters }, result: envelope,
         descriptors: [descriptor] }) : envelope;
+      if (project) {
+        verifyScientificCliReceipt(value);
+        if (headers?.get("X-Math3D-Implementation") !== descriptor.implementationId ||
+            headers.get("X-Math3D-Operation-Version") !== descriptor.version)
+          throw new TypeError("Project requires a versioned server binding.");
+        const raw = exportScienceProject({ provider: "math3d-native",
+          providerVersion: headers.get("X-Math3D-Native-Version"), receipt: value });
+        await writeResult(JSON.parse(raw), project, io);
+        return 0;
+      }
       await writeResult(value, receipt ?? output, io, receipt ? MAX_RECEIPT_BYTES : undefined);
       return 0;
     }

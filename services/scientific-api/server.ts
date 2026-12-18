@@ -1,3 +1,4 @@
+import {SCIENCE_PROVIDER_VERSION} from "@math3d/core";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { MATH3D_PLATFORM_DISCOVERY, listAvailableScientificOperations,
   scientificOperationMarkdown, validateDiscoveryJsonValue, runScientificWorkflow,
@@ -101,6 +102,9 @@ export function createScientificApiServer() {
         ArrayBuffer.isView(item) ? Array.from(item as unknown as ArrayLike<number>) : item));
       if (!validateDiscoveryJsonValue(descriptor.outputSchema, normalized))
         throw new TypeError(`Server result violates ${descriptor.id} output contract.`);
+      response.setHeader("X-Math3D-Native-Version",SCIENCE_PROVIDER_VERSION);
+      response.setHeader("X-Math3D-Implementation",descriptor.implementationId);
+      response.setHeader("X-Math3D-Operation-Version",descriptor.version);
       json(response, 200, { operationId: descriptor.id, output: normalized });
     } catch (error) {
       json(response, error instanceof SyntaxError || error instanceof RangeError ||
