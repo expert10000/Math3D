@@ -35,7 +35,7 @@ export type ArchitectureAstInspection =
 /** Scope is explicitly entered as id:name (or name, which uses name as the ID).
  * The portable AST codec remains the authority for valid names, uniqueness and bounds.
  */
-function symbolScope(text: string): readonly MathematicalSymbol[] {
+export function parseArchitectureSymbolScope(text: string): readonly MathematicalSymbol[] {
   if (text.length > MATHEMATICAL_AST_LIMITS.maxJsonLength) throw new Error("Scope too long");
   const entries = text.trim() ? text.split(",") : [];
   if (entries.length > MATHEMATICAL_AST_LIMITS.maxSymbols) throw new Error("Too many symbols");
@@ -81,7 +81,7 @@ export function architectureAstNodeLabel(node: MathematicalNode, symbols: readon
  */
 export function inspectArchitectureAst(source: string, declarations: string): ArchitectureAstInspection {
   let symbols: readonly MathematicalSymbol[];
-  try { symbols = symbolScope(declarations); }
+  try { symbols = parseArchitectureSymbolScope(declarations); }
   catch {
     return { ok: false, field: "symbols", code: "scope", message: "Invalid symbol declarations. Use distinct portable IDs and names, separated by commas (id:name or name)." };
   }
