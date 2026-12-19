@@ -1,5 +1,5 @@
-import {useState} from "react";
-import {hermitianSpectrum, type SpectralScalar} from "@math3d/core";
+import {useMemo,useState} from "react";
+import {hermitianSpectrum,spectralExponential, type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./SpectralLab.css";
 
@@ -61,6 +61,47 @@ export function SpectralLab(){
         <p>Complex Jacobi · {result.sweeps} sweeps · relative residual {fmt(result.residual)} · orthogonality error {fmt(result.orthogonality)}</p>
         <small>Within a repeated level, any orthonormal basis of its eigenspace is valid.</small>
       </article>
+      <Dynamics spectrum={result}/>
     </>}
   </section>;
+}
+
+function Dynamics({spectrum}:{spectrum:Spectrum}){
+  const [time,setTime]=useState("1");
+  const [unitary,setUnitary]=useState(true);
+  const [cell,setCell]=useState(0);
+  const data=useMemo(()=>{
+    try{
+      if(!time.trim())throw Error("Enter a time.");
+      return {value:spectralExponential(spectrum.matrix,Number(time),unitary)};
+    }catch(e){return {error:String(e)};}
+  },[spectrum,time,unitary]);
+  const result=data.value,n=spectrum.values.length;
+  const entries=result?.matrix.flat()??[];
+  const peak=Math.max(...entries.map(z=>Math.hypot(...z)));
+  return <article>
+    <h3>Matrix exponential</h3>
+    <div className="sl-bar">
+      <label>Evolution operator <select value={unitary?"U":"E"} onChange={e=>setUnitary(e.target.value==="U")}>
+        <option value="U">exp(−itH)</option><option value="E">exp(tH)</option>
+      </select></label>
+      <label>Matrix time <input type="number" step="any" value={time} onChange={e=>setTime(e.target.value)}/></label>
+    </div>
+    {data.error&&<p role="alert">{data.error}</p>}
+    {result&&<>
+      <p>V diag(f(λ)) V† · select a cell to inspect its complex value.</p>
+      <div className="sl-grid" style={{gridTemplateColumns:"repeat("+n+", minmax(28px,1fr))"}}>
+        {entries.map((z,i)=>{
+          const label="Row "+Math.floor(i/n)+", column "+i%n;
+          return <button type="button" key={i} title={label+" · "+complex(z)} aria-label={label}
+            aria-pressed={cell===i} onClick={()=>setCell(i)}>
+            <span style={{opacity:.08+.92*Math.hypot(...z)/peak}}/>
+          </button>;
+        })}
+      </div>
+      <p><code>A[{Math.floor(cell/n)}, {cell%n}] = {complex(entries[cell])}</code> · peak magnitude {fmt(peak)}</p>
+      <p>Relative difference from scaling and squaring {fmt(result.relativeError)} · {result.squarings} squarings
+        {result.unitarity!==null&&" · unitarity error "+fmt(result.unitarity)}</p>
+    </>}
+  </article>;
 }

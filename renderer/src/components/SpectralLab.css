@@ -9,3 +9,8 @@
 .sl-study code {font-variant-numeric:tabular-nums;font-size:13px}
 .sl-study [role=alert] {border-left:4px solid #d87b28;padding-left:9px}
 #kernel-lab-workspace .sl-study button[aria-pressed=true] {border-color:var(--arch-accent);background:var(--arch-node-selected)}
+.sl-grid {display:grid;gap:3px;overflow-x:auto;max-height:340px;padding:4px}
+#kernel-lab-workspace .sl-grid button {padding:2px;height:clamp(30px,5vh,50px)}
+.sl-grid button[aria-pressed=true] {outline:2px solid currentColor}
+.sl-grid button span {display:block;border-radius:4px;height:100%;background:var(--arch-accent)}
+.sl-study input[type=number] {width:105px}
