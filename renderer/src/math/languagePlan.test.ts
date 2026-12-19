@@ -70,3 +70,15 @@ it("reports LANG001 through LANG010 on the roadmap examples", () => {
     expect(p.status).toBe("blocked");
   });
 });
+import { commandRegistry } from "../../../packages/core/src/languageRegistry";
+import { runLanguageCommand } from "../../../packages/core/src/nativeCommands";
+it("plans and runs every declared example and respects native iterator limits", () => {
+  const examples = commandRegistry.filter((entry) => entry.handler);
+  expect(examples.length).toBeGreaterThanOrEqual(71);
+  for (const entry of examples) {
+    expect(planLanguage(entry.example).status, entry.head).toBe("ready");
+    expect(() => runLanguageCommand(entry.example), entry.head).not.toThrow();
+  }
+  for (const s of ["D[x,{x,5}]", "D[y,y]", "Simplify[x,y>0]"]) expect(planLanguage(s).status).toBe("blocked");
+  expect(runLanguageCommand("Rational[2,4]+.5")).toBe(1);
+});

@@ -13,6 +13,8 @@ export function runNativeCommand(source: string, context?: NativeCommandContext)
   if (parsed.comments.length)
     source = parsed.comments.reduceRight((s, c) => s.slice(0, c.start) + " " + s.slice(c.end), source);
   const name = /^\s*([A-Za-z][A-Za-z0-9]*)\s*\[/.exec(source)?.[1];
+  if (!context && name === "Rational" && parsed.root.args[0].kind !== "call")
+    return runNumericCommand(source);
   if (!name || context) return runNumericCommand(source, context);
   const entry = commandRegistry.find((d) => d.head === name);
   if (!entry?.handler) throw Error("LANG001 " + name + " unavailable");

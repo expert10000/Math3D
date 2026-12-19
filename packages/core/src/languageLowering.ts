@@ -250,7 +250,8 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
       });
       const body = math(first, locals);
       const size = n.text === "ParametricPlot" ? 2 : n.text === "ParametricPlot3D" ? 3 : undefined;
-      if (size ? body.shape.join() !== String(size) : body.shape.length)
+      const curves = n.text === "Plot" && body.shape.length === 1 && body.shape[0] > 0 && body.shape[0] <= 12;
+      if (!curves && (size ? body.shape.join() !== String(size) : body.shape.length))
         throw new LanguageError("LANG005", "Wrong expression shape", first.span);
       return { kind: "held" as const, head: n.text, locals, bounds, body };
     }
@@ -269,7 +270,7 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
         if (
           shape.at(-1) !== dimension ||
           shape.length !== (item.text === "Point" ? 1 : 2) ||
-          shape[0] < (item.text === "Polygon" ? 3 : 1)
+          shape[0] < (item.text === "Polygon" ? 3 : item.text === "Line" ? 2 : 1)
         )
           throw new LanguageError("LANG005", "Wrong graphics dimensions", item.span);
         return { head: item.text, coordinates };

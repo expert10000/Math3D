@@ -67,16 +67,15 @@ function providerRequest(
 ): Request | undefined {
   if (!domain || n.kind !== "call") return;
   const [body, binder] = n.args;
-  const method = (
-    {
-      D: "differentiate",
-      Expand: "expand",
-      Factor: "factor",
-      Simplify: "simplify",
-      Integrate: "integrate",
-    } as const
-  )[n.text as "D" | "Expand" | "Factor" | "Simplify" | "Integrate"];
-  if (!Object.hasOwn({ D: 1, Expand: 1, Factor: 1, Simplify: 1, Integrate: 1 }, n.text) || !body) return;
+  const methods = {
+    D: "differentiate",
+    Expand: "expand",
+    Factor: "factor",
+    Simplify: "simplify",
+    Integrate: "integrate",
+  } as const;
+  if (!Object.hasOwn(methods, n.text) || !body) return;
+  const method = methods[n.text as keyof typeof methods];
   if (
     method === "differentiate" || method === "integrate"
       ? n.args.length !== 2 || binder.kind !== "symbol" || binder.text !== "x"
@@ -202,6 +201,27 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           const variable = b?.kind === "list" ? b.args[0] : b;
           if (variable?.kind === "symbol") binders.push(variable.text);
           else if (b) issue("LANG005", "Expected local variable", b.span);
+        }
+        if (head === "D" && n.args.length === 2) {
+          const arg = n.args[1];
+          if (
+            arg.kind === "list" &&
+            (arg.args.length !== 2 || arg.args[1].kind !== "integer" || !/^[1-4]$/.test(arg.args[1].text))
+          )
+            issue("LANG005", "Use a derivative order from one to four", arg.span);
+        }
+        if ((head === "D" || head === "Integrate") && binders.length && binders[0] !== "x")
+          issue("LANG004", "The native symbolic profile currently binds x", n.args[1].span);
+        if (head === "Simplify" && n.args.length === 2) {
+          const a = n.args[1];
+          if (
+            a.kind !== "binary" ||
+            ![">", ">="].includes(a.text) ||
+            a.args[0].kind !== "symbol" ||
+            a.args[0].text !== "x" ||
+            a.args[1].text !== "0"
+          )
+            issue("LANG005", "Use x>0 or x>=0", a.span);
         }
         if (head === "LinearSolve") {
           const [matrix, rhs] = n.args;

@@ -927,3 +927,32 @@ npm run math:wolfram -- --allow-wolfram --derivatives --polynomials
 ```
 
 Requires a configured local Engine. Retain derivatives.json, polynomials.json and complete.json for the same commit and run. The scripts use only fixed expressions. Importing the two receipts recomputes native values and differences. Formula tests and local replay alone cannot establish live Engine agreement.
+
+### MK-L04–06 · source, types and plan preview
+
+In **Kernel Lab → Commands**, select **Preview plan**. The preview lists nested calls, bound variables and effects. Select a step or diagnostic to highlight its source. Editing clears the old preview. Preview never opens a provider or writes a document. The single-command Run button remains separate. Semicolon-separated programs are available for inspection only.
+
+| Source | Expected behavior |
+| --- | --- |
+| `1/3 + 1/6` | Exact 1/2, plus a separate numerical approximation |
+| `Rational[-12,18]` | Exact −2/3 |
+| `1.0/2` | Machine value 0.5 |
+| `Factor[3/2*(x-1)^2*(x+2)]` | Retain the unit and repeated factors over the rationals |
+| `Simplify[Sin[x]^2+Cos[x]^2]` | 1 in the real-x symbolic profile |
+| `Simplify[Sqrt[x^2]]` | Abs[x]. Change the assumption to x > 0 to obtain x. Probes outside that assumption are unavailable. |
+| `D[x^2,x]; M3DSceneAdd["ball",Sphere[]]` | The preview identifies a document write. Missing expected revision produces LANG008. No object is created. |
+| `Button["Go",Run["x"]]` | The planner inspects held actions and rejects external execution. |
+
+Notebook accepts editable polynomial Factor and Simplify commands within its existing coefficient and degree limits. Conditional simplifications are ineligible because the current Notebook schema cannot preserve an extra assumption. Partial factorizations remain unsupported.
+
+The core exports `parseLanguage`, `lowerLanguage`, `planLanguage` and `runLanguageCommand`. The latter preserves exact closed integer arithmetic and rational constants. Existing numerical callers can continue using `runNativeCommand`. An accepted plan describes the operation and its effects. Algebraic solvability, resource checks and domain restrictions can still fail during calculation.
+
+- Source retains the original UTF-16 offsets. End offsets are exclusive. Lines and columns start at one. Syntax limits are 4096 characters, 768 tokens and depth 48. A command cell accepts 1024 characters and 256 tokens.
+- Lowering preserves decimal provenance, uses the v1 validator and keeps local symbols separate from outer assumptions and unit annotations. The first graphics payload supports Point, Line and Polygon. Graph, Surface and Geometry keep their specialized adapters.
+- Planning checks nested actions, source generation, cancellation, work and estimated storage. These are cooperative planning limits. A persistent intent requires matching current and expected revisions, and the returned plan cannot commit it.
+- Optional routes are disabled by default. An explicit domain, provider permission and availability are required. The only external candidate is a validated polynomial coefficient vector for a supported operation. A missing pinned provider blocks the request. No source, command action or session crosses IPC.
+- Scene Script and Journey keep their host-selected parsers and existing documents. See [the batch evidence](language/batch-a.md).
+
+### Wolfram D-38 and D-39
+
+Run `npm run math:wolfram -- --allow-wolfram --rationals --reductions` with an activated local WolframScript installation. Open **Architecture → Symbolic checks** and load the corresponding local receipt. D-38 compares reduced numerators, denominators and sums. D-39 samples factored polynomials, a trigonometric identity and the real square root of a square. Each fixture covers 27 numbers. Replay validates the input structure and recomputes the comparison using an absolute tolerance of 1e-10. Finite samples cannot certify general equivalence.

@@ -71,3 +71,8 @@ it("L05-C/D rejects accessors and malformed payloads, separates graphics by sign
   for (const s of ["{{1},{1,2}}", "Graphics3D[{Point[{1,2}]}]", "ParametricPlot3D[{x,y},{x,0,1},{y,0,1}]"])
     expect(() => lowerLanguage(s)).toThrow(/LANG005/);
 });
+it("uses the same curve-list shape as the native Plot adapter", () => {
+  const [v] = lowerLanguage("Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]");
+  expect(v).toMatchObject({ kind: "held", head: "Plot", body: { shape: [2] } });
+  expect(() => lowerLanguage("Graphics[Line[{{1,2}}]]")).toThrow(/LANG005/);
+});

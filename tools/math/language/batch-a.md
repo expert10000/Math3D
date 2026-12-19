@@ -43,3 +43,7 @@ Nine half-integer grid points and 27 checks. The native reference and corrupted 
 ### Wolfram D-39 Check factored polynomials and real simplification across zero
 
 The reference suite passed 17 tests, including 27 reduction values and negative receipt checks. The D-38 and D-39 CLI run reported WolframScript unavailable. Native evidence and actual engine verification are separate.
+
+### Qualify native registry examples across planning and execution
+
+Verified all 71 advertised examples through both planner and editor. Covered mixed decimal arithmetic, curve lists, unsupported assumptions and derivative bounds. Combined with the viewport fix and project-open tests, the selected native, Geometry, Scene Script, Journey and Notebook suites passed 838 tests across 58 files.
