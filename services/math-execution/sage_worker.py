@@ -1,6 +1,7 @@
 """One Sage job. Input is validated by the main process before launch."""
 import json
 import sys
+from time import perf_counter
 from sage.all import QQ, PolynomialRing, matrix
 from sage.version import version
 
@@ -53,4 +54,10 @@ def run(request):
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(json.load(sys.stdin))))
+    request = json.load(sys.stdin)
+    timed = request.pop("measureWorker", False)
+    start = perf_counter()
+    result = run(request)
+    if timed:
+        result = {"value": result, "solveMs": (perf_counter() - start) * 1000}
+    print(json.dumps(result, allow_nan=False))

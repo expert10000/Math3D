@@ -276,6 +276,7 @@ Choose **Kernel Lab** in the main Math3D navigation. The module has its own tool
 | Calculate | Differentiate x³ − 3x + 1 and move the plot probe to x = 3. Check that the derivative is 24 there. Choose **Add calculation to notebook** to append the original polynomial and operation to the current notebook. |
 | Studies | Explore singular values, rounding error, trajectories, box constraints and moving sections. |
 | Quantum | Choose Pauli X, evolve and move to sample 64. The probability of state 1 reaches one at π/2. |
+| Spectral | Resolve a 3 × 3 spectrum and inspect the time evolution of its initial state. |
 | Fields | Solve either Poisson example, inspect the row through a selected point and compare quadrature with discrete integrals. |
 | Notebook | Edit named cells, inspect dependencies, move a or b, run all cells and save or export a Project. A manual run also records the formulas in History. |
 | History | Search recent results and saved calculations, then export filtered JSON. |
@@ -338,3 +339,46 @@ npm run math:wolfram -- --allow-wolfram --quantum --pinned-journey
 ```
 
 Add `--topology --numerics --profiles` for all stages except the Sage comparison. With both providers configured, use `--algebra --allow-sage --numerics --profiles --quantum --pinned-journey` alongside `--allow-wolfram` for all 34 stages. A simulated provider run checks the protocol only. Keep the final complete.json and the matching Git revision for live verification.
+
+### Spectral studies and multi-state evolution
+
+Open **Kernel Lab → Spectral**. Select **Complex coupling**, then **Resolve spectrum**. Select a level to inspect each complex component of its eigenvector. The horizontal axis represents its real part and the vertical axis its imaginary part.
+
+- MK-N28 and MK-I16 use scaled cyclic Jacobi rotations for real symmetric or complex Hermitian matrices of orders 1–16. Enter JSON numbers or pairs such as `[0,-1]` for −i. The input must equal its conjugate transpose. The solver checks the relative Frobenius residual of HV − VΛ and the orthogonality error of V†V against 1e-12. Repeated eigenvalues do not determine individual eigenvectors uniquely.
+- MK-N29 and MK-I17 reconstruct exp(tH) or exp(−itH) from the spectrum. Click any heatmap cell to inspect the complex value. The comparison uses an independent scaling and squaring algorithm with an 18th-degree Taylor expansion on the scaled matrix. The Core function `complexMatrixExponential` also accepts general square matrices. The UI shares the Hermitian input with the eigensolver.
+- MK-N30 and MK-I18 evolve a normalized complex vector under constant H, using dimensionless time and ℏ = 1. For the three-site example use `[1,0,0]` with duration `2.221441469079183` (π/√2). Click **Evolve amplitudes** and move the linked sample slider to the end. State 2 reaches probability one. Clicking a probability emphasizes that curve. The linked time drives the matrix exponential and phase display. Inspect the norm, energy and independently computed endpoint errors in the same view.
+
+The matrix exponentials require |t| ≤ 128 and |t| times the maximum absolute row sum ≤ 64. Time evolution accepts 2–513 samples in Core and uses 129 in the explorer. These calculations use binary64. Residuals are numerical checks. The time limit on the generator magnitude also limits conditioning and accumulated error.
+
+### Architecture Explorer and provider diagnostics
+
+Choose **Architecture Explorer → Engine diagnostics** to inspect Native, Python, Sage and Wolfram. Opening the view starts no external process. **Discover runtimes** probes available desktop routes under the current Runtime Manager policy. The matrix lists portable worker operations. The separate Native spectral path opens directly in Kernel Lab.
+
+Choose differentiation, integration or determinant to see the translated request, routing order, fallback eligibility and expected result. **Compare available engines** runs the example once per eligible provider without fallback, displaying elapsed time, the result, reference agreement and job evidence. **Open example in Kernel Lab** loads the same input without running it. The calculator then follows the shared policy.
+
+D-20 reports installation, activation, policy, probe availability and the latest tested example independently. The torus kernel probe and portable operation probe are separate routes shown together. A successful torus probe alone cannot enable portable operations. Activation refers to an operational local kernel, with no assertion about distribution rights. Runtime and test evidence is session-only. A new scan invalidates old tests. Offline and open-source-only mode suppress Wolfram discovery.
+
+### D-19 provider benchmarks
+
+After `npm run build:math`, run the same exact fixtures on explicitly selected engines.
+
+```powershell
+npm run math:bench -- --providers native,python 3
+npm run math:bench -- --providers native,python,sage,wolfram 3 --allow-wolfram
+```
+
+Each timestamped mk-engines JSON file contains host and version information, inputs, references, individual timings and all encountered failures. A requested unavailable engine or a failed check produces a nonzero exit. The original Native benchmark still accepts a count without provider flags.
+
+The cold probe includes process startup and the version request. Each external trial launches a fresh worker. The report separates request translation, worker computation including provider conversions, normalization and verification. Startup and transport are estimated together from the worker round trip minus its internal computation time. Native runs in-process. Use the same host and versions for comparisons.
+
+To collect the two new live checks with the normal baseline, run the following from the development checkout.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --engines
+```
+
+For the complete 36-stage sequence with Sage available, use the following command and keep the resulting complete.json with the revision.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --algebra --allow-sage --numerics --profiles --quantum --pinned-journey --engines
+```

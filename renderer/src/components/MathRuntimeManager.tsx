@@ -1,3 +1,4 @@
+import {EngineStatus} from "./EngineStatus";
 import { retainChecks } from "../kernel/mathVerification";
 import { MathExpressionEditor } from "./MathExpressionEditor";
 import { MathCheck } from "./MathCheck";
@@ -38,7 +39,7 @@ type Receipt = Awaited<ReturnType<typeof executeMath>> & {
 
 export function MathRuntimeManager({ workbench = "Scientific Computation", sourceExpression,
     sourceId, matrixJson, settingsOnly }: Context = {}) {
-  const { inventory, policy, scanning, temporary } = useSyncExternalStore(subscribeRuntime, runtimeSnapshot, runtimeSnapshot);
+  const { inventory, policy, scanning, testing, temporary } = useSyncExternalStore(subscribeRuntime, runtimeSnapshot, runtimeSnapshot);
   const [method, setMethod] = useState<Method>(workbench === "quantum" ? "eigenvalues" :
     workbench === "number_theory" ? "rationalRoots" : "differentiate");
   const [domain, setDomain] = useState<Request["domain"]>("real");
@@ -85,17 +86,18 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
     <summary style={{ cursor: "pointer", fontWeight: 600 }}>Scientific execution · Runtime Manager</summary>
     {workbench === "quantum" && <p>Independent matrix calculation. The initial matrix is a Pauli X example.</p>}
     <p>{bridge ? "Discover installed engines before selecting an optional provider." : "This session supports Native only."}</p>
-    <button type="button" disabled={!bridge || !!busy || scanning} onClick={() => bridge && void scanRuntimes(bridge)}>
+    <button type="button" disabled={!bridge || !!busy || scanning || testing} onClick={() => bridge && void scanRuntimes(bridge)}>
       {scanning ? "Discovering…" : "Discover runtimes"}</button>
     {scanning && <button type="button" onClick={cancelScan}>Cancel discovery</button>}
-    <button type="button" disabled={!!busy || scanning} onClick={() => savePolicy(defaults)}>Reset policy</button>
+    <button type="button" disabled={!!busy || scanning || testing} onClick={() => savePolicy(defaults)}>Reset policy</button>
     <small>{temporary ? "Storage unavailable. Policy applies to this session only." : "Policy shared across workbenches."}</small>
+    <EngineStatus/>
     {providers.map(p => <details key={p}>
       <summary>{names[p]} · {inventory[p]?.version || inventory[p]?.reason || "Unchecked"}</summary>
       {inventory[p]?.checkedAt && <p>Checked {new Date(inventory[p]!.checkedAt!).toLocaleTimeString()} · {inventory[p]?.elapsedMs} ms</p>}
       <small>{capabilities[p].join(", ")}</small>
     </details>)}
-    <fieldset disabled={!!busy || scanning} style={{ display: "grid", gap: 8, minWidth: 0 }}
+    <fieldset disabled={!!busy || scanning || testing} style={{ display: "grid", gap: 8, minWidth: 0 }}
       onChange={() => { setError(""); setReceipt(undefined); }}>
       <legend>{settingsOnly?"Execution policy":"Mathematical operation"}</legend>
       {!settingsOnly && <>

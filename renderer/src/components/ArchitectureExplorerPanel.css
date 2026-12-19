@@ -177,3 +177,15 @@
 .notebook-views {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
 .notebook-views figure {margin:0;padding:12px;background:var(--arch-node);border-radius:8px;overflow-wrap:anywhere}
 .notebook-views svg {width:100%;height:130px}
+
+.arch-engines {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:16px;align-items:start}
+.arch-engines article {border:1px solid var(--arch-border);border-radius:10px;padding:14px;min-width:0}
+.arch-engines .arch-engine-matrix {grid-column:1/-1}
+.arch-engine-path {display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));list-style-position:inside;padding:0}
+.arch-engine-path li {background:var(--arch-node);padding:10px;border-radius:6px;overflow-wrap:anywhere}
+.arch-engine-scroll {overflow:auto}
+.arch-engines table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.arch-engines :is(th,td) {text-align:left;padding:7px;border-bottom:1px solid var(--arch-border);overflow-wrap:anywhere}
+.arch-engines :is(select,input) {max-width:100%}
+.arch-engines .architecture-nav-actions {margin-bottom:10px}
+.arch-engines button:disabled {opacity:.6;cursor:default}

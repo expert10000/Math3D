@@ -1,3 +1,6 @@
+import {benchmarkWorker} from "./benchmarkWorker";
+import {engineHealth} from "../../renderer/src/kernel/engineHealth";
+import {engineBench} from "./engineBench";
 import {pinJourney,openPinnedJourney} from "../../renderer/src/kernel/journeyPins";
 import {parseJourney,runJourney} from "../../renderer/src/kernel/mathJourney";
 import {local,defaults} from "../../renderer/src/kernel/mathRuntime";
@@ -33,6 +36,7 @@ import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathPr
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
+const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
 const quantum=process.argv.includes("--quantum");
 const profiles=process.argv.includes("--profiles");
@@ -46,7 +50,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -81,7 +85,7 @@ async function qualify() {
   mkdirSync(directory,{recursive:true});
   const signal = controller.signal;
   const receipts: string[] = [];
-  async function check(name:string, run:()=>Promise<unknown>) {
+  async function check<T>(name:string, run:()=>Promise<T>) {
     signal.throwIfAborted();
     const started = Date.now();
     console.log("RUN",name);
@@ -97,6 +101,7 @@ async function qualify() {
     writeFileSync(path.join(directory,name+".json"),JSON.stringify(receipt,null,2)+"\n",{flag:"wx"});
     receipts.push(name);
     console.log("PASS",name);
+    return result;
   }
   await check("probe",async()=>{
     const probe = await probeWolframKernel(script,root,signal,true);
@@ -257,6 +262,26 @@ async function qualify() {
        result.records[1].run?.primary.jobId===replay.records[1].run?.primary.jobId)throw Error("Missing replay lineage");
     return {parent:first.id,id:child.id,manifest:child.manifest};
   });
+  if(engines){
+    const measured=await check("engine-bench",async()=>{
+      const report=await engineBench(["native","wolfram"],1,true,benchmarkWorker(owner,signal));
+      if(report.engines.some(row=>row.status!=="pass")||report.engines[1].version!==numericVersion){
+        writeFileSync(path.join(directory,"engine-failures.json"),JSON.stringify(report,null,2),{flag:"wx"});
+        throw Error("Provider benchmark failed. Inspect engine-failures.json.");
+      }
+      return report;
+    });
+    await check("engine-readiness",async()=>{
+      const runtime={version:numericVersion,available:true};
+      const trial=measured.engines[1].trials[0];
+      const health=engineHealth("wolfram",{...defaults,offline:false},runtime,
+        {version:numericVersion,example:0,passed:trial.status==="pass",elapsedMs:trial.totalMs,message:trial.status});
+      const offline=engineHealth("wolfram",defaults,runtime);
+      if(!health.ready||health.tested!=="Verified"||offline.ready||offline.permitted)
+        throw Error("Inconsistent Wolfram diagnostics.");
+      return {health,offline,version:numericVersion};
+    });
+  }
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);
 }

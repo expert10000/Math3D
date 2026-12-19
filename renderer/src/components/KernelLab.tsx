@@ -27,7 +27,7 @@ import { MathCheck } from "./MathCheck";
 
 const Surface = React.lazy(async()=>({default:(await import("./SurfaceViewer")).SurfaceViewer}));
 const engines={auto:"Automatic",native:"Math3D Native",sage:"SageMath",python:"Python Scientific",wolfram:"Wolfram Engine"};
-type Props={separateStudies?:boolean;onCell?:(input:LabInput)=>void;onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
+type Props={example?:LabInput;separateStudies?:boolean;onCell?:(input:LabInput)=>void;onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
 const id=()=>crypto.randomUUID();
 
 function workbook(snapshot:Snapshot,formula:string|null):Workbook {
@@ -153,6 +153,11 @@ export function KernelLab(props:Props) {
     try {setHistory(readLab(window.localStorage));} catch {setNotice("Saved history is unavailable or invalid.");}
   },[]);
   useEffect(()=>()=>controller.current?.abort(),[policy]);
+  useEffect(()=>{
+    if(!props.example)return;
+    controller.current?.abort();
+    setInput(props.example);setSnapshot(undefined);setNotice("Loaded from Architecture Explorer");setState("Ready");
+  },[props.example]);
   const policyChanged=!!snapshot && JSON.stringify(snapshot.run.policy)!==JSON.stringify(policy);
   function edit(changes:Partial<LabInput>) {
     setInput({...input,...changes});setNotice("");setState(snapshot?"Stale · run the changed input":"Ready");setSnapshot(undefined);
