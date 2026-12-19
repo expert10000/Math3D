@@ -413,3 +413,4 @@ export * from "./quantumProcess";
 export * from "./qubitTomography";
 export * from "./pairTomography";
 export * from "./bellCorrelations";
+export * from "./bellCommands";
