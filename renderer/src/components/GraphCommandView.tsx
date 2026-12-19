@@ -1,5 +1,6 @@
 import {useMemo,useState} from "react";
-import {prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
+import {stageLabDraft} from "../kernel/labDraft";
+import {parseGraph2DExpression,structuralHash,prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./GraphCommandView.css";
 
@@ -31,7 +32,7 @@ function viewport(points:GraphCommandPoint[]){
   return {x,y,coord,unit,left,right,top,bottom};
 }
 
-export function GraphCommandView({plot}:{plot:NativeGraphPlot}){
+export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:()=>void}){
   const [control,setControl]=useState(plot.control?.value);
   const [selected,select]=useState(0),[fraction,move]=useState(.5);
   const [hidden,hide]=useState<number[]>([]);
@@ -41,6 +42,9 @@ export function GraphCommandView({plot}:{plot:NativeGraphPlot}){
   const t="min" in layer?fraction===1?layer.max:layer.min+(layer.max-layer.min)*fraction:0;
   const probe=active.plan?.probe(t);
   const slider=plot.control;
+  const draft=layer.kind==="Plot"&&parseGraph2DExpression(layer.expressions[1]).ok?{
+    formula:layer.expressions[1],domain:{min:layer.min,max:layer.max,includeMin:true,includeMax:true}
+  }:undefined;
   return <section className="graph-command" aria-label="Graph preview">
     <h4>Graphics · {rows.length} {rows.length===1?"layer":"layers"}</h4>
     {frame?<svg viewBox="0 0 560 300" role="img" aria-label="Native graph with equal axis scales">
@@ -82,6 +86,10 @@ export function GraphCommandView({plot}:{plot:NativeGraphPlot}){
         <input aria-label="Curve probe" type="range" min="0" max="1" step=".005" value={fraction} onChange={e=>move(Number(e.target.value))}/></label>
       <output aria-label="Curve values">Point {pair(probe.point)} · Tangent {pair(probe.tangent)}</output>
       <button type="button" onClick={()=>recordStudy("Graph probe",{source:plot.source,control,selected,t},probe)}>Save graph probe</button>
+      {onGraph&&(draft?<button type="button" onClick={()=>{
+        stageLabDraft("graph",{...draft,jobId:structuralHash(draft)});
+        onGraph();
+      }}>Review curve in Graph</button>:<p>Graph review requires a supported explicit function of x.</p>)}
     </div>:"points" in layer?<p>{layer.points.map(pair).join(" · ")}</p>:
       "center" in layer?<p>Center {pair(layer.center)} · Radius {fmt(layer.radius)}</p>:null}
   </section>;

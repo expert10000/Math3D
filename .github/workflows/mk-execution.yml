@@ -13,6 +13,10 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeGraphCommands.ts"
+      - "packages/core/src/nativePlotSyntax.ts"
+      - "renderer/src/components/GraphCommandView.*"
+      - "renderer/src/math/nativeGraphCommands.test.ts"
       - "packages/core/src/nativeSurfaceCommands.ts"
       - "renderer/src/components/SurfaceCommandView.*"
       - "renderer/src/math/nativeSurfaceCommands.test.ts"
@@ -83,6 +87,10 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeGraphCommands.ts"
+      - "packages/core/src/nativePlotSyntax.ts"
+      - "renderer/src/components/GraphCommandView.*"
+      - "renderer/src/math/nativeGraphCommands.test.ts"
       - "packages/core/src/nativeSurfaceCommands.ts"
       - "renderer/src/components/SurfaceCommandView.*"
       - "renderer/src/math/nativeSurfaceCommands.test.ts"
@@ -245,6 +253,7 @@ jobs:
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
+          src/math/nativeGraphCommands.test.ts
           src/math/nativeSurfaceCommands.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
