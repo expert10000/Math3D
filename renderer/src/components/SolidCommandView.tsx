@@ -7,14 +7,24 @@ export type OpenSolids=(scene:NativeSolidScene,target:"geometry"|"mesh")=>void;
 const palette=["#247db0","#d46a3e","#008875","#8058b1","#ad405e"];
 const fmt=(n:number)=>Number(n.toPrecision(6)).toString();
 const {sub,cross,dot,mul}=solidVectors;
-function draw(scene:NativeSolidScene){
-  const parts=scene.objects.map(s=>solidTriangles(s,s.shape==="Point"?8:16));
-  const vertices=parts.flatMap(p=>p.vertices);
+const meshes=(scene:NativeSolidScene)=>scene.objects.map(s=>solidTriangles(s,s.shape==="Point"?8:16));
+function viewBounds(initial:NativeSolidScene){
+  // Keep a stable world scale as a control changes radius or placement.
+  const vertices=meshes(initial).flatMap(p=>p.vertices);
+  if(initial.control){
+    try{
+      for(const part of meshes(runSolidCommand(initial.source,initial.control.max)))vertices.push(...part.vertices);
+    }catch{/* A slider endpoint can lie outside a primitive's domain. */}
+  }
   const center=[0,1,2].map(i=>{
     const values=vertices.map(v=>v[i]);
     return (Math.min(...values)+Math.max(...values))/2;
   }) as SolidPoint;
   const radius=Math.max(...vertices.map(v=>Math.hypot(...sub(v,center))))||1;
+  return {center,radius};
+}
+function draw(scene:NativeSolidScene,{center,radius}:ReturnType<typeof viewBounds>){
+  const parts=meshes(scene);
   return (yaw:number,pitch:number,zoom:number)=>{
     const a=yaw*Math.PI/180,b=pitch*Math.PI/180;
     const right:SolidPoint=[Math.cos(a),Math.sin(a),0];
@@ -41,12 +51,13 @@ function draw(scene:NativeSolidScene){
 export function SolidCommandView({initial,open}:{initial:NativeSolidScene;open?:OpenSolids}){
   const [scene,show]=useState(initial),[error,fail]=useState("");
   const [yaw,turn]=useState(32),[pitch,tilt]=useState(25),[zoom,magnify]=useState(1);
-  const project=useMemo(()=>draw(scene),[scene]);
+  const bounds=useMemo(()=>viewBounds(initial),[initial]);
+  const project=useMemo(()=>draw(scene,bounds),[scene,bounds]);
   const triangles=useMemo(()=>project(yaw,pitch,zoom),[project,yaw,pitch,zoom]);
   const control=scene.control;
   function attempt(fn:()=>void){try{fn();fail("");}catch(e){fail(String(e));}}
   return <section className="solid-command" aria-label="3D command preview">
-    <h4>Graphics3D · {scene.objects.length} objects</h4>
+    <h4>Graphics3D · {scene.objects.length} {scene.objects.length===1?"object":"objects"}</h4>
     <svg viewBox="0 0 500 320" role="img" aria-label="Orthographic solid preview">
       {triangles.map(t=><polygon key={t.key} points={t.coords} opacity={t.alpha} fill={t.fill} stroke={t.fill} strokeWidth=".6"/>)}
     </svg>

@@ -81,6 +81,8 @@ export function qualify(dir,sha){
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
   const web=checkTests(read("mk-web","mk-web.json"),[
     "Architecture compares an exact example and opens the same operation in Kernel Lab",
+    "Graphics3D previews a variable sphere and opens an editable Geometry object",
+    "Graphics3D transfers a composed snapshot into Mesh",
     "Graph commands inspect layers, vary a control and stage an explicit curve",
     "Surface commands retain analytic probes and explicitly open a new Surface",
     "Native commands and teleportation connect circuit stages, branches and fidelity",

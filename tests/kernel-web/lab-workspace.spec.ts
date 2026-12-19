@@ -283,3 +283,39 @@ test("Graph commands inspect layers, vary a control and stage an explicit curve"
   await expect(lab).toBeHidden();
   await expect(page.getByTestId("workspace-nav-graphs")).toHaveAttribute("aria-pressed","true");
 });
+
+test("Graphics3D previews a variable sphere and opens an editable Geometry object",async({page})=>{
+  await page.setViewportSize({width:1600,height:1050});
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.getByRole("button",{name:"Variable sphere",exact:true}).click();
+  await cell.getByRole("button",{name:"Run native command",exact:true}).click();
+  const preview=cell.getByRole("region",{name:"3D command preview"});
+  await preview.getByRole("slider",{name:"Solid parameter"}).press("End");
+  await expect(preview).toContainText("Volume 523.599");
+  await preview.getByRole("button",{name:"Add to Geometry"}).click();
+  await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed","true");
+  const inspector=page.getByTestId("geometry-native-command");
+  await inspector.locator("summary").click();
+  const source=inspector.getByRole("textbox",{name:"Geometry command"});
+  await expect(source).toHaveValue("Sphere[{0,0,0},5]");
+  await source.fill("Sphere[{0,0,0},-2]");
+  await inspector.getByRole("button",{name:"Apply to object"}).click();
+  await expect(inspector.getByRole("alert")).toBeVisible();
+  await source.fill("Sphere[{1,2,3},2]");
+  await inspector.getByRole("button",{name:"Apply to object"}).click();
+  await expect(inspector.getByRole("button",{name:"Apply to object"})).toBeDisabled();
+  await expect(source).toHaveValue("Sphere[{1,2,3},2]");
+});
+
+test("Graphics3D transfers a composed snapshot into Mesh",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.getByRole("button",{name:"Rotate and translate",exact:true}).click();
+  await cell.getByRole("button",{name:"Run native command",exact:true}).click();
+  await expect(cell.getByRole("region",{name:"3D command preview"})).toContainText("2 objects");
+  await cell.getByRole("button",{name:"Open Mesh snapshot"}).click();
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
+});
