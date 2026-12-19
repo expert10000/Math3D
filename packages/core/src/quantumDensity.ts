@@ -42,3 +42,20 @@ export function densityFromState(raw:unknown,noise=0){
     return [(1-noise)*(x*u+y*v)+(i===j?noise/n:0),(1-noise)*(y*u-x*v)];
   }));
 }
+
+function dimensions(n:number,a:number){
+  if(!Number.isInteger(a)||a<2||a>=n||n%a!==0)
+    throw Error("Choose a factorization dA × dB of the state dimension with both factors at least two.");
+  return n/a;
+}
+
+/** Basis |a,b⟩ at index a·dB+b. Sum matched indices of the subsystem being discarded. */
+export function reduceDensity(raw:unknown,dA:number){
+  const joint=inspectDensity(raw),rho=joint.matrix;
+  const dB=dimensions(rho.length,dA);
+  const a=inspectDensity(grid(dA,(i,j)=>sum(dB,k=>rho[i*dB+k][j*dB+k])));
+  const b=inspectDensity(grid(dB,(i,j)=>sum(dA,k=>rho[k*dB+i][k*dB+j])));
+  const mutualInformation=a.entropy+b.entropy-joint.entropy;
+  if(mutualInformation < -1e-10)throw Error("Reduced states violate entropy subadditivity.");
+  return {joint,a,b,dA,dB,mutualInformation:Math.max(0,mutualInformation)};
+}

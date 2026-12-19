@@ -1,6 +1,6 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
-import {densityFromState,inspectDensity} from "../../../packages/core/src/quantumDensity";
+import {densityFromState,inspectDensity,reduceDensity} from "../../../packages/core/src/quantumDensity";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const half=Math.SQRT1_2;
@@ -18,4 +18,15 @@ it("rejects unphysical states, malformed amplitudes and invalid noise",()=>{
   for(const a of [[[1,0],[0,1]],[[1.1,0],[0,-.1]],[[1,1],[0,0]]])assert.throws(()=>inspectDensity(a));
   for(const x of [[0],[1,1],[[1,"0"]],[Infinity],[],Array(17).fill(0)])assert.throws(()=>densityFromState(x));
   for(const noise of [-.01,NaN,1.1])assert.throws(()=>densityFromState([1],noise));
+});
+
+it("traces either factor of a complex 2 × 3 product state in the declared order",()=>{
+  const {a,b,mutualInformation}=reduceDensity(densityFromState([0,half,0,0,[0,half],0]).matrix,2);
+  near(a.matrix[0][1][1],-.5);near(a.purity,1);near(b.probabilities[1],1);
+  near(mutualInformation,0);
+  for(const d of [0,1,1.5,4,6,NaN])assert.throws(()=>reduceDensity(densityFromState([1,0,0,0,0,0]).matrix,d));
+});
+it("distinguishes joint and subsystem entropy for a pure entangled state",()=>{
+  const r=reduceDensity(densityFromState(bell).matrix,2);
+  near(r.a.entropy,1);near(r.b.entropy,1);near(r.joint.entropy,0);near(r.mutualInformation,2);
 });
