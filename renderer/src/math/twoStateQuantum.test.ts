@@ -32,3 +32,16 @@ it("handles Pauli Y and a degenerate spectrum with a nonzero global phase",()=>{
   assert.equal(r.samples[4].state[0][1],-1);
   assert.equal(r.samples[4].p1,0);
 });
+
+import {checkTwoStateEvolution} from "../../../packages/core/src/twoStateQuantum";
+it("independently checks complex coupling with a nonuniform time grid",()=>{
+  const x=pauliXStudy();
+  x.matrix=[[[1,0],[.5,-.4]],[[.5,.4],[-2,0]]];
+  x.initial=[[.5,.5],[.5,-.5]];
+  x.times=[0,.03,1.9,10,32];
+  const r=checkTwoStateEvolution(x);
+  assert.ok(r.check.passes&&r.check.steps>1000);
+  assert.ok(r.energyDrift<1e-12&&r.normDrift<1e-12);
+  x.matrix=[[[0,0],[0,0]],[[0,0],[0,0]]];
+  assert.equal(checkTwoStateEvolution(x).check.maxError,0);
+});

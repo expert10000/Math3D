@@ -71,3 +71,31 @@ export function propagateTwoState(raw:unknown){
   if(!(normDrift<=1e-10&&energyDrift<=1e-9))throw Error("Conservation check failed.");
   return {input,energies:h.energies,gap:h.gap,samples,normDrift,energyDrift};
 }
+
+/** Independently evaluate dψ/dt = −iHψ using the original matrix.
+ * Budget the substeps by a bound on the spectral radius. */
+export function checkTwoStateEvolution(raw:unknown){
+  const result=propagateTwoState(raw);
+  const {matrix:[[a,b],[c,d]],initial}=result.input;
+  const bound=Math.max(Math.abs(a[0]),Math.abs(d[0]))+Math.hypot(...b);
+  const rate=([u,v,w,q]:number[])=>[
+    a[0]*v+b[0]*q+b[1]*w, -a[0]*u-b[0]*w+b[1]*q,
+    c[0]*v+c[1]*u+d[0]*q, -c[0]*u+c[1]*v-d[0]*w
+  ];
+  let state=initial.flat(),start=0,steps=0;
+  const rows=result.samples.map(sample=>{
+    const span=sample.time-start,count=Math.ceil(span*bound/.025);
+    if(steps+count>26000)throw Error("Independent integration budget exceeded.");
+    const dt=count?span/count:0;
+    const shift=(k:number[],f:number)=>state.map((x,i)=>x+dt*f*k[i]);
+    for(let i=0;i<count;i++){
+      const k1=rate(state),k2=rate(shift(k1,.5)),k3=rate(shift(k2,.5)),k4=rate(shift(k3,1));
+      state=state.map((x,j)=>x+dt*(k1[j]+2*k2[j]+2*k3[j]+k4[j])/6);
+    }
+    steps+=count;start=sample.time;
+    const error=Math.hypot(...sample.state.flat().map((v,i)=>v-state[i]));
+    return {time:start,p1:state[2]**2+state[3]**2,error};
+  });
+  const maxError=Math.max(...rows.map(r=>r.error));
+  return {...result,check:{method:"RK4" as const,steps,rows,maxError,limit:3e-6,passes:maxError<=3e-6}};
+}
