@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -101,16 +101,56 @@ test("G2D38 Electron retains curves throughout delayed pan and zoom resampling",
   const app = await launchSurfaceApp();
   try {
     const page = app.page; await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1440, 900);
     await page.getByTestId("workspace-nav-graphs").click(); await page.getByTestId("graph-gallery-open").click();
     await page.getByLabel("Search graphs").fill("Two slopes"); await page.getByRole("button", { name: "Open Two slopes", exact: true }).click();
-    await expect(page.getByTestId("graph2d-update-status")).not.toBeVisible();
-    await page.evaluate(() => { const Native = window.Worker; window.Worker = class extends Native {
-      postMessage(message: unknown) { if ((message as { request?: unknown }).request) return; super.postMessage(message); }
-    }; });
-    const viewer = page.getByTestId("main-viewer"), box = (await viewer.boundingBox())!, curve = page.locator('[data-graph2d-path="function_2"]');
-    await page.mouse.move(box.x + box.width * .25, box.y + box.height * .6); await page.mouse.down();
-    for (let i = 1; i <= 4; i++) { await page.mouse.move(box.x + box.width * .25 + i * 5, box.y + box.height * .6); await expect(curve).toHaveAttribute("d", /[ML]/); }
-    await page.mouse.up(); await page.mouse.wheel(0, -40); await expect(curve).toHaveAttribute("d", /[ML]/);
-    await expect(page.getByTestId("graph2d-update-status")).toContainText("samples remain visible");
+    const status = page.getByTestId("graph2d-update-status");
+    const plot = page.getByTestId("graph2d-plot");
+    const curve = plot.locator('[data-graph2d-path="function_2"]');
+    await expect(curve).toHaveAttribute("d", /[ML]/);
+    await expect(status).not.toBeVisible();
+    // Floating Graph controls can cover a fixed fraction of the viewer, especially on Windows.
+    const { x, y } = await plot.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      for (let y = box.bottom - 32; y > box.top + 24; y -= 24) {
+        for (let x = box.left + 32; x < box.right - 64; x += 32) {
+          if ([0, 5, 10, 15, 20].every(dx => element.contains(document.elementFromPoint(x + dx, y)))) return { x, y };
+        }
+      }
+      throw Error("No unobstructed drag path in graph plot");
+    });
+    // Hold only scene sampling requests and let the actual worker finish after the assertions.
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      const waiting: Array<() => void> = [];
+      Worker.prototype.postMessage = function(this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const send = () => Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+        if ((message as { request?: unknown } | null)?.request) waiting.push(send);
+        else send();
+      };
+      window.addEventListener("release-graph-sampling", () => {
+        Worker.prototype.postMessage = post;
+        waiting.forEach(send => send());
+      }, { once: true });
+    });
+    const axis = plot.locator(".graph2d-axis").nth(1);
+    const before = Number(await axis.getAttribute("x1"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 4; i++) {
+      await page.mouse.move(x + i * 5, y);
+      await expect(curve).toHaveAttribute("d", /[ML]/);
+    }
+    await page.mouse.up();
+    await expect.poll(async () => Number(await axis.getAttribute("x1"))).toBeGreaterThan(before + 10);
+    await expect(status).toContainText("samples remain visible");
+    const panned = await axis.getAttribute("x1");
+    await page.mouse.wheel(0, -40);
+    await expect(axis).not.toHaveAttribute("x1", panned!);
+    await expect(curve).toHaveAttribute("d", /[ML]/);
+    await expect(status).toContainText("samples remain visible");
+    await page.evaluate(() => window.dispatchEvent(new Event("release-graph-sampling")));
+    await expect(status).not.toBeVisible();
+    await expect(curve).toHaveAttribute("d", /[ML]/);
   } finally { await closeSurfaceApp(app); }
 });
