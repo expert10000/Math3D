@@ -39,3 +39,7 @@ Admit only pure polynomial operations within Notebook limits and keep assumption
 ### Wolfram D-38 Compare reduced numerators, denominators and exact fraction sums
 
 Nine half-integer grid points and 27 checks. The native reference and corrupted denominator tests passed alongside the other 15 comparison tests. Live verification requires the optional engine.
+
+### Wolfram D-39 Check factored polynomials and real simplification across zero
+
+The reference suite passed 17 tests, including 27 reduction values and negative receipt checks. The D-38 and D-39 CLI run reported WolframScript unavailable. Native evidence and actual engine verification are separate.

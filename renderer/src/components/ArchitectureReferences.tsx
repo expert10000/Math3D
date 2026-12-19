@@ -5,6 +5,8 @@ type LabTarget="spectral"|"density"|"commands";
 const experiments={
   rationals:{title:"D-38 · Rational arithmetic",input:"Reduced fractions at nine half-integers",detail:"Compare signed numerators, positive denominators and an exact sum.",
     native:"Reduced integer pairs in the native AST",external:"Rational, Numerator and Denominator",lab:"Commands"},
+  reductions:{title:"D-39 · Factor and Simplify",input:"Repeated factors, trig identity and real square root",detail:"Check the values of factored and simplified expressions across zero.",
+    native:"Rational polynomial factors and guarded rewrites",external:"Factor and Simplify over the reals",lab:"Commands"},
   derivatives:{title:"D-36 · Differentiation",input:"Sine, composition, powers and product",detail:"First through third derivatives at nine real points.",
     native:"Held D with native differentiation rules",external:"D before numerical substitution",lab:"Commands"},
   polynomials:{title:"D-37 · Polynomials",input:"Cubic times linear and a quadratic integrand",detail:"Expansion, zero-constant primitive and oriented integrals from 1 to x.",
@@ -49,7 +51,7 @@ export function ArchitectureReferences({open,symbolic=false,surfaces=false,graph
   const [kind,choose]=useState<ReferenceKind>(symbolic?"derivatives":solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
   return <section className="arch-ref" aria-label={symbolic?"Symbolic reference checks":solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(symbolic?["derivatives","polynomials","rationals"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(symbolic?["derivatives","polynomials","reductions","rationals"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -88,7 +90,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="rationals"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>

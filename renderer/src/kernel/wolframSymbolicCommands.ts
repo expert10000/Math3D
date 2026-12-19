@@ -1,6 +1,6 @@
 import { runLanguageCommand, probeSymbolic } from "@math3d/core";
 
-export function symbolicFixture(kind: "derivatives" | "polynomials" | "rationals") {
+export function symbolicFixture(kind: "derivatives" | "polynomials" | "reductions" | "rationals") {
   const grid = Array.from({ length: 9 }, (_, i) => (i - 4) / 2);
   const series: Record<string, number[]> = {};
   function samples(source: string, points = grid) {
@@ -27,6 +27,10 @@ export function symbolicFixture(kind: "derivatives" | "polynomials" | "rationals
     series.numerator = roots.map((r) => Number(r.kind === "integer" ? r.value : r.numerator));
     series.denominator = roots.map((r) => Number(r.kind === "integer" ? 1 : r.denominator));
     series.sum = grid.flatMap((_, i) => samples("Rational[" + 2 * (i - 4) + ",6]+1/6", [0]));
+  } else if (kind === "reductions") {
+    series.factor = samples("Factor[3/2*(x-1)^2*(x+2)]");
+    series.identity = samples("Simplify[Sin[x]^2+Cos[x]^2]");
+    series.absolute = samples("Simplify[Sqrt[x^2]]");
   } else {
     series.expanded = samples("Expand[(x+1)^3*(x-2)]");
     series.primitive = samples("Integrate[x^2-3*x+1,x]");

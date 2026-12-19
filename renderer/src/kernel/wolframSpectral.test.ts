@@ -203,3 +203,17 @@ it("D-38 compares exact reduced components, including zero and negative fraction
   wire.series.denominator[0]*=-1;
   assert.equal(compareReference("rationals",wire).passes,false);
 });
+
+it("D-39 compares the transformed values and rejects incorrect branches and missing points",()=>{
+  const wire=nativeReference("reductions");
+  wire.grid.forEach((x,i)=>{
+    assert.equal(wire.series.factor[i],1.5*(x*x*x-3*x+2));
+    assert.equal(wire.series.identity[i],1);
+    assert.equal(wire.series.absolute[i],Math.abs(x));
+  });
+  assert.equal(compareReference("reductions",wire).count,27);
+  wire.series.absolute[0]*=-1;
+  assert.equal(compareReference("reductions",wire).passes,false);
+  wire.series.identity.pop();
+  assert.throws(()=>compareReference("reductions",wire));
+});
