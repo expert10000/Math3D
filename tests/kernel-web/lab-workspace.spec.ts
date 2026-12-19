@@ -156,3 +156,32 @@ test("Architecture compares an exact example and opens the same operation in Ker
   await engines.getByRole("button",{name:"Open Spectral in Kernel Lab"}).click();
   await expect(lab.getByRole("region",{name:"Spectral laboratory"})).toBeVisible();
 });
+
+test("Density distinguishes entanglement, mixing and unequal subsystems and accepts Spectral snapshots",async({page})=>{
+  const toolbar=page.getByRole("toolbar",{name:"Kernel Lab tools"});
+  await toolbar.getByRole("button",{name:"Density",exact:true}).click();
+  const panel=page.getByRole("region",{name:"Density laboratory"});
+  const witness=panel.getByRole("article",{name:"Entanglement witness"});
+  await expect(witness.getByText("Entangled",{exact:true})).toBeVisible();
+  await panel.getByRole("button",{name:"Joint state [0, 3]",exact:true}).click();
+  await expect(panel.getByText("ρ[0, 3] = 0 + 0.5i",{exact:true})).toBeVisible();
+  await panel.getByLabel("White noise").press("End");
+  await expect(witness).toContainText("Consistent with separability");
+  await panel.getByRole("button",{name:"Classical mixture"}).click();
+  await expect(witness).toContainText("Consistent with separability");
+  await panel.getByRole("button",{name:"Qubit × qutrit"}).click();
+  await panel.getByLabel("Subsystem dimensions").selectOption("3");
+  await panel.getByRole("button",{name:"Keep B"}).click();
+  await expect(panel.getByRole("group",{name:"Subsystem B"}).getByRole("button")).toHaveCount(4);
+  await panel.getByRole("button",{name:"Save to history"}).click();
+  await expect(panel.getByRole("status")).toContainText("Saved to history");
+  await panel.getByLabel("State input").fill("[1,1]");
+  await expect(panel.getByRole("alert")).toContainText("unit norm");
+  await expect(witness).toHaveCount(0);
+  await toolbar.getByRole("button",{name:"Spectral",exact:true}).click();
+  const spectral=page.getByRole("region",{name:"Spectral laboratory"});
+  for(const name of ["Four-site ring","Resolve spectrum","Evolve amplitudes","Inspect snapshot in Density"])
+    await spectral.getByRole("button",{name,exact:true}).click();
+  await expect(panel).toContainText("Spectral at t = 0");
+  await expect(witness).toBeVisible();
+});
