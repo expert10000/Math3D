@@ -1,7 +1,9 @@
-import {it} from "vitest";
+import {it,vi} from "vitest";
 import assert from "node:assert/strict";
 import {engineBench} from "./engineBench";
 import {benchmarkWorker} from "./benchmarkWorker";
+
+vi.mock("../../src/main/ipc/mathWorker",()=>({invokeWorker:()=>{throw Error("Unexpected worker launch");}}));
 
 it("compares eligible fixtures, preserves failures and requires explicit Wolfram permission",async()=>{
   let calls=0;
