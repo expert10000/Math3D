@@ -42,3 +42,9 @@
 .dm-pair-grid label {font-size:13px}
 #kernel-lab-workspace .dm-pair td input[type=number] {appearance:textfield;font-size:12px;padding:4px 1px;text-align:center}
 .dm-pair td input::-webkit-inner-spin-button,.dm-pair td input::-webkit-outer-spin-button {appearance:none;margin:0}
+.dm-pair-grid .dm-coefficients td {padding:2px;border:0}
+#kernel-lab-workspace .dm-coefficients button {min-width:0;width:100%;padding:9px 0;font:inherit;color:inherit;border:1px solid transparent}
+#kernel-lab-workspace .dm-coefficients button[aria-pressed=true] {outline:2px solid currentColor;outline-offset:-2px}
+.dm-pair-grid summary {cursor:pointer;font-weight:600}
+.dm-pair-scroll {overflow:auto}
+.dm-pair-scroll table {table-layout:auto;font:12px/1.5 monospace;white-space:nowrap}

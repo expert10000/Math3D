@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {pairOutcomes,pairSettings,samplePair,type SpectralScalar} from "@math3d/core";
+import {assessPair,pairOutcomes,pairSettings,samplePair,type SpectralScalar} from "@math3d/core";
 
 type Input={matrix:SpectralScalar[][]};
 const read=(s:string)=>s.trim()===""?NaN:Number(s);
@@ -29,6 +29,12 @@ function Experiment({matrix}:Input){
     catch(e){return {error:String(e)};}
   },[matrix,a,b,manual,budget,seed]);
   const rows=useMemo(()=>manual?entered:sample?.value?.counts.map(row=>row.map(String)),[manual,entered,sample]);
+  const analysis=useMemo(()=>{
+    if(!rows)return;
+    const counts=rows.map(row=>row.map(read));
+    try{return {counts,value:assessPair(counts,.95,sample?.value?.reference.matrix)};}
+    catch(e){return {error:String(e)};}
+  },[rows,sample]);
   return <div className="dm-pair-grid">
     <div>
       <h4>Joint measurements</h4>
@@ -64,6 +70,60 @@ function Experiment({matrix}:Input){
               }}/>:rows[i][j]}</td>)}
         </tr>)}</tbody>
       </table>}
+      {analysis?.error&&<p role="alert">{analysis.error}</p>}
     </div>
+    {analysis?.value&&<Correlations result={analysis.value}/>}
+  </div>;
+}
+
+type Assessment=ReturnType<typeof assessPair>;
+const fmt=(x:number)=>Math.abs(x)<1e-12?"0":Number(x.toPrecision(5)).toString();
+const complex=([x,y]:SpectralScalar)=>fmt(x)+(Math.abs(y)<1e-12?"":(y<0?" − ":" + ")+fmt(Math.abs(y))+"i");
+const axes=["I","X","Y","Z"];
+const labels=["XI","YI","ZI","IX","IY","IZ",...pairSettings];
+
+function Correlations({result}:{result:Assessment}){
+  const {fit}=result;
+  const [picked,select]=useState(14);
+  const [raw,showRaw]=useState(false);
+  const matrix=raw?fit.linear:fit.state.matrix;
+  return <div>
+    <h4>Pauli correlations</h4>
+    <div className="dm-actions">
+      <button type="button" aria-pressed={!raw} onClick={()=>showRaw(false)}>Physical fit</button>
+      <button type="button" aria-pressed={raw} onClick={()=>showRaw(true)}>Raw inversion</button>
+    </div>
+    <table className="dm-coefficients" aria-label="Pauli coefficient map">
+      <thead><tr><th>A ∖ B</th>{axes.map(axis=><th key={axis}>{axis}</th>)}</tr></thead>
+      <tbody>{axes.map(a=><tr key={a}><th scope="row">{a}</th>
+        {axes.map(b=>{
+          const name=a+b,k=labels.indexOf(name);
+          if(k<0)return <td key={b}>1</td>;
+          const v=(raw?fit.raw:fit.fitted)[k];
+          return <td key={b}>
+            <button type="button" aria-label={"Inspect "+name} aria-pressed={picked===k}
+              onClick={()=>select(k)} style={{backgroundColor:"rgba("+(v<0?"229,132,48":"20,160,156")+","+(.04+.36*Math.abs(v))+")"}}>
+              {v.toFixed(2).replace("-0.00","0.00")}
+            </button>
+          </td>;
+        })}</tr>)}</tbody>
+    </table>
+    <small>Orange indicates negative values and teal indicates positive values. I denotes the identity.</small>
+    <p>{labels[picked]} · {fit.totals[picked]} shots · raw {fmt(fit.raw[picked])} → fit {fmt(fit.fitted[picked])}</p>
+    <div className="dm-metrics">
+      <div>Minimum raw eigenvalue<strong>{fmt(fit.values[0])}</strong></div>
+      <div>Projection distance<strong>{fmt(fit.correction)}</strong></div>
+    </div>
+    <details>
+      <summary>{raw?"Raw matrix":"Reconstructed pair matrix"}</summary>
+      <p>Basis order · 00, 01, 10, 11. The first bit is A.</p>
+      <div className="dm-pair-scroll">
+        <table aria-label="Pair matrix"><tbody>
+          {matrix.map((row,i)=><tr key={i}>{row.map((z,j)=><td key={j}>{complex(z)}</td>)}</tr>)}
+        </tbody></table>
+      </div>
+      <p>Raw eigenvalues · {fit.values.map(fmt).join(", ")}<br/>Fitted eigenvalues · {fit.state.spectrum.map(fmt).join(", ")}</p>
+      <p>The fitted matrix has trace one and nonnegative eigenvalues. The projection minimizes Frobenius distance to the raw matrix.</p>
+    </details>
   </div>;
 }
