@@ -25,92 +25,115 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Fixture IDs |
 | --- | --- | --- | --- |
-| WL001 | Plus[a,b] | unrated | WL001 |
-| WL002 | Times[a,b] | unrated | WL002 |
-| WL003 | Power[a,b] | unrated | WL003 |
-| WL004 | Rational[n,d] | unrated | WL004 |
-| WL005 | Sqrt[x] | unrated | WL005 |
-| WL006 | Abs[x] | unrated | WL006 |
-| WL007 | Sin[x] | unrated | WL007 |
-| WL008 | Cos[x] | unrated | WL008 |
-| WL009 | Exp[x] | unrated | WL009 |
-| WL010 | Log[x] | unrated | WL010 |
-| WL011 | Equal[a,b] | unrated | WL011 |
-| WL012 | Greater[a,b] | unrated | WL012 |
-| WL013 | List[a,b] | unrated | WL013 |
-| WL014 | CompoundExpression[a,b] | unrated | WL014 |
-| WL015 | Set[s,e] | unrated | WL015 |
-| WL016 | Rule[s,e] | unrated | WL016 |
-| WL017 | ReplaceAll[e,r] | unrated | WL017 |
-| WL018 | SetDelayed[f[x_],e] | unrated | WL018 |
-| WL019 | Pattern[s,Blank[]] | unrated | WL019 |
-| WL020 | Blank[] | unrated | WL020 |
-| WL021 | Hold[e] | unrated | WL021 |
-| WL022 | RuleDelayed[p,e] | unrated | WL022 |
-| WL023 | Clear[s] | unrated | WL023 |
-| WL024 | Module[{s=v},e] | unrated | WL024 |
-| WL025 | Part[a,i] | unrated | WL025 |
-| WL026 | Length[a] | unrated | WL026 |
-| WL027 | Head[e] | unrated | WL027 |
-| WL028 | Table[e,{i,m,n}] | unrated | WL028 |
-| WL029 | Map[f,a] | unrated | WL029 |
-| WL030 | Total[a] | unrated | WL030 |
-| WL031 | Range[n] | unrated | WL031 |
-| WL032 | D[e,x] | unrated | WL032 |
-| WL033 | D[e,{x,n}] | unrated | WL033 |
-| WL034 | Expand[p] | unrated | WL034 |
-| WL035 | Factor[p] | unrated | WL035 |
-| WL036 | Simplify[e] | unrated | WL036 |
-| WL037 | Simplify[e,assum] | unrated | WL037 |
-| WL038 | FullSimplify[e] | unrated | WL038 |
-| WL039 | Solve[eq,x] | unrated | WL039 |
-| WL040 | Solve[eq,x,Reals] | unrated | WL040 |
-| WL041 | Integrate[e,x] | unrated | WL041 |
-| WL042 | Integrate[e,{x,a,b}] | unrated | WL042 |
-| WL043 | NIntegrate[e,{x,a,b}] | unrated | WL043 |
-| WL044 | Limit[e,x->a] | unrated | WL044 |
-| WL045 | Sum[e,{i,m,n}] | unrated | WL045 |
-| WL046 | N[e] | unrated | WL046 |
-| WL047 | Dot[u,v] | unrated | WL047 |
-| WL048 | Det[m] | unrated | WL048 |
-| WL049 | Transpose[m] | unrated | WL049 |
-| WL050 | LinearSolve[m,b] | unrated | WL050 |
-| WL051 | Inverse[m] | unrated | WL051 |
-| WL052 | IdentityMatrix[n] | unrated | WL052 |
-| WL053 | Plot[e,{x,a,b}] | unrated | WL053 |
-| WL054 | Plot[{e1,e2},{x,a,b}] | unrated | WL054 |
-| WL055 | Graphics[g] | unrated | WL055 |
-| WL056 | Point[p] | unrated | WL056 |
-| WL057 | Line[pts] | unrated | WL057 |
-| WL058 | Circle[] | unrated | WL058 |
-| WL059 | Polygon[pts] | unrated | WL059 |
-| WL060 | RGBColor[r,g,b] | unrated | WL060 |
-| WL061 | Opacity[a] | unrated | WL061 |
-| WL062 | ListPlot[pts] | unrated | WL062 |
-| WL063 | ParametricPlot[{x,y},{t,a,b}] | unrated | WL063 |
-| WL064 | Graphics3D[g] | unrated | WL064 |
-| WL065 | Sphere[] | unrated | WL065 |
-| WL066 | Sphere[p,r] | unrated | WL066 |
-| WL067 | Cuboid[p,q] | unrated | WL067 |
-| WL068 | Plot3D[e,{x,a,b},{y,c,d}] | unrated | WL068 |
-| WL069 | ParametricPlot3D[{x,y,z},{u,a,b},{v,c,d}] | unrated | WL069 |
-| WL070 | Show[g1,g2] | unrated | WL070 |
-| WL071 | Manipulate[e,{a,min,max}] | unrated | WL071 |
-| WL072 | Manipulate[e,{{a,v},min,max,step}] | unrated | WL072 |
-| WL073 | Dynamic[e] | unrated | WL073 |
-| WL074 | DynamicModule[{x=v},e] | unrated | WL074 |
-| WL075 | Slider[Dynamic[x]] | unrated | WL075 |
-| WL076 | Slider[Dynamic[x],{a,b}] | unrated | WL076 |
-| WL077 | Slider[Dynamic[x],{a,b,h}] | unrated | WL077 |
-| WL078 | Button[label,action] | unrated | WL078 |
-| WL079 | Checkbox[Dynamic[x]] | unrated | WL079 |
-| WL080 | InputField[Dynamic[x],Number] | unrated | WL080 |
-| WL081 | Panel[e] | unrated | WL081 |
-| WL082 | Grid[rows] | unrated | WL082 |
-| WL083 | Row[items] | unrated | WL083 |
-| WL084 | Column[items] | unrated | WL084 |
-| WL085 | Cell[text,style] | unrated | WL085 |
-| WL086 | Notebook[cells] | unrated | WL086 |
-| WL087 | NotebookPut[nb] | unrated | WL087 |
-| WL088 | CreateDocument[cells] | unrated | WL088 |
-| WL089 | NotebookWrite[obj,cell] | unrated | WL089 |
+| native.v1.N | N[e] | numeric | WL046 |
+| native.v1.Det | Det[m] | numeric | WL048 |
+| native.v1.Inverse | Inverse[m] | numeric | WL051 |
+| native.v1.DiagonalMatrix | DiagonalMatrix[a1] | numeric |  |
+| native.v1.Diagonal | Diagonal[a1] | numeric |  |
+| native.v1.HadamardMatrix | HadamardMatrix[a1] | numeric |  |
+| native.v1.Conjugate | Conjugate[a1] | numeric |  |
+| native.v1.Norm | Norm[a1] | numeric |  |
+| native.v1.Normalize | Normalize[a1] | numeric |  |
+| native.v1.IdentityMatrix | IdentityMatrix[n] | numeric | WL052 |
+| native.v1.PauliMatrix | PauliMatrix[a1] | numeric |  |
+| native.v1.Tr | Tr[a1] | numeric |  |
+| native.v1.Transpose | Transpose[m] | numeric | WL049 |
+| native.v1.ConjugateTranspose | ConjugateTranspose[a1] | numeric |  |
+| native.v1.Total | Total[a] | numeric | WL030 |
+| native.v1.Sqrt | Sqrt[x] | numeric | WL005 |
+| native.v1.Sin | Sin[x] | numeric | WL007 |
+| native.v1.Cos | Cos[x] | numeric | WL008 |
+| native.v1.M3DCorrelationTensor | M3DCorrelationTensor[a1] | numeric |  |
+| native.v1.M3DCHSHMaximum | M3DCHSHMaximum[a1] | numeric |  |
+| native.v1.M3DConcurrence | M3DConcurrence[a1] | numeric |  |
+| native.v1.M3DTeleportationAverage | M3DTeleportationAverage[a1] | numeric |  |
+| native.v1.LinearSolve | LinearSolve[m,b] | numeric | WL050 |
+| native.v1.UnitVector | UnitVector[a1,a2] | numeric |  |
+| native.v1.MatrixPower | MatrixPower[a1,a2] | numeric |  |
+| native.v1.M3DQubitFidelity | M3DQubitFidelity[a1,a2] | numeric |  |
+| native.v1.M3DTeleport | M3DTeleport[a1,a2] | numeric |  |
+| native.v1.KroneckerProduct | KroneckerProduct[a1,a2] | numeric |  |
+| native.v1.Dot | Dot[u,v] | numeric | WL047 |
+| native.v1.Eigenvalues | Eigenvalues[a1,…] | numeric |  |
+| native.v1.M3DCNOT | M3DCNOT[] | numeric |  |
+| native.v1.M3DCorrelation | M3DCorrelation[a1,a2,a3] | numeric |  |
+| native.v1.M3DCHSH | M3DCHSH[a1,a2,a3,a4,a5] | numeric |  |
+| native.v1.Plot | Plot[e,{x,a,b}] or Plot[{e1,e2},{x,a,b}] | graph | WL053,WL054 |
+| native.v1.ParametricPlot | ParametricPlot[{x,y},{t,a,b}] | graph | WL063 |
+| native.v1.Graphics | Graphics[g] | graph | WL055 |
+| native.v1.ListPlot | ListPlot[pts] | graph | WL062 |
+| native.v1.ListLinePlot | ListLinePlot[a1] | graph |  |
+| native.v1.Show | Show[g1,g2] | composite | WL070 |
+| native.v1.Manipulate | Manipulate[e,{a,min,max}] or Manipulate[e,{{a,v},min,max,step}] | composite | WL071,WL072 |
+| native.v1.Graphics3D | Graphics3D[g] | solid | WL064 |
+| native.v1.Point | Point[p] | solid | WL056 |
+| native.v1.Line | Line[pts] | solid | WL057 |
+| native.v1.Polygon | Polygon[pts] | solid | WL059 |
+| native.v1.Sphere | Sphere[] or Sphere[p,r] | solid | WL065,WL066 |
+| native.v1.Cuboid | Cuboid[p,q] | solid | WL067 |
+| native.v1.Cylinder | Cylinder[,…] | solid |  |
+| native.v1.Cone | Cone[,…] | solid |  |
+| native.v1.Translate | Translate[a1,a2] | solid |  |
+| native.v1.Rotate | Rotate[a1,a2,a3,…] | solid |  |
+| native.v1.Scale | Scale[a1,a2,…] | solid |  |
+| native.v1.Tube | Tube[a1,…] | solid |  |
+| native.v1.Plot3D | Plot3D[e,{x,a,b},{y,c,d}] | surface | WL068 |
+| native.v1.ParametricPlot3D | ParametricPlot3D[{x,y,z},{u,a,b},{v,c,d}] | surface | WL069 |
+| native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface |  |
+| native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface |  |
+| native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface |  |
+| native.v1.Plus | Plus[a,b] | help only | WL001 |
+| native.v1.Times | Times[a,b] | help only | WL002 |
+| native.v1.Power | Power[a,b] | help only | WL003 |
+| native.v1.Rational | Rational[n,d] | help only | WL004 |
+| native.v1.Abs | Abs[x] | help only | WL006 |
+| native.v1.Exp | Exp[x] | help only | WL009 |
+| native.v1.Log | Log[x] | help only | WL010 |
+| native.v1.Equal | Equal[a,b] | help only | WL011 |
+| native.v1.Greater | Greater[a,b] | help only | WL012 |
+| native.v1.List | List[a,b] | help only | WL013 |
+| native.v1.CompoundExpression | CompoundExpression[a,b] | help only | WL014 |
+| native.v1.Set | Set[s,e] | help only | WL015 |
+| native.v1.Rule | Rule[s,e] | help only | WL016 |
+| native.v1.ReplaceAll | ReplaceAll[e,r] | help only | WL017 |
+| native.v1.SetDelayed | SetDelayed[f[x_],e] | help only | WL018 |
+| native.v1.Pattern | Pattern[s,Blank[]] | help only | WL019 |
+| native.v1.Blank | Blank[] | help only | WL020 |
+| native.v1.Hold | Hold[e] | help only | WL021 |
+| native.v1.RuleDelayed | RuleDelayed[p,e] | help only | WL022 |
+| native.v1.Clear | Clear[s] | help only | WL023 |
+| native.v1.Module | Module[{s=v},e] | help only | WL024 |
+| native.v1.Part | Part[a,i] | help only | WL025 |
+| native.v1.Length | Length[a] | help only | WL026 |
+| native.v1.Head | Head[e] | help only | WL027 |
+| native.v1.Table | Table[e,{i,m,n}] | help only | WL028 |
+| native.v1.Map | Map[f,a] | help only | WL029 |
+| native.v1.Range | Range[n] | help only | WL031 |
+| native.v1.D | D[e,x] or D[e,{x,n}] | help only | WL032,WL033 |
+| native.v1.Expand | Expand[p] | help only | WL034 |
+| native.v1.Factor | Factor[p] | help only | WL035 |
+| native.v1.Simplify | Simplify[e] or Simplify[e,assum] | help only | WL036,WL037 |
+| native.v1.FullSimplify | FullSimplify[e] | help only | WL038 |
+| native.v1.Solve | Solve[eq,x] or Solve[eq,x,Reals] | help only | WL039,WL040 |
+| native.v1.Integrate | Integrate[e,x] or Integrate[e,{x,a,b}] | help only | WL041,WL042 |
+| native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | help only | WL043 |
+| native.v1.Limit | Limit[e,x->a] | help only | WL044 |
+| native.v1.Sum | Sum[e,{i,m,n}] | help only | WL045 |
+| native.v1.Circle | Circle[] | help only | WL058 |
+| native.v1.RGBColor | RGBColor[r,g,b] | help only | WL060 |
+| native.v1.Opacity | Opacity[a] | help only | WL061 |
+| native.v1.Dynamic | Dynamic[e] | help only | WL073 |
+| native.v1.DynamicModule | DynamicModule[{x=v},e] | help only | WL074 |
+| native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | help only | WL075,WL076,WL077 |
+| native.v1.Button | Button[label,action] | help only | WL078 |
+| native.v1.Checkbox | Checkbox[Dynamic[x]] | help only | WL079 |
+| native.v1.InputField | InputField[Dynamic[x],Number] | help only | WL080 |
+| native.v1.Panel | Panel[e] | help only | WL081 |
+| native.v1.Grid | Grid[rows] | help only | WL082 |
+| native.v1.Row | Row[items] | help only | WL083 |
+| native.v1.Column | Column[items] | help only | WL084 |
+| native.v1.Cell | Cell[text,style] | help only | WL085 |
+| native.v1.Notebook | Notebook[cells] | help only | WL086 |
+| native.v1.NotebookPut | NotebookPut[nb] | help only | WL087 |
+| native.v1.CreateDocument | CreateDocument[cells] | help only | WL088 |
+| native.v1.NotebookWrite | NotebookWrite[obj,cell] | help only | WL089 |
