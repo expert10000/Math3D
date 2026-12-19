@@ -1,3 +1,4 @@
+import {mathematicalPolynomialFromAst,mathematicalPolynomialToAst} from "./mathematicalPolynomial";
 import {type MathematicalAst,type MathematicalNode} from "./mathematicalAst";
 import {createMathematicalAssumptions} from "./mathematicalAssumptions";
 import {differentiateMathematicalExpression} from "./mathematicalDifferentiation";
@@ -38,7 +39,7 @@ export function runSymbolicCommand(source:string):NativeSymbolicValue{
   if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
   const [head,...rest]=source.match(/[A-Za-z][A-Za-z0-9]*|\d+|[^\s]/g)??[];
   if(rest.length>255)throw Error("Command exceeds 256 tokens.");
-  const [body,binder]=items(rest,"[",2);
+  const [body,binder]=items(rest,"[",head==="Expand"?1:2);
   if(body.includes("."))throw Error("Use exact integers or fractions.");
   const input=formula(body,["x"],["x"]).replaceAll("log(","ln(");
   const parsed=parseMathematicalExpression(input,[{id:"x",name:"x"}]);
@@ -46,6 +47,11 @@ export function runSymbolicCommand(source:string):NativeSymbolicValue{
   const ast=parsed.ast;
   function value(expression:MathematicalAst,work:number,rules:string[],order=0):NativeSymbolicValue{
     return {kind:"Symbolic",source,head,input,expression,display:print(expression.root),work,rules,order};
+  }
+  if(head==="Expand"){
+    const converted=mathematicalPolynomialFromAst(ast,"x","Q");
+    if(!converted.polynomial)throw Error(converted.message);
+    return value(mathematicalPolynomialToAst(converted.polynomial),converted.work,["collect rational coefficients"]);
   }
   if(head!=="D")throw Error("Expected a supported symbolic head.");
   const match=/^(?:x|\{x,([1-4])\})$/.exec(binder.join(""));

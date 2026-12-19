@@ -30,6 +30,7 @@ function bind(names:string,...spec:Spec){
   }
 }
 bind("D","symbolic",2,2,"math.symbolic.differentiate");
+bind("Expand","symbolic",1);
 bind("N Det Inverse DiagonalMatrix Diagonal HadamardMatrix Conjugate Norm Normalize IdentityMatrix PauliMatrix Tr Transpose ConjugateTranspose Total Sqrt Sin Cos M3DCorrelationTensor M3DCHSHMaximum M3DConcurrence M3DTeleportationAverage","numeric",1);
 bind("LinearSolve UnitVector MatrixPower M3DQubitFidelity M3DTeleport KroneckerProduct","numeric",2);
 bind("Dot","numeric",2,128);

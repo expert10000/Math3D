@@ -23,3 +23,9 @@ it("WL032–033 share the native differentiator with the planner and explorer",(
   expect(()=>evaluate("D[x]")).toThrow(/LANG002/);
   expect(()=>evaluate("D[x,x,Foo->True]")).toThrow(/LANG003/);
 });
+it("WL034 collects rational coefficients and round-trips the displayed polynomial",()=>{
+  const v=evaluate("Expand[(x+1)^3]");
+  expect(probeSymbolic(v,-3)).toBe(-8);
+  expect(evaluate("Expand["+v.display+"]").display).toBe(v.display);
+  expect(()=>evaluate("Expand[x/x]")).toThrow();
+});

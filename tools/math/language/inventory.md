@@ -26,6 +26,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | Key | Syntax | Adapter | Fixture IDs |
 | --- | --- | --- | --- |
 | native.v1.D | D[e,x] or D[e,{x,n}] | symbolic | WL032,WL033 |
+| native.v1.Expand | Expand[p] | symbolic | WL034 |
 | native.v1.N | N[e] | numeric | WL046 |
 | native.v1.Det | Det[m] | numeric | WL048 |
 | native.v1.Inverse | Inverse[m] | numeric | WL051 |
@@ -110,7 +111,6 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Table | Table[e,{i,m,n}] | help only | WL028 |
 | native.v1.Map | Map[f,a] | help only | WL029 |
 | native.v1.Range | Range[n] | help only | WL031 |
-| native.v1.Expand | Expand[p] | help only | WL034 |
 | native.v1.Factor | Factor[p] | help only | WL035 |
 | native.v1.Simplify | Simplify[e] or Simplify[e,assum] | help only | WL036,WL037 |
 | native.v1.FullSimplify | FullSimplify[e] | help only | WL038 |
