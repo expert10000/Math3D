@@ -1,0 +1,88 @@
+import {useMemo,useState} from "react";
+import {prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
+import {recordStudy} from "../kernel/studyHistory";
+import "./GraphCommandView.css";
+
+const colors=["#0369a1","#be365f","#047857","#7c3aed","#c05621","#334155"];
+const fmt=(x:number)=>Number(x.toPrecision(6)).toString();
+const pair=(p:GraphCommandPoint|null)=>p?"("+p.map(fmt).join(", ")+")":"undefined";
+function sample(layer:NativeGraphLayer,index:number){
+  const color=("color" in layer&&layer.color)||colors[index%colors.length];
+  if("expressions" in layer){
+    const plan=prepareNativeCurve(layer);
+    return {layer,color,plan,...plan.sample()};
+  }
+  const points:GraphCommandPoint[]="points" in layer?layer.points:[
+    [layer.center[0]-layer.radius,layer.center[1]-layer.radius],
+    [layer.center[0]+layer.radius,layer.center[1]+layer.radius]];
+  return {layer,color,segments:[points],plan:null,missing:0,breaks:0};
+}
+
+function viewport(points:GraphCommandPoint[]){
+  if(!points.length)return null;
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.max(...ys),bottom=Math.min(...ys);
+  const scale=Math.min(480/(right-left),240/(top-bottom));
+  const unit=scale===Infinity?90:scale;
+  if(!Number.isFinite(unit)||unit<=0)return null;
+  const x=(v:number)=>280+((v-left)-(right-left)/2)*unit;
+  const y=(v:number)=>150-((v-bottom)-(top-bottom)/2)*unit;
+  const coord=(p:GraphCommandPoint)=>x(p[0])+","+y(p[1]);
+  return {x,y,coord,unit,left,right,top,bottom};
+}
+
+export function GraphCommandView({plot}:{plot:NativeGraphPlot}){
+  const [control,setControl]=useState(plot.control?.value);
+  const [selected,select]=useState(0),[fraction,move]=useState(.5);
+  const [hidden,hide]=useState<number[]>([]);
+  const rows=useMemo(()=>(control===undefined?plot:runGraphCommand(plot.source,control)).layers.map(sample),[plot,control]);
+  const active=rows[selected],layer=active.layer;
+  const frame=useMemo(()=>viewport(rows.flatMap((row,i)=>hidden.includes(i)?[]:row.segments.flat())),[rows,hidden]);
+  const t="min" in layer?fraction===1?layer.max:layer.min+(layer.max-layer.min)*fraction:0;
+  const probe=active.plan?.probe(t);
+  const slider=plot.control;
+  return <section className="graph-command" aria-label="Graph preview">
+    <h4>Graphics · {rows.length} {rows.length===1?"layer":"layers"}</h4>
+    {frame?<svg viewBox="0 0 560 300" role="img" aria-label="Native graph with equal axis scales">
+      <g stroke="#dce6f0" strokeWidth="1">
+        {[0,1,2,3,4].map(i=><path key={i} d={`M${40+120*i} 30v240 M40 ${30+i*60}h480`}/>)}
+      </g>
+      <g stroke="#64748b">
+        {frame.left<=0&&frame.right>=0&&<path d={`M${frame.x(0)} 20v260`}/>}
+        {frame.bottom<=0&&frame.top>=0&&<path d={`M30 ${frame.y(0)}h500`}/>}
+      </g>
+      <g fill="#334155" fontSize="13">
+        <text x="20" y="18">y · {fmt(frame.bottom)} … {fmt(frame.top)}</text>
+        <text x="540" y="292" textAnchor="end">x · {fmt(frame.left)} … {fmt(frame.right)}</text>
+      </g>
+      {rows.map(({layer:l,segments,color},i)=>hidden.includes(i)?null:
+        <g key={i} stroke={color} fill="none" strokeWidth={i===selected?3:2} opacity={"opacity" in l?l.opacity:1}>
+          {l.kind==="Circle"?<circle cx={frame.x(l.center[0])} cy={frame.y(l.center[1])} r={l.radius*frame.unit}/>:
+           l.kind==="Polygon"?<polygon points={l.points.map(frame.coord).join(" ")} fill={color}/>:
+           segments.map((s,j)=>l.kind==="ListPlot"||l.kind==="Point"||s.length===1?
+            <g key={j} fill={color}>{s.map(([x,y],k)=><circle key={k} cx={frame.x(x)} cy={frame.y(y)} r="3.5"/>)}</g>:
+            <polyline key={j} points={s.map(frame.coord).join(" ")} strokeLinejoin="round"/>)}
+        </g>)}
+      {!hidden.includes(selected)&&probe?.point&&<circle cx={frame.x(probe.point[0])} cy={frame.y(probe.point[1])}
+        r="5" stroke="#fff" strokeWidth="2" fill={active.color}/>}
+    </svg>:<p role="status">{hidden.length===rows.length?"Select a layer to display.":"No drawable samples in range."}</p>}
+    <div className="graph-legend">{rows.map(({layer:l,color,missing,breaks},i)=>
+      <label key={i}><input type="checkbox" checked={!hidden.includes(i)} onChange={()=>hide(hidden.includes(i)?
+        hidden.filter(k=>k!==i):[...hidden,i])}/><span style={{background:color}}/>{i+1} · {l.kind}
+        {missing+breaks>0&&" · "+missing+" missing, "+breaks+" suspected gaps"}</label>)}</div>
+    {slider&&<label>Manipulate · {slider.variable} = {fmt(control!)}
+      <input aria-label="Manipulate parameter" type="range" value={control} min={slider.min} max={slider.max}
+        step={(slider.max-slider.min)/200} onChange={e=>setControl(Number(e.target.value))}/></label>}
+    <label>Inspect layer<select value={selected} onChange={e=>select(Number(e.target.value))}>
+      {rows.map(({layer:l},i)=><option key={i} value={i}>{i+1} · {l.kind}</option>)}
+    </select></label>
+    {"expressions" in layer&&probe?<div>
+      <code>{layer.kind==="Plot"?"y = "+layer.expressions[1]:"(x, y) = ("+layer.expressions.map(s=>s.replace(/\bx\b/g,"t")).join(", ")+")"}</code>
+      <label>Probe · {layer.kind==="Plot"?"x":"t"} = {fmt(t)}
+        <input aria-label="Curve probe" type="range" min="0" max="1" step=".005" value={fraction} onChange={e=>move(Number(e.target.value))}/></label>
+      <output aria-label="Curve values">Point {pair(probe.point)} · Tangent {pair(probe.tangent)}</output>
+      <button type="button" onClick={()=>recordStudy("Graph probe",{source:plot.source,control,selected,t},probe)}>Save graph probe</button>
+    </div>:"points" in layer?<p>{layer.points.map(pair).join(" · ")}</p>:
+      "center" in layer?<p>Center {pair(layer.center)} · Radius {fmt(layer.radius)}</p>:null}
+  </section>;
+}
