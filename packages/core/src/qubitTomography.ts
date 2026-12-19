@@ -51,3 +51,22 @@ export function sampleQubit(input:unknown,target:number,shots:number,seed:number
   });
   return {reference,counts,seed,shots,target};
 }
+
+/** Unweighted least squares in Bloch coordinates, including for unequal budgets. */
+export function reconstructQubit(counts:readonly PauliCounts[]){
+  if(!Array.isArray(counts)||counts.length!==3)throw Error("Supply X, Y and Z counts in order.");
+  const totals=tomographyAxes.map((axis,i)=>{
+    const row=counts[i];
+    if(!row||!Number.isInteger(row.plus)||row.plus<0||!Number.isInteger(row.minus)||row.minus<0)
+      throw Error(axis+" counts must be nonnegative integers.");
+    const n=row.plus+row.minus;
+    checkShots(n);
+    return n;
+  });
+  const raw=totals.map((n,i)=>(counts[i].plus-counts[i].minus)/n);
+  const length=Math.hypot(...raw);
+  const vector=raw.map(x=>x/Math.max(1,length));
+  const [x,y,z]=vector;
+  const state=inspectDensity([[(1+z)/2,[x/2,-y/2]],[[x/2,y/2],(1-z)/2]]);
+  return {raw,length,vector,state,totals,correction:Math.max(0,length-1)};
+}

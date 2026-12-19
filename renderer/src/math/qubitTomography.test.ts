@@ -2,7 +2,7 @@ import {it} from "vitest";
 import assert from "node:assert/strict";
 import {densityFromState} from "../../../packages/core/src/quantumDensity";
 import {measureQubit} from "../../../packages/core/src/quantumChannels";
-import {qubitMarginal,sampleQubit,tomographyAxes} from "../../../packages/core/src/qubitTomography";
+import {qubitMarginal,sampleQubit,tomographyAxes,reconstructQubit} from "../../../packages/core/src/qubitTomography";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const q=Math.SQRT1_2;
@@ -28,4 +28,23 @@ it("repeats seeded experiments exactly, keeps eigenstates deterministic and vali
   for(const seed of [-1,1.2,Infinity,2**32])assert.throws(()=>sampleQubit(bell,0,1,seed));
   for(const k of [-1,.5,2])assert.throws(()=>qubitMarginal(bell,k));
   assert.throws(()=>qubitMarginal(densityFromState([1,0,0]).matrix,0));
+});
+const balanced={plus:50,minus:50},positive={plus:100,minus:0};
+it("inverts unequal X, Y, Z counts and preserves imaginary off-diagonal entries",()=>{
+  const fit=reconstructQubit([balanced,{plus:3,minus:1},{plus:0,minus:2}]);
+  near(fit.raw[1],.5);near(fit.raw[2],-1);
+  const y=reconstructQubit([balanced,positive,balanced]);
+  near(y.state.matrix[0][1][1],-.5);near(y.state.purity,1);near(y.correction,0);
+  near(reconstructQubit([balanced,balanced,balanced]).state.purity,.5);
+});
+it("exposes the unphysical vector before projecting to the closest point on the unit ball",()=>{
+  const fit=reconstructQubit([positive,positive,positive]);
+  near(fit.length,Math.sqrt(3));near(fit.correction,Math.sqrt(3)-1);
+  fit.vector.forEach(x=>near(x,1/Math.sqrt(3)));
+  near(fit.state.trace,1);near(fit.state.spectrum[0],0);
+});
+it("refuses incomplete, sparse, negative, fractional or empty measurement rows",()=>{
+  for(const rows of [[],[balanced],new Array(3),[positive,positive,positive,positive]])
+    assert.throws(()=>reconstructQubit(rows));
+  for(const plus of [-1,0,1.1,100001,NaN])assert.throws(()=>reconstructQubit([balanced,positive,{plus,minus:0}]));
 });
