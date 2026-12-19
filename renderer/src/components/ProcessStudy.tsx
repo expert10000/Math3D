@@ -1,17 +1,32 @@
 import {useMemo,useState} from "react";
-import {inspectQubitProcess,type ChannelStep} from "@math3d/core";
+import {recordStudy} from "../kernel/studyHistory";
+import {inspectQubitProcess,type ChannelStep,type QubitChannel} from "@math3d/core";
 
 const fmt=(x:number)=>Math.abs(x)<1e-13?"0":Number(x.toPrecision(6)).toString();
 export function ProcessStudy({channel,strength}:ChannelStep){
   const [expanded,expand]=useState(false);
+  const [following,choose]=useState<QubitChannel|"none">("none");
+  const [amount,adjust]=useState(.5);
+  const [saved,save]=useState<object>();
   const study=useMemo(()=>{
     if(!expanded)return;
-    try{return {value:inspectQubitProcess({channel,strength})};}
+    try{return {value:inspectQubitProcess({channel,strength},
+      following==="none"?undefined:{channel:following,strength:amount})};}
     catch(e){return {error:String(e)};}
-  },[expanded,channel,strength]);
+  },[expanded,channel,strength,following,amount]);
   const data=study?.value;
   return <section className="dm-process" aria-label="Channel properties">
     <button type="button" aria-expanded={expanded} onClick={()=>expand(!expanded)}>Inspect channel</button>
+    {expanded&&<>
+      <p>First step · {channel} at {fmt(strength)}. A second step changes only this channel inspection.</p>
+      <label>Second channel <select value={following} onChange={e=>choose(e.target.value as QubitChannel|"none")}>
+        <option value="none">None</option><option value="dephasing">Dephasing</option>
+        <option value="relaxation">Amplitude damping</option><option value="depolarization">Depolarization</option>
+      </select></label>
+      {following!=="none"&&<label>Second strength {fmt(amount)}
+        <input aria-label="Second strength" type="range" min="0" max="1" step=".01" value={amount}
+          onChange={e=>adjust(Number(e.target.value))}/></label>}
+    </>}
     {study?.error&&<p role="alert">{study.error}</p>}
     {data&&<>
       <h4>Normalized Choi state</h4>
@@ -26,6 +41,22 @@ export function ProcessStudy({channel,strength}:ChannelStep){
       <small>Errors are the largest absolute matrix entries of each marginal minus I/2.
         A nonzero unitality error means a maximally mixed input changes.</small>
       <BlochMap transfer={data.transfer}/>
+      <h4>How well does the channel preserve its input?</h4>
+      <div className="dm-metrics">
+        <div>Average fidelity to identity<strong>{fmt(data.average)}</strong></div>
+        <div>Bell overlap<strong>{fmt(data.overlap)}</strong></div>
+        <div>Six-probe mean<strong>{fmt(data.probesMean)}</strong></div>
+      </div>
+      <p>Agreement error between the Bell formula and six probes · {fmt(data.error)}</p>
+      {data.orderDifference!==null&&<p>Largest trace distance after reversing the two steps · {fmt(data.orderDifference)}
+        {" "}across six probes.</p>}
+      <button type="button" onClick={()=>{
+        recordStudy("Qubit process",{channel,strength,following,amount:following==="none"?null:amount},
+          {choiSpectrum:data.choi.state.spectrum,transfer:data.transfer,average:data.average,
+            orderDifference:data.orderDifference,error:data.error},"numerical-agreement");
+        save(data);
+      }}>Save process study</button>
+      {saved===data&&<span role="status"> Saved to history</span>}
     </>}
   </section>;
 }
