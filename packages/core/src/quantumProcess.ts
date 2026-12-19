@@ -20,7 +20,7 @@ export function channelChoi(first:ChannelStep,second?:ChannelStep){
   return {state,traceError,unitalError:deviation(a),rank:state.spectrum.filter(v=>v>1e-12).length};
 }
 
-const probes:SpectralScalar[][]=[
+const probes:(number|SpectralScalar)[][]=[
   [q,q],[q,-q],[q,[0,q]],[q,[0,-q]],[1,0],[0,1],
 ];
 const axes=[0,1,2];
