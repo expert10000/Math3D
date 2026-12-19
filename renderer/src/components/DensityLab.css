@@ -51,3 +51,7 @@
 .dm-pair-verdict {border-left:4px solid #d17c28;background:var(--arch-node);padding:10px 12px}
 .dm-pair-verdict[data-supported=true] {border-left-color:var(--arch-accent)}
 .dm-pair-grid details {margin:14px 0}
+.dm-pair-grid .dm-metrics {display:grid;gap:6px}
+.dm-pair-grid .dm-metrics>div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.dm-pair-grid .dm-metrics strong {font-size:16px;white-space:nowrap}
+.dm-pair-grid .dm-coefficients th:first-child {width:16%;white-space:nowrap}
