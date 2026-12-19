@@ -3,3 +3,7 @@
 ### MK-L04 Parse source-preserving Wolfram expressions before native dispatch
 
 L04-A–E. Keep UTF-16 spans, nested comments, original token spellings, precedence and suppressed statements. Language and native regressions plus Scene Script passed 55 tests. General parsing and single-command execution have separate limits.
+
+### MK-L05 Lower scoped commands and exact arithmetic into validated v1 expressions
+
+L05-A–E. Keep decimal precision tags, symbolic constants, source spans, scoped assumptions, unit annotations and shapes. Graphics coordinates have their own validation. All 12 language tests passed, including v1 serialization and hash replay.

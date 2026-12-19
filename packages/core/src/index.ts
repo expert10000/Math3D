@@ -425,3 +425,4 @@ export * from "./languageDocument";
 export * from "./languageRegistry";
 export * from "./nativeSymbolicCommands";
 export * from "./languageParser";
+export * from "./languageLowering";
