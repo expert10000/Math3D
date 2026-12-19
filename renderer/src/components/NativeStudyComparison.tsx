@@ -1,3 +1,4 @@
+import {compareQuantum} from "../kernel/wolframQuantum";
 import {recordStudy} from "../kernel/studyHistory";
 import {useEffect,useRef,useState} from "react";
 import type {Request} from "@math3d/core/mathExecution";
@@ -42,7 +43,7 @@ export function NativeStudyComparison({request,policy,inventory}:{request:Reques
       const profile=independentProfiles.find(kind=>kind===name);
       const result=name==="numerical-reference"?compareNativeNumerics(wire):
         name==="oscillator"||name==="heat"?compareEvolution(name,wire):
-        profile?compareProfile(profile,wire):null;
+        name==="quantum"?compareQuantum(wire):profile?compareProfile(profile,wire):null;
       if(!result)throw Error("Unsupported reference receipt.");
       setReference({name,rows:result.rows,passes:result.passes});
       recordStudy("Comparison · "+name,result.wire,result.rows,result.passes?"agreement":"discrepancy","Native + imported reference");
@@ -61,7 +62,7 @@ export function NativeStudyComparison({request,policy,inventory}:{request:Reques
     </article>)}</div>
     {results.map(r=>r.comparison&&<MathCheck key={r.provider} result={r.comparison}/>)}</>}
     <h4>Offline numerical comparison</h4>
-    <p>Import numerical-reference.json, oscillator.json, heat.json, contour.json, transform.json, optimum.json or statistics.json.
+    <p>Import numerical-reference.json, oscillator.json, heat.json, contour.json, transform.json, optimum.json, statistics.json or quantum.json.
       Native recomputes the selected study. An imported file does not establish its origin.</p>
     <input type="file" accept=".json" aria-label="Wolfram numerical reference" onChange={e=>{
       const file=e.target.files?.[0];if(file)void load(file);e.target.value="";
