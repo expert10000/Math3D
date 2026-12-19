@@ -1,6 +1,7 @@
 import {useState} from "react";
+import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
-import {surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
+import {graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./NativeCommandCell.css";
 
@@ -18,14 +19,14 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen}:{context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -39,6 +40,8 @@ export function NativeCommandCell({context,onOpen}:{context?:NativeCommandContex
       const result=runNativeCommand(source,context);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D")
         store({context,plot:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
+        store({context,graph:result});
       else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
       recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
@@ -52,6 +55,9 @@ export function NativeCommandCell({context,onOpen}:{context?:NativeCommandContex
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
       <button key={s} type="button" aria-pressed={source===s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>}
     {!context&&<>
+      <h4>Graph commands</h4>
+      <div className="native-examples">{graphExamples.map(s=>
+        <button type="button" key={s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>
       <h4>Surface commands</h4>
       <div className="native-examples">{surfaceExamples.map((s,i)=>
         <button type="button" key={s} onClick={()=>change(s)}>{["ParametricPlot3D · Torus","Catenoid","Bilinear patch","Plot3D · Waves"][i]}</button>)}
@@ -79,6 +85,6 @@ export function NativeCommandCell({context,onOpen}:{context?:NativeCommandContex
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={run}>Run native command</button>
-    {current&&(last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

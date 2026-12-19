@@ -3,6 +3,10 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  graphplots:{title:"D-32 · Curve probes",input:"Sine, cosine, figure eight and log polynomial",detail:"Nine positions and derivatives per curve. Derivatives use the original variable.",
+    native:"Held expressions and automatic derivatives",external:"Differentiate symbolically before sampling",lab:"Commands"},
+  graphcontrols:{title:"D-33 · Controls and overlays",input:"Two curves, five settings and one static overlay",detail:"Both curves at 0, π/4 and 2π/3. Scatter points, circle and polygon follow drawing order.",
+    native:"Manipulate, Show and ordered layers",external:"Exact substitutions and graphics coordinates",lab:"Commands"},
   surfaceplots:{title:"D-30 · Surface plots",input:"Torus, catenoid, bilinear patch and waves",detail:"Seven samples per chart. Geometry entries are the area element, Gaussian curvature and signed mean curvature.",
     native:"Held coordinates → editable document → automatic derivatives",
     external:"Symbolic derivatives and the shape operator",lab:"Commands"},
@@ -31,11 +35,11 @@ const experiments={
 const display=(x:number)=>Number(x.toPrecision(8)).toString();
 type Replay=ReturnType<typeof readReferenceFile>;
 
-export function ArchitectureReferences({open,surfaces=false}:{surfaces?:boolean;open?:(kind:LabTarget)=>void}){
-  const [kind,choose]=useState<ReferenceKind>(surfaces?"surfaceplots":"spectral");
-  return <section className="arch-ref" aria-label={surfaces?"Surface reference checks":"Quantum reference checks"}>
+export function ArchitectureReferences({open,surfaces=false,graphs=false}:{graphs?:boolean;surfaces?:boolean;open?:(kind:LabTarget)=>void}){
+  const [kind,choose]=useState<ReferenceKind>(graphs?"graphplots":surfaces?"surfaceplots":"spectral");
+  return <section className="arch-ref" aria-label={graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -74,7 +78,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>

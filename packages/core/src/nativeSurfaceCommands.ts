@@ -1,5 +1,4 @@
-import {parseMathematicalExpression} from "./mathematicalParser";
-import {compileMathematicalNumericExpression} from "./mathematicalNumericEvaluator";
+import {heads,starts,constant,formula,items} from "./nativePlotSyntax";
 import {prepareSurfaceDocumentDifferential} from "./mathematicalParametricDocuments";
 import {computeMathematicalSurfaceMetric} from "./mathematicalSurfaceMetric";
 import {computeMathematicalSurfaceCurvature} from "./mathematicalSurfaceCurvature";
@@ -14,72 +13,6 @@ export const surfaceExamples=[
   "ParametricPlot3D[{u,v,u*v},{u,0,1},{v,0,1}]",
   "Plot3D[Sin[x] Cos[y],{x,-Pi,Pi},{y,-Pi,Pi}]"
 ] as const;
-const heads=new Map(["Sin","Cos","Tan","Sinh","Cosh","Tanh","Sqrt","Exp","Log","Abs"].map(s=>[s,s==="Log"?"log":s.toLowerCase()]));
-const starts=/^[A-Za-z]/;
-const numeric=/^(?:\d|\.\d)/;
-
-/** Parse held coordinate expressions only after identifying both local iterators.
- * Emit explicit products and parentheses for the existing Surface editor dialect. */
-function formula(tokens:string[],names:string[]){
-  let pos=0;
-  function expect(t:string){
-    if(tokens[pos++]!==t)throw Error("Expected "+t+" in surface expression.");
-  }
-  function parse(min:number,depth:number):string{
-    if(depth>24)throw Error("Surface expression nesting exceeds 24 levels.");
-    const t=tokens[pos++];
-    if(!t)throw Error("Incomplete surface expression.");
-    let x:string;
-    if(numeric.test(t)){
-      if(!Number.isFinite(Number(t)))throw Error("Nonfinite surface literal.");
-      x=t.startsWith(".")?"0"+t:t;
-    }else if(t==="+"||t==="-"){
-      const operand=parse(3,depth+1);
-      x=t==="-"?"(-"+operand+")":operand;
-    }else if(t==="("){x=parse(0,depth+1);expect(")");}
-    else if(heads.has(t)){
-      expect("[");x=heads.get(t)+"("+parse(0,depth+1)+")";expect("]");
-    }else if(t==="Pi")x="pi";
-    else if(names.includes(t))x=names[0]===t?"u":"v";
-    else throw Error("Unsupported or unbound surface symbol "+t+".");
-    while(pos<tokens.length){
-      const implicit=starts.test(tokens[pos])||tokens[pos]==="(";
-      const op=implicit?"*":tokens[pos];
-      const rank=op==="+"||op==="-"?1:op==="*"||op==="/"?2:op==="^"?3:-1;
-      if(rank<min)break;
-      if(!implicit)pos++;
-      const y=parse(rank+(op==="^"?0:1),depth+1);
-      x="("+x+op+y+")";
-    }
-    return x;
-  }
-  const result=parse(0,0);
-  if(pos!==tokens.length)throw Error("Unexpected token in surface expression.");
-  return result;
-}
-function constant(tokens:string[]){
-  const parsed=parseMathematicalExpression(formula(tokens,[]).replaceAll("log(","ln("));
-  if(!parsed.ok)throw Error("Expected a constant bound or probe coordinate.");
-  const value=compileMathematicalNumericExpression(parsed.ast).evaluate().value;
-  if(typeof value!=="number"||!Number.isFinite(value))throw Error("Use finite real bounds and probe coordinates.");
-  return value;
-}
-
-/** Split a call or list at the current bracket depth, rejecting trailing syntax. */
-function items(tokens:string[],open:string,count:number){
-  const closing:Record<string,string>={"[":"]","{":"}","(":")"};
-  if(tokens[0]!==open||tokens[tokens.length-1]!==closing[open])throw Error("Expected a complete "+open+" expression.");
-  const stack:string[]=[],result:string[][]=[[]];
-  for(const t of tokens.slice(1,-1)){
-    if(Object.hasOwn(closing,t))stack.push(closing[t]);
-    if(stack.length>32)throw Error("Surface command nesting exceeds 32 levels.");
-    if(["}","]",")"].includes(t)&&stack.pop()!==t)throw Error("Mismatched surface delimiters.");
-    if(t===","&&!stack.length)result.push([]);
-    else result[result.length-1].push(t);
-  }
-  if(stack.length||result.length!==count||result.some(r=>!r.length))throw Error("Expected "+count+" surface arguments.");
-  return result;
-}
 function plot(tokens:string[],source:string):NativeSurfacePlot{
   const head=tokens[0];
   if(head!=="ParametricPlot3D"&&head!=="Plot3D")throw Error("Expected a surface plot.");

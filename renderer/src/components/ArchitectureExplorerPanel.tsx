@@ -75,7 +75,7 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
   const [example,setExample]=useState<LabInput>();
-  const [view,setView] = useState<"surface-references"|"references"|"engines"|"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [view,setView] = useState<"graph-references"|"surface-references"|"references"|"engines"|"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
   const [comparisonOpened,setProviderExplorerOpened]=useState(false);
   const [referencesOpened,setReferencesOpened]=useState(false);
@@ -126,6 +126,7 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
       <button type="button" aria-pressed={view==="engines"} onClick={()=>setView("engines")}>Engine diagnostics</button>
       <button type="button" aria-pressed={view==="references"} onClick={()=>{setReferencesOpened(true);setView("references");}}>Quantum checks</button>
       <button type="button" aria-pressed={view==="surface-references"} onClick={()=>setView("surface-references")}>Surface checks</button>
+      <button type="button" aria-pressed={view==="graph-references"} onClick={()=>setView("graph-references")}>Graph checks</button>
       <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
       <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
@@ -163,6 +164,9 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
     <div className="architecture-ast-container" hidden={view!=="api"}>
       {apiOpened&&<CapabilityExplorer/>}
     </div>
+    {view==="graph-references"&&<div className="architecture-ast-container">
+      <ArchitectureReferences graphs open={onReference}/>
+    </div>}
     {view==="surface-references"&&<div className="architecture-ast-container">
       <ArchitectureReferences surfaces open={onReference}/>
     </div>}

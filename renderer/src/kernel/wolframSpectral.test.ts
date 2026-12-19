@@ -135,3 +135,23 @@ it("D-31 independently compares both construction paths and rechecks receipt val
   assert.equal(result.groups.find(g=>!g.passes)?.field,"typed");
   assert.throws(()=>compareReference("surfaceplots",wire));
 });
+it("D-32 checks derivatives in the original parameter and detects altered or missing entries",()=>{
+  const wire=nativeReference("graphplots");
+  assert.equal(compareReference("graphplots",wire).count,144);
+  assert.ok(wire.series.tangent[36]===0&&wire.series.tangent[37]===2);
+  assert.ok(Math.abs(wire.series.tangent.at(-1)!+17/3)<1e-12);
+  wire.series.tangent[1]*=-1;
+  assert.equal(compareReference("graphplots",wire).passes,false);
+  wire.series.position.pop();
+  assert.throws(()=>compareReference("graphplots",wire));
+});
+it("D-33 replays the ordered overlay and rejects a different control grid",()=>{
+  const wire=nativeReference("graphcontrols");
+  assert.equal(compareReference("graphcontrols",wire).count,137);
+  assert.deepEqual(wire.series.geometry,[1,2,2,1,3,4,4,3,0,0,1,0,1,-1,0,1,0]);
+  assert.equal(wire.series.tangent[49],4);
+  wire.series.geometry.reverse();
+  assert.equal(compareReference("graphcontrols",wire).passes,false);
+  wire.grid.reverse();
+  assert.throws(()=>compareReference("graphcontrols",wire));
+});

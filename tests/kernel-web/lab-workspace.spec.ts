@@ -255,3 +255,31 @@ test("Surface commands retain analytic probes and explicitly open a new Surface"
   await expect(lab).toBeHidden();
   await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed","true");
 });
+
+test("Graph commands inspect layers, vary a control and stage an explicit curve",async({page},info)=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  const button=(name:string)=>cell.getByRole("button",{name,exact:true});
+  const chart=cell.getByRole("region",{name:"Graph preview",exact:true});
+  await button("ListPlot").click();
+  await button("Run native command").click();
+  await expect(chart.locator("circle")).toHaveCount(4);
+  await expect(chart.locator("polyline")).toHaveCount(0);
+  await button("Manipulate").click();
+  await expect(chart).toHaveCount(0);
+  await button("Run native command").click();
+  await expect(chart.locator("polyline")).toHaveCount(2);
+  await chart.getByRole("checkbox").first().uncheck();
+  await chart.getByRole("combobox",{name:"Inspect layer"}).selectOption("1");
+  await expect(chart.locator("polyline")).toHaveCount(1);
+  await chart.getByRole("slider",{name:"Manipulate parameter"}).press("End");
+  await chart.getByRole("slider",{name:"Curve probe"}).press("Home");
+  await expect(chart.locator("code")).toContainText("4");
+  await expect(chart.locator("output")).toContainText("Point (0, 1)");
+  await button("Save graph probe").click();
+  await chart.screenshot({path:info.outputPath("native-graph-commands.png")});
+  await button("Review curve in Graph").click();
+  await expect(lab).toBeHidden();
+  await expect(page.getByTestId("workspace-nav-graphs")).toHaveAttribute("aria-pressed","true");
+});

@@ -1,0 +1,8 @@
+.graph-command {margin-top:16px;border-top:1px solid var(--arch-border);font-variant-numeric:tabular-nums}
+.graph-command svg {display:block;width:100%;background:#f8fafc;border-radius:10px}
+.graph-command .graph-command-legend {display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px 0}
+.graph-command .graph-command-legend label {display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.graph-command-legend span {display:inline-block;width:14px;height:4px;border-radius:2px}
+.graph-command input[type=range] {width:100%;display:block;margin:10px 0 16px}
+.graph-command code {display:block;overflow-wrap:anywhere;margin:10px 0}
+.graph-command button {margin:10px 8px 0 0}
