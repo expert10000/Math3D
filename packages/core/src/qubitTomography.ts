@@ -70,3 +70,25 @@ export function reconstructQubit(counts:readonly PauliCounts[]){
   const state=inspectDensity([[(1+z)/2,[x/2,-y/2]],[[x/2,y/2],(1-z)/2]]);
   return {raw,length,vector,state,totals,correction:Math.max(0,length-1)};
 }
+
+/** Simultaneous Hoeffding intervals for independent ±1 observations per basis.
+ * Projection onto the unit ball cannot increase distance to a physical state.
+ * Trace distance between qubits is half the Euclidean Bloch distance. */
+export function assessTomography(counts:readonly PauliCounts[],confidence=.95,reference?:unknown){
+  if(!Number.isFinite(confidence)||confidence<.9||confidence>.999)
+    throw Error("Choose a confidence between 90% and 99.9%.");
+  const fit=reconstructQubit(counts);
+  const widths=fit.totals.map(n=>Math.sqrt(2*Math.log(6/(1-confidence))/n));
+  const intervals=widths.map((w,i)=>({low:Math.max(-1,fit.raw[i]-w),high:Math.min(1,fit.raw[i]+w)}));
+  const bound=Math.min(1,Math.hypot(...widths)/2);
+  if(reference===undefined)return {fit,confidence,intervals,bound,comparison:null};
+  const {vector}=qubitMarginal(reference,0);
+  if(!Array.isArray(reference)||reference.length!==2)throw Error("Compare against one qubit.");
+  const d=Math.hypot(...vector.map((a,i)=>a-fit.vector[i]))/2;
+  const dot=vector.reduce((s,a,i)=>s+a*fit.vector[i],0);
+  const mixed=(v:number[])=>Math.max(0,1-v.reduce((s,x)=>s+x*x,0));
+  const fidelity=(1+dot+Math.sqrt(mixed(vector)*mixed(fit.vector)))/2;
+  return {fit,confidence,intervals,bound,comparison:{
+    vector,distance:Math.min(1,d),fidelity:Math.min(1,Math.max(0,fidelity))
+  }};
+}

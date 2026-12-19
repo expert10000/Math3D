@@ -2,7 +2,7 @@ import {it} from "vitest";
 import assert from "node:assert/strict";
 import {densityFromState} from "../../../packages/core/src/quantumDensity";
 import {measureQubit} from "../../../packages/core/src/quantumChannels";
-import {qubitMarginal,sampleQubit,tomographyAxes,reconstructQubit} from "../../../packages/core/src/qubitTomography";
+import {qubitMarginal,sampleQubit,tomographyAxes,reconstructQubit,assessTomography} from "../../../packages/core/src/qubitTomography";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const q=Math.SQRT1_2;
@@ -47,4 +47,25 @@ it("refuses incomplete, sparse, negative, fractional or empty measurement rows",
   for(const rows of [[],[balanced],new Array(3),[positive,positive,positive,positive]])
     assert.throws(()=>reconstructQubit(rows));
   for(const plus of [-1,0,1.1,100001,NaN])assert.throws(()=>reconstructQubit([balanced,positive,{plus,minus:0}]));
+});
+it("bounds all three means together, clips endpoints and tightens with the square root of the budget",()=>{
+  const counts=[balanced,balanced,positive];
+  const small=assessTomography(counts);
+  const large=assessTomography(counts.map(c=>({plus:c.plus*4,minus:c.minus*4})));
+  near(small.bound,2*large.bound);
+  near(small.intervals[2].high,1);
+  near(small.intervals[2].low,1-Math.sqrt(2*Math.log(120)/100));
+  assert.ok(assessTomography(counts,.99).bound>small.bound);
+  assert.equal(small.comparison,null);
+  for(const c of [.8,1,NaN])assert.throws(()=>assessTomography(counts,c));
+});
+it("compares mixed, pure and orthogonal qubits by trace distance and squared fidelity",()=>{
+  const counts=[balanced,balanced,positive];
+  const same=assessTomography(counts,.95,[[1,0],[0,0]]).comparison!;
+  near(same.fidelity,1);near(same.distance,0);
+  const other=assessTomography(counts,.95,[[0,0],[0,1]]).comparison!;
+  near(other.fidelity,0);near(other.distance,1);
+  const mixed=assessTomography(counts,.95,[[.5,0],[0,.5]]).comparison!;
+  near(mixed.fidelity,.5);near(mixed.distance,.5);
+  assert.throws(()=>assessTomography(counts,.95,bell));
 });
