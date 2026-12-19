@@ -154,7 +154,9 @@ test("Pair tomography recovers joint correlations and separates sampling uncerta
   await expect(pair).toContainText("XY · 4096 shots");
   await pair.getByRole("button",{name:"Raw inversion"}).click();
   await expect(pair.getByRole("button",{name:"Raw inversion"})).toHaveAttribute("aria-pressed","true");
-  await pair.getByRole("button",{name:"Physical fit"}).click();
+  const physical=pair.getByRole("button",{name:"Physical fit",exact:true});
+  await physical.click();
+  await expect(physical).toHaveAttribute("aria-pressed","true");
   await pair.evaluate(node=>node.scrollIntoView({block:"center"}));
   await pair.screenshot({path:info.outputPath("pair-tomography.png")});
   await pair.getByRole("button",{name:"Enter joint counts"}).click();
