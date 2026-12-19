@@ -33,7 +33,7 @@
 .dm-tomo svg {width:100%;max-width:470px;display:block;margin:auto}
 .dm-tomo table[aria-label="Reconstructed density matrix"] {font:13px/1.6 monospace;background:var(--arch-node);border-inline:2px solid currentColor}
 
-.dm-pair-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:18px;margin-top:12px}
+.dm-pair-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(318px,100%),1fr));gap:18px;margin-top:12px}
 .dm-pair-grid>div {min-width:0}
 .dm-pair-grid h4 {margin:8px 0}
 .dm-pair-grid table {font-size:13px}
@@ -44,7 +44,7 @@
 .dm-pair td input::-webkit-inner-spin-button,.dm-pair td input::-webkit-outer-spin-button {appearance:none;margin:0}
 .dm-pair-grid .dm-coefficients td {padding:2px;border:0}
 #kernel-lab-workspace .dm-coefficients button {min-width:0;width:100%;padding:9px 0;font:inherit;color:inherit;border:1px solid transparent}
-#kernel-lab-workspace .dm-coefficients button[aria-pressed=true] {outline:2px solid currentColor;outline-offset:-2px}
+#kernel-lab-workspace .dm-coefficients button[aria-pressed=true] {color:inherit;outline:2px solid currentColor;outline-offset:-2px}
 .dm-pair-grid summary {cursor:pointer;font-weight:600}
 .dm-pair-scroll {overflow:auto}
 .dm-pair-scroll table {table-layout:auto;font:12px/1.5 monospace;white-space:nowrap}
