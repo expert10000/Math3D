@@ -269,12 +269,13 @@ Expect 26 passing stages. With Wolfram alone use `npm run math:wolfram -- --allo
 
 ## Kernel Lab workspace
 
-Choose **Kernel Lab** in the main Math3D navigation. The module has its own toolbar. Use Left and Right, Home or End on the toolbar to change views. Workspace back and forward return to the last view and keep the open notebook in memory. Save a notebook before restarting Math3D. The original Architecture Explorer entry remains available.
+Choose **Kernel Lab** in the main Math3D navigation. The module has its own toolbar. Use Left and Right, Home or End on the toolbar to change views. Workspace back and forward return to the last view and keep the open notebook in memory. Save a notebook before restarting Math3D. Choose **Architecture Explorer** on the main bar for its full workspace. Its Kernel Lab and Notebook buttons use the same live calculator and notebook as the main entry. The compact panel is still available.
 
 | Tool | Example |
 | --- | --- |
 | Calculate | Differentiate x³ − 3x + 1 and move the plot probe to x = 3. Check that the derivative is 24 there. Choose **Add calculation to notebook** to append the original polynomial and operation to the current notebook. |
 | Studies | Explore singular values, rounding error, trajectories, box constraints and moving sections. |
+| Quantum | Choose Pauli X, evolve and move to sample 64. The probability of state 1 reaches one at π/2. |
 | Fields | Solve either Poisson example, inspect the row through a selected point and compare quadrature with discrete integrals. |
 | Notebook | Edit named cells, inspect dependencies, move a or b, run all cells and save or export a Project. A manual run also records the formulas in History. |
 | History | Search recent results and saved calculations, then export filtered JSON. |
@@ -311,3 +312,29 @@ With Wolfram alone use `npm run math:wolfram -- --allow-wolfram --topology --num
 | --statistics | statistics.json checks 16 ordered samples from seed 17 using (37s+11) mod 101, the mean, unbiased sample variance and median. |
 
 Wolfram evaluates the references at machine precision. The receipts report the integer part of the decimal precision and the comparison uses binary64. In **Calculate → Native and Wolfram**, import each JSON receipt individually. The UI reruns the Native comparison and ignores the saved verdict. These fixed cases qualify only their declared inputs and conventions.
+
+### Two-state quantum studies and pinned journeys
+
+The following Native and integration IDs extend the previous roadmap. They cover constant two-state Hamiltonians in the ordered basis |0⟩, |1⟩ with dimensionless ℏ = 1.
+
+- MK-N25 validates a Hermitian matrix and a normalized initial state, then computes the energies and gap. MK-N26 propagates the complex amplitudes including global phase and reports occupations, Bloch coordinates and conservation errors. MK-N27 checks the amplitudes independently with RK4 on the original matrix.
+- MK-I13 exposes the traceless family x σₓ + y σᵧ + z σz and three initial states in **Kernel Lab → Quantum**. MK-I14 links a time slider and draggable probability plot to the Bloch trajectory, both amplitudes and the independent check. MK-I15 exports a Project and recomputes 257 samples and the selected time when reopening it.
+- D-17 checks the Pauli X fixture against Wolfram Eigenvalues and MatrixExp at 17 times. The absolute tolerance is 1e-11 for the energies, real and imaginary components and P(1). In **Studies**, load quantum.json to recompute the comparison. This receipt covers the fixed fixture only.
+- D-18 stores a pinned definition, ordered output hashes, provider versions and checked run records in a Project. In **Architecture Explorer → Journey builder**, run the algebra example and export the pinned Project. Opening it verifies links without executing the definition. Replay requires the original source generation, provider versions and matching results. Run creates a fresh child with the loaded Project ID as parent. The existing receipt replay format remains supported.
+
+From PowerShell 5.1 after building, use UTF-8 output for portable Projects.
+
+```powershell
+node output/math/journey.cjs pin tools/math/algebra.math | Set-Content -Encoding UTF8 first.json
+node output/math/journey.cjs inspect-project first.json
+node output/math/journey.cjs replay-project first.json | Set-Content -Encoding UTF8 child.json
+node output/math/journey.cjs rerun-project child.json | Set-Content -Encoding UTF8 fresh.json
+```
+
+With a licensed local Wolfram Engine, run the two new checks plus the five baseline stages. The second check writes journey.math3d.project.json and journey-replay.math3d.project.json alongside the receipts. It integrates x² twice with separate job IDs and verifies the parent link.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --quantum --pinned-journey
+```
+
+Add `--topology --numerics --profiles` for all stages except the Sage comparison. With both providers configured, use `--algebra --allow-sage --numerics --profiles --quantum --pinned-journey` alongside `--allow-wolfram` for all 34 stages. A simulated provider run checks the protocol only. Keep the final complete.json and the matching Git revision for live verification.

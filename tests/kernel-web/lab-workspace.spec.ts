@@ -79,3 +79,39 @@ test("Architecture Explorer shares the full calculator and notebook with main na
   await page.getByRole("button",{name:"Workspace forward",exact:true}).click();
   await expect(lab.getByLabel("Notebook title")).toHaveValue("Architecture handoff");
 });
+
+test("Pauli X links the probability and Bloch plots and restores the selected sample",async({page})=>{
+  await page.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Quantum"}).click();
+  const panel=page.getByRole("region",{name:"Two-state quantum study"});
+  await panel.getByRole("button",{name:"Pauli X"}).click();
+  await panel.getByRole("button",{name:"Evolve state"}).click();
+  const slider=panel.getByRole("slider",{name:"Time sample"});
+  await slider.fill("64");
+  await expect(panel.getByText(/^t = .*P\(1\) = 1$/)).toBeVisible();
+  await expect(panel.getByRole("img",{name:/Projected Bloch/})).toBeVisible();
+  const ready=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Export quantum Project"}).click();
+  const file=await (await ready).path();
+  await panel.getByRole("button",{name:"Pauli Z"}).click();
+  await expect(slider).toHaveCount(0);
+  await panel.getByLabel("Replay quantum Project").setInputFiles(file!);
+  await expect(slider).toHaveValue("64");
+  await expect(panel.getByText(/^t = .*P\(1\) = 1$/)).toBeVisible();
+});
+
+test("Journey builder opens pins without execution and replays a linked child",async({page})=>{
+  await page.getByTestId("workspace-nav-architecture").click();
+  await page.getByTestId("architecture-workspace-panel").getByRole("button",{name:"Journey builder"}).click();
+  const panel=page.getByRole("region",{name:"Scientific journey"});
+  await panel.getByRole("button",{name:"Run journey"}).click();
+  const ready=page.waitForEvent("download");
+  await panel.getByRole("link",{name:"Export pinned Project"}).click();
+  const file=await (await ready).path();
+  await panel.getByRole("button",{name:"Torus example"}).click();
+  await panel.getByLabel("Open pinned Project").setInputFiles(file!);
+  await expect(panel.getByText(/^Pins opened/)).toBeVisible();
+  await expect(panel.getByText("Job and provenance")).toHaveCount(0);
+  await panel.getByRole("button",{name:"Replay journey"}).click();
+  await expect(panel.getByText("Replay matched",{exact:true})).toBeVisible();
+  await expect(panel.getByText(/^Parent sha256:/)).toBeVisible();
+});
