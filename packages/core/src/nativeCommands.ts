@@ -1,3 +1,4 @@
+import { parseLanguage } from "./languageParser";
 import { commandHandlers, commandRegistry, planCommand } from "./languageRegistry";
 import { runNumericCommand, type NativeCommandContext } from "./nativeNumericCommands";
 import { items } from "./nativePlotSyntax";
@@ -6,6 +7,10 @@ export { nativeMatrixExamples, type NativeCommandContext } from "./nativeNumeric
 /** Numeric infix expressions retain their original precedence and context. */
 export function runNativeCommand(source: string, context?: NativeCommandContext) {
   if (typeof source !== "string" || source.length > 1024) throw Error("Use at most 1024 characters.");
+  const parsed = parseLanguage(source);
+  if (parsed.root.args.length !== 1 || parsed.suppressed) throw Error("LANG004 Expected one command.");
+  if (parsed.comments.length)
+    source = parsed.comments.reduceRight((s, c) => s.slice(0, c.start) + " " + s.slice(c.end), source);
   const name = /^\s*([A-Za-z][A-Za-z0-9]*)\s*\[/.exec(source)?.[1];
   if (!name || context) return runNumericCommand(source, context);
   const entry = commandRegistry.find((d) => d.head === name);
