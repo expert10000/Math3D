@@ -1,4 +1,5 @@
-import {useState,useSyncExternalStore} from "react";
+import {routeDecision,runExampleRoute,type RouteTrace} from "../kernel/engineRoute";
+import {useEffect,useState,useSyncExternalStore} from "react";
 import {capabilities,supported,type Method} from "@math3d/core/mathExecution";
 import {type LabInput} from "../kernel/kernelLab";
 import {engineExamples} from "../kernel/engineExamples";
@@ -17,7 +18,8 @@ export function ArchitectureEngines({open,openSpectral}:{open:(example:LabInput)
   const request=parseOperation(text,method,domain);
   const plan=previewMathRoute(request,policy,inventory);
   const bridge=typeof window==="undefined"?undefined:window.mathExecution;
-  const busy=scanning||testing;
+  const [routing,setRouting]=useState(false);
+  const busy=scanning||testing||routing;
   return <section className="arch-engines" aria-label="Live mathematical engines">
     <article>
       <h3>Execution path</h3>
@@ -35,6 +37,7 @@ export function ArchitectureEngines({open,openSpectral}:{open:(example:LabInput)
         <button type="button" disabled={busy} onClick={()=>void testEngines(index,bridge)}>Compare available engines</button>
         {testing&&<button type="button" onClick={cancelEngineTests}>Cancel comparison</button>}
       </div>
+      <ReferenceRoute key={index} index={index} busy={busy} setRouting={setRouting}/>
       <p>Each diagnostic pins one eligible provider, disables fallback and checks the same exact reference. Elapsed time includes dispatch and verification.</p>
       <div className="arch-engine-scroll">
         <table aria-label="Performance and accuracy">
@@ -78,5 +81,53 @@ export function ArchitectureEngines({open,openSpectral}:{open:(example:LabInput)
         </table>
       </div>
     </article>
+  </section>;
+}
+
+function ReferenceRoute({index,busy,setRouting}:{index:number;busy:boolean;setRouting:(active:boolean)=>void}){
+  const {inventory,policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const [task,setTask]=useState<AbortController>();
+  const [last,save]=useState<Awaited<ReturnType<typeof runExampleRoute>>>();
+  const [trace,show]=useState<RouteTrace[]>([]);
+  const [error,warn]=useState("");
+  useEffect(()=>{
+    if(!task)return;
+    const unsubscribe=subscribeRuntime(()=>{
+      const now=runtimeSnapshot();
+      if(inventory!==now.inventory||policy!==now.policy||now.scanning||now.testing)task.abort();
+    });
+    return ()=>{unsubscribe();task.abort();};
+  },[task,inventory,policy]);
+  const {timed,plan,timings}=routeDecision(index,policy,inventory);
+  async function start(strict:boolean){
+    const controller=new AbortController();
+    setTask(controller);setRouting(true);warn("");show([]);
+    try{
+      const result=await runExampleRoute(index,policy,inventory,window.mathExecution,controller.signal,
+        strict?last?.record:undefined,show);
+      controller.signal.throwIfAborted();
+      save(result);
+    }catch(e){warn(controller.signal.aborted?"Route cancelled":String(e));}
+    finally{setTask(undefined);setRouting(false);}
+  }
+  const run=last?.record.run;
+  return <section aria-label="Reference routing" style={{overflowWrap:"anywhere"}}>
+    <h4>New run or strict replay</h4>
+    <p>Auto uses the lowest median after three successful comparisons per eligible engine in ten minutes.
+      Discovery and policy changes reset the samples.</p>
+    <p>{timings.filter(t=>inventory[t.provider]?.available).map(t=>
+      t.provider+" "+t.count+"/3"+(t.median===null?"":" · "+t.median.toFixed(2)+" ms")).join(" / ")}</p>
+    <p>New route · {timed?"Measured median":"Policy order"} · {plan.blocked??plan.order.join(" → ")}</p>
+    <div className="architecture-nav-actions">
+      <button type="button" disabled={busy||!!plan.blocked} onClick={()=>void start(false)}>Run new route</button>
+      <button type="button" disabled={busy||!last} onClick={()=>void start(true)}>Replay pinned</button>
+      {task&&<button type="button" onClick={()=>task.abort()}>Cancel route</button>}
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    {trace.length>0&&<ol aria-label="Latest attempts">{trace.map((t,i)=>
+      <li key={i}>{t.engine} {t.version} · {t.outcome} · {t.id}</li>)}</ol>}
+    {run&&<p role="status">Last verified · {last.selection} · final engine {run.primary.backendId} {run.primary.backendVersion}
+      {" · "}{JSON.stringify(run.primary.output.value)} · {run.primary.jobId}
+      {run.fallback&&" · "+run.fallback}{last.parentJob&&" · replay of "+last.parentJob}</p>}
   </section>;
 }

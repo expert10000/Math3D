@@ -1,3 +1,4 @@
+import {rememberTrial,routeDecision,runExampleRoute} from "../../renderer/src/kernel/engineRoute";
 import {compareReference,type ReferenceKind} from "../../renderer/src/kernel/wolframSpectral";
 import {benchmarkWorker} from "./benchmarkWorker";
 import {engineHealth} from "../../renderer/src/kernel/engineHealth";
@@ -40,6 +41,7 @@ import type { Request } from "../../packages/core/src/mathExecution";
 const references:ReferenceKind[]=[];
 if(process.argv.includes("--spectral"))references.push("spectral");
 if(process.argv.includes("--density"))references.push("density");
+const routing=process.argv.includes("--routing");
 const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
 const quantum=process.argv.includes("--quantum");
@@ -54,7 +56,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"")+(references.includes("density")?" + D-22":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"")+(references.includes("density")?" + D-22":"")+(routing?" + D-23–24":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -284,6 +286,45 @@ async function qualify() {
       if(!health.ready||health.tested!=="Verified"||offline.ready||offline.permitted)
         throw Error("Inconsistent Wolfram diagnostics.");
       return {health,offline,version:numericVersion};
+    });
+  }
+  if(routing){
+    const inventory={...local,wolfram:{available:true,version:numericVersion}};
+    const policy={...defaults,offline:false,exact:true};
+    const bridge:MathBridge={
+      probe:async()=>inventory.wolfram,
+      run:async(p,id,request)=>{
+        signal.throwIfAborted();
+        if(p!=="wolfram")throw Error("Unexpected route provider");
+        return invokeWorker(owner,root,false,p,id,request,true,permission);
+      },
+      cancel:async()=>{owner.emit("destroyed");},
+    };
+    const evidence=await check("validated-routing",async()=>{
+      const trials=[];
+      for(let i=0;i<3;i++)for(const provider of ["native","wolfram"] as const){
+        const start=performance.now();
+        const {record}=await runExampleRoute(0,{...policy,provider},inventory,bridge,signal);
+        const elapsedMs=performance.now()-start;
+        const job=record.run.primary;
+        if(job.backendId!==provider)throw Error("Unexpected trial engine");
+        rememberTrial(inventory,provider,{example:0,version:job.backendVersion,
+          elapsedMs,passed:true,result:job.output.value,job:job.jobId,message:"Exact match"});
+        trials.push({record,elapsedMs});
+      }
+      const decision=routeDecision(0,policy,inventory);
+      if(!decision.timed||new Set(trials.map(t=>t.record.run.primary.jobId)).size!==6)
+        throw Error("Incomplete validated timings");
+      return {trials,timings:decision.timings,order:decision.plan.order};
+    });
+    await check("strict-replay",async()=>{
+      const original=evidence.trials[5].record;
+      const replay=await runExampleRoute(0,policy,inventory,bridge,signal,original);
+      const fresh=await runExampleRoute(0,policy,inventory,bridge,signal);
+      if(replay.record.run.primary.backendId!=="wolfram"||replay.parentJob!==original.run.primary.jobId||
+         replay.trace.length!==1||fresh.selection!=="median"||fresh.record.run.primary.backendId!==evidence.order[0]||
+         fresh.record.run.primary.jobId===replay.record.run.primary.jobId)throw Error("Route identity mismatch");
+      return {replay,fresh};
     });
   }
   for(const kind of references)await check(kind,async()=>{

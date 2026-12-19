@@ -12,3 +12,12 @@
 .dm-map span {position:absolute;inset:0;border-radius:5px}
 .dm-map i {display:block;position:absolute;left:50%;width:36%;height:2px;background:white;box-shadow:0 0 2px #123;transform-origin:left}
 .dm-map p {text-align:center}
+
+.dm-channel {grid-column:1/-1}
+.dm-bars {display:grid;gap:7px;max-height:265px;overflow:auto;margin:10px 0}
+.dm-bars>div {display:grid;grid-template-columns:6ch minmax(38px,1fr) minmax(90px,auto);align-items:center;gap:8px;font-size:12px}
+.dm-bars span {display:grid;gap:3px;background:var(--arch-node);border-radius:4px;overflow:hidden}
+.dm-bars i {height:6px;display:block;background:var(--arch-accent)}
+.dm-bars i+i {background:#d17c28}
+.dm-readouts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:20px;margin-top:16px;border-top:1px solid var(--arch-border);padding-top:12px}
+.dm-readouts>div {min-width:0}

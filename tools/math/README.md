@@ -409,3 +409,46 @@ This runs the five baseline stages plus D-21 and D-22. Use either flag individua
 Select **Load spectral.json** or **Load density.json** from the printed run folder. The browser recomputes Native values and ignores the stored verdict. The comparison uses absolute error at most 1e-10 per real component. Rows are in sample order, then row-major order, with complex components paired real then imaginary. Use **Mismatches only** and **Inspect largest difference** to isolate a discrepancy. Imported provenance labels are unverified. Keep complete.json alongside the original receipts and commit for live qualification. A failed comparison saves a separate mismatch report and stops the run.
 
 Direct web links **?lab=density**, **?lab=spectral** and **?lab=architecture** open the mathematical workspaces without the 3D viewer. In browsers where WebGL 2 cannot start, the app offers the same two workspaces and a full-app retry. The full desktop startup path is unchanged.
+
+### Local channels and measurement in Density
+
+Open Kernel Lab → Density with a Bell pair. Choose amplitude damping, qubit 1 and
+strength 1. The selected qubit now has Z expectation 1. Measure X to see two
+equally probable outcomes, then expand the conditional basis probabilities.
+Setting strength to zero gives trace distance zero and success probability 1/2.
+Save the study to session history to retain the selected settings and results.
+
+MK-N34–36 and MK-I22–24 support one through four qubits with the most significant
+bit numbered zero. The channel acts on the prepared density matrix after the
+optional white noise step. Measurement reports the two conditional joint states
+and the state after discarding the outcome. At probabilities at or below 10⁻¹²
+conditional normalization is suppressed. The Helstrom comparison assumes equal
+prior probabilities for one copy of the input or output, before measurement.
+
+### D-23 and D-24 in Architecture Explorer
+
+In Engine diagnostics, discover the local runtimes and compare the selected
+example three times. Run new route uses the lowest median only in Auto mode
+when every eligible provider has three distinct verified jobs on that example
+and version in the last ten minutes. Otherwise policy order applies. A failed
+diagnostic excludes that engine for the example until a successful retest or
+new discovery. Discovery and policy changes invalidate timings. The browser
+has Native only. These choices apply to the three fixed diagnostic examples.
+Ordinary calculations retain the saved routing policy.
+
+Replay pinned requires the previous actual engine and version, an intact record,
+the same request and permission under the current policy. It never falls back.
+A new run can use the existing optional busy-worker retry. Both modes show job
+IDs and attempts. Changing the demonstration clears the replay target.
+
+For local development with an activated Wolfram Engine, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --routing
+```
+
+This runs the baseline, records three checked Native and three checked Wolfram
+derivatives in validated-routing.json, replays a pinned Wolfram job and starts
+a fresh Auto job in strict-replay.json. Either engine may win the timing test.
+The receipts cover routing for the fixed derivative. They do not compare the
+channel algorithms against Wolfram.
