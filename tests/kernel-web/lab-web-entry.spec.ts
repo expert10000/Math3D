@@ -93,3 +93,44 @@ test("Process inspection links Choi rank, Bloch probes and channel order",async(
   await expect(study).toContainText("Average fidelity to identity1");
   await study.screenshot({path:info.outputPath("process-study.png")});
 });
+
+test("Tomography reconstructs counts, reports projection and keeps edited measurements",async({page},info)=>{
+  await page.goto("/?lab=density");
+  const panel=page.getByRole("region",{name:"Qubit tomography",exact:true});
+  const toggle=panel.getByRole("button",{name:"Qubit tomography",exact:true});
+  await toggle.click();
+  const counts=panel.getByRole("table",{name:"Pauli outcome counts"});
+  const seed=panel.getByRole("spinbutton",{name:"Seed"});
+  const original=await counts.innerText();
+  await panel.getByRole("button",{name:"Next sample"}).click();
+  await expect(seed).toHaveValue("43");
+  expect(await counts.innerText()).not.toBe(original);
+  await seed.fill("42");
+  await expect.poll(()=>counts.innerText()).toBe(original);
+  await expect(panel).toContainText("Squared fidelity");
+  await panel.getByRole("button",{name:"Enter counts"}).click();
+  for(const axis of ["X","Y","Z"]){
+    await panel.getByRole("spinbutton",{name:axis+" plus"}).fill("100");
+    await panel.getByRole("spinbutton",{name:axis+" minus"}).fill("0");
+  }
+  await expect(panel).toContainText("Outside the Bloch sphere");
+  await expect(panel).not.toContainText("Squared fidelity");
+  const save=panel.getByRole("button",{name:"Save tomography"});
+  await save.click();
+  await expect(panel.getByRole("status")).toContainText("Saved to history");
+  await panel.getByRole("combobox",{name:"Confidence level"}).selectOption("0.99");
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  const plus=panel.getByRole("spinbutton",{name:"Y plus"});
+  await plus.fill("");
+  await expect(panel.getByRole("alert")).toContainText("Y counts");
+  await expect(save).toHaveCount(0);
+  await plus.fill("70");
+  await panel.getByRole("spinbutton",{name:"Y minus"}).fill("30");
+  await toggle.click();
+  await toggle.click();
+  await expect(plus).toHaveValue("70");
+  await expect(panel.getByRole("table",{name:"Simultaneous Pauli intervals"})).toBeVisible();
+  await panel.screenshot({path:info.outputPath("tomography.png")});
+  await page.setViewportSize({width:412,height:850});
+  expect(await panel.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+});

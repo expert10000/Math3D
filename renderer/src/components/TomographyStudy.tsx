@@ -7,17 +7,19 @@ type Rows={plus:string;minus:string}[];
 const read=(value:string)=>value.trim()===""?NaN:Number(value);
 const fmt=(x:number)=>Math.abs(x)<1e-12?"0":Number(x.toPrecision(5)).toString();
 export function TomographyStudy(input:Input){
-  const [open,toggle]=useState(false);
+  const [open,toggle]=useState<boolean>();
   return <section aria-label="Qubit tomography" className="dm-tomo">
-    <button type="button" aria-expanded={open} onClick={()=>toggle(!open)}>Qubit tomography</button>
-    {open&&<Experiment {...input}/>}
+    <button type="button" aria-expanded={!!open} onClick={()=>toggle(!open)}>Qubit tomography</button>
+    {open!==undefined&&<div hidden={!open}><Experiment {...input}/></div>}
   </section>;
 }
 
 function Experiment({matrix,target}:Input){
   const [confidence,choose]=useState(.95);
   const [saved,save]=useState<Assessment>();
-  const [manual,edit]=useState<Rows>();
+  const [entered,edit]=useState<Rows>();
+  const [editing,setEditing]=useState(false);
+  const manual=editing?entered:undefined;
   const [budget,setBudget]=useState("512");
   const [seed,setSeed]=useState("42");
   const sample=useMemo(()=>{
@@ -37,8 +39,11 @@ function Experiment({matrix,target}:Input){
     <p>{manual?"Manual counts are independent of the prepared state. Each row may have its own total.":
       "Simulating qubit "+target+" after the first noise channel. Each measurement uses a fresh copy."}</p>
     <div className="dm-actions">
-      <button type="button" aria-pressed={!manual} onClick={()=>edit(undefined)}>Simulate counts</button>
-      <button type="button" aria-pressed={!!manual} onClick={()=>edit(rows??tomographyAxes.map(()=>({plus:"",minus:""})))}>Enter counts</button>
+      <button type="button" aria-pressed={!manual} onClick={()=>setEditing(false)}>Simulate counts</button>
+      <button type="button" aria-pressed={!!manual} onClick={()=>{
+        if(!entered)edit(rows??tomographyAxes.map(()=>({plus:"",minus:""})));
+        setEditing(true);
+      }}>Enter counts</button>
     </div>
     {!manual&&<div className="dm-actions">
       <label>Shots per axis <input type="number" min="1" max="100000" value={budget} onChange={e=>setBudget(e.target.value)}/></label>
