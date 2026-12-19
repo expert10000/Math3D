@@ -7,3 +7,7 @@ L04-A–E. Keep UTF-16 spans, nested comments, original token spellings, precede
 ### MK-L05 Lower scoped commands and exact arithmetic into validated v1 expressions
 
 L05-A–E. Keep decimal precision tags, symbolic constants, source spans, scoped assumptions, unit annotations and shapes. Graphics coordinates have their own validation. All 12 language tests passed, including v1 serialization and hash replay.
+
+### MK-L06 Plan effects, validate provider payloads and reject stale work
+
+L06-A–E. Inspect nested commands and stage revision-bound intent without project mutation. External candidates require explicit domain and policy and a validated polynomial payload. All 16 language tests passed, including each LANG001–010 diagnostic. Execution and write authorization remain separate.

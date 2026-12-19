@@ -28,12 +28,12 @@ export type LanguageCode =
   | "LANG009"
   | "LANG010";
 export class LanguageError extends Error {
-  constructor(
-    readonly code: LanguageCode,
-    message: string,
-    readonly span: LanguageSpan,
-  ) {
+  readonly code: LanguageCode;
+  readonly span: LanguageSpan;
+  constructor(code: LanguageCode, message: string, span: LanguageSpan) {
     super(code + " at " + span.line + ":" + span.column + " · " + message);
+    this.code = code;
+    this.span = span;
   }
 }
 export const syntaxLimits = Object.freeze({ characters: 4096, tokens: 768, depth: 48 });
