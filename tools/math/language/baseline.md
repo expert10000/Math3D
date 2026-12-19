@@ -29,3 +29,9 @@ The heads form one ancestry chain. The tree at 1193197 equals that at 5f03864. A
 | Providers | mathRuntime and mathProviders own local and optional routes. Scientific discovery uses SCIENTIFIC_CAPABILITY_REGISTRY. | Native commands stay local, independent of provider preferences. |
 
 The generated inventory separates broker contracts from direct exports and command adapters. Fixture keys, inputs and text oracles come from the supplied v2 proposal. Never execute oracle strings. Run the generator from the repository root after installing renderer dependencies.
+
+## MK-L02 · document boundary
+
+Use UTF-8 bytes and optional sidecar metadata. Preserve the host extension and bytes on an unchanged save. A Math3D v1 document declares WL-Core and any additional profiles. Unknown required extensions or future versions prevent evaluation. Unknown advisory metadata survives. A paste needs a selected grammar. The host keeps one draft and undo stack per source ID and a separate session ID. Changing the active tab only selects a buffer.
+
+Store portable finite JSON values with typed AST and graphics tags. Encode exact integers and fractions as decimal strings in the existing mathematical AST. A snapshot holds values and a source hash, never executable callbacks. Keep source revisions and display snapshots separate. No history replay, provider calls or project changes on load.
