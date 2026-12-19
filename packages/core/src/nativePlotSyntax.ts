@@ -43,8 +43,9 @@ function formula(tokens:string[],names:string[],bindings:string[]=['u','v']){
   if(pos!==tokens.length)throw Error("Unexpected token in plot expression.");
   return result;
 }
-function constant(tokens:string[]){
-  const parsed=parseMathematicalExpression(formula(tokens,[]).replaceAll("log(","ln("));
+function constant(tokens:string[]){return boundConstant(tokens,[],[]);}
+export function boundConstant(tokens:string[],names:string[],bindings:string[]){
+  const parsed=parseMathematicalExpression(formula(tokens,names,bindings).replaceAll("log(","ln("));
   if(!parsed.ok)throw Error("Expected a constant bound or probe coordinate.");
   const value=compileMathematicalNumericExpression(parsed.ast).evaluate().value;
   if(typeof value!=="number"||!Number.isFinite(value))throw Error("Use finite real bounds and probe coordinates.");

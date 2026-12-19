@@ -830,3 +830,61 @@ Keep graphplots.json, graphcontrols.json and complete.json with the tested
 commit. In **Architecture Explorer → Graph checks**, choose the corresponding
 experiment and load its receipt. The comparison reconstructs native values
 and checks every component against an absolute tolerance of 1e-10.
+
+### MK-N58–60 and MK-I46–48 · Native 3D commands
+
+Open **Kernel Lab → Commands**, choose a 3D example or run one expression.
+
+```wl
+Graphics3D[{Sphere[],Cuboid[{2,0,0},{3,1,2}]}]
+Graphics3D[{Cylinder[{{0,0,0},{0,0,3}},.5],Cone[{{0,0,3},{0,0,5}},1]}]
+Graphics3D[{RGBColor[.2,.5,.8],Tube[{{0,0,0},{1,0,0},{1,1,2}},.1]}]
+Graphics3D[{Point[{0,0,1}],Line[{{0,0,0},{1,1,1}}],Polygon[{{0,0,0},{1,0,0},{0,1,0}}]}]
+Show[Graphics3D[Rotate[Cuboid[],Pi/4,{0,0,1}]],Graphics3D[Translate[Sphere[],{2,0,0}]]]
+Scale[Sphere[{2,0,0},1],2,{0,0,0}]
+Manipulate[Graphics3D[Sphere[{0,0,0},r]],{r,.5,5}]
+```
+
+- MK-N58–59 resolve native solids, points and paths. A cylinder or cone takes
+  two endpoints and an optional radius. The first cone endpoint is its base.
+  For each closed solid the cell reports enclosed volume, total area and
+  volume centroid. Overlapping objects remain separate.
+- MK-N60 applies inner transforms first. Rotate takes a radian angle, a
+  nonzero axis and an optional pivot. Scale accepts a positive uniform factor
+  and an optional pivot. Both default to the center of the group bounds.
+  One outer Manipulate binds a real parameter. Show combines Graphics3D values.
+- MK-I46 renders an orthographic preview with orbit, elevation and zoom.
+  Running a command leaves the project unchanged. Save 3D study records the
+  source, current control and camera settings with the measures in history.
+- MK-I47 **Add to Geometry** creates new objects at the current setting.
+  Spheres, boxes, circular cylinders and cones use the gallery factory.
+  Other primitives enter as editable mesh objects. **Open Mesh snapshot**
+  opens the entire batch in Mesh as detached indexed triangles. Points and
+  lines have display thickness. Tubes use flat caps and a polygonal sweep.
+- MK-I48 **Geometry → Properties → Native 3D command** reconstructs a
+  supported primitive from its applied dimensions and world transform.
+  **Apply to object** updates one same-type object and keeps its identity,
+  name, material and tessellation parameters. The canonical command folds
+  supported scales into dimensions. Locked objects and pending parameter
+  drafts block command edits. Frusta, noncircular profiles and open
+  cylinders or cones cannot round-trip here.
+
+The supported subset accepts up to 1024 characters, 256 tokens and 16
+primitives. Use strictly convex planar polygons. The preview sorts triangles
+by depth, so transparency and intersecting objects may show overlap artifacts.
+Scene Script and the Surface document workflow remain separate.
+
+### D-34 and D-35 · Independent solid checks
+
+In an unpackaged checkout with an activated local Wolfram Engine, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --solids3d --transforms3d
+```
+
+D-34 checks 80 measurements across four region types at four sizes.
+D-35 transforms 165 landmark coordinates at five angles with distinct scale
+and rotation pivots. The fixed scripts receive no editor input. Preserve
+solids3d.json, transforms3d.json and complete.json with the tested commit.
+Use **Architecture Explorer → Solid checks** to recompute the native values
+and compare the raw entries at an absolute tolerance of 1e-10.

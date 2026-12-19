@@ -155,3 +155,20 @@ it("D-33 replays the ordered overlay and rejects a different control grid",()=>{
   wire.grid.reverse();
   assert.throws(()=>compareReference("graphcontrols",wire));
 });
+it("D-34 measures oblique solids and rejects an altered cone centroid",()=>{
+  const wire=nativeReference("solids3d");
+  assert.equal(compareReference("solids3d",wire).count,80);
+  assert.ok(Math.abs(wire.series.volume[6]-5*Math.PI)<1e-11);
+  assert.ok([0,.75,2].every((x,i)=>Math.abs(wire.series.centroid[9+i]-x)<1e-12));
+  wire.series.centroid[11]=3;
+  assert.equal(compareReference("solids3d",wire).passes,false);
+});
+it("D-35 rechecks corner order and rejects an incomplete axis record",()=>{
+  const wire=nativeReference("transforms3d");
+  assert.equal(compareReference("transforms3d",wire).count,165);
+  assert.deepEqual(wire.series.corners.slice(0,3),[1.5,-1,3]);
+  wire.series.corners.reverse();
+  assert.equal(compareReference("transforms3d",wire).passes,false);
+  wire.series.axis.pop();
+  assert.throws(()=>compareReference("transforms3d",wire));
+});

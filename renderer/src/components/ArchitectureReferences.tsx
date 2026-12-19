@@ -3,6 +3,10 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  solids3d:{title:"D-34 · Solid regions",input:"Sphere, box, tilted cylinder and cone",detail:"Four sizes per shape. Check enclosed volume, total surface area and centroid.",
+    native:"Closed solid formulas in world coordinates",external:"Volume, SurfaceArea and RegionCentroid",lab:"Commands"},
+  transforms3d:{title:"D-35 · Composition",input:"Scale, rotate and translate about different pivots",detail:"Five angles. Check eight cuboid corners, both cone endpoints and the centroid.",
+    native:"Compose frames with Show and nested transforms",external:"Transformation functions applied to original points",lab:"Commands"},
   graphplots:{title:"D-32 · Curve probes",input:"Sine, cosine, figure eight and log polynomial",detail:"Nine positions and derivatives per curve. Derivatives use the original variable.",
     native:"Held expressions and automatic derivatives",external:"Differentiate symbolically before sampling",lab:"Commands"},
   graphcontrols:{title:"D-33 · Controls and overlays",input:"Two curves, five settings and one static overlay",detail:"Both curves at 0, π/4 and 2π/3. Scatter points, circle and polygon follow drawing order.",
@@ -35,11 +39,11 @@ const experiments={
 const display=(x:number)=>Number(x.toPrecision(8)).toString();
 type Replay=ReturnType<typeof readReferenceFile>;
 
-export function ArchitectureReferences({open,surfaces=false,graphs=false}:{graphs?:boolean;surfaces?:boolean;open?:(kind:LabTarget)=>void}){
-  const [kind,choose]=useState<ReferenceKind>(graphs?"graphplots":surfaces?"surfaceplots":"spectral");
-  return <section className="arch-ref" aria-label={graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
+export function ArchitectureReferences({open,surfaces=false,graphs=false,solids=false}:{solids?:boolean;graphs?:boolean;surfaces?:boolean;open?:(kind:LabTarget)=>void}){
+  const [kind,choose]=useState<ReferenceKind>(solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
+  return <section className="arch-ref" aria-label={solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -78,7 +82,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>

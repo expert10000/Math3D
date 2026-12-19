@@ -13,6 +13,13 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeSolid*.ts"
+      - "renderer/src/components/SolidCommandView.*"
+      - "renderer/src/components/SolidInspector.tsx"
+      - "renderer/src/math/nativeSolidCommands.test.ts"
+      - "renderer/src/kernel/wolframSolidCommands.ts"
+      - "wolfram/solids3d.wls"
+      - "wolfram/transforms3d.wls"
       - "packages/core/src/nativeGraphCommands.ts"
       - "packages/core/src/nativePlotSyntax.ts"
       - "renderer/src/components/GraphCommandView.*"
@@ -90,6 +97,13 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeSolid*.ts"
+      - "renderer/src/components/SolidCommandView.*"
+      - "renderer/src/components/SolidInspector.tsx"
+      - "renderer/src/math/nativeSolidCommands.test.ts"
+      - "renderer/src/kernel/wolframSolidCommands.ts"
+      - "wolfram/solids3d.wls"
+      - "wolfram/transforms3d.wls"
       - "packages/core/src/nativeGraphCommands.ts"
       - "packages/core/src/nativePlotSyntax.ts"
       - "renderer/src/components/GraphCommandView.*"
@@ -259,6 +273,7 @@ jobs:
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
+          src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts
           src/math/nativeSurfaceCommands.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
