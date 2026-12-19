@@ -47,3 +47,7 @@ The reference suite passed 17 tests, including 27 reduction values and negative 
 ### Qualify native registry examples across planning and execution
 
 Verified all 71 advertised examples through both planner and editor. Covered mixed decimal arithmetic, curve lists, unsupported assumptions and derivative bounds. Combined with the viewport fix and project-open tests, the selected native, Geometry, Scene Script, Journey and Notebook suites passed 838 tests across 58 files.
+
+### Target the accessible Assumption combobox in Kernel Lab acceptance
+
+The browser exposed the correct name and role. A label-text query also read the option strings. The role and name query passed along with the editable Factor journey.

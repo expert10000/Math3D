@@ -379,7 +379,7 @@ test("Exact arithmetic and guarded simplification remain inspectable",async({pag
   await source.fill("Simplify[Sqrt[x^2]]");
   await run.click();
   await expect(cell.getByLabel("Command result")).toHaveText("Abs[x]");
-  await cell.getByLabel("Assumption",{exact:true}).selectOption("x>0");
+  await cell.getByRole("combobox",{name:"Assumption",exact:true}).selectOption("x>0");
   await expect(source).toHaveValue("Simplify[Sqrt[x^2],x>0]");
   await expect(cell.getByLabel("Command result")).toHaveText("x");
   await cell.getByLabel("Symbolic probe").press("Home");
