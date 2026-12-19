@@ -423,3 +423,4 @@ export * from "./nativeSolidMesh";
 export * from "./nativeSolidGeometry";
 export * from "./languageDocument";
 export * from "./languageRegistry";
+export * from "./nativeSymbolicCommands";

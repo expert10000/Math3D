@@ -1,0 +1,25 @@
+import {expect,it} from "vitest";
+import {runNativeCommand} from "../../../packages/core/src/nativeCommands";
+import {exploreCommands,planCommand} from "../../../packages/core/src/languageRegistry";
+import {probeSymbolic} from "../../../packages/core/src/nativeSymbolicCommands";
+
+function evaluate(source:string){
+  const value=runNativeCommand(source);
+  if(!value||typeof value!=="object"||!("kind" in value)||value.kind!=="Symbolic")throw Error("Expected symbolic result");
+  return value;
+}
+it("WL032–033 share the native differentiator with the planner and explorer",()=>{
+  const plan=planCommand({head:"D",arity:2});
+  expect(plan.entry).toBe(exploreCommands("D").find(e=>e.head==="D"));
+  expect(plan.provider).toBe("native");
+  expect(plan.entry.operation).toBe("math.symbolic.differentiate");
+  expect(evaluate("D[Sin[x],x]").display).toBe("Cos[x]");
+  expect(evaluate("D[x^4,{x,2}]").display).toBe("12*x^2");
+  expect(evaluate("D[-x^2,x]").display).toBe("-2*x");
+  const chain=evaluate("D[Sin[x^2],x]");
+  expect(probeSymbolic(chain,2)).toBeCloseTo(4*Math.cos(4),12);
+  for(const s of ["D[Log[x],x]","D[x,{x,5}]","D[x,y]","D[x,{x,0}]","D[x,x];Run[1]","d[x,x]","D[1.1*x,x]"])
+    expect(()=>evaluate(s)).toThrow();
+  expect(()=>evaluate("D[x]")).toThrow(/LANG002/);
+  expect(()=>evaluate("D[x,x,Foo->True]")).toThrow(/LANG003/);
+});

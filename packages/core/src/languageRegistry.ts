@@ -1,3 +1,4 @@
+import {runSymbolicCommand} from "./nativeSymbolicCommands";
 import {languageFixtures} from "./languageFixtures";
 import {validateReservedHeads,type LanguageEffect,type LanguageProfile} from "./languageDocument";
 import {getNativeMathematicalOperation} from "./nativeMathematicalOperationRegistry";
@@ -8,7 +9,7 @@ import {runSurfaceCommand} from "./nativeSurfaceCommands";
 import {runNumericCommand} from "./nativeNumericCommands";
 
 export const commandHandlers=Object.freeze({
-  numeric:runNumericCommand,graph:runGraphCommand,solid:runSolidCommand,surface:runSurfaceCommand,
+  symbolic:runSymbolicCommand,numeric:runNumericCommand,graph:runGraphCommand,solid:runSolidCommand,surface:runSurfaceCommand,
   composite:(source:string)=>/\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source)
     ?runSolidCommand(source):runGraphCommand(source)
 });
@@ -28,6 +29,7 @@ function bind(names:string,...spec:Spec){
     bindings.set(name,spec);
   }
 }
+bind("D","symbolic",2,2,"math.symbolic.differentiate");
 bind("N Det Inverse DiagonalMatrix Diagonal HadamardMatrix Conjugate Norm Normalize IdentityMatrix PauliMatrix Tr Transpose ConjugateTranspose Total Sqrt Sin Cos M3DCorrelationTensor M3DCHSHMaximum M3DConcurrence M3DTeleportationAverage","numeric",1);
 bind("LinearSolve UnitVector MatrixPower M3DQubitFidelity M3DTeleport KroneckerProduct","numeric",2);
 bind("Dot","numeric",2,128);
@@ -60,8 +62,8 @@ function descriptor(head:string,spec?:Spec):CommandDescriptor{
   const syntax=catalog.map(f=>f.signature).join(" or ")||head+"["+Array.from({length:min},(_,i)=>"a"+(i+1)).join(",")+(max>min?",…":"")+"]";
   return {id:"native.v1."+head,head,aliases:[],version:1,profile,handler,operation,arity:[min,max],syntax,
     held:binders.length?[1]:[],binders,effect:graphics?"preview":"pure",
-    domain:!handler?"unavailable":graphics?"bounded real coordinates":"finite scalars, real vectors or square matrices up to 16",
-    exactness:handler?"machine":"unavailable",limits:{characters:1024,tokens:256},options:{},
+    domain:!handler?"unavailable":handler==="symbolic"?"real x, exact coefficients":graphics?"bounded real coordinates":"finite scalars, real vectors or square matrices up to 16",
+    exactness:handler==="symbolic"?"exact":handler?"machine":"unavailable",limits:{characters:1024,tokens:256},options:{},
     fixtures:catalog.map(f=>f.id),example:catalog[0]?.input??"",
     help:!handler?"Syntax only · execution unavailable":handler==="solid"?"3D coordinates only at top level":"Native "+handler+" subset"};
 }
