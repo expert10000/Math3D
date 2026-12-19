@@ -1,0 +1,44 @@
+import {evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
+
+export type ReferenceKind="spectral";
+type Series=Record<string,number[]>;
+const basis=["00","01","10","11"];
+export const referenceTolerance=1e-10;
+const xx=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
+
+export function nativeReference(kind:ReferenceKind){
+  const grid=Array.from({length:5},(_,i)=>i*Math.PI/8);
+  const samples=evolveSpectralState(xx,[1,0,0,0],Math.PI/2,5).samples;
+  const series:Series={
+    energies:hermitianSpectrum(xx).values,
+    operators:grid.flatMap(t=>spectralExponential(xx,t,true).matrix.flat(2)),
+    amplitudes:samples.flatMap(s=>s.state.flat()),
+    probabilities:samples.flatMap(s=>s.probabilities)
+  };
+  return {version:1,fixture:"XX/00",basis:[...basis],digits:15,grid,series};
+}
+
+/** Treat imported reports as data. Recompute Native and disregard stored errors and verdicts. */
+export function compareReference(kind:ReferenceKind,raw:unknown){
+  requireBoundedMathData(raw);
+  const native=nativeReference(kind),wire=raw as typeof native;
+  if(!wire||wire.version!==1||wire.fixture!==native.fixture||wire.digits!==native.digits||
+    JSON.stringify(wire.basis)!==JSON.stringify(native.basis)||
+    !Array.isArray(wire.grid)||wire.grid.length!==native.grid.length||
+    wire.grid.some((x,i)=>!Number.isFinite(x)||Math.abs(x-native.grid[i])>1e-14)||
+    !wire.series||Object.keys(wire.series).length!==Object.keys(native.series).length)
+    throw Error("Reference fixture, basis, grid or precision differs.");
+  const groups=Object.entries(native.series).map(([field,expected])=>{
+    const values=wire.series[field];
+    if(!Array.isArray(values)||values.length!==expected.length||!values.every(Number.isFinite))
+      throw Error("Malformed reference for "+field+".");
+    const rows=expected.map((value,index)=>{
+      const error=Math.abs(value-values[index]);
+      return {index,native:value,reference:values[index],error,passes:error<=referenceTolerance};
+    });
+    const worst=rows.reduce((a,b)=>a.error>=b.error?a:b);
+    return {field,rows,worst,passes:worst.passes};
+  });
+  return {kind,wire,groups,tolerance:referenceTolerance,passes:groups.every(g=>g.passes),
+    count:groups.reduce((n,g)=>n+g.rows.length,0),maxError:Math.max(...groups.map(g=>g.worst.error))};
+}
