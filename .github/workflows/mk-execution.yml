@@ -5,6 +5,7 @@ on:
     paths:
       - "packages/core/src/spectralDynamics.ts"
       - "packages/core/src/quantumDensity.ts"
+      - "renderer/src/main.tsx"
       - "renderer/src/components/DensityLab*"
       - "renderer/src/components/SpectralLab*"
       - "renderer/src/components/ArchitectureEngines.tsx"
@@ -36,6 +37,7 @@ on:
     paths:
       - "packages/core/src/spectralDynamics.ts"
       - "packages/core/src/quantumDensity.ts"
+      - "renderer/src/main.tsx"
       - "renderer/src/components/DensityLab*"
       - "renderer/src/components/SpectralLab*"
       - "renderer/src/components/ArchitectureEngines.tsx"

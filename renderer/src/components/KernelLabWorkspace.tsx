@@ -12,14 +12,14 @@ import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Notebook", "History"] as const;
 type View = typeof views[number];
-type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;
+type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, openHome, onExit, ...targets}: Props) {
-  const [view, setView] = useState<View>("Calculate");
+export function KernelLabWorkspace({active, architecture, openHome, onExit, initialView="Calculate", ...targets}: Props) {
+  const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
   const [xxExample,setXXExample]=useState(0);
-  const [densityVisited,visitDensity]=useState(false);
+  const [densityVisited,visitDensity]=useState(initialView==="Density");
   const [explored,setExplored]=useState(false);
   const [visited, setVisited] = useState(false);
   const [notebook, setNotebook] = useState(false);

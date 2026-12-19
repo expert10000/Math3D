@@ -407,3 +407,5 @@ This runs the five baseline stages plus D-21 and D-22. Use either flag individua
 | D-22 | Five Bell mixtures and an asymmetric product state. Joint and reduced matrices, purity, entropy, mutual information, partial transpose spectra and negativity | 336 |
 
 Select **Load spectral.json** or **Load density.json** from the printed run folder. The browser recomputes Native values and ignores the stored verdict. The comparison uses absolute error at most 1e-10 per real component. Rows are in sample order, then row-major order, with complex components paired real then imaginary. Use **Mismatches only** and **Inspect largest difference** to isolate a discrepancy. Imported provenance labels are unverified. Keep complete.json alongside the original receipts and commit for live qualification. A failed comparison saves a separate mismatch report and stops the run.
+
+Direct web links **?lab=density**, **?lab=spectral** and **?lab=architecture** open the mathematical workspaces without the 3D viewer. In browsers where WebGL 2 cannot start, the app offers the same two workspaces and a full-app retry. The full desktop startup path is unchanged.

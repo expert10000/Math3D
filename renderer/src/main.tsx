@@ -1,3 +1,4 @@
+import {KernelLabWeb,webLabTarget} from "./components/KernelLabWeb";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
@@ -35,8 +36,9 @@ window.addEventListener(
 
 installWebWorkerProxyBridge();
 
+const labTarget=webLabTarget();
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    {labTarget?<KernelLabWeb target={labTarget}/>:<App />}
   </React.StrictMode>
 );
