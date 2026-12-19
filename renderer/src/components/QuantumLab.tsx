@@ -1,5 +1,6 @@
-import {useState} from "react";
-import {checkTwoStateEvolution,pauliXStudy} from "@math3d/core";
+import {exportQuantumLab,quantumInput,replayQuantumLab} from "../projects/quantumLabProject";
+import {useState,useRef} from "react";
+import {checkTwoStateEvolution} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 
 type Evolution=ReturnType<typeof checkTwoStateEvolution>;
@@ -13,15 +14,32 @@ export function QuantumLab(){
   const [basis,setBasis]=useState("0");
   const [result,setResult]=useState<Evolution>();
   const [index,select]=useState(0),[message,status]=useState("");
-  function clear(){setResult(undefined);select(0);status("");}
+  const revision=useRef(0);
+  function save(){
+    if(!result)return;
+    try{
+      const a=document.createElement("a");
+      a.download="two-state.math3d.project.json";
+      a.href=URL.createObjectURL(new Blob([exportQuantumLab(result,index)],{type:"application/json"}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }catch(error){status(String(error));}
+  }
+  async function replay(file:File){
+    const token=++revision.current;
+    try{
+      if(file.size>1048576)throw Error("Project exceeds 1 MiB.");
+      const raw=await file.text();
+      if(token!==revision.current)return;
+      const r=replayQuantumLab(raw);
+      setValues(r.controls);setBasis(r.basis);publish(r.result,r.index,"Two-state replay");
+      status("Replay matched all amplitudes and the selected sample.");
+    }catch(error){if(token===revision.current)status(String(error));}
+  }
+  function clear(){revision.current++;setResult(undefined);select(0);status("");}
   function run(){
     clear();
     try{
-      const [x,y,z]=values.map(Number),input=pauliXStudy();
-      input.matrix=[[[z,0],[x,-y]],[[x,y],[-z,0]]];
-      input.initial=basis==="0"?[[1,0],[0,0]]:basis==="1"?[[0,0],[1,0]]:
-        [[Math.SQRT1_2,0],[Math.SQRT1_2,0]];
-      input.times=Array.from({length:257},(_,i)=>i*Math.PI/128);
+      const input=quantumInput(values,basis);
       publish(checkTwoStateEvolution(input),0,"Two-state evolution");
     }catch(error){status(String(error));}
   }
@@ -45,6 +63,12 @@ export function QuantumLab(){
         </select></label>
         <button className="lab-run">Evolve state</button>
       </form>
+      <div className="architecture-nav-actions">
+        <button type="button" disabled={!result?.check.passes} onClick={save}>Export quantum Project</button>
+        <label>Replay quantum Project<input type="file" accept=".json" onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";if(file)void replay(file);
+        }}/></label>
+      </div>
       <p role="status">{message}</p>
     </article>
     {result&&<StatePlots result={result} index={index} select={select}/>}
