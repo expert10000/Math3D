@@ -22,3 +22,14 @@ it("fails closed on effects, unsupported heads, invalid shapes and resource limi
     "(".repeat(40)+"1"+")".repeat(40),"1".repeat(1025),"KroneckerProduct[rho,KroneckerProduct[rho,rho]]"])
     assert.throws(()=>run(s),s);
 });
+it("accepts implicit scalar products, right-associated powers and normalized spin expressions",()=>{
+  assert.equal(run("2^3^2 - 2 (1+1)"),508);
+  assert.equal(run("-2^2"),-4);
+  assert.equal(run("Tr[2 IdentityMatrix[4]]"),8);
+  assert.ok(Math.abs(Number(run("Norm[Normalize[{1,2,3}]]"))-1)<1e-12);
+  assert.ok(Math.abs(Number(run("2 Sqrt[Total[Eigenvalues[Transpose[t] . t, 2]]]"))-2*Math.SQRT2)<1e-12);
+  assert.ok(Math.abs(Number(run(bellExamples[8]))+q)<1e-12);
+  assert.throws(()=>run("0^0"));
+  assert.throws(()=>run("rho + t"));
+  assert.throws(()=>run("IdentityMatrix[1.2]"));
+});

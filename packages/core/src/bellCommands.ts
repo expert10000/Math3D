@@ -12,7 +12,8 @@ export const bellExamples=[
   "M3DCorrelation[rho, {1, 0, 0}, {Cos[Pi/4], 0, Sin[Pi/4]}]",
   "M3DCHSH[rho, a, ap, b, bp]",
   "M3DCHSHMaximum[rho]",
-  "M3DConcurrence[rho]"
+  "M3DConcurrence[rho]",
+  "Tr[rho . KroneckerProduct[(PauliMatrix[1] + PauliMatrix[3])/Sqrt[2], PauliMatrix[2]]]"
 ] as const;
 
 type Value=number|{vector:number[]}|{matrix:Matrix}|{complex:Z};
@@ -47,6 +48,30 @@ function dot(x:Value,y:Value):Value{
   const m="matrix" in x?x.matrix:matrix(y),v="vector" in x?x.vector:vector(y);
   return {vector:m.map((_,i)=>real(scalar(sum(n,k=>mul([v[k],0],"matrix" in x?m[i][k]:m[k][i])))))};
 }
+function arithmetic(op:string,x:Value,y:Value):Value{
+  if(typeof x==="number"&&typeof y==="number"){
+    if(op==="^"&&x===0&&y===0)throw Error("Indeterminate power.");
+    return real(op==="+"?x+y:op==="-"?x-y:op==="*"?x*y:op==="/"?x/y:x**y);
+  }
+  if(op==="*"&&typeof x==="number")return arithmetic(op,y,x);
+  if((op==="*"||op==="/")&&typeof x==="object"&&typeof y==="number"){
+    const factor=real(op==="*"?y:1/y);
+    if("vector" in x)return {vector:x.vector.map(a=>real(a*factor))};
+    if("complex" in x)return scalar(mul(x.complex,[factor,0]));
+    return grid(x.matrix.length,(i,j)=>mul(x.matrix[i][j],[factor,0]));
+  }
+  if((op==="+"||op==="-")&&typeof x==="object"&&typeof y==="object"){
+    const sign=op==="+"?1:-1;
+    if("vector" in x&&"vector" in y&&x.vector.length===y.vector.length)
+      return {vector:x.vector.map((a,i)=>real(a+sign*y.vector[i]))};
+    if("matrix" in x&&"matrix" in y&&x.matrix.length===y.matrix.length)
+      return grid(x.matrix.length,(i,j)=>{
+        const [a,b]=x.matrix[i][j],[u,v]=y.matrix[i][j];
+        return [a+sign*u,b+sign*v];
+      });
+  }
+  throw Error("Unsupported operand types or dimensions for "+op+".");
+}
 function call(name:string,args:Value[]):Value{
   const [x,y]=args;
   if(name==="Dot"&&args.length>=2)return args.reduce(dot);
@@ -64,6 +89,16 @@ function call(name:string,args:Value[]):Value{
   if(name==="M3DCHSH"&&args.length===5)
     return chsh(matrix(x),[vector(y),vector(args[2]),vector(args[3]),vector(args[4])]).value;
   if(args.length===1)switch(name){
+    case "Norm":return real(Math.hypot(...vector(x)));
+    case "Normalize":{
+      const v=vector(x),norm=real(Math.hypot(...v));
+      return {vector:v.map(z=>norm===0?0:z/norm)};
+    }
+    case "IdentityMatrix":{
+      const n=real(x);
+      if(!Number.isInteger(n)||n<1||n>16)throw Error("Use an order from 1 to 16.");
+      return grid(n,(i,j)=>[Number(i===j),0]);
+    }
     case "PauliMatrix":{
       const k=real(x);
       if(!Number.isInteger(k)||k<0||k>4)throw Error("Use a Pauli index from 0 to 4.");
@@ -112,7 +147,7 @@ export function runBellCommand(source:string,input:unknown,settings:BellSettings
   function atom(depth:number):Value{
     const token=tokens[pos++];
     if(!token)throw Error("Missing expression.");
-    if(token==="-"||token==="+")return (token==="-"?-1:1)*real(expression(4,depth+1));
+    if(token==="-"||token==="+")return arithmetic("*",token==="-"?-1:1,expression(4,depth+1));
     if(token==="("){const x=expression(0,depth+1);expect(")");return x;}
     if(token==="{"){
       const items=list("}",depth);
@@ -132,15 +167,13 @@ export function runBellCommand(source:string,input:unknown,settings:BellSettings
     if(depth>32)throw Error("Command nesting exceeds 32 levels.");
     let x=atom(depth);
     while(pos<tokens.length){
-      const op=tokens[pos],level=op==="+"||op==="-"?1:op==="*"||op==="/"?2:op==="."?3:-1;
+      const implicit=/^[A-Za-z({]/.test(tokens[pos]);
+      const op=implicit?"*":tokens[pos];
+      const level=op==="+"||op==="-"?1:op==="*"||op==="/"?2:op==="."?3:op==="^"?4:-1;
       if(level<min)break;
-      pos++;
-      const y=expression(level+1,depth+1);
-      if(op===".")x=dot(x,y);
-      else{
-        const a=real(x),b=real(y);
-        x=real(op==="+"?a+b:op==="-"?a-b:op==="*"?a*b:a/b);
-      }
+      if(!implicit)pos++;
+      const y=expression(op==="^"?level:level+1,depth+1);
+      x=op==="."?dot(x,y):arithmetic(op,x,y);
     }
     return x;
   }

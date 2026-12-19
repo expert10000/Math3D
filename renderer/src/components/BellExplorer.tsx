@@ -16,11 +16,11 @@ function axis([theta,phi]:number[]){
 }
 
 export function BellExplorer(props:Props){
-  const [open,toggle]=useState(false);
+  const [open,toggle]=useState<boolean>();
   const title=props.fitted?"Bell predictions from physical fit":"Bell inequality explorer";
   return <section className="dm-bell" aria-label={title}>
-    <button type="button" aria-expanded={open} onClick={()=>toggle(!open)}>{title}</button>
-    {open&&<Experiment {...props}/>}
+    <button type="button" aria-expanded={!!open} onClick={()=>toggle(!open)}>{title}</button>
+    {open!==undefined&&<div hidden={!open}><Experiment {...props}/></div>}
   </section>;
 }
 function Experiment({matrix,fitted}:Props){
@@ -160,8 +160,18 @@ function Phase({base,curve,noise,current}:{base:State;curve:number[][];noise:num
       <path d={"M"+x(noise)+" 20V152"} stroke="currentColor"/>
       {[current.maximum*bound/2,current.concurrence].map((v,i)=><circle key={i} cx={x(noise)} cy={y(v)} r="4" fill={colors[i]}/>)}
     </svg>
-    <small>● Optimal |S| / (2√2) in teal · Concurrence in orange. Vertical dashes mark the thresholds.</small>
+    <small><span style={{color:colors[0]}}>━</span> Optimal |S| / (2√2) · <span style={{color:colors[1]}}>━</span> Concurrence.
+      Vertical dashes mark the thresholds. Axes pointing away on the spheres use dashed lines.</small>
   </>;
+}
+
+function printValue(value:unknown):string{
+  if(Array.isArray(value))return "{"+value.map(printValue).join(", ")+"}";
+  if(value&&typeof value==="object"&&"complex" in value&&Array.isArray(value.complex)){
+    const [re,im]=value.complex;
+    return printValue(re)+(im<0?" - ":" + ")+printValue(Math.abs(im))+" I";
+  }
+  return String(value);
 }
 
 function CommandCell({rho,settings}:{rho:SpectralScalar[][];settings:BellSettings}){
@@ -170,13 +180,18 @@ function CommandCell({rho,settings}:{rho:SpectralScalar[][];settings:BellSetting
   function run(){
     try{
       const result=runBellCommand(source,rho,settings);
-      store({rho,source,value:JSON.stringify(result)});
+      store({rho,source,value:printValue(result)});
       recordStudy("Bell command",{profile:"Bell numeric v1",source,rho,settings},result);
     }catch(error){store({rho,source,error:String(error)});}
   }
   return <div className="bell-cell">
     <h4>Math3D Language · Native</h4>
-    <p>Wolfram numerical subset. M3D commands are extensions. Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>
+    <p>Wolfram syntax · machine precision. M3D commands are extensions. Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>
+    <details><summary>Supported operations</summary>
+      <p>Tr, Dot, KroneckerProduct, PauliMatrix, IdentityMatrix, Transpose, ConjugateTranspose, Eigenvalues (Hermitian),
+        Total, Norm, Normalize, Sqrt, Sin, Cos and Pi. Use real lists, square matrices and scalar arithmetic.
+        Complex results display I. No assignments or external execution.</p>
+    </details>
     <label>Insert example <select value="" onChange={e=>edit(e.target.value)}>
       <option value="" disabled>Choose expression</option>
       {bellExamples.map((s,i)=><option key={i} value={s}>{s}</option>)}
