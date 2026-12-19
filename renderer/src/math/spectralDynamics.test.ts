@@ -44,3 +44,12 @@ it("transfers population along a three-site chain, retaining phase and energy",(
   assert.throws(()=>evolveSpectralState(h,[1,0,0],-1));
   near(evolveSpectralState([[1]],[[0,1]],Math.PI/2,2).samples[1].state[0][0],1);
 });
+
+it("accepts the generator bound exactly for a complete graph and rejects values above it",()=>{
+  const graph=Array.from({length:10},(_,i)=>Array.from({length:10},(_,j)=>Number(i!==j)));
+  const t=64/9;
+  const u=spectralExponential(graph,t,true);
+  near(u.matrix[0][1][0],(Math.cos(9*t)-Math.cos(t))/10);
+  near(u.matrix[0][1][1],(-Math.sin(9*t)-Math.sin(t))/10);
+  assert.throws(()=>spectralExponential(graph,t+1e-10,true),/row sum/);
+});

@@ -79,9 +79,10 @@ export function hermitianSpectrum(raw:unknown) {
 
 function scaledGenerator(matrix:Matrix,t:number,unitary:boolean) {
   if(!Number.isFinite(t)||Math.abs(t)>128)throw Error("Choose a finite time between −128 and 128.");
-  const a=matrix.map(row=>row.map(x=>mul(x,unitary?[0,-t]:[t,0])));
-  const bound=Math.max(...a.map(row=>row.reduce((sum,z)=>sum+abs(z),0)));
+  // Scale the norm once. Nine rounded copies of 64/9 otherwise add up to more than 64.
+  const bound=Math.abs(t)*Math.max(...matrix.map(row=>row.reduce((sum,z)=>sum+abs(z),0)));
   if(bound>64)throw Error("Reduce time or matrix size so |t| times the maximum absolute row sum is at most 64.");
+  const a=matrix.map(row=>row.map(x=>mul(x,unitary?[0,-t]:[t,0])));
   return {a,bound};
 }
 
