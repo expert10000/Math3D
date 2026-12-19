@@ -1,3 +1,5 @@
+import {solidGeometryBatch,solidMeshData} from "@math3d/core";
+import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
@@ -90654,6 +90656,37 @@ case "mobius":
       </CollapsibleWorkspaceHeader>
       <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+          onSolids={(scene,target)=>{
+            if(target==="mesh"){
+              const snapshot=solidMeshData(scene.objects);
+              setGeometryMeshSemanticSelectionLink(null);
+              setMeshDataset(snapshot,"native-graphics3d");
+              setDatasetKind("mesh");
+              setSurfaceViewerKind("mesh");
+              setSurfacesPanelState("work");
+              setSurfacesLeftTab("scene");
+              setMode("surfaces");
+            }else{
+              const batch=solidGeometryBatch(scene,createGeometryObject,makeId);
+              const primitives:GeometryObject[]=[],meshes:GeometryDatasetMeshObject[]=[];
+              for(const entry of batch){
+                if("mesh" in entry)meshes.push(entry);
+                else primitives.push(entry);
+              }
+              cancelGeometryPrimitivePlacement();
+              setGeometryExplorerOverlaySelection(null);
+              if(primitives.length)setGeometryObjects(prev=>[...primitives,...prev]);
+              if(meshes.length)setGeometryDatasetMeshObjects(prev=>[...meshes,...prev]);
+              primitives.forEach(obj=>geometryJourneyCreatedRef.current(obj));
+              focusGeometryObjectMeshInfo(batch[0].id);
+              setGeometryRightPanelTab("properties");
+              if(geometryPanelsAsDrawers)setGeometryDrawerPanel("right");
+              setGeometryCreateActionStatus("Added "+batch.length+" objects from Kernel Lab.");
+            }
+            setAdditionalActiveId(null);
+            setActiveGraph2DTargetId(null);
+            setKernelHome(null);
+          }}
           onCommandSurface={(document,point)=>{
             surfaceEditorSeed(document);
             showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
@@ -114566,6 +114599,17 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
+                        {geometryInspectedPrimitive && <SolidInspector object={geometryInspectedPrimitive}
+                          locked={Boolean(geometryInspectedEntry?.locked)||geometryLockedObjectIds.has(geometryInspectedPrimitive.id)}
+                          pending={!!Object.keys(geometryObjectParamDrafts[geometryInspectedPrimitive.id]??{}).length}
+                          apply={patch=>{
+                            const id=geometryInspectedPrimitive.id;
+                            if(geometryLockedObjectIds.has(id))return;
+                            queueGeometryHistoryIntent(id,{action:"params",label:"Applied native 3D command",
+                              operationType:"Parameters",target:geometryInspectedPrimitive.name,
+                              parameters:"Dimensions and placement",destructive:false});
+                            setGeometryObjects(prev=>prev.map(obj=>obj.id===id?constrainSpherePlaneContact({...obj,...patch}):obj));
+                          }}/>}
                         {geometryInspectedObject && geometryInspectorMeshSource}
                         {geometryInspectorActions}
                       </>

@@ -1,3 +1,5 @@
+import {solidGeometryBatch,geometrySolidCommand,geometrySolidEdit} from "../../../packages/core/src/nativeSolidGeometry";
+import type {GeometryObject} from "../../../packages/core/src/sceneObjects";
 import {solidTriangles,solidMeshData} from "../../../packages/core/src/nativeSolidMesh";
 import {it} from "vitest";
 import assert from "node:assert/strict";
@@ -60,4 +62,29 @@ it("emits closed consistently wound solid meshes and offsets combined indices",(
   }
   const mesh=solidMeshData(scene(solidExamples[0]).objects);
   assert.equal(Math.max(...mesh.indices)+1,mesh.positions.length/3);
+});
+it("round trips oriented Geometry objects through the inspector and preserves registry parameters",()=>{
+  const source="Graphics3D[{Rotate[Cuboid[],Pi/3,{1,1,1}],Cone[{{0,0,1},{1,2,3}},.4],Sphere[],Line[{{0,0,0},{1,2,3}}]}]";
+  const original=scene(source);
+  let count=0;
+  const batch=solidGeometryBatch(original,(type,id)=>({id,type,params:{segments:12},material:{},name:type,visible:true,
+    transform:{position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1}}}),()=>String(++count));
+  assert.equal(count,4);
+  batch.forEach((obj,i)=>{
+    if("mesh" in obj){assert.ok(obj.mesh.indices.length);return;}
+    const procedural:GeometryObject=obj;
+    const command=geometrySolidCommand(procedural)!;
+    const next=scene(command).objects[0];
+    const before=original.objects[i];
+    next.size.forEach((x,j)=>near(x,before.size[j]));
+    next.center.forEach((x,j)=>near(x,before.center[j]));
+    if(i<2)next.axes[1].forEach((x,j)=>near(x,before.axes[1][j]));
+    if(i===2){
+      const patch=geometrySolidEdit(obj,"Sphere[{2,1,3},4]");
+      assert.equal(patch.params.radius,4);assert.equal(patch.params.segments,12);
+      assert.deepEqual(patch.transform.position,{x:2,y:1,z:3});
+      assert.throws(()=>geometrySolidEdit(obj,"Cuboid[]"));
+      assert.throws(()=>geometrySolidEdit(obj,"Graphics3D[{Sphere[],Sphere[]}]"));
+    }
+  });
 });
