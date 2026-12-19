@@ -35,3 +35,14 @@ it("rejects unbound names, invalid ranges, options, assignment and oversized plo
     "Plot[{"+Array(13).fill("x").join(",")+"},{x,0,1}]","Plot["+"x+".repeat(150)+"x,{x,0,1}]"])
     assert.throws(()=>draw(s),s);
 });
+it("WL055–062 scope directives and distinguish scatter data from connected lines",()=>{
+  assert.deepEqual(draw("Graphics[Circle[]]").layers,[{kind:"Circle",center:[0,0],radius:1}]);
+  assert.deepEqual(draw("ListPlot[{1,4,9}]").layers,[{kind:"ListPlot",points:[[1,1],[2,4],[3,9]]}]);
+  assert.equal(draw("ListLinePlot[{{1,0},{2,1}}]").layers[0].kind,"ListLinePlot");
+  const s="Graphics[{RGBColor[1,0,0],{Opacity[1/2],Line[{{0,0},{1,1}}]},Point[{1,2}]}]";
+  assert.deepEqual(draw(s).layers,[{kind:"Line",points:[[0,0],[1,1]],color:"#ff0000",opacity:.5},
+    {kind:"Point",points:[[1,2]],color:"#ff0000"}]);
+  for(const body of ["Circle[{0,0},0]","Opacity[2]","{RGBColor[-1,1,1],Circle[]}",
+    "Polygon[{{1,0},{2,1}}]","Point[{1/0,2}]","Line[{1,2}]"])
+    assert.throws(()=>draw("Graphics["+body+"]"));
+});

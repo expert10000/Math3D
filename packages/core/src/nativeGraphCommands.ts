@@ -7,10 +7,18 @@ export type NativeCurveLayer={
   kind:"Plot"|"ParametricPlot";variable:string;min:number;max:number;
   expressions:readonly [string,string];
 };
-export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeCurveLayer[]};
+type Style={color?:string;opacity?:number};
+export type NativePrimitive=Style&(
+  | {kind:"Point"|"Line"|"Polygon"|"ListPlot"|"ListLinePlot";points:GraphCommandPoint[]}
+  | {kind:"Circle";center:GraphCommandPoint;radius:number}
+);
+export type NativeGraphLayer=NativeCurveLayer|NativePrimitive;
+export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[]};
 export const graphExamples=[
   "Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]",
-  "ParametricPlot[{Cos[t],Sin[2 t]},{t,0,2 Pi}]"
+  "ParametricPlot[{Cos[t],Sin[2 t]},{t,0,2 Pi}]",
+  "ListPlot[{{1,2},{2,1},{3,4},{4,3}}]",
+  "Graphics[{Circle[],RGBColor[0,1/2,1],Opacity[2/3],Polygon[{{0,1},{-1,0},{1,0}}]}]"
 ] as const;
 
 function planFor(expression:string){
@@ -40,13 +48,63 @@ function curves(tokens:string[]):NativeCurveLayer[]{
   return (body[0]==="{"?items(body,"{"):[body]).map(row=>({kind,...domain,expressions:["x",coordinate(row)]}));
 }
 
+function point(tokens:string[]):GraphCommandPoint{
+  const [x,y]=items(tokens,"{",2);
+  return [constant(x),constant(y)];
+}
+function unit(tokens:string[]){
+  const value=constant(tokens);
+  if(value<0||value>1)throw Error("Use color and opacity values from 0 to 1.");
+  return value;
+}
+function graphics(tokens:string[]):NativePrimitive[]{
+  const layers:NativePrimitive[]=[];
+  function group(row:string[],style:Style){
+    if(row[0]==="{"){
+      const local={...style};
+      for(const child of items(row,"{"))group(child,local);
+      return;
+    }
+    const kind=row[0],args=row.slice(1);
+    if(kind==="RGBColor"){
+      style.color="#"+items(args,"[",3).map(unit).map(c=>Math.round(c*255).toString(16).padStart(2,"0")).join("");
+    }else if(kind==="Opacity"){
+      style.opacity=unit(items(args,"[",1)[0]);
+    }else if(kind==="Circle"){
+      const values=args.length===2&&args[0]==="["&&args[1]==="]"?[]:items(args,"[");
+      const center:GraphCommandPoint=values.length?point(values[0]):[0,0];
+      const radius=values.length>1?constant(values[1]):1;
+      if(values.length>2||!(radius>0))throw Error("Use Circle[], a center or a center and positive radius.");
+      layers.push({...style,kind,center,radius});
+    }else if(kind==="Point"||kind==="Line"||kind==="Polygon"){
+      const [coords]=items(args,"[",1);
+      const points=kind==="Point"&&coords[1]!=="{"?[point(coords)]:items(coords,"{").map(point);
+      if(points.length<(kind==="Polygon"?3:kind==="Line"?2:1))throw Error("Too few vertices.");
+      layers.push({...style,kind,points});
+    }else throw Error("Unsupported graphics primitive.");
+  }
+  group(items(tokens.slice(1),"[",1)[0],{});
+  if(!layers.length)throw Error("Add a drawable primitive.");
+  return layers;
+}
+function layersFor(tokens:string[]):NativeGraphLayer[]{
+  const kind=tokens[0];
+  if(kind==="Graphics")return graphics(tokens);
+  if(kind==="ListPlot"||kind==="ListLinePlot"){
+    const [body]=items(tokens.slice(1),"[",1),values=items(body,"{");
+    const points=values[0][0]==="{"?values.map(point):values.map((v,i):GraphCommandPoint=>[i+1,constant(v)]);
+    return [{kind,points}];
+  }
+  return curves(tokens);
+}
+
 export function runGraphCommand(source:string):NativeGraphPlot{
   if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
   const tokens=source.match(/[A-Za-z][A-Za-z0-9]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)??[];
   if(tokens.length>256)throw Error("Graph command exceeds 256 tokens.");
-  const layers=curves(tokens);
+  const layers=layersFor(tokens);
   if(layers.length>12)throw Error("Use at most 12 layers.");
-  for(const layer of layers)prepareNativeCurve(layer);
+  for(const layer of layers)if("expressions" in layer)prepareNativeCurve(layer);
   return {kind:"Graphics",source,layers};
 }
 
