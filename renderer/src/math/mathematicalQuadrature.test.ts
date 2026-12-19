@@ -16,6 +16,22 @@ describe("MK-C03 native quadrature", () => {
       expect(r.errorEstimate).toBeLessThanOrEqual(1e-8); expect(r.exact).toBe(false);
     }
   });
+  const oscillatory = "cos(32*pi*x)";
+  // The exact integral is zero. With four initial panels, the dyadic
+  // samples used for the first error estimate all hit maxima of the cosine.
+  // Remove .fails when the implementation stops reporting false convergence.
+  for (const method of ["trapezoid", "simpson", "adaptive-simpson"] as const) {
+    it.fails(`${method} does not accept an aliased integral as converged`, () => {
+      const r = run(oscillatory, { method, initialPanels: 4, absoluteTolerance: 1e-8, relativeTolerance: 0 });
+      const falseConvergence = r.status === "converged" && (r.value === null || Math.abs(r.value) > 1e-8);
+      expect(falseConvergence).toBe(false);
+    });
+  }
+  it("integrates the same oscillatory fixture with a non-aliasing Simpson grid", () => {
+    const r = run(oscillatory, { method: "simpson", initialPanels: 6, absoluteTolerance: 1e-8, relativeTolerance: 0 });
+    expect(r.status).toBe("converged");
+    expect(r.value).toBeCloseTo(0, 8);
+  });
   it("uses B05 exact polynomial reference with orientation", () => {
     const r = run("x^2", { lower: 1, upper: 0 });
     expect(r.value).toBeCloseTo(-1/3, 12); expect(r.orientation).toBe(-1);
