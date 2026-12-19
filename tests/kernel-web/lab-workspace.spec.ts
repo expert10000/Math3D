@@ -135,3 +135,24 @@ test("linked spectral studies follow a three-state transfer and clear stale resu
   await panel.getByRole("button",{name:"Resolve spectrum"}).click();
   await expect(panel.getByRole("alert")).toContainText("conjugate transpose");
 });
+
+test("Architecture compares an exact example and opens the same operation in Kernel Lab",async({page})=>{
+  await page.getByTestId("workspace-nav-architecture").click();
+  const panel=page.getByTestId("architecture-workspace-panel");
+  await panel.getByRole("button",{name:"Engine diagnostics"}).click();
+  const engines=panel.getByRole("region",{name:"Live mathematical engines"});
+  await expect(engines.getByRole("region",{name:"Engine readiness"})).toContainText("Blocked");
+  await engines.getByLabel("Demonstration").selectOption("2");
+  await engines.getByRole("button",{name:"Compare available engines"}).click();
+  await expect(engines.getByRole("table",{name:"Performance and accuracy"})).toContainText("Exact match");
+  await engines.getByLabel("Filter operations").fill("determinant");
+  await expect(engines.getByRole("table",{name:"Live provider capabilities"})).toContainText("Verified");
+  await engines.getByRole("button",{name:"Open example in Kernel Lab"}).click();
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await expect(lab.getByRole("textbox",{name:"Lab input",exact:true})).toHaveValue("1 2; 3 4");
+  await lab.getByRole("button",{name:"Run calculation"}).click();
+  await expect(lab.getByText("Completed",{exact:true})).toBeVisible();
+  await page.getByTestId("workspace-nav-architecture").click();
+  await engines.getByRole("button",{name:"Open Spectral in Kernel Lab"}).click();
+  await expect(lab.getByRole("region",{name:"Spectral laboratory"})).toBeVisible();
+});

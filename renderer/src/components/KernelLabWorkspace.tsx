@@ -19,6 +19,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
   const [explored,setExplored]=useState(false);
   const [visited, setVisited] = useState(false);
   const [notebook, setNotebook] = useState(false);
+  const [example,setExample]=useState<LabInput>();
   const [draft,setDraft] = useState<LabInput>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -36,7 +37,10 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
   }
   return <>
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
-      <ArchitectureExplorerPanel embeddedLab={book=>{select(book?"Notebook":"Calculate");openHome("kernel-lab");}}
+      <ArchitectureExplorerPanel embeddedLab={(target,input)=>{
+        if(input)setExample(input);
+        select(target);openHome("kernel-lab");
+      }}
         onClose={onExit} onGraph={targets.onGraph} onAlgebra={targets.onAlgebra}
         onSurface={targets.onSurface} onOpenWorkbook={targets.onWorkbook}/>
     </section>}
@@ -57,7 +61,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
       </div>
       <button type="button" onClick={()=>openHome("architecture")}>Explore architecture</button>
     </header>
-    <div hidden={view!=="Calculate"}><KernelLab {...targets} separateStudies onCell={input=>{setDraft({...input});select("Notebook");}}/></div>
+    <div hidden={view!=="Calculate"}><KernelLab {...targets} example={example} separateStudies onCell={input=>{setDraft({...input});select("Notebook");}}/></div>
     <div hidden={view!=="Studies"}><LabStudies/></div>
     <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
