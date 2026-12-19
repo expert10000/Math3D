@@ -1,0 +1,13 @@
+.global-math-trigger {font:italic 600 16px Georgia,serif;color:#164879;background:#edf6ff;border:1px solid #b1c9df;border-radius:7px;padding:4px 10px;cursor:pointer}
+dialog.global-math-bar {box-sizing:border-box;width:min(620px,95vw);max-height:85vh;border:1px solid #bacadd;background:#fff;color:#17304e;border-radius:14px;padding:18px;box-shadow:0 12px 64px #162b5240;text-align:left;white-space:normal}
+.global-math-bar::backdrop {background:#0b1c364d}
+.global-math-bar header,.global-math-bar footer {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.global-math-bar button {border-radius:7px;padding:6px 10px;background:#edf4fc;color:#163d67;border:1px solid #bacadd;cursor:pointer}
+.global-math-bar footer button:last-child {color:white;background:#15549b}
+.global-math-bar input {width:100%;box-sizing:border-box;margin-top:16px;padding:12px;border-radius:8px;font:16px/1.5 monospace}
+.language-help pre {white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:6px;background:#f2f6fa;color:#193049;font:14px/1.5 monospace}
+.language-help pre:empty {display:none}
+.language-help .lang-head {color:#135aa2;font-weight:700}
+.language-help .lang-number {color:#07735d}
+.language-help .lang-disabled {color:#a44920}
+.language-help p {font-size:13px;overflow-wrap:anywhere}

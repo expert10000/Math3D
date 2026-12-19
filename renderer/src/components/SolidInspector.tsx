@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {geometrySolidCommand,geometrySolidEdit,type GeometryObject} from "@math3d/core";
 
-type Props={object:GeometryObject;locked:boolean;pending:boolean;apply:(patch:ReturnType<typeof geometrySolidEdit>)=>void};
+type Props={openCommand?:(source:string)=>void;object:GeometryObject;locked:boolean;pending:boolean;apply:(patch:ReturnType<typeof geometrySolidEdit>)=>void};
 export function SolidInspector(props:Props){
   const {object}=props;
   if(!["box","cone","cylinder","sphere"].includes(object.type))return null;
@@ -12,7 +12,7 @@ export function SolidInspector(props:Props){
     <Edit key={object.id+":"+command} {...props} command={command}/>
   </details>;
 }
-function Edit({object,command,locked,pending,apply}:Props&{command:string}){
+function Edit({openCommand,object,command,locked,pending,apply}:Props&{command:string}){
   const [source,set]=useState(command),[error,warn]=useState("");
   function update(){
     try{apply(geometrySolidEdit(object,source));set(command);warn("");}
@@ -22,6 +22,7 @@ function Edit({object,command,locked,pending,apply}:Props&{command:string}){
     <textarea rows={4} maxLength={1024} style={{width:"100%",boxSizing:"border-box"}} aria-label="Geometry command"
       value={source} readOnly={locked||pending} onChange={e=>{set(e.target.value);warn("");}}/>
     <button type="button" disabled={locked||pending||source===command} onClick={update}>Apply to object</button>
+    {openCommand&&<button type="button" onClick={()=>openCommand(source)}>Edit in Kernel Lab</button>}
     {pending&&<p>Apply or discard pending parameter edits first.</p>}
     {error&&<p role="alert">{error}</p>}
   </>;

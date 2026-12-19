@@ -1,3 +1,4 @@
+import {GlobalMathBar,type CommandRequest} from "./components/GlobalMathBar";
 import {solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
@@ -81908,6 +81909,7 @@ case "mobius":
       if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
     } else openTorusInModule(view, source, v, curvature);
   };
+  const [languageRequest,setLanguageRequest] = useState<CommandRequest>();
   const openKernelHome = (target: "architecture" | "kernel-lab") => {
     closeScientificComputation();
     setProjectsOpen(false);
@@ -88463,6 +88465,7 @@ case "mobius":
                   }}
                 >
                   <h1 style={topNavBrandStyle}>MATH3D</h1>
+              <GlobalMathBar send={request=>{setLanguageRequest(request);openKernelHome("kernel-lab");}}/>
                   <div className="workspace-history-nav" style={topNavSegmentStyle}>
                     <button
                       type="button"
@@ -90654,7 +90657,7 @@ case "mobius":
         </div>}
         </>}
       </CollapsibleWorkspaceHeader>
-      <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
+      <KernelLabWorkspace request={languageRequest} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
           onSolids={(scene,target)=>{
             if(target==="mesh"){
@@ -114600,6 +114603,7 @@ case "mobius":
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
                         {geometryInspectedPrimitive && <SolidInspector object={geometryInspectedPrimitive}
+                          openCommand={source=>{setLanguageRequest({source,run:false});openKernelHome("kernel-lab");}}
                           locked={Boolean(geometryInspectedEntry?.locked)||geometryLockedObjectIds.has(geometryInspectedPrimitive.id)}
                           pending={!!Object.keys(geometryObjectParamDrafts[geometryInspectedPrimitive.id]??{}).length}
                           apply={patch=>{

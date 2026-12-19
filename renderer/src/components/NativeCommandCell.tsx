@@ -1,4 +1,6 @@
-import {useState} from "react";
+import {CommandHelp,type CommandRequest} from "./GlobalMathBar";
+import {createNativeCommandSession} from "@math3d/core";
+import {useState,useEffect,useRef} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
@@ -20,7 +22,7 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({request,context,onOpen,onGraph,onSolids}:{request?:CommandRequest;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
@@ -36,22 +38,31 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
     const plot=nativeTorusPlot(R,r);
     setRadii([R,r]);edit(plot.source);store({plot});
   }
-  function run(){
+  const [session]=useState(()=>createNativeCommandSession());
+  const handled=useRef<CommandRequest|undefined>(undefined);
+  useEffect(()=>{
+    if(!request||request===handled.current||context)return;
+    handled.current=request;change(request.source);
+    if(request.run)run(request.source);
+  },[request,context]);
+  function run(source:string){
     try{
-      const result=runNativeCommand(source,context);
+      const result=context?runNativeCommand(source,context):session.run(source);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
-      else store({context,value:printValue(result)});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic"){
+        store({context,value:result.text+(result.conditions?.length?" · Conditions "+result.conditions.join(", "):"")});
+      }else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
-      recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
+      recordStudy(title,{profile:!context?"Math3D Language v1":"Native numeric v2",source,...inputs},result);
     }catch(error){store({context,error:String(error)});}
   }
   return <section className="native-cell" aria-label={title+" editor"}>
     <h3>Math3D Language · Native</h3>
-    <p>Wolfram syntax · Machine precision · M3D commands are extensions.</p>
+    <p>Wolfram syntax · Symbolic operations and machine-precision previews · M3D extensions</p>
     {pair&&<p>Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>}
     {protocol&&<p>Use message for the input qubit and resource for the shared pair including noise.</p>}
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
@@ -89,7 +100,14 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
-    <button className="lab-run" type="button" onClick={run}>Run native command</button>
+    {!context&&<><CommandHelp source={source} edit={change}/>
+      <div className="native-examples">
+        <button type="button" onClick={()=>change("a=3; f[x_] := a x^2 + Sin[x]; D[f[x],x]")}>Function study</button>
+        <button type="button" onClick={()=>change("Solve[x^2-5 x+6==0,x]")}>Solve polynomial</button>
+        <button type="button" onClick={()=>{session.clear();store(undefined);}}>Clear bindings</button>
+        <span>Session · {session.names().join(", ")||"empty"}</span>
+      </div></>}
+    <button className="lab-run" type="button" onClick={()=>run(source)}>Run native command</button>
     {current&&(last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

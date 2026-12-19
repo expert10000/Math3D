@@ -1,3 +1,4 @@
+import type {CommandRequest} from "./GlobalMathBar";
 import type {OpenSolids} from "./SolidCommandView";
 import type {OpenCommandSurface} from "./SurfaceCommandView";
 import {NativeCommandCell} from "./NativeCommandCell";
@@ -15,10 +16,10 @@ import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
-type Props = ComponentProps<typeof KernelLab> & {onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
+type Props = ComponentProps<typeof KernelLab> & {request?:CommandRequest;onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, openHome, onExit, onSolids, onCommandSurface, initialView="Calculate", ...targets}: Props) {
+export function KernelLabWorkspace({request,active, architecture, openHome, onExit, onSolids, onCommandSurface, initialView="Calculate", ...targets}: Props) {
   const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
   const [xxExample,setXXExample]=useState(0);
@@ -28,6 +29,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, onSo
   const [notebook, setNotebook] = useState(false);
   const [example,setExample]=useState<LabInput>();
   const [draft,setDraft] = useState<LabInput>();
+  useEffect(()=>{if(request)setView("Commands");},[request]);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if(architecture)setExplored(true);
@@ -82,7 +84,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, onSo
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
-    <div hidden={view!=="Commands"}><NativeCommandCell onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
+    <div hidden={view!=="Commands"}><NativeCommandCell request={request} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
