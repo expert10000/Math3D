@@ -1,3 +1,4 @@
+import {SpectralLab} from "./SpectralLab";
 import {QuantumLab} from "./QuantumLab";
 import {ArchitectureExplorerPanel} from "./ArchitectureExplorerPanel";
 import {FieldExplorerLab} from "./FieldExplorerLab";
@@ -8,7 +9,7 @@ import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
-const views = ["Calculate", "Studies", "Fields", "Quantum", "Notebook", "History"] as const;
+const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
@@ -60,6 +61,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
     <div hidden={view!=="Studies"}><LabStudies/></div>
     <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
+    <div hidden={view!=="Spectral"}><SpectralLab/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
