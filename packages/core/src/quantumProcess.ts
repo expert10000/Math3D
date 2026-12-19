@@ -37,3 +37,19 @@ export function channelTransfer(first:ChannelStep,second?:ChannelStep){
   if(error>1e-11)throw Error("Inconsistent Pauli probe results.");
   return {matrix,offset,samples,error};
 }
+
+/** One-qubit fidelity relative to the identity operation, with a six-state cross-check. */
+export function inspectQubitProcess(first:ChannelStep,second?:ChannelStep){
+  const choi=channelChoi(first,second),transfer=channelTransfer(first,second);
+  const c=choi.state.matrix;
+  const overlap=(c[0][0][0]+c[3][3][0]+2*c[0][3][0])/2;
+  const average=(2*overlap+1)/3;
+  const probesMean=transfer.samples.reduce((s,v,k)=>s+(1+(k%2?-1:1)*v[k>>1])/2,0)/6;
+  const error=Math.abs(average-probesMean);
+  if(error>1e-11||overlap< -1e-11||overlap>1+1e-11)throw Error("Process fidelity check failed.");
+  const reverse=second?channelTransfer(second,first):undefined;
+  const orderDifference=reverse?Math.max(...transfer.samples.map((v,k)=>
+    Math.hypot(...v.map((x,i)=>x-reverse.samples[k][i]))/2)):null;
+  return {choi,transfer,overlap:Math.max(0,Math.min(1,overlap)),average:Math.min(1,average),
+    probesMean,error,orderDifference};
+}

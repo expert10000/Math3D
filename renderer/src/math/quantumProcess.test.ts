@@ -1,6 +1,6 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
-import {channelChoi,channelTransfer} from "../../../packages/core/src/quantumProcess";
+import {channelChoi,channelTransfer,inspectQubitProcess} from "../../../packages/core/src/quantumProcess";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const loss={channel:"relaxation" as const,strength:.36};
@@ -21,4 +21,15 @@ it("recovers signed Y and the affine displacement from six physical probes",()=>
   near(a.matrix[2][2],.64);near(a.error,0);near(a.samples[3][1],-.8);
   const z=channelTransfer({channel:"dephasing",strength:1});
   near(z.matrix[2][2],1);near(z.matrix[1][1],0);
+});
+it("compares the two channel orders and checks average fidelity against the Choi overlap",()=>{
+  const a=inspectQubitProcess(loss);
+  near(a.overlap,.81);near(a.average,2.62/3);near(a.error,0);
+  assert.equal(a.orderDifference,null);
+  const ab=inspectQubitProcess(loss,mix),ba=inspectQubitProcess(mix,loss);
+  near(ab.average,.5);near(ba.average,.5);
+  near(ab.transfer.offset[2],0);near(ba.transfer.offset[2],.36);
+  near(ab.orderDifference!,.18);
+  near(inspectQubitProcess(loss,{channel:"dephasing",strength:.4}).orderDifference!,0);
+  near(inspectQubitProcess({...mix,strength:0}).average,1);
 });
