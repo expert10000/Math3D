@@ -2,14 +2,18 @@ import {constant,items} from "./nativePlotSyntax";
 
 export type SolidPoint=[number,number,number];
 export type SolidFrame=[SolidPoint,SolidPoint,SolidPoint];
-type Shape="Sphere"|"Cuboid";
+type Shape="Sphere"|"Cuboid"|"Cylinder"|"Cone"|"Tube"|"Line"|"Point"|"Polygon";
 export type NativeSolid={
   shape:Shape;center:SolidPoint;axes:SolidFrame;size:SolidPoint;
+  /** World vertices for points, paths and polygon boundaries. */
+  vertices?:SolidPoint[];
   color?:string;opacity?:number;
 };
 export type NativeSolidScene={kind:"Graphics3D";objects:NativeSolid[];source:string};
 export const solidExamples=[
-  "Graphics3D[{Sphere[{0,0,0},1],Cuboid[{2,0,0},{3,1,2}]}]"
+  "Graphics3D[{Sphere[{0,0,0},1],Cuboid[{2,0,0},{3,1,2}]}]",
+  "Graphics3D[{Cylinder[{{0,0,0},{0,0,2}},1],Cone[{{0,0,2},{0,0,4}},1]}]",
+  "Graphics3D[{Tube[{{0,0,0},{1,0,0},{1,1,1}},.12],Point[{0,1,1}],Polygon[{{0,0,0},{1,0,0},{0,1,0}}]}]"
 ] as const;
 
 const identity=():SolidFrame=>[[1,0,0],[0,1,0],[0,0,1]];
@@ -17,6 +21,27 @@ const triple=(f:(i:number)=>number):SolidPoint=>[f(0),f(1),f(2)];
 const add=(a:SolidPoint,b:SolidPoint)=>triple(i=>a[i]+b[i]);
 const sub=(a:SolidPoint,b:SolidPoint)=>triple(i=>a[i]-b[i]);
 const mul=(a:SolidPoint,s:number)=>triple(i=>a[i]*s);
+const dot=(a:SolidPoint,b:SolidPoint)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const cross=(a:SolidPoint,b:SolidPoint):SolidPoint=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function normalize(a:SolidPoint){
+  const n=Math.hypot(...a);
+  if(!(n>1e-12))throw Error("Use a nonzero axis and distinct adjacent points.");
+  return mul(a,1/n);
+}
+function frame(axis:SolidPoint):SolidFrame{
+  const y=normalize(axis),x=normalize(cross(y,Math.abs(y[2])<.9?[0,0,1]:[1,0,0]));
+  return [x,y,cross(x,y)];
+}
+export const solidVectors={add,sub,mul,dot,cross,normalize,frame};
+function validatePolygon(vertices:SolidPoint[]){
+  const [a,b,c]=vertices,n=normalize(cross(sub(b,a),sub(c,a)));
+  for(const v of vertices)if(Math.abs(dot(n,sub(v,a)))>1e-9)throw Error("Use coplanar vertices.");
+  for(let i=0;i<vertices.length;i++){
+    const start=vertices[i],end=vertices[(i+1)%vertices.length];
+    for(const v of vertices)if(v!==start&&v!==end&&dot(n,cross(sub(end,start),sub(v,start)))<=0)
+      throw Error("Use a strictly convex ordered polygon.");
+  }
+}
 export function solidWorld(s:NativeSolid,local:SolidPoint):SolidPoint{
   return triple(i=>s.center[i]+s.axes.reduce((sum,v,j)=>sum+v[i]*local[j],0));
 }
@@ -24,6 +49,9 @@ export function solidWorld(s:NativeSolid,local:SolidPoint):SolidPoint{
 export function solidMeasures(s:NativeSolid){
   const [w,h,d]=s.size,r=w/2;
   if(s.shape==="Sphere")return {volume:4*Math.PI*r**3/3,area:4*Math.PI*r*r,centroid:s.center};
+  if(s.shape==="Cylinder")return {volume:Math.PI*r*r*h,area:2*Math.PI*r*(r+h),centroid:s.center};
+  if(s.shape==="Cone")return {volume:Math.PI*r*r*h/3,area:Math.PI*r*(r+Math.hypot(r,h)),centroid:solidWorld(s,[0,-h/4,0])};
+  if(s.shape!=="Cuboid")return null;
   return {volume:w*h*d,area:2*(w*h+h*d+w*d),centroid:s.center};
 }
 
@@ -65,12 +93,31 @@ export function runSolidCommand(source:string):NativeSolidScene{
       const b:SolidPoint=values.length===2?point(values[1]):add(a,[1,1,1]);
       return [{...style,shape,center:mul(add(a,b),.5),axes:identity(),size:triple(i=>Math.abs(b[i]-a[i]))}];
     }
+    if(shape==="Cone"||shape==="Cylinder"){
+      if(values.length>2)throw Error("Expected an endpoint pair and optional radius.");
+      const [a,b]=values.length?items(values[0],"{",2).map(point):[[0,0,-1],[0,0,1]] as SolidPoint[];
+      const axis=sub(b,a),r=values.length===2?number(values[1]):1;
+      return [{...style,shape,center:mul(add(a,b),.5),axes:frame(axis),size:[2*r,Math.hypot(...axis),2*r]}];
+    }
+    if(shape==="Tube"||shape==="Point"||shape==="Line"||shape==="Polygon"){
+      if(!values.length||values.length>(shape==="Tube"?2:1))throw Error("Invalid primitive arguments.");
+      const vertices=shape==="Point"&&values[0][1]!=="{"?[point(values[0])]:items(values[0],"{").map(point);
+      if(vertices.length<(shape==="Polygon"?3:shape==="Point"?1:2))throw Error("Too few vertices.");
+      if(shape==="Polygon")validatePolygon(vertices);
+      if(shape==="Tube"||shape==="Line"){
+        const directions=vertices.slice(1).map((p,i)=>normalize(sub(p,vertices[i])));
+        directions.slice(1).forEach((v,i)=>normalize(add(v,directions[i])));
+      }
+      const r=values[1]?number(values[1]):shape==="Point"?.045:shape==="Line"?.012:.05;
+      const center=triple(i=>vertices.reduce((a,p)=>a+p[i],0)/vertices.length);
+      return [{...style,shape,vertices,center,axes:identity(),size:[2*r,2*r,2*r]}];
+    }
     throw Error("Unsupported 3D head "+shape+".");
   }
   const objects=read(tokens,{});
   if(!objects.length||objects.length>16)throw Error("Use 1 to 16 primitives.");
   for(const s of objects){
-    if(s.size.some(x=>!(x>0))||[...s.center,...s.size].some(x=>!Number.isFinite(x)||Math.abs(x)>1e9))
+    if(s.size.some(x=>!(x>0))||[...s.center,...s.size,...(s.vertices??[]).flat()].some(x=>!Number.isFinite(x)||Math.abs(x)>1e9))
       throw Error("Use positive dimensions and finite coordinates within the 3D workspace.");
   }
   return {kind:"Graphics3D",source,objects};

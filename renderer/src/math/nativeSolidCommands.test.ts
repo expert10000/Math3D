@@ -21,3 +21,14 @@ it("WL064–067 build immutable-by-value scenes and measure primitive solids",()
   for(const bad of ["Sphere[{0,0,0},-1]","Sphere[{0,0}]","Cuboid[{0,0,0},{1,1,0}]","Graphics3D[Run[1]]","Sphere[];1"])
     assert.throws(()=>scene(bad));
 });
+it("resolves arbitrary axes, cone centroid and ordered planar primitives",()=>{
+  const [cylinder,cone]=scene(solidExamples[1]).objects;
+  near(solidMeasures(cylinder)!.volume,2*Math.PI);
+  near(solidMeasures(cone)!.centroid[2],2.5);
+  const diagonal=scene("Cone[{{0,0,0},{3,4,0}},2]").objects[0];
+  near(solidMeasures(diagonal)!.centroid[1],1);
+  assert.deepEqual(scene(solidExamples[2]).objects.map(x=>x.shape),["Tube","Point","Polygon"]);
+  assert.equal(solidMeasures(scene("Line[{{0,0,0},{1,2,3}}]").objects[0]),null);
+  for(const s of ["Cylinder[{{0,0,0},{0,0,0}}]","Tube[{{1,0,0},{0,0,0}},0]",
+    "Polygon[{{0,0,0},{1,0,0},{1,1,1},{0,1,0}}]","Line[{{1,2,3}}]"])assert.throws(()=>scene(s));
+});
