@@ -1,5 +1,6 @@
+import {recordStudy} from "../kernel/studyHistory";
 import {useMemo,useState} from "react";
-import {applyQubitChannel,measureQubit,type MeasurementAxis,type inspectDensity,type QubitChannel} from "@math3d/core";
+import {applyQubitChannel,measureQubit,distinguishDensity,type MeasurementAxis,type inspectDensity,type QubitChannel} from "@math3d/core";
 
 type Density=ReturnType<typeof inspectDensity>;
 const fmt=(x:number)=>Number(x.toPrecision(6)).toString();
@@ -22,6 +23,7 @@ function comparison(input:Density,output:Density){
   </div>;
 }
 export function ChannelStudy({input}:{input:Density}){
+  const [saved,save]=useState<object>();
   const [channel,choose]=useState<QubitChannel>("dephasing");
   const [strength,setStrength]=useState(.5);
   const [axis,setAxis]=useState<MeasurementAxis>("Z");
@@ -31,7 +33,8 @@ export function ChannelStudy({input}:{input:Density}){
     try{
       const study=applyQubitChannel(input.matrix,channel,strength,target);
       const measurement=measureQubit(study.output.matrix,axis,target);
-      return {study,measurement};
+      const decision=distinguishDensity(input.matrix,study.output.matrix);
+      return {study,measurement,decision};
     }catch(error){return {error:String(error)};}
   },[input,channel,strength,target,axis]);
   return <article className="dm-channel" aria-label="Quantum channel explorer">
@@ -56,6 +59,7 @@ export function ChannelStudy({input}:{input:Density}){
       {comparison(input,data.study.output)}
       <p>Purity {fmt(input.purity)} → {fmt(data.study.output.purity)} · entropy {fmt(input.entropy)} → {fmt(data.study.output.entropy)} bits</p>
       <small>{data.study.operatorCount} Kraus operators · maximum entry error of Σ K†K − I = {fmt(data.study.completeness)}</small>
+      <div className="dm-readouts">
       <div className="dm-observation">
         <h4>Measure qubit {target} after the channel</h4>
         <div className="dm-actions">{(["X","Y","Z"] as const).map(a=>
@@ -67,6 +71,24 @@ export function ChannelStudy({input}:{input:Density}){
         <details><summary>Conditional basis probabilities</summary>
           {data.measurement.outcomes.map(o=><p key={o.sign}>{o.sign>0?"+1":"−1"} · {o.state?o.state.probabilities.map(fmt).join(" · "):"Probability at or below 10⁻¹²"}</p>)}
         </details>
+      </div>
+      <div>
+        <h4>Distinguish input from output</h4>
+        <p>With equally likely inputs and one copy, the best possible measurement succeeds with probability (1 + D)/2.</p>
+        <div className="dm-metrics">
+          <div>Trace distance D<strong>{fmt(data.decision.distance)}</strong></div>
+          <div>Success probability<strong>{fmt(data.decision.success)}</strong></div>
+        </div>
+        <p>Helstrom projector · probability check error {fmt(data.decision.error)}</p>
+        <button type="button" className="lab-run" onClick={()=>{
+          if(!data.study)return;
+          recordStudy("Qubit channel and measurement",{matrix:input.matrix,channel,strength,target,axis},{
+            measurement:data.measurement.outcomes.map(o=>o.probability),traceDistance:data.decision.distance,
+            success:data.decision.success,purity:data.study.output.purity},"numerical-agreement");
+          save(data);
+        }}>Save channel study</button>
+        {saved===data&&<span role="status"> Saved to history</span>}
+      </div>
       </div>
     </>}
   </article>;
