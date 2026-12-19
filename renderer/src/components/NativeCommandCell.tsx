@@ -1,3 +1,4 @@
+import {CommandExplorer} from "./CommandExplorer";
 import {useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
@@ -44,6 +45,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,value:result.display});
       else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
       recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
@@ -51,12 +53,13 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
   }
   return <section className="native-cell" aria-label={title+" editor"}>
     <h3>Math3D Language · Native</h3>
-    <p>Wolfram syntax · Machine precision · M3D commands are extensions.</p>
+    <p>Wolfram syntax · {context?"Machine precision":"Exact symbolic results · Machine precision for numerical commands"} · M3D commands are extensions.</p>
     {pair&&<p>Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>}
     {protocol&&<p>Use message for the input qubit and resource for the shared pair including noise.</p>}
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
       <button key={s} type="button" aria-pressed={source===s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>}
     {!context&&<>
+      <CommandExplorer insert={change}/>
       <h4>3D geometry commands</h4>
       <div className="native-examples">{solidExamples.map((s,i)=>
         <button type="button" key={s} onClick={()=>change(s)}>{["Sphere and cuboid","Cylinder and cone","Tube and polygon","Rotate and translate","Variable sphere"][i]}</button>)}</div>
