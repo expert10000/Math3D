@@ -1,3 +1,4 @@
+import { expectProjectOpened } from "../helpers/projectOpen";
 import { test, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { cp, mkdtemp, rm, readFile, readdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -19,7 +20,7 @@ async function importOpen(page: Page, raw: string) {
     mimeType: "application/json", buffer: Buffer.from(raw) });
   await expect(panel.getByTestId("project-import-open")).toBeEnabled();
   await panel.getByTestId("project-import-open").click();
-  await expect(panel.getByTestId("project-message")).toContainText("Opened");
+  await expectProjectOpened(panel);
 }
 async function explorer(page: Page) {
   const panel = page.getByTestId("project-explorer-panel");
@@ -87,7 +88,7 @@ for (const format of ["folder", "zip"] as const) test(`direct scientific ${forma
     await expect(uploaded.getByTestId("project-import-preview")).toContainText("Project with verified source resources");
     expect(await page.evaluate(() => localStorage.getItem("math3d.project.v1"))).toBe(beforeImport);
     await uploaded.getByTestId("project-import-open").click();
-    await expect(uploaded.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(uploaded);
     const opened = parseMath3DProject(await page.evaluate(() => localStorage.getItem("math3d.project.v1")!));
     const original = opened.workspace.entries.find(entry => entry.module === "vector3d")!.checkpoint;
     let field = await explorer(page);
@@ -151,7 +152,7 @@ for (const format of ["folder", "zip"] as const) test(`direct scientific ${forma
     page = await start(destinationProfile);
     panel = await projects(page);
     await panel.getByTestId(`project-open-saved-${exported.project.identity.id}`).click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(panel);
     field = await explorer(page); pair = field.getByRole("region", { name: "Linked A/B field views" });
     await expect(pair).toContainText("Both scientific sources verified");
     await expect(pair.getByRole("region", { name: "Line profile through probe" })).toHaveCount(2);

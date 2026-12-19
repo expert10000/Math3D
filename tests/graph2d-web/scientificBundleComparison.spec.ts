@@ -1,3 +1,4 @@
+import { expectProjectOpened } from "../helpers/projectOpen";
 import { test, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -85,7 +86,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     let panel = await upload(page, aFiles, "new");
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(panel);
     const initialField = await explorer(page);
     await initialField.getByRole("button", { name: "Save field to Project", exact: true }).click();
     panel = await projects(page);
@@ -242,11 +243,11 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     await panel.getByTestId("project-import-file").setInputFiles({ name: "two-runs.project.json", mimeType: "application/json", buffer: Buffer.from(raw) });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(panel);
     await context!.close(); context = null;
     page = await start(profile); panel = await projects(page);
     await panel.getByTestId(`project-open-saved-${ownerId}`).click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(panel);
     field = await explorer(page); comparison = field.getByTestId("gf18-field-comparison");
     await expect(comparison.getByLabel("Dataset A", { exact: true })).toHaveValue(b.expected.id);
     await expect(comparison.getByLabel("Second saved field")).toHaveValue(a.expected.id);
