@@ -266,3 +266,48 @@ Expect 26 passing stages. With Wolfram alone use `npm run math:wolfram -- --allo
 - D-13 checks the oriented torus chain over the rationals. Native verifies the boundary composition is zero before computing exact ranks and Betti numbers (1, 2, 1). Integer torsion claims are out of scope.
 - D-14 checks both providers on x⁴ − 1 over the rationals and the prime field with five elements. Native reconstructs each product and checks the coefficient order, embedding and field arithmetic.
 - MK-UI10 compares the current supported operation in **Kernel Lab → Native and Wolfram** when both providers are available and permitted. Fallback is disabled. For offline comparison, import numerical-reference.json from the receipt directory. Native recomputes two singular values, rank, event time, minimizer and minimum for the fixed examples. Imported values support comparison only and cannot establish the origin of a file.
+
+## Kernel Lab workspace
+
+Choose **Kernel Lab** in the main Math3D navigation. The module has its own toolbar. Use Left and Right, Home or End on the toolbar to change views. Workspace back and forward return to the last view and keep the open notebook in memory. Save a notebook before restarting Math3D. The original Architecture Explorer entry remains available.
+
+| Tool | Example |
+| --- | --- |
+| Calculate | Differentiate x³ − 3x + 1 and move the plot probe to x = 3. Check that the derivative is 24 there. Choose **Add calculation to notebook** to append the original polynomial and operation to the current notebook. |
+| Studies | Explore singular values, rounding error, trajectories, box constraints and moving sections. |
+| Fields | Solve either Poisson example, inspect the row through a selected point and compare quadrature with discrete integrals. |
+| Notebook | Edit named cells, inspect dependencies, move a or b, run all cells and save or export a Project. A manual run also records the formulas in History. |
+| History | Search recent results and saved calculations, then export filtered JSON. |
+
+### Fields, mesh probes and offline replay
+
+The square example solves −Δf = 2π² sin(πu) sin(πv) with zero boundary data. The unit cylinder uses arc length u, height v, a shared periodic seam and zero values at both rims. Its reference is cos(u) sin(πv). The sparse solver eliminates zero boundary nodes and checks the true relative residual against 1e-9 before accepting a field.
+
+1. Choose **Fields → Solve field**. Drag over the map or step through the row and column sliders. The same index selects the mesh vertex, profile marker and signed error (MK-I10).
+2. Choose **Refine at probe**. The resolution doubles up to 256 subdivisions. Check the chart coordinates and the observed order in the convergence table (MK-I11). On the square, maximum errors at 16, 32 and 64 subdivisions were approximately 0.003219, 0.000804 and 0.000201. Relative residuals measure the linear solve separately from discretization error.
+3. Reverse the integral orientation and solve again. The unit sphere flux changes from 4π to −4π. The rim circulation and disk curl flux change from 2π to −2π. Total torus curvature remains near zero.
+4. Choose **Export field Project** and **Replay field Project** (MK-I12). The worker recomputes the mesh and field, compares the solution checksum, measurements and selected vertex, and rejects a mismatch. This is strict replay. Different floating-point implementations may give different hashes. Performance timings are excluded.
+
+The solver and Project workers stop on cancellation, input change or navigation away. The cache holds two solves. The performance panel reports parsing, compilation, sparse solves including coarser grids, expression checks, integrals, mesh construction and transfer. Canvas update time measures JavaScript drawing work. Browser compositing time is outside this measurement.
+
+### Wolfram D-15 and D-16
+
+From the same development checkout as above, one full run covers 32 stages including Sage.
+
+```powershell
+git rev-parse HEAD
+npm run math:wolfram -- --allow-wolfram --algebra --allow-sage --numerics --profiles
+if ($LASTEXITCODE -ne 0) { throw "Provider qualification incomplete" }
+```
+
+With Wolfram alone use `npm run math:wolfram -- --allow-wolfram --topology --numerics --profiles` for 31 stages excluding D-14. For a shorter D-15–16 run use `npm run math:wolfram -- --allow-wolfram --profiles` for the five baseline stages plus the six new checks. Each of the flags below also works independently with the baseline.
+
+| Selection | Fixed reference and Native check |
+| --- | --- |
+| --evolution | oscillator.json compares y″ = −y, y(0) = 1 and y′(0) = 0 with adaptive RK4 and Hermite interpolation. heat.json checks the heat equation on [0, π] with sin(x) initial data, unit diffusivity and zero endpoints. Native uses explicit time stepping with 128 intervals and Δt = 1/4096. |
+| --contour | contour.json checks the integral of 1/z around the unit circle in each direction using chord midpoints. |
+| --transform | transform.json compares the shifted Gaussian at angular frequencies −1, 0, 1 and 2. The convention is the integral against exp(−iωx) without a prefactor. Native uses composite Simpson integration on [−11, 13]. |
+| --optimum | optimum.json compares the constrained minimum of (x−3)² + 2(y+1)² on [0, 2] × [−2, 2]. The minimizer (2, −1) gives 1. |
+| --statistics | statistics.json checks 16 ordered samples from seed 17 using (37s+11) mod 101, the mean, unbiased sample variance and median. |
+
+Wolfram evaluates the references at machine precision. The receipts report the integer part of the decimal precision and the comparison uses binary64. In **Calculate → Native and Wolfram**, import each JSON receipt individually. The UI reruns the Native comparison and ignores the saved verdict. These fixed cases qualify only their declared inputs and conventions.
