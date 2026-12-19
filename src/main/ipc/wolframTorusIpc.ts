@@ -1,4 +1,4 @@
-import {admitWolfram} from "../wolfram/dispatch";
+import {admitWolfram,wolframDeploymentAllowed} from "../wolfram/dispatch";
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +13,7 @@ export function registerWolframTorusIpc() {
   let probe: { controller: AbortController; result: Promise<WolframTorusRuntime> } | undefined;
 
   function runtime() {
-    if (app.isPackaged) return { message: "Wolfram experimentation is available in the Math3D development build." };
+    if (!wolframDeploymentAllowed("source-development",app.isPackaged)) return { message: "Wolfram experimentation is available in the Math3D development build." };
     if (!existsSync(script)) return { message: "The Wolfram torus operation is missing from this checkout." };
     const executable = findWolframScript();
     return executable ? { executable, message: "WolframScript found. Running the operation checks local kernel activation." }
