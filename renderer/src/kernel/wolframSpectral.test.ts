@@ -1,6 +1,6 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
-import {nativeReference,compareReference,referenceTolerance} from "./wolframSpectral";
+import {nativeReference,compareReference,referenceTolerance,readReferenceFile} from "./wolframSpectral";
 
 it("compares the full XX propagator and rejects a phase error even at unchanged probabilities",()=>{
   const data=nativeReference("spectral");
@@ -42,4 +42,15 @@ it("checks mixed-state spectra and detects a subsystem swap in the asymmetric pr
   data.series.reducedB=reducedA;
   assert.equal(compareReference("density",data).passes,false);
   assert.throws(()=>compareReference("spectral",data));
+});
+
+it("replays raw values independently of saved status and enforces the experiment and file budget",()=>{
+  const wire=nativeReference("density");
+  const receipt={schemaVersion:1,scope:"local-development",name:"density",commit:"a".repeat(40),
+    runId:"d66493f3-d5c7-41e0-a8af-6a145304a4c1",result:{wire,passes:false}};
+  assert.ok(readReferenceFile("density",JSON.stringify(receipt)).result.passes);
+  receipt.result.passes=true;wire.series.negativity[0]=0;
+  assert.equal(readReferenceFile("density",JSON.stringify(receipt)).result.passes,false);
+  assert.throws(()=>readReferenceFile("spectral",JSON.stringify(receipt)));
+  assert.throws(()=>readReferenceFile("density"," ".repeat(512001)));
 });

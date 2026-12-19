@@ -189,3 +189,17 @@
 .arch-engines :is(select,input) {max-width:100%}
 .arch-engines .architecture-nav-actions {margin-bottom:10px}
 .arch-engines button:disabled {opacity:.6;cursor:default}
+
+.arch-ref-flow,.arch-ref-review {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin-bottom:12px}
+.arch-ref-review {grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
+.arch-ref article {border:1px solid var(--arch-border);border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.arch-ref-flow article {background:var(--arch-node)}
+.arch-ref-review table {width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.arch-ref-review :is(td,th) {padding:5px;border-bottom:1px solid var(--arch-border)}
+.arch-ref input {max-width:100%}
+.arch-ref input[type=range],.arch-ref svg {width:100%;display:block}
+.arch-ref dl {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.arch-ref dd {font-variant-numeric:tabular-nums;font-weight:600;margin:0}
+.arch-ref [role=status] {padding:9px;background:var(--arch-node);margin-block:10px;border-radius:6px}
+.arch-ref [role=alert] {border-left:3px solid #d87b28;padding:8px}
+.arch-ref button[aria-pressed=true] {background:var(--arch-node-selected)}

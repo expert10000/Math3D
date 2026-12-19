@@ -17,7 +17,8 @@ type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boo
 
 export function KernelLabWorkspace({active, architecture, openHome, onExit, ...targets}: Props) {
   const [view, setView] = useState<View>("Calculate");
-  const [density,setDensity]=useState<{seed:DensitySeed;id:number}>();
+  const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
+  const [xxExample,setXXExample]=useState(0);
   const [densityVisited,visitDensity]=useState(false);
   const [explored,setExplored]=useState(false);
   const [visited, setVisited] = useState(false);
@@ -41,7 +42,11 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
   }
   return <>
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
-      <ArchitectureExplorerPanel embeddedLab={(target,input)=>{
+      <ArchitectureExplorerPanel onReference={kind=>{
+        if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
+        else {setDensity(previous=>({id:(previous?.id??0)+1}));select("Density");}
+        openHome("kernel-lab");
+      }} embeddedLab={(target,input)=>{
         if(input)setExample(input);
         select(target);openHome("kernel-lab");
       }}
@@ -69,7 +74,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
     <div hidden={view!=="Studies"}><LabStudies/></div>
     <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
-    <div hidden={view!=="Spectral"}><SpectralLab onInspect={seed=>{
+    <div hidden={view!=="Spectral"}><SpectralLab key={xxExample} reference={xxExample>0} onInspect={seed=>{
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}

@@ -4,7 +4,7 @@ export type ReferenceKind="spectral"|"density";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
-const xx=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
+export const referenceHamiltonian=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
   if(kind==="density"){
@@ -24,10 +24,10 @@ export function nativeReference(kind:ReferenceKind){
     return {version:1,fixture:"Bell-noise/product",basis:[...basis],digits:15,grid,series};
   }
   const grid=Array.from({length:5},(_,i)=>i*Math.PI/8);
-  const samples=evolveSpectralState(xx,[1,0,0,0],Math.PI/2,5).samples;
+  const samples=evolveSpectralState(referenceHamiltonian,[1,0,0,0],Math.PI/2,5).samples;
   const series:Series={
-    energies:hermitianSpectrum(xx).values,
-    operators:grid.flatMap(t=>spectralExponential(xx,t,true).matrix.flat(2)),
+    energies:hermitianSpectrum(referenceHamiltonian).values,
+    operators:grid.flatMap(t=>spectralExponential(referenceHamiltonian,t,true).matrix.flat(2)),
     amplitudes:samples.flatMap(s=>s.state.flat()),
     probabilities:samples.flatMap(s=>s.probabilities)
   };
@@ -57,4 +57,15 @@ export function compareReference(kind:ReferenceKind,raw:unknown){
   });
   return {kind,wire,groups,tolerance:referenceTolerance,passes:groups.every(g=>g.passes),
     count:groups.reduce((n,g)=>n+g.rows.length,0),maxError:Math.max(...groups.map(g=>g.worst.error))};
+}
+
+export function readReferenceFile(kind:ReferenceKind,text:string){
+  if(text.length>512000)throw Error("Reference record exceeds 512 KB.");
+  const data=JSON.parse(text);
+  // Only read the declared experiment, provenance labels and raw result. Ignore saved verdicts.
+  if(data?.name!==kind||data.schemaVersion!==1||data.scope!=="local-development"||
+    typeof data.commit!=="string"||!/^[a-f0-9]{40}$/.test(data.commit)||
+    typeof data.runId!=="string"||!/^[a-f0-9-]{36}$/.test(data.runId))
+    throw Error("Choose a local "+kind+".json receipt from this experiment.");
+  return {commit:data.commit as string,runId:data.runId as string,result:compareReference(kind,data.result?.wire)};
 }
