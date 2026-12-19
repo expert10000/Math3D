@@ -1,3 +1,4 @@
+import {rememberTrial} from "./engineRoute";
 import {executeMath} from "./mathRuntime";
 import {engineExamples,matchesExample} from "./engineExamples";
 import {parseOperation} from "./mathProviders";
@@ -112,6 +113,7 @@ export async function testEngines(index:number,bridge?:MathBridge){
         trial={example:index,version,elapsedMs:performance.now()-start,passed:false,message:String(error)};
       }
       if(task.signal.aborted||inventory!==state.inventory||policy!==state.policy)return;
+      rememberTrial(inventory,provider,trial);
       update({trials:{...state.trials,[provider]:trial}});
     }
   }finally{tests=undefined;update({testing:false});}
