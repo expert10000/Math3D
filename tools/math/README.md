@@ -23,7 +23,7 @@ Receipts retain the definition, result links, checks, F08 jobs and a replay mani
 
 ## Interactive use
 
-Open Kernel Lab and choose **Theorem graph** to navigate five mathematical justifications and their prerequisites. Use **Journey builder** to start with Algebra or Torus, enter DSL or paste a JSON definition. Select an engine, apply the current runtime restrictions, and add named outputs using earlier steps. Structured edits switch the editor to JSON. Run, inspect job evidence and export the definition or complete receipt. Save stores one local definition with its last manifest. Reopen and replay regenerate the results. Editing invalidates prior evidence. Creating a Workbook copies the definition, named outputs and manifest into the existing stages.
+Open Architecture Explorer and choose **Theorem graph** to navigate five mathematical justifications and their prerequisites. Use **Journey builder** to start with Algebra or Torus, enter DSL or paste a JSON definition. Select an engine, apply the current runtime restrictions, and add named outputs using earlier steps. Structured edits switch the editor to JSON. Run, inspect job evidence and export the definition or complete receipt. Save stores one local definition with its last manifest. Reopen and replay regenerate the results. Editing invalidates prior evidence. Creating a Workbook copies the definition, named outputs and manifest into the existing stages.
 
 ## Local conformance evidence
 
@@ -148,7 +148,7 @@ Open **Notebook → Typed cells** to edit the version 2 JSON example. The exampl
 
 ## Precision and numerical integration
 
-In **Kernel Lab → Precision, root enclosures and quadrature**, compare `(x+1)-x` at the exact decimal input `10000000000000000`. Exact arithmetic and fixed-scale decimal arithmetic return 1. Binary64 loses the increment and returns 0. Decimal mode rounds to nearest with ties to even after each operation, with 1–64 decimal places. Its rational output encodes the rounded value. No claim is made about verified digits. Approximate AST literals and binary64 bindings cannot be promoted. Use integer or rational constants inside the expression.
+In **Kernel Lab → Studies → Precision, root enclosures and quadrature**, compare `(x+1)-x` at the exact decimal input `10000000000000000`. Exact arithmetic and fixed-scale decimal arithmetic return 1. Binary64 loses the increment and returns 0. Decimal mode rounds to nearest with ties to even after each operation, with 1–64 decimal places. Its rational output encodes the rounded value. No claim is made about verified digits. Approximate AST literals and binary64 bindings cannot be promoted. Use integer or rational constants inside the expression.
 
 **Root enclosure** supports rational arithmetic with positive integer powers up to 16. For `x^2-2` on [1,2], inspect the exact endpoint signs and outward-rounded residual. The certificate establishes existence in the bracket. It makes no uniqueness claim. An unresolved denominator anywhere on the initial interval blocks certification, including a sign change across a pole.
 
@@ -246,7 +246,7 @@ Open **Kernel Lab**. The Native studies below work offline. Changing an input cl
 
 In **Graph → Function Inspector → Native calculus**, choose an explicit function of x and an interval inside the saved domain (MK-UI07–09). Integrate x² on [−1, 1] for a signed area of 2/3. Inspect the Gauss–Kronrod panels and estimated error. The shading is sampled and does not prove continuity. Isolate the roots of (x + 2)(x − 1)² using `(x+2)*(x-1)^2` on [−2, 2]. Opening the left endpoint excludes −2. The double root at 1 remains. The listed rational isolators carry the certificate and the plot approximates their positions.
 
-In **Kernel Lab → Geometry studies**, compute a ring torus, change R and compute again. Undo restores the previous parameters, signed maps and mesh measurements. Compare area and volume separately. Save the Project and use **Replay offline** (MK-I07). For the moving plane z = c, try c = 1, 5 and 6 to obtain a circle of radius 2, a point and an empty section. Save and reopen each (MK-I08). Rotate the world view while inspecting a circle sample. The selected XYZ and XY coordinates remain linked and the saved probe survives replay. This extends the moving section as MK-I09, which was unassigned in the audit.
+In **Kernel Lab → Studies → Geometry studies**, compute a ring torus, change R and compute again. Undo restores the previous parameters, signed maps and mesh measurements. Compare area and volume separately. Save the Project and use **Replay offline** (MK-I07). For the moving plane z = c, try c = 1, 5 and 6 to obtain a circle of radius 2, a point and an empty section. Save and reopen each (MK-I08). Rotate the world view while inspecting a circle sample. The selected XYZ and XY coordinates remain linked and the saved probe survives replay. This extends the moving section as MK-I09, which was unassigned in the audit.
 
 MK-N19 compares differential quantities at matched chart points with an explicit transition. A singular chart is masked. MK-N20 enables opt-in continuation across checked periodic seams in the surface inspector. This solves an initial-value problem without claiming shortest distance. MK-N21 adds a local quadratic curvature fit in the Catenoid inspection. Compare common interior vertices and inspect the reason when a neighbourhood is rejected.
 
@@ -265,7 +265,7 @@ Expect 26 passing stages. With Wolfram alone use `npm run math:wolfram -- --allo
 
 - D-13 checks the oriented torus chain over the rationals. Native verifies the boundary composition is zero before computing exact ranks and Betti numbers (1, 2, 1). Integer torsion claims are out of scope.
 - D-14 checks both providers on x⁴ − 1 over the rationals and the prime field with five elements. Native reconstructs each product and checks the coefficient order, embedding and field arithmetic.
-- MK-UI10 compares the current supported operation in **Kernel Lab → Native and Wolfram** when both providers are available and permitted. Fallback is disabled. For offline comparison, import numerical-reference.json from the receipt directory. Native recomputes two singular values, rank, event time, minimizer and minimum for the fixed examples. Imported values support comparison only and cannot establish the origin of a file.
+- MK-UI10 compares the current supported operation in **Kernel Lab → Calculate → Native and Wolfram** when both providers are available and permitted. Fallback is disabled. For offline comparison, import numerical-reference.json from the receipt directory. Native recomputes two singular values, rank, event time, minimizer and minimum for the fixed examples. Imported values support comparison only and cannot establish the origin of a file.
 
 ## Kernel Lab workspace
 
@@ -319,7 +319,7 @@ The following Native and integration IDs extend the previous roadmap. They cover
 
 - MK-N25 validates a Hermitian matrix and a normalized initial state, then computes the energies and gap. MK-N26 propagates the complex amplitudes including global phase and reports occupations, Bloch coordinates and conservation errors. MK-N27 checks the amplitudes independently with RK4 on the original matrix.
 - MK-I13 exposes the traceless family x σₓ + y σᵧ + z σz and three initial states in **Kernel Lab → Quantum**. MK-I14 links a time slider and draggable probability plot to the Bloch trajectory, both amplitudes and the independent check. MK-I15 exports a Project and recomputes 257 samples and the selected time when reopening it.
-- D-17 checks the Pauli X fixture against Wolfram Eigenvalues and MatrixExp at 17 times. The absolute tolerance is 1e-11 for the energies, real and imaginary components and P(1). In **Studies**, load quantum.json to recompute the comparison. This receipt covers the fixed fixture only.
+- D-17 checks the Pauli X fixture against Wolfram Eigenvalues and MatrixExp at 17 times. The absolute tolerance is 1e-11 for the energies, real and imaginary components and P(1). In **Calculate → Native and Wolfram**, load quantum.json to recompute the comparison. This receipt covers the fixed fixture only.
 - D-18 stores a pinned definition, ordered output hashes, provider versions and checked run records in a Project. In **Architecture Explorer → Journey builder**, run the algebra example and export the pinned Project. Opening it verifies links without executing the definition. Replay requires the original source generation, provider versions and matching results. Run creates a fresh child with the loaded Project ID as parent. The existing receipt replay format remains supported.
 
 From PowerShell 5.1 after building, use UTF-8 output for portable Projects.
