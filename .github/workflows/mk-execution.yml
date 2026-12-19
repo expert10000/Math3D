@@ -3,6 +3,13 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - "packages/core/src/spectralDynamics.ts"
+      - "renderer/src/components/SpectralLab*"
+      - "renderer/src/components/ArchitectureEngines.tsx"
+      - "renderer/src/components/EngineStatus.tsx"
+      - "renderer/src/kernel/engine*"
+      - "tools/math/engineBench*"
+      - "tools/math/benchmarkWorker.ts"
       - "renderer/src/components/KernelLab*"
       - "renderer/src/components/MathNotebook.tsx"
       - "renderer/src/components/FieldExplorerLab.tsx"
@@ -18,6 +25,13 @@ on:
   push:
     branches: [codex/mk-e02-e05-execution, main]
     paths:
+      - "packages/core/src/spectralDynamics.ts"
+      - "renderer/src/components/SpectralLab*"
+      - "renderer/src/components/ArchitectureEngines.tsx"
+      - "renderer/src/components/EngineStatus.tsx"
+      - "renderer/src/kernel/engine*"
+      - "tools/math/engineBench*"
+      - "tools/math/benchmarkWorker.ts"
       - "tools/math/**"
       - "tests/kernel-web/**"
       - "playwright.kernel.config.ts"
@@ -76,6 +90,7 @@ jobs:
       - run: npm --prefix renderer ci
       - run: npm run build:math
       - run: npm run math:bench -- 5
+      - run: npm run math:bench -- --providers native,python 2
       - name: Replay mathematical journeys
         shell: bash
         run: |
@@ -110,6 +125,7 @@ jobs:
             mk-benchmark.*
             mk-python*.json
             mk-torus.*
+            mk-engines-*.json
             mk-e-desktop.json
             test-results/
   web:
@@ -122,6 +138,9 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm --prefix renderer ci
+      - run: npm run build:math
+      - run: npm run math:bench -- --providers native 1
+      - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/engineBench.test.ts
       - name: Native workspace and provider contracts
         run: >-
           npm --prefix renderer test -- --testTimeout=60000
@@ -129,7 +148,7 @@ jobs:
           src/kernel/kernelLab.test.ts src/kernel/mathNotebook.test.ts
           src/kernel/fieldStudy.test.ts src/projects/fieldStudyProject.test.ts
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
-          src/math/spectralDynamics.test.ts
+          src/math/spectralDynamics.test.ts src/kernel/engineHealth.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts
           src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts

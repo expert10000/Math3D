@@ -1,3 +1,4 @@
+import {benchmarkWorker} from "./benchmarkWorker";
 import {engineHealth} from "../../renderer/src/kernel/engineHealth";
 import {engineBench} from "./engineBench";
 import {pinJourney,openPinnedJourney} from "../../renderer/src/kernel/journeyPins";
@@ -261,7 +262,7 @@ async function qualify() {
     return {parent:first.id,id:child.id,manifest:child.manifest};
   });
   if(engines){
-    const measured=await engineBench(["native","wolfram"],1,true);
+    const measured=await engineBench(["native","wolfram"],1,true,benchmarkWorker());
     await check("engine-bench",async()=>{
       if(measured.engines.some(row=>row.status!=="pass")||measured.engines[1].version!==numericVersion){
         writeFileSync(path.join(directory,"engine-failures.json"),JSON.stringify(measured,null,2),{flag:"wx"});

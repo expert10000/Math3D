@@ -1,3 +1,4 @@
+import {benchmarkWorker} from "./benchmarkWorker";
 import {engineBench} from "./engineBench";
 import { writeFileSync } from "node:fs";
 import { benchmark,csv } from "./benchmark";
@@ -6,7 +7,7 @@ if(process.argv[2]==="--providers"){
   const allow=args.includes("--allow-wolfram");
   const [list,count,...extra]=args.filter(x=>x!=="--allow-wolfram");
   if(extra.length||!list)throw Error("Expected --providers native,python [count] [--allow-wolfram]");
-  engineBench(list.split(","),Number(count??3),allow).then(report=>{
+  engineBench(list.split(","),Number(count??3),allow,benchmarkWorker()).then(report=>{
     const file="mk-engines-"+Date.now()+".json";
     writeFileSync(file,JSON.stringify(report,null,2),{flag:"wx"});
     console.table(report.engines.map(e=>({engine:e.provider,version:e.version,probeMs:e.probeMs,status:e.status})));

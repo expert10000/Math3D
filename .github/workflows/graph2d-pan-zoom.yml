@@ -1,0 +1,32 @@
+name: Graph2D retained samples
+on:
+  pull_request:
+    paths:
+      - "tests/e2e/graph2d-parameters.spec.ts"
+      - "renderer/src/graph2d/useGraph2DSampling.ts"
+      - "renderer/src/graph2d/graph2dSamplingTask.ts"
+      - ".github/workflows/graph2d-pan-zoom.yml"
+permissions:
+  contents: read
+concurrency:
+  group: graph2d-retained-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pan-zoom:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm --prefix renderer ci
+      - run: npm run ensure:electron
+      - run: npm run build:core
+      - run: npx playwright test tests/e2e/graph2d-parameters.spec.ts --grep "G2D38 Electron retains curves" --workers=1 --retries=0 --trace=retain-on-failure
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: graph2d-pan-zoom-failure
+          path: test-results/

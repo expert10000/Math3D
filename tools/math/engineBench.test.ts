@@ -17,5 +17,5 @@ it("compares eligible fixtures, preserves failures and requires explicit Wolfram
   assert.equal(report.engines[2].trials.length,6);
   assert.equal(report.engines[2].trials[0].status,"mismatch");
   assert.ok(report.engines[0].trials.every(t=>"verifyMs" in t&&t.verifyMs>=0));
-  await assert.rejects(engineBench(["native","native"],1,false));
+  await assert.rejects(engineBench(["native","native"],1,false,async()=>null));
 });

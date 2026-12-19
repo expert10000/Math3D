@@ -1,21 +1,12 @@
-import {EventEmitter} from "node:events";
-import {randomUUID} from "node:crypto";
 import {arch,cpus,platform,release} from "node:os";
-import {resolve} from "node:path";
-import {invokeWorker} from "../../src/main/ipc/mathWorker";
 import {validRequest,type Provider,type Request} from "../../packages/core/src/mathExecution";
 import {nativeOperation,normalizeOutput,parseOperation} from "../../renderer/src/kernel/mathProviders";
-import {defaults,local,providers} from "../../renderer/src/kernel/mathRuntime";
+import {local,providers} from "../../renderer/src/kernel/mathRuntime";
 import {verifyMath} from "../../renderer/src/kernel/mathVerification";
 import {engineExamples,matchesExample} from "../../renderer/src/kernel/engineExamples";
 
-type Dispatch=(p:Provider,input:Request|{method:"probe"})=>Promise<unknown>;
-function worker():Dispatch{
-  const owner=Object.assign(new EventEmitter(),{id:0});
-  return (provider,input)=>invokeWorker(owner,resolve(__dirname,"../.."),false,provider,randomUUID(),
-    input,true,{...defaults,provider,offline:provider!=="wolfram"},input.method!=="probe");
-}
-export async function engineBench(names:string[],count:number,allowWolfram:boolean,dispatch=worker()){
+export type Dispatch=(p:Provider,input:Request|{method:"probe"})=>Promise<unknown>;
+export async function engineBench(names:string[],count:number,allowWolfram:boolean,dispatch:Dispatch){
   if(!Number.isInteger(count)||count<1||count>20||!names.length||new Set(names).size!==names.length||
     names.some(p=>!providers.includes(p as Provider)))throw Error("Choose distinct engines and 1–20 trials.");
   const engines=[];
