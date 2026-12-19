@@ -33,10 +33,16 @@ function viewport(points:GraphCommandPoint[]){
 }
 
 export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:()=>void}){
-  const [control,setControl]=useState(plot.control?.value);
+  const [current,setCurrent]=useState(plot);
+  const [error,warn]=useState("");
+  const control=current.control?.value;
   const [selected,select]=useState(0),[fraction,move]=useState(.5);
   const [hidden,hide]=useState<number[]>([]);
-  const rows=useMemo(()=>(control===undefined?plot:runGraphCommand(plot.source,control)).layers.map(sample),[plot,control]);
+  const rows=useMemo(()=>current.layers.map(sample),[current]);
+  function adjust(value:number){
+    try{setCurrent(runGraphCommand(plot.source,value));warn("");}
+    catch(e){warn(String(e));}
+  }
   const active=rows[selected],layer=active.layer;
   const frame=useMemo(()=>viewport(rows.flatMap((row,i)=>hidden.includes(i)?[]:row.segments.flat())),[rows,hidden]);
   const t="min" in layer?fraction===1?layer.max:layer.min+(layer.max-layer.min)*fraction:0;
@@ -70,13 +76,14 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
       {!hidden.includes(selected)&&probe?.point&&<circle cx={frame.x(probe.point[0])} cy={frame.y(probe.point[1])}
         r="5" stroke="#fff" strokeWidth="2" fill={active.color}/>}
     </svg>:<p role="status">{hidden.length===rows.length?"Select a layer to display.":"No drawable samples in range."}</p>}
-    <div className="graph-legend">{rows.map(({layer:l,color,missing,breaks},i)=>
+    <div className="graph-command-legend">{rows.map(({layer:l,color,missing,breaks},i)=>
       <label key={i}><input type="checkbox" checked={!hidden.includes(i)} onChange={()=>hide(hidden.includes(i)?
         hidden.filter(k=>k!==i):[...hidden,i])}/><span style={{background:color}}/>{i+1} · {l.kind}
         {missing+breaks>0&&" · "+missing+" missing, "+breaks+" suspected gaps"}</label>)}</div>
     {slider&&<label>Manipulate · {slider.variable} = {fmt(control!)}
       <input aria-label="Manipulate parameter" type="range" value={control} min={slider.min} max={slider.max}
-        step={(slider.max-slider.min)/200} onChange={e=>setControl(Number(e.target.value))}/></label>}
+        step={(slider.max-slider.min)/200} onChange={e=>adjust(Number(e.target.value))}/></label>}
+    {error&&<p role="alert">{error}</p>}
     <label>Inspect layer<select value={selected} onChange={e=>select(Number(e.target.value))}>
       {rows.map(({layer:l},i)=><option key={i} value={i}>{i+1} · {l.kind}</option>)}
     </select></label>

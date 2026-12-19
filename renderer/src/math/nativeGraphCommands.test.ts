@@ -28,6 +28,9 @@ it("WL063 evaluates parametric tangents and leaves undefined samples disconnecte
   assert.equal(p.sample(16).missing,1);
   assert.equal(p.sample(15).segments.length,2);
   assert.throws(()=>p.sample(513));
+  assert.equal(curve("Plot[1/(x-.123),{x,0,1}]").sample(16).segments.length,2);
+  assert.equal(curve("Plot[100(x-.123)^2,{x,0,1}]").sample(16).segments.length,1);
+  assert.equal(curve("ParametricPlot[{Cos[t],Sin[t]},{t,0,2 Pi}]").sample().segments.length,1);
 });
 it("rejects unbound names, invalid ranges, options, assignment and oversized plots",()=>{
   for(const s of ["Plot[y,{x,0,1}]","Plot[x,{x,1,1}]","Plot[x,{x,0,1},PlotRange->All]",

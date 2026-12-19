@@ -116,6 +116,7 @@ export function runGraphCommand(source:string,value?:number):NativeGraphPlot{
     control={...limits,value:value??limits.min};
     if(!Number.isFinite(control.value)||control.value<limits.min||control.value>limits.max)
       throw Error("Control outside its range.");
+    if(!expression.includes(limits.variable))throw Error("Use the control in a curve formula.");
     body=expression;
   }else if(value!==undefined)throw Error("Expected a Manipulate command.");
   const layers=layersFor(body,control);
@@ -139,6 +140,23 @@ export function prepareNativeCurve(layer:NativeCurveLayer){
     const tangent:GraphCommandPoint|null=a!==undefined&&b!==undefined?[a,b]:null;
     return {point,tangent};
   }
+  // An off-grid pole can put the midpoint only slightly outside the chord.
+  // Follow the longer half if the midpoint leaves the endpoint range. A smooth
+  // extremum rapidly contracts, while a pole keeps growing under refinement.
+  function gap(left:number,right:number,a:GraphCommandPoint,b:GraphCommandPoint){
+    const distance=(u:GraphCommandPoint,v:GraphCommandPoint)=>Math.hypot(u[0]-v[0],u[1]-v[1]);
+    const chord=distance(a,b);
+    for(let depth=0;depth<6;depth++){
+      const t=left/2+right/2;
+      if(t<=left||t>=right)return false;
+      const mid=position(t);
+      if(!mid)return true;
+      const first=distance(a,mid),second=distance(mid,b);
+      if(Math.max(first,second)<=distance(a,b)||Math.max(first,second)<chord/4)return false;
+      if(first>second){right=t;b=mid;}else{left=t;a=mid;}
+    }
+    return true;
+  }
   function sample(steps=160){
     if(!Number.isInteger(steps)||steps<4||steps>512)throw Error("Use 4 to 512 intervals.");
     const segments:GraphCommandPoint[][]=[];
@@ -147,11 +165,8 @@ export function prepareNativeCurve(layer:NativeCurveLayer){
       const t=i===steps?layer.max:layer.min+(layer.max-layer.min)*(i/steps);
       const p=position(t);
       if(!p){missing++;active=undefined;continue;}
-      if(active){
-        const a=active[active.length-1],mid=position(layer.min+(layer.max-layer.min)*((i-.5)/steps));
-        // A midpoint far outside the chord often signals a pole between samples.
-        if(!mid||Math.hypot(mid[0]-a[0]/2-p[0]/2,mid[1]-a[1]/2-p[1]/2)>
-          2*Math.hypot(p[0]-a[0],p[1]-a[1])+1e-8){active=undefined;breaks++;}
+      if(active&&gap(layer.min+(layer.max-layer.min)*((i-1)/steps),t,active[active.length-1],p)){
+        active=undefined;breaks++;
       }
       if(!active){active=[];segments.push(active);}
       active.push(p);
