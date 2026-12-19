@@ -13,12 +13,15 @@ export type NativePrimitive=Style&(
   | {kind:"Circle";center:GraphCommandPoint;radius:number}
 );
 export type NativeGraphLayer=NativeCurveLayer|NativePrimitive;
-export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[]};
+type Control=ReturnType<typeof interval>&{value:number};
+export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[];control?:Control};
 export const graphExamples=[
   "Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]",
   "ParametricPlot[{Cos[t],Sin[2 t]},{t,0,2 Pi}]",
   "ListPlot[{{1,2},{2,1},{3,4},{4,3}}]",
-  "Graphics[{Circle[],RGBColor[0,1/2,1],Opacity[2/3],Polygon[{{0,1},{-1,0},{1,0}}]}]"
+  "Graphics[{Circle[],RGBColor[0,1/2,1],Opacity[2/3],Polygon[{{0,1},{-1,0},{1,0}}]}]",
+  "Show[Graphics[Circle[]],Graphics[Point[{0,0}]]]",
+  "Manipulate[Plot[{Sin[a x],Cos[a x]},{x,0,2 Pi}],{a,1,4}]"
 ] as const;
 
 function planFor(expression:string){
@@ -36,11 +39,14 @@ function interval(tokens:string[]){
   return {variable:name,min,max};
 }
 
-function curves(tokens:string[]):NativeCurveLayer[]{
+function curves(tokens:string[],control?:Control):NativeCurveLayer[]{
   const kind=tokens[0];
   if(kind!=="Plot"&&kind!=="ParametricPlot")throw Error("Expected a curve.");
   const [body,range]=items(tokens.slice(1),"[",2),domain=interval(range);
-  const coordinate=(row:string[])=>formula(row,[domain.variable],["x"]).replaceAll("log(","ln(");
+  if(control?.variable===domain.variable)throw Error("Use distinct control and curve variables.");
+  const names=[domain.variable],bindings=["x"];
+  if(control){names.push(control.variable);bindings.push("("+control.value+")");}
+  const coordinate=(row:string[])=>formula(row,names,bindings).replaceAll("log(","ln(");
   if(kind==="ParametricPlot"){
     const [x,y]=items(body,"{",2);
     return [{kind,...domain,expressions:[coordinate(x),coordinate(y)]}];
@@ -87,25 +93,35 @@ function graphics(tokens:string[]):NativePrimitive[]{
   if(!layers.length)throw Error("Add a drawable primitive.");
   return layers;
 }
-function layersFor(tokens:string[]):NativeGraphLayer[]{
+function layersFor(tokens:string[],control?:Control):NativeGraphLayer[]{
   const kind=tokens[0];
+  if(kind==="Show")return items(tokens.slice(1),"[").flatMap(part=>layersFor(part,control));
   if(kind==="Graphics")return graphics(tokens);
   if(kind==="ListPlot"||kind==="ListLinePlot"){
     const [body]=items(tokens.slice(1),"[",1),values=items(body,"{");
     const points=values[0][0]==="{"?values.map(point):values.map((v,i):GraphCommandPoint=>[i+1,constant(v)]);
     return [{kind,points}];
   }
-  return curves(tokens);
+  return curves(tokens,control);
 }
 
-export function runGraphCommand(source:string):NativeGraphPlot{
+export function runGraphCommand(source:string,value?:number):NativeGraphPlot{
   if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
   const tokens=source.match(/[A-Za-z][A-Za-z0-9]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)??[];
   if(tokens.length>256)throw Error("Graph command exceeds 256 tokens.");
-  const layers=layersFor(tokens);
+  let body:string[]=tokens,control:Control|undefined;
+  if(tokens[0]==="Manipulate"){
+    const [expression,slider]=items(tokens.slice(1),"[",2);
+    const limits=interval(slider);
+    control={...limits,value:value??limits.min};
+    if(!Number.isFinite(control.value)||control.value<limits.min||control.value>limits.max)
+      throw Error("Control outside its range.");
+    body=expression;
+  }else if(value!==undefined)throw Error("Expected a Manipulate command.");
+  const layers=layersFor(body,control);
   if(layers.length>12)throw Error("Use at most 12 layers.");
   for(const layer of layers)if("expressions" in layer)prepareNativeCurve(layer);
-  return {kind:"Graphics",source,layers};
+  return {kind:"Graphics",source,layers,...(control?{control}:{})};
 }
 
 /** Keep compiled plans out of the serializable command result. A valid point

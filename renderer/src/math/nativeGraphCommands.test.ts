@@ -1,7 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {runNativeCommand} from "../../../packages/core/src/nativeCommands";
-import {prepareNativeCurve,graphExamples} from "../../../packages/core/src/nativeGraphCommands";
+import {prepareNativeCurve,graphExamples,runGraphCommand} from "../../../packages/core/src/nativeGraphCommands";
 
 function draw(source:string){
   const r=runNativeCommand(source);
@@ -45,4 +45,16 @@ it("WL055–062 scope directives and distinguish scatter data from connected lin
   for(const body of ["Circle[{0,0},0]","Opacity[2]","{RGBColor[-1,1,1],Circle[]}",
     "Polygon[{{1,0},{2,1}}]","Point[{1/0,2}]","Line[{1,2}]"])
     assert.throws(()=>draw("Graphics["+body+"]"));
+});
+it("WL070–071 preserve overlay order and rebind one control without modifying the source",()=>{
+  assert.deepEqual(draw(graphExamples[4]).layers.map(l=>l.kind),["Circle","Point"]);
+  const s="Manipulate[Show[Plot[a*x,{x,0,1}],Plot[x+a,{x,0,1}]],{a,-1,4}]";
+  const first=draw(s),next=runGraphCommand(s,2);
+  assert.equal(first.control!.value,-1);
+  assert.equal(next.source,s);
+  assert.deepEqual(next.layers.map(l=>"expressions" in l&&prepareNativeCurve(l).probe(.5).point),[[.5,1],[.5,2.5]]);
+  assert.throws(()=>runGraphCommand(s,5));
+  assert.throws(()=>runGraphCommand(s,NaN));
+  assert.throws(()=>draw("Manipulate[Plot[x,{x,0,1}],{x,1,2}]"));
+  assert.throws(()=>draw("Show[Graphics[Circle[]],Run[1]]"));
 });
