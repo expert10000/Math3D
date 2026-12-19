@@ -185,3 +185,42 @@ test("Density distinguishes entanglement, mixing and unequal subsystems and acce
   await expect(panel).toContainText("Spectral at t = 0");
   await expect(witness).toBeVisible();
 });
+
+test("Quantum checks replay raw values, isolate a discrepancy and open both example inputs",async({page})=>{
+  const arch=page.getByTestId("architecture-workspace-panel");
+  await page.getByTestId("workspace-nav-architecture").click();
+  await arch.getByRole("button",{name:"Quantum checks"}).click();
+  const panel=arch.getByRole("region",{name:"Quantum reference checks"});
+  await expect(panel.getByRole("status")).toContainText("Native only");
+  const grid=Array.from({length:5},(_,i)=>i*Math.PI/8);
+  const series={
+    energies:[-1,-1,1,1],
+    operators:grid.flatMap(t=>Array.from({length:16},(_,i)=>{
+      const r=Math.floor(i/4),c=i%4;
+      return [r===c?Math.cos(t):0,r+c===3?-Math.sin(t):0];
+    }).flat()),
+    amplitudes:grid.flatMap(t=>[Math.cos(t),0,0,0,0,0,0,-Math.sin(t)]),
+    probabilities:grid.flatMap(t=>[Math.cos(t)**2,0,0,Math.sin(t)**2])
+  };
+  const upload=()=>panel.getByLabel("Load spectral.json").setInputFiles({
+    name:"spectral.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({
+      schemaVersion:1,scope:"local-development",commit:"a".repeat(40),runId:"79a55a86-21e0-41ab-b063-c776692778ed",
+      name:"spectral",result:{passes:true,wire:{version:1,digits:15,fixture:"XX/00",basis:["00","01","10","11"],grid,series}}
+    }))
+  });
+  await upload();
+  await expect(panel.getByRole("status")).toContainText("Agreement · 224 entries");
+  series.amplitudes[23]*=-1;
+  await upload();
+  await expect(panel.getByRole("status")).toContainText("Discrepancy");
+  await expect(panel.getByLabel("Reference entry")).toHaveValue("23");
+  await panel.getByLabel("Mismatches only").check();
+  await expect(panel.getByRole("table").getByRole("button")).toHaveCount(1);
+  await panel.getByRole("button",{name:"Open Spectral example"}).click();
+  await expect(page.getByLabel("Hermitian matrix H")).toHaveValue("[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]]");
+  await page.getByTestId("workspace-nav-architecture").click();
+  await panel.getByRole("button",{name:"D-22 · Density"}).click();
+  await expect(panel.getByRole("status")).toContainText("Native only");
+  await panel.getByRole("button",{name:"Open Density example"}).click();
+  await expect(page.getByRole("region",{name:"Density laboratory"})).toContainText("Bell pair");
+});

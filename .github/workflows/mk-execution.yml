@@ -8,6 +8,11 @@ on:
       - "renderer/src/components/DensityLab*"
       - "renderer/src/components/SpectralLab*"
       - "renderer/src/components/ArchitectureEngines.tsx"
+      - "renderer/src/components/ArchitectureReferences.tsx"
+      - "wolfram/spectral.wls"
+      - "wolfram/density.wls"
+      - "tools/math/wolframEvidence.ts"
+      - "tools/math/wolframGeometry.ts"
       - "renderer/src/components/EngineStatus.tsx"
       - "tests/e2e/math-runtime-desktop.spec.ts"
       - "renderer/src/components/MathRuntimeManager.tsx"
@@ -34,6 +39,11 @@ on:
       - "renderer/src/components/DensityLab*"
       - "renderer/src/components/SpectralLab*"
       - "renderer/src/components/ArchitectureEngines.tsx"
+      - "renderer/src/components/ArchitectureReferences.tsx"
+      - "wolfram/spectral.wls"
+      - "wolfram/density.wls"
+      - "tools/math/wolframEvidence.ts"
+      - "tools/math/wolframGeometry.ts"
       - "renderer/src/components/EngineStatus.tsx"
       - "renderer/src/kernel/engine*"
       - "tools/math/engineBench*"
@@ -155,7 +165,7 @@ jobs:
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
           src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/kernel/engineHealth.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
-          src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts
+          src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts
           src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run build:web
