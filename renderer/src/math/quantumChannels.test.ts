@@ -1,7 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {densityFromState,reduceDensity} from "../../../packages/core/src/quantumDensity";
-import {applyQubitChannel} from "../../../packages/core/src/quantumChannels";
+import {applyQubitChannel,measureQubit} from "../../../packages/core/src/quantumChannels";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const q=Math.SQRT1_2;
@@ -21,4 +21,14 @@ it("rejects fractional and invalid targets, dimensions and probabilities",()=>{
   for(const i of [2,-1,.2])assert.throws(()=>applyQubitChannel(bell,"dephasing",1,i));
   for(const p of [-.01,1.1,NaN])assert.throws(()=>applyQubitChannel(bell,"relaxation",p));
   assert.throws(()=>applyQubitChannel(densityFromState([1,0,0]).matrix,"relaxation",1));
+});
+it("resolves Y phase, refuses to condition on zero, and retains the nonselective mixture",()=>{
+  const y=measureQubit(densityFromState([q,[0,q]]).matrix,"Y");
+  near(y.expectation,1);assert.equal(y.outcomes[1].state,null);
+  const z=measureQubit(bell,"Z",1);
+  near(z.unobserved.purity,.5);near(z.outcomes[0].probability,.5);
+  near(z.outcomes[1].state!.probabilities[3],1);
+  const x=measureQubit(bell,"X",0);
+  near(x.outcomes[0].state!.matrix[0][1][1],.25);
+  near(x.outcomes[1].state!.matrix[0][1][1],-.25);
 });

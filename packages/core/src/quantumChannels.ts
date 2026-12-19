@@ -60,3 +60,25 @@ export function applyQubitChannel(raw:unknown,channel:QubitChannel,p:number,targ
   const output=inspectDensity(transform(matrix,mask,ops));
   return {output,completeness,operatorCount:ops.length,target,channel,p};
 }
+
+export type MeasurementAxis=keyof typeof pauli;
+/** Lüders measurement. No random draws and no conditioning on unresolved outcomes. */
+export function measureQubit(raw:unknown,axis:MeasurementAxis,target=0){
+  if(!Object.hasOwn(pauli,axis))throw Error("Choose the X, Y or Z axis.");
+  const {matrix}=inspectDensity(raw),mask=targetMask(matrix.length,target);
+  const blocks=([1,-1] as const).map(sign=>{
+    const projector=hermitian(2,(i,j)=>{
+      const [x,y]=pauli[axis][i][j];
+      return [(Number(i===j)+sign*x)/2,sign*y/2];
+    });
+    return transform(matrix,mask,[projector]);
+  });
+  const unobserved=inspectDensity(hermitian(matrix.length,(i,j)=>sum(2,k=>blocks[k][i][j])));
+  const outcomes=blocks.map((block,k)=>{
+    const probability=block.reduce((s,row,i)=>s+row[i][0],0);
+    if(probability< -1e-12||probability>1+1e-12)throw Error("Measurement probability out of bounds.");
+    const state=probability<=1e-12?null:inspectDensity(scale(block,1/probability));
+    return {sign:k===0?1:-1,probability:Math.min(1,Math.max(0,probability)),state};
+  });
+  return {axis,target,outcomes,unobserved,expectation:outcomes[0].probability-outcomes[1].probability};
+}
