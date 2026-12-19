@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {applyQubitChannel,type inspectDensity,type QubitChannel} from "@math3d/core";
+import {applyQubitChannel,measureQubit,type MeasurementAxis,type inspectDensity,type QubitChannel} from "@math3d/core";
 
 type Density=ReturnType<typeof inspectDensity>;
 const fmt=(x:number)=>Number(x.toPrecision(6)).toString();
@@ -24,14 +24,16 @@ function comparison(input:Density,output:Density){
 export function ChannelStudy({input}:{input:Density}){
   const [channel,choose]=useState<QubitChannel>("dephasing");
   const [strength,setStrength]=useState(.5);
+  const [axis,setAxis]=useState<MeasurementAxis>("Z");
   const [target,select]=useState(0);
   const bits=Math.log2(input.matrix.length);
   const data=useMemo(()=>{
     try{
       const study=applyQubitChannel(input.matrix,channel,strength,target);
-      return {study};
+      const measurement=measureQubit(study.output.matrix,axis,target);
+      return {study,measurement};
     }catch(error){return {error:String(error)};}
-  },[input,channel,strength,target]);
+  },[input,channel,strength,target,axis]);
   return <article className="dm-channel" aria-label="Quantum channel explorer">
     <h3>Local noise channel</h3>
     <p>The prepared density matrix is the input. Qubit 0 is the leftmost bit.</p>
@@ -54,6 +56,18 @@ export function ChannelStudy({input}:{input:Density}){
       {comparison(input,data.study.output)}
       <p>Purity {fmt(input.purity)} → {fmt(data.study.output.purity)} · entropy {fmt(input.entropy)} → {fmt(data.study.output.entropy)} bits</p>
       <small>{data.study.operatorCount} Kraus operators · maximum entry error of Σ K†K − I = {fmt(data.study.completeness)}</small>
+      <div className="dm-observation">
+        <h4>Measure qubit {target} after the channel</h4>
+        <div className="dm-actions">{(["X","Y","Z"] as const).map(a=>
+          <button type="button" aria-pressed={a===axis} key={a} onClick={()=>setAxis(a)}>Measure {a}</button>)}</div>
+        <div className="dm-metrics">{data.measurement.outcomes.map(o=>
+          <div key={o.sign}>P({o.sign>0?"+1":"−1"})<strong>{fmt(o.probability)}</strong>
+            {o.state?<span>Conditional purity {fmt(o.state.purity)}</span>:"No resolved outcome"}</div>)}</div>
+        <p>⟨{axis}⟩ = {fmt(data.measurement.expectation)} · purity if the outcome is discarded {fmt(data.measurement.unobserved.purity)}</p>
+        <details><summary>Conditional basis probabilities</summary>
+          {data.measurement.outcomes.map(o=><p key={o.sign}>{o.sign>0?"+1":"−1"} · {o.state?o.state.probabilities.map(fmt).join(" · "):"Probability at or below 10⁻¹²"}</p>)}
+        </details>
+      </div>
     </>}
   </article>;
 }
