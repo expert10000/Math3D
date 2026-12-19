@@ -38,7 +38,7 @@ export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;co
   function run(){
     try{
       const result=runNativeCommand(source,context);
-      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D")
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});

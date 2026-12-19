@@ -8,7 +8,7 @@ import {parseSurfaceDocument,serializeSurfaceDocument} from "../../../packages/c
 const near=(x:unknown,y:number)=>assert.ok(typeof x==="number"&&Math.abs(x-y)<1e-10,String(x)+" vs "+y);
 function draw(source:string){
   const value=runNativeCommand(source);
-  if(!value||typeof value!=="object"||!("kind" in value)||value.kind!=="Graphics3D")
+  if(!value||typeof value!=="object"||!("kind" in value)||value.kind!=="Graphics3D"||!("document" in value))
     throw Error("Expected an analytic Graphics3D plot.");
   return value;
 }
