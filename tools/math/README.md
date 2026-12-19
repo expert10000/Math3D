@@ -704,3 +704,74 @@ Use **Architecture Explorer → Quantum checks** to replay gates.json and
 teleportation.json. The comparison uses the same componentwise 1e-10 limit and
 provenance checks as D-26–27. Keep complete.json from the same commit and run.
 Live qualification requires the actual local engine.
+
+### MK-N52–54 · Two-parameter surface commands
+
+Open **Kernel Lab → Commands**. Run one of these numerical expressions at a time.
+
+```wolfram
+ParametricPlot3D[{(3+Cos[v]) Cos[u],(3+Cos[v]) Sin[u],Sin[v]},{u,0,2 Pi},{v,0,2 Pi}]
+ParametricPlot3D[{Cosh[v] Cos[u],Cosh[v] Sin[u],v},{u,0,2 Pi},{v,-1.25,1.25}]
+ParametricPlot3D[{u,v,u*v},{u,0,1},{v,0,1}]
+Plot3D[Sin[x] Cos[y],{x,-Pi,Pi},{y,-Pi,Pi}]
+```
+
+MK-N52 holds the coordinates until it knows the two local iterator names.
+Each bound must be a finite real constant and each interval must increase.
+This profile accepts real arithmetic, Pi, Sin, Cos, Tan, Sinh, Cosh, Tanh,
+Exp, Log, Sqrt and Abs in coordinate formulas supported by the native real
+expression bridge. The command limit is 1024 characters and 256 tokens.
+Only single rectangular charts are supported. Graphics options, assignments,
+one-parameter space curves and arbitrary Wolfram programs are outside this profile.
+
+MK-N53 creates a Graphics3D result containing an editable Surface document.
+Plot3D becomes a graph chart with the two iterators mapped to u and v. The
+Surface editor uses radians and the ordered parameter cross product. Coordinate
+expressions survive serialization. The preview grid is independent of the
+document identity. A face touching an undefined grid vertex is omitted.
+This rule cannot detect every discontinuity between samples. Charts keep open
+boundaries and do not infer seam welding or topology.
+
+MK-N54 uses the same differential, metric and curvature routines as Surface
+Atlas. These Math3D extensions return the position, Gaussian curvature K and
+signed mean curvature H at a parameter pair. A degenerate chart has no regular
+curvature value. The commands below give {0.5, 0.5, 0.25}, −0.5 and 0.
+
+```wolfram
+M3DSurfacePoint[ParametricPlot3D[{u,v,u*v},{u,0,1},{v,0,1}],{1/2,1/2}]
+M3DCurvature[ParametricPlot3D[{(3+Cos[v]) Cos[u],(3+Cos[v]) Sin[u],Sin[v]},{u,0,2 Pi},{v,0,2 Pi}],{0,Pi}]
+M3DMeanCurvature[ParametricPlot3D[{Cosh[v] Cos[u],Cosh[v] Sin[u],v},{u,0,2 Pi},{v,-1,1}],{Pi,0}]
+```
+
+### MK-I40–42 · From a command to an editable Surface
+
+1. Run **ParametricPlot3D · Torus**. Rotate or tilt the preview. Change the
+   grid density and observe that the analytic probe at fixed u, v is unchanged.
+2. Drag v to 0, π/2 and π. For R = 3 and r = 1, the corresponding values of K
+   are 1/4, 0 and −1/2. Use **Atlas torus controls** for live R and r sliders.
+   The controls use the Surface Atlas constructor and show equivalent command
+   text. Editing the text switches back to manual entry and clears old output.
+3. **Save surface probe** records the source, document, sample and resolution in
+   session history. **Open editable Surface copy** validates the formulas, creates
+   a fresh instance, and sends the selected probe to the existing Surface editor.
+   This action is available in full Math3D. A direct, graphics-less Lab link
+   supports the preview without mounting the full editor. Running an expression
+   never edits a scene. Geometry Scene Script keeps its own interpreter.
+
+### D-30 and D-31 · Independent Surface checks
+
+In a development checkout with an activated local Wolfram Engine, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --surfaceplots --surfaceatlas
+```
+
+D-30 differentiates four fixed parameterizations symbolically and compares 252
+position, normal, area element, K and H components. D-31 checks 280 components
+against closed forms for three torus radius pairs and one catenoid, separately
+for typed commands and Atlas inputs. The last two fields of each D-31 sample
+are k₁ and k₂ in descending order. These checks cover geometric values, not
+Wolfram notebook rendering or arbitrary user input. Neither script evaluates
+editor text. Use **Architecture Explorer → Surface checks** to load
+surfaceplots.json and surfaceatlas.json. Each component must agree within
+1e-10. Keep complete.json and the commit ID with both live receipts.
