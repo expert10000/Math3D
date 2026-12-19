@@ -48,3 +48,6 @@
 .dm-pair-grid summary {cursor:pointer;font-weight:600}
 .dm-pair-scroll {overflow:auto}
 .dm-pair-scroll table {table-layout:auto;font:12px/1.5 monospace;white-space:nowrap}
+.dm-pair-verdict {border-left:4px solid #d17c28;background:var(--arch-node);padding:10px 12px}
+.dm-pair-verdict[data-supported=true] {border-left-color:var(--arch-accent)}
+.dm-pair-grid details {margin:14px 0}

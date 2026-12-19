@@ -1,4 +1,5 @@
 import {useMemo,useState} from "react";
+import {recordStudy} from "../kernel/studyHistory";
 import {assessPair,pairOutcomes,pairSettings,samplePair,type SpectralScalar} from "@math3d/core";
 
 type Input={matrix:SpectralScalar[][]};
@@ -19,6 +20,8 @@ function Experiment({matrix}:Input){
   const pairs=indices.flatMap(a=>indices.filter(b=>b!==a).map(b=>[a,b]));
   const [pair,pick]=useState(0);
   const [a,b]=pairs[pair];
+  const [confidence,choose]=useState(.95);
+  const [saved,save]=useState<Assessment>();
   const [budget,setBudget]=useState("4096");
   const [seed,setSeed]=useState("42");
   const [entered,edit]=useState<string[][]>();
@@ -32,9 +35,9 @@ function Experiment({matrix}:Input){
   const analysis=useMemo(()=>{
     if(!rows)return;
     const counts=rows.map(row=>row.map(read));
-    try{return {counts,value:assessPair(counts,.95,sample?.value?.reference.matrix)};}
+    try{return {counts,value:assessPair(counts,confidence,sample?.value?.reference.matrix)};}
     catch(e){return {error:String(e)};}
-  },[rows,sample]);
+  },[rows,sample,confidence]);
   return <div className="dm-pair-grid">
     <div>
       <h4>Joint measurements</h4>
@@ -72,7 +75,30 @@ function Experiment({matrix}:Input){
       </table>}
       {analysis?.error&&<p role="alert">{analysis.error}</p>}
     </div>
-    {analysis?.value&&<Correlations result={analysis.value}/>}
+    {analysis?.value&&<>
+      <Correlations result={analysis.value}/>
+      <div>
+        <h4>Entanglement and sampling error</h4>
+        <label>Confidence <select aria-label="Pair confidence" value={confidence} onChange={e=>choose(Number(e.target.value))}>
+          {[.9,.95,.99,.999].map(c=><option key={c} value={c}>{100*c}%</option>)}
+        </select></label>
+        <Evidence result={analysis.value}/>
+        <button type="button" onClick={()=>{
+          const result=analysis.value;
+          if(!result)return;
+          const source=sample?.value;
+          recordStudy("Two-qubit tomography",{settings:pairSettings,outcomes:pairOutcomes,
+            counts:analysis.counts,confidence,mode:source?"simulation":"manual",
+            ...(source?{a,b,seed:source.seed,shots:source.shots,reference:source.reference.matrix}:{})},
+            {raw:result.fit.raw,state:result.fit.state.matrix,correction:result.fit.correction,
+              partialTranspose:result.witness.values,negativity:result.witness.negativity,
+              radius:result.radius,upper:result.upper,supported:result.supported,error:result.error},
+            "statistical estimate");
+          save(result);
+        }}>Save pair study</button>
+        {saved===analysis.value&&<span role="status"> Saved to history</span>}
+      </div>
+    </>}
   </div>;
 }
 
@@ -126,4 +152,43 @@ function Correlations({result}:{result:Assessment}){
       <p>The fitted matrix has trace one and nonnegative eigenvalues. The projection minimizes Frobenius distance to the raw matrix.</p>
     </details>
   </div>;
+}
+
+function Evidence({result}:{result:Assessment}){
+  const {witness,radius,upper,supported,error,confidence}=result;
+  const min=witness.values[0],scale=Math.max(.5,Math.abs(upper),Math.abs(min));
+  const position=(v:number)=>160+132*v/scale;
+  return <>
+    <p className="dm-pair-verdict" data-supported={supported}>
+      <strong>{supported?"Entanglement supported":"Inconclusive"}</strong> at {100*confidence}% confidence
+    </p>
+    <svg viewBox="0 0 320 88" role="img" aria-label="Minimum partial transpose eigenvalue and upper confidence bound">
+      <path d="M28 42H292" stroke="currentColor" opacity=".35"/>
+      <path d="M160 12V72" stroke="currentColor" strokeDasharray="3 3"/>
+      <line x1={position(min)} x2={position(upper)} y1="42" y2="42" stroke="var(--arch-accent)" strokeWidth="4"/>
+      <circle cx={position(min)} cy="42" r="5" fill="var(--arch-accent)"/>
+      <path transform={"translate("+position(upper)+" 42)"} d="M0 -9V9" stroke="#d17c28" strokeWidth="3"/>
+      <g textAnchor="middle" fill="currentColor" fontSize="11">
+        <text x={position(min)} y="23">{fmt(min)}</text>
+        <text x={position(upper)} y="66">{fmt(upper)}</text>
+        <text x="160" y="84">0</text>
+      </g>
+    </svg>
+    <p>The dot marks the smallest eigenvalue of the fitted partial transpose.
+      The orange upper bound must stay below zero to support entanglement.</p>
+    <div className="dm-metrics">
+      <div>Fitted negativity<strong>{fmt(witness.negativity)}</strong></div>
+      <div>Sampling radius<strong>{fmt(radius)}</strong></div>
+      {error!==null&&<div>Simulation error<strong>{fmt(error)}</strong></div>}
+    </div>
+    <small>Radius and simulation error use Frobenius distance. An inconclusive result leaves entanglement undecided.</small>
+    <details>
+      <summary>How the bound works</summary>
+      <p>Each local mean pools three settings. Each correlation uses its own row. Simultaneous Hoeffding intervals
+        bound all 15 means. Half the Euclidean length of the interval half-widths gives a conservative radius.
+        Projection onto physical states cannot increase this error. Partial transpose preserves Frobenius distance.</p>
+      <p>This assumes one fixed measurement plan, independent copies of the same state and calibrated Pauli measurements.
+        It excludes drift and repeated searches for a favorable sample.</p>
+    </details>
+  </>;
 }
