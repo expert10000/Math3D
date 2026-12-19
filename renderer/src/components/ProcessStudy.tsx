@@ -25,6 +25,54 @@ export function ProcessStudy({channel,strength}:ChannelStep){
       <p>Eigenvalues · {data.choi.state.spectrum.map(fmt).join(" · ")}</p>
       <small>Errors are the largest absolute matrix entries of each marginal minus I/2.
         A nonzero unitality error means a maximally mixed input changes.</small>
+      <BlochMap transfer={data.transfer}/>
     </>}
   </section>;
+}
+
+const planes=[[0,2],[0,1],[1,2]];
+const axes=["X","Y","Z"];
+const labels=["+X","−X","+Y","−Y","+Z","−Z"];
+function BlochMap({transfer}:{transfer:ReturnType<typeof inspectQubitProcess>["transfer"]}){
+  const [plane,setPlane]=useState(0);
+  const [probe,select]=useState(0);
+  const [i,j]=planes[plane];
+  const {matrix,offset,samples}=transfer;
+  const point=samples[probe];
+  // The supported channels have diagonal linear parts, so projected circles
+  // become axis-aligned ellipses, including a line or point at full strength.
+  const x=(u:number)=>116+86*u,y=(v:number)=>110-86*v;
+  const rx=Math.abs(matrix[i][i]),ry=Math.abs(matrix[j][j]);
+  const cx=x(offset[i]),cy=y(offset[j]);
+  return <div className="dm-readouts">
+    <div>
+      <h4>Bloch projection</h4>
+      <div className="dm-actions">{planes.map(([a,b],k)=><button type="button" key={k}
+        aria-pressed={plane===k} onClick={()=>setPlane(k)}>{axes[a]}–{axes[b]}</button>)}</div>
+      <svg viewBox="0 0 232 220" role="img" aria-label={"Bloch projection on "+axes[i]+axes[j]}
+        style={{width:"100%",maxWidth:330,display:"block",margin:"auto"}}>
+        <circle cx="116" cy="110" r="86" fill="none" stroke="currentColor" opacity=".45"/>
+        <path d="M22 110H210M116 16V204" stroke="currentColor" opacity=".3"/>
+        <g fill="currentColor" fontSize="12"><text x="213" y="114">{axes[i]}</text><text x="112" y="13">{axes[j]}</text></g>
+        <ellipse cx={cx} cy={cy} rx={86*rx} ry={86*ry} fill="var(--arch-accent)" fillOpacity=".15" stroke="var(--arch-accent)" strokeWidth="2"/>
+        {Math.min(rx,ry)<1e-12&&<line x1={cx-86*rx} y1={cy-86*ry} x2={cx+86*rx} y2={cy+86*ry} stroke="var(--arch-accent)" strokeWidth="2"/>}
+        <circle cx={cx} cy={cy} r="3" fill="var(--arch-accent)"/>
+        <circle cx={x(point[i])} cy={y(point[j])} r="5" fill="#d17c28" stroke="currentColor"/>
+      </svg>
+      <p>The outer circle is the input. The shaded region is the output. The orange point is the selected probe.</p>
+    </div>
+    <div>
+      <h4>Six Pauli probes</h4>
+      <div className="dm-actions">{labels.map((label,k)=><button type="button" key={label}
+        aria-pressed={probe===k} onClick={()=>select(k)}>{label}</button>)}</div>
+      <p>Output for {labels[probe]} · ({point.map(fmt).join(", ")})</p>
+      <p>The map is r′ = M r + t. Each row gives one output coordinate.</p>
+      <table aria-label="Bloch affine map">
+        <thead><tr>{["Axis","X","Y","Z","Shift"].map(a=><th key={a}>{a}</th>)}</tr></thead>
+        <tbody>{matrix.map((row,k)=><tr key={k}><th>{axes[k]}</th>
+          {[...row,offset[k]].map((v,n)=><td key={n}>{fmt(v)}</td>)}</tr>)}</tbody>
+      </table>
+      <small>Maximum probe residual {fmt(transfer.error)}</small>
+    </div>
+  </div>;
 }
