@@ -19,3 +19,21 @@ export function channelChoi(first:ChannelStep,second?:ChannelStep){
   if(traceError>1e-11)throw Error("Channel changed the reference marginal.");
   return {state,traceError,unitalError:deviation(a),rank:state.spectrum.filter(v=>v>1e-12).length};
 }
+
+const probes:SpectralScalar[][]=[
+  [q,q],[q,-q],[q,[0,q]],[q,[0,-q]],[1,0],[0,1],
+];
+const axes=[0,1,2];
+/** Recover r' = M r + t from the signed Pauli eigenstates. */
+export function channelTransfer(first:ChannelStep,second?:ChannelStep){
+  const samples=probes.map(input=>{
+    const {matrix:m}=steps(densityFromState(input).matrix,first,second);
+    return [2*m[0][1][0],-2*m[0][1][1],m[0][0][0]-m[1][1][0]];
+  });
+  const matrix=axes.map(i=>axes.map(j=>(samples[2*j][i]-samples[2*j+1][i])/2));
+  const offset=axes.map(i=>samples.reduce((s,v)=>s+v[i],0)/6);
+  const error=Math.max(...samples.flatMap((v,k)=>axes.map(i=>
+    Math.abs(offset[i]+(k%2?-1:1)*matrix[i][k>>1]-v[i]))));
+  if(error>1e-11)throw Error("Inconsistent Pauli probe results.");
+  return {matrix,offset,samples,error};
+}
