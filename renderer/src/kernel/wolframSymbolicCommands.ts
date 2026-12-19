@@ -1,0 +1,23 @@
+import {runNativeCommand,probeSymbolic} from "@math3d/core";
+
+export function symbolicFixture(kind:"derivatives"|"polynomials"){
+  const grid=Array.from({length:9},(_,i)=>(i-4)/2);
+  const series:Record<string,number[]>={};
+  function samples(source:string,points=grid){
+    const value=runNativeCommand(source);
+    if(!value||typeof value!=="object"||!("kind" in value)||value.kind!=="Symbolic")throw Error("Expected symbolic result");
+    return points.map(x=>probeSymbolic(value,x));
+  }
+  if(kind==="derivatives"){
+    series.sine=samples("D[Sin[x],x]");
+    series.chain=samples("D[Sin[x^2],x]");
+    series.second=samples("D[x^4,{x,2}]");
+    series.third=samples("D[x^5-3*x^3+x,{x,3}]");
+    series.product=samples("D[x*Exp[x],x]");
+  }else{
+    series.expanded=samples("Expand[(x+1)^3*(x-2)]");
+    series.primitive=samples("Integrate[x^2-3*x+1,x]");
+    series.definite=grid.flatMap((_,i)=>samples("Integrate[x^2-3*x+1,{x,1,"+(i-4)+"/2}]",[0]));
+  }
+  return {version:1,fixture:"symbolic/"+kind,basis:["x"],digits:15,grid,series};
+}
