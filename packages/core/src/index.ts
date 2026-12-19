@@ -407,3 +407,4 @@ export * from "./mathematicalIntegralIdentities";
 export * from "./mathematicalSparsePoisson";
 export * from "./twoStateQuantum";
 export * from "./spectralDynamics";
+export * from "./quantumDensity";
