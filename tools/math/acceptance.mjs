@@ -81,6 +81,7 @@ export function qualify(dir,sha){
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
   const web=checkTests(read("mk-web","mk-web.json"),[
     "Architecture compares an exact example and opens the same operation in Kernel Lab",
+    "Process inspection links Choi rank, Bloch probes and channel order",
     "Channel controls update measurement and decision probabilities and save the study",
     "Engine diagnostics record validated comparisons and replay the actual engine",
     "WebGL-free startup and direct links retain working Density and Architecture views",

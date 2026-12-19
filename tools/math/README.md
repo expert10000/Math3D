@@ -452,3 +452,34 @@ derivatives in validated-routing.json, replays a pinned Wolfram job and starts
 a fresh Auto job in strict-replay.json. Either engine may win the timing test.
 The receipts cover routing for the fixed derivative. They do not compare the
 channel algorithms against Wolfram.
+
+### Inspect a one-qubit process
+
+In Density, select amplitude damping at strength 1 and choose Inspect channel.
+Every point in the Bloch ball moves to the north pole. In the X–Z projection,
+the −Y probe now reads (0, 0, 1). Add full depolarization as the second step.
+The output moves to the origin. Reversing the steps would give the north pole,
+so the largest trace distance across the six tested inputs is 0.5.
+
+MK-N37–39 and MK-I25–27 inspect the selected local channel independently of
+the prepared state. The second step applies only to the process study. Choi
+rank uses a 10⁻¹² cutoff on the normalized spectrum. The reference marginal
+must stay maximally mixed. The six signed Pauli probes reconstruct the affine
+map and independently check the identity fidelity formula (2F + 1)/3, where
+F is overlap with the original Bell pair. The order comparison is a maximum
+over these six probes. It gives no bound on arbitrary entangled inputs.
+
+### D-25 deployment controls
+
+| Host | Current Math3D behavior |
+| --- | --- |
+| Local source development | Existing policy and explicit local qualification controls apply |
+| Installed desktop with user-installed engine | Execution disabled before discovery |
+| Bundled engine | Disabled |
+| Hosted service | Disabled |
+
+The current source receipts establish computation results only. There is no
+approved distribution route recorded here. Before enabling a particular
+release route, retain the applicable authorization and its scope, the exact
+signed candidate and digest, and its installation, upgrade and recovery test
+results. Recheck the packaged denial tests when changing the host controls.
