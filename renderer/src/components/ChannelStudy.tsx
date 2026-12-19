@@ -1,3 +1,4 @@
+import {TomographyStudy} from "./TomographyStudy";
 import {ProcessStudy} from "./ProcessStudy";
 import {recordStudy} from "../kernel/studyHistory";
 import {useMemo,useState} from "react";
@@ -92,6 +93,7 @@ export function ChannelStudy({input}:{input:Density}){
       </div>
       </div>
     </>}
+    {data.study&&<TomographyStudy matrix={data.study.output.matrix} target={target}/>}
     <ProcessStudy channel={channel} strength={strength}/>
   </article>;
 }

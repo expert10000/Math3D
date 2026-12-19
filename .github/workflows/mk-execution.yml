@@ -7,6 +7,9 @@ on:
       - "packages/core/src/quantumDensity.ts"
       - "packages/core/src/quantumChannels.ts"
       - "packages/core/src/quantumProcess.ts"
+      - "packages/core/src/qubitTomography.ts"
+      - "renderer/src/components/TomographyStudy.tsx"
+      - "renderer/src/math/qubitTomography.test.ts"
       - "renderer/src/components/ProcessStudy.tsx"
       - "renderer/src/math/quantumProcess.test.ts"
       - "tools/math/wolframDeployment.test.ts"
@@ -48,6 +51,9 @@ on:
       - "packages/core/src/quantumDensity.ts"
       - "packages/core/src/quantumChannels.ts"
       - "packages/core/src/quantumProcess.ts"
+      - "packages/core/src/qubitTomography.ts"
+      - "renderer/src/components/TomographyStudy.tsx"
+      - "renderer/src/math/qubitTomography.test.ts"
       - "renderer/src/components/ProcessStudy.tsx"
       - "renderer/src/math/quantumProcess.test.ts"
       - "tools/math/wolframDeployment.test.ts"
@@ -184,6 +190,7 @@ jobs:
           src/kernel/fieldStudy.test.ts src/projects/fieldStudyProject.test.ts
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
           src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/math/quantumChannels.test.ts src/math/quantumProcess.test.ts
+          src/math/qubitTomography.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts

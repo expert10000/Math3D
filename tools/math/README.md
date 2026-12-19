@@ -483,3 +483,34 @@ approved distribution route recorded here. Before enabling a particular
 release route, retain the applicable authorization and its scope, the exact
 signed candidate and digest, and its installation, upgrade and recovery test
 results. Recheck the packaged denial tests when changing the host controls.
+
+### Single-qubit tomography in Density
+
+Open a Bell pair and choose Qubit tomography. The target qubit alone is
+maximally mixed. Its three observed Pauli means fluctuate around zero.
+Try 128 and 2048 shots per axis at the same confidence. The conservative
+trace distance bound drops by a factor of four. The realized error can
+fluctuate between samples. Returning to the original seed and budget
+reproduces the same counts for the same state.
+
+MK-N40–42 and MK-I28–30 use the target after the first noise channel.
+Simulations draw from the reduced state on independent copies using a
+seeded Mulberry32 stream in X, Y, Z order. Manual entry starts from a copy
+of the counts and supports different totals from 1 to 100000 per axis.
+Manual results omit comparisons with the simulated reference. The second
+channel in process inspection has no effect on tomography.
+
+For each axis the raw mean is (plus − minus) / (plus + minus). Equal-weight
+least squares projects the resulting vector onto the closed unit ball.
+Enter 100 positive and 0 negative counts on every axis to see the raw
+length √3 and projection correction √3 − 1. This is a statistical estimate.
+The joint state and entanglement cannot be recovered from one marginal.
+
+For confidence 1 − α, the half-width for n shots is √(2 log(6/α)/n).
+Hoeffding's inequality and a union bound give simultaneous intervals for
+the three means at a fixed budget. The trace distance bound is half the
+Euclidean norm of the three half-widths, capped at one, because projection
+cannot increase distance to the true physical vector. Coverage assumes
+independent measurements of identically prepared copies, with no drift,
+readout bias or adaptive stopping. History retains counts and confidence
+plus the simulation inputs when applicable.
