@@ -62,3 +62,20 @@ test("offline comparison recomputes the receipt instead of trusting its verdict"
   await upload();
   await expect(lab.getByText(/optimum · Discrepancy/)).toBeVisible();
 });
+
+test("Architecture Explorer shares the full calculator and notebook with main navigation",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  const architecture=page.getByTestId("architecture-workspace-panel");
+  await lab.getByRole("textbox",{name:"Lab input",exact:true}).fill("x^4+1");
+  await lab.getByRole("button",{name:"Explore architecture"}).click();
+  await expect(page.getByTestId("workspace-nav-architecture")).toHaveAttribute("aria-pressed","true");
+  await architecture.getByRole("button",{name:"Kernel Lab",exact:true}).click();
+  await expect(lab.getByRole("textbox",{name:"Lab input",exact:true})).toHaveValue("x^4+1");
+  await page.getByTestId("workspace-nav-architecture").click();
+  await architecture.getByRole("button",{name:"Notebook",exact:true}).click();
+  await lab.getByLabel("Notebook title").fill("Architecture handoff");
+  await page.getByRole("button",{name:"Workspace back",exact:true}).click();
+  await expect(architecture).toBeVisible();
+  await page.getByRole("button",{name:"Workspace forward",exact:true}).click();
+  await expect(lab.getByLabel("Notebook title")).toHaveValue("Architecture handoff");
+});

@@ -63,7 +63,7 @@ const getInitialLocation = () => typeof window === "undefined"
   ? { selection: DEFAULT_ARCHITECTURE_SELECTION, invalid: false }
   : readArchitectureLink(window.location.href);
 
-export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAtlas, onOpenWorkbook, startLab, onGraph, onSurface, onAlgebra }: { startLab?:boolean; onGraph?:()=>void; onSurface?:()=>void; onAlgebra?:()=>void; onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
+export function ArchitectureExplorerPanel({ embeddedLab, expand, onClose, initialSelection, initialAtlas, onOpenWorkbook, startLab, onGraph, onSurface, onAlgebra }: { embeddedLab?:(notebook:boolean)=>void; expand?:(target:"architecture"|"kernel-lab")=>void; startLab?:boolean; onGraph?:()=>void; onSurface?:()=>void; onAlgebra?:()=>void; onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
   const [initial] = useState(getInitialLocation);
   const [linkedAtlas]=useState<AtlasSurfaceReference|undefined>(()=>{
     if(initialAtlas)return initialAtlas;
@@ -95,20 +95,24 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
     setQuery(""); setNavigation(state=>architectureNavigate(state,selection));
   };
   const close=()=>{
-    if(typeof window!=="undefined") {
+    if(!embeddedLab&&typeof window!=="undefined") {
       try { window.history.replaceState(window.history.state,"",architectureLink(window.location.href,null)); }
       catch { /* File URL or host-controlled history; close remains available. */ }
     }
     onClose();
   };
   useEffect(()=>{
+    if(embeddedLab)return;
     try { window.history.replaceState(window.history.state,"",architectureLink(window.location.href,selected)); }
     catch { setLinkUnavailable(true); }
   },[selected]);
   return <section className="architecture-explorer-panel" aria-label="Architecture and capabilities"
-    data-testid="architecture-explorer-panel" onKeyDown={event=>{if(event.key==="Escape")close();}}>
+    data-testid={embeddedLab?"architecture-workspace-panel":"architecture-explorer-panel"} onKeyDown={event=>{if(event.key==="Escape")close();}}>
     <header className="architecture-header">
-      <div><h2>Architecture &amp; capabilities</h2><p>Explore the two kernels and registered scientific capabilities.</p></div>
+      <div><h2>{embeddedLab?"Architecture Explorer":"Architecture & capabilities"}</h2><p>Explore the two kernels and registered scientific capabilities.</p></div>
+      {expand&&<button type="button" onClick={()=>{close();expand(view==="lab"?"kernel-lab":"architecture");}}>
+        {view==="lab"?"Open Kernel Lab workspace":"Open Architecture workspace"}
+      </button>}
       <button type="button" onClick={close} aria-label="Close architecture">Close</button>
     </header>
     <nav className="architecture-view-tabs" aria-label="Architecture explorer views">
@@ -118,8 +122,8 @@ export function ArchitectureExplorerPanel({ onClose, initialSelection, initialAt
       <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
       <button type="button" aria-pressed={view==="comparison"} onClick={()=>{setProviderExplorerOpened(true);setView("comparison");}}>Compare engines</button>
-      <button type="button" aria-pressed={view==="lab"} onClick={()=>{setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
-      <button type="button" aria-pressed={view==="notebook"} onClick={()=>{setNotebookOpened(true);setView("notebook");}}>Notebook</button>
+      <button type="button" aria-pressed={view==="lab"} onClick={()=>{if(embeddedLab)return embeddedLab(false);setKernelLabOpened(true);setView("lab");}}>Kernel Lab</button>
+      <button type="button" aria-pressed={view==="notebook"} onClick={()=>{if(embeddedLab)return embeddedLab(true);setNotebookOpened(true);setView("notebook");}}>Notebook</button>
       <button type="button" aria-pressed={view==="theorems"} onClick={()=>{setTheoremExplorerOpened(true);setView("theorems");}}>Theorem graph</button>
       <button type="button" aria-pressed={view==="journeys"} onClick={()=>{setJourneyBuilderOpened(true);setView("journeys");}}>Journey builder</button>
       <button type="button" aria-pressed={view==="dashboard"} onClick={()=>{setReproducibilityDashboardOpened(true);setView("dashboard");}}>Reproducibility</button>

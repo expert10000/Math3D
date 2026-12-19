@@ -519,3 +519,9 @@
     transition: none;
   }
 }
+
+/* Keep room for the workspace history and Geometry controls on laptop displays. */
+@media (min-width:1101px) and (max-width:1800px) and (pointer:fine) {
+  .workspace-top-nav .workspace-module-nav {column-gap:1px!important}
+  .workspace-top-nav .workspace-module-nav > button {padding-inline:3px!important}
+}
