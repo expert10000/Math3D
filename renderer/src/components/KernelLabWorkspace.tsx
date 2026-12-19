@@ -45,7 +45,8 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, onCo
   return <>
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
       <ArchitectureExplorerPanel onReference={kind=>{
-        if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
+        if(kind==="commands")select("Commands");
+        else if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
         else {setDensity(previous=>({id:(previous?.id??0)+1}));select("Density");}
         openHome("kernel-lab");
       }} embeddedLab={(target,input)=>{

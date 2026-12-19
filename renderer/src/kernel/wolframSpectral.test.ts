@@ -109,3 +109,29 @@ it("D-29 compares all subnormalized branches and rejects changed or cross-experi
   wire.series.blocks.pop();
   assert.throws(()=>compareReference("teleportation",wire));
 });
+
+it("D-30 checks all ordered derivatives and rejects a reversed normal",()=>{
+  const wire=nativeReference("surfaceplots");
+  const check=compareReference("surfaceplots",wire);
+  assert.equal(check.count,252);assert.ok(check.passes);
+  assert.deepEqual(wire.basis,["x","y","z"]);
+  assert.ok(Math.abs(wire.series.geometry[1]-.25)<1e-12);
+  assert.ok(Math.abs(wire.series.geometry[10]+.5)<1e-12);
+  wire.series.normal[0]*=-1;
+  assert.equal(compareReference("surfaceplots",wire).passes,false);
+});
+it("D-31 independently compares both construction paths and rechecks receipt values",()=>{
+  const wire=nativeReference("surfaceatlas");
+  assert.equal(compareReference("surfaceatlas",wire).count,280);
+  const {typed,atlas}=wire.series;
+  assert.ok(typed.every((v,i)=>Math.abs(v-atlas[i])<1e-12));
+  assert.ok(Math.abs(typed[121]+1)<1e-12);
+  const receipt={schemaVersion:1,scope:"local-development",name:"surfaceatlas",commit:"e".repeat(40),
+    runId:"d66493f3-d5c7-41e0-a8af-6a145304a4c1",result:{wire,passes:true}};
+  assert.ok(readReferenceFile("surfaceatlas",JSON.stringify(receipt)).result.passes);
+  typed[0]+=1e-5;
+  const result=readReferenceFile("surfaceatlas",JSON.stringify(receipt)).result;
+  assert.equal(result.passes,false);
+  assert.equal(result.groups.find(g=>!g.passes)?.field,"typed");
+  assert.throws(()=>compareReference("surfaceplots",wire));
+});

@@ -45,6 +45,8 @@ if(process.argv.includes("--channels"))references.push("channels");
 if(process.argv.includes("--bell"))references.push("bell");
 if(process.argv.includes("--gates"))references.push("gates");
 if(process.argv.includes("--teleportation"))references.push("teleportation");
+if(process.argv.includes("--surfaceplots"))references.push("surfaceplots");
+if(process.argv.includes("--surfaceatlas"))references.push("surfaceatlas");
 const routing=process.argv.includes("--routing");
 const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
@@ -62,7 +64,8 @@ const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
 const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"")+(references.includes("density")?" + D-22":"")+(routing?" + D-23–24":"")+
   (references.includes("channels")?" + D-26":"")+(references.includes("bell")?" + D-27":"")+
-  (references.includes("gates")?" + D-28":"")+(references.includes("teleportation")?" + D-29":"");
+  (references.includes("gates")?" + D-28":"")+(references.includes("teleportation")?" + D-29":"")+
+  (references.includes("surfaceplots")?" + D-30":"")+(references.includes("surfaceatlas")?" + D-31":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
