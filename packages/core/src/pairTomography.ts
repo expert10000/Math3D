@@ -1,6 +1,7 @@
+import {hermitianSpectrum} from "./spectralDynamics";
 import {inspectDensity} from "./quantumDensity";
 import {tomographyAxes} from "./qubitTomography";
-import {type Matrix,hermitian,identity,mul,pauli,shotStream,sum} from "./qubitTools";
+import {type Matrix,conj,hermitian,identity,mul,pauli,shotStream,sum} from "./qubitTools";
 
 export const pairSettings=["XX","XY","XZ","YX","YY","YZ","ZX","ZY","ZZ"] as const;
 export const pairOutcomes=["++","+-","-+","--"] as const;
@@ -53,4 +54,48 @@ export function samplePair(input:unknown,a:number,b:number,shots:number,seed:num
     return result;
   });
   return {reference,probabilities,counts,shots,seed,a,b};
+}
+
+/** Invert observed Pauli coefficients. Pool each local axis over its three
+ * partner settings by shot count. Preserve the unphysical linear estimate. */
+export function reconstructPair(counts:readonly (readonly number[])[]){
+  if(!Array.isArray(counts)||counts.length!==9)throw Error("Supply all nine settings in XX to ZZ order.");
+  const sums=Array<number>(15).fill(0),totals=Array<number>(15).fill(0);
+  pairSettings.forEach((name,k)=>{
+    const row=counts[k];
+    if(!Array.isArray(row)||row.length!==4||!pairOutcomes.every((_,j)=>Number.isInteger(row[j])&&row[j]>=0))
+      throw Error(name+" needs four nonnegative integer counts.");
+    const [pp,pm,mp,mm]=row;
+    const n=pp+pm+mp+mm;
+    if(n<1||n>100000)throw Error(name+" needs 1 to 100000 shots.");
+    const i=Math.floor(k/3),j=3+k%3;
+    sums[i]+=pp+pm-mp-mm;
+    sums[j]+=pp+mp-pm-mm;
+    sums[6+k]=pp+mm-pm-mp;
+    totals[i]+=n;totals[j]+=n;totals[6+k]=n;
+  });
+  const raw=sums.map((v,k)=>v/totals[k]);
+  const linear=hermitian(4,(i,j)=>{
+    const [re,im]=sum(15,k=>{
+      const [x,y]=basis[k][i][j];
+      return [x*raw[k],y*raw[k]];
+    });
+    return [(Number(i===j)+re)/4,im/4];
+  });
+  const {values,vectors}=hermitianSpectrum(linear);
+  // Euclidean projection of sorted eigenvalues onto the probability simplex.
+  // Shifting all active eigenvalues equally minimizes the Frobenius distance.
+  let threshold=-Infinity,prefix=0;
+  for(let n=1;n<=4;n++){
+    prefix+=values[4-n];
+    threshold=Math.max(threshold,(prefix-1)/n);
+  }
+  const weights=values.map(x=>Math.max(0,x-threshold));
+  const state=inspectDensity(hermitian(4,(i,j)=>sum(4,k=>{
+    const [x,y]=mul(vectors[i][k],conj(vectors[j][k]));
+    return [weights[k]*x,weights[k]*y];
+  })));
+  const fitted=basis.map(p=>expectation(state.matrix,p));
+  const correction=Math.hypot(...weights.map((w,k)=>w-values[k]));
+  return {state,linear,values,totals,raw,fitted,correction};
 }
