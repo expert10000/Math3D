@@ -6,6 +6,12 @@ on:
       - "packages/core/src/spectralDynamics.ts"
       - "packages/core/src/quantumDensity.ts"
       - "packages/core/src/quantumChannels.ts"
+      - "packages/core/src/quantumProcess.ts"
+      - "renderer/src/components/ProcessStudy.tsx"
+      - "renderer/src/math/quantumProcess.test.ts"
+      - "tools/math/wolframDeployment.test.ts"
+      - "src/main/wolfram/dispatch.ts"
+      - "src/main/ipc/wolframTorusIpc.ts"
       - "renderer/src/components/ChannelStudy.tsx"
       - "renderer/src/math/quantumChannels.test.ts"
       - "renderer/src/main.tsx"
@@ -41,6 +47,12 @@ on:
       - "packages/core/src/spectralDynamics.ts"
       - "packages/core/src/quantumDensity.ts"
       - "packages/core/src/quantumChannels.ts"
+      - "packages/core/src/quantumProcess.ts"
+      - "renderer/src/components/ProcessStudy.tsx"
+      - "renderer/src/math/quantumProcess.test.ts"
+      - "tools/math/wolframDeployment.test.ts"
+      - "src/main/wolfram/dispatch.ts"
+      - "src/main/ipc/wolframTorusIpc.ts"
       - "renderer/src/components/ChannelStudy.tsx"
       - "renderer/src/math/quantumChannels.test.ts"
       - "renderer/src/main.tsx"
@@ -163,7 +175,7 @@ jobs:
       - run: npm --prefix renderer ci
       - run: npm run build:math
       - run: npm run math:bench -- --providers native 1
-      - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/engineBench.test.ts
+      - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/engineBench.test.ts tools/math/wolframDeployment.test.ts
       - name: Native workspace and provider contracts
         run: >-
           npm --prefix renderer test -- --testTimeout=60000
@@ -171,7 +183,7 @@ jobs:
           src/kernel/kernelLab.test.ts src/kernel/mathNotebook.test.ts
           src/kernel/fieldStudy.test.ts src/projects/fieldStudyProject.test.ts
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
-          src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/math/quantumChannels.test.ts
+          src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/math/quantumChannels.test.ts src/math/quantumProcess.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts

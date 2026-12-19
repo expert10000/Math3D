@@ -1,4 +1,4 @@
-import {admitWolfram} from "../wolfram/dispatch";
+import {admitWolfram,requireWolframDevelopment} from "../wolfram/dispatch";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { findWolframScript, stopOwnedProcess, runLocalWolfram } from "../wolfram/localProcess";
@@ -34,7 +34,7 @@ export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean
   const key = owner.id + "/" + id;
   if (active.size >= 4 || active.has(key)) throw Error("Runtime unavailable or busy");
   if(provider==="wolfram") {
-    if(packaged)throw Error("Development only");
+    requireWolframDevelopment(packaged);
     const executable=findWolframScript();
     if(!executable)throw Error("WL_UNAVAILABLE · WolframScript not installed");
     const mode=["-file",path.join(rootDir,"wolfram","math-execution.wls"),JSON.stringify(payload)];

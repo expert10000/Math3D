@@ -68,3 +68,28 @@ test("Engine diagnostics record validated comparisons and replay the actual engi
   await page.getByRole("combobox",{name:"Demonstration",exact:true}).selectOption("1");
   await expect(replay).toBeDisabled();
 });
+
+test("Process inspection links Choi rank, Bloch probes and channel order",async({page},info)=>{
+  await page.goto("/?lab=density");
+  const channel=page.getByRole("article",{name:"Quantum channel explorer"});
+  await channel.getByRole("combobox",{name:"Channel",exact:true}).selectOption("relaxation");
+  await channel.getByRole("slider",{name:"Channel strength"}).press("End");
+  const study=channel.getByRole("region",{name:"Channel properties"});
+  await study.getByRole("button",{name:"Inspect channel"}).click();
+  await expect(study).toContainText("Unitality error0.5");
+  await study.getByRole("button",{name:"−Y",exact:true}).click();
+  await expect(study).toContainText("Output for −Y · (0, 0, 1)");
+  await study.getByRole("button",{name:"X–Y",exact:true}).click();
+  await expect(study.getByRole("img",{name:"Bloch projection on XY"})).toBeVisible();
+  await study.getByRole("combobox",{name:"Second channel"}).selectOption("depolarization");
+  await study.getByRole("slider",{name:"Second strength"}).press("End");
+  await expect(study).toContainText("Largest trace distance after reversing the two steps · 0.5");
+  await expect(study).toContainText("Output for −Y · (0, 0, 0)");
+  await study.getByRole("button",{name:"Save process study"}).click();
+  await expect(study.getByRole("status")).toContainText("Saved to history");
+  await study.getByRole("slider",{name:"Second strength"}).press("Home");
+  await expect(study.getByRole("status")).toHaveCount(0);
+  await channel.getByRole("slider",{name:"Channel strength"}).press("Home");
+  await expect(study).toContainText("Average fidelity to identity1");
+  await study.screenshot({path:info.outputPath("process-study.png")});
+});

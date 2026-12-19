@@ -1,3 +1,14 @@
+// The host supplies the channel. A runtime probe, activation or local receipt
+// cannot grant permission to ship, embed or host a provider.
+type Deployment="source-development"|"installed-local"|"bundled"|"hosted";
+export function wolframDeploymentAllowed(channel:Deployment,packaged:boolean){
+  return packaged===false&&channel==="source-development";
+}
+export function requireWolframDevelopment(packaged:boolean){
+  if(!wolframDeploymentAllowed(packaged?"installed-local":"source-development",packaged))
+    throw Error("WL_DENIED · Development only. Wolfram execution is disabled in this build.");
+}
+
 type Route="portable"|"torus"|"qualification";
 type Policy={provider:string;offline:boolean;openSource:boolean;fallback:boolean;verify:boolean};
 type Admission={owner:number;jobId:string;capability:string;route:Route;mode:string;timeoutMs:number;
@@ -9,7 +20,8 @@ const active=new Set<string>();
  * increase its budget or supply the owner. Records deliberately omit math inputs. */
 export function admitWolfram(owner:number,jobId:string,route:Route,capability:string,raw:unknown,packaged:boolean) {
   const policy=raw as Policy;
-  if(packaged||!Number.isSafeInteger(owner)||owner<0||!jobId||jobId.length>128||
+  requireWolframDevelopment(packaged);
+  if(!["portable","torus","qualification"].includes(route)||!Number.isSafeInteger(owner)||owner<0||!jobId||jobId.length>128||
     !policy||policy.offline!==false||policy.openSource!==false||
     !["auto","native","python","sage","wolfram"].includes(policy.provider)||
     typeof policy.fallback!=="boolean"||typeof policy.verify!=="boolean"||

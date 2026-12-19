@@ -409,3 +409,4 @@ export * from "./twoStateQuantum";
 export * from "./spectralDynamics";
 export * from "./quantumDensity";
 export * from "./quantumChannels";
+export * from "./quantumProcess";

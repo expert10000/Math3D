@@ -20,6 +20,17 @@ export function EngineStatus(){
     </table>
     <p>Availability covers the mathematical worker. Wolfram torus route · {torusPermitted(policy)?
       torus?.message??"Unchecked in Scientific Computation":"Excluded by policy"}</p>
+    <details>
+      <summary>Wolfram execution by build</summary>
+      <p>Source desktop and local qualification can use an activated local engine when policy permits.
+        A successful test records the calculation only.</p>
+      <ul>
+        <li>Installed Math3D with a user-installed engine · disabled</li>
+        <li>Bundled engine · disabled</li>
+        <li>Hosted execution · disabled</li>
+      </ul>
+      <p>Saved numerical receipts can be checked locally without starting an engine.</p>
+    </details>
     <button type="button" disabled={testing||scanning} onClick={()=>void testEngines(0,window.mathExecution)}>
       {testing?"Checking engines…":"Test available engines"}</button>
     {testing&&<button type="button" onClick={cancelEngineTests}>Cancel engine tests</button>}

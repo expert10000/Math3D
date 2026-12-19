@@ -1,3 +1,4 @@
+import {ProcessStudy} from "./ProcessStudy";
 import {recordStudy} from "../kernel/studyHistory";
 import {useMemo,useState} from "react";
 import {applyQubitChannel,measureQubit,distinguishDensity,type MeasurementAxis,type inspectDensity,type QubitChannel} from "@math3d/core";
@@ -91,5 +92,6 @@ export function ChannelStudy({input}:{input:Density}){
       </div>
       </div>
     </>}
+    <ProcessStudy channel={channel} strength={strength}/>
   </article>;
 }
