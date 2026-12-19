@@ -73,3 +73,11 @@ it("N63 preserves exact coefficients, multiplicities and solution domains",()=>{
   assert.throws(()=>text("Solve[Sin[x]==1,x]"));
   assert.throws(()=>text("Expand[(x+1)^999]"));
 });
+import {nativeMatrixExamples} from "../../../packages/core/src/nativeCommands";
+it("preserves dotted matrix chains, symbolic calls and explicit assignment heads",()=>{
+  const s=createNativeCommandSession();
+  for(const source of nativeMatrixExamples)assert.deepEqual(s.run(source),runNativeCommand(source));
+  assert.equal(value(s.run("Sin[x]")).text,"Sin[x]");
+  assert.equal(value(s.run("Set[a,3]")).text,"3");
+  assert.equal(value(s.run("ReplaceAll[x^2,Rule[x,3]]")).text,"9");
+});

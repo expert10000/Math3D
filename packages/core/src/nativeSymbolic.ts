@@ -203,12 +203,25 @@ export function createScalarSession(){
     if(statements.length>32)throw Error("Use up to 32 statements.");
     let value:SymbolicValue|T=result("Null");
     for(const ts of statements){
-      const head=ts[0],call=ts[1]==="[",isBinding=ts.some(t=>["=",":=","/."].includes(t));
+      let depth=0,close=-1;
+      for(let i=1;i<ts.length;i++){
+        if(ts[i]==="[")depth++;
+        if(ts[i]==="]"&&--depth===0){close=i;break;}
+      }
+      const head=ts[0],call=ts[1]==="["&&close===ts.length-1,isBinding=ts.some(t=>["=",":=","/."].includes(t));
       const entry=call?commandRegistry.find(d=>d.head===head):undefined;
       if(call&&!entry&&!draft.has(head)&&!heads.has(head)&&!isBinding)planCommand(head,0);
       if(entry&&!isBinding){
         const args=ts.length===3&&ts[2]==="]"?[]:items(ts.slice(1),"[");
         const plan=planCommand(head,args.length,ts.includes("->")?["option"]:[]);
+        if(["Set","SetDelayed","ReplaceAll","CompoundExpression"].includes(head)){
+          if(head==="CompoundExpression")throw Error("Separate statements with a semicolon.");
+          const op=head==="Set"?"=":head==="SetDelayed"?":=":"/.";
+          const rhs=args[1][0]==="Rule"&&op==="/."?items(args[1].slice(1),"[",2):null;
+          value=scalar([...args[0],op,...(rhs?[...rhs[0],"->",...rhs[1]]:args[1])],draft);
+          if(draft.size>64)throw Error("Session capacity exceeded.");
+          continue;
+        }
         if(plan.effect==="preview"){
           const held:string[]=[];
           if(["Plot","ParametricPlot","Plot3D","ParametricPlot3D","Manipulate"].includes(head))
@@ -217,8 +230,9 @@ export function createScalarSession(){
           value=primitive(expanded.join(" "));continue;
         }
       }
+      const freeScalar=ts.some(t=>starts.test(t)&&!reserved.has(t))&&!ts.includes("{")&&!ts.includes(".");
       const symbolic=isBinding||entry?.handler==="scalar"||draft.has(head)||
-        (!entry&&ts.some(t=>starts.test(t)&&!["Pi","I"].includes(t))&&!ts.includes("{"));
+        (freeScalar&&(!entry||heads.has(head)));
       value=symbolic?scalar(ts,draft):primitive(expand(ts,draft).join(" "));
       if(draft.size>64)throw Error("Session capacity exceeded.");
     }
