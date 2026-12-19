@@ -27,15 +27,17 @@ export function cancelWorker(owner:number,id:string){
 }
 export function workersBusy(){return active.size>=4;}
 const active = new Map<string, ()=>void>();
-export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }, qualification = false, policy?:unknown) {
+export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean, provider: Provider, id: string, input: Request | { method: "probe" }, qualification = false, policy?:unknown, measureWorker=false) {
   if(input.method!=="probe"&&!validRequest(provider,input))throw Error("Invalid request");
+  // Only the CLI benchmark sets this after validation. Renderer requests cannot set it.
+  const payload=measureWorker?{...input,measureWorker:true}:input;
   const key = owner.id + "/" + id;
   if (active.size >= 4 || active.has(key)) throw Error("Runtime unavailable or busy");
   if(provider==="wolfram") {
     if(packaged)throw Error("Development only");
     const executable=findWolframScript();
     if(!executable)throw Error("WL_UNAVAILABLE · WolframScript not installed");
-    const mode=["-file",path.join(rootDir,"wolfram","math-execution.wls"),JSON.stringify(input)];
+    const mode=["-file",path.join(rootDir,"wolfram","math-execution.wls"),JSON.stringify(payload)];
     const admission=admitWolfram(owner.id,id,qualification?"qualification":"portable",input.method,policy,packaged);
     const controller=new AbortController();
     const stop=()=>controller.abort();
@@ -88,6 +90,6 @@ export function invokeWorker(owner:WorkerOwner, rootDir:string, packaged:boolean
       } catch { reject(Error("Malformed worker response")); }
     });
     child.stdin.on("error", stop);
-    child.stdin.end(JSON.stringify(input) + "\n");
+    child.stdin.end(JSON.stringify(payload) + "\n");
   });
 }

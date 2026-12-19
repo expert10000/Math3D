@@ -1,6 +1,7 @@
 """Isolated optional scientific worker. All numeric experiments use [0,1]."""
 import json
 import sys
+from time import perf_counter
 import numpy as np
 import scipy
 from scipy import integrate, optimize, interpolate
@@ -87,4 +88,10 @@ def run(request):
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(json.load(sys.stdin)), allow_nan=False))
+    request = json.load(sys.stdin)
+    timed = request.pop("measureWorker", False)
+    start = perf_counter()
+    result = run(request)
+    if timed:
+        result = {"value": result, "solveMs": (perf_counter() - start) * 1000}
+    print(json.dumps(result, allow_nan=False))

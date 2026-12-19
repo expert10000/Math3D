@@ -1,7 +1,10 @@
 (* No evaluation of user text. The host supplies only Q coefficients and fixed selectors. *)
 data = ImportString[Last[$ScriptCommandLine], "RawJSON"];
 op = data["method"];
-emit[value_] := (Print[ExportString[value, "RawJSON", "Compact" -> True]]; Exit[0]);
+measureWorker = TrueQ[Lookup[data,"measureWorker",False]];
+startTime = AbsoluteTime[];
+emit[value_] := (Print[ExportString[If[measureWorker,
+  <|"value"->value,"solveMs"->N[1000 (AbsoluteTime[]-startTime)]|>,value], "RawJSON", "Compact" -> True]]; Exit[0]);
 If[op == "probe", emit[First[StringCases[$Version, RegularExpression["[0-9]+\\.[0-9]+(?:\\.[0-9]+){0,2}"], 1]]]];
 integer[s_] := If[StringStartsQ[s, "-"], -FromDigits[StringDrop[s, 1]], FromDigits[s]];
 q[s_] := Divide @@ PadRight[integer /@ StringSplit[s, "/"], 2, 1];
