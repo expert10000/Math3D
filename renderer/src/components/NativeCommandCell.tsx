@@ -1,7 +1,8 @@
 import {useState} from "react";
+import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
-import {graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
+import {solidExamples,type NativeSolidScene,graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./NativeCommandCell.css";
 
@@ -19,14 +20,14 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -40,6 +41,7 @@ export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;co
       const result=runNativeCommand(source,context);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
+      else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
       else store({context,value:printValue(result)});
@@ -55,6 +57,9 @@ export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;co
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
       <button key={s} type="button" aria-pressed={source===s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>}
     {!context&&<>
+      <h4>3D geometry commands</h4>
+      <div className="native-examples">{solidExamples.map((s,i)=>
+        <button type="button" key={s} onClick={()=>change(s)}>{["Sphere and cuboid","Cylinder and cone","Tube and polygon","Rotate and translate","Variable sphere"][i]}</button>)}</div>
       <h4>Graph commands</h4>
       <div className="native-examples">{graphExamples.map(s=>
         <button type="button" key={s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>
@@ -85,6 +90,6 @@ export function NativeCommandCell({context,onOpen,onGraph}:{onGraph?:()=>void;co
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={run}>Run native command</button>
-    {current&&(last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

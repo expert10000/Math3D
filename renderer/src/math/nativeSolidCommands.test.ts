@@ -1,3 +1,4 @@
+import {solidTriangles,solidMeshData} from "../../../packages/core/src/nativeSolidMesh";
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {runNativeCommand} from "../../../packages/core/src/nativeCommands";
@@ -42,4 +43,21 @@ it("nests transforms in order, shares one pivot across a group and rebinds a rad
   assert.throws(()=>runSolidCommand(solidExamples[4],6));
   assert.throws(()=>scene("Rotate[Sphere[],Pi,{0,0,0}]"));
   assert.throws(()=>scene("Show[Graphics3D[Sphere[]],Graphics[Circle[]]]"));
+});
+it("emits closed consistently wound solid meshes and offsets combined indices",()=>{
+  for(const obj of [...scene(solidExamples[0]).objects,...scene(solidExamples[1]).objects,scene(solidExamples[2]).objects[0]]){
+    const {vertices,faces}=solidTriangles(obj,32);
+    const edges=new Set<string>();
+    let volume=0;
+    for(const f of faces){
+      const [[a,b,c],[d,e,g],[x,y,z]]=f.map(i=>vertices[i]);
+      volume+=(a*(e*z-g*y)+b*(g*x-d*z)+c*(d*y-e*x))/6;
+      f.forEach((i,j)=>{const key=i+"/"+f[(j+1)%3];assert.ok(!edges.has(key));edges.add(key);});
+    }
+    for(const e of edges)assert.ok(edges.has(e.split("/").reverse().join("/")));
+    const m=solidMeasures(obj);
+    if(m)assert.ok(Math.abs(volume/m.volume-1)<.02);
+  }
+  const mesh=solidMeshData(scene(solidExamples[0]).objects);
+  assert.equal(Math.max(...mesh.indices)+1,mesh.positions.length/3);
 });

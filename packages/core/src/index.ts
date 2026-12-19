@@ -419,3 +419,4 @@ export * from "./nativeCommands";
 export * from "./nativeSurfaceCommands";
 export * from "./nativeGraphCommands";
 export * from "./nativeSolidCommands";
+export * from "./nativeSolidMesh";
