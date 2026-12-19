@@ -13,6 +13,17 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeNumericCommands.ts"
+      - "packages/core/src/nativeSymbolicCommands.ts"
+      - "packages/core/src/language*.ts"
+      - "tools/math/language/**"
+      - "renderer/src/components/CommandExplorer.tsx"
+      - "renderer/src/components/SymbolicInspector.tsx"
+      - "renderer/src/kernel/commandNotebook*.ts"
+      - "renderer/src/math/language*.test.ts"
+      - "renderer/src/math/nativeSymbolicCommands.test.ts"
+      - "wolfram/derivatives.wls"
+      - "wolfram/polynomials.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
       - "renderer/src/components/SolidInspector.tsx"
@@ -97,6 +108,17 @@ on:
       - "packages/core/src/bell*.ts"
       - "packages/core/src/quantumTeleportation.ts"
       - "packages/core/src/nativeCommands.ts"
+      - "packages/core/src/nativeNumericCommands.ts"
+      - "packages/core/src/nativeSymbolicCommands.ts"
+      - "packages/core/src/language*.ts"
+      - "tools/math/language/**"
+      - "renderer/src/components/CommandExplorer.tsx"
+      - "renderer/src/components/SymbolicInspector.tsx"
+      - "renderer/src/kernel/commandNotebook*.ts"
+      - "renderer/src/math/language*.test.ts"
+      - "renderer/src/math/nativeSymbolicCommands.test.ts"
+      - "wolfram/derivatives.wls"
+      - "wolfram/polynomials.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
       - "renderer/src/components/SolidInspector.tsx"
@@ -262,6 +284,7 @@ jobs:
       - run: npm run build:math
       - run: npm run math:bench -- --providers native 1
       - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/engineBench.test.ts tools/math/wolframDeployment.test.ts
+      - run: node tools/math/language/inventory.mjs --check
       - name: Native workspace and provider contracts
         run: >-
           npm --prefix renderer test -- --testTimeout=60000
@@ -273,6 +296,8 @@ jobs:
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
+          src/math/languageRegistry.test.ts src/math/languageDocument.test.ts
+          src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts
           src/math/nativeSurfaceCommands.test.ts

@@ -114,6 +114,9 @@ function call(name:string,args:Value[]):Value{
   const [x,y]=args;
   if(name==="M3DCNOT"&&!args.length)return {matrix:qubitGateMatrix(2,{gate:"CNOT",control:0,target:1})};
   if(args.length===2)switch(name){
+    case "Plus":return arithmetic("+",x,y);
+    case "Times":return arithmetic("*",x,y);
+    case "Power":return arithmetic("^",x,y);
     case "LinearSolve":return {vector:solve(realMatrix(x),vector(y))};
     case "UnitVector":{
       const n=order(x),j=order(y);
@@ -178,6 +181,11 @@ function call(name:string,args:Value[]):Value{
     }
     case "Total":return real(vector(x).reduce((a,b)=>a+b,0));
     case "Sqrt":return real(Math.sqrt(real(x)));
+    case "Abs":return Math.abs(real(x));
+    case "Exp":return real(Math.exp(real(x)));
+    case "Log":return real(Math.log(real(x)));
+    case "Length":return vector(x).length;
+    case "Range":return {vector:Array.from({length:order(x)},(_,i)=>i+1)};
     case "Sin":return Math.sin(real(x));
     case "Cos":return Math.cos(real(x));
     case "M3DCorrelationTensor":{

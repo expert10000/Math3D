@@ -16,7 +16,7 @@ The heads form one ancestry chain. The tree at 1193197 equals that at 5f03864. A
 
 - `npm run test:geometry:scene-script:unit` passed 18 tests across three files. Preserve add, set, hide, show, select, delete and serializer semantics.
 - `npm --prefix renderer test -- src/math/native src/math/mathematical src/kernel/mathJourney src/kernel/mathNotebook` passed 715 tests across 41 files. Includes numeric, graph, solid and surface examples, exact algebra Journey replay, notebook and torus manifests.
-- The full `npm run test:geometry:scene-script:acceptance` requires a desktop display. The Linux runner has no display and Xorg failed to open local sockets. Desktop acceptance remains unqualified.
+- The full `npm run test:geometry:scene-script:acceptance` requires a desktop display. The default Node heap was exhausted during type checking. With a 7150 MiB heap, type checking and build:main passed, then the runner killed the renderer build. Xorg also failed to open local sockets. Desktop acceptance remains unqualified.
 
 ## Ownership and entry points
 
