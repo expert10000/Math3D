@@ -62,3 +62,14 @@ it("N62 differentiates delayed definitions and simplifies without erasing unprov
   assert.notEqual(value(s.run("Simplify[Sqrt[x^2]]")).text,"x");
   assert.throws(()=>s.run("D[x,{x,5}]"));
 });
+it("N63 preserves exact coefficients, multiplicities and solution domains",()=>{
+  const text=(s:string)=>value(runNativeCommand(s)).text;
+  assert.equal(text("Expand[(x+1)^5]"),"x^5+5*x^4+10*x^3+10*x^2+5*x+1");
+  assert.match(text("Factor[x^4-1]"),/x\^2\+1/);
+  assert.match(text("Factor[(x-1)^2]"),/\(x-1\)\^2/);
+  assert.equal(text("Solve[x^2-5 x+6==0,x]"),"{{x -> 2}, {x -> 3}}");
+  assert.equal(text("Solve[x^2+1==0,x,Reals]"),"{}");
+  assert.equal(text("Solve[2 x==1,x]"),"{{x -> 1/2}}");
+  assert.throws(()=>text("Solve[Sin[x]==1,x]"));
+  assert.throws(()=>text("Expand[(x+1)^999]"));
+});

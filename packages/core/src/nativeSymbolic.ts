@@ -1,3 +1,5 @@
+import {factorMathematicalExpression,solveMathematicalEquation} from "./mathematicalAlgebra";
+import {mathematicalPolynomialFromAst,mathematicalPolynomialToAst} from "./mathematicalPolynomial";
 import {differentiateMathematicalExpression} from "./mathematicalDifferentiation";
 import {createMathematicalAssumptions} from "./mathematicalAssumptions";
 import type {MathematicalAst,MathematicalNode} from "./mathematicalAst";
@@ -159,6 +161,35 @@ function operate(head:string,args:string[][],scope:Scope):SymbolicValue{
     const value=simplified(ast,context);
     if(a)value.conditions=[a[0]+" > 0",...(value.conditions??[])];
     return value;
+  }
+  if(head==="Solve"){
+    const name=symbol(args[1]),sides=parts(args[0],"=="),domain=args[2]?.join("")??"Complexes";
+    if(sides.length!==2||!["Complexes","Reals"].includes(domain))throw Error("Use Solve[lhs == rhs,x] or specify Reals.");
+    const [left,right]=sides.map(row=>expression(expand(row,scope,[name]),[name]));
+    if(left.symbols.length!==1||right.symbols.length!==1)throw Error("Use a univariate polynomial.");
+    const solved=solveMathematicalEquation({...left,root:{kind:"equation",left:left.root,right:right.root}},name,
+      {domain:domain==="Reals"?"real":"complex"});
+    const answer=solved.result;
+    if(!answer||!["complete","none","all"].includes(answer.status))throw Error("No complete exact solution ("+solved.status+").");
+    if(answer.status==="all")return result("{{}}");
+    return result("{"+answer.roots.map(r=>"{"+name+" -> "+print(r.value.root)+"}").join(", ")+"}");
+  }
+  if(head==="Expand"||head==="Factor"){
+    const ast=expression(expand(args[0],scope));
+    if(ast.symbols.length===0)return simplified(ast);
+    if(ast.symbols.length!==1)throw Error("Use a single polynomial variable.");
+    const variable=ast.symbols[0].id;
+    const poly=mathematicalPolynomialFromAst(ast,variable,"Q");
+    if(!poly.polynomial)throw Error("Expected a rational polynomial ("+poly.status+").");
+    const expanded=mathematicalPolynomialToAst(poly.polynomial);
+    if(head==="Expand"||!poly.polynomial.terms.length)return result(print(expanded.root),expanded);
+    const f=factorMathematicalExpression(ast,variable).result;
+    if(!f||f.status!=="complete")throw Error("No complete factorization within the native budget.");
+    const unit=print(f.unit);
+    const terms=f.factors.map(({polynomial,multiplicity})=>"("+print(mathematicalPolynomialToAst(polynomial).root)+")"+
+      (multiplicity>1?"^"+multiplicity:""));
+    if(unit!=="1"||!terms.length)terms.unshift(unit);
+    return result(terms.join("*"),expanded);
   }
   throw Error("Unavailable operation "+head);
 }
