@@ -145,7 +145,12 @@ test("Pair tomography recovers joint correlations and separates sampling uncerta
   await shots.fill("16");
   await expect(pair).toContainText("Inconclusive");
   await shots.fill("4096");
-  await pair.getByRole("button",{name:"Inspect XY",exact:true}).click();
+  const xy=pair.getByRole("button",{name:"Inspect XY",exact:true});
+  await xy.click();
+  await expect(xy).toHaveAttribute("aria-pressed","true");
+  // A selected heatmap cell keeps its pale tint, so it needs the regular
+  // table foreground instead of the white text used on solid buttons.
+  await expect(xy).toHaveCSS("color",await xy.evaluate(node=>getComputedStyle(node.parentElement!).color));
   await expect(pair).toContainText("XY · 4096 shots");
   await pair.getByRole("button",{name:"Raw inversion"}).click();
   await expect(pair.getByRole("button",{name:"Raw inversion"})).toHaveAttribute("aria-pressed","true");
