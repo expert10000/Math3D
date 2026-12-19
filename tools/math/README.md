@@ -775,3 +775,58 @@ Wolfram notebook rendering or arbitrary user input. Neither script evaluates
 editor text. Use **Architecture Explorer → Surface checks** to load
 surfaceplots.json and surfaceatlas.json. Each component must agree within
 1e-10. Keep complete.json and the commit ID with both live receipts.
+
+### MK-N55–57 and MK-I43–45 · Native 2D commands
+
+In **Kernel Lab → Commands**, choose an example or paste a single expression,
+then select **Run native command**. Try these individually.
+
+```wl
+Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]
+ParametricPlot[{Cos[t],Sin[2 t]},{t,0,2 Pi}]
+ListPlot[{{1,2},{2,1},{3,4}}]
+ListLinePlot[{1,4,9}]
+Graphics[{Circle[],Point[{0,0}],Line[{{0,0},{1,1}}]}]
+Show[Graphics[Circle[]],Graphics[{RGBColor[1,0,0],Opacity[1/2],Polygon[{{0,1},{-1,0},{1,0}}]}]]
+Manipulate[Plot[a x,{x,0,1}],{a,1,4}]
+```
+
+- MK-N55 holds local iterators, resolves implicit products and Pi, and compiles
+  real coordinates through the native expression evaluator. Log means natural
+  log. The probe differentiates in the original parameter.
+- MK-N56 supports point pairs, one-based y data, connected lines, polygons,
+  circles with positive scalar radii and scoped RGBColor and Opacity directives
+  in Graphics. ListPlot leaves points unconnected.
+- MK-N57 preserves layer order in Show. One outer Manipulate can bind a real
+  parameter in curve coordinates. Bounds remain constant.
+- MK-I43 draws an equal-scale SVG. MK-I44 lets you toggle layers, select a
+  curve, move the probe or slider and save the input, setting and probe in
+  session history. A missing derivative can coexist with a valid point.
+- MK-I45 uses **Review curve in Graph** to stage the selected explicit Plot
+  formula with its current parameter and original interval. Review it in
+  Graph before adding it. Parametric curves and primitives stay in the preview.
+
+This bounded subset uses machine precision and accepts up to 1024 characters,
+256 tokens and 12 layers. The preview samples 160 intervals and checks
+midpoints for suspected gaps. Small features or discontinuities can escape
+sampling. Options, assignments and general Wolfram evaluation are unsupported.
+Geometry Scene Script remains separate.
+
+### D-32 and D-33 · Independent Graph checks
+
+Run in a development checkout with an activated local Wolfram Engine.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --graphplots --graphcontrols
+```
+
+D-32 checks 144 position and tangent components across four curves at nine
+fractions. D-33 compares 120 position and tangent components at five control
+settings and 17 ordered geometry components. Fixed scripts calculate their own
+reference values. No editor text is passed to Wolfram. These checks cover
+the numeric results, excluding pixel rendering and slider behavior.
+
+Keep graphplots.json, graphcontrols.json and complete.json with the tested
+commit. In **Architecture Explorer → Graph checks**, choose the corresponding
+experiment and load its receipt. The comparison reconstructs native values
+and checks every component against an absolute tolerance of 1e-10.
