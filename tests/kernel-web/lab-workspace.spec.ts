@@ -319,3 +319,30 @@ test("Graphics3D transfers a composed snapshot into Mesh",async({page})=>{
   await cell.getByRole("button",{name:"Open Mesh snapshot"}).click();
   await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
 });
+
+test("Global commands share definitions with Graph and replay in an isolated notebook",async({page})=>{
+  await page.setViewportSize({width:1550,height:1040});
+  await page.getByTestId("workspace-nav-geometry").click();
+  await page.getByRole("button",{name:"Math command bar",exact:true}).click();
+  const bar=page.getByRole("dialog",{name:"Math3D command bar"});
+  const input=bar.getByRole("textbox",{name:"Global command"});
+  await input.fill("Expan");
+  await bar.getByRole("button",{name:"Insert Expand",exact:true}).click();
+  await expect(input).toHaveValue("Expand[(x+1)^2]");
+  await input.fill("a=3; f[x_] := a x^2 + Sin[x]; D[f[x],x]");
+  await input.press("Enter");
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await expect(cell.getByLabel("Command result")).toHaveText("6*x+Cos[x]");
+  await cell.getByRole("button",{name:"Add command to notebook"}).click();
+  const book=lab.getByRole("region",{name:"Command notebook"});
+  await book.getByLabel("Command cell 1").fill("a=5; f[x_] := a x^2 + Sin[x]; D[f[x],x]");
+  await book.getByRole("button",{name:"Run command cells"}).click();
+  await expect(book.getByLabel("Command output 1")).toHaveText("10*x+Cos[x]");
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  await cell.getByRole("textbox",{name:"Native command",exact:true}).fill("Plot[f[x],{x,-5,5}]");
+  await cell.getByRole("button",{name:"Run native command"}).click();
+  const graph=cell.getByRole("region",{name:"Graph preview"});
+  await expect(graph.locator("code")).toContainText("3");
+  await expect(graph.locator("polyline").first()).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {commandRegistry,suggestCommands} from "@math3d/core";
+import {commandRegistry,suggestCommands,planCommand} from "@math3d/core";
 import "./GlobalMathBar.css";
 export type CommandRequest={source:string;run:boolean};
 
@@ -16,6 +16,25 @@ export function CommandHelp({source,edit}:{source:string;edit:(source:string)=>v
     <div className="native-examples">{hits.map(d=><button type="button" key={d.id} title={d.help}
       aria-label={"Insert "+d.head} onClick={()=>edit(d.examples[0]??d.head+"[]")}>{d.head}{d.handler?"":" · unavailable"}</button>)}</div>
   </div>;
+}
+
+function CommandExplorer({edit}:{edit:(s:string)=>void}){
+  const [query,filter]=useState("");
+  const [head,choose]=useState("D");
+  const matches=suggestCommands(query.trim());
+  const entry=matches.find(d=>d.head===head)??matches[0];
+  const plan=entry?.handler?planCommand(entry.head,entry.arity[0]):undefined;
+  return <details className="command-explorer">
+    <summary>Command Explorer · {commandRegistry.length} heads</summary>
+    <input type="search" aria-label="Filter commands" placeholder="Find a command" value={query} onChange={e=>filter(e.target.value)}/>
+    {entry?<><select aria-label="Command signature" size={5} value={entry.head} onChange={e=>choose(e.target.value)}>
+      {matches.map(d=><option key={d.id} value={d.head}>{d.head} · {d.handler?d.profile:"unavailable"}</option>)}
+    </select>
+    <p>{entry.help}</p>
+    {plan?<><p>{plan.provider} · {plan.operation} · {plan.effect} · {plan.precision}</p>
+      <button type="button" onClick={()=>edit(entry.examples[0]??entry.head+"[]")}>Insert into editor</button></>:
+      <p>Catalog entry only. Execution is unavailable.</p>}</>:<p>No matching commands</p>}
+  </details>;
 }
 
 export function GlobalMathBar({send}:{send:(request:CommandRequest)=>void}){
@@ -45,6 +64,7 @@ export function GlobalMathBar({send}:{send:(request:CommandRequest)=>void}){
       <CommandHelp source={source} edit={edit}/>
       <div className="native-examples">{["D[Sin[x],x]","Expand[(x+1)^5]","Solve[x^2==4,x]","Plot[Sin[x],{x,0,2 Pi}]","Graphics3D[Sphere[]]"].map(s=>
         <button key={s} type="button" onClick={()=>edit(s)}>{s}</button>)}</div>
+      <CommandExplorer edit={edit}/>
       <footer><button type="button" disabled={!source.trim()} onClick={()=>submit(false)}>Edit in Kernel Lab</button>
         <button type="button" disabled={!source.trim()} onClick={()=>submit(true)}>Run in Kernel Lab</button></footer>
     </dialog>

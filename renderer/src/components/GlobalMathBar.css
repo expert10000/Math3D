@@ -11,3 +11,7 @@ dialog.global-math-bar {box-sizing:border-box;width:min(620px,95vw);max-height:8
 .language-help .lang-number {color:#07735d}
 .language-help .lang-disabled {color:#a44920}
 .language-help p {font-size:13px;overflow-wrap:anywhere}
+.command-explorer {margin:14px 0;padding:10px 0;border-block:1px solid #d5e0ec;font:14px/1.5 system-ui;overflow-wrap:anywhere}
+.command-explorer summary {cursor:pointer;font-weight:600}
+.command-explorer select {width:100%;margin-top:8px;font:14px/1.5 monospace;padding:4px}
+.command-explorer option {padding:4px}
