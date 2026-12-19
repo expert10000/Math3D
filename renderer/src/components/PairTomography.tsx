@@ -1,3 +1,4 @@
+import {BellExplorer} from "./BellExplorer";
 import {useMemo,useState} from "react";
 import {recordStudy} from "../kernel/studyHistory";
 import {assessPair,pairOutcomes,pairSettings,samplePair,type SpectralScalar} from "@math3d/core";
@@ -97,6 +98,7 @@ function Experiment({matrix}:Input){
           save(result);
         }}>Save pair study</button>
         {saved===analysis.value&&<span role="status"> Saved to history</span>}
+        <BellExplorer fitted matrix={analysis.value.fit.state.matrix}/>
       </div>
     </>}
   </div>;
