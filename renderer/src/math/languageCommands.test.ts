@@ -15,3 +15,16 @@ it("L02 preserves host, bytes, metadata and separate sessions without inference 
   assert.throws(()=>validateReservedHeads(["Plot","plot"]));
   assert.throws(()=>readCommandHistory('{"grammar":"math3d","version":1,"cells":[],"handler":"Run"}'));
 });
+import {commandRegistry,planCommand,suggestCommands,validateCommandRegistry} from "../../../packages/core/src/languageRegistry";
+it("L03 plans the same D signature shown by completion and rejects forged or ambiguous entries",()=>{
+  const entry=commandRegistry.find(d=>d.head==="D")!;
+  assert.ok(suggestCommands("d").includes(entry));
+  assert.equal(planCommand("D",2).operation,"math.symbolic.differentiate");
+  assert.deepEqual(planCommand("D",2).defaults,{});
+  assert.throws(()=>planCommand("D",1),/LANG002/);
+  assert.throws(()=>planCommand("D",2,["Unknown"]),/LANG003/);
+  assert.throws(()=>planCommand("d",2),/LANG001/);
+  assert.throws(()=>planCommand("NotebookPut",1),/LANG004/);
+  for(const rows of [[entry,entry],[{...entry,fixtures:["WL999"]}],[{...entry,handler:"source"}],[{...entry,code:"run"}]])
+    assert.throws(()=>validateCommandRegistry(rows as typeof commandRegistry));
+});
