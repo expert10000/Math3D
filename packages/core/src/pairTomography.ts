@@ -27,6 +27,14 @@ function expectation(state:Matrix,observable:Matrix){
   return sum(4,i=>sum(4,j=>mul(state[i][j],observable[j][i])))[0];
 }
 
+/** XI, YI, ZI, IX, IY, IZ followed by the row-major correlation tensor. */
+export function pairMoments(input:unknown){
+  const {matrix}=inspectDensity(input);
+  if(matrix.length!==4)throw Error("Expected a two-qubit density matrix.");
+  const terms=basis.map(p=>expectation(matrix,p));
+  return {alice:terms.slice(0,3),bob:terms.slice(3,6),tensor:[6,9,12].map(i=>terms.slice(i,i+3))};
+}
+
 /** Each setting measures both signs on the same copy. Settings use fresh copies. */
 export function samplePair(input:unknown,a:number,b:number,shots:number,seed:number){
   if(!Number.isInteger(shots)||shots<1||shots>100000)throw Error("Use 1 to 100000 shots per setting.");

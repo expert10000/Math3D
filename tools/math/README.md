@@ -553,3 +553,75 @@ This statement applies to one fixed experiment on independent identically
 prepared copies with ideal Pauli measurements. Manual counts require these
 same assumptions. Drift, calibration bias, adaptive stopping and selecting
 among repeated samples are outside the confidence guarantee.
+
+### MK-N46–48 and MK-I34–36 · Bell inequalities and quantum correlations
+
+Open **Kernel Lab → Density → Bell inequality explorer**. The first example is
+(|00⟩ − i|11⟩)/√2. The explorer uses the prepared four-dimensional state before
+local channels. For a state after a channel or a selected pair in a larger system,
+use **Two-qubit tomography → Bell predictions from physical fit**. This path also
+accepts manual joint counts. The fitted state is a model. Optimizing on it cannot
+establish an experimental Bell violation or replace a separate statistical test.
+
+- The tensor uses X, Y, Z on A as rows and on B as columns. For unit axes u and v,
+  E = uᵀ T v. The sign order is ++, +−, −+, −−. Nonzero directions are normalized.
+- The four settings are A, A′, B, B′. Adjust polar angle from +Z and azimuth from
+  +X toward +Y. The local bound applies to the absolute signed sum with the last
+  term subtracted. The optimal value is twice the Euclidean norm of the two largest
+  singular values. Different settings can attain the same maximum.
+- Additional global white noise mixes the chosen state with I/4. The dashed
+  thresholds refer to this additional fraction. For the pure Bell example, CHSH
+  violation ends at 1 − 1/√2, entanglement ends at 2/3 and concurrence at 50%
+  noise is 1/4. For a general pair, the separability threshold comes from the
+  partial transpose. The numerical decision tolerance is 1e-12. Concurrence uses
+  the spin-flip overlap on the numerical support (eigenvalues above 16 machine
+  epsilons). Tiny populations close to this cutoff may affect the last digits.
+
+#### Math3D Language · Bell numeric v1
+
+The editable cell evaluates a bounded, machine-precision subset of Wolfram input
+on the Native Kernel. The read-only bindings are the current density matrix
+`rho`, real tensor `t` and unit axes `a`, `ap`, `b`, `bp`. Try these separately.
+
+```wolfram
+Tr[rho . KroneckerProduct[PauliMatrix[1], PauliMatrix[2]]]
+a . t . b + a . t . bp + ap . t . b - ap . t . bp
+2 Sqrt[Total[Eigenvalues[Transpose[t] . t, 2]]]
+```
+
+Math3D-specific heads use the M3D prefix.
+
+```wolfram
+M3DCorrelationTensor[rho]
+M3DCorrelation[rho, {1,0,0}, {Cos[Pi/4],0,Sin[Pi/4]}]
+M3DCHSH[rho, a, ap, b, bp]
+M3DCHSHMaximum[rho]
+M3DConcurrence[rho]
+```
+
+Each successful run records its source, inputs and result in session history.
+Limits are 1024 characters, 256 tokens, 32 nesting levels and matrix order 16.
+Eigenvalues accepts Hermitian matrices. This cell does not implement a general
+symbolic evaluator, assignments, file operations or backend fallback. Geometry
+Scene Script and Kernel Journey retain their own execution paths.
+
+#### D-26 and D-27 · Local Wolfram references
+
+From a source checkout with both sets of dependencies installed, run
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --channels --bell
+```
+
+D-26 compares 828 real components for three local noise channels, normalized
+Choi matrices, affine Bloch maps and fixed single and pair tomography tables.
+D-27 compares 264 components for eight states, including all joint outcomes,
+the signed expression, optimum and attained score, the numerical command,
+concurrence, negativity and both thresholds. The Wolfram scripts have fixed
+inputs. User expressions never reach WolframScript.
+
+In **Architecture Explorer → Quantum checks**, select D-26 or D-27 and load
+`channels.json` or `bell.json` from the printed run folder. The comparator
+recomputes Native and checks every component at absolute tolerance 1e-10.
+Keep the receipts and `complete.json` with the commit ID. A local Native run
+or a passing CI test does not qualify a live Wolfram installation.

@@ -10,6 +10,9 @@ on:
       - "packages/core/src/qubitTomography.ts"
       - "packages/core/src/qubitTools.ts"
       - "packages/core/src/pairTomography.ts"
+      - "packages/core/src/bell*.ts"
+      - "renderer/src/components/BellExplorer.tsx"
+      - "renderer/src/math/bell*.test.ts"
       - "renderer/src/components/PairTomography.tsx"
       - "renderer/src/math/pairTomography.test.ts"
       - "renderer/src/components/TomographyStudy.tsx"
@@ -28,6 +31,9 @@ on:
       - "renderer/src/components/ArchitectureReferences.tsx"
       - "wolfram/spectral.wls"
       - "wolfram/density.wls"
+      - "wolfram/channels.wls"
+      - "wolfram/bell.wls"
+      - "renderer/src/kernel/wolframPairs.ts"
       - "tools/math/wolframEvidence.ts"
       - "tools/math/wolframGeometry.ts"
       - "renderer/src/components/EngineStatus.tsx"
@@ -58,6 +64,9 @@ on:
       - "packages/core/src/qubitTomography.ts"
       - "packages/core/src/qubitTools.ts"
       - "packages/core/src/pairTomography.ts"
+      - "packages/core/src/bell*.ts"
+      - "renderer/src/components/BellExplorer.tsx"
+      - "renderer/src/math/bell*.test.ts"
       - "renderer/src/components/PairTomography.tsx"
       - "renderer/src/math/pairTomography.test.ts"
       - "renderer/src/components/TomographyStudy.tsx"
@@ -76,6 +85,9 @@ on:
       - "renderer/src/components/ArchitectureReferences.tsx"
       - "wolfram/spectral.wls"
       - "wolfram/density.wls"
+      - "wolfram/channels.wls"
+      - "wolfram/bell.wls"
+      - "renderer/src/kernel/wolframPairs.ts"
       - "tools/math/wolframEvidence.ts"
       - "tools/math/wolframGeometry.ts"
       - "renderer/src/components/EngineStatus.tsx"
@@ -199,6 +211,7 @@ jobs:
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
           src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/math/quantumChannels.test.ts src/math/quantumProcess.test.ts
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
+          src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts

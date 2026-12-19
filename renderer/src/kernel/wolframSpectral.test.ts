@@ -54,3 +54,29 @@ it("replays raw values independently of saved status and enforces the experiment
   assert.throws(()=>readReferenceFile("spectral",JSON.stringify(receipt)));
   assert.throws(()=>readReferenceFile("density"," ".repeat(512001)));
 });
+
+it("D-26 distinguishes the relaxation target, checks physical projection and rejects a bad fit",()=>{
+  const data=nativeReference("channels"),s=data.series;
+  assert.equal(compareReference("channels",data).count,828);
+  // Complete damping of B populates |10>, while Choi damps A and populates |01>.
+  assert.ok(Math.abs(s.channel[5*32+20]-.5)<1e-12);
+  assert.ok(Math.abs(s.choi[5*32+10]-.5)<1e-12);
+  assert.ok(Math.abs(s.single[8]-(1+1/Math.sqrt(3))/2)<1e-12);
+  assert.ok(Math.abs(s.fitted[32]-1/3)<1e-12);
+  s.fitted=s.inversion;
+  assert.equal(compareReference("channels",data).passes,false);
+});
+it("D-27 replays every sign and checks the boundary, saturation and complex control",()=>{
+  const wire=nativeReference("bell"),s=wire.series;
+  assert.equal(compareReference("bell",wire).count,264);
+  assert.ok(Math.abs(s.signed[1]-2)<1e-12);
+  assert.ok(Math.abs(s.concurrence[6]-.96)<1e-12);
+  assert.ok(s.attained.every((v,i)=>Math.abs(v-s.command[i])<1e-12));
+  assert.ok(Math.abs(s.limits[1]-2/3)<1e-12);
+  const receipt={schemaVersion:1,scope:"local-development",name:"bell",commit:"a".repeat(40),
+    runId:"d66493f3-d5c7-41e0-a8af-6a145304a4c1",result:{wire,passes:true}};
+  assert.ok(readReferenceFile("bell",JSON.stringify(receipt)).result.passes);
+  s.joint[0]=s.joint[1];
+  assert.equal(readReferenceFile("bell",JSON.stringify(receipt)).result.passes,false);
+  assert.throws(()=>compareReference("channels",wire));
+});

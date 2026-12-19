@@ -13,7 +13,7 @@
 .dm-map i {display:block;position:absolute;left:50%;width:36%;height:2px;background:white;box-shadow:0 0 2px #123;transform-origin:left}
 .dm-map p {text-align:center}
 
-.dm-channel {grid-column:1/-1}
+.dm-channel,.dm-bell-panel {grid-column:1/-1}
 .dm-bars {display:grid;gap:7px;max-height:265px;overflow:auto;margin:10px 0}
 .dm-bars>div {display:grid;grid-template-columns:6ch minmax(38px,1fr) minmax(90px,auto);align-items:center;gap:8px;font-size:12px}
 .dm-bars span {display:grid;gap:3px;background:var(--arch-node);border-radius:4px;overflow:hidden}
@@ -55,3 +55,13 @@
 .dm-pair-grid .dm-metrics>div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .dm-pair-grid .dm-metrics strong {font-size:16px;white-space:nowrap}
 .dm-pair-grid .dm-coefficients th:first-child {width:16%;white-space:nowrap}
+
+.dm-bell {min-width:0;margin-block:10px}
+.dm-bell svg {display:block;width:100%;max-width:440px;margin:auto}
+.dm-bell .bell-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dm-bell .bell-pair svg {max-width:210px}
+.dm-bell .bell-pair label {display:block;font-variant-numeric:tabular-nums;margin:5px 0}
+.dm-bell .bell-pair input,.dm-bell .bell-cell select,.dm-bell textarea {box-sizing:border-box;min-width:0;max-width:100%;width:100%}
+.dm-bell .bell-cell {margin:16px 0;padding:12px;border:1px solid var(--arch-border);border-radius:8px;overflow-wrap:anywhere}
+.dm-bell .bell-cell output {display:block;padding:10px;margin-top:8px;font:13px/1.5 monospace;background:var(--arch-node)}
+.dm-bell table {width:100%}

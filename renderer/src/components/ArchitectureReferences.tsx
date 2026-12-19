@@ -1,7 +1,14 @@
 import {useMemo,useRef,useState} from "react";
 import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind} from "../kernel/wolframSpectral";
 
+type LabTarget="spectral"|"density";
 const experiments={
+  channels:{title:"D-26 · Channels",input:"Local channels and fixed Pauli counts",detail:"Dephasing, relaxation and depolarization in order. Choi uses the first qubit and the phased Bell probe uses the second. Includes two single and two joint reconstructions.",
+    native:"Kraus maps, six probes, linear inversion and physical projection",
+    external:"Direct channel matrices and analytic reference states",lab:"Density"},
+  bell:{title:"D-27 · Bell",input:"Phased Bell pair, singlet, partial pair and product",detail:"Five white noise levels on the phased pair followed by three controls. Compare all four joint distributions, optimal scores, concurrence and noise limits.",
+    native:"Pauli moments, optimized settings and Hermitian spin-flip dilation",
+    external:"Spin projectors, SingularValueList and spin-flip eigenvalues",lab:"Density"},
   spectral:{title:"D-21 · Evolution",input:"H = X ⊗ X, ψ₀ = |00⟩",detail:"Five times from 0 to π/2. Matrices use row order with real and imaginary parts interleaved.",
     native:"Jacobi rotations → spectral reconstruction → scaling and squaring check",
     external:"Eigenvalues and MatrixExp",lab:"Spectral"},
@@ -12,17 +19,17 @@ const experiments={
 const display=(x:number)=>Number(x.toPrecision(8)).toString();
 type Replay=ReturnType<typeof readReferenceFile>;
 
-export function ArchitectureReferences({open}:{open?:(kind:ReferenceKind)=>void}){
+export function ArchitectureReferences({open}:{open?:(kind:LabTarget)=>void}){
   const [kind,choose]=useState<ReferenceKind>("spectral");
   return <section className="arch-ref" aria-label="Quantum reference checks">
     <div className="architecture-nav-actions">
-      {(["spectral","density"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(["spectral","density","channels","bell"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
   </section>;
 }
-function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:ReferenceKind)=>void}){
+function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>void}){
   const info=experiments[kind],native=useMemo(()=>nativeReference(kind),[kind]);
   const [replay,setReplay]=useState<Replay>();
   const [error,setError]=useState("");
@@ -55,9 +62,9 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:ReferenceKind)=
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="spectral"?"Time":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis 00, 01, 10, 11</p>
-        {open&&<button type="button" onClick={()=>open(kind)}>Open {info.lab} example</button>}</article>
+        {open&&<button type="button" onClick={()=>open(kind==="spectral"?"spectral":"density")}>Open {info.lab} example</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
         <p>Run locally with Wolfram Engine, then load {kind}.json below.</p></article>
     </div>
