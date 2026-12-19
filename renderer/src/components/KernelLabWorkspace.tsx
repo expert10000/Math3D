@@ -1,3 +1,4 @@
+import {CommandNotebook,restoreCommands} from "./CommandNotebook";
 import type {CommandRequest} from "./GlobalMathBar";
 import type {OpenSolids} from "./SolidCommandView";
 import type {OpenCommandSurface} from "./SurfaceCommandView";
@@ -29,7 +30,9 @@ export function KernelLabWorkspace({request,active, architecture, openHome, onEx
   const [notebook, setNotebook] = useState(false);
   const [example,setExample]=useState<LabInput>();
   const [draft,setDraft] = useState<LabInput>();
-  useEffect(()=>{if(request)setView("Commands");},[request]);
+  const [commands,changeCommands]=useState<string[]>(restoreCommands);
+  const [currentRequest,issue]=useState<CommandRequest>();
+  useEffect(()=>{if(request){issue(request);setView("Commands");}},[request]);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if(architecture)setExplored(true);
@@ -84,8 +87,10 @@ export function KernelLabWorkspace({request,active, architecture, openHome, onEx
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
-    <div hidden={view!=="Commands"}><NativeCommandCell request={request} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
-    {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
+    <div hidden={view!=="Commands"}><NativeCommandCell request={currentRequest}
+      append={commands.length<64?source=>{changeCommands([...commands,source]);select("Notebook");}:undefined} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
+    {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/>
+      <CommandNotebook cells={commands} change={changeCommands} open={source=>{issue({source,run:false});select("Commands");}}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
   </>;

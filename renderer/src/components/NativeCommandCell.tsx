@@ -22,18 +22,19 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({request,context,onOpen,onGraph,onSolids}:{request?:CommandRequest;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolids}:{append?:(source:string)=>void;request?:CommandRequest;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
+  const [copy,setCopy]=useState("");
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
   const [last,store]=useState<{context?:NativeCommandContext;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
-  function change(s:string){edit(s);store(undefined);setRadii(undefined);}
+  function change(s:string){setCopy("");edit(s);store(undefined);setRadii(undefined);}
   function torus(R:number,r:number){
     const plot=nativeTorusPlot(R,r);
     setRadii([R,r]);edit(plot.source);store({plot});
@@ -105,6 +106,12 @@ export function NativeCommandCell({request,context,onOpen,onGraph,onSolids}:{req
         <button type="button" onClick={()=>change("a=3; f[x_] := a x^2 + Sin[x]; D[f[x],x]")}>Function study</button>
         <button type="button" onClick={()=>change("Solve[x^2-5 x+6==0,x]")}>Solve polynomial</button>
         <button type="button" onClick={()=>{session.clear();store(undefined);}}>Clear bindings</button>
+        {append&&<button type="button" onClick={()=>append(source)}>Add command to notebook</button>}
+        <button type="button" onClick={async()=>{
+          try{await navigator.clipboard.writeText(source);setCopy("Command copied.");}
+          catch{setCopy("Select the source above and copy it manually.");}
+        }}>Copy as command</button>
+        {copy&&<span role="status">{copy}</span>}
         <span>Session · {session.names().join(", ")||"empty"}</span>
       </div></>}
     <button className="lab-run" type="button" onClick={()=>run(source)}>Run native command</button>
