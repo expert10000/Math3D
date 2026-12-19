@@ -19,3 +19,15 @@ it("handles the dimension limit and rejects malformed or non-Hermitian inputs",(
   for(const x of [[],[[1],[2]],[[1,1],[0,1]],[[[1,2]]],[[NaN]],Array(17).fill(Array(17).fill(0))])
     assert.throws(()=>hermitianSpectrum(x));
 });
+
+import {complexMatrixExponential,spectralExponential} from "../../../packages/core/src/spectralDynamics";
+it("exponentiates a Jordan block, Pauli X and imaginary couplings using distinct algorithms",()=>{
+  const jordan=complexMatrixExponential([[1,2],[0,1]]).matrix;
+  near(jordan[0][1][0],2*Math.E);
+  const a=spectralExponential([[0,1],[1,0]],Math.PI/2,true);
+  near(a.matrix[0][1][1],-1);near(a.unitarity!,0);
+  near(spectralExponential(h,-3).relativeError,0);
+  near(spectralExponential(h,0).matrix[1][1][0],1);
+  assert.throws(()=>complexMatrixExponential([[100]]));
+  assert.throws(()=>spectralExponential([[0]],NaN));
+});

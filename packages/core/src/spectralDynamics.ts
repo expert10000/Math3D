@@ -76,3 +76,41 @@ export function hermitianSpectrum(raw:unknown) {
   if(!(sweeps<64&&residual<=1e-12&&orthogonality<=1e-12))throw Error("Eigensystem failed its residual check.");
   return {matrix,vectors,values:diagonal.map(x=>x*magnitude),residual,orthogonality,sweeps};
 }
+
+function scaledGenerator(matrix:Matrix,t:number,unitary:boolean) {
+  if(!Number.isFinite(t)||Math.abs(t)>128)throw Error("Choose a finite time between −128 and 128.");
+  const a=matrix.map(row=>row.map(x=>mul(x,unitary?[0,-t]:[t,0])));
+  const bound=Math.max(...a.map(row=>row.reduce((sum,z)=>sum+abs(z),0)));
+  if(bound>64)throw Error("Reduce time or matrix size so |t| times the maximum absolute row sum is at most 64.");
+  return {a,bound};
+}
+
+/** Scaling and squaring for general square complex matrices, including defective matrices. */
+export function complexMatrixExponential(raw:unknown,t=1,unitary=false){
+  const {a,bound}=scaledGenerator(square(raw),t,unitary);
+  const n=a.length,squarings=Math.max(0,Math.ceil(Math.log2(bound*2)));
+  const reduced=grid(n,(i,j)=>scale(a[i][j],2**-squarings));
+  let sum=grid(n,unit),term=sum;
+  for(let k=1;k<=18;k++){
+    const next=product(term,reduced);
+    term=grid(n,(i,j)=>scale(next[i][j],1/k));
+    sum=grid(n,(i,j)=>add(sum[i][j],term[i][j]));
+  }
+  for(let i=0;i<squarings;i++)sum=product(sum,sum);
+  if(!Number.isFinite(norm(sum)))throw Error("Nonfinite matrix exponential.");
+  return {matrix:sum,squarings};
+}
+const phase=(value:number,t:number):Z=>[Math.cos(value*t),-Math.sin(value*t)];
+function transform(vectors:Matrix,values:Z[]){
+  return product(grid(values.length,(i,j)=>mul(vectors[i][j],values[j])),adjoint(vectors));
+}
+export function spectralExponential(raw:unknown,t:number,unitary=false){
+  const {vectors,values,matrix}=hermitianSpectrum(raw);
+  const independent=complexMatrixExponential(matrix,t,unitary);
+  const factors=values.map<Z>(v=>unitary?phase(v,t):[Math.exp(t*v),0]);
+  const result=transform(vectors,factors);
+  const relativeError=distance(result,independent.matrix)/norm(result);
+  const unitarity=unitary?distance(product(adjoint(result),result),grid(values.length,unit)):null;
+  if(!(relativeError<=1e-10&&(unitarity===null||unitarity<=1e-10)))throw Error("Matrix exponential checks disagree.");
+  return {matrix:result,factors,relativeError,unitarity,squarings:independent.squarings};
+}
