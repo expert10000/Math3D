@@ -1,3 +1,4 @@
+import type {LabInput} from "../kernel/kernelLab";
 import {SymbolicInspector} from "./SymbolicInspector";
 import type {NativeSymbolicValue} from "@math3d/core";
 import {CommandExplorer} from "./CommandExplorer";
@@ -23,7 +24,7 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
@@ -96,6 +97,6 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
-    {current&&(last.symbolic?<SymbolicInspector result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }
