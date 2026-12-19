@@ -2,7 +2,7 @@ import { verificationRecord } from "./mathVerification";
 import { createScientificJobRequest, createStableDocumentId, structuralHash,
   type CanonicalJsonValue, type ScientificSourceGeneration } from "@math3d/core";
 import { createInProcessScientificJobService, createScientificExecutionBroker,
-  ScientificTransportError, type ScientificExecutionBackend } from "@math3d/kernel";
+  ScientificTransportError, type ScientificExecutionBackend, type ScientificBrokerAttempt } from "@math3d/kernel";
 import { supported, validRequest, type MathBridge, type Provider, type Request, type Runtime } from "@math3d/core/mathExecution";
 import { floating, nativeOperation, normalizeOutput } from "./mathProviders";
 
@@ -68,7 +68,7 @@ const limits = { maxInputBytes: 8192, maxOutputBytes: 65536, maxMemoryBytes: 838
 export async function executeMath(request: Request, policy: Policy, inventory: Inventory,
     bridge: MathBridge | undefined, signal: AbortSignal, document?: {
       source: ScientificSourceGeneration; current: () => ScientificSourceGeneration | null;
-    }) {
+    }, onAttempts?: (id:string, attempts:readonly ScientificBrokerAttempt[])=>void) {
   const plan=previewMathRoute(request,policy,inventory);
   if(plan.blocked)throw Error(plan.blocked);
   // Detach the plan inputs before any asynchronous dispatch.
@@ -126,6 +126,7 @@ export async function executeMath(request: Request, policy: Policy, inventory: I
       const job = createScientificJobRequest({ jobId, source, limits: { ...limits, deadlineAt },
         operation: { type: operationType, payload: request as unknown as CanonicalJsonValue } });
       const result = await broker.submit(job, { preferredBackendIds: candidates, allowFallback: fallback });
+      onAttempts?.(jobId,result.attempts);
       signal.throwIfAborted();
       if (!result.ok) throw Error(result.scientificFailure?.message || result.message);
       const output = result.result.output as ReturnType<typeof normalizeOutput>;

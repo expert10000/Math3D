@@ -1,3 +1,7 @@
+import {canonicalJsonStringify} from "@math3d/core";
+import {createMathRunRecord,readMathRunRecord,type MathRunRecord} from "./mathRunRecord";
+import {executeMath} from "./mathRuntime";
+import type {MathBridge} from "@math3d/core/mathExecution";
 import type {Provider} from "@math3d/core/mathExecution";
 import {engineExamples,matchesExample} from "./engineExamples";
 import type {EngineTrial} from "./engineHealth";
@@ -50,4 +54,49 @@ export function routeDecision(index:number,policy:Policy,inventory:Inventory,now
   const selected=timed?eligible.slice().sort((a,b)=>a.median!-b.median!)[0].provider:policy.provider;
   const effective={...policy,provider:selected};
   return {request,filtered,timings,timed,effective,plan:previewMathRoute(request,effective,filtered)};
+}
+
+export type RouteTrace={id:string;engine:string;version:string;outcome:string};
+export async function runExampleRoute(index:number,policy:Policy,inventory:Inventory,
+    bridge:MathBridge|undefined,signal:AbortSignal,parent?:MathRunRecord,
+    observe?:(attempts:RouteTrace[])=>void){
+  signal.throwIfAborted();
+  const decision=routeDecision(index,policy,inventory);
+  const {request,filtered}=decision;
+  let effective=decision.effective;
+  const previous=parent&&readMathRunRecord(parent).run;
+  if(previous){
+    const job=previous.primary;
+    const provider=job.backendId as Provider;
+    if(canonicalJsonStringify(previous.request)!==canonicalJsonStringify(request)||
+       previous.source.structuralHash!==job.evidence.inputHash||previous.verified===false||
+       job.evidence.check.status!=="proven"||!matchesExample(index,job.output.value))
+      throw Error("Stale or unverified reference. Start a new run.");
+    if((policy.provider!=="auto"&&policy.provider!==provider&&!policy.fallback)||
+       filtered[provider]?.version!==job.backendVersion||!filtered[provider]?.available)
+      throw Error("Pinned engine or version unavailable. Start a new run.");
+    effective={...policy,provider,fallback:false,verify:policy.verify||previous.policy.verify};
+    const plan=previewMathRoute(request,effective,filtered);
+    if(plan.blocked)throw Error(plan.blocked);
+    if(previous.comparison&&(previous.comparison.backendId!==plan.comparison[1]||
+        previous.comparison.backendVersion!==filtered[plan.comparison[1]]?.version))
+      throw Error("Verification engine changed. Start a new run.");
+  }
+  const trace:RouteTrace[]=[];
+  const run=await executeMath(request,effective,filtered,bridge,signal,undefined,(id,attempts)=>{
+    for(const a of attempts)trace.push({id,engine:a.backendId,version:a.backendVersion,outcome:a.outcome});
+    observe?.(trace.slice());
+  });
+  signal.throwIfAborted();
+  for(const job of [run.primary,run.comparison]){
+    if(job&&(!matchesExample(index,job.output.value)||job.evidence.check.status!=="proven")){
+      rememberTrial(inventory,job.backendId as Provider,{example:index,version:job.backendVersion,
+        passed:false,elapsedMs:run.elapsedMs,message:"Reference mismatch"});
+      throw Error("Reference mismatch on "+job.backendId);
+    }
+  }
+  if(previous&&(run.primary.jobId===previous.primary.jobId||
+     run.primary.evidence.outputHash!==previous.primary.evidence.outputHash))throw Error("Replay mismatch");
+  return {record:createMathRunRecord(run),parentJob:previous?.primary.jobId??null,
+    selection:previous?"strict":decision.timed?"median":"policy",trace};
 }

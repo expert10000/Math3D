@@ -36,3 +36,45 @@ it("excludes fast wrong results even from fallback and requires distinct fresh r
   for(let i=0;i<3;i++)rememberTrial(inv,"wolfram",{...trial,result:engineExamples[0].expected},1003);
   assert.equal(routeDecision(0,policy,inv,1004).timed,false);
 });
+
+import {runExampleRoute,type RouteTrace} from "./engineRoute";
+import type {MathBridge} from "@math3d/core/mathExecution";
+const bridge:MathBridge={probe:async()=>setup().wolfram,cancel:async()=>{},run:async()=>["-3","0","3"]};
+const signal=()=>new AbortController().signal;
+const pinned={...policy,provider:"wolfram" as const};
+it("replays the actual provider with a new job, refuses stale input, version, policy and edited records",async()=>{
+  const inv=setup();
+  const {record}=await runExampleRoute(0,pinned,inv,bridge,signal());
+  const replay=await runExampleRoute(0,policy,inv,bridge,signal(),record);
+  assert.equal(replay.record.run.primary.backendId,"wolfram");
+  assert.notEqual(replay.record.run.primary.jobId,replay.parentJob);
+  assert.equal(replay.parentJob,record.run.primary.jobId);
+  await assert.rejects(runExampleRoute(1,policy,inv,bridge,signal(),record),/Stale/);
+  await assert.rejects(runExampleRoute(0,defaults,inv,bridge,signal(),record));
+  await assert.rejects(runExampleRoute(0,policy,inv,bridge,signal(),{...record,contentHash:"sha256:edited"}));
+  inv.wolfram.version="16";
+  await assert.rejects(runExampleRoute(0,policy,inv,bridge,signal(),record),/version/);
+  assert.equal((await runExampleRoute(0,policy,inv,bridge,signal())).record.run.primary.backendId,"native");
+});
+it("logs safe busy retry and fallback only for new runs, never for strict replay or invalid replies",async()=>{
+  const inv=setup(),prefer={...pinned,fallback:true};
+  const busy={...bridge,run:async()=>"math3d-worker-busy"};
+  const {record}=await runExampleRoute(0,pinned,inv,bridge,signal());
+  const routed=await runExampleRoute(0,prefer,inv,busy,signal());
+  assert.deepEqual(routed.trace.map(t=>t.engine),["wolfram","wolfram","native"]);
+  assert.equal(routed.record.run.fallback,"Worker busy");
+  let trace:RouteTrace[]=[];
+  await assert.rejects(runExampleRoute(0,prefer,inv,busy,signal(),record,t=>{trace=t;}));
+  assert.equal(trace.length,1);
+  await assert.rejects(runExampleRoute(0,prefer,inv,{...bridge,run:async()=>["9"]},signal(),undefined,t=>{trace=t;}));
+  assert.equal(trace.length,1);
+  assert.deepEqual(routeDecision(0,prefer,inv).plan.order,["native"]);
+});
+it("will not retry an aborted route",async()=>{
+  const control=new AbortController();
+  let calls=0;
+  await assert.rejects(runExampleRoute(0,{...pinned,fallback:true},setup(),{
+    ...bridge,run:async()=>{calls++;control.abort();return "math3d-worker-busy";}
+  },control.signal));
+  assert.equal(calls,1);
+});
