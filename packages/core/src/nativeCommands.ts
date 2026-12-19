@@ -277,8 +277,8 @@ export function createNativeCommandSession(){
 }
 export type NativeCommandSession=ReturnType<typeof createNativeCommandSession>;
 export function runNativeCommand(source:string,context?:NativeCommandContext){
-  if(!context&&typeof source==="string"&&(/^\s*(D|Simplify|Solve|Expand|Factor|Clear|Exp|Log|Abs)\s*\[/.test(source)||
-    /^\s*[A-Za-z][A-Za-z0-9]*\s*(?:=|\[\s*[a-zA-Z]\s*_\s*\]\s*:=)/.test(source)||source.includes("/.")))
+  if(!context&&typeof source==="string"&&(/^\s*(D|Simplify|Solve|Expand|Factor|Clear|Exp|Log|Abs|Set|SetDelayed|Rational|Rule|ReplaceAll|CompoundExpression|Power|Plus|Times|List|Point|Line|Polygon|Circle)\s*\[/.test(source)||
+    /^\s*[A-Za-z][A-Za-z0-9]*\s*(?:=|\[\s*[a-zA-Z]\s*_\s*\]\s*:=)/.test(source)||source.includes("/.")||/^\s*Manipulate\s*\[.*?,\s*\{\s*\{/s.test(source)))
     return createNativeCommandSession().run(source);
   return primitiveCommand(source,context);
 }

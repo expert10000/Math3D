@@ -81,3 +81,20 @@ it("preserves dotted matrix chains, symbolic calls and explicit assignment heads
   assert.equal(value(s.run("Set[a,3]")).text,"3");
   assert.equal(value(s.run("ReplaceAll[x^2,Rule[x,3]]")).text,"9");
 });
+import {evaluateCommandControl} from "../../../packages/core/src/nativeSymbolic";
+it("holds an initialized scalar control independently of session assignments",()=>{
+  const s=createNativeCommandSession();
+  s.run("a=9");
+  const v=value(s.run("Manipulate[a^2,{{a,2},1,4,1}]"));
+  assert.equal(v.text,"4");assert.equal(evaluateCommandControl(v,4),16);
+  assert.throws(()=>evaluateCommandControl(v,1.5));
+  assert.equal(value(s.run("a")).text,"9");
+  assert.equal(value(s.run("Rational[2,4]")).text,"1/2");
+  assert.equal(value(s.run("x->2")).text,"x -> 2");
+  assert.throws(()=>s.run("Plot[x,{x,0,1},Color->Red]"),/LANG003/);
+  const point=s.run("Point[{1,2}]"),wrapped=s.run("Graphics[Point[{1,2}]]");
+  assert.ok(point&&typeof point==="object"&&"layers" in point);
+  assert.ok(wrapped&&typeof wrapped==="object"&&"layers" in wrapped);
+  assert.deepEqual(point.layers,wrapped.layers);
+  assert.equal(value(runNativeCommand("Manipulate[a^2,{{a,2},1,4,1}]")).text,"4");
+});

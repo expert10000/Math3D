@@ -1,5 +1,5 @@
 import {CommandHelp,type CommandRequest} from "./GlobalMathBar";
-import {createNativeCommandSession} from "@math3d/core";
+import {createNativeCommandSession,evaluateCommandControl,type SymbolicValue} from "@math3d/core";
 import {useState,useEffect,useRef} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
@@ -22,6 +22,19 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
+function LanguageSlider({value}:{value:SymbolicValue}){
+  const c=value.control!;
+  const [at,setAt]=useState(c.initial);
+  let preview;
+  try{preview=<output aria-label="Command result">{evaluateCommandControl(value,at)}</output>;}
+  catch(error){preview=<span role="alert">{String(error)}</span>;}
+  return <div className="native-controls">
+    <label>{c.name} = {at}<input type="range" aria-label="Command parameter"
+      min={c.min} max={c.max} step={c.step} value={at} onChange={event=>setAt(Number(event.target.value))}/></label>
+    {preview}
+  </div>;
+}
+
 export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolids}:{append?:(source:string)=>void;request?:CommandRequest;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
@@ -30,7 +43,7 @@ export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolid
   const [copy,setCopy]=useState("");
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;control?:SymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -55,7 +68,7 @@ export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolid
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic"){
-        store({context,value:result.text+(result.conditions?.length?" · Conditions "+result.conditions.join(", "):"")});
+        store({context,control:result.control?result:undefined,value:result.text+(result.conditions?.length?" · Conditions "+result.conditions.join(", "):"")});
       }else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
       recordStudy(title,{profile:!context?"Math3D Language v1":"Native numeric v2",source,...inputs},result);
@@ -94,7 +107,7 @@ export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolid
         UnitVector, IdentityMatrix, DiagonalMatrix, Diagonal (real), MatrixPower, KroneckerProduct, PauliMatrix,
         HadamardMatrix[2], Transpose, Conjugate, ConjugateTranspose and Hermitian Eigenvalues.</p>
       <p>Det, LinearSolve, Inverse and negative matrix powers require real matrices.
-        Complex results display I. No assignments or external execution.</p>
+        Complex results display I. {context?"Context variables are read-only.":"Bindings are local to the command session."} No external execution.</p>
     </details>
     <label>Insert example <select value="" onChange={e=>change(e.target.value)}>
       <option value="" disabled>Choose expression</option>
@@ -105,6 +118,7 @@ export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolid
       <div className="native-examples">
         <button type="button" onClick={()=>change("a=3; f[x_] := a x^2 + Sin[x]; D[f[x],x]")}>Function study</button>
         <button type="button" onClick={()=>change("Solve[x^2-5 x+6==0,x]")}>Solve polynomial</button>
+        <button type="button" onClick={()=>change("Manipulate[a^2,{{a,2},1,4,1}]")}>Scalar slider</button>
         <button type="button" onClick={()=>{session.clear();store(undefined);}}>Clear bindings</button>
         {append&&<button type="button" onClick={()=>append(source)}>Add command to notebook</button>}
         <button type="button" onClick={async()=>{
@@ -115,6 +129,6 @@ export function NativeCommandCell({append,request,context,onOpen,onGraph,onSolid
         <span>Session · {session.names().join(", ")||"empty"}</span>
       </div></>}
     <button className="lab-run" type="button" onClick={()=>run(source)}>Run native command</button>
-    {current&&(last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.control?<LanguageSlider key={source+last.control.text} value={last.control}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

@@ -5,12 +5,13 @@ import {createMathematicalAssumptions} from "./mathematicalAssumptions";
 import type {MathematicalAst,MathematicalNode} from "./mathematicalAst";
 import {parseMathematicalExpression} from "./mathematicalParser";
 import {simplifyMathematicalExpression,substituteMathematicalExpression} from "./mathematicalSimplification";
-import {formula,heads,items,starts} from "./nativePlotSyntax";
+import {constant,formula,heads,items,starts} from "./nativePlotSyntax";
 import {commandRegistry,planCommand} from "./languageRegistry";
 
+import {compileMathematicalNumericExpression} from "./mathematicalNumericEvaluator";
 type Definition={parameter?:string;body:string[]};
 type Scope=Map<string,Definition>;
-export type SymbolicValue={kind:"Symbolic";text:string;ast?:MathematicalAst;solutions?:MathematicalAst[];conditions?:string[]};
+export type SymbolicValue={kind:"Symbolic";text:string;ast?:MathematicalAst;solutions?:MathematicalAst[];conditions?:string[];control?:{name:string;min:number;max:number;step:number;initial:number}};
 const result=(text:string,ast?:MathematicalAst):SymbolicValue=>({kind:"Symbolic",text,...(ast?{ast}:{})});
 const reserved=new Set(["Pi","I","E","Reals","Complexes",...heads.keys(),...commandRegistry.map(x=>x.head)]);
 function symbol(ts:string[]){
@@ -70,6 +71,14 @@ function expression(ts:string[],extra:string[]=[]){
   if(!parsed.ok)throw Error(parsed.diagnostic.message);
   return parsed.ast;
 }
+export function evaluateCommandControl(value:SymbolicValue,at:number){
+  const c=value.control;
+  if(!c||!value.ast||!Number.isFinite(at)||at<c.min||at>c.max||
+    Math.abs((at-c.min)/c.step-Math.round((at-c.min)/c.step))>1e-8)throw Error("Control value outside the slider grid.");
+  const output=compileMathematicalNumericExpression(value.ast).evaluate({[c.name]:at}).value;
+  if(typeof output!=="number"||!Number.isFinite(output))throw Error("No finite value at this setting.");
+  return output;
+}
 function print(n:MathematicalNode,outer=0):string{
   const wrap=(s:string,p:number)=>outer>p?"("+s+")":s;
   switch(n.kind){
@@ -90,7 +99,12 @@ function print(n:MathematicalNode,outer=0):string{
 function simplified(ast:MathematicalAst,context=createMathematicalAssumptions(ast)){
   const s=simplifyMathematicalExpression(ast,{context});
   if(s.status!=="fixed-point"||s.definedness.status==="undefined")throw Error("Expression "+s.definedness.status+" ("+s.status+").");
-  const value=result(print(s.expression.root),s.expression);
+  const node=s.expression.root;
+  if(node.kind==="call"&&node.args[0].kind==="integer"){
+    if(node.name==="exp"&&node.args[0].value==="0")return simplified(expression(["1"]));
+    if(node.name==="ln"&&node.args[0].value==="1")return simplified(expression(["0"]));
+  }
+  const value=result(print(node),s.expression);
   if(s.definedness.status==="conditional")
     value.conditions=s.definedness.obligations.filter(o=>o.truth==="unknown").map(o=>o.requirement+" at "+(o.symbolId??o.path.join(".")));
   return value;
@@ -123,6 +137,8 @@ function scalar(ts:string[],scope:Scope):SymbolicValue{
     const name=symbol(rule[0]),input=expression(expand(replace[0],scope),[name]);
     return simplified(substituteMathematicalExpression(input,[{symbolId:name,expression:expression(expand(rule[1],scope))}]).expression);
   }
+  const rule=parts(ts,"->");
+  if(rule.length===2)return result(symbol(rule[0])+" -> "+simplified(expression(expand(rule[1],scope))).text);
   const head=ts[0];
   if(ts[1]==="["&&["D","Simplify","Expand","Factor","Solve","Clear"].includes(head)){
     const args=items(ts.slice(1),"[");
@@ -200,7 +216,8 @@ export function createScalarSession(){
   let scope:Scope=new Map();
   function run<T>(source:string,primitive:(source:string)=>T):SymbolicValue|T{
     if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
-    const statements=parts(tokens(source),";"),draft=new Map(scope);
+    const raw=tokens(source);
+    const statements=raw[0]==="CompoundExpression"?items(raw.slice(1),"["):parts(raw,";"),draft=new Map(scope);
     if(statements.length>32)throw Error("Use up to 32 statements.");
     let value:SymbolicValue|T=result("Null");
     for(const ts of statements){
@@ -214,9 +231,15 @@ export function createScalarSession(){
       if(call&&!entry&&!draft.has(head)&&!heads.has(head)&&!isBinding)planCommand(head,0);
       if(entry&&!isBinding){
         const args=ts.length===3&&ts[2]==="]"?[]:items(ts.slice(1),"[");
-        const plan=planCommand(head,args.length,ts.includes("->")?["option"]:[]);
-        if(["Set","SetDelayed","ReplaceAll","CompoundExpression"].includes(head)){
-          if(head==="CompoundExpression")throw Error("Separate statements with a semicolon.");
+        const plan=planCommand(head,args.length,head!=="ReplaceAll"&&ts.includes("->")?["option"]:[]);
+        if(["Plus","Times","Power","Rational","Rule"].includes(head)){
+          const op=head==="Plus"?"+":head==="Times"?"*":head==="Power"?"^":head==="Rational"?"/":"->";
+          if(head==="Rational"&&!args.every(a=>/^-?\d+$/.test(a.join(""))))throw Error("Rational requires integer arguments.");
+          value=scalar(head==="Rule"?[...args[0],op,...args[1]]:["(",...args[0],")",op,"(",...args[1],")"],draft);
+          continue;
+        }
+        if(head==="List"){value=primitive("{"+expand(ts.slice(2,-1),draft).join(" ")+"}");continue;}
+        if(["Set","SetDelayed","ReplaceAll"].includes(head)){
           const op=head==="Set"?"=":head==="SetDelayed"?":=":"/.";
           const rhs=args[1][0]==="Rule"&&op==="/."?items(args[1].slice(1),"[",2):null;
           value=scalar([...args[0],op,...(rhs?[...rhs[0],"->",...rhs[1]]:args[1])],draft);
@@ -224,6 +247,20 @@ export function createScalarSession(){
           continue;
         }
         if(plan.effect==="preview"){
+          if(head==="Manipulate"&&args[1][1]==="{"){
+            const [spec,lo,hi,by]=items(args[1],"{",4),[sym,start]=items(spec,"{",2);
+            const name=symbol(sym),[initial,min,max,step]=[start,lo,hi,by].map(t=>constant(expand(t,draft)));
+            if(!(max>min&&step>0)||(max-min)/step>10000)throw Error("Invalid control range or step.");
+            const ast=expression(expand(args[0],draft,[name]),[name]);
+            if(ast.symbols.length!==1)throw Error("Bind other parameters before running this control.");
+            const preview:SymbolicValue={...result("",ast),control:{name,min,max,step,initial}};
+            preview.text=String(evaluateCommandControl(preview,initial));value=preview;continue;
+          }
+          if(["Circle","Point","Line","Polygon"].includes(head)){
+            const coordinates=args[0];
+            const pair=head==="Circle"||items(coordinates[1]==="{"?items(coordinates,"{")[0]:coordinates,"{").length===2;
+            if(pair){value=primitive("Graphics["+expand(ts,draft).join(" ")+"]");continue;}
+          }
           const held:string[]=[];
           if(["Plot","ParametricPlot","Plot3D","ParametricPlot3D","Manipulate"].includes(head))
             for(const range of args.slice(1))held.push(items(range,"{",3)[0][0]);
