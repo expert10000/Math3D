@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {densityFromState,inspectDensity,reduceDensity,type SpectralScalar} from "@math3d/core";
+import {densityFromState,inspectDensity,reduceDensity,densityEntanglement,type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./DensityLab.css";
 
@@ -57,7 +57,7 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
   const dA=dimensions.includes(split)?split:dimensions[0];
   const parts=useMemo(()=>{
     if(!rho||!dA)return;
-    try{return {value:reduceDensity(rho.matrix,dA)};}
+    try{return {value:reduceDensity(rho.matrix,dA),witness:densityEntanglement(rho.matrix,dA)};}
     catch(error){return {error:String(error)};}
   },[rho,dA]);
   return <section className="dm-lab" aria-label="Density laboratory">
@@ -82,12 +82,13 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
       {rho&&!dA&&<p>Subsystems require a composite dimension, such as 4 or 6.</p>}
       {parts?.error&&<p role="alert">{parts.error}</p>}
       {rho&&<button type="button" className="lab-run" onClick={()=>{
-        recordStudy("Density matrix",{source,input:JSON.parse(text),mixed,noise,dA:dA??null},{rho,mutualInformation:parts?.value?.mutualInformation},"numerical-agreement");setSaved(true);
+        recordStudy("Density matrix",{source,input:JSON.parse(text),mixed,noise,dA:dA??null},{purity:rho.purity,entropy:rho.entropy,mutualInformation:parts?.value?.mutualInformation??null,negativity:parts?.witness?.negativity??null,probabilities:rho.probabilities},"numerical-agreement");setSaved(true);
       }}>Save to history</button>}
       {saved&&<span role="status"> Saved to history</span>}
     </article>
     {rho&&<DensityView rho={rho}/>}
     {parts?.value&&<Subsystems parts={parts.value}/>}
+    {parts?.witness&&<Witness witness={parts.witness}/>}
   </section>;
 }
 function DensityView({rho}:{rho:Density}){
@@ -119,5 +120,36 @@ function Subsystems({parts}:{parts:ReturnType<typeof reduceDensity>}){
     <MatrixMap key={side} matrix={reduced.matrix} label={"Subsystem "+side}/>
     <p>Subsystem {side} · purity {fmt(reduced.purity)} · spectrum {reduced.spectrum.map(fmt).join(", ")}</p>
     <small>Mutual information S(A) + S(B) − S(AB) includes classical and quantum correlations.</small>
+  </article>;
+}
+
+function Witness({witness:w}:{witness:ReturnType<typeof densityEntanglement>}){
+  const maximum=Math.max(...w.values.map(Math.abs));
+  const step=344/w.values.length;
+  return <article aria-label="Entanglement witness">
+    <h3>Partial transpose on B</h3>
+    <p><strong>{w.verdict}</strong> · minimum eigenvalue {fmt(w.values[0])}</p>
+    <div className="dm-metrics">
+      <div>Negativity<strong>{fmt(w.negativity)}</strong></div>
+      <div>Log negativity<strong>{fmt(w.logNegativity)}</strong></div>
+    </div>
+    <svg viewBox="0 0 400 180" role="img" aria-label="Signed partial transpose spectrum" style={{width:"100%"}}>
+      <g fill="currentColor" fontSize="11">
+        <text x="4" y="16">+{fmt(maximum)}</text><text x="4" y="87">0</text>
+        <text x="4" y="155">−{fmt(maximum)}</text>
+      </g>
+      <path d="M48 84H394" stroke="currentColor" opacity=".5"/>
+      {w.values.map((v,i)=>{
+        const h=Math.abs(v)*70/maximum;
+        return <g key={i}>
+          <rect x={50+step*(i+.1)} width={step*.8} y={v<0?84:84-h} height={h}
+            fill={v< -w.tolerance?"#cf6327":"var(--arch-accent)"} rx="3"><title>λ{i} = {fmt(v)}</title></rect>
+          <text x={50+step*(i+.5)} y="173" textAnchor="middle" fill="currentColor" fontSize="11">λ{i}</text>
+        </g>;
+      })}
+    </svg>
+    <p>Eigenvalues · {w.values.map(fmt).join(", ")}</p>
+    <small>Values below −10⁻¹² indicate entanglement. Positive partial transpose implies separability only in 2 × 2 and 2 × 3 systems and their reversals. These are numerical checks.</small>
+    <details><summary>Inspect transposed cells</summary><MatrixMap label="Partial transpose" matrix={w.transpose}/></details>
   </article>;
 }
