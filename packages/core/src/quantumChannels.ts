@@ -1,28 +1,7 @@
 import {inspectDensity} from "./quantumDensity";
 import {hermitianSpectrum,type SpectralScalar as Z} from "./spectralDynamics";
 
-type Matrix=Z[][];
-const mul=([a,b]:Z,[c,d]:Z):Z=>[a*c-b*d,a*d+b*c];
-const conj=([a,b]:Z):Z=>[a,-b];
-const sum=(n:number,term:(k:number)=>Z):Z=>{
-  let x=0,y=0;
-  for(let k=0;k<n;k++){const [a,b]=term(k);x+=a;y+=b;}
-  return [x,y];
-};
-function hermitian(n:number,entry:(i:number,j:number)=>Z){
-  const matrix:Matrix=Array.from({length:n},()=>[]);
-  for(let i=0;i<n;i++)for(let j=0;j<=i;j++){
-    const [x,y]=entry(i,j);
-    if(i===j&&Math.abs(y)>1e-12)throw Error("Non-real diagonal in channel result.");
-    matrix[i][j]=[x,i===j?0:y];if(i!==j)matrix[j][i]=[x,-y];
-  }
-  return matrix;
-}
-const zero:Z=[0,0],one:Z=[1,0];
-const pauli:Record<"X"|"Y"|"Z",Matrix>={
-  X:[[zero,one],[one,zero]],Y:[[zero,[0,-1]],[[0,1],zero]],Z:[[one,zero],[zero,[-1,0]]]
-};
-const identity=[[one,zero],[zero,one]];
+import {type Matrix,mul,conj,sum,hermitian,zero,one,pauli,identity} from "./qubitTools";
 const scale=(a:Matrix,t:number):Matrix=>a.map(row=>row.map(([x,y])=>[x*t,y*t]));
 export type QubitChannel="relaxation"|"dephasing"|"depolarization";
 
