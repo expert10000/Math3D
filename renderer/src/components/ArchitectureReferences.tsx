@@ -1,0 +1,120 @@
+import {useMemo,useRef,useState} from "react";
+import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind} from "../kernel/wolframSpectral";
+
+const experiments={
+  spectral:{title:"D-21 · Evolution",input:"H = X ⊗ X, ψ₀ = |00⟩",detail:"Five times from 0 to π/2. Matrices use row order with real and imaginary parts interleaved.",
+    native:"Jacobi rotations → spectral reconstruction → scaling and squaring check",
+    external:"Eigenvalues and MatrixExp",lab:"Spectral"},
+  density:{title:"D-22 · Density",input:"(|00⟩ − i|11⟩)/√2",detail:"Five noise fractions followed by the product state (|00⟩ + i|10⟩)/√2. The last state distinguishes A from B.",
+    native:"Projector → partial traces → partial transpose → negativity",
+    external:"TensorContract, Transpose and Eigenvalues",lab:"Density"}
+} as const;
+const display=(x:number)=>Number(x.toPrecision(8)).toString();
+type Replay=ReturnType<typeof readReferenceFile>;
+
+export function ArchitectureReferences({open}:{open?:(kind:ReferenceKind)=>void}){
+  const [kind,choose]=useState<ReferenceKind>("spectral");
+  return <section className="arch-ref" aria-label="Quantum reference checks">
+    <div className="architecture-nav-actions">
+      {(["spectral","density"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+        onClick={()=>choose(k)}>{experiments[k].title}</button>)}
+    </div>
+    <Experiment key={kind} kind={kind} open={open}/>
+  </section>;
+}
+function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:ReferenceKind)=>void}){
+  const info=experiments[kind],native=useMemo(()=>nativeReference(kind),[kind]);
+  const [replay,setReplay]=useState<Replay>();
+  const [error,setError]=useState("");
+  const [field,focus]=useState(Object.keys(native.series)[0]);
+  const [index,select]=useState(0);
+  const [onlyFailed,filter]=useState(false);
+  const generation=useRef(0);
+  function show(name:string,i=0){focus(name);select(i);}
+  function clear(){
+    generation.current++;setError("");setReplay(undefined);filter(false);show(Object.keys(native.series)[0]);
+  }
+  async function load(file:File){
+    clear();
+    const id=generation.current;
+    try{
+      if(file.size>512000)throw Error("Reference record exceeds 512 KB.");
+      const text=await file.text();
+      if(id!==generation.current)return;
+      const record=readReferenceFile(kind,text);
+      setReplay(record);
+      const worst=record.result.groups.reduce((a,b)=>a.worst.error>=b.worst.error?a:b);
+      show(worst.field,worst.worst.index);
+    }catch(e){if(id===generation.current)setError(String(e));}
+  }
+  const group=replay?.result.groups.find(g=>g.field===field);
+  const row=group?.rows[index];
+  const count=Object.values(native.series).reduce((n,a)=>n+a.length,0);
+  const values=native.series[field];
+  const scale=58/Math.max(1,...values.map(Math.abs));
+  return <>
+    <div className="arch-ref-flow">
+      <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
+        <small>{kind==="spectral"?"Time":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+      <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis 00, 01, 10, 11</p>
+        {open&&<button type="button" onClick={()=>open(kind)}>Open {info.lab} example</button>}</article>
+      <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
+        <p>Run locally with Wolfram Engine, then load {kind}.json below.</p></article>
+    </div>
+    <div className="arch-ref-review">
+      <article>
+        <h3>4 · Compare results</h3>
+        <label>Load {kind}.json <input type="file" accept=".json,application/json" onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";if(file)void load(file);
+        }}/></label>
+        <p role="status">{replay?(replay.result.passes?"Agreement":"Discrepancy")+" · "+replay.result.count+" entries · maximum error "+display(replay.result.maxError):"Native only · no external result loaded"}</p>
+        {error&&<p role="alert">{error}</p>}
+        {replay&&<>
+          <small>Reported commit {replay.commit} · run {replay.runId}. The source is unauthenticated. Native values and differences are recomputed here.</small>
+          <div className="architecture-nav-actions">
+            <label><input type="checkbox" checked={onlyFailed} disabled={replay.result.passes} onChange={e=>{
+              filter(e.target.checked);
+              const failed=replay.result.groups.find(g=>!g.passes);
+              if(failed&&e.target.checked)show(failed.field,failed.worst.index);
+            }}/> Mismatches only</label>
+            <button type="button" onClick={clear}>Clear receipt</button>
+          </div>
+        </>}
+        <div className="arch-engine-scroll"><table aria-label="Reference groups">
+          <thead><tr><th>Quantity</th><th>Count</th><th>Max |Δ|</th><th>Check</th></tr></thead>
+          <tbody>{Object.entries(native.series).map(([name,array])=>{
+            const g=replay?.result.groups.find(v=>v.field===name);
+            if(onlyFailed&&g?.passes)return null;
+            return <tr key={name}><td><button type="button" aria-pressed={field===name}
+              onClick={()=>show(name,g?.worst.index)}>{name}</button></td>
+              <td>{array.length}</td><td>{g?display(g.worst.error):"—"}</td><td>{g?g.passes?"Pass":"Mismatch":"Pending"}</td></tr>;
+          })}</tbody>
+        </table></div>
+      </article>
+      <article>
+        <h3>5 · Inspect {field}</h3>
+        <p>Choose an entry below. Loading a receipt selects the largest absolute difference.</p>
+        <svg viewBox="0 0 360 142" role="img" aria-label="Native values and reference points">
+          <path d="M10 70H350" stroke="currentColor" opacity=".3"/>
+          {values.map((v,i)=>{
+            const x=12+336*i/(values.length-1);
+            const point=group?.rows[i];
+            return <g key={i}>
+              <path d={"M"+x+" 70v"+(-v*scale)} stroke="var(--arch-accent)" strokeWidth={Math.min(10,250/values.length)}/>
+              {point&&<circle cx={x} cy={70-Math.max(-65,Math.min(65,point.reference*scale))} r={point.passes?2:4} fill={point.passes?"#1b8861":"#d65d13"}/>}
+              {i===index&&<path d={"M"+x+" 2V138"} stroke="currentColor" strokeDasharray="3 3"/>}
+            </g>;
+          })}
+        </svg>
+        <label>Entry {index} of {values.length-1} (zero-based)
+          <input type="range" min={0} max={values.length-1} aria-label="Reference entry" value={index} onChange={e=>select(Number(e.target.value))}/>
+        </label>
+        <dl><dt>Native</dt><dd>{display(values[index])}</dd>
+          <dt>Imported</dt><dd>{row?display(row.reference):"—"}</dd>
+          <dt>Absolute error</dt><dd>{row?display(row.error):"—"}</dd>
+          <dt>Tolerance</dt><dd>{referenceTolerance}</dd></dl>
+        {group&&<button type="button" onClick={()=>select(group.worst.index)}>Inspect largest difference</button>}
+      </article>
+    </div>
+  </>;
+}

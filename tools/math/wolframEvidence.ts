@@ -1,3 +1,4 @@
+import {compareReference,type ReferenceKind} from "../../renderer/src/kernel/wolframSpectral";
 import {benchmarkWorker} from "./benchmarkWorker";
 import {engineHealth} from "../../renderer/src/kernel/engineHealth";
 import {engineBench} from "./engineBench";
@@ -36,6 +37,9 @@ import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathPr
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
+const references:ReferenceKind[]=[];
+if(process.argv.includes("--spectral"))references.push("spectral");
+if(process.argv.includes("--density"))references.push("density");
 const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
 const quantum=process.argv.includes("--quantum");
@@ -50,7 +54,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"")+(references.includes("density")?" + D-22":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -74,7 +78,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries([...(quantum?["quantum.wls"]:[]),...selectedProfiles.map(name=>name+".wls"),...(evolution?["oscillator.wls","heat.wls"]:[]),...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+  const scripts = Object.fromEntries([...references.map(k=>k+".wls"),...(quantum?["quantum.wls"]:[]),...selectedProfiles.map(name=>name+".wls"),...(evolution?["oscillator.wls","heat.wls"]:[]),...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -282,6 +286,15 @@ async function qualify() {
       return {health,offline,version:numericVersion};
     });
   }
+  for(const kind of references)await check(kind,async()=>{
+    const result=compareReference(kind,await geometryWire(script,root,permission,signal,kind));
+    console.log("CHECK",kind,result.count,"entries · max error",result.maxError);
+    if(!result.passes){
+      writeFileSync(path.join(directory,kind+"-mismatch.json"),JSON.stringify({commit,runId,result},null,2),{flag:"wx"});
+      throw Error("Native and Wolfram disagree. Inspect "+kind+"-mismatch.json.");
+    }
+    return result;
+  });
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);
 }

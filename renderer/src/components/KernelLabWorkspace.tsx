@@ -1,3 +1,4 @@
+import {DensityLab,type DensitySeed} from "./DensityLab";
 import {SpectralLab} from "./SpectralLab";
 import {QuantumLab} from "./QuantumLab";
 import {ArchitectureExplorerPanel} from "./ArchitectureExplorerPanel";
@@ -9,13 +10,16 @@ import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
-const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Notebook", "History"] as const;
+const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Notebook", "History"] as const;
 type View = typeof views[number];
-type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;
+type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, openHome, onExit, ...targets}: Props) {
-  const [view, setView] = useState<View>("Calculate");
+export function KernelLabWorkspace({active, architecture, openHome, onExit, initialView="Calculate", ...targets}: Props) {
+  const [view, setView] = useState<View>(initialView);
+  const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
+  const [xxExample,setXXExample]=useState(0);
+  const [densityVisited,visitDensity]=useState(initialView==="Density");
   const [explored,setExplored]=useState(false);
   const [visited, setVisited] = useState(false);
   const [notebook, setNotebook] = useState(false);
@@ -32,12 +36,17 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
   }, [active,architecture]);
   if (!active && !visited && !architecture && !explored) return null;
   function select(next: View) {
+    if (next === "Density") visitDensity(true);
     if (next === "Notebook") setNotebook(true);
     setView(next);
   }
   return <>
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
-      <ArchitectureExplorerPanel embeddedLab={(target,input)=>{
+      <ArchitectureExplorerPanel onReference={kind=>{
+        if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
+        else {setDensity(previous=>({id:(previous?.id??0)+1}));select("Density");}
+        openHome("kernel-lab");
+      }} embeddedLab={(target,input)=>{
         if(input)setExample(input);
         select(target);openHome("kernel-lab");
       }}
@@ -65,7 +74,10 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
     <div hidden={view!=="Studies"}><LabStudies/></div>
     <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
-    <div hidden={view!=="Spectral"}><SpectralLab/></div>
+    <div hidden={view!=="Spectral"}><SpectralLab key={xxExample} reference={xxExample>0} onInspect={seed=>{
+      setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
+    }}/></div>
+    {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}

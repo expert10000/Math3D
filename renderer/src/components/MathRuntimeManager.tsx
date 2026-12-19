@@ -139,7 +139,7 @@ export function MathRuntimeManager({ workbench = "Scientific Computation", sourc
       <button type="button" onClick={() => controller.current?.abort()}>Cancel operation</button>}</p>}
     {error && <p role="alert">{error} {bridge && !scanning && !busy &&
       <button type="button" onClick={() => void scanRuntimes(bridge)}>Recheck engines</button>}</p>}
-    {receipt && <section aria-live="polite">
+    {receipt && <section aria-label="Operation result" aria-live="polite">
       <strong>{names[receipt.primary.backendId as Provider]} · {receipt.primary.output.precision}</strong>
       <p>Requested {names[receipt.policy.provider]} · {receipt.primary.backendVersion} · {receipt.elapsedMs} ms</p>
       <p style={{ overflowWrap: "anywhere" }}>{receipt.primary.output.kind} {JSON.stringify(receipt.primary.output.value)}</p>

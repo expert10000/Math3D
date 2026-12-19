@@ -20,8 +20,9 @@ test("Native policy survives cold restart without trusting a cached engine", asy
     const panel = await openRuntime(ctx.page);
     await panel.getByLabel("Provider", {exact:true}).selectOption("native");
     await panel.getByLabel("Exact only").check();
+    await expect(panel.getByRole("region",{name:"Engine readiness"})).toBeVisible();
     await panel.getByRole("button", {name:"Run operation"}).click();
-    await expect(panel.locator("section")).toContainText('["0","2"]');
+    await expect(panel.getByRole("region", {name:"Operation result"})).toContainText('["0","2"]');
     const profile = ctx.profileDir;
     await ctx.app.close();
     ctx = await launchSurfaceApp({}, profile);
@@ -52,8 +53,8 @@ for (const provider of ["python","sage","wolfram"] as const) {
         await panel.getByRole("textbox", {name:method === "rank" ? /^Rational matrix/ : /^Formula in x$/}).fill(text);
         if (method === "simplify") await panel.getByLabel("Domain", {exact:true}).selectOption("positive");
         await panel.getByRole("button", {name:"Run operation"}).click();
-        await expect(panel.locator("section")).toContainText("Agreement", {timeout:95000});
-        const receipt = JSON.parse(await panel.locator("section pre").textContent() ?? "{}");
+        await expect(panel.getByRole("region", {name:"Operation result"})).toContainText("Agreement", {timeout:95000});
+        const receipt = JSON.parse(await panel.getByRole("region", {name:"Operation result"}).locator("pre").textContent() ?? "{}");
         expect(receipt.primary.backendId).toBe(provider);
         expect(receipt.comparison.backendId).toBe("native");
         expect(receipt.primary.output.method).toBe(method);

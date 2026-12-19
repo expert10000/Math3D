@@ -81,6 +81,9 @@ export function qualify(dir,sha){
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
   const web=checkTests(read("mk-web","mk-web.json"),[
     "Architecture compares an exact example and opens the same operation in Kernel Lab",
+    "WebGL-free startup and direct links retain working Density and Architecture views",
+    "Quantum checks replay raw values, isolate a discrepancy and open both example inputs",
+    "Density distinguishes entanglement, mixing and unequal subsystems and accepts Spectral snapshots",
     "linked spectral studies follow a three-state transfer and clear stale results",
     "Pauli X links the probability and Bloch plots and restores the selected sample",
     "Journey builder opens pins without execution and replays a linked child",

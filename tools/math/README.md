@@ -382,3 +382,30 @@ For the complete 36-stage sequence with Sage available, use the following comman
 ```powershell
 npm run math:wolfram -- --allow-wolfram --algebra --allow-sage --numerics --profiles --quantum --pinned-journey --engines
 ```
+
+### Density, subsystems and entanglement
+
+In **Kernel Lab → Density**, compare **Bell pair** with **Classical mixture**. Both give probabilities 1/2 for 00 and 11. The Bell pair has imaginary corner coherences and negativity 1/2. The classical mixture has zero negativity and one bit of mutual information. Move **White noise** to mix the selected state with I/d. The Bell mixture reaches zero negativity at p = 2/3. Use the slider to compare 66.6% and 66.7%.
+
+- MK-N31 / MK-I19 accept 1–16 normalized amplitudes or a Hermitian density matrix. Use numbers or [real, imaginary] pairs. Trace and positive semidefiniteness use 1e-12 tolerance. The map shows complex entries. Use **Spectral → Evolve amplitudes → Inspect snapshot in Density** to copy the current sample. Save a summary explicitly with **Save to history**.
+- MK-N32 / MK-I20 support all nontrivial factorizations of a composite dimension. The index of |a,b⟩ is a·dB + b. Choose which subsystem to keep. Entropies and mutual information use base two.
+- MK-N33 / MK-I21 transpose the B indices, plot the spectrum and report negativity and log negativity. Eigenvalues below −1e-12 are a numerical entanglement witness. A positive partial transpose is inconclusive in general. Only 2 × 2 and 2 × 3 (or reversed) have the corresponding sufficiency guarantee in exact arithmetic.
+
+### Independent quantum checks
+
+**Architecture Explorer → Quantum checks** computes the selected experiment locally and opens the corresponding example in Kernel Lab. For the independent reference, run in a development checkout with a licensed local Wolfram Engine.
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --spectral --density
+```
+
+This runs the five baseline stages plus D-21 and D-22. Use either flag individually or add both to the longer sequence above. Both Wolfram scripts use fixed exact inputs and emit numeric JSON. No user expressions are evaluated.
+
+| Stage | Independent reference | Values |
+| --- | --- | ---: |
+| D-21 | X ⊗ X on 00 at 0, π/8, π/4, 3π/8, π/2. Energies, propagators, amplitudes and probabilities | 224 |
+| D-22 | Five Bell mixtures and an asymmetric product state. Joint and reduced matrices, purity, entropy, mutual information, partial transpose spectra and negativity | 336 |
+
+Select **Load spectral.json** or **Load density.json** from the printed run folder. The browser recomputes Native values and ignores the stored verdict. The comparison uses absolute error at most 1e-10 per real component. Rows are in sample order, then row-major order, with complex components paired real then imaginary. Use **Mismatches only** and **Inspect largest difference** to isolate a discrepancy. Imported provenance labels are unverified. Keep complete.json alongside the original receipts and commit for live qualification. A failed comparison saves a separate mismatch report and stops the run.
+
+Direct web links **?lab=density**, **?lab=spectral** and **?lab=architecture** open the mathematical workspaces without the 3D viewer. In browsers where WebGL 2 cannot start, the app offers the same two workspaces and a full-app retry. The full desktop startup path is unchanged.

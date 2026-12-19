@@ -1,9 +1,12 @@
+import {referenceHamiltonian} from "../kernel/wolframSpectral";
+import type {DensitySeed} from "./DensityLab";
 import {useMemo,useState} from "react";
 import {hermitianSpectrum,spectralExponential,evolveSpectralState, type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./SpectralLab.css";
 
 const presets={
+  "Two qubits XX":referenceHamiltonian,
   "Three-site chain":[[0,1,0],[1,0,1],[0,1,0]],
   "Complex coupling":[[0,[0,-1],0],[[0,1],0,1],[0,1,0]],
   "Repeated levels":[[2,1,0],[1,2,0],[0,0,1]],
@@ -25,8 +28,9 @@ function Vector({entries}:{entries:SpectralScalar[]}){
   </div>)}</div>;
 }
 
-export function SpectralLab(){
-  const [text,setText]=useState(JSON.stringify(presets["Three-site chain"]));
+type InspectProps={onInspect?:(seed:DensitySeed)=>void};
+export function SpectralLab({onInspect,reference}:InspectProps&{reference?:boolean}){
+  const [text,setText]=useState(JSON.stringify(reference?referenceHamiltonian:presets["Three-site chain"]));
   const [result,setResult]=useState<Spectrum>();
   const [selected,select]=useState(0);
   const [error,setError]=useState("");
@@ -61,7 +65,7 @@ export function SpectralLab(){
         <p>Complex Jacobi · {result.sweeps} sweeps · relative residual {fmt(result.residual)} · orthogonality error {fmt(result.orthogonality)}</p>
         <small>Within a repeated level, any orthonormal basis of its eigenspace is valid.</small>
       </article>
-      <Trajectory spectrum={result}/>
+      <Trajectory spectrum={result} onInspect={onInspect} isXX={text===JSON.stringify(referenceHamiltonian)}/>
     </>}
   </section>;
 }
@@ -107,9 +111,9 @@ function Dynamics({spectrum,linkedTime}:{spectrum:Spectrum;linkedTime?:number}){
   </article>;
 }
 
-function Trajectory({spectrum}:{spectrum:Spectrum}){
+function Trajectory({spectrum,onInspect,isXX}:{spectrum:Spectrum;isXX:boolean}&InspectProps){
   const [initial,setInitial]=useState(JSON.stringify(spectrum.values.map((_,i)=>Number(i===0))));
-  const [duration,setDuration]=useState("3.141592653589793");
+  const [duration,setDuration]=useState(String(isXX?Math.PI/2:Math.PI));
   const [index,select]=useState(0);
   const [focus,setFocus]=useState(0);
   const [run,setRun]=useState<ReturnType<typeof evolveSpectralState>>();
@@ -164,6 +168,7 @@ function Trajectory({spectrum}:{spectrum:Spectrum}){
           onChange={e=>select(Number(e.target.value))}/></label>
         <p>t = {fmt(sample.time)} · energy {fmt(sample.energy)} · norm squared {fmt(sample.normSquared)}</p>
         <Vector entries={sample.state}/>
+        {onInspect&&<button type="button" onClick={()=>onInspect({time:sample.time,state:sample.state})}>Inspect snapshot in Density</button>}
         <p>Maximum norm drift {fmt(run.normDrift)} · energy drift {fmt(run.energyDrift)} · endpoint error {fmt(run.endpointError)}</p>
       </>}
     </article>
