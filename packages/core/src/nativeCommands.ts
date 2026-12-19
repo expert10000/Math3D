@@ -1,3 +1,4 @@
+import {createScalarSession} from "./nativeSymbolic";
 import {runSolidCommand} from "./nativeSolidCommands";
 import {runGraphCommand} from "./nativeGraphCommands";
 import {runSurfaceCommand} from "./nativeSurfaceCommands";
@@ -195,7 +196,7 @@ function call(name:string,args:Value[]):Value{
 
 /** A read-only numerical cell. No JS evaluation, assignments, file access or fallback to another interpreter. */
 export type NativeCommandContext={pair:unknown;settings:BellSettings}|{message:unknown;resource:unknown};
-export function runNativeCommand(source:string,context?:NativeCommandContext){
+function primitiveCommand(source:string,context?:NativeCommandContext){
   if(!context&&typeof source==="string"&&(
     /^\s*(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Point|Line|Polygon|Tube|Translate|Rotate|Scale)\s*\[/.test(source)||
     /^\s*(Show|Manipulate)\s*\[/.test(source)&&/\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source)))return runSolidCommand(source);
@@ -268,4 +269,16 @@ export function runNativeCommand(source:string,context?:NativeCommandContext){
   if("vector" in value)return value.vector;
   if("complex" in value)return value;
   return value.matrix.map(row=>row.map(scalar));
+}
+
+export function createNativeCommandSession(){
+  const state=createScalarSession();
+  return {run:(text:string)=>state.run(text,primitiveCommand),clear:state.clear,names:state.names};
+}
+export type NativeCommandSession=ReturnType<typeof createNativeCommandSession>;
+export function runNativeCommand(source:string,context?:NativeCommandContext){
+  if(!context&&typeof source==="string"&&(/^\s*(D|Simplify|Solve|Expand|Factor|Clear|Exp|Log|Abs)\s*\[/.test(source)||
+    /^\s*[A-Za-z][A-Za-z0-9]*\s*(?:=|\[\s*[a-zA-Z]\s*_\s*\]\s*:=)/.test(source)||source.includes("/.")))
+    return createNativeCommandSession().run(source);
+  return primitiveCommand(source,context);
 }

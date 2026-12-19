@@ -28,3 +28,26 @@ it("L03 plans the same D signature shown by completion and rejects forged or amb
   for(const rows of [[entry,entry],[{...entry,fixtures:["WL999"]}],[{...entry,handler:"source"}],[{...entry,code:"run"}]])
     assert.throws(()=>validateCommandRegistry(rows as typeof commandRegistry));
 });
+import {createNativeCommandSession,runNativeCommand} from "../../../packages/core/src/nativeCommands";
+import {prepareNativeCurve} from "../../../packages/core/src/nativeGraphCommands";
+function value(r:ReturnType<typeof runNativeCommand>){
+  if(!r||typeof r!=="object"||!("kind" in r)||r.kind!=="Symbolic")throw Error("Expected symbolic result.");
+  return r;
+}
+it("N61 isolates sessions, holds function parameters and rolls back a failed batch",()=>{
+  const a=createNativeCommandSession(),b=createNativeCommandSession();
+  a.run("a=3; f[x_] := a*x^2 + 1");
+  assert.equal(value(a.run("f[2]")).text,"13");
+  assert.equal(value(a.run("x^2 /. x -> 3")).text,"9");
+  assert.throws(()=>a.run("a=10; Run[1]"));
+  assert.equal(value(a.run("a")).text,"3");
+  assert.equal(value(b.run("a")).text,"a");
+  a.run("a=4");
+  const p=a.run("Plot[f[x],{x,-5,5}]");
+  if(!p||typeof p!=="object"||!("layers" in p)||!("expressions" in p.layers[0]))throw Error("Expected plot");
+  assert.equal(prepareNativeCurve(p.layers[0]).probe(2).point![1],17);
+  assert.throws(()=>a.run("f[x_] := f[x]"));
+  assert.throws(()=>a.run("Sin=3"));
+  assert.equal(value(a.run("Clear[a]; a")).text,"a");
+  a.clear();assert.deepEqual(a.names(),[]);
+});

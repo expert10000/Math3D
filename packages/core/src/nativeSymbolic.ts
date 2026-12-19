@@ -1,0 +1,164 @@
+import type {MathematicalAst,MathematicalNode} from "./mathematicalAst";
+import {parseMathematicalExpression} from "./mathematicalParser";
+import {simplifyMathematicalExpression,substituteMathematicalExpression} from "./mathematicalSimplification";
+import {formula,heads,items,starts} from "./nativePlotSyntax";
+import {commandRegistry,planCommand} from "./languageRegistry";
+
+type Definition={parameter?:string;body:string[]};
+type Scope=Map<string,Definition>;
+export type SymbolicValue={kind:"Symbolic";text:string;ast?:MathematicalAst;conditions?:string[]};
+const result=(text:string,ast?:MathematicalAst):SymbolicValue=>({kind:"Symbolic",text,...(ast?{ast}:{})});
+const reserved=new Set(["Pi","I","E","Reals","Complexes",...heads.keys(),...commandRegistry.map(x=>x.head)]);
+function symbol(ts:string[]){
+  if(ts.length!==1||!/^[a-zA-Z][a-zA-Z0-9]{0,31}$/.test(ts[0])||reserved.has(ts[0]))throw Error("Expected an unreserved symbol.");
+  return ts[0];
+}
+function tokens(s:string):string[]{
+  const ts=s.match(/:=|==|\/\.|->|[A-Za-z][A-Za-z0-9]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)??[];
+  if(!ts.length||ts.length>256)throw Error("Use 1 to 256 tokens.");
+  return ts;
+}
+function parts(ts:string[],op:string){
+  const rows:string[][]=[[]],stack:string[]=[];
+  for(const t of ts){
+    if(["(","[","{"].includes(t))stack.push(t==="("?")":t==="["?"]":"}");
+    if(stack.length>32)throw Error("Command nesting exceeds 32 levels.");
+    if([")","]","}"].includes(t)&&stack.pop()!==t)throw Error("Mismatched command delimiters.");
+    if(t===op&&!stack.length)rows.push([]);else rows[rows.length-1].push(t);
+  }
+  if(stack.length||rows.some(r=>!r.length))throw Error("Incomplete command.");
+  return rows;
+}
+function expand(ts:string[],scope:Scope,held:string[]=[]){
+  let work=0;
+  function walk(row:string[],locals:Map<string,string[]>,path:string[]):string[]{
+    const out:string[]=[];
+    for(let i=0;i<row.length;i++){
+      if(++work>4096||path.length>16||out.length>256)throw Error("Definition expansion limit.");
+      const t=row[i],arg=locals.get(t),binding=held.includes(t)?undefined:scope.get(t);
+      if(arg){out.push("(",...arg,")");continue;}
+      if(!binding){out.push(t);continue;}
+      if(path.includes(t))throw Error("Cyclic definition "+t+".");
+      const next=new Map<string,string[]>();
+      if(binding.parameter){
+        if(row[i+1]!=="[")throw Error("Expected "+t+"[argument].");
+        let depth=1,end=i+2;
+        for(;end<row.length&&depth;end++){
+          if(row[end]==="[")depth++;
+          if(row[end]==="]")depth--;
+        }
+        const [input]=items(row.slice(i+1,end),"[",1);
+        next.set(binding.parameter,walk(input,locals,path));i=end-1;
+      }
+      out.push("(",...walk(binding.body,next,[...path,t]),")");
+    }
+    if(out.length>256)throw Error("Expanded expression exceeds 256 tokens.");
+    return out;
+  }
+  return walk(ts,new Map(),[]);
+}
+function expression(ts:string[],extra:string[]=[]){
+  const names=[...new Set([...extra,...ts.filter(t=>starts.test(t)&&!heads.has(t)&&!["Pi","I","E"].includes(t))])];
+  for(const n of names)symbol([n]);
+  if(ts.some((t,i)=>t==="["&&!heads.has(ts[i-1])))throw Error("Unknown scalar function.");
+  const source=formula(ts,names,names).replaceAll("log(","ln(");
+  const parsed=parseMathematicalExpression(source,names.map(name=>({name,id:name})));
+  if(!parsed.ok)throw Error(parsed.diagnostic.message);
+  return parsed.ast;
+}
+function print(n:MathematicalNode,outer=0):string{
+  const wrap=(s:string,p:number)=>outer>p?"("+s+")":s;
+  switch(n.kind){
+    case "constant":return n.name==="pi"?"Pi":n.name.toUpperCase();
+    case "symbol":return n.id;
+    case "decimal":case "integer":return n.value.startsWith("-")?wrap(n.value,3):n.value;
+    case "rational":return wrap(n.numerator+"/"+n.denominator,2);
+    case "negate":return wrap("-"+print(n.operand,4),3);
+    case "add":return wrap(n.args.map(x=>print(x,1)).join("+").replaceAll("+-","-"),1);
+    case "multiply":return wrap(n.args.map(x=>print(x,2)).join("*"),2);
+    case "divide":return wrap(print(n.numerator,2)+"/"+print(n.denominator,3),2);
+    case "power":return wrap(print(n.base,5)+"^"+print(n.exponent,4),4);
+    case "equation":return print(n.left)+"=="+print(n.right);
+    case "list":return "{"+n.args.map(x=>print(x)).join(",")+"}";
+    case "call":return (n.name==="ln"?"Log":n.name[0].toUpperCase()+n.name.slice(1))+"["+n.args.map(x=>print(x)).join(",")+"]";
+  }
+}
+function simplified(ast:MathematicalAst){
+  const s=simplifyMathematicalExpression(ast);
+  if(s.status!=="fixed-point"||s.definedness.status==="undefined")throw Error("Expression "+s.definedness.status+" ("+s.status+").");
+  return result(print(s.expression.root),s.expression);
+}
+
+function scalar(ts:string[],scope:Scope):SymbolicValue{
+  const delayed=parts(ts,":=");
+  if(delayed.length>1){
+    const [lhs,body]=delayed;
+    if(delayed.length!==2||lhs.length!==5||lhs[1]!=="["||lhs[3]!=="_"||lhs[4]!=="]")throw Error("Use f[x_] := expression.");
+    const name=symbol([lhs[0]]),parameter=symbol([lhs[2]]);
+    if(name===parameter||body.includes(name))throw Error("Recursive definitions are unavailable.");
+    expression(expand(body,scope,[parameter]));
+    scope.set(name,{parameter,body});return result("Null");
+  }
+  const assign=parts(ts,"=");
+  if(assign.length>1){
+    if(assign.length!==2)throw Error("Use one assignment at a time.");
+    const name=symbol(assign[0]),value=scalar(assign[1],scope);
+    if(!value.ast||value.conditions?.length)throw Error("Bind an unconditional scalar expression.");
+    const body=tokens(value.text);
+    if(body.includes(name))throw Error("Cyclic binding.");
+    scope.set(name,{body});return value;
+  }
+  const replace=parts(ts,"/.");
+  if(replace.length>1){
+    if(replace.length!==2)throw Error("Use a single replacement rule.");
+    const rule=parts(replace[1],"->");
+    if(rule.length!==2)throw Error("Use x -> value.");
+    const name=symbol(rule[0]),input=expression(expand(replace[0],scope),[name]);
+    return simplified(substituteMathematicalExpression(input,[{symbolId:name,expression:expression(expand(rule[1],scope))}]).expression);
+  }
+  const head=ts[0];
+  if(ts[1]==="["&&["D","Simplify","Expand","Factor","Solve","Clear"].includes(head)){
+    const args=items(ts.slice(1),"[");
+    planCommand(head,args.length,ts.includes("->")?["option"]:[]);
+    if(head==="Clear"){scope.delete(symbol(args[0]));return result("Null");}
+    return operate(head,args,scope);
+  }
+  return simplified(expression(expand(ts,scope)));
+}
+function operate(head:string,args:string[][],scope:Scope):SymbolicValue{
+  throw Error("Unavailable operation "+head);
+}
+
+/** One isolated session per workspace. Commit bindings only after every statement succeeds. */
+export function createScalarSession(){
+  let scope:Scope=new Map();
+  function run<T>(source:string,primitive:(source:string)=>T):SymbolicValue|T{
+    if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
+    const statements=parts(tokens(source),";"),draft=new Map(scope);
+    if(statements.length>32)throw Error("Use up to 32 statements.");
+    let value:SymbolicValue|T=result("Null");
+    for(const ts of statements){
+      const head=ts[0],call=ts[1]==="[",isBinding=ts.some(t=>["=",":=","/."].includes(t));
+      const entry=call?commandRegistry.find(d=>d.head===head):undefined;
+      if(call&&!entry&&!draft.has(head)&&!heads.has(head)&&!isBinding)planCommand(head,0);
+      if(entry&&!isBinding){
+        const args=ts.length===3&&ts[2]==="]"?[]:items(ts.slice(1),"[");
+        const plan=planCommand(head,args.length,ts.includes("->")?["option"]:[]);
+        if(plan.effect==="preview"){
+          const held:string[]=[];
+          if(["Plot","ParametricPlot","Plot3D","ParametricPlot3D","Manipulate"].includes(head))
+            for(const range of args.slice(1))held.push(items(range,"{",3)[0][0]);
+          const expanded=expand(ts,draft,held);
+          value=primitive(expanded.join(" "));continue;
+        }
+      }
+      const symbolic=isBinding||entry?.handler==="scalar"||draft.has(head)||
+        (!entry&&ts.some(t=>starts.test(t)&&!["Pi","I"].includes(t))&&!ts.includes("{"));
+      value=symbolic?scalar(ts,draft):primitive(expand(ts,draft).join(" "));
+      if(draft.size>64)throw Error("Session capacity exceeded.");
+    }
+    scope=draft;
+    return value;
+  }
+  return {run,clear:()=>scope.clear(),names:()=>[...scope.keys()]};
+}
