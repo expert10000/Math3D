@@ -31,3 +31,7 @@ Inspect held calls, planned effects, binders and provider exclusions. Source edi
 ### MK-I53 Show exact arithmetic and editable Simplify assumptions in Commands
 
 The inspector separates machine approximations from exact values. Switching assumptions updates the command and invalidates out-of-domain probes. Added a browser check for 1/2 and the square root of x squared.
+
+### MK-I54 Recompute editable Factor and Simplify cells through Notebook
+
+Admit only pure polynomial operations within Notebook limits and keep assumptions from being dropped. Ten command and notebook tests and two evidence checks passed. Require all three new browser journeys in kernel qualification.

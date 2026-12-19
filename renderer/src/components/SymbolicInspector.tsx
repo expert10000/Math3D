@@ -90,7 +90,7 @@ export function SymbolicInspector({
             Add command to notebook
           </button>
         ) : (
-          <p>Notebook supports bounded polynomial expansion, first derivatives and indefinite integrals.</p>
+          <p>Notebook accepts polynomial Factor, Simplify, Expand, first derivatives and indefinite integrals without extra assumptions.</p>
         ))}
       <details>
         <summary>Inspect calculation</summary>

@@ -385,3 +385,15 @@ test("Exact arithmetic and guarded simplification remain inspectable",async({pag
   await cell.getByLabel("Symbolic probe").press("Home");
   await expect(cell.getByText(/Numerical value at x/)).toContainText("Unavailable");
 });
+
+test("Notebook preserves the selected Factor operation",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.getByRole("textbox",{name:"Native command",exact:true}).fill("Factor[x^2-1]");
+  await cell.getByRole("button",{name:"Run native command"}).click();
+  await cell.getByRole("button",{name:"Add command to notebook"}).click();
+  await expect(lab.getByLabel("Formula 3",{exact:true})).toHaveValue("((x^2)-1)");
+  await expect(lab.getByRole("combobox",{name:"Operation",exact:true}).nth(2)).toHaveValue("factor");
+  await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
+});

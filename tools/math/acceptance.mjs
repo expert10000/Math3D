@@ -82,6 +82,9 @@ export function qualify(dir,sha){
   const web=checkTests(read("mk-web","mk-web.json"),[
     "Architecture compares an exact example and opens the same operation in Kernel Lab",
     "Exact commands share the inspector and editable notebook",
+    "Plan preview locates held effects and never publishes a result",
+    "Exact arithmetic and guarded simplification remain inspectable",
+    "Notebook preserves the selected Factor operation",
     "Graphics3D previews a variable sphere and opens an editable Geometry object",
     "Graphics3D transfers a composed snapshot into Mesh",
     "Graph commands inspect layers, vary a control and stage an explicit curve",
