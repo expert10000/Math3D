@@ -1,3 +1,5 @@
+import {integrateMathematicalPolynomial} from "./mathematicalAlgebra";
+import {makeExactRational,makeExactInteger,addExact,multiplyExact,subtractExact,powerExact,type MathematicalExactValue} from "./mathematicalExactArithmetic";
 import {mathematicalPolynomialFromAst,mathematicalPolynomialToAst} from "./mathematicalPolynomial";
 import {type MathematicalAst,type MathematicalNode} from "./mathematicalAst";
 import {createMathematicalAssumptions} from "./mathematicalAssumptions";
@@ -17,7 +19,7 @@ function print(node:MathematicalNode,outer=0):string{
     case "rational":return node.denominator==="1"?wrap(node.numerator,2):wrap(node.numerator+"/"+node.denominator,2);
     case "symbol":return node.id;
     case "constant":return node.name==="pi"?"Pi":node.name.toUpperCase();
-    case "negate":return wrap("-"+print(node.operand,3),2);
+    case "negate":return wrap("-"+print(node.operand,2),2);
     case "divide":return wrap(print(node.numerator,2)+"/"+print(node.denominator,3),2);
     case "power":return wrap(print(node.base,4)+"^"+print(node.exponent,3),3);
     case "add":return wrap(node.args.map(n=>print(n,1)).join("+").replaceAll("+-","-"),1);
@@ -48,9 +50,28 @@ export function runSymbolicCommand(source:string):NativeSymbolicValue{
   function value(expression:MathematicalAst,work:number,rules:string[],order=0):NativeSymbolicValue{
     return {kind:"Symbolic",source,head,input,expression,display:print(expression.root),work,rules,order};
   }
-  if(head==="Expand"){
+  if(head==="Expand"||head==="Integrate"){
     const converted=mathematicalPolynomialFromAst(ast,"x","Q");
     if(!converted.polynomial)throw Error(converted.message);
+    if(head==="Integrate"){
+      const integral=integrateMathematicalPolynomial(converted.polynomial);
+      if(!integral.primitive)throw Error(integral.message??"Integration limit reached.");
+      const work=integral.usage.work+converted.work;
+      const primitive=integral.primitive;
+      if(binder.length===1&&binder[0]==="x")
+        return value(mathematicalPolynomialToAst(primitive),work,["polynomial primitive","zero integration constant"]);
+      const [variable,a,b]=items(binder,"{",3);
+      if(variable.length!==1||variable[0]!=="x")throw Error("Expected {x,a,b}.");
+      function endpoint(tokens:string[]){
+        const m=/^([+-]?\d+)(?:\/(\d+))?$/.exec(tokens.join(""));
+        if(!m||tokens.some((t,i)=>i>0&&/^\d/.test(t)&&/^\d/.test(tokens[i-1])))throw Error("Expected an integer or rational endpoint.");
+        const x=makeExactRational(m[1].replace(/^\+/,""),m[2]??"1");
+        return primitive.terms.reduce<MathematicalExactValue>((sum,t)=>addExact(sum,
+          multiplyExact(t.coefficient,powerExact(x,makeExactInteger(String(t.exponent))))),makeExactInteger("0"));
+      }
+      const root=subtractExact(endpoint(b),endpoint(a));
+      return value({...ast,root},work,["polynomial primitive","upper minus lower"]);
+    }
     return value(mathematicalPolynomialToAst(converted.polynomial),converted.work,["collect rational coefficients"]);
   }
   if(head!=="D")throw Error("Expected a supported symbolic head.");

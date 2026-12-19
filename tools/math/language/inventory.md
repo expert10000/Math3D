@@ -27,6 +27,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | --- | --- | --- | --- |
 | native.v1.D | D[e,x] or D[e,{x,n}] | symbolic | WL032,WL033 |
 | native.v1.Expand | Expand[p] | symbolic | WL034 |
+| native.v1.Integrate | Integrate[e,x] or Integrate[e,{x,a,b}] | symbolic | WL041,WL042 |
 | native.v1.N | N[e] | numeric | WL046 |
 | native.v1.Det | Det[m] | numeric | WL048 |
 | native.v1.Inverse | Inverse[m] | numeric | WL051 |
@@ -115,7 +116,6 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Simplify | Simplify[e] or Simplify[e,assum] | help only | WL036,WL037 |
 | native.v1.FullSimplify | FullSimplify[e] | help only | WL038 |
 | native.v1.Solve | Solve[eq,x] or Solve[eq,x,Reals] | help only | WL039,WL040 |
-| native.v1.Integrate | Integrate[e,x] or Integrate[e,{x,a,b}] | help only | WL041,WL042 |
 | native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | help only | WL043 |
 | native.v1.Limit | Limit[e,x->a] | help only | WL044 |
 | native.v1.Sum | Sum[e,{i,m,n}] | help only | WL045 |

@@ -29,3 +29,12 @@ it("WL034 collects rational coefficients and round-trips the displayed polynomia
   expect(evaluate("Expand["+v.display+"]").display).toBe(v.display);
   expect(()=>evaluate("Expand[x/x]")).toThrow();
 });
+it("WL041–042 integrate polynomials exactly, respecting orientation and rejecting poles",()=>{
+  expect(evaluate("Integrate[x^2,{x,0,1}]").display).toBe("1/3");
+  expect(evaluate("Integrate[x^2,{x,1,-1/2}]").display).toBe("-3/8");
+  expect(evaluate("Integrate[1,{x,1,1}]").display).toBe("0");
+  const primitive=evaluate("Integrate[x^2-3*x,x]");
+  expect(probeSymbolic(evaluate("D["+primitive.display+",x]"),2)).toBeCloseTo(-2,12);
+  for(const s of ["Integrate[1/x,{x,-1,1}]","Integrate[x,{x,1/0,2}]","Integrate[Sin[x],x]","Integrate[x,{x,1 2,3}]"])
+    expect(()=>evaluate(s)).toThrow();
+});
