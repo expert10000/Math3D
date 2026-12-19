@@ -51,3 +51,14 @@ it("N61 isolates sessions, holds function parameters and rolls back a failed bat
   assert.equal(value(a.run("Clear[a]; a")).text,"a");
   a.clear();assert.deepEqual(a.names(),[]);
 });
+it("N62 differentiates delayed definitions and simplifies without erasing unproved domains",()=>{
+  const s=createNativeCommandSession();
+  s.run("a=3; f[x_] := a x^2 + Sin[x]");
+  assert.match(value(s.run("D[f[x],x]")).text,/Cos\[x\]/);
+  assert.equal(value(s.run("D[Sin[x],x]")).text,"Cos[x]");
+  assert.equal(value(s.run("D[x^4,{x,2}]")).text,"12*x^2");
+  assert.equal(value(s.run("Simplify[Sin[x]^2+Cos[x]^2]")).text,"1");
+  assert.equal(value(s.run("Simplify[Sqrt[x^2],x>0]")).text,"x");
+  assert.notEqual(value(s.run("Simplify[Sqrt[x^2]]")).text,"x");
+  assert.throws(()=>s.run("D[x,{x,5}]"));
+});

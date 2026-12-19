@@ -1,3 +1,5 @@
+import {differentiateMathematicalExpression} from "./mathematicalDifferentiation";
+import {createMathematicalAssumptions} from "./mathematicalAssumptions";
 import type {MathematicalAst,MathematicalNode} from "./mathematicalAst";
 import {parseMathematicalExpression} from "./mathematicalParser";
 import {simplifyMathematicalExpression,substituteMathematicalExpression} from "./mathematicalSimplification";
@@ -83,10 +85,13 @@ function print(n:MathematicalNode,outer=0):string{
     case "call":return (n.name==="ln"?"Log":n.name[0].toUpperCase()+n.name.slice(1))+"["+n.args.map(x=>print(x)).join(",")+"]";
   }
 }
-function simplified(ast:MathematicalAst){
-  const s=simplifyMathematicalExpression(ast);
+function simplified(ast:MathematicalAst,context=createMathematicalAssumptions(ast)){
+  const s=simplifyMathematicalExpression(ast,{context});
   if(s.status!=="fixed-point"||s.definedness.status==="undefined")throw Error("Expression "+s.definedness.status+" ("+s.status+").");
-  return result(print(s.expression.root),s.expression);
+  const value=result(print(s.expression.root),s.expression);
+  if(s.definedness.status==="conditional")
+    value.conditions=s.definedness.obligations.filter(o=>o.truth==="unknown").map(o=>o.requirement+" at "+(o.symbolId??o.path.join(".")));
+  return value;
 }
 
 function scalar(ts:string[],scope:Scope):SymbolicValue{
@@ -126,6 +131,35 @@ function scalar(ts:string[],scope:Scope):SymbolicValue{
   return simplified(expression(expand(ts,scope)));
 }
 function operate(head:string,args:string[][],scope:Scope):SymbolicValue{
+  if(head==="D"){
+    const [variable,n]=args[1][0]==="{"?items(args[1],"{",2):[args[1],["1"]];
+    const name=symbol(variable);
+    if(n.length!==1||! /^[1-4]$/.test(n[0]))throw Error("Derivative order must be 1–4.");
+    const ast=expression(expand(args[0],scope,[name]),[name]);
+    const context=createMathematicalAssumptions(ast,ast.symbols.map(s=>({kind:"domain",symbolId:s.id,domain:"real"})));
+    const d=differentiateMathematicalExpression(ast,name,{context,order:Number(n[0]),simplify:true});
+    if(!d.derivative)throw Error(d.diagnostics[0]?.message??d.status);
+    const conditions=d.conditions.filter(c=>c.truth==="unknown").map(c=>print(c.expression)+" "+c.requirement);
+    return {...result(print(d.derivative.root),d.derivative),conditions:[...new Set(conditions)]};
+  }
+  if(head==="Simplify"){
+    const ast=expression(expand(args[0],scope));
+    const a=args[1];
+    if(a&&(a.length!==3||a[1]!==">"||a[2]!=="0"||!ast.symbols.some(s=>s.id===a[0])))
+      throw Error("Supported assumption is a free symbol > 0.");
+    const context=createMathematicalAssumptions(ast,a?[{kind:"comparison",symbolId:a[0],relation:"gt",value:{kind:"integer",value:"0"}}]:[]);
+    const root=ast.root;
+    // Keep possible poles in general arguments. Only a bare free symbol is admitted here.
+    if(root.kind==="add"&&root.args.length===2){
+      const squares=root.args.map(t=>t.kind==="power"&&t.exponent.kind==="integer"&&t.exponent.value==="2"&&
+        t.base.kind==="call"&&t.base.args[0].kind==="symbol"?{name:t.base.name,id:t.base.args[0].id}:null);
+      const [x,y]=squares;
+      if(x&&y&&x.id===y.id&&[x.name,y.name].sort().join(",")==="cos,sin")return simplified(expression(["1"]));
+    }
+    const value=simplified(ast,context);
+    if(a)value.conditions=[a[0]+" > 0",...(value.conditions??[])];
+    return value;
+  }
   throw Error("Unavailable operation "+head);
 }
 
