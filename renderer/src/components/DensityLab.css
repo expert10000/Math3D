@@ -61,7 +61,5 @@
 .dm-bell .bell-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .dm-bell .bell-pair svg {max-width:210px}
 .dm-bell .bell-pair label {display:block;font-variant-numeric:tabular-nums;margin:5px 0}
-.dm-bell .bell-pair input,.dm-bell .bell-cell select,.dm-bell textarea {box-sizing:border-box;min-width:0;max-width:100%;width:100%}
-.dm-bell .bell-cell {margin:16px 0;padding:12px;border:1px solid var(--arch-border);border-radius:8px;overflow-wrap:anywhere}
-.dm-bell .bell-cell output {display:block;padding:10px;margin-top:8px;font:13px/1.5 monospace;background:var(--arch-node)}
+.dm-bell .bell-pair input {box-sizing:border-box;min-width:0;max-width:100%;width:100%}
 .dm-bell table {width:100%}

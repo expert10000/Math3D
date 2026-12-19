@@ -81,6 +81,7 @@ export function qualify(dir,sha){
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
   const web=checkTests(read("mk-web","mk-web.json"),[
     "Architecture compares an exact example and opens the same operation in Kernel Lab",
+    "Native commands and teleportation connect circuit stages, branches and fidelity",
     "Bell explorer links axes, white noise, native command results and fitted pairs",
     "Pair tomography recovers joint correlations and separates sampling uncertainty from fitted negativity",
     "Tomography reconstructs counts, reports projection and keeps edited measurements",

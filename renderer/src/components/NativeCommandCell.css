@@ -1,0 +1,8 @@
+.native-cell {margin:14px auto;padding:16px;min-width:0;max-width:920px;border:1px solid var(--arch-border);background:var(--lab-paper);border-radius:12px;overflow-wrap:anywhere}
+.native-cell select,.native-cell textarea {box-sizing:border-box;min-width:0;max-width:100%;width:100%;display:block;margin:8px 0}
+#kernel-lab-workspace .native-cell textarea {font:14px/1.6 monospace}
+.native-cell output {display:block;padding:12px;margin-top:12px;font:14px/1.6 monospace;background:var(--arch-node)}
+.native-cell summary {cursor:pointer;font-weight:600}
+.native-cell details {margin-block:12px}
+.native-cell [role=alert] {border-left:3px solid #d87b28;padding:8px}
+.native-examples {display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}

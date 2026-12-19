@@ -1,5 +1,6 @@
+import {NativeCommandCell} from "./NativeCommandCell";
 import {useMemo,useState} from "react";
-import {bellExamples,chsh,noisyPair,optimalCHSH,pairEntanglement,pairMoments,runBellCommand,
+import {chsh,noisyPair,optimalCHSH,pairEntanglement,pairMoments,
   type BellSettings,type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 
@@ -103,7 +104,7 @@ function Experiment({matrix,fitted}:Props){
           <button type="button" onClick={()=>mix(.5)}>50% noise</button>
           <button type="button" onClick={()=>mix(1)}>Fully mixed</button>
         </div>
-        <CommandCell rho={rho} settings={settings}/>
+        <NativeCommandCell context={{pair:rho,settings}}/>
         <button type="button" className="lab-run" onClick={()=>{
           recordStudy("Bell inequality",{source:fitted?"tomography fit":"prepared",matrix,noise,settings},{score,state,tensor});
           save(data);
@@ -163,42 +164,4 @@ function Phase({base,curve,noise,current}:{base:State;curve:number[][];noise:num
     <small><span style={{color:colors[0]}}>━</span> Optimal |S| / (2√2) · <span style={{color:colors[1]}}>━</span> Concurrence.
       Vertical dashes mark the thresholds. Axes pointing away on the spheres use dashed lines.</small>
   </>;
-}
-
-function printValue(value:unknown):string{
-  if(Array.isArray(value))return "{"+value.map(printValue).join(", ")+"}";
-  if(value&&typeof value==="object"&&"complex" in value&&Array.isArray(value.complex)){
-    const [re,im]=value.complex;
-    return printValue(re)+(im<0?" - ":" + ")+printValue(Math.abs(im))+" I";
-  }
-  return String(value);
-}
-
-function CommandCell({rho,settings}:{rho:SpectralScalar[][];settings:BellSettings}){
-  const [source,edit]=useState<string>(bellExamples[0]);
-  const [last,store]=useState<{rho:typeof rho;source:string;value?:string;error?:string}>();
-  function run(){
-    try{
-      const result=runBellCommand(source,rho,settings);
-      store({rho,source,value:printValue(result)});
-      recordStudy("Bell command",{profile:"Bell numeric v1",source,rho,settings},result);
-    }catch(error){store({rho,source,error:String(error)});}
-  }
-  return <div className="bell-cell">
-    <h4>Math3D Language · Native</h4>
-    <p>Wolfram syntax · machine precision. M3D commands are extensions. Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>
-    <details><summary>Supported operations</summary>
-      <p>Tr, Dot, KroneckerProduct, PauliMatrix, IdentityMatrix, Transpose, ConjugateTranspose, Eigenvalues (Hermitian),
-        Total, Norm, Normalize, Sqrt, Sin, Cos and Pi. Use real lists, square matrices and scalar arithmetic.
-        Complex results display I. No assignments or external execution.</p>
-    </details>
-    <label>Insert example <select value="" onChange={e=>edit(e.target.value)}>
-      <option value="" disabled>Choose expression</option>
-      {bellExamples.map((s,i)=><option key={i} value={s}>{s}</option>)}
-    </select></label>
-    <textarea aria-label="Bell command" spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>edit(e.target.value)}/>
-    <button type="button" onClick={run}>Run native command</button>
-    {last?.rho===rho&&last.source===source&&(last.error?<p role="alert">{last.error}</p>:
-      <output aria-label="Command result">{last.value}</output>)}
-  </div>;
 }
