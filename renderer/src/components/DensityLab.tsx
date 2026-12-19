@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {densityFromState,inspectDensity,type SpectralScalar} from "@math3d/core";
+import {densityFromState,inspectDensity,reduceDensity,type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./DensityLab.css";
 
@@ -38,6 +38,7 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
   const [text,setText]=useState(JSON.stringify(seed?.state??examples[0].input));
   const [mixed,setMixed]=useState(false);
   const [noise,setNoise]=useState(0);
+  const [split,setSplit]=useState(2);
   const [saved,setSaved]=useState(false);
   function edit(value:string,label="Custom input",matrix=mixed){
     setSource(label);setMixed(matrix);setText(value);setNoise(0);setSaved(false);
@@ -52,6 +53,13 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
     }catch(error){return {error:String(error)};}
   },[text,mixed,noise]);
   const rho=calculation.value;
+  const dimensions=rho?.matrix.map((_,i)=>i).filter(i=>i>1&&rho.matrix.length%i===0)??[];
+  const dA=dimensions.includes(split)?split:dimensions[0];
+  const parts=useMemo(()=>{
+    if(!rho||!dA)return;
+    try{return {value:reduceDensity(rho.matrix,dA)};}
+    catch(error){return {error:String(error)};}
+  },[rho,dA]);
   return <section className="dm-lab" aria-label="Density laboratory">
     <article>
       <h3>Prepare a state</h3>
@@ -68,12 +76,18 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
           onChange={e=>{setNoise(Number(e.target.value));setSaved(false);}}/></label>
       <p>ρ(p) = (1 − p)ρ + pI/d</p>
       {calculation.error&&<p role="alert">{calculation.error}</p>}
+      {rho&&!!dA&&<p><label>Subsystem dimensions <select value={dA} onChange={e=>{
+        setSplit(Number(e.target.value));setSaved(false);
+      }}>{dimensions.map(d=><option key={d} value={d}>{d} × {rho.matrix.length/d}</option>)}</select></label></p>}
+      {rho&&!dA&&<p>Subsystems require a composite dimension, such as 4 or 6.</p>}
+      {parts?.error&&<p role="alert">{parts.error}</p>}
       {rho&&<button type="button" className="lab-run" onClick={()=>{
-        recordStudy("Density matrix",{source,input:JSON.parse(text),mixed,noise},rho,"numerical-agreement");setSaved(true);
+        recordStudy("Density matrix",{source,input:JSON.parse(text),mixed,noise,dA:dA??null},{rho,mutualInformation:parts?.value?.mutualInformation},"numerical-agreement");setSaved(true);
       }}>Save to history</button>}
       {saved&&<span role="status"> Saved to history</span>}
     </article>
     {rho&&<DensityView rho={rho}/>}
+    {parts?.value&&<Subsystems parts={parts.value}/>}
   </section>;
 }
 function DensityView({rho}:{rho:Density}){
@@ -87,4 +101,23 @@ function DensityView({rho}:{rho:Density}){
       <p>Measurement probabilities · {rho.probabilities.map(fmt).join(" · ")}</p>
     </article>
   </>;
+}
+
+function Subsystems({parts}:{parts:ReturnType<typeof reduceDensity>}){
+  const [side,choose]=useState<"A"|"B">("A");
+  const reduced=side==="A"?parts.a:parts.b;
+  return <article aria-label="Subsystem analysis">
+    <h3>Subsystems · {parts.dA} × {parts.dB}</h3>
+    <p>Basis index = a × {parts.dB} + b. Trace out the other subsystem to obtain its partner’s state.</p>
+    <div className="dm-actions">{(["A","B"] as const).map(s=>
+      <button key={s} type="button" aria-pressed={side===s} onClick={()=>choose(s)}>Keep {s}</button>)}</div>
+    <div className="dm-metrics">
+      <div>S(A) bits<strong>{fmt(parts.a.entropy)}</strong></div>
+      <div>S(B) bits<strong>{fmt(parts.b.entropy)}</strong></div>
+      <div>I(A:B) bits<strong>{fmt(parts.mutualInformation)}</strong></div>
+    </div>
+    <MatrixMap key={side} matrix={reduced.matrix} label={"Subsystem "+side}/>
+    <p>Subsystem {side} · purity {fmt(reduced.purity)} · spectrum {reduced.spectrum.map(fmt).join(", ")}</p>
+    <small>Mutual information S(A) + S(B) − S(AB) includes classical and quantum correlations.</small>
+  </article>;
 }
