@@ -1,15 +1,17 @@
+import {graphFixture} from "./wolframGraphCommands";
 import {surfaceFixture} from "./wolframSurfaceCommands";
 import {gatesFixture,teleportationFixture} from "./wolframTeleportation";
 import {bellFixture,channelFixture} from "./wolframPairs";
 import {densityFromState,reduceDensity,densityEntanglement,evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
 
-export type ReferenceKind="spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas";
+export type ReferenceKind="spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas"|"graphplots"|"graphcontrols";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
 export const referenceHamiltonian=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
+  if(kind==="graphplots"||kind==="graphcontrols")return graphFixture(kind);
   if(kind==="surfaceplots"||kind==="surfaceatlas")return surfaceFixture(kind);
   if(kind!=="spectral"&&kind!=="density"){
     const fixture={channels:channelFixture,bell:bellFixture,gates:gatesFixture,teleportation:teleportationFixture}[kind]();
