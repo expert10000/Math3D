@@ -1,4 +1,4 @@
-import {constant,items} from "./nativePlotSyntax";
+import {boundConstant,constant,heads,items,starts} from "./nativePlotSyntax";
 
 export type SolidPoint=[number,number,number];
 export type SolidFrame=[SolidPoint,SolidPoint,SolidPoint];
@@ -9,11 +9,13 @@ export type NativeSolid={
   vertices?:SolidPoint[];
   color?:string;opacity?:number;
 };
-export type NativeSolidScene={kind:"Graphics3D";objects:NativeSolid[];source:string};
+export type NativeSolidScene={kind:"Graphics3D";objects:NativeSolid[];source:string;control?:{symbol:string;min:number;max:number;value:number}};
 export const solidExamples=[
   "Graphics3D[{Sphere[{0,0,0},1],Cuboid[{2,0,0},{3,1,2}]}]",
   "Graphics3D[{Cylinder[{{0,0,0},{0,0,2}},1],Cone[{{0,0,2},{0,0,4}},1]}]",
-  "Graphics3D[{Tube[{{0,0,0},{1,0,0},{1,1,1}},.12],Point[{0,1,1}],Polygon[{{0,0,0},{1,0,0},{0,1,0}}]}]"
+  "Graphics3D[{Tube[{{0,0,0},{1,0,0},{1,1,1}},.12],Point[{0,1,1}],Polygon[{{0,0,0},{1,0,0},{0,1,0}}]}]",
+  "Show[Graphics3D[Rotate[Cuboid[],Pi/4,{0,0,1}]],Graphics3D[Translate[Sphere[],{2,0,0}]]]",
+  "Manipulate[Graphics3D[Sphere[{0,0,0},r]],{r,.5,5}]"
 ] as const;
 
 const identity=():SolidFrame=>[[1,0,0],[0,1,0],[0,0,1]];
@@ -55,11 +57,49 @@ export function solidMeasures(s:NativeSolid){
   return {volume:w*h*d,area:2*(w*h+h*d+w*d),centroid:s.center};
 }
 
-export function runSolidCommand(source:string):NativeSolidScene{
+function bounds(s:NativeSolid){
+  const r=s.size[0]/2;
+  function range(i:number){
+    if(s.vertices){
+      const values=s.vertices.map(v=>v[i]),pad=s.shape==="Tube"?r:0;
+      return [Math.min(...values)-pad,Math.max(...values)+pad];
+    }
+    if(s.shape==="Cone"||s.shape==="Cylinder"){
+      const dy=s.axes[1][i],base=s.center[i]-dy*s.size[1]/2,top=s.center[i]+dy*s.size[1]/2;
+      const radial=r*Math.sqrt(Math.max(0,1-dy*dy)),end=s.shape==="Cone"?0:radial;
+      return [Math.min(base-radial,top-end),Math.max(base+radial,top+end)];
+    }
+    const extent=s.shape==="Sphere"?r:s.axes.reduce((a,v,j)=>a+Math.abs(v[i])*s.size[j]/2,0);
+    return [s.center[i]-extent,s.center[i]+extent];
+  }
+  return [range(0),range(1),range(2)];
+}
+function midpoint(objects:NativeSolid[]){
+  if(!objects.length)throw Error("Expected geometry.");
+  const boxes=objects.map(bounds);
+  return triple(i=>(Math.min(...boxes.map(b=>b[i][0]))+Math.max(...boxes.map(b=>b[i][1])))/2);
+}
+function rotate(v:SolidPoint,n:SolidPoint,t:number){
+  const c=Math.cos(t);
+  return add(add(mul(v,c),mul(cross(n,v),Math.sin(t))),mul(n,dot(n,v)*(1-c)));
+}
+
+export function runSolidCommand(source:string,setting?:number):NativeSolidScene{
   if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
   const tokens=source.match(/[A-Za-z][A-Za-z0-9]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)??[];
   if(tokens.length>256)throw Error("3D command exceeds 256 tokens.");
-  function number(row:string[]){return constant(row);}
+  let control:NativeSolidScene["control"],body:string[]=tokens;
+  if(tokens[0]==="Manipulate"){
+    const [expression,range]=items(tokens.slice(1),"[",2);
+    const [name,a,b]=items(range,"{",3),symbol=name[0],min=constant(a),max=constant(b),value=setting??min;
+    if(name.length!==1||!starts.test(symbol)||heads.has(symbol)||["Pi","I","E"].includes(symbol)||
+      !expression.includes(symbol)||!(min<max)||!Number.isFinite(max-min)||!Number.isFinite(value)||value<min||value>max)
+      throw Error("Invalid 3D control or range.");
+    control={symbol,min,max,value};body=expression;
+  }else if(setting!==undefined)throw Error("Expected Manipulate.");
+  function number(row:string[]){
+    return control?boundConstant(row,[control.symbol],["("+control.value+")"]):constant(row);
+  }
   function point(row:string[]):SolidPoint{
     const [x,y,z]=items(row,"{",3).map(number);
     return [x,y,z];
@@ -83,6 +123,24 @@ export function runSolidCommand(source:string):NativeSolidScene{
     }
     if(shape==="Opacity"){style.opacity=unit(items(args,"[",1)[0]);return [];}
     const values=args.length===2&&args[0]==="["&&args[1]==="]"?[]:items(args,"[");
+    if(shape==="Show"){
+      if(!values.length||values.some(v=>v[0]!=="Graphics3D"))throw Error("Combine Graphics3D values with Show.");
+      return values.flatMap(v=>read(v,{...style}));
+    }
+    if(shape==="Translate"||shape==="Scale"||shape==="Rotate"){
+      const required=shape==="Rotate"?3:2;
+      if(values.length<required||values.length>required+(shape==="Translate"?0:1))throw Error("Invalid "+shape+" arguments.");
+      const children=read(values[0],{...style});
+      const delta:SolidPoint=shape==="Translate"?point(values[1]):[0,0,0];
+      const origin=values[required]?point(values[required]):midpoint(children);
+      const scale=shape==="Scale"?number(values[1]):1;
+      if(!(scale>0))throw Error("Use a positive uniform scale.");
+      const axis=shape==="Rotate"?normalize(point(values[2])):null,angle=axis?number(values[1]):0;
+      const turn=(v:SolidPoint)=>axis?rotate(v,axis,angle):v;
+      const map=(v:SolidPoint)=>axis||shape==="Scale"?add(origin,mul(turn(sub(v,origin)),scale)):add(v,delta);
+      return children.map(s=>({...s,center:map(s.center),axes:s.axes.map(turn) as SolidFrame,size:mul(s.size,scale),
+        ...(s.vertices?{vertices:s.vertices.map(map)}:{})}));
+    }
     if(shape==="Sphere"||shape==="Cuboid"){
       if(values.length>2)throw Error("Use up to two primitive arguments.");
       const a:SolidPoint=values.length?point(values[0]):[0,0,0];
@@ -114,11 +172,11 @@ export function runSolidCommand(source:string):NativeSolidScene{
     }
     throw Error("Unsupported 3D head "+shape+".");
   }
-  const objects=read(tokens,{});
+  const objects=read(body,{});
   if(!objects.length||objects.length>16)throw Error("Use 1 to 16 primitives.");
   for(const s of objects){
     if(s.size.some(x=>!(x>0))||[...s.center,...s.size,...(s.vertices??[]).flat()].some(x=>!Number.isFinite(x)||Math.abs(x)>1e9))
       throw Error("Use positive dimensions and finite coordinates within the 3D workspace.");
   }
-  return {kind:"Graphics3D",source,objects};
+  return {kind:"Graphics3D",source,objects,...(control?{control}:{})};
 }

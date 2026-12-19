@@ -1,7 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {runNativeCommand} from "../../../packages/core/src/nativeCommands";
-import {solidExamples,solidMeasures} from "../../../packages/core/src/nativeSolidCommands";
+import {solidExamples,solidMeasures,runSolidCommand} from "../../../packages/core/src/nativeSolidCommands";
 
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-10,a+" vs "+b);
 function scene(source:string){
@@ -31,4 +31,15 @@ it("resolves arbitrary axes, cone centroid and ordered planar primitives",()=>{
   assert.equal(solidMeasures(scene("Line[{{0,0,0},{1,2,3}}]").objects[0]),null);
   for(const s of ["Cylinder[{{0,0,0},{0,0,0}}]","Tube[{{1,0,0},{0,0,0}},0]",
     "Polygon[{{0,0,0},{1,0,0},{1,1,1},{0,1,0}}]","Line[{{1,2,3}}]"])assert.throws(()=>scene(s));
+});
+it("nests transforms in order, shares one pivot across a group and rebinds a radius",()=>{
+  const [a,b]=scene("Rotate[{Sphere[],Sphere[{4,0,0},1]},Pi/2,{0,0,1}]").objects;
+  near(a.center[1],-2);near(b.center[1],2);
+  const [c]=scene("Translate[Rotate[Scale[Sphere[{2,0,0},1],3],Pi/2,{0,0,2},{0,0,0}],{1,1,1}]").objects;
+  near(c.center[0],1);near(c.center[1],3);near(c.size[0],6);
+  assert.equal(scene(solidExamples[3]).objects.length,2);
+  near(runSolidCommand(solidExamples[4],4).objects[0].size[0],8);
+  assert.throws(()=>runSolidCommand(solidExamples[4],6));
+  assert.throws(()=>scene("Rotate[Sphere[],Pi,{0,0,0}]"));
+  assert.throws(()=>scene("Show[Graphics3D[Sphere[]],Graphics[Circle[]]]"));
 });
