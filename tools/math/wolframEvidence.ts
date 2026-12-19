@@ -85,7 +85,7 @@ async function qualify() {
   mkdirSync(directory,{recursive:true});
   const signal = controller.signal;
   const receipts: string[] = [];
-  async function check(name:string, run:()=>Promise<unknown>) {
+  async function check<T>(name:string, run:()=>Promise<T>) {
     signal.throwIfAborted();
     const started = Date.now();
     console.log("RUN",name);
@@ -101,6 +101,7 @@ async function qualify() {
     writeFileSync(path.join(directory,name+".json"),JSON.stringify(receipt,null,2)+"\n",{flag:"wx"});
     receipts.push(name);
     console.log("PASS",name);
+    return result;
   }
   await check("probe",async()=>{
     const probe = await probeWolframKernel(script,root,signal,true);
@@ -262,13 +263,13 @@ async function qualify() {
     return {parent:first.id,id:child.id,manifest:child.manifest};
   });
   if(engines){
-    const measured=await engineBench(["native","wolfram"],1,true,benchmarkWorker());
-    await check("engine-bench",async()=>{
-      if(measured.engines.some(row=>row.status!=="pass")||measured.engines[1].version!==numericVersion){
-        writeFileSync(path.join(directory,"engine-failures.json"),JSON.stringify(measured,null,2),{flag:"wx"});
+    const measured=await check("engine-bench",async()=>{
+      const report=await engineBench(["native","wolfram"],1,true,benchmarkWorker(owner,signal));
+      if(report.engines.some(row=>row.status!=="pass")||report.engines[1].version!==numericVersion){
+        writeFileSync(path.join(directory,"engine-failures.json"),JSON.stringify(report,null,2),{flag:"wx"});
         throw Error("Provider benchmark failed. Inspect engine-failures.json.");
       }
-      return measured;
+      return report;
     });
     await check("engine-readiness",async()=>{
       const runtime={version:numericVersion,available:true};

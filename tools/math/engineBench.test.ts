@@ -1,6 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {engineBench} from "./engineBench";
+import {benchmarkWorker} from "./benchmarkWorker";
 
 it("compares eligible fixtures, preserves failures and requires explicit Wolfram permission",async()=>{
   let calls=0;
@@ -18,4 +19,11 @@ it("compares eligible fixtures, preserves failures and requires explicit Wolfram
   assert.equal(report.engines[2].trials[0].status,"mismatch");
   assert.ok(report.engines[0].trials.every(t=>"verifyMs" in t&&t.verifyMs>=0));
   await assert.rejects(engineBench(["native","native"],1,false,async()=>null));
+});
+
+it("stops a cancelled evidence run before another worker can start",()=>{
+  const controller=new AbortController();
+  const dispatch=benchmarkWorker(undefined,controller.signal);
+  controller.abort();
+  assert.throws(()=>dispatch("wolfram",{method:"probe"}),{name:"AbortError"});
 });
