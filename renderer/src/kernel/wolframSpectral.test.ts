@@ -80,3 +80,32 @@ it("D-27 replays every sign and checks the boundary, saturation and complex cont
   assert.equal(readReferenceFile("bell",JSON.stringify(receipt)).result.passes,false);
   assert.throws(()=>compareReference("channels",wire));
 });
+
+it("D-28 compares circuit phase and numeric command components independently",()=>{
+  const wire=nativeReference("gates");
+  assert.equal(compareReference("gates",wire).count,158);
+  assert.ok(Math.abs(wire.series.stages[3*32+7]+.5)<1e-12);
+  assert.ok(Math.abs(wire.series.fidelity[3]-.36)<1e-12);
+  assert.equal(wire.series.commands[2],-2);
+  wire.series.commands[2]=2;
+  const result=compareReference("gates",wire);
+  assert.equal(result.passes,false);
+  assert.equal(result.groups.find(g=>!g.passes)?.field,"commands");
+});
+it("D-29 compares all subnormalized branches and rejects changed or cross-experiment evidence",()=>{
+  const wire=nativeReference("teleportation");
+  assert.equal(compareReference("teleportation",wire).count,1127);
+  for(const [i,p] of wire.grid.entries()){
+    assert.ok(Math.abs(wire.series.mean[i]-(1-p/2))<1e-12);
+    assert.ok(Math.abs(wire.series.command[i]-wire.series.mean[i])<1e-12);
+  }
+  assert.equal(wire.series.outcomes[(5*3+1)*4+1],0);
+  const receipt={schemaVersion:1,scope:"local-development",name:"teleportation",commit:"b".repeat(40),
+    runId:"d66493f3-d5c7-41e0-a8af-6a145304a4c1",result:{wire,passes:true}};
+  assert.ok(readReferenceFile("teleportation",JSON.stringify(receipt)).result.passes);
+  wire.series.blocks[3]+=1e-4;
+  assert.equal(readReferenceFile("teleportation",JSON.stringify(receipt)).result.passes,false);
+  assert.throws(()=>compareReference("gates",wire));
+  wire.series.blocks.pop();
+  assert.throws(()=>compareReference("teleportation",wire));
+});
