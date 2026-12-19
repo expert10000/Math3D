@@ -154,6 +154,13 @@ jobs:
           src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run build:web
+      - name: Retain the tested web build for local inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: math3d-web-preview-${{ github.sha }}
+          path: apps/web/dist/
+          retention-days: 1
+          if-no-files-found: error
       - run: npx playwright test --config playwright.kernel.config.ts --reporter=list,json
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: mk-web.json
