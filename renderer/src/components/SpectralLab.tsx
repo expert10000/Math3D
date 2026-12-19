@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {hermitianSpectrum,spectralExponential, type SpectralScalar} from "@math3d/core";
+import {hermitianSpectrum,spectralExponential,evolveSpectralState, type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./SpectralLab.css";
 
@@ -61,13 +61,14 @@ export function SpectralLab(){
         <p>Complex Jacobi · {result.sweeps} sweeps · relative residual {fmt(result.residual)} · orthogonality error {fmt(result.orthogonality)}</p>
         <small>Within a repeated level, any orthonormal basis of its eigenspace is valid.</small>
       </article>
-      <Dynamics spectrum={result}/>
+      <Trajectory spectrum={result}/>
     </>}
   </section>;
 }
 
-function Dynamics({spectrum}:{spectrum:Spectrum}){
-  const [time,setTime]=useState("1");
+function Dynamics({spectrum,linkedTime}:{spectrum:Spectrum;linkedTime?:number}){
+  const [manual,setTime]=useState("1");
+  const time=linkedTime===undefined?manual:String(linkedTime);
   const [unitary,setUnitary]=useState(true);
   const [cell,setCell]=useState(0);
   const data=useMemo(()=>{
@@ -85,7 +86,7 @@ function Dynamics({spectrum}:{spectrum:Spectrum}){
       <label>Evolution operator <select value={unitary?"U":"E"} onChange={e=>setUnitary(e.target.value==="U")}>
         <option value="U">exp(−itH)</option><option value="E">exp(tH)</option>
       </select></label>
-      <label>Matrix time <input type="number" step="any" value={time} onChange={e=>setTime(e.target.value)}/></label>
+      <label>Matrix time <input type="number" step="any" readOnly={linkedTime!==undefined} value={time} onChange={e=>setTime(e.target.value)}/></label>
     </div>
     {data.error&&<p role="alert">{data.error}</p>}
     {result&&<>
@@ -104,4 +105,67 @@ function Dynamics({spectrum}:{spectrum:Spectrum}){
         {result.unitarity!==null&&" · unitarity error "+fmt(result.unitarity)}</p>
     </>}
   </article>;
+}
+
+function Trajectory({spectrum}:{spectrum:Spectrum}){
+  const [initial,setInitial]=useState(JSON.stringify(spectrum.values.map((_,i)=>Number(i===0))));
+  const [duration,setDuration]=useState("3.141592653589793");
+  const [index,select]=useState(0);
+  const [focus,setFocus]=useState(0);
+  const [run,setRun]=useState<ReturnType<typeof evolveSpectralState>>();
+  const [error,setError]=useState("");
+  const sample=run?.samples[index];
+  function reset(){setRun(undefined);setError("");select(0);}
+  function evolve(){
+    reset();
+    try{
+      const input=JSON.parse(initial);
+      const data=evolveSpectralState(spectrum.matrix,input,Number(duration));
+      setRun(data);
+      recordStudy("Multi-state evolution",{matrix:spectrum.matrix,input,end:Number(duration)},
+        {normDrift:data.normDrift,energyDrift:data.energyDrift,endpointError:data.endpointError,
+          final:data.samples.at(-1)},"numerical-agreement");
+    }catch(e){setError(String(e));}
+  }
+  const colour=(i:number)=>"hsl("+(i*137+186)%360+" 71% 44%)";
+  return <>
+    <Dynamics spectrum={spectrum} linkedTime={sample?.time}/>
+    <article>
+      <h3>Multi-state quantum explorer</h3>
+      <p>Constant H · ℏ = 1 · dimensionless time · unit norm</p>
+      <label>Initial amplitudes<textarea rows={2} maxLength={1500} value={initial}
+        onChange={e=>{reset();setInitial(e.target.value);}}/></label>
+      <div className="sl-bar">
+        <label>Duration <input type="number" step="any" value={duration} onChange={e=>{reset();setDuration(e.target.value);}}/></label>
+        <button type="button" className="lab-run" onClick={evolve}>Evolve amplitudes</button>
+        {run&&<button type="button" onClick={reset}>Unlink time</button>}
+      </div>
+      {error&&<p role="alert">{error}</p>}
+      {run&&sample&&<>
+        <div className="sl-bar">{sample.probabilities.map((p,i)=><button type="button" key={i}
+          style={{borderBottom:"4px solid "+colour(i)}} aria-pressed={i===focus} onClick={()=>setFocus(i)}>
+          P({i}) = {fmt(p)}</button>)}</div>
+        <svg viewBox="0 0 480 196" role="img" aria-label="State probabilities against time" style={{width:"100%",cursor:"crosshair"}}
+          onPointerDown={e=>{
+            const box=e.currentTarget.getBoundingClientRect();
+            select(Math.min(128,Math.max(0,Math.round(((e.clientX-box.left)*480/box.width-28)/440*128))));
+          }}>
+          {[0,.5,1].map(p=><g key={p}><text x={2} y={172-152*p} fill="currentColor" fontSize={12}>{p}</text>
+            <path d={"M28 "+(168-152*p)+"H468"} stroke="currentColor" opacity=".22"/></g>)}
+          {sample.state.map((_,i)=>i).sort((a,b)=>Number(a===focus)-Number(b===focus)).map(i=>
+            <polyline key={i} points={run.samples.map((s,k)=>[28+440*k/128,168-152*s.probabilities[i]].join(",")).join(" ")}
+              stroke={colour(i)} opacity={i===focus?1:.45} strokeWidth={i===focus?3:2} fill="none"/>)}
+          <path d={"M"+(28+440*index/128)+" 10V170"} stroke="currentColor" strokeDasharray="4 3"/>
+          <circle cx={28+440*index/128} cy={168-152*sample.probabilities[focus]} r={5} fill={colour(focus)}/>
+          <text x="28" y="188" fill="currentColor" fontSize={12}>0</text>
+          <text x="468" y="188" textAnchor="end" fill="currentColor" fontSize={12}>{fmt(Number(duration))}</text>
+        </svg>
+        <label>Linked time sample <input type="range" min={0} max={128} value={index} style={{width:"100%"}}
+          onChange={e=>select(Number(e.target.value))}/></label>
+        <p>t = {fmt(sample.time)} · energy {fmt(sample.energy)} · norm squared {fmt(sample.normSquared)}</p>
+        <Vector entries={sample.state}/>
+        <p>Maximum norm drift {fmt(run.normDrift)} · energy drift {fmt(run.energyDrift)} · endpoint error {fmt(run.endpointError)}</p>
+      </>}
+    </article>
+  </>;
 }

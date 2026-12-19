@@ -80,6 +80,7 @@ export function qualify(dir,sha){
   const sourceTests=checkTests(source("mk-e-desktop.json"),[...desktop,
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
   const web=checkTests(read("mk-web","mk-web.json"),[
+    "linked spectral studies follow a three-state transfer and clear stale results",
     "Pauli X links the probability and Bloch plots and restores the selected sample",
     "Journey builder opens pins without execution and replays a linked child",
     "Architecture Explorer shares the full calculator and notebook with main navigation",

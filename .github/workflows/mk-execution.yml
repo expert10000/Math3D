@@ -129,6 +129,7 @@ jobs:
           src/kernel/kernelLab.test.ts src/kernel/mathNotebook.test.ts
           src/kernel/fieldStudy.test.ts src/projects/fieldStudyProject.test.ts
           src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
+          src/math/spectralDynamics.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts
           src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts

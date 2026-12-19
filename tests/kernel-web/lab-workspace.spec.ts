@@ -115,3 +115,23 @@ test("Journey builder opens pins without execution and replays a linked child",a
   await expect(panel.getByText("Replay matched",{exact:true})).toBeVisible();
   await expect(panel.getByText(/^Parent sha256:/)).toBeVisible();
 });
+
+test("linked spectral studies follow a three-state transfer and clear stale results",async({page})=>{
+  await page.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Spectral"}).click();
+  const panel=page.getByRole("region",{name:"Spectral laboratory"});
+  await panel.getByRole("button",{name:"Complex coupling"}).click();
+  await panel.getByRole("button",{name:"Resolve spectrum"}).click();
+  await panel.getByRole("button",{name:/^λ2/}).click();
+  await expect(panel.getByText(/^Eigenvector 2/)).toBeVisible();
+  await panel.getByLabel("Duration").fill(String(Math.PI/Math.SQRT2));
+  await panel.getByRole("button",{name:"Evolve amplitudes"}).click();
+  await panel.getByLabel("Linked time sample").press("End");
+  await expect(panel.getByRole("button",{name:"P(2) = 1",exact:true})).toBeVisible();
+  await expect(panel.getByLabel("Matrix time")).toHaveValue(String(Math.PI/Math.SQRT2));
+  await panel.getByRole("button",{name:"Row 2, column 0"}).click();
+  await expect(panel.getByText(/^A\[2, 0\]/)).toBeVisible();
+  await panel.getByLabel("Hermitian matrix H").fill("[[0,1],[0,0]]");
+  await expect(panel.getByRole("img",{name:"State probabilities against time"})).toHaveCount(0);
+  await panel.getByRole("button",{name:"Resolve spectrum"}).click();
+  await expect(panel.getByRole("alert")).toContainText("conjugate transpose");
+});
