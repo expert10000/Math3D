@@ -53,6 +53,7 @@ if(process.argv.includes("--solids3d"))references.push("solids3d");
 if(process.argv.includes("--transforms3d"))references.push("transforms3d");
 if(process.argv.includes("--derivatives"))references.push("derivatives");
 if(process.argv.includes("--polynomials"))references.push("polynomials");
+if(process.argv.includes("--rationals"))references.push("rationals");
 const routing=process.argv.includes("--routing");
 const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
@@ -74,7 +75,8 @@ const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":famil
   (references.includes("surfaceplots")?" + D-30":"")+(references.includes("surfaceatlas")?" + D-31":"")+
   (references.includes("graphplots")?" + D-32":"")+(references.includes("graphcontrols")?" + D-33":"")+
   (references.includes("solids3d")?" + D-34":"")+(references.includes("transforms3d")?" + D-35":"")+
-  (references.includes("derivatives")?" + D-36":"")+(references.includes("polynomials")?" + D-37":"");
+  (references.includes("derivatives")?" + D-36":"")+(references.includes("polynomials")?" + D-37":"")+
+  (references.includes("rationals")?" + D-38":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);

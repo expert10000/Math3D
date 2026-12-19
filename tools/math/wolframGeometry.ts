@@ -5,6 +5,7 @@ import {admitWolfram} from "../../src/main/wolfram/dispatch";
 import {runLocalWolfram} from "../../src/main/wolfram/localProcess";
 
 const filenames={
+  rationals:"rationals.wls",
   derivatives:"derivatives.wls",polynomials:"polynomials.wls",
   solids3d:"solids3d.wls",transforms3d:"transforms3d.wls",
   graphplots:"graphplots.wls",graphcontrols:"graphcontrols.wls",

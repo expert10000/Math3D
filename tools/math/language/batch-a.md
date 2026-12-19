@@ -35,3 +35,7 @@ The inspector separates machine approximations from exact values. Switching assu
 ### MK-I54 Recompute editable Factor and Simplify cells through Notebook
 
 Admit only pure polynomial operations within Notebook limits and keep assumptions from being dropped. Ten command and notebook tests and two evidence checks passed. Require all three new browser journeys in kernel qualification.
+
+### Wolfram D-38 Compare reduced numerators, denominators and exact fraction sums
+
+Nine half-integer grid points and 27 checks. The native reference and corrupted denominator tests passed alongside the other 15 comparison tests. Live verification requires the optional engine.
