@@ -32,3 +32,13 @@
 #kernel-lab-workspace .dm-tomo input[type=number] {box-sizing:border-box;min-width:0;width:100%;max-width:145px;display:block;font:inherit;padding:5px}
 .dm-tomo svg {width:100%;max-width:470px;display:block;margin:auto}
 .dm-tomo table[aria-label="Reconstructed density matrix"] {font:13px/1.6 monospace;background:var(--arch-node);border-inline:2px solid currentColor}
+
+.dm-pair-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:18px;margin-top:12px}
+.dm-pair-grid>div {min-width:0}
+.dm-pair-grid h4 {margin:8px 0}
+.dm-pair-grid table {font-size:13px}
+.dm-pair-grid table th:first-child {width:11%}
+.dm-pair-grid tbody tr:hover {background:var(--arch-node)}
+.dm-pair-grid label {font-size:13px}
+#kernel-lab-workspace .dm-pair td input[type=number] {appearance:textfield;font-size:12px;padding:4px 1px;text-align:center}
+.dm-pair td input::-webkit-inner-spin-button,.dm-pair td input::-webkit-outer-spin-button {appearance:none;margin:0}
