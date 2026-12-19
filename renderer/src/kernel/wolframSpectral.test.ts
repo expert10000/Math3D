@@ -29,3 +29,17 @@ it("validates basis, time grid, finite values, shape and tolerance",()=>{
   data.series.operators[1]=NaN;
   assert.throws(()=>compareReference("spectral",data));
 });
+
+it("checks mixed-state spectra and detects a subsystem swap in the asymmetric probe",()=>{
+  const data=nativeReference("density");
+  for(const [i,p] of data.grid.entries()){
+    assert.ok(Math.abs(data.series.negativity[i]-Math.max(0,.5-.75*p))<1e-12);
+    assert.ok(Math.abs(data.series.purity[i]-(1-1.5*p+.75*p*p))<1e-12);
+  }
+  assert.equal(compareReference("density",data).count,336);
+  const {reducedA,reducedB}=data.series;
+  data.series.reducedA=reducedB;
+  data.series.reducedB=reducedA;
+  assert.equal(compareReference("density",data).passes,false);
+  assert.throws(()=>compareReference("spectral",data));
+});

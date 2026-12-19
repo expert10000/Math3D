@@ -1,12 +1,28 @@
-import {evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
+import {densityFromState,reduceDensity,densityEntanglement,evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
 
-export type ReferenceKind="spectral";
+export type ReferenceKind="spectral"|"density";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
 const xx=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
+  if(kind==="density"){
+    const q=Math.SQRT1_2,grid=[0,1/3,1/2,2/3,1];
+    const states=grid.map(noise=>densityFromState([q,0,0,[0,-q]],noise));
+    states.push(densityFromState([q,0,[0,q],0]));
+    const parts=states.map(s=>reduceDensity(s.matrix,2));
+    const witnesses=states.map(s=>densityEntanglement(s.matrix,2));
+    const series:Series={
+      joint:states.flatMap(s=>s.matrix.flat(2)),
+      reducedA:parts.flatMap(s=>s.a.matrix.flat(2)),
+      reducedB:parts.flatMap(s=>s.b.matrix.flat(2)),
+      purity:states.map(s=>s.purity),entropy:states.map(s=>s.entropy),
+      mutualInformation:parts.map(s=>s.mutualInformation),
+      partialSpectrum:witnesses.flatMap(w=>w.values),negativity:witnesses.map(w=>w.negativity)
+    };
+    return {version:1,fixture:"Bell-noise/product",basis:[...basis],digits:15,grid,series};
+  }
   const grid=Array.from({length:5},(_,i)=>i*Math.PI/8);
   const samples=evolveSpectralState(xx,[1,0,0,0],Math.PI/2,5).samples;
   const series:Series={

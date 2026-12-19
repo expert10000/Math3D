@@ -39,6 +39,7 @@ import type { Request } from "../../packages/core/src/mathExecution";
 
 const references:ReferenceKind[]=[];
 if(process.argv.includes("--spectral"))references.push("spectral");
+if(process.argv.includes("--density"))references.push("density");
 const engines=process.argv.includes("--engines");
 const pinned=process.argv.includes("--pinned-journey");
 const quantum=process.argv.includes("--quantum");
@@ -53,7 +54,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"")+(references.includes("spectral")?" + D-21":"")+(references.includes("density")?" + D-22":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
