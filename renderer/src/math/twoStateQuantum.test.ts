@@ -11,3 +11,24 @@ it("validates Hermiticity, normalization, units, basis and time budget",()=>{
   x.matrix=[[[2,0],[0,-3]],[[0,3],[2,0]]];
   assert.deepEqual(twoStateSpectrum(x).energies,[-1,5]);
 });
+
+import {propagateTwoState} from "../../../packages/core/src/twoStateQuantum";
+it("reproduces Pauli X transition probabilities, amplitudes and Bloch orientation",()=>{
+  const r=propagateTwoState(pauliXStudy());
+  for(const s of r.samples){
+    assert.ok(Math.abs(s.p1-Math.sin(s.time)**2)<1e-14);
+    assert.ok(Math.abs(s.state[1][1]+Math.sin(s.time))<1e-14);
+    assert.ok(Math.abs(s.bloch[1]+Math.sin(2*s.time))<1e-14);
+  }
+  assert.ok(r.normDrift<1e-14&&r.energyDrift<1e-14);
+});
+it("handles Pauli Y and a degenerate spectrum with a nonzero global phase",()=>{
+  const input=pauliXStudy();
+  input.matrix=[[[0,0],[0,-1]],[[0,1],[0,0]]];
+  assert.ok(Math.abs(propagateTwoState(input).samples[4].state[1][0]-1)<1e-13);
+  input.matrix=[[[1,0],[0,0]],[[0,0],[1,0]]];
+  const r=propagateTwoState(input);
+  assert.equal(r.gap,0);
+  assert.equal(r.samples[4].state[0][1],-1);
+  assert.equal(r.samples[4].p1,0);
+});

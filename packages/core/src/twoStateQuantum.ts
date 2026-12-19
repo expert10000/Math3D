@@ -42,3 +42,32 @@ export function twoStateSpectrum(raw:unknown){
   const radius=Math.hypot(x,y,z);
   return {input,centre,x,y,z,radius,energies:[centre-radius,centre+radius],gap:2*radius};
 }
+
+function observe(state:TwoState,h:ReturnType<typeof twoStateSpectrum>){
+  const [[a,b],[c,d]]=state;
+  const p0=norm2(state[0]),p1=norm2(state[1]);
+  const bloch=[2*(a*c+b*d),2*(a*d-b*c),p0-p1];
+  const energy=h.centre*(p0+p1)+h.x*bloch[0]+h.y*bloch[1]+h.z*bloch[2];
+  return {state,p0,p1,bloch,energy,norm:p0+p1};
+}
+
+/** Constant Hamiltonian propagator. Keep the global phase for amplitude comparisons. */
+export function propagateTwoState(raw:unknown){
+  const h=twoStateSpectrum(raw);
+  const {input,centre,radius,x,y,z}=h;
+  const [[a,b],[c,d]]=input.initial;
+  const action:TwoState=[[z*a+x*c+y*d,z*b+x*d-y*c],[x*a-y*b-z*c,x*b+y*a-z*d]];
+  const samples=input.times.map(time=>{
+    const f=Math.cos(radius*time),s=radius*time<1e-8?time:Math.sin(radius*time)/radius;
+    const co=Math.cos(centre*time),si=Math.sin(centre*time);
+    function amplitude(i:0|1):Amplitude{
+      const re=f*input.initial[i][0]+s*action[i][1],im=f*input.initial[i][1]-s*action[i][0];
+      return [co*re+si*im,co*im-si*re];
+    }
+    return {time,...observe([amplitude(0),amplitude(1)],h)};
+  });
+  const drift=(key:"norm"|"energy")=>Math.max(...samples.map(v=>Math.abs(v[key]-samples[0][key])));
+  const normDrift=drift("norm"),energyDrift=drift("energy");
+  if(!(normDrift<=1e-10&&energyDrift<=1e-9))throw Error("Conservation check failed.");
+  return {input,energies:h.energies,gap:h.gap,samples,normDrift,energyDrift};
+}
