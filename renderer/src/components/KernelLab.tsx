@@ -27,7 +27,7 @@ import { MathCheck } from "./MathCheck";
 
 const Surface = React.lazy(async()=>({default:(await import("./SurfaceViewer")).SurfaceViewer}));
 const engines={auto:"Automatic",native:"Math3D Native",sage:"SageMath",python:"Python Scientific",wolfram:"Wolfram Engine"};
-type Props={onCell?:(input:LabInput)=>void;onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
+type Props={separateStudies?:boolean;onCell?:(input:LabInput)=>void;onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
 const id=()=>crypto.randomUUID();
 
 function workbook(snapshot:Snapshot,formula:string|null):Workbook {
@@ -125,6 +125,13 @@ function Result({snapshot,onCell,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:
   </article>;
 }
 
+export function LabStudies(){
+  return <section className="kernel-lab" aria-label="Interactive studies">
+    <div><MatrixExplorer/><NativeNumerics/><OptimizationExplorer/></div>
+    <div><OdeExplorer/><GeometryExperiments/></div>
+  </section>;
+}
+
 export function KernelLab(props:Props) {
   const {policy,inventory,scanning}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
   const [input,setInput]=useState<LabInput>(initial);
@@ -201,8 +208,7 @@ export function KernelLab(props:Props) {
         {notice&&<p role="status">{notice}</p>}
       </form>
       <ExactStudies/>
-      <NativeNumerics/>
-      <GeometryExperiments/>
+      {!props.separateStudies&&<><NativeNumerics/><GeometryExperiments/></>}
       <WolframTransfer onGraph={props.onGraph}/>
       <CatenoidStudyPanel onWorkbook={props.onWorkbook}/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
@@ -224,10 +230,7 @@ export function KernelLab(props:Props) {
         {choices.filter(c=>c.reason).map(({p,reason})=><p key={p}>{engines[p]} · {reason}</p>)}
       </article>}
       <NativeStudyComparison key={JSON.stringify([input,policy])} request={parsed.request} policy={policy} inventory={inventory}/>
-      <MatrixExplorer/>
-      <OdeExplorer/>
-      <OptimizationExplorer/>
-      <StudyHistory saved={history}/>
+      {!props.separateStudies&&<><MatrixExplorer/><OdeExplorer/><OptimizationExplorer/><StudyHistory saved={history}/></>}
       <TorusExample/>
     </div>
   </section>;
