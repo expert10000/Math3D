@@ -59,3 +59,16 @@ export function reduceDensity(raw:unknown,dA:number){
   if(mutualInformation < -1e-10)throw Error("Reduced states violate entropy subadditivity.");
   return {joint,a,b,dA,dB,mutualInformation:Math.max(0,mutualInformation)};
 }
+
+/** Numerical partial transpose on B. A zero negativity does not establish separability in general. */
+export function densityEntanglement(raw:unknown,dA:number){
+  const {matrix}=inspectDensity(raw),n=matrix.length,dB=dimensions(n,dA);
+  const transpose=grid(n,(i,j)=>matrix[i-i%dB+j%dB][j-j%dB+i%dB]);
+  const {values,residual}=hermitianSpectrum(transpose);
+  const negativity=values.reduce((s,v)=>s+Math.max(0,-v),0);
+  const logNegativity=Math.log2(1+2*negativity);
+  const negative=values[0]<-tolerance;
+  const sufficient=Math.min(dA,dB)===2&&Math.max(dA,dB)<=3;
+  const verdict=negative?"Entangled":sufficient?"Consistent with separability":"Inconclusive";
+  return {transpose,values,negativity,logNegativity,negative,sufficient,tolerance,residual,verdict};
+}

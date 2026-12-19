@@ -1,6 +1,6 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
-import {densityFromState,inspectDensity,reduceDensity} from "../../../packages/core/src/quantumDensity";
+import {densityFromState,inspectDensity,reduceDensity,densityEntanglement} from "../../../packages/core/src/quantumDensity";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const half=Math.SQRT1_2;
@@ -29,4 +29,21 @@ it("traces either factor of a complex 2 × 3 product state in the declared order
 it("distinguishes joint and subsystem entropy for a pure entangled state",()=>{
   const r=reduceDensity(densityFromState(bell).matrix,2);
   near(r.a.entropy,1);near(r.b.entropy,1);near(r.joint.entropy,0);near(r.mutualInformation,2);
+});
+
+it("resolves the Bell mixture threshold and reports the partial-transpose witness",()=>{
+  for(const noise of [0,.5,2/3-1e-6,2/3,2/3+1e-6,1]){
+    const r=densityEntanglement(densityFromState(bell,noise).matrix,2);
+    near(r.values[0],(3*noise-2)/4);near(r.negativity,Math.max(0,(2-3*noise)/4));
+    assert.equal(r.negative,noise<2/3);
+    if(!noise)near(r.logNegativity,1);
+  }
+  const correlated=inspectDensity([[.5,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,.5]]);
+  near(reduceDensity(correlated.matrix,2).mutualInformation,1);
+  near(densityEntanglement(correlated.matrix,2).negativity,0);
+});
+it("does not claim separability for positive partial transpose in higher dimensions",()=>{
+  const rho=densityFromState([1,...Array(8).fill(0)],1).matrix;
+  assert.equal(densityEntanglement(rho,3).verdict,"Inconclusive");
+  assert.throws(()=>densityEntanglement(rho,2));
 });
