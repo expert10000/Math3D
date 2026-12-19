@@ -30,3 +30,5 @@
 .dm-tomo table {width:100%;max-width:620px;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .dm-tomo td,.dm-tomo th {padding:6px 3px;text-align:center;border-bottom:1px solid var(--arch-border)}
 #kernel-lab-workspace .dm-tomo input[type=number] {box-sizing:border-box;min-width:0;width:100%;max-width:145px;display:block;font:inherit;padding:5px}
+.dm-tomo svg {width:100%;max-width:470px;display:block;margin:auto}
+.dm-tomo table[aria-label="Reconstructed density matrix"] {font:13px/1.6 monospace;background:var(--arch-node);border-inline:2px solid currentColor}

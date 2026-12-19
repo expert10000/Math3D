@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {sampleQubit,tomographyAxes,type SpectralScalar} from "@math3d/core";
+import {assessTomography,sampleQubit,tomographyAxes,type SpectralScalar} from "@math3d/core";
 
 type Input={matrix:SpectralScalar[][];target:number};
 type Rows={plus:string;minus:string}[];
@@ -22,7 +22,13 @@ function Experiment({matrix,target}:Input){
     try{return {value:sampleQubit(matrix,target,read(budget),read(seed))};}
     catch(e){return {error:String(e)};}
   },[matrix,target,manual,budget,seed]);
-  const rows=manual??sample?.value?.counts.map(c=>({plus:String(c.plus),minus:String(c.minus)}));
+  const rows=useMemo(()=>manual??sample?.value?.counts.map(c=>({plus:String(c.plus),minus:String(c.minus)})),[manual,sample]);
+  const analysis=useMemo(()=>{
+    if(!rows)return;
+    const counts=rows.map(c=>({plus:read(c.plus),minus:read(c.minus)}));
+    try{return {counts,value:assessTomography(counts,.95,sample?.value?.reference.state.matrix)};}
+    catch(e){return {error:String(e)};}
+  },[rows,sample]);
   return <>
     <h4>Pauli measurements</h4>
     <p>{manual?"Manual counts are independent of the prepared state. Each row may have its own total.":
@@ -50,5 +56,50 @@ function Experiment({matrix,target}:Input){
           <td>{Number.isFinite(total)?total:"—"}</td></tr>;
       })}</tbody>
     </table>}
+    {analysis?.error&&<p role="alert">{analysis.error}</p>}
+    {analysis?.value&&<Estimate result={analysis.value}/>}
   </>;
+}
+
+type Assessment=ReturnType<typeof assessTomography>;
+const complex=([x,y]:SpectralScalar)=>fmt(x)+(Math.abs(y)<1e-12?"":(y<0?" − ":" + ")+fmt(Math.abs(y))+"i");
+function Estimate({result}:{result:Assessment}){
+  const {fit,comparison}=result;
+  const x=(v:number)=>154+116*v;
+  return <div className="dm-readouts">
+    <div>
+      <h4>Bloch coordinates</h4>
+      <svg viewBox="0 0 310 160" role="img" aria-label="Observed and reconstructed Bloch coordinates">
+        <g fontSize="11" fill="currentColor">
+          {[-1,0,1].map(n=><g key={n}>
+            <text x={x(n)} y="14" textAnchor="middle">{n}</text>
+            <line x1={x(n)} x2={x(n)} y1="20" y2="151" stroke="currentColor" opacity=".22" strokeDasharray="3 4"/>
+          </g>)}
+          {tomographyAxes.map((a,i)=><g key={a} transform={"translate(0 "+(42+43*i)+")"}>
+            <text x="12" y="4">{a}</text>
+            <line x1={x(-1)} x2={x(1)} stroke="currentColor" opacity=".3"/>
+            <circle cx={x(fit.raw[i])} cy="-7" r="4" fill="none" stroke="currentColor" strokeWidth="1.5"/>
+            <circle cx={x(fit.vector[i])} cy="6" r="4" fill="var(--arch-accent)"/>
+            {comparison&&<path d="M0 -6V6" transform={"translate("+x(comparison.vector[i])+" 0)"} stroke="#d17c28" strokeWidth="2.5"/>}
+          </g>)}
+        </g>
+      </svg>
+      <small>Open circles show measurements. Filled circles show the physical estimate.
+        {comparison&&" Orange ticks mark the simulated state."}</small>
+      <p>Raw · ({fit.raw.map(fmt).join(", ")})<br/>Fit · ({fit.vector.map(fmt).join(", ")})</p>
+    </div>
+    <div>
+      <h4>Reconstructed density matrix</h4>
+      <table aria-label="Reconstructed density matrix"><tbody>
+        {fit.state.matrix.map((row,i)=><tr key={i}>{row.map((z,j)=><td key={j}>{complex(z)}</td>)}</tr>)}
+      </tbody></table>
+      <div className="dm-metrics">
+        <div>Raw length<strong>{fmt(fit.length)}</strong></div>
+        <div>Purity<strong>{fmt(fit.state.purity)}</strong></div>
+      </div>
+      <p>{fit.correction>1e-12?"Outside the Bloch sphere. Radial projection moved the estimate by "+fmt(fit.correction)+".":
+        "The measured vector lies inside or on the Bloch sphere."}</p>
+      <small>Unweighted least squares gives each axis equal weight, even with different shot counts.</small>
+    </div>
+  </div>;
 }
