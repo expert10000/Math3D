@@ -414,3 +414,5 @@ export * from "./qubitTomography";
 export * from "./pairTomography";
 export * from "./bellCorrelations";
 export * from "./bellCommands";
+export * from "./quantumTeleportation";
+export * from "./nativeCommands";

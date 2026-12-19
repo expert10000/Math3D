@@ -1,3 +1,4 @@
+import {TeleportationLab} from "./TeleportationLab";
 import {BellExplorer} from "./BellExplorer";
 import {ChannelStudy} from "./ChannelStudy";
 import {useMemo,useState} from "react";
@@ -90,6 +91,7 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
     </article>
     {rho&&<DensityView rho={rho}/>}
     {rho?.matrix.length===4&&<article className="dm-bell-panel"><BellExplorer matrix={rho.matrix}/></article>}
+    {rho?.matrix.length===4&&<TeleportationLab matrix={rho.matrix}/>}
     {rho&&rho.matrix.length>1&&Number.isInteger(Math.log2(rho.matrix.length))&&<ChannelStudy key={rho.matrix.length} input={rho}/>}
     {parts?.value&&<Subsystems parts={parts.value}/>}
     {parts?.witness&&<Witness witness={parts.witness}/>}

@@ -11,6 +11,13 @@ on:
       - "packages/core/src/qubitTools.ts"
       - "packages/core/src/pairTomography.ts"
       - "packages/core/src/bell*.ts"
+      - "packages/core/src/quantumTeleportation.ts"
+      - "packages/core/src/nativeCommands.ts"
+      - "renderer/src/components/KernelLabWorkspace.tsx"
+      - "renderer/src/components/NativeCommandCell.*"
+      - "renderer/src/components/TeleportationLab.*"
+      - "renderer/src/math/quantumTeleportation.test.ts"
+      - "renderer/src/math/nativeCommands.test.ts"
       - "renderer/src/components/BellExplorer.tsx"
       - "renderer/src/math/bell*.test.ts"
       - "renderer/src/components/PairTomography.tsx"
@@ -33,6 +40,9 @@ on:
       - "wolfram/density.wls"
       - "wolfram/channels.wls"
       - "wolfram/bell.wls"
+      - "wolfram/gates.wls"
+      - "wolfram/teleportation.wls"
+      - "renderer/src/kernel/wolframTeleportation.ts"
       - "renderer/src/kernel/wolframPairs.ts"
       - "tools/math/wolframEvidence.ts"
       - "tools/math/wolframGeometry.ts"
@@ -65,6 +75,13 @@ on:
       - "packages/core/src/qubitTools.ts"
       - "packages/core/src/pairTomography.ts"
       - "packages/core/src/bell*.ts"
+      - "packages/core/src/quantumTeleportation.ts"
+      - "packages/core/src/nativeCommands.ts"
+      - "renderer/src/components/KernelLabWorkspace.tsx"
+      - "renderer/src/components/NativeCommandCell.*"
+      - "renderer/src/components/TeleportationLab.*"
+      - "renderer/src/math/quantumTeleportation.test.ts"
+      - "renderer/src/math/nativeCommands.test.ts"
       - "renderer/src/components/BellExplorer.tsx"
       - "renderer/src/math/bell*.test.ts"
       - "renderer/src/components/PairTomography.tsx"
@@ -87,6 +104,9 @@ on:
       - "wolfram/density.wls"
       - "wolfram/channels.wls"
       - "wolfram/bell.wls"
+      - "wolfram/gates.wls"
+      - "wolfram/teleportation.wls"
+      - "renderer/src/kernel/wolframTeleportation.ts"
       - "renderer/src/kernel/wolframPairs.ts"
       - "tools/math/wolframEvidence.ts"
       - "tools/math/wolframGeometry.ts"
@@ -212,6 +232,7 @@ jobs:
           src/math/spectralDynamics.test.ts src/math/quantumDensity.test.ts src/math/quantumChannels.test.ts src/math/quantumProcess.test.ts
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
+          src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
           src/kernel/engineHealth.test.ts src/kernel/engineRoute.test.ts
           src/math/twoStateQuantum.test.ts src/projects/quantumLabProject.test.ts
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts

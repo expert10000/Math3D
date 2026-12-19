@@ -1,0 +1,10 @@
+.tp-lab {grid-column:1/-1}
+.tp-lab>div {margin-top:12px}
+.tp-lab svg {display:block;width:100%;max-width:450px;margin:auto}
+.tp-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr));gap:16px}
+.tp-controls label,.tp-controls input {min-width:0}
+.tp-branches {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr));gap:6px;margin-bottom:12px}
+.tp-probs {padding:8px 0}
+.tp-probs>div {display:grid;grid-template-columns:5ch 1fr 10ch;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.tp-probs span {background:var(--arch-node)}
+.tp-probs i {display:block;height:7px;background:var(--arch-accent)}

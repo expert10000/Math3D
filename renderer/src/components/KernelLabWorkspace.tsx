@@ -1,3 +1,4 @@
+import {NativeCommandCell} from "./NativeCommandCell";
 import {DensityLab,type DensitySeed} from "./DensityLab";
 import {SpectralLab} from "./SpectralLab";
 import {QuantumLab} from "./QuantumLab";
@@ -10,7 +11,7 @@ import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
-const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Notebook", "History"] as const;
+const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
@@ -78,6 +79,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, init
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
+    <div hidden={view!=="Commands"}><NativeCommandCell/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}

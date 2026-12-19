@@ -3,6 +3,12 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density";
 const experiments={
+  gates:{title:"D-28 · Gates",input:"|00⟩ → H → CNOT → S",detail:"Four circuit snapshots, five squared fidelities and nine numeric cell examples. Gate order follows the wire labels from left to right.",
+    native:"Density updates, qubit determinants and the native command evaluator",
+    external:"Exact ket evolution, product spectra and numeric commands",lab:"Density"},
+  teleportation:{title:"D-29 · Teleportation",input:"Three messages × seven resources",detail:"Four noise levels on Φ+ followed by a phased pair, a product and a partially entangled pair. Outcomes are ordered 00, 01, 10, 11.",
+    native:"CNOT and H, measurement blocks and conditional X and Z",
+    external:"Bell projections and a six-state mean",lab:"Density"},
   channels:{title:"D-26 · Channels",input:"Local channels and fixed Pauli counts",detail:"Dephasing, relaxation and depolarization in order. Choi uses the first qubit and the phased Bell probe uses the second. Includes two single and two joint reconstructions.",
     native:"Kraus maps, six probes, linear inversion and physical projection",
     external:"Direct channel matrices and analytic reference states",lab:"Density"},
@@ -23,7 +29,7 @@ export function ArchitectureReferences({open}:{open?:(kind:LabTarget)=>void}){
   const [kind,choose]=useState<ReferenceKind>("spectral");
   return <section className="arch-ref" aria-label="Quantum reference checks">
     <div className="architecture-nav-actions">
-      {(["spectral","density","channels","bell"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -62,7 +68,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis 00, 01, 10, 11</p>
         {open&&<button type="button" onClick={()=>open(kind==="spectral"?"spectral":"density")}>Open {info.lab} example</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
