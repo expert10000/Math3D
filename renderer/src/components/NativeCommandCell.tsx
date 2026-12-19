@@ -1,5 +1,6 @@
 import {useState} from "react";
-import {bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
+import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
+import {surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./NativeCommandCell.css";
 
@@ -17,23 +18,30 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context}:{context?:NativeCommandContext}){
+export function NativeCommandCell({context,onOpen}:{context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const [source,edit]=useState<string>(examples[0]);
-  const [last,store]=useState<{context?:NativeCommandContext;value?:string;error?:string}>();
+  const [radii,setRadii]=useState<number[]>();
+  const [last,store]=useState<{context?:NativeCommandContext;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
-  function change(s:string){edit(s);store(undefined);}
+  function change(s:string){edit(s);store(undefined);setRadii(undefined);}
+  function torus(R:number,r:number){
+    const plot=nativeTorusPlot(R,r);
+    setRadii([R,r]);edit(plot.source);store({plot});
+  }
   function run(){
     try{
       const result=runNativeCommand(source,context);
-      store({context,value:printValue(result)});
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D")
+        store({context,plot:result});
+      else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
-      recordStudy(title,{profile:"Native numeric v2",source,...inputs},result);
+      recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
     }catch(error){store({context,error:String(error)});}
   }
   return <section className="native-cell" aria-label={title+" editor"}>
@@ -43,7 +51,22 @@ export function NativeCommandCell({context}:{context?:NativeCommandContext}){
     {protocol&&<p>Use message for the input qubit and resource for the shared pair including noise.</p>}
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
       <button key={s} type="button" aria-pressed={source===s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>}
+    {!context&&<>
+      <h4>Surface commands</h4>
+      <div className="native-examples">{surfaceExamples.map((s,i)=>
+        <button type="button" key={s} onClick={()=>change(s)}>{["ParametricPlot3D · Torus","Catenoid","Bilinear patch","Plot3D · Waves"][i]}</button>)}
+        <button type="button" aria-pressed={!!radii} onClick={()=>torus(3,1)}>Atlas torus controls</button>
+      </div>
+      {radii&&<div className="sc-two">
+        <label>Major radius R · {radii[0]}<input type="range" aria-label="Major radius" min={radii[1]+.1} max="8" step=".1" value={radii[0]}
+          onChange={e=>torus(Number(e.target.value),radii[1])}/></label>
+        <label>Tube radius r · {radii[1]}<input type="range" aria-label="Tube radius" min=".1" max={radii[0]-.1} step=".1" value={radii[1]}
+          onChange={e=>torus(radii[0],Number(e.target.value))}/></label>
+      </div>}
+      <p>Choose an example and run it, or use the live Atlas controls. Editing a formula detaches the controls.</p>
+    </>}
     <details><summary>Supported operations</summary>
+      {!context&&<p>Plot3D and ParametricPlot3D accept two bounded parameters. Probe a plot with M3DSurfacePoint, M3DCurvature or M3DMeanCurvature and a parameter pair.</p>}
       <p>Real lists, square matrices up to order 16, scalar arithmetic, Pi, Sin, Cos, Sqrt, N, Dot, Tr, Norm, Normalize,
         UnitVector, IdentityMatrix, DiagonalMatrix, Diagonal (real), MatrixPower, KroneckerProduct, PauliMatrix,
         HadamardMatrix[2], Transpose, Conjugate, ConjugateTranspose and Hermitian Eigenvalues.</p>
@@ -56,6 +79,6 @@ export function NativeCommandCell({context}:{context?:NativeCommandContext}){
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={run}>Run native command</button>
-    {current&&(last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

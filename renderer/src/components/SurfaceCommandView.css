@@ -1,0 +1,10 @@
+.sc-chart {margin-top:16px;border-top:1px solid var(--arch-border);padding-top:16px}
+.sc-columns,.sc-two {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.sc-columns>div,.sc-two>label {min-width:0}
+.sc-two {grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.sc-chart svg {display:block;width:100%;background:var(--arch-node);border-radius:10px}
+.sc-chart dl>div {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--arch-border)}
+.sc-chart dd {margin:0;color:var(--arch-accent);font-weight:600;font-variant-numeric:tabular-nums}
+.sc-chart input,.sc-two input {box-sizing:border-box;display:block;width:100%;min-width:0;margin:6px 0}
+.sc-legend {display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px}
+.sc-legend i {flex:1;background:linear-gradient(90deg,#92462a,#f4dad2,#d6f4f1,#137575);height:8px;border-radius:4px}

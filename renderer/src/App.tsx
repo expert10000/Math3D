@@ -90654,6 +90654,13 @@ case "mobius":
       </CollapsibleWorkspaceHeader>
       <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+          onCommandSurface={(document,point)=>{
+            surfaceEditorSeed(document);
+            showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+            setAdditionalActiveId(null);
+            setActiveGraph2DTargetId(null);
+            setKernelHome(null);
+          }}
         onGraph={() => {setKernelHome(null);setAdditionalActiveId(null);setActiveGraph2DTargetId(null);setMode("graphs");}}
         onSurface={() => {setKernelHome(null);setAdditionalActiveId(null);setActiveGraph2DTargetId(null);
           setMode("surfaces");setDatasetKind("surface");setSurfaceViewerKind("param");}}
