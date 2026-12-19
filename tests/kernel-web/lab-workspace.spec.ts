@@ -365,3 +365,23 @@ test("Plan preview locates held effects and never publishes a result",async({pag
   await expect(plan).toContainText("local x");
   await expect(plan).toContainText("Plan ready");
 });
+
+test("Exact arithmetic and guarded simplification remain inspectable",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  const source=cell.getByRole("textbox",{name:"Native command",exact:true});
+  const run=cell.getByRole("button",{name:"Run native command"});
+  await source.fill("1/3+1/6");
+  await run.click();
+  await expect(cell.getByLabel("Command result")).toHaveText("1/2");
+  await expect(cell.getByText(/Numerical approximation/)).toContainText("0.5");
+  await source.fill("Simplify[Sqrt[x^2]]");
+  await run.click();
+  await expect(cell.getByLabel("Command result")).toHaveText("Abs[x]");
+  await cell.getByLabel("Assumption",{exact:true}).selectOption("x>0");
+  await expect(source).toHaveValue("Simplify[Sqrt[x^2],x>0]");
+  await expect(cell.getByLabel("Command result")).toHaveText("x");
+  await cell.getByLabel("Symbolic probe").press("Home");
+  await expect(cell.getByText(/Numerical value at x/)).toContainText("Unavailable");
+});

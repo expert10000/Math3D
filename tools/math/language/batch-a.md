@@ -27,3 +27,7 @@ WL036–037. Apply the existing exact simplifier with the explicit real-x comman
 ### MK-I52 Preview command plans and select diagnostics in the source editor
 
 Inspect held calls, planned effects, binders and provider exclusions. Source edits clear the preview. Added a browser journey that selects a blocked inner action without evaluation.
+
+### MK-I53 Show exact arithmetic and editable Simplify assumptions in Commands
+
+The inspector separates machine approximations from exact values. Switching assumptions updates the command and invalidates out-of-domain probes. Added a browser check for 1/2 and the square root of x squared.
