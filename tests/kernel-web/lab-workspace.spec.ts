@@ -224,3 +224,34 @@ test("Quantum checks replay raw values, isolate a discrepancy and open both exam
   await panel.getByRole("button",{name:"Open Density example"}).click();
   await expect(page.getByRole("region",{name:"Density laboratory"})).toContainText("Bell pair");
 });
+
+test("Surface commands retain analytic probes and explicitly open a new Surface",async({page},info)=>{
+  await page.setViewportSize({width:1440,height:1100});
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  const button=(name:string)=>cell.getByRole("button",{name,exact:true});
+  await button("ParametricPlot3D · Torus").click();
+  await button("Run native command").click();
+  const chart=cell.getByRole("region",{name:"Analytic Surface preview"});
+  const gaussian=chart.locator("dl > div").filter({hasText:"Gaussian K"}).locator("dd");
+  await expect(gaussian).toHaveText("-0.5");
+  await chart.getByRole("slider",{name:"Surface parameter v"}).press("Home");
+  await expect(gaussian).toHaveText("0.25");
+  await chart.getByRole("combobox",{name:"Preview resolution"}).selectOption("13");
+  await expect(chart.locator("polygon")).toHaveCount(144);
+  await expect(gaussian).toHaveText("0.25");
+  await button("Save surface probe").click();
+  await expect(chart).toContainText("Saved to history");
+  await button("Catenoid").click();
+  await expect(chart).toHaveCount(0);
+  await button("Run native command").click();
+  await expect(gaussian).toHaveText("-1");
+  await button("Atlas torus controls").click();
+  await cell.getByRole("slider",{name:"Major radius"}).press("End");
+  await expect(cell.getByRole("textbox",{name:"Native command",exact:true})).toHaveValue(/8\+1 Cos/);
+  await cell.screenshot({path:info.outputPath("native-surface-commands.png")});
+  await button("Open editable Surface copy").click();
+  await expect(lab).toBeHidden();
+  await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed","true");
+});

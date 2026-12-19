@@ -66,7 +66,7 @@ const getInitialLocation = () => typeof window === "undefined"
   ? { selection: DEFAULT_ARCHITECTURE_SELECTION, invalid: false }
   : readArchitectureLink(window.location.href);
 
-export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, onClose, initialSelection, initialAtlas, onOpenWorkbook, startLab, onGraph, onSurface, onAlgebra }: { onReference?:(kind:"spectral"|"density")=>void; embeddedLab?:(target:"Notebook"|"Calculate"|"Spectral",example?:LabInput)=>void; expand?:(target:"architecture"|"kernel-lab")=>void; startLab?:boolean; onGraph?:()=>void; onSurface?:()=>void; onAlgebra?:()=>void; onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
+export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, onClose, initialSelection, initialAtlas, onOpenWorkbook, startLab, onGraph, onSurface, onAlgebra }: { onReference?:(kind:"spectral"|"density"|"commands")=>void; embeddedLab?:(target:"Notebook"|"Calculate"|"Spectral",example?:LabInput)=>void; expand?:(target:"architecture"|"kernel-lab")=>void; startLab?:boolean; onGraph?:()=>void; onSurface?:()=>void; onAlgebra?:()=>void; onClose: () => void; initialSelection?:ArchitectureSelection; initialAtlas?:AtlasSurfaceReference; onOpenWorkbook?:(workbook:Workbook)=>void }) {
   const [initial] = useState(getInitialLocation);
   const [linkedAtlas]=useState<AtlasSurfaceReference|undefined>(()=>{
     if(initialAtlas)return initialAtlas;
@@ -75,7 +75,7 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initialSelection??initial.selection,history:[]}));
   const [query,setQuery] = useState("");
   const [example,setExample]=useState<LabInput>();
-  const [view,setView] = useState<"references"|"engines"|"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
+  const [view,setView] = useState<"surface-references"|"references"|"engines"|"notebook"|"api"|"dashboard"|"journeys"|"theorems"|"lab"|"comparison"|"steps"|"architecture"|"backends"|"ast"|"assumptions">(startLab?"lab":"architecture");
   const [stepsOpened,setAlgorithmExplorerOpened]=useState(false);
   const [comparisonOpened,setProviderExplorerOpened]=useState(false);
   const [referencesOpened,setReferencesOpened]=useState(false);
@@ -125,6 +125,7 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
       <button type="button" aria-pressed={view==="backends"} onClick={()=>{setBackendsOpened(true);setView("backends");}}>Backend matrix</button>
       <button type="button" aria-pressed={view==="engines"} onClick={()=>setView("engines")}>Engine diagnostics</button>
       <button type="button" aria-pressed={view==="references"} onClick={()=>{setReferencesOpened(true);setView("references");}}>Quantum checks</button>
+      <button type="button" aria-pressed={view==="surface-references"} onClick={()=>setView("surface-references")}>Surface checks</button>
       <button type="button" aria-pressed={view==="ast"} onClick={()=>{setAstOpened(true);setView("ast");}}>AST explorer</button>
       <button type="button" aria-pressed={view==="assumptions"} onClick={()=>{setAssumptionsOpened(true);setView("assumptions");}}>Assumptions &amp; domain</button>
       <button type="button" aria-pressed={view==="steps"} onClick={()=>{setAlgorithmExplorerOpened(true);setView("steps");}}>Algorithm steps</button>
@@ -162,6 +163,9 @@ export function ArchitectureExplorerPanel({ embeddedLab, onReference, expand, on
     <div className="architecture-ast-container" hidden={view!=="api"}>
       {apiOpened&&<CapabilityExplorer/>}
     </div>
+    {view==="surface-references"&&<div className="architecture-ast-container">
+      <ArchitectureReferences surfaces open={onReference}/>
+    </div>}
     <div className="architecture-ast-container" hidden={view!=="references"}>
       {referencesOpened&&<ArchitectureReferences open={onReference}/>}
     </div>

@@ -5,6 +5,7 @@ import {admitWolfram} from "../../src/main/wolfram/dispatch";
 import {runLocalWolfram} from "../../src/main/wolfram/localProcess";
 
 const filenames={
+  surfaceplots:"surfaceplots.wls",surfaceatlas:"surfaceatlas.wls",
   gates:"gates.wls",teleportation:"teleportation.wls",
   channels:"channels.wls",bell:"bell.wls",
   density:"density.wls",spectral:"spectral.wls",quantum:"quantum.wls",field:"field-transfer.wls",solid:"solid-measures.wls",chain:"chain-matrices.wls",

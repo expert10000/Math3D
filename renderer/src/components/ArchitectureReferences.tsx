@@ -1,8 +1,14 @@
 import {useMemo,useRef,useState} from "react";
 import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind} from "../kernel/wolframSpectral";
 
-type LabTarget="spectral"|"density";
+type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  surfaceplots:{title:"D-30 · Surface plots",input:"Torus, catenoid, bilinear patch and waves",detail:"Seven samples per chart. Geometry entries are the area element, Gaussian curvature and signed mean curvature.",
+    native:"Held coordinates → editable document → automatic derivatives",
+    external:"Symbolic derivatives and the shape operator",lab:"Commands"},
+  surfaceatlas:{title:"D-31 · Atlas parity",input:"Three ring tori and a catenoid",detail:"Compare typed and Atlas charts separately. Each row has area element, K, H and principal curvatures k₁ ≥ k₂.",
+    native:"Atlas and command documents on the same parameter grid",
+    external:"Closed-form principal curvatures",lab:"Commands"},
   gates:{title:"D-28 · Gates",input:"|00⟩ → H → CNOT → S",detail:"Four circuit snapshots, five squared fidelities and nine numeric cell examples. Gate order follows the wire labels from left to right.",
     native:"Density updates, qubit determinants and the native command evaluator",
     external:"Exact ket evolution, product spectra and numeric commands",lab:"Density"},
@@ -25,11 +31,11 @@ const experiments={
 const display=(x:number)=>Number(x.toPrecision(8)).toString();
 type Replay=ReturnType<typeof readReferenceFile>;
 
-export function ArchitectureReferences({open}:{open?:(kind:LabTarget)=>void}){
-  const [kind,choose]=useState<ReferenceKind>("spectral");
-  return <section className="arch-ref" aria-label="Quantum reference checks">
+export function ArchitectureReferences({open,surfaces=false}:{surfaces?:boolean;open?:(kind:LabTarget)=>void}){
+  const [kind,choose]=useState<ReferenceKind>(surfaces?"surfaceplots":"spectral");
+  return <section className="arch-ref" aria-label={surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -68,9 +74,9 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
-      <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis 00, 01, 10, 11</p>
-        {open&&<button type="button" onClick={()=>open(kind==="spectral"?"spectral":"density")}>Open {info.lab} example</button>}</article>
+        <small>{kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+      <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
+        {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
         <p>Run locally with Wolfram Engine, then load {kind}.json below.</p></article>
     </div>

@@ -1,3 +1,4 @@
+import {runSurfaceCommand} from "./nativeSurfaceCommands";
 import {chsh,measurePair,optimalCHSH,pairEntanglement,type BellSettings} from "./bellCorrelations";
 import {pairMoments} from "./pairTomography";
 import {inspectDensity} from "./quantumDensity";
@@ -193,6 +194,7 @@ function call(name:string,args:Value[]):Value{
 /** A read-only numerical cell. No JS evaluation, assignments, file access or fallback to another interpreter. */
 export type NativeCommandContext={pair:unknown;settings:BellSettings}|{message:unknown;resource:unknown};
 export function runNativeCommand(source:string,context?:NativeCommandContext){
+  if(!context&&typeof source==="string"&&/^\s*(ParametricPlot3D|Plot3D|M3DSurfacePoint|M3DCurvature|M3DMeanCurvature)\s*\[/.test(source))return runSurfaceCommand(source);
   if(typeof source!=="string"||source.length>1024)throw Error("Use at most 1024 characters.");
   const bindings=new Map<string,Value>([["Pi",Math.PI]]);
   if(context&&"pair" in context){

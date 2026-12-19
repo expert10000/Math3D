@@ -1,3 +1,4 @@
+import type {OpenCommandSurface} from "./SurfaceCommandView";
 import {NativeCommandCell} from "./NativeCommandCell";
 import {DensityLab,type DensitySeed} from "./DensityLab";
 import {SpectralLab} from "./SpectralLab";
@@ -13,10 +14,10 @@ import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
-type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
+type Props = ComponentProps<typeof KernelLab> & {onCommandSurface?:OpenCommandSurface;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, openHome, onExit, initialView="Calculate", ...targets}: Props) {
+export function KernelLabWorkspace({active, architecture, openHome, onExit, onCommandSurface, initialView="Calculate", ...targets}: Props) {
   const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
   const [xxExample,setXXExample]=useState(0);
@@ -44,7 +45,8 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, init
   return <>
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
       <ArchitectureExplorerPanel onReference={kind=>{
-        if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
+        if(kind==="commands")select("Commands");
+        else if(kind==="spectral"){setXXExample(n=>n+1);select("Spectral");}
         else {setDensity(previous=>({id:(previous?.id??0)+1}));select("Density");}
         openHome("kernel-lab");
       }} embeddedLab={(target,input)=>{
@@ -79,7 +81,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, init
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
-    <div hidden={view!=="Commands"}><NativeCommandCell/></div>
+    <div hidden={view!=="Commands"}><NativeCommandCell onOpen={onCommandSurface}/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
