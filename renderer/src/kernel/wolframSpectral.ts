@@ -1,12 +1,17 @@
+import {bellFixture,channelFixture} from "./wolframPairs";
 import {densityFromState,reduceDensity,densityEntanglement,evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
 
-export type ReferenceKind="spectral"|"density";
+export type ReferenceKind="spectral"|"density"|"channels"|"bell";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
 export const referenceHamiltonian=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
+  if(kind==="channels"||kind==="bell"){
+    const fixture=kind==="channels"?channelFixture():bellFixture();
+    return {version:1,basis:[...basis],digits:15,...fixture};
+  }
   if(kind==="density"){
     const q=Math.SQRT1_2,grid=[0,1/3,1/2,2/3,1];
     const states=grid.map(noise=>densityFromState([q,0,0,[0,-q]],noise));
