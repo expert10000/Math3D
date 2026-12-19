@@ -9,6 +9,8 @@ on:
       - "renderer/src/components/SpectralLab*"
       - "renderer/src/components/ArchitectureEngines.tsx"
       - "renderer/src/components/EngineStatus.tsx"
+      - "tests/e2e/math-runtime-desktop.spec.ts"
+      - "renderer/src/components/MathRuntimeManager.tsx"
       - "renderer/src/kernel/engine*"
       - "tools/math/engineBench*"
       - "tools/math/benchmarkWorker.ts"
@@ -73,7 +75,6 @@ permissions:
   contents: read
 jobs:
   source:
-    if: github.event_name != 'pull_request'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
