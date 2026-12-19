@@ -1,4 +1,5 @@
 import {useMemo,useState} from "react";
+import {recordStudy} from "../kernel/studyHistory";
 import {assessTomography,sampleQubit,tomographyAxes,type SpectralScalar} from "@math3d/core";
 
 type Input={matrix:SpectralScalar[][];target:number};
@@ -14,6 +15,8 @@ export function TomographyStudy(input:Input){
 }
 
 function Experiment({matrix,target}:Input){
+  const [confidence,choose]=useState(.95);
+  const [saved,save]=useState<Assessment>();
   const [manual,edit]=useState<Rows>();
   const [budget,setBudget]=useState("512");
   const [seed,setSeed]=useState("42");
@@ -26,9 +29,9 @@ function Experiment({matrix,target}:Input){
   const analysis=useMemo(()=>{
     if(!rows)return;
     const counts=rows.map(c=>({plus:read(c.plus),minus:read(c.minus)}));
-    try{return {counts,value:assessTomography(counts,.95,sample?.value?.reference.state.matrix)};}
+    try{return {counts,value:assessTomography(counts,confidence,sample?.value?.reference.state.matrix)};}
     catch(e){return {error:String(e)};}
-  },[rows,sample]);
+  },[rows,sample,confidence]);
   return <>
     <h4>Pauli measurements</h4>
     <p>{manual?"Manual counts are independent of the prepared state. Each row may have its own total.":
@@ -57,7 +60,39 @@ function Experiment({matrix,target}:Input){
       })}</tbody>
     </table>}
     {analysis?.error&&<p role="alert">{analysis.error}</p>}
-    {analysis?.value&&<Estimate result={analysis.value}/>}
+    {analysis?.value&&<>
+      <Estimate result={analysis.value}/>
+      <h4>Sampling uncertainty</h4>
+      <label>Confidence <select aria-label="Confidence level" value={confidence} onChange={e=>choose(Number(e.target.value))}>
+        {[.9,.95,.99,.999].map(c=><option key={c} value={c}>{100*c}%</option>)}
+      </select></label>
+      <div className="dm-metrics">
+        <div>Trace distance bound<strong>{fmt(analysis.value.bound)}</strong></div>
+        {analysis.value.comparison&&<>
+          <div>Actual trace distance<strong>{fmt(analysis.value.comparison.distance)}</strong></div>
+          <div>Squared fidelity<strong>{fmt(analysis.value.comparison.fidelity)}</strong></div>
+        </>}
+      </div>
+      <table aria-label="Simultaneous Pauli intervals">
+        <thead><tr><th>Axis</th><th>Lower</th><th>Upper</th></tr></thead>
+        <tbody>{analysis.value.intervals.map(({low,high},i)=><tr key={i}>
+          <th scope="row">{tomographyAxes[i]}</th><td>{fmt(low)}</td><td>{fmt(high)}</td>
+        </tr>)}</tbody>
+      </table>
+      <p>These simultaneous Hoeffding intervals assume independent measurements of identically prepared copies.
+        The bound covers sampling error at the chosen confidence for one fixed experiment. Calibration error and drift are excluded.</p>
+      <button type="button" onClick={()=>{
+        const result=analysis.value;
+        if(!result)return;
+        const source=sample?.value;
+        recordStudy("Qubit tomography",{counts:analysis.counts,confidence,mode:source?"simulation":"manual",
+          ...(source?{target,seed:source.seed,shots:source.shots,reference:source.reference.state.matrix}:{})},
+          {raw:result.fit.raw,fit:result.fit.vector,state:result.fit.state.matrix,correction:result.fit.correction,
+           intervals:result.intervals,bound:result.bound,comparison:result.comparison},"statistical estimate");
+        save(result);
+      }}>Save tomography</button>
+      {saved===analysis.value&&<span role="status"> Saved to history</span>}
+    </>}
   </>;
 }
 
@@ -78,13 +113,15 @@ function Estimate({result}:{result:Assessment}){
           {tomographyAxes.map((a,i)=><g key={a} transform={"translate(0 "+(42+43*i)+")"}>
             <text x="12" y="4">{a}</text>
             <line x1={x(-1)} x2={x(1)} stroke="currentColor" opacity=".3"/>
+            <line x1={x(result.intervals[i].low)} x2={x(result.intervals[i].high)}
+              y1="-7" y2="-7" stroke="currentColor" opacity=".3" strokeWidth="4" strokeLinecap="round"/>
             <circle cx={x(fit.raw[i])} cy="-7" r="4" fill="none" stroke="currentColor" strokeWidth="1.5"/>
             <circle cx={x(fit.vector[i])} cy="6" r="4" fill="var(--arch-accent)"/>
             {comparison&&<path d="M0 -6V6" transform={"translate("+x(comparison.vector[i])+" 0)"} stroke="#d17c28" strokeWidth="2.5"/>}
           </g>)}
         </g>
       </svg>
-      <small>Open circles show measurements. Filled circles show the physical estimate.
+      <small>Open circles and bars show measurements and their intervals. Filled circles show the physical estimate.
         {comparison&&" Orange ticks mark the simulated state."}</small>
       <p>Raw · ({fit.raw.map(fmt).join(", ")})<br/>Fit · ({fit.vector.map(fmt).join(", ")})</p>
     </div>
