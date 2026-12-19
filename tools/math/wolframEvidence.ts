@@ -1,3 +1,7 @@
+import {pinJourney,openPinnedJourney} from "../../renderer/src/kernel/journeyPins";
+import {parseJourney,runJourney} from "../../renderer/src/kernel/mathJourney";
+import {local,defaults} from "../../renderer/src/kernel/mathRuntime";
+import type {MathBridge} from "../../packages/core/src/mathExecution";
 import {compareQuantum} from "../../renderer/src/kernel/wolframQuantum";
 import {compareProfile,independentProfiles} from "../../renderer/src/kernel/wolframProfiles";
 import {compareEvolution} from "../../renderer/src/kernel/wolframEvolution";
@@ -29,6 +33,7 @@ import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathPr
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
+const pinned=process.argv.includes("--pinned-journey");
 const quantum=process.argv.includes("--quantum");
 const profiles=process.argv.includes("--profiles");
 const selectedProfiles=independentProfiles.filter(name=>profiles||process.argv.includes("--"+name));
@@ -41,7 +46,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -224,6 +229,33 @@ async function qualify() {
     if(!result.passes)throw Error("Pauli X spectrum, amplitudes or transition probabilities disagree.");
     console.log("CHECK Pauli X",result.wire.energies,result.wire.states.length,"states");
     return result;
+  });
+  if(pinned)await check("pinned-journey",async()=>{
+    const inventory={...local,wolfram:{available:true,version:numericVersion}};
+    const bridge:MathBridge={
+      probe:async()=>inventory.wolfram,
+      run:async(p,id,request)=>{
+        signal.throwIfAborted();
+        if(p!=="wolfram")throw Error("Unexpected journey provider");
+        return invokeWorker(owner,root,false,p,id,request,true,permission);
+      },
+      cancel:async()=>{owner.emit("destroyed");},
+    };
+    const journey=parseJourney("let f = x^2\nprimitive = integrate f",
+      {...defaults,provider:"wolfram",offline:false,exact:true});
+    const result=await runJourney(journey,{inventory,bridge,signal});
+    if(JSON.stringify(result.records[1].value)!=='["0","0","0","1/3"]')throw Error("Wrong pinned primitive");
+    const save=(name:string,raw:string)=>{
+      const file=path.join(directory,name+".math3d.project.json");
+      writeFileSync(file,raw,{flag:"wx"});
+      return openPinnedJourney(readFileSync(file,"utf8"));
+    };
+    const first=save("journey",pinJourney(result).raw);
+    const replay=await runJourney(first.journey,{inventory,bridge,signal,replay:first.manifest});
+    const child=save("journey-replay",pinJourney(replay,first.id).raw);
+    if(child.parent!==first.id||child.id===first.id||
+       result.records[1].run?.primary.jobId===replay.records[1].run?.primary.jobId)throw Error("Missing replay lineage");
+    return {parent:first.id,id:child.id,manifest:child.manifest};
   });
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);

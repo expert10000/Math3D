@@ -1,3 +1,4 @@
+import {openPinnedJourney,pinJourney} from "../kernel/journeyPins";
 import {evidenceReport} from "../kernel/mathReport";
 import {journeyProject,readJourneyProject} from "../kernel/mathJourneyProject";
 import {stageLabDraft,type Destination} from "../kernel/labDraft";
@@ -40,6 +41,18 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
   const [receipt,setReceipt]=useState<Receipt>();
   const report=useMemo(()=>receipt?evidenceReport(receipt):null,[receipt]);
   const [pin,setPin]=useState<Manifest>();
+  const [project,setProject]=useState<ReturnType<typeof openPinnedJourney>>();
+  async function importPin(file?:File){
+    if(!file||controller.current)return;
+    setBusy(true);
+    try{
+      if(file.size>4000000)throw Error("Project too large");
+      const data=openPinnedJourney(await file.text());
+      edit(json(data.journey));setProject(data);setPin(data.manifest);
+      setMessage("Pins opened. Replay checks the saved version and outputs. Run creates a fresh child.");
+    }catch(error){setMessage(String(error));}
+    finally{setBusy(false);}
+  }
   const [restored,setRestored]=useState<ReturnType<typeof readJourneyProject>>();
   function exportProject(index:number,field:"K"|"H"|"k1"|"k2"){
     if(!receipt)return;
@@ -74,7 +87,7 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
   const [undo,setUndo]=useState<string[]>([]),[redo,setRedo]=useState<string[]>([]);
   function edit(value:string,remember=true){
     if(remember){setUndo(old=>[...old.slice(-19),text]);setRedo([]);}
-    setRestored(undefined);setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
+    setProject(undefined);setRestored(undefined);setText(value);setRevision((j?.revision??revision)+1);setReceipt(undefined);setPin(undefined);setMessage("");setInput("");
   }
   function change(patch:Partial<Journey>){
     if(!j)return;
@@ -98,6 +111,8 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
       const result=await runJourney(j,{inventory,bridge:window.mathExecution,signal:job.signal,replay,
         current:()=>runtimeSnapshot()===snapshot?structuralHash(j):null});
       setReceipt(result);setPin(result.manifest);setMessage(replay?"Replay matched":"Journey complete");
+      try{setProject(pinJourney(result,project?.id));}
+      catch(e){setProject(undefined);setMessage("Journey complete. Cannot pin this result. "+String(e));}
     }catch(error){setMessage(job.signal.aborted?"Cancelled":String(error));}
     finally{controller.current=null;setBusy(false);}
   }
@@ -130,6 +145,14 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
         <button type="button" onClick={reopen}>Reopen journey</button>
         <button type="button" disabled={!undo.length} onClick={()=>{setRedo([...redo,text]);edit(undo.at(-1)!,false);setUndo(undo.slice(0,-1));}}>Undo edit</button>
         <button type="button" disabled={!redo.length} onClick={()=>{setUndo([...undo,text]);edit(redo.at(-1)!,false);setRedo(redo.slice(0,-1));}}>Redo edit</button>
+        <label>Open pinned Project<input type="file" accept=".json" onChange={e=>{
+          void importPin(e.target.files?.[0]);e.target.value="";
+        }}/></label>
+        {project&&<div style={{overflowWrap:"anywhere"}}>
+          <a download="journey.math3d.project.json" href={"data:application/json,"+encodeURIComponent(project.raw)}>Export pinned Project</a>
+          <p>Run {project.id} · {project.manifest.backend} {project.manifest.backendVersion}</p>
+          {project.parent&&<p>Parent {project.parent}</p>}
+        </div>}
         <label>Open torus project<input type="file" accept=".json" onChange={e=>void importProject(e.target.files?.[0])}/></label>
         <label>Steps or journey JSON<textarea rows={9} style={{width:"100%",fontFamily:"monospace"}} maxLength={80000}
           value={text} onChange={e=>edit(e.target.value)}/></label>
