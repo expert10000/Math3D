@@ -82,12 +82,15 @@ export function assessTomography(counts:readonly PauliCounts[],confidence=.95,re
   const intervals=widths.map((w,i)=>({low:Math.max(-1,fit.raw[i]-w),high:Math.min(1,fit.raw[i]+w)}));
   const bound=Math.min(1,Math.hypot(...widths)/2);
   if(reference===undefined)return {fit,confidence,intervals,bound,comparison:null};
-  const {vector}=qubitMarginal(reference,0);
   if(!Array.isArray(reference)||reference.length!==2)throw Error("Compare against one qubit.");
+  const {vector}=qubitMarginal(reference,0);
   const d=Math.hypot(...vector.map((a,i)=>a-fit.vector[i]))/2;
   const dot=vector.reduce((s,a,i)=>s+a*fit.vector[i],0);
   const mixed=(v:number[])=>Math.max(0,1-v.reduce((s,x)=>s+x*x,0));
-  const fidelity=(1+dot+Math.sqrt(mixed(vector)*mixed(fit.vector)))/2;
+  // Projection fixes the smaller eigenvalue to zero. Recomputing it from
+  // rounded components before taking a square root loses about eight digits.
+  const cross=fit.length>=1?0:Math.sqrt(mixed(vector)*mixed(fit.vector));
+  const fidelity=(1+dot+cross)/2;
   return {fit,confidence,intervals,bound,comparison:{
     vector,distance:Math.min(1,d),fidelity:Math.min(1,Math.max(0,fidelity))
   }};

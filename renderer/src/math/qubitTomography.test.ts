@@ -69,3 +69,10 @@ it("compares mixed, pure and orthogonal qubits by trace distance and squared fid
   near(mixed.fidelity,.5);near(mixed.distance,.5);
   assert.throws(()=>assessTomography(counts,.95,bell));
 });
+it("uses the pure-state overlap after projection even when the normalized length rounds down",()=>{
+  const counts=[positive,positive,balanced];
+  const result=assessTomography(counts,.95,[[.5,0],[0,.5]]);
+  near(result.comparison!.fidelity,.5);
+  const partlyMixed=assessTomography(counts,.95,[[.5,.25],[.25,.5]]);
+  near(partlyMixed.comparison!.fidelity,(1+.5*Math.SQRT1_2)/2);
+});
