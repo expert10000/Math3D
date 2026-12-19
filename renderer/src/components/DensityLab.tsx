@@ -1,3 +1,4 @@
+import {ChannelStudy} from "./ChannelStudy";
 import {useMemo,useState} from "react";
 import {densityFromState,inspectDensity,reduceDensity,densityEntanglement,type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
@@ -87,6 +88,7 @@ export function DensityLab({seed}:{seed?:DensitySeed}){
       {saved&&<span role="status"> Saved to history</span>}
     </article>
     {rho&&<DensityView rho={rho}/>}
+    {rho&&rho.matrix.length>1&&Number.isInteger(Math.log2(rho.matrix.length))&&<ChannelStudy key={rho.matrix.length} input={rho}/>}
     {parts?.value&&<Subsystems parts={parts.value}/>}
     {parts?.witness&&<Witness witness={parts.witness}/>}
   </section>;
