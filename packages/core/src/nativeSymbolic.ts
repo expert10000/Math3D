@@ -10,7 +10,7 @@ import {commandRegistry,planCommand} from "./languageRegistry";
 
 type Definition={parameter?:string;body:string[]};
 type Scope=Map<string,Definition>;
-export type SymbolicValue={kind:"Symbolic";text:string;ast?:MathematicalAst;conditions?:string[]};
+export type SymbolicValue={kind:"Symbolic";text:string;ast?:MathematicalAst;solutions?:MathematicalAst[];conditions?:string[]};
 const result=(text:string,ast?:MathematicalAst):SymbolicValue=>({kind:"Symbolic",text,...(ast?{ast}:{})});
 const reserved=new Set(["Pi","I","E","Reals","Complexes",...heads.keys(),...commandRegistry.map(x=>x.head)]);
 function symbol(ts:string[]){
@@ -172,7 +172,8 @@ function operate(head:string,args:string[][],scope:Scope):SymbolicValue{
     const answer=solved.result;
     if(!answer||!["complete","none","all"].includes(answer.status))throw Error("No complete exact solution ("+solved.status+").");
     if(answer.status==="all")return result("{{}}");
-    return result("{"+answer.roots.map(r=>"{"+name+" -> "+print(r.value.root)+"}").join(", ")+"}");
+    return {...result("{"+answer.roots.map(r=>"{"+name+" -> "+print(r.value.root)+"}").join(", ")+"}"),
+      solutions:answer.roots.map(r=>r.value)};
   }
   if(head==="Expand"||head==="Factor"){
     const ast=expression(expand(args[0],scope));

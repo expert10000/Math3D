@@ -172,3 +172,26 @@ it("D-35 rechecks corner order and rejects an incomplete axis record",()=>{
   wire.series.axis.pop();
   assert.throws(()=>compareReference("transforms3d",wire));
 });
+it("D-36 compares the delayed derivative before and after rebinding",()=>{
+  const wire=nativeReference("calculuscmd");
+  assert.equal(compareReference("calculuscmd",wire).count,35);
+  wire.grid.forEach((x,i)=>{
+    assert.ok(Math.abs(wire.series.first[i]-6*x-Math.cos(x))<1e-12);
+    assert.ok(Math.abs(wire.series.second[i]-6+Math.sin(x))<1e-12);
+    assert.ok(Math.abs(wire.series.rebound[i]-10*x-Math.cos(x))<1e-12);
+    assert.equal(wire.series.replacement[i],x**3-2*x);
+    assert.equal(wire.series.identity[i],1);
+  });
+  wire.series.rebound=wire.series.first;
+  assert.equal(compareReference("calculuscmd",wire).passes,false);
+});
+it("D-37 checks polynomial values and exact root ordering independently",()=>{
+  const wire=nativeReference("algebracmd");
+  assert.equal(compareReference("algebracmd",wire).count,20);
+  assert.deepEqual(wire.series.expanded,wire.grid.map(x=>(x+1)**5));
+  assert.deepEqual(wire.series.factored,wire.grid.map(x=>x**4-1));
+  assert.deepEqual(wire.series.roots,[2,3,.5,-2,2]);
+  assert.deepEqual(wire.series.realCount,[0]);
+  wire.series.roots.reverse();
+  assert.equal(compareReference("algebracmd",wire).passes,false);
+});

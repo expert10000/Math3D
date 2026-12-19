@@ -3,6 +3,10 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  calculuscmd:{title:"D-36 · Symbolic calculus",input:"f(x) = a x² + sin(x)",detail:"First and second derivatives for a = 3, a trigonometric identity, substitution and a new derivative for a = 5.",
+    native:"Delayed definitions and symbolic derivatives",external:"Exact symbolic evaluation before sampling",lab:"Commands"},
+  algebracmd:{title:"D-37 · Polynomial algebra",input:"Expansion, rational factors and real solutions",detail:"Evaluate both polynomial forms and compare sorted roots and an empty real solution set.",
+    native:"Exact rational polynomial kernel",external:"Expand, Factor and Solve over the reals",lab:"Commands"},
   solids3d:{title:"D-34 · Solid regions",input:"Sphere, box, tilted cylinder and cone",detail:"Four sizes per shape. Check enclosed volume, total surface area and centroid.",
     native:"Closed solid formulas in world coordinates",external:"Volume, SurfaceArea and RegionCentroid",lab:"Commands"},
   transforms3d:{title:"D-35 · Composition",input:"Scale, rotate and translate about different pivots",detail:"Five angles. Check eight cuboid corners, both cone endpoints and the centroid.",
@@ -39,11 +43,11 @@ const experiments={
 const display=(x:number)=>Number(x.toPrecision(8)).toString();
 type Replay=ReturnType<typeof readReferenceFile>;
 
-export function ArchitectureReferences({open,surfaces=false,graphs=false,solids=false}:{solids?:boolean;graphs?:boolean;surfaces?:boolean;open?:(kind:LabTarget)=>void}){
-  const [kind,choose]=useState<ReferenceKind>(solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
-  return <section className="arch-ref" aria-label={solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
+export function ArchitectureReferences({open,surfaces=false,graphs=false,solids=false,language=false}:{language?:boolean;solids?:boolean;graphs?:boolean;surfaces?:boolean;open?:(kind:LabTarget)=>void}){
+  const [kind,choose]=useState<ReferenceKind>(language?"calculuscmd":solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
+  return <section className="arch-ref" aria-label={language?"Language reference checks":solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(language?["calculuscmd","algebracmd"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -82,7 +86,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="calculuscmd"||kind==="algebracmd"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
