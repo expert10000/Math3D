@@ -1,3 +1,4 @@
+import {DensityLab,type DensitySeed} from "./DensityLab";
 import {SpectralLab} from "./SpectralLab";
 import {QuantumLab} from "./QuantumLab";
 import {ArchitectureExplorerPanel} from "./ArchitectureExplorerPanel";
@@ -9,13 +10,15 @@ import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import "./KernelLabWorkspace.css";
 
-const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Notebook", "History"] as const;
+const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {active:boolean;architecture:boolean;
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
 export function KernelLabWorkspace({active, architecture, openHome, onExit, ...targets}: Props) {
   const [view, setView] = useState<View>("Calculate");
+  const [density,setDensity]=useState<{seed:DensitySeed;id:number}>();
+  const [densityVisited,visitDensity]=useState(false);
   const [explored,setExplored]=useState(false);
   const [visited, setVisited] = useState(false);
   const [notebook, setNotebook] = useState(false);
@@ -32,6 +35,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
   }, [active,architecture]);
   if (!active && !visited && !architecture && !explored) return null;
   function select(next: View) {
+    if (next === "Density") visitDensity(true);
     if (next === "Notebook") setNotebook(true);
     setView(next);
   }
@@ -65,7 +69,10 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, ...t
     <div hidden={view!=="Studies"}><LabStudies/></div>
     <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
-    <div hidden={view!=="Spectral"}><SpectralLab/></div>
+    <div hidden={view!=="Spectral"}><SpectralLab onInspect={seed=>{
+      setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
+    }}/></div>
+    {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}

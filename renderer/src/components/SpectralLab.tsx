@@ -1,3 +1,4 @@
+import type {DensitySeed} from "./DensityLab";
 import {useMemo,useState} from "react";
 import {hermitianSpectrum,spectralExponential,evolveSpectralState, type SpectralScalar} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
@@ -25,7 +26,8 @@ function Vector({entries}:{entries:SpectralScalar[]}){
   </div>)}</div>;
 }
 
-export function SpectralLab(){
+type InspectProps={onInspect?:(seed:DensitySeed)=>void};
+export function SpectralLab({onInspect}:InspectProps){
   const [text,setText]=useState(JSON.stringify(presets["Three-site chain"]));
   const [result,setResult]=useState<Spectrum>();
   const [selected,select]=useState(0);
@@ -61,7 +63,7 @@ export function SpectralLab(){
         <p>Complex Jacobi · {result.sweeps} sweeps · relative residual {fmt(result.residual)} · orthogonality error {fmt(result.orthogonality)}</p>
         <small>Within a repeated level, any orthonormal basis of its eigenspace is valid.</small>
       </article>
-      <Trajectory spectrum={result}/>
+      <Trajectory spectrum={result} onInspect={onInspect}/>
     </>}
   </section>;
 }
@@ -107,7 +109,7 @@ function Dynamics({spectrum,linkedTime}:{spectrum:Spectrum;linkedTime?:number}){
   </article>;
 }
 
-function Trajectory({spectrum}:{spectrum:Spectrum}){
+function Trajectory({spectrum,onInspect}:{spectrum:Spectrum}&InspectProps){
   const [initial,setInitial]=useState(JSON.stringify(spectrum.values.map((_,i)=>Number(i===0))));
   const [duration,setDuration]=useState("3.141592653589793");
   const [index,select]=useState(0);
@@ -164,6 +166,7 @@ function Trajectory({spectrum}:{spectrum:Spectrum}){
           onChange={e=>select(Number(e.target.value))}/></label>
         <p>t = {fmt(sample.time)} · energy {fmt(sample.energy)} · norm squared {fmt(sample.normSquared)}</p>
         <Vector entries={sample.state}/>
+        {onInspect&&<button type="button" onClick={()=>onInspect({time:sample.time,state:sample.state})}>Inspect snapshot in Density</button>}
         <p>Maximum norm drift {fmt(run.normDrift)} · energy drift {fmt(run.energyDrift)} · endpoint error {fmt(run.endpointError)}</p>
       </>}
     </article>
