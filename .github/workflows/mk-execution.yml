@@ -1,6 +1,20 @@
 name: Kernel execution and Lab qualification
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "renderer/src/components/KernelLab*"
+      - "renderer/src/components/MathNotebook.tsx"
+      - "renderer/src/components/FieldExplorerLab.tsx"
+      - "renderer/src/components/NativeStudyComparison.tsx"
+      - "renderer/src/kernel/fieldStudy*"
+      - "renderer/src/kernel/wolfram*"
+      - "renderer/src/projects/fieldStudy*"
+      - "renderer/src/workers/field*"
+      - "packages/core/src/mathematicalSparsePoisson.ts"
+      - "packages/core/src/mathematicalIntegralIdentities.ts"
+      - "tests/kernel-web/**"
+      - ".github/workflows/mk-execution.yml"
   push:
     branches: [codex/mk-e02-e05-execution, main]
     paths:
@@ -41,6 +55,7 @@ permissions:
   contents: read
 jobs:
   source:
+    if: github.event_name != 'pull_request'
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -107,6 +122,14 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm --prefix renderer ci
+      - name: Native workspace and provider contracts
+        run: >-
+          npm --prefix renderer test -- --testTimeout=60000
+          src/math/mathematicalIntegralIdentities.test.ts src/math/mathematicalSparsePoisson.test.ts
+          src/kernel/kernelLab.test.ts src/kernel/mathNotebook.test.ts
+          src/kernel/fieldStudy.test.ts src/projects/fieldStudyProject.test.ts
+          src/kernel/nativeExplorer.test.ts src/kernel/nativeGraph.test.ts src/kernel/studyHistory.test.ts
+          src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run build:web
       - run: npx playwright test --config playwright.kernel.config.ts --reporter=list,json
@@ -120,6 +143,7 @@ jobs:
             mk-web.json
             test-results/
   installed:
+    if: github.event_name != 'pull_request'
     runs-on: windows-2022
     timeout-minutes: 120
     env:
@@ -160,7 +184,7 @@ jobs:
             test-results/
   acceptance:
     needs: [source, web, installed]
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
