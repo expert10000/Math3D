@@ -1,3 +1,4 @@
+import { lowerLanguage } from "./languageLowering";
 import { integrateMathematicalPolynomial } from "./mathematicalAlgebra";
 import {
   makeExactRational,
@@ -33,7 +34,9 @@ function print(node: MathematicalNode, outer = 0): string {
     case "integer":
       return node.value.startsWith("-") ? wrap(node.value, 2) : node.value;
     case "rational":
-      return node.denominator === "1" ? wrap(node.numerator, 2) : wrap(node.numerator + "/" + node.denominator, 2);
+      return node.denominator === "1"
+        ? wrap(node.numerator, 2)
+        : wrap(node.numerator + "/" + node.denominator, 2);
     case "symbol":
       return node.id;
     case "constant":
@@ -73,10 +76,28 @@ export function probeSymbolic(value: NativeSymbolicValue, x: number) {
   return answer;
 }
 
+export function exactCommandValue(source: string, head = "Expression"): NativeSymbolicValue {
+  const values = lowerLanguage(source);
+  const v = values[0];
+  if (values.length !== 1 || v.kind !== "math" || v.shape.length || v.approximate || v.ast.symbols.length)
+    throw Error("Expected an exact scalar constant.");
+  return {
+    kind: "Symbolic",
+    source,
+    head,
+    input: source,
+    expression: v.ast,
+    display: print(v.ast.root),
+    order: 0,
+    rules: ["exact arithmetic", "reduce rational coefficients"],
+    work: v.map.length,
+  };
+}
 export function runSymbolicCommand(source: string): NativeSymbolicValue {
   if (typeof source !== "string" || source.length > 1024) throw Error("Use at most 1024 characters.");
   const [head = "", ...rest] = source.match(/[A-Za-z][A-Za-z0-9]*|\d+|[^\s]/g) ?? [];
   if (rest.length > 255) throw Error("Command exceeds 256 tokens.");
+  if (head === "Rational") return exactCommandValue(source, head);
   const [body, binder] = items(rest, "[", head === "Expand" ? 1 : 2);
   if (body.includes(".")) throw Error("Use exact integers or fractions.");
   const input = formula(body, ["x"], ["x"]).replaceAll("log(", "ln(");

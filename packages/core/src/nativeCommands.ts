@@ -1,3 +1,4 @@
+import { exactCommandValue } from "./nativeSymbolicCommands";
 import { parseLanguage } from "./languageParser";
 import { commandHandlers, commandRegistry, planCommand } from "./languageRegistry";
 import { runNumericCommand, type NativeCommandContext } from "./nativeNumericCommands";
@@ -22,4 +23,43 @@ export function runNativeCommand(source: string, context?: NativeCommandContext)
   const arity = tokens.length === 3 && tokens[2] === "]" ? 0 : items(tokens.slice(1), "[").length;
   const { handler } = planCommand({ head: name, arity });
   return commandHandlers[handler](source);
+}
+
+/** Preserve the machine-precision API for existing callers. The language editor
+ * keeps closed arithmetic exact unless a decimal or numerical head requests N. */
+export function runLanguageCommand(source: string, context?: NativeCommandContext) {
+  if (context) return runNativeCommand(source, context);
+  if (typeof source !== "string" || source.length > 1024) throw Error("Use at most 1024 characters.");
+  const parsed = parseLanguage(source);
+  if (parsed.tokens.length > 256) throw Error("LANG010 Command exceeds 256 tokens.");
+  if (
+    parsed.root.args.length === 1 &&
+    !parsed.suppressed &&
+    parsed.tokens.every(
+      (t) =>
+        t.kind === "integer" ||
+        [
+          "Pi",
+          "E",
+          "Rational",
+          "Plus",
+          "Times",
+          "Power",
+          "[",
+          "]",
+          "(",
+          ")",
+          ",",
+          "+",
+          "-",
+          "*",
+          "/",
+          "^",
+        ].includes(t.text),
+    )
+  ) {
+    const root = parsed.root.args[0];
+    return exactCommandValue(source, root.kind === "call" ? root.text : "Expression");
+  }
+  return runNativeCommand(source);
 }

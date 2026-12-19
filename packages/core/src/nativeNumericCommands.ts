@@ -114,6 +114,11 @@ function call(name:string,args:Value[]):Value{
   const [x,y]=args;
   if(name==="M3DCNOT"&&!args.length)return {matrix:qubitGateMatrix(2,{gate:"CNOT",control:0,target:1})};
   if(args.length===2)switch(name){
+    case "Rational":{
+      const a=real(x),b=real(y);
+      if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!b)throw Error("Expected two safe integers and a nonzero denominator.");
+      return a/b;
+    }
     case "Plus":return arithmetic("+",x,y);
     case "Times":return arithmetic("*",x,y);
     case "Power":return arithmetic("^",x,y);

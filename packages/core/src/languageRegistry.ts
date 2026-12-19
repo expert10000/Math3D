@@ -52,6 +52,7 @@ function bind(names: string, ...spec: Spec) {
 }
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
+bind("Rational", "symbolic", 2);
 bind("D", "symbolic", 2, 2, "math.symbolic.differentiate");
 bind("Expand", "symbolic", 1);
 bind("Integrate", "symbolic", 2);
@@ -132,20 +133,27 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
   const min = spec?.[1] ?? 0,
     max = spec?.[2] ?? min;
   const operation = spec?.[3] ?? null;
-  const graphics = handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
+  const graphics =
+    handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
   const binders =
     head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
       : ["D", "Integrate", "Plot", "ParametricPlot", "Manipulate"].includes(head)
         ? [2]
         : [];
-  const profile = head.startsWith("M3D") ? "M3D" : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
+  const profile = head.startsWith("M3D")
+    ? "M3D"
+    : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
   const syntax =
     catalog
       .filter((f) => !handler || f.id !== "WL072")
       .map((f) => f.signature)
       .join(" or ") ||
-    head + "[" + Array.from({ length: min }, (_, i) => "a" + (i + 1)).join(",") + (max > min ? ",…" : "") + "]";
+    head +
+      "[" +
+      Array.from({ length: min }, (_, i) => "a" + (i + 1)).join(",") +
+      (max > min ? ",…" : "") +
+      "]";
   return {
     id: "native.v1." + head,
     head,
@@ -165,13 +173,16 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
         : ["Set", "SetDelayed", "Clear", "DynamicModule"].includes(head)
           ? "session"
           : "pure",
-    domain: !handler
-      ? "unavailable"
-      : handler === "symbolic"
-        ? "real x, exact coefficients"
-        : graphics
-          ? "bounded real coordinates"
-          : "finite scalars, real vectors or square matrices up to 16",
+    domain:
+      head === "Rational"
+        ? "integer arguments, nonzero denominator"
+        : !handler
+          ? "unavailable"
+          : handler === "symbolic"
+            ? "real x, exact coefficients"
+            : graphics
+              ? "bounded real coordinates"
+              : "finite scalars, real vectors or square matrices up to 16",
     exactness: handler === "symbolic" ? "exact" : handler ? "machine" : "unavailable",
     limits: { characters: 1024, tokens: 256 },
     options: {},
@@ -217,8 +228,8 @@ export function validateCommandRegistry(entries: readonly LanguageCommandDescrip
   }
 }
 
-const descriptors = [...new Set<string>([...bindings.keys(), ...languageFixtures.map((f) => f.head)])].map((h) =>
-  descriptor(h, bindings.get(h)),
+const descriptors = [...new Set<string>([...bindings.keys(), ...languageFixtures.map((f) => f.head)])].map(
+  (h) => descriptor(h, bindings.get(h)),
 );
 validateCommandRegistry(descriptors);
 export const commandRegistry = Object.freeze(

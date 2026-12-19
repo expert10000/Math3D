@@ -11,3 +11,7 @@ L05-A–E. Keep decimal precision tags, symbolic constants, source spans, scoped
 ### MK-L06 Plan effects, validate provider payloads and reject stale work
 
 L06-A–E. Inspect nested commands and stage revision-bound intent without project mutation. External candidates require explicit domain and policy and a validated polynomial payload. All 16 language tests passed, including each LANG001–010 diagnostic. Execution and write authorization remain separate.
+
+### MK-N64 Keep Rational and closed arithmetic exact in the language editor API
+
+WL001–004. Support signed integer fractions, arithmetic and symbolic Pi without binary64 conversion. Retain the existing numeric interface. All 20 focused tests passed, including large integer and zero denominator cases.

@@ -34,6 +34,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Plus | Plus[a,b] | numeric | — | WL001 | executable example |
 | native.v1.Times | Times[a,b] | numeric | — | WL002 | executable example |
 | native.v1.Power | Power[a,b] | numeric | — | WL003 | executable example |
+| native.v1.Rational | Rational[n,d] | symbolic | — | WL004 | executable example |
 | native.v1.D | D[e,x] or D[e,{x,n}] | symbolic | math.symbolic.differentiate | WL032,WL033 | executable example |
 | native.v1.Expand | Expand[p] | symbolic | — | WL034 | executable example |
 | native.v1.Integrate | Integrate[e,x] or Integrate[e,{x,a,b}] | symbolic | — | WL041,WL042 | executable example |
@@ -94,7 +95,6 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface | — |  | executable example |
-| native.v1.Rational | Rational[n,d] | help only | — | WL004 | — |
 | native.v1.Equal | Equal[a,b] | help only | — | WL011 | — |
 | native.v1.Greater | Greater[a,b] | help only | — | WL012 | — |
 | native.v1.List | List[a,b] | help only | — | WL013 | — |
