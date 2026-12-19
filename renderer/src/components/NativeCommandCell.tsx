@@ -1,3 +1,5 @@
+import {SymbolicInspector} from "./SymbolicInspector";
+import type {NativeSymbolicValue} from "@math3d/core";
 import {CommandExplorer} from "./CommandExplorer";
 import {useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
@@ -28,7 +30,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -37,7 +39,8 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
     const plot=nativeTorusPlot(R,r);
     setRadii([R,r]);edit(plot.source);store({plot});
   }
-  function run(){
+  function run(sourceText=source){
+    const source=sourceText;
     try{
       const result=runNativeCommand(source,context);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
@@ -45,7 +48,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
-      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,value:result.display});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,symbolic:result});
       else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
       recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
@@ -92,7 +95,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
-    <button className="lab-run" type="button" onClick={run}>Run native command</button>
-    {current&&(last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
+    {current&&(last.symbolic?<SymbolicInspector result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

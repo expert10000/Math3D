@@ -10,3 +10,7 @@
 .command-explorer .native-examples {max-height:150px;overflow:auto;padding:3px}
 .command-explorer article,.symbolic-inspector {padding:12px;background:var(--arch-node);border-radius:8px;margin-block:10px}
 .command-explorer strong {font:600 14px/1.5 monospace}
+.symbolic-inspector pre {max-height:220px;overflow:auto}
+.symbolic-inspector .native-examples {align-items:center;gap:20px}
+.symbolic-inspector input[type=range] {display:block;max-width:100%;margin-block:10px}
+.symbolic-inspector output {font-size:18px;border-left:3px solid currentColor}
