@@ -31,7 +31,7 @@ test("WebGL-free startup and direct links retain working Density and Architectur
 test("Channel controls update measurement and decision probabilities and save the study",async({page},info)=>{
   await page.goto("/?lab=density");
   const panel=page.getByRole("article",{name:"Quantum channel explorer"});
-  await panel.getByLabel("Channel",{exact:true}).selectOption("relaxation");
+  await panel.getByRole("combobox",{name:"Channel",exact:true}).selectOption("relaxation");
   await panel.getByLabel("Target qubit").selectOption("1");
   await panel.getByRole("slider",{name:"Channel strength"}).press("End");
   await expect(panel).toContainText("⟨Z⟩ = 1");
@@ -65,7 +65,7 @@ test("Engine diagnostics record validated comparisons and replay the actual engi
   await expect(panel.getByRole("status")).toContainText("replay of "+parent);
   await expect(panel.getByRole("list",{name:"Latest attempts"})).not.toContainText(parent);
   await panel.screenshot({path:info.outputPath("reference-route.png")});
-  await page.getByLabel("Demonstration",{exact:true}).selectOption("1");
+  await page.getByRole("combobox",{name:"Demonstration",exact:true}).selectOption("1");
   await expect(replay).toBeDisabled();
 });
 
