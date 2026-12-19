@@ -19,3 +19,7 @@ WL001–004. Support signed integer fractions, arithmetic and symbolic Pi withou
 ### MK-N65 Expose complete rational polynomial Factor results
 
 WL035. Preserve the leading coefficient, irreducible factors and multiplicities. Five focused tests passed. Partial and undefined factorizations produce diagnostics.
+
+### MK-N66 Expose Simplify with guarded real assumptions and probe checks
+
+WL036–037. Apply the existing exact simplifier with the explicit real-x command profile. Constrain optional x>0 and x>=0 probes and preserve conditional expressions. Nine symbolic and registry tests passed.

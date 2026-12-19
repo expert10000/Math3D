@@ -1,3 +1,4 @@
+import { simplifyMathematicalExpression } from "./mathematicalSimplification";
 import { lowerLanguage } from "./languageLowering";
 import { factorMathematicalPolynomial, integrateMathematicalPolynomial } from "./mathematicalAlgebra";
 import {
@@ -25,6 +26,7 @@ export type NativeSymbolicValue = {
   expression: MathematicalAst;
   display: string;
   order: number;
+  assumption?: "x>0" | "x>=0";
   rules: readonly string[];
   work: number;
 };
@@ -70,6 +72,8 @@ function print(node: MathematicalNode, outer = 0): string {
 }
 
 export function probeSymbolic(value: NativeSymbolicValue, x: number) {
+  if ((value.assumption === "x>0" && x <= 0) || (value.assumption === "x>=0" && x < 0))
+    throw Error("Outside the assumed domain.");
   if (!Number.isFinite(x)) throw Error("Use a finite real point.");
   const answer = evaluateMathematicalNumericExpression(value.expression, { x }).value;
   if (typeof answer !== "number" || !Number.isFinite(answer)) throw Error("Outside the real domain.");
@@ -98,7 +102,13 @@ export function runSymbolicCommand(source: string): NativeSymbolicValue {
   const [head = "", ...rest] = source.match(/[A-Za-z][A-Za-z0-9]*|\d+|[^\s]/g) ?? [];
   if (rest.length > 255) throw Error("Command exceeds 256 tokens.");
   if (head === "Rational") return exactCommandValue(source, head);
-  const [body, binder] = items(rest, "[", head === "Expand" || head === "Factor" ? 1 : 2);
+  const args = items(
+    rest,
+    "[",
+    head === "Simplify" ? undefined : head === "Expand" || head === "Factor" ? 1 : 2,
+  );
+  if (args.length > 2) throw Error("LANG002 Expected at most two arguments.");
+  const [body, binder] = args;
   if (body.includes(".")) throw Error("Use exact integers or fractions.");
   const input = formula(body, ["x"], ["x"]).replaceAll("log(", "ln(");
   const parsed = parseMathematicalExpression(input, [{ id: "x", name: "x" }]);
@@ -116,6 +126,33 @@ export function runSymbolicCommand(source: string): NativeSymbolicValue {
       rules,
       order,
     };
+  }
+  if (head === "Simplify") {
+    const assumption = binder?.join("");
+    if (assumption !== undefined && assumption !== "x>0" && assumption !== "x>=0")
+      throw Error("Only x>0 and x>=0 are supported.");
+    const context = createMathematicalAssumptions(ast, [
+      { kind: "domain", symbolId: "x", domain: "real" },
+      ...(assumption
+        ? [
+            {
+              kind: "comparison",
+              symbolId: "x",
+              relation: assumption === "x>0" ? "gt" : "ge",
+              value: makeExactInteger("0"),
+            },
+          ]
+        : []),
+    ]);
+    const simplified = simplifyMathematicalExpression(ast, { context, budget: { maxWork: 8192 } });
+    if (simplified.status !== "fixed-point" || simplified.definedness.status === "undefined")
+      throw Error("Simplify · " + simplified.definedness.status + " · " + simplified.status);
+    const v = value(simplified.expression, simplified.work, [
+      "real x",
+      ...simplified.steps.map((s) => s.ruleId),
+    ]);
+    if (assumption) v.assumption = assumption;
+    return v;
   }
   if (head === "Expand" || head === "Factor" || head === "Integrate") {
     const converted = mathematicalPolynomialFromAst(ast, "x", "Q");

@@ -36,3 +36,16 @@ it("MK-N65 preserves rational units and multiplicities and rejects partial facto
   for (const input of ["Factor[0]", "Factor[Sin[x]]", "Factor[x^4+1]", "Factor[1/x]"])
     expect(() => exact(input)).toThrow();
 });
+it("MK-N66 uses domain-guarded simplification and retains assumptions during probes", () => {
+  expect(exact("Simplify[Sin[x]^2+Cos[x]^2]").display).toBe("1");
+  expect(exact("Simplify[2*x+3*x]").display).toBe("5*x");
+  expect(exact("Simplify[Sqrt[x^2]]").display).toBe("Abs[x]");
+  const positive = exact("Simplify[Sqrt[x^2],x>0]");
+  expect(positive.display).toBe("x");
+  expect(probeSymbolic(positive, 3)).toBe(3);
+  expect(() => probeSymbolic(positive, 0)).toThrow();
+  expect(probeSymbolic(exact("Simplify[Sqrt[x^2],x>=0]"), 0)).toBe(0);
+  expect(exact("Simplify[x/x]").display).not.toBe("1");
+  expect(() => exact("Simplify[Sqrt[x^2],y>0]")).toThrow();
+  expect(() => exact("Simplify[1/0]")).toThrow();
+});
