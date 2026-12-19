@@ -417,3 +417,4 @@ export * from "./bellCommands";
 export * from "./quantumTeleportation";
 export * from "./nativeCommands";
 export * from "./nativeSurfaceCommands";
+export * from "./nativeGraphCommands";
