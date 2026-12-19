@@ -405,3 +405,4 @@ export * from "./mathematicalEnclosure";
 export * from "./mathematicalEmbeddedQuadrature";
 export * from "./mathematicalIntegralIdentities";
 export * from "./mathematicalSparsePoisson";
+export * from "./twoStateQuantum";
