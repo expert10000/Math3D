@@ -54,6 +54,7 @@ bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
 bind("Rational", "symbolic", 2);
 bind("D", "symbolic", 2, 2, "math.symbolic.differentiate");
+bind("Factor", "symbolic", 1);
 bind("Expand", "symbolic", 1);
 bind("Integrate", "symbolic", 2);
 bind(

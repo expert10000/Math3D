@@ -36,6 +36,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Power | Power[a,b] | numeric | — | WL003 | executable example |
 | native.v1.Rational | Rational[n,d] | symbolic | — | WL004 | executable example |
 | native.v1.D | D[e,x] or D[e,{x,n}] | symbolic | math.symbolic.differentiate | WL032,WL033 | executable example |
+| native.v1.Factor | Factor[p] | symbolic | — | WL035 | executable example |
 | native.v1.Expand | Expand[p] | symbolic | — | WL034 | executable example |
 | native.v1.Integrate | Integrate[e,x] or Integrate[e,{x,a,b}] | symbolic | — | WL041,WL042 | executable example |
 | native.v1.N | N[e] | numeric | — | WL046 | executable example |
@@ -113,7 +114,6 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Head | Head[e] | help only | — | WL027 | — |
 | native.v1.Table | Table[e,{i,m,n}] | help only | — | WL028 | — |
 | native.v1.Map | Map[f,a] | help only | — | WL029 | — |
-| native.v1.Factor | Factor[p] | help only | — | WL035 | — |
 | native.v1.Simplify | Simplify[e] or Simplify[e,assum] | help only | — | WL036,WL037 | — |
 | native.v1.FullSimplify | FullSimplify[e] | help only | — | WL038 | — |
 | native.v1.Solve | Solve[eq,x] or Solve[eq,x,Reals] | help only | — | WL039,WL040 | — |

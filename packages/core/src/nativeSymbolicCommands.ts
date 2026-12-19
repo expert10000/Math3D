@@ -1,5 +1,5 @@
 import { lowerLanguage } from "./languageLowering";
-import { integrateMathematicalPolynomial } from "./mathematicalAlgebra";
+import { factorMathematicalPolynomial, integrateMathematicalPolynomial } from "./mathematicalAlgebra";
 import {
   makeExactRational,
   makeExactInteger,
@@ -10,7 +10,7 @@ import {
   type MathematicalExactValue,
 } from "./mathematicalExactArithmetic";
 import { mathematicalPolynomialFromAst, mathematicalPolynomialToAst } from "./mathematicalPolynomial";
-import { type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
+import { validateMathematicalAst, type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
 import { createMathematicalAssumptions } from "./mathematicalAssumptions";
 import { differentiateMathematicalExpression } from "./mathematicalDifferentiation";
 import { parseMathematicalExpression } from "./mathematicalParser";
@@ -98,7 +98,7 @@ export function runSymbolicCommand(source: string): NativeSymbolicValue {
   const [head = "", ...rest] = source.match(/[A-Za-z][A-Za-z0-9]*|\d+|[^\s]/g) ?? [];
   if (rest.length > 255) throw Error("Command exceeds 256 tokens.");
   if (head === "Rational") return exactCommandValue(source, head);
-  const [body, binder] = items(rest, "[", head === "Expand" ? 1 : 2);
+  const [body, binder] = items(rest, "[", head === "Expand" || head === "Factor" ? 1 : 2);
   if (body.includes(".")) throw Error("Use exact integers or fractions.");
   const input = formula(body, ["x"], ["x"]).replaceAll("log(", "ln(");
   const parsed = parseMathematicalExpression(input, [{ id: "x", name: "x" }]);
@@ -117,9 +117,30 @@ export function runSymbolicCommand(source: string): NativeSymbolicValue {
       order,
     };
   }
-  if (head === "Expand" || head === "Integrate") {
+  if (head === "Expand" || head === "Factor" || head === "Integrate") {
     const converted = mathematicalPolynomialFromAst(ast, "x", "Q");
     if (!converted.polynomial) throw Error(converted.message);
+    if (head === "Factor") {
+      const factored = factorMathematicalPolynomial(converted.polynomial);
+      if (factored.status !== "complete")
+        throw Error("Factor · " + factored.status + " · " + factored.message);
+      const parts: MathematicalNode[] = [];
+      const { unit } = factored;
+      if (!factored.factors.length || unit.kind !== "integer" || unit.value !== "1") parts.push(unit);
+      for (const { polynomial, multiplicity } of factored.factors) {
+        const base = mathematicalPolynomialToAst(polynomial).root;
+        parts.push(
+          multiplicity === 1
+            ? base
+            : { kind: "power", base, exponent: makeExactInteger(String(multiplicity)) },
+        );
+      }
+      const root = parts.length === 1 ? parts[0] : { kind: "multiply" as const, args: parts };
+      return value(validateMathematicalAst({ ...ast, root }), converted.work + factored.usage.work, [
+        "factor over Q",
+        "retain unit and multiplicities",
+      ]);
+    }
     if (head === "Integrate") {
       const integral = integrateMathematicalPolynomial(converted.polynomial);
       if (!integral.primitive) throw Error(integral.message ?? "Integration limit reached.");

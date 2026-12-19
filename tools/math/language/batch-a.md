@@ -15,3 +15,7 @@ L06-A–E. Inspect nested commands and stage revision-bound intent without proje
 ### MK-N64 Keep Rational and closed arithmetic exact in the language editor API
 
 WL001–004. Support signed integer fractions, arithmetic and symbolic Pi without binary64 conversion. Retain the existing numeric interface. All 20 focused tests passed, including large integer and zero denominator cases.
+
+### MK-N65 Expose complete rational polynomial Factor results
+
+WL035. Preserve the leading coefficient, irreducible factors and multiplicities. Five focused tests passed. Partial and undefined factorizations produce diagnostics.

@@ -25,3 +25,14 @@ it("MK-N64 keeps integer arithmetic and rational constants exact", () => {
   for (const input of ["Rational[1,0]", "Rational[.5,2]", "1/0", "2^99999", "Rational[1,2];Run[1]"])
     expect(() => runLanguageCommand(input)).toThrow();
 });
+it("MK-N65 preserves rational units and multiplicities and rejects partial factorizations", () => {
+  const f = exact("Factor[3/2*(x-1)^2*(x+2)]");
+  expect(f.expression.root.kind).toBe("multiply");
+  expect(f.display).toContain("^2");
+  for (const x of [-3, -2, 0, 1, 1.5, 2])
+    expect(probeSymbolic(f, x)).toBeCloseTo(1.5 * (x - 1) ** 2 * (x + 2));
+  expect(exact("Factor[x^2-1]").display).toContain("*");
+  expect(probeSymbolic(exact("Factor[2*x^2+2]"), 2)).toBe(10);
+  for (const input of ["Factor[0]", "Factor[Sin[x]]", "Factor[x^4+1]", "Factor[1/x]"])
+    expect(() => exact(input)).toThrow();
+});
