@@ -1,3 +1,4 @@
+import {engineHealth} from "../../renderer/src/kernel/engineHealth";
 import {engineBench} from "./engineBench";
 import {pinJourney,openPinnedJourney} from "../../renderer/src/kernel/journeyPins";
 import {parseJourney,runJourney} from "../../renderer/src/kernel/mathJourney";
@@ -48,7 +49,7 @@ const families=geometry||process.argv.includes("--families");
 const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19":"");
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"")+(engines?" + D-19–20":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -267,6 +268,16 @@ async function qualify() {
         throw Error("Provider benchmark failed. Inspect engine-failures.json.");
       }
       return measured;
+    });
+    await check("engine-readiness",async()=>{
+      const runtime={version:numericVersion,available:true};
+      const trial=measured.engines[1].trials[0];
+      const health=engineHealth("wolfram",{...defaults,offline:false},runtime,
+        {version:numericVersion,example:0,passed:trial.status==="pass",elapsedMs:trial.totalMs,message:trial.status});
+      const offline=engineHealth("wolfram",defaults,runtime);
+      if(!health.ready||health.tested!=="Verified"||offline.ready||offline.permitted)
+        throw Error("Inconsistent Wolfram diagnostics.");
+      return {health,offline,version:numericVersion};
     });
   }
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});

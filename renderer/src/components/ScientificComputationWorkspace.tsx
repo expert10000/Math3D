@@ -1,9 +1,10 @@
 import {exportTorusStudy,openTorusStudy} from "../projects/torusStudyProject";
+import {torusPermitted} from "../kernel/engineHealth";
 import { MathRuntimeManager } from "./MathRuntimeManager";
-import {runtimeSnapshot,subscribeRuntime,savePolicy} from "../kernel/mathPreferences";
+import {runtimeSnapshot,subscribeRuntime,savePolicy,publishTorusProbe} from "../kernel/mathPreferences";
 import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS, type WolframTorusRuntime } from "@math3d/core/wolframTorusContract";
+import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS } from "@math3d/core/wolframTorusContract";
 import { SurfaceViewer, type OverlayPolylineGroup } from "./SurfaceViewer";
 import { sampleScientificComputationTorus, torusExpressions, torusPrincipalCurvaturesAtRing, torusRingAngle, TORUS_CURVATURE_FIELDS, TORUS_MAJOR_SEGMENTS, type TorusCurvatureField, type TorusSource } from "../journeys/scientificComputationTorus";
 import { editTorusRadii, currentTorusRecord, loadTorusInvestigation, retainTorusRecord, startWolframTorus, storeTorusInvestigation, type TorusInvestigation } from "../journeys/runWolframTorus";
@@ -57,7 +58,6 @@ export function ScientificComputationWorkspace({
   const [wireframe, setWireframe] = useState(false);
   const [ring, setRing] = useState(0);
   const [wolframState, setWolframState] = useState<WolframTorusRunState>({ phase: "idle" });
-  const [runtime, setRuntime] = useState<WolframTorusRuntime | null>(null);
   const [investigation, setInvestigation] = useState(() => projectInvestigation ?? loadTorusInvestigation());
   const [persisted, setPersisted] = useState(!projectInvestigation && investigation.records.length > 0);
   const [projectSaveMessage, setProjectSaveMessage] = useState<{ ok: boolean; message: string } | null>(null);
@@ -77,23 +77,22 @@ export function ScientificComputationWorkspace({
   const checked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [nativeTools, nativeHost]);
-  const {policy}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
-  const excluded=policy.offline||policy.openSource||
-    (policy.provider!=="auto"&&policy.provider!=="wolfram"&&!policy.fallback);
+  const {policy,torus:runtime}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const excluded=!torusPermitted(policy);
   const checkEngine = useCallback(async () => {
     checked.current = true;
     const check = ++checkSequence.current;
     const bridge = window.wolframTorus;
-    setRuntime(null);
+    publishTorusProbe(policy,null);
     setWolframState({ phase: "idle" });
     if(excluded){
-      setRuntime({available:false,message:"Wolfram excluded by execution policy. Review Offline, Open source only and Provider in Runtime Manager."});
+      publishTorusProbe(policy,{available:false,message:"Wolfram excluded by execution policy. Review Offline, Open source only and Provider in Runtime Manager."});
       return;
     }
     const status = bridge ? await bridge.status(true,policy).catch(() => ({
       available: false, message: "Math3D could not check the local Wolfram kernel.",
     })) : { available: false, message: "Open the desktop development build to use a local Wolfram Engine." };
-    if (checkSequence.current === check) setRuntime(status);
+    if (checkSequence.current === check) publishTorusProbe(policy,status);
   }, [excluded,policy]);
   useEffect(()=>{
     checked.current=false;
