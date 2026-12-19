@@ -625,3 +625,82 @@ In **Architecture Explorer → Quantum checks**, select D-26 or D-27 and load
 recomputes Native and checks every component at absolute tolerance 1e-10.
 Keep the receipts and `complete.json` with the commit ID. A local Native run
 or a passing CI test does not qualify a live Wolfram installation.
+
+### MK-N49–51 and MK-I37–39 · Circuits, fidelity and teleportation
+
+Open **Kernel Lab → Density → Quantum teleportation** with a four-dimensional
+state. Start with **Ideal Φ+**. Change the message angle and phase, step through
+the circuit and select outcome 11. Compare Bob's state before and after the
+conditional X and Z gates. **Prepared pair** uses the matrix from Density before
+the local channel controls. **Product |00⟩** demonstrates inaccessible outcomes
+and why testing a single message does not measure average performance.
+
+- MK-N49 applies H, X, Y, Z, S and CNOT to one to four qubits. Qubit zero is the
+  most significant bit. The circuit returns the initial density and a snapshot
+  after each of at most 32 gates.
+- MK-N50 computes squared qubit fidelity Tr(ρσ) + 2√(det ρ det σ). The numerical
+  purity cutoff is eight machine epsilons on the smaller eigenvalue.
+- MK-N51 uses wires message, Alice, Bob. Alice measures after CNOT and H. Bit 1
+  of the displayed pair controls Z and bit 2 controls X. Bob applies X first.
+  Branches with probability at most 1e-12 have no displayed conditional density.
+  Their subnormalized blocks still contribute to the output.
+- MK-I37 shows the circuit and register probabilities. MK-I38 compares the input
+  and Bob's conditional Bloch coordinates. MK-I39 plots the pure-input mean
+  against extra global white noise on the resource. The fixed Φ+ protocol uses
+  (1 + 2 ⟨Φ+|ρ|Φ+⟩)/3. A phase mismatch can matter. No local basis optimization
+  is applied. The comparison with 2/3 is for uniform pure inputs.
+
+### Native numeric v2
+
+**Kernel Lab → Commands** opens a standalone editor. Bell and teleportation use
+the same read-only evaluator with context-specific inputs. Each successful run
+saves its source, bindings and result to session history. Scene Script, Journey
+and notebook programs keep their own interpreters.
+
+The native tests exercise the numerical values of catalog examples WL046–052.
+This profile uses binary64 numbers, including integer and rational literals.
+It makes no claim of symbolic equivalence or arbitrary precision. Try each
+expression in its own run.
+
+```wolfram
+N[Pi]
+Dot[{1,2},{3,4}]
+Det[{{1,2},{3,4}}]
+Transpose[{{1,2},{3,4}}]
+LinearSolve[{{2,0},{0,3}},{4,9}]
+Inverse[{{2,0},{0,4}}]
+IdentityMatrix[2]
+MatrixPower[HadamardMatrix[2], 2]
+M3DCNOT[] . KroneckerProduct[HadamardMatrix[2],IdentityMatrix[2]] . UnitVector[4,1]
+```
+
+UnitVector uses one-based positions. HadamardMatrix supports order 2.
+MatrixPower accepts integer exponents from −64 through 64. Det, Inverse,
+negative powers and LinearSolve use the existing real LU implementation.
+Ill-conditioned solves are rejected. The input limits from Bell numeric v1
+remain in force. M3D-prefixed heads are Math3D extensions. In the teleportation
+panel, message and resource are the live density matrices.
+
+```wolfram
+M3DTeleport[message,resource]
+M3DQubitFidelity[message,M3DTeleport[message,resource]]
+M3DTeleportationAverage[resource]
+```
+
+### D-28 and D-29 · Development-only Wolfram checks
+
+```powershell
+npm run math:wolfram -- --allow-wolfram --gates --teleportation
+```
+
+D-28 compares 158 entries from ket evolution, five fidelities and nine fixed
+command examples. Wolfram uses a fixed CNOT permutation for the M3D extension.
+D-29 compares 1,127 entries using Bell projections and a separate six-state
+average across seven resources. The three individual messages are
+(3|0⟩ + 4i|1⟩)/5, |0⟩ and |+⟩. The order of outcomes is 00, 01, 10, 11.
+Both scripts are fixed and have no input from the editor.
+
+Use **Architecture Explorer → Quantum checks** to replay gates.json and
+teleportation.json. The comparison uses the same componentwise 1e-10 limit and
+provenance checks as D-26–27. Keep complete.json from the same commit and run.
+Live qualification requires the actual local engine.
