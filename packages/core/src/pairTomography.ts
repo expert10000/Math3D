@@ -1,5 +1,5 @@
 import {hermitianSpectrum} from "./spectralDynamics";
-import {inspectDensity} from "./quantumDensity";
+import {inspectDensity,densityEntanglement} from "./quantumDensity";
 import {tomographyAxes} from "./qubitTomography";
 import {type Matrix,conj,hermitian,identity,mul,pauli,shotStream,sum} from "./qubitTools";
 
@@ -98,4 +98,29 @@ export function reconstructPair(counts:readonly (readonly number[])[]){
   const fitted=basis.map(p=>expectation(state.matrix,p));
   const correction=Math.hypot(...weights.map((w,k)=>w-values[k]));
   return {state,linear,values,totals,raw,fitted,correction};
+}
+
+/** One fixed experiment on independent copies. A union bound over 15
+ * two-sided Hoeffding intervals does not require independent coefficients.
+ * Pauli orthogonality turns their widths into a Frobenius radius. Projection
+ * cannot increase it, and partial transpose preserves the Frobenius norm. */
+export function assessPair(counts:readonly (readonly number[])[],confidence=.95,reference?:unknown){
+  if(!Number.isFinite(confidence)||confidence<.9||confidence>.999)
+    throw Error("Choose a confidence between 90% and 99.9%.");
+  const fit=reconstructPair(counts);
+  const witness=densityEntanglement(fit.state.matrix,2);
+  const widths=fit.totals.map(n=>Math.sqrt(2*Math.log(30/(1-confidence))/n));
+  const radius=Math.hypot(...widths)/2;
+  const upper=witness.values[0]+radius;
+  const supported=upper< -witness.tolerance;
+  let error:number|null=null;
+  if(reference!==undefined){
+    const target=inspectDensity(reference).matrix;
+    if(target.length!==4)throw Error("Compare against a two-qubit state.");
+    error=Math.hypot(...target.flatMap((row,i)=>row.map(([x,y],j)=>{
+      const [u,v]=fit.state.matrix[i][j];
+      return Math.hypot(x-u,y-v);
+    })));
+  }
+  return {fit,witness,confidence,widths,radius,upper,supported,error};
 }

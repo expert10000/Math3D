@@ -1,7 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {densityFromState} from "../../../packages/core/src/quantumDensity";
-import {pairMarginal,samplePair,reconstructPair} from "../../../packages/core/src/pairTomography";
+import {pairMarginal,samplePair,reconstructPair,assessPair} from "../../../packages/core/src/pairTomography";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const q=Math.SQRT1_2;
@@ -61,4 +61,18 @@ it("rejects missing settings, sparse rows and invalid counts before inversion",(
   }
   assert.throws(()=>reconstructPair(mixed().slice(1)));
   assert.throws(()=>reconstructPair(new Array(9)));
+});
+it("distinguishes a negative point estimate from evidence after allowing for sampling error",()=>{
+  const small=assessPair(bellCounts,.95,bell);
+  const big=assessPair(bellCounts.map(row=>row.map(n=>4*n)),.95,bell);
+  near(small.witness.negativity,.5);
+  near(small.radius,Math.sqrt(11*2*Math.log(600)/100)/2);
+  near(small.radius,2*big.radius);near(big.error!,0);
+  assert.equal(small.supported,false);assert.equal(big.supported,true);
+  assert.ok(big.upper<0);
+  assert.equal(assessPair(mixed()).supported,false);
+  assert.equal(assessPair(mixed()).error,null);
+  assert.ok(assessPair(bellCounts,.99).upper>small.upper);
+  assert.throws(()=>assessPair(mixed(),.95,[[1,0],[0,0]]));
+  for(const c of [0,.8,1,NaN])assert.throws(()=>assessPair(mixed(),c));
 });
