@@ -795,10 +795,11 @@ export type SurfaceViewerPickModifiers = {
 };
 
 export type SurfaceTopologyGizmoMode = "face" | "edge" | "vertex";
+type SurfaceViewportGizmoMode = SurfaceTopologyGizmoMode | "section";
 
 export type SurfaceTopologyGizmoTarget = {
   enabled: boolean;
-  mode: SurfaceTopologyGizmoMode;
+  mode: SurfaceViewportGizmoMode;
   origin: { x: number; y: number; z: number };
   axis: { x: number; y: number; z: number };
   length?: number;
@@ -807,7 +808,7 @@ export type SurfaceTopologyGizmoTarget = {
 };
 
 export type SurfaceTopologyGizmoDragInfo = {
-  mode: SurfaceTopologyGizmoMode;
+  mode: SurfaceViewportGizmoMode;
   origin: { x: number; y: number; z: number };
   axis: { x: number; y: number; z: number };
   point: { x: number; y: number; z: number };
@@ -2297,6 +2298,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const topologyGizmoLineRef = useRef<THREE.Line | null>(null);
   const topologyGizmoConeRef = useRef<THREE.Mesh | null>(null);
   const topologyGizmoHandleRef = useRef<THREE.Mesh | null>(null);
+  const topologyGizmoRootRef = useRef<THREE.Mesh | null>(null);
   const topologyGizmoHitTargetsRef = useRef<THREE.Object3D[]>([]);
   const sampleSetRef = useRef<SurfaceSampleSet | null>(null);
   const selectRegionEnabledRef = useRef(selectRegionEnabled);
@@ -2420,13 +2422,14 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   } | null>(null);
   const topologyGizmoDragStateRef = useRef<{
     pointerId: number;
-    mode: SurfaceTopologyGizmoMode;
+    mode: SurfaceViewportGizmoMode;
     origin: THREE.Vector3;
     axis: THREE.Vector3;
     plane: THREE.Plane;
     startPoint: THREE.Vector3;
     lastPoint: THREE.Vector3;
     handleStartPoint: THREE.Vector3;
+    sectionPointer: { x: number; y: number; offsetPerPixelX: number; offsetPerPixelY: number } | null;
     lastDistance: number;
     moved: boolean;
   } | null>(null);
@@ -5561,11 +5564,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       state.lastDistance = distance;
       if (Math.abs(distance) > 1e-5) state.moved = true;
       const handlePoint = state.handleStartPoint.clone().addScaledVector(state.axis, distance);
+      const base = state.mode === "section" ? state.origin.clone().addScaledVector(state.axis, distance) : state.origin;
       const line = topologyGizmoLineRef.current;
       if (line) {
         const positionAttr = line.geometry.getAttribute("position") as THREE.BufferAttribute | null;
         if (positionAttr && positionAttr.count >= 2) {
-          positionAttr.setXYZ(0, state.origin.x, state.origin.y, state.origin.z);
+          positionAttr.setXYZ(0, base.x, base.y, base.z);
           positionAttr.setXYZ(1, handlePoint.x, handlePoint.y, handlePoint.z);
           positionAttr.needsUpdate = true;
           line.geometry.computeBoundingSphere();
@@ -5575,6 +5579,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (cone) cone.position.copy(handlePoint);
       const handle = topologyGizmoHandleRef.current;
       if (handle) handle.position.copy(handlePoint);
+      topologyGizmoRootRef.current?.position.copy(base);
       return {
         mode: state.mode,
         origin: { x: state.origin.x, y: state.origin.y, z: state.origin.z },
@@ -5814,13 +5819,33 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           if (axis.lengthSq() > 1e-8) {
             axis.normalize();
             const planeNormal = new THREE.Vector3();
-            camera.getWorldDirection(planeNormal);
+            const viewportCamera = effectiveViewportCamera();
+            viewportCamera.getWorldDirection(planeNormal);
             if (planeNormal.lengthSq() < 1e-8) planeNormal.set(0, 0, 1);
             const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(planeNormal, origin);
             const hitPoint = new THREE.Vector3();
             if (raycaster.ray.intersectPlane(plane, hitPoint)) {
               beginMeshInteraction();
               const visualLength = Math.max(0.18, activeTopologyGizmo.length ?? radiusRef.current * 0.16);
+              const handleStartPoint = origin.clone().addScaledVector(axis, visualLength);
+              let sectionPointer = null;
+              if (activeTopologyGizmo.mode === "section") {
+                const start = handleStartPoint.clone().project(viewportCamera);
+                const along = handleStartPoint.clone().addScaledVector(axis, visualLength).project(viewportCamera);
+                const px = (along.x - start.x) * rect.width / 2;
+                const py = (start.y - along.y) * rect.height / 2;
+                const lengthSquared = px * px + py * py;
+                // Perspective can project an off-center, head-on normal sideways. Use vertical motion in that view.
+                const useProjectedAxis = Math.abs(axis.dot(planeNormal)) < 0.98 && lengthSquared >= 144;
+                const up = new THREE.Vector3().setFromMatrixColumn(viewportCamera.matrixWorld, 1);
+                const above = handleStartPoint.clone().addScaledVector(up, visualLength).project(viewportCamera);
+                const verticalSpan = Math.abs(above.y - start.y) * rect.height / 2;
+                sectionPointer = {
+                  x: event.clientX, y: event.clientY,
+                  offsetPerPixelX: useProjectedAxis ? visualLength * px / lengthSquared : 0,
+                  offsetPerPixelY: useProjectedAxis ? visualLength * py / lengthSquared : -visualLength / Math.max(12, verticalSpan),
+                };
+              }
               topologyGizmoDragStateRef.current = {
                 pointerId: event.pointerId,
                 mode: activeTopologyGizmo.mode,
@@ -5829,7 +5854,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
                 plane,
                 startPoint: hitPoint.clone(),
                 lastPoint: hitPoint.clone(),
-                handleStartPoint: origin.clone().addScaledVector(axis, visualLength),
+                handleStartPoint,
+                sectionPointer,
                 lastDistance: 0,
                 moved: false,
               };
@@ -6320,7 +6346,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
         if (topologyDragState && event.pointerId === topologyDragState.pointerId) {
         const hitPoint = new THREE.Vector3();
-        if (!raycaster.ray.intersectPlane(topologyDragState.plane, hitPoint)) return;
+        const sectionPointer = topologyDragState.sectionPointer;
+        if (sectionPointer) {
+          const distance = (event.clientX - sectionPointer.x) * sectionPointer.offsetPerPixelX +
+            (event.clientY - sectionPointer.y) * sectionPointer.offsetPerPixelY;
+          hitPoint.copy(topologyDragState.startPoint).addScaledVector(topologyDragState.axis, distance);
+        } else if (!raycaster.ray.intersectPlane(topologyDragState.plane, hitPoint)) return;
         const dragInfo = buildTopologyGizmoDragInfo(topologyDragState, hitPoint);
         scheduleTopologyGizmoDrag(dragInfo);
         event.preventDefault();
@@ -6496,7 +6527,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         renderer.domElement.releasePointerCapture?.(event.pointerId);
         const controls = controlsRef.current;
         if (controls) controls.enabled = true;
-        onTopologyGizmoDragEndRef.current?.(buildTopologyGizmoDragInfo(topologyDragState, topologyDragState.lastPoint));
+        const finalPoint = topologyDragState.sectionPointer && event.type === "pointercancel"
+          ? topologyDragState.startPoint : topologyDragState.lastPoint;
+        onTopologyGizmoDragEndRef.current?.(buildTopologyGizmoDragInfo(topologyDragState, finalPoint));
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -7101,8 +7134,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     topologyGizmoLineRef.current = null;
     topologyGizmoConeRef.current = null;
     topologyGizmoHandleRef.current = null;
+    topologyGizmoRootRef.current = null;
     const target = topologyGizmo;
-    if (fastPreviewHelpersHidden || !target?.enabled) {
+    if (!target?.enabled || (fastPreviewHelpersHidden && target.mode !== "section")) {
       group.visible = false;
       return;
     }
@@ -7142,6 +7176,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     root.position.copy(origin);
     root.renderOrder = 4001;
     group.add(root);
+    topologyGizmoRootRef.current = root;
 
     const handle = new THREE.Mesh(
       new THREE.SphereGeometry(tipRadius * 1.45, 20, 20),
@@ -7154,7 +7189,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     topologyGizmoHandleRef.current = handle;
     topologyGizmoHitTargetsRef.current = [handle, cone];
     group.visible = true;
-  }, [sceneEpoch, topologyGizmo]);
+  }, [fastPreviewHelpersHidden, sceneEpoch, topologyGizmo]);
 
   useEffect(() => {
     const tc = transformControlsRef.current;

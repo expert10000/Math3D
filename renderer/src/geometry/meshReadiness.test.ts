@@ -3,6 +3,7 @@ import { evaluateGeometryMeshReadiness } from "./meshReadiness";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import {BoxGeometry} from "three";
 import {computeGeometryAnalysisTopologySummary} from "./analysisBridge";
+import { joinCoincidentGeometryMeshVertices } from "./meshPositionIdentity";
 
 const mesh = (positions: number[], indices: number[] | null, normals?: number[] | null): SurfaceMeshData => ({
   label: "test",
@@ -28,6 +29,21 @@ describe("evaluateGeometryMeshReadiness", () => {
     for(let i=0;i<4;i++)positions[i*3]+=1e-6;
     const report=evaluateGeometryMeshReadiness({positions,indices:Uint32Array.from(box.index!.array)});
     expect(report.stats.boundaryEdgeCount).toBeGreaterThan(0);
+  });
+  it("joins exact box seams for a Boolean operand and preserves real gaps", () => {
+    const box = new BoxGeometry(1, 1, 1);
+    const positions = Float32Array.from(box.getAttribute("position").array);
+    const indices = Uint32Array.from(box.index!.array);
+    const input: SurfaceMeshData = { label: "Box", source: { kind: "proceduralObjects" }, positions, indices };
+    const closed = joinCoincidentGeometryMeshVertices(input);
+    expect(computeGeometryAnalysisTopologySummary(closed)).toMatchObject({ vertexCount: 8, boundaryEdgeCount: 0 });
+    expect(closed.indices).toHaveLength(indices.length);
+    expect(input.positions).toHaveLength(24 * 3);
+
+    const gapped = { ...input, positions: positions.slice() };
+    for (let index = 0; index < 4; index++) gapped.positions[index * 3] += 1e-6;
+    expect(computeGeometryAnalysisTopologySummary(joinCoincidentGeometryMeshVertices(gapped)).boundaryEdgeCount).toBeGreaterThan(0);
+    box.dispose();
   });
   it("qualifies overlapping bounding boxes as inconclusive instead of reporting intersecting triangles",()=>{
     const report=evaluateGeometryMeshReadiness(mesh([0,0,0,2,0,0,0,2,0,2,2,0,2,1.1,0,1.1,2,0],[0,1,2,3,4,5]));

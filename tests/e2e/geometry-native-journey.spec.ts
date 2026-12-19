@@ -37,7 +37,99 @@ async function giveGizmoRoom(page: Page, canvas: Locator) {
   await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
 }
 
-test("Geometry Body Split previews and applies a construction-plane cut, with a cutter-body option", async () => {
+async function findPurplePlaneHandle(page: Page, canvas: Locator) {
+  const bounds = await canvas.boundingBox();
+  if (!bounds) return null;
+  const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: bounds, scale: "css" }));
+  const purple = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    return data[i + 2] > data[i] + 35 && data[i] > data[i + 1] + 42;
+  };
+  for (let y = 5; y < height - 5; y++) {
+    for (let x = 5; x < width - 5; x++) {
+      if (purple(x, y) && purple(x - 4, y) && purple(x + 4, y) && purple(x, y - 4) && purple(x, y + 4)) {
+        return { x: bounds.x + x, y: bounds.y + y };
+      }
+    }
+  }
+  return null;
+}
+
+test("Geometry Section drags the cut live through a box in Draft mode", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as target width=2 height=2 depth=2 name=SectionStock\nselect target");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    await setGeometryViewportQuality(page, "Draft");
+    await chooseGeometryOrientation(page, "xy");
+    await page.getByTestId("geometry-modify-command-body-section").click();
+
+    const panel = page.getByTestId("geometry-viewport-section-panel");
+    await expect(panel).toContainText("SectionStock");
+    const offset = panel.getByLabel("Offset", { exact: true });
+    const sidebarOffset = page.getByLabel("Section offset", { exact: true });
+    const positiveVolume = page.getByTestId("geometry-section-positive-volume");
+    await expect(offset).toHaveValue("0");
+    await expect(positiveVolume).toHaveText("4.000000");
+    const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    await expect.poll(() => findPurplePlaneHandle(page, canvas)).not.toBeNull();
+    const handle = (await findPurplePlaneHandle(page, canvas))!;
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await page.mouse.move(handle.x, handle.y - 36, { steps: 6 });
+    await expect.poll(async () => Number(await offset.inputValue())).toBeGreaterThan(0.01);
+    await expect.poll(async () => Number(await positiveVolume.textContent())).toBeLessThan(3.99);
+    const draggedOffset = await offset.inputValue();
+    await expect(sidebarOffset).toHaveValue(draggedOffset);
+    await page.mouse.up();
+    await expect(offset).toHaveValue(draggedOffset);
+    await panel.getByRole("button", { name: "Center plane" }).click();
+    await expect(sidebarOffset).toHaveValue("0");
+    await expect(positiveVolume).toHaveText("4.000000");
+  } finally { await closeSurfaceApp(app); }
+});
+
+test("Geometry Boolean opens a viewport panel that previews and applies the selected operation", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as stock width=2 height=2 depth=2 name=Stock\n" +
+      "add box as cutter width=1.5 height=1.5 depth=2.5 x=0.7 name=Cutter\nselect stock");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    await page.getByTestId("geometry-modify-command-body-boolean").click();
+
+    const panel = page.getByTestId("geometry-viewport-boolean-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByLabel("Body A").locator("option:checked")).toHaveText("Stock");
+    await panel.getByLabel("Body B").selectOption({ label: "Cutter" });
+    await panel.getByLabel(/^Operation/).selectOption("difference");
+    await panel.getByLabel(/^Solver/).selectOption("fast");
+    await panel.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(panel.getByRole("status")).toContainText("Preview difference");
+    await panel.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(panel.getByRole("status")).toContainText("Applied difference");
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("3 objects");
+    await panel.getByRole("button", { name: "Close Boolean operation" }).click();
+    await expect(panel).toBeHidden();
+  } finally { await closeSurfaceApp(app); }
+});
+
+test("Geometry Body Split drags and applies a live plane cut in the viewport, with a cutter-body option", async () => {
   const app = await launchSurfaceApp();
   try {
     const { page } = app;
@@ -55,46 +147,67 @@ test("Geometry Body Split previews and applies a construction-plane cut, with a 
     await openScene(`${target} z=2 name=Target\nselect target`);
     await setGeometryViewportQuality(page, "Draft");
     const composer = page.getByTestId("geometry-boolean-composer");
+    const panel = page.getByTestId("geometry-viewport-split-panel");
     const split = page.getByTestId("geometry-modify-command-body-split");
-    const preview = composer.getByTestId("geometry-boolean-composer-preview");
-    const apply = composer.getByTestId("geometry-boolean-composer-apply");
-    const cutter = composer.getByLabel("Cutter (B)");
+    const preview = panel.getByRole("button", { name: "Preview split", exact: true });
+    const apply = panel.getByRole("button", { name: "Apply split", exact: true });
+    const cutter = panel.getByLabel("Cutter", { exact: true });
+    const offset = panel.getByLabel("Offset", { exact: true });
     const viewportPreview = page.getByTestId("geometry-plane-split-viewport");
     const viewer = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host");
     const stats = page.getByTestId("geometry-scene-stats");
     await expect(composer).toBeHidden();
     await split.click();
-    await expect(composer).toBeVisible();
-    await expect(composer.getByTestId("geometry-boolean-composer-operation")).toHaveValue("split");
-    await expect(composer.getByRole("alert")).toContainText("must cross the interior");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("alert")).toContainText("must cross the interior");
     await expect(apply).toBeDisabled();
     await expect(viewportPreview).toBeHidden();
+    await panel.getByRole("button", { name: "Center on body" }).click();
+    await expect(offset).toHaveValue("2");
+    await expect(viewportPreview).toBeVisible();
+    await expect(apply).toBeEnabled();
 
     await openScene(`${target} name=Target\nadd box as cutter width=1.5 height=1.5 depth=2.5 x=0.2 name=Cutter\nselect target`);
     await split.click();
-    await composer.getByLabel("Split with").selectOption("body");
+    await panel.getByLabel("Split with").selectOption("body");
     await expect(viewportPreview).toBeHidden();
-    await expect(cutter.locator("option")).toHaveText(["Select", "Cutter"]);
+    await expect(cutter.locator("option")).toHaveText(["Choose a cutter", "Cutter"]);
     await cutter.selectOption({ label: "Cutter" });
     await preview.click();
-    await expect(composer).toContainText(/Preview split: [\d,]+ verts, [\d,]+ tris, [1-9][\d,]* curve segments\./);
-    await expect(apply).toBeDisabled();
+    await expect(panel).toContainText(/Preview split: [\d,]+ verts, [\d,]+ tris, [1-9][\d,]* curve segments\./);
+    await expect(apply).toHaveCount(0);
     await expect(stats).toContainText("2 objects");
 
     await openScene(`${target} name=Target\nselect target`);
+    await chooseGeometryOrientation(page, "xy");
     await split.click();
-    await expect(composer.getByLabel("Split with")).toHaveValue("plane");
+    await expect(panel.getByLabel("Split with")).toHaveValue("plane");
     await expect(viewportPreview).toHaveText("Split preview · two solids");
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
     await expect(apply).toBeEnabled();
     await expect(stats).toContainText("1 objects · 1 visible");
-    await composer.getByRole("button", { name: "Cancel preview" }).click();
+    await panel.getByRole("button", { name: "Hide preview" }).click();
     await expect(viewportPreview).toBeHidden();
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "1");
     await expect(apply).toBeDisabled();
-    await split.click();
+    await preview.click();
+    const positiveVolume = panel.getByTestId("geometry-split-positive-volume");
+    const negativeVolume = panel.getByTestId("geometry-split-negative-volume");
+    await expect(positiveVolume).toHaveText("0.96000");
+    const canvas = viewer.locator("canvas").first();
+    await expect.poll(() => findPurplePlaneHandle(page, canvas)).not.toBeNull();
+    const handle = (await findPurplePlaneHandle(page, canvas))!;
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await page.mouse.move(handle.x, handle.y - 24, { steps: 6 });
+    await expect.poll(async () => Number(await offset.inputValue())).toBeGreaterThan(0.01);
+    await expect.poll(async () => Number(await positiveVolume.textContent())).toBeLessThan(0.95);
+    await expect.poll(async () => Number(await negativeVolume.textContent())).toBeGreaterThan(0.97);
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
+    await page.mouse.up();
+    const appliedOffset = Number(await offset.inputValue());
     await apply.click();
-    await expect(composer).toContainText("Split Target into two solids.");
+    await expect(panel).toContainText("Split Target into two solids.");
     await expect(viewportPreview).toBeHidden();
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
     await expect(stats).toContainText("3 objects · 2 visible");
@@ -102,6 +215,11 @@ test("Geometry Body Split previews and applies a construction-plane cut, with a 
     const rows = page.getByTestId("scene-tree-rows").first();
     await expect(rows.getByText("Target · positive section half", { exact: true })).toBeVisible();
     await expect(rows.getByText("Target · negative section half", { exact: true })).toBeVisible();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
+    const provenance = page.getByTestId("geometry-section-mesh-provenance");
+    await expect(provenance).toContainText("positive section side");
+    const origin = (await provenance.innerText()).match(/Plane origin \(([^)]+)\)/)?.[1];
+    expect(Number(origin?.split(",").at(-1))).toBeCloseTo(appliedOffset, 3);
   } finally { await closeSurfaceApp(app); }
 });
 

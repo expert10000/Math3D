@@ -10,13 +10,12 @@ type Point = [number, number, number];
 type Edge = { from: number; to: number; count: number };
 export type SectionMeshBuffers = { positions: Float32Array; indices: Uint32Array };
 
-export function splitSolidAtPlane(mesh: SurfaceMeshData, plane: SectionPlane, tolerance: number):
-  { pieces: Record<SectionSide, SectionMeshBuffers> } | { reason: string } {
-  const solid = qualifySectionSolid(mesh);
+export function splitSolidAtPlane(mesh: SurfaceMeshData, plane: SectionPlane, tolerance: number, solid = qualifySectionSolid(mesh)):
+  { pieces: Record<SectionSide, SectionMeshBuffers>; volumes: Record<SectionSide, number> } | { reason: string } {
   if ("reason" in solid) return solid;
   const section = computeMeshSection(mesh, plane, tolerance);
   if (!section.polylines.length || section.faceAligned) {
-    return { reason: "The construction plane must cross the interior of the body. Adjust its position under References." };
+    return { reason: "The construction plane must cross the interior of the body." };
   }
   const volumes = measureSectionVolumes(solid, plane, section, tolerance);
   if ("reason" in volumes) return volumes;
@@ -24,7 +23,7 @@ export function splitSolidAtPlane(mesh: SurfaceMeshData, plane: SectionPlane, to
   if ("reason" in positive) return positive;
   const negative = buildSectionSolidMesh(volumes, section, plane, "negative", tolerance);
   if ("reason" in negative) return negative;
-  return { pieces: { positive: positive.buffers, negative: negative.buffers } };
+  return { pieces: { positive: positive.buffers, negative: negative.buffers }, volumes: volumes.volume };
 }
 
 const UNMATCHED_SEAM = "Could not match the cap to every edge of the cut rim. No mesh was created.";
