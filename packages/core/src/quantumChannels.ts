@@ -82,3 +82,19 @@ export function measureQubit(raw:unknown,axis:MeasurementAxis,target=0){
   });
   return {axis,target,outcomes,unobserved,expectation:outcomes[0].probability-outcomes[1].probability};
 }
+
+/** Equal prior probabilities. Verify the trace distance against the positive eigenspace decision rule. */
+export function distinguishDensity(first:unknown,second:unknown){
+  const a=inspectDensity(first).matrix,b=inspectDensity(second).matrix;
+  if(a.length!==b.length)throw Error("Both states must use the same dimension and basis.");
+  const difference=hermitian(a.length,(i,j)=>[a[i][j][0]-b[i][j][0],a[i][j][1]-b[i][j][1]]);
+  const {values,vectors}=hermitianSpectrum(difference);
+  const distance=values.reduce((s,v)=>s+Math.abs(v),0)/2;
+  const decision=hermitian(a.length,(i,j)=>sum(a.length,k=>
+    values[k]>0?mul(vectors[i][k],conj(vectors[j][k])):zero));
+  const accept=(rho:Matrix)=>sum(rho.length,i=>sum(rho.length,j=>mul(decision[i][j],rho[j][i])))[0];
+  const success=(1+accept(a)-accept(b))/2;
+  const error=Math.abs(success-(1+distance)/2);
+  if(distance>1+1e-11||error>1e-11)throw Error("State discrimination failed its probability check.");
+  return {distance:Math.min(1,distance),success:Math.max(.5,Math.min(1,success)),values,decision,error};
+}

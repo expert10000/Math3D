@@ -1,7 +1,7 @@
 import {it} from "vitest";
 import assert from "node:assert/strict";
 import {densityFromState,reduceDensity} from "../../../packages/core/src/quantumDensity";
-import {applyQubitChannel,measureQubit} from "../../../packages/core/src/quantumChannels";
+import {applyQubitChannel,measureQubit,distinguishDensity} from "../../../packages/core/src/quantumChannels";
 
 const near=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-11,x+" vs "+y);
 const q=Math.SQRT1_2;
@@ -31,4 +31,14 @@ it("resolves Y phase, refuses to condition on zero, and retains the nonselective
   const x=measureQubit(bell,"X",0);
   near(x.outcomes[0].state!.matrix[0][1][1],.25);
   near(x.outcomes[1].state!.matrix[0][1][1],-.25);
+});
+it("checks the optimal equal-prior decision for identical, orthogonal and nonorthogonal states",()=>{
+  const zero=densityFromState([1,0]).matrix,one=densityFromState([0,1]).matrix;
+  near(distinguishDensity(bell,bell).success,.5);
+  near(distinguishDensity(zero,one).success,1);
+  const y=densityFromState([q,[0,q]]).matrix;
+  near(distinguishDensity(zero,y).distance,q);
+  near(distinguishDensity(y,zero).success,(1+q)/2);
+  near(distinguishDensity(bell,applyQubitChannel(bell,"depolarization",1).output.matrix).distance,.75);
+  assert.throws(()=>distinguishDensity(bell,one));
 });
