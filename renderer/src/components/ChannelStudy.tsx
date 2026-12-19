@@ -1,3 +1,4 @@
+import {PairTomography} from "./PairTomography";
 import {TomographyStudy} from "./TomographyStudy";
 import {ProcessStudy} from "./ProcessStudy";
 import {recordStudy} from "../kernel/studyHistory";
@@ -94,6 +95,7 @@ export function ChannelStudy({input}:{input:Density}){
       </div>
     </>}
     {data.study&&<TomographyStudy matrix={data.study.output.matrix} target={target}/>}
+    {data.study&&input.matrix.length>=4&&<PairTomography matrix={data.study.output.matrix}/>}
     <ProcessStudy channel={channel} strength={strength}/>
   </article>;
 }

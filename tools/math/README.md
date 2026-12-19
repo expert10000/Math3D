@@ -514,3 +514,42 @@ cannot increase distance to the true physical vector. Coverage assumes
 independent measurements of identically prepared copies, with no drift,
 readout bias or adaptive stopping. History retains counts and confidence
 plus the simulation inputs when applicable.
+
+### Two-qubit tomography in Density
+
+Open a Bell pair, leave the dephasing strength at 0.5 and expand Two-qubit
+tomography. At 4096 shots per setting, seed 42 and 95% confidence, the upper
+bound is negative. At 16 shots per setting the verdict is inconclusive.
+Select XY to see how fitting a physical matrix changes its correlation.
+Use Enter joint counts to explore a copy of the table independently of the
+prepared state. Save pair study retains the observed counts, fitted matrix
+and confidence calculation in session history.
+
+MK-N43–45 and MK-I31–33 use the output after the first noise channel.
+Select two different qubits in a two-, three- or four-qubit state. The first
+selected bit is A. The other qubits are traced out. Each row gives the counts
+for ++, +−, −+ and −− in the named Pauli bases. Each setting uses 1 to 100000
+fresh copies. For the default Bell phase, XY and YX are anticorrelated before
+noise and ZZ is correlated. A single-qubit marginal cannot reveal this.
+
+The reconstruction pools local means by shot count across compatible rows
+and uses the nine parity means for joint correlations. Linear inversion
+expands all 15 means in the Pauli basis with identity coefficient one and
+overall scale 1/4. The eigenvalues are projected onto the probability
+simplex, yielding a positive semidefinite trace-one estimate nearest in
+Frobenius distance. Raw values and the projection distance remain visible.
+
+For confidence 1 − α, each coefficient with n observations has a Hoeffding
+half-width √(2 log(30/α)/n). A union bound covers all 15 coefficients
+simultaneously. Pauli orthogonality gives a Frobenius error radius equal to
+half the Euclidean norm of those widths. Projection cannot increase the error,
+and partial transposition on B preserves that norm. Adding the radius to
+the smallest fitted partial-transpose eigenvalue gives a conservative upper
+bound on the true minimum. A bound below −10⁻¹² supports entanglement under
+the sampling model. Otherwise the result is inconclusive, even when the
+fitted negativity is positive.
+
+This statement applies to one fixed experiment on independent identically
+prepared copies with ideal Pauli measurements. Manual counts require these
+same assumptions. Drift, calibration bias, adaptive stopping and selecting
+among repeated samples are outside the confidence guarantee.

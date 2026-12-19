@@ -1,3 +1,4 @@
+import {shotStream} from "./qubitTools";
 import {inspectDensity} from "./quantumDensity";
 import type {SpectralScalar} from "./spectralDynamics";
 
@@ -34,15 +35,8 @@ export function qubitMarginal(input:unknown,target:number){
 // the same prepared state, without carrying collapse into the next basis.
 export function sampleQubit(input:unknown,target:number,shots:number,seed:number){
   checkShots(shots);
-  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error("Seed must be an integer from 0 to 4294967295.");
+  const uniform=shotStream(seed);
   const reference=qubitMarginal(input,target);
-  let stream=seed;
-  function uniform(){
-    stream=(stream+0x6d2b79f5)>>>0;
-    let x=Math.imul(stream^(stream>>>15),stream|1);
-    x^=x+Math.imul(x^(x>>>7),x|61);
-    return ((x^(x>>>14))>>>0)/4294967296;
-  }
   const counts=reference.vector.map(v=>{
     const p=Math.min(1,Math.max(0,(1+v)/2));
     let plus=0;
