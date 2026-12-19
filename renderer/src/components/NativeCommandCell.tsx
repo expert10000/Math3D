@@ -2,7 +2,8 @@ import type {LabInput} from "../kernel/kernelLab";
 import {SymbolicInspector} from "./SymbolicInspector";
 import type {NativeSymbolicValue} from "@math3d/core";
 import {CommandExplorer} from "./CommandExplorer";
-import {useState} from "react";
+import {CommandPlan} from "./CommandPlan";
+import {useRef,useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
@@ -29,6 +30,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
+  const editor=useRef<HTMLTextAreaElement>(null);
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
   const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
@@ -95,8 +97,12 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
       <option value="" disabled>Choose expression</option>
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
-    <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
+    <textarea ref={editor} aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
+    {!context&&<CommandPlan key={source} source={source} locate={s=>{
+      const area=editor.current;
+      if(area){area.focus();area.setSelectionRange(s.start,s.end);}
+    }}/>}
     {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

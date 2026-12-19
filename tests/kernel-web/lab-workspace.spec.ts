@@ -346,3 +346,22 @@ test("Exact commands share the inspector and editable notebook",async({page})=>{
   await expect(lab.getByLabel("Formula 4",{exact:true})).toHaveValue("(x^2)");
   await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
 });
+
+test("Plan preview locates held effects and never publishes a result",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  const source=cell.getByRole("textbox",{name:"Native command",exact:true});
+  await source.fill("D[x^2,x];\nPlot[Run[1],{x,0,1}]");
+  await cell.getByRole("button",{name:"Preview plan"}).click();
+  const plan=cell.getByRole("region",{name:"Command plan"});
+  await expect(plan).toContainText("LANG009");
+  await plan.getByRole("button",{name:"Line 2, column 6"}).click();
+  expect(await source.evaluate((el:HTMLTextAreaElement)=>el.value.slice(el.selectionStart,el.selectionEnd))).toBe("Run[1]");
+  await expect(cell.getByLabel("Command result")).toHaveCount(0);
+  await source.fill("D[x^2,x]");
+  await expect(plan).toHaveCount(0);
+  await cell.getByRole("button",{name:"Preview plan"}).click();
+  await expect(plan).toContainText("local x");
+  await expect(plan).toContainText("Plan ready");
+});

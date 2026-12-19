@@ -23,3 +23,7 @@ WL035. Preserve the leading coefficient, irreducible factors and multiplicities.
 ### MK-N66 Expose Simplify with guarded real assumptions and probe checks
 
 WL036–037. Apply the existing exact simplifier with the explicit real-x command profile. Constrain optional x>0 and x>=0 probes and preserve conditional expressions. Nine symbolic and registry tests passed.
+
+### MK-I52 Preview command plans and select diagnostics in the source editor
+
+Inspect held calls, planned effects, binders and provider exclusions. Source edits clear the preview. Added a browser journey that selects a blocked inner action without evaluation.
