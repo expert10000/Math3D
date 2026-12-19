@@ -1,3 +1,4 @@
+import {openPinnedJourney,pinJourney} from "../../renderer/src/kernel/journeyPins";
 import {evidenceReport} from "../../renderer/src/kernel/mathReport";
 import {readFileSync,statSync} from "node:fs";
 import {parseJourney,runJourney,validateJourney} from "../../renderer/src/kernel/mathJourney";
@@ -12,14 +13,25 @@ async function main(){
   process.once("SIGINT",()=>controller.abort());
   if(mode==="discover"&&!args.length)
     return (await host({...defaults,offline:process.env.MATH3D_ALLOW_WOLFRAM!=="1"},signal)).inventory;
-  if(!["run","replay","report","csv","differentiate","operation"].includes(mode)||args.length!==1)
-    throw Error("Usage: journey discover | report RECEIPT | csv RECEIPT | operation FILE | run FILE | replay RECEIPT | differentiate POLYNOMIAL");
+  if(!["pin","replay-project","rerun-project","inspect-project","run","replay","report","csv","differentiate","operation"].includes(mode)||args.length!==1)
+    throw Error("Usage: journey discover | pin FILE | inspect-project FILE | replay-project FILE | rerun-project FILE | report RECEIPT | csv RECEIPT | operation FILE | run FILE | replay RECEIPT | differentiate POLYNOMIAL");
   if(mode==="differentiate"){
     if(/[\r\n]/.test(args[0]))throw Error("One polynomial required");
     return runJourney(parseJourney("let f = "+args[0]+"\nd = differentiate f"),{signal});
   }
   if(statSync(args[0]).size>4000000)throw Error("File too large");
-  const text=readFileSync(args[0],"utf8");
+  const text=readFileSync(args[0],"utf8").replace(/^\uFEFF/,"");
+  if(mode==="pin"||mode.endsWith("-project")){
+    const prior=mode==="pin"?null:openPinnedJourney(text);
+    if(prior&&mode==="inspect-project"){
+      const {id,parent,journey,manifest}=prior;
+      return {id,parent,journey,manifest};
+    }
+    const journey=prior?.journey??parseJourney(text);
+    const result=await runJourney(journey,{...await host(journey.policy,signal),
+      replay:mode==="replay-project"?prior?.manifest:undefined});
+    return pinJourney(result,prior?.id).raw;
+  }
   if(mode==="operation"){
     const {policy,request}=JSON.parse(text) as {policy:Policy;request:Parameters<typeof executeMath>[0]};
     if(!policy||typeof policy!=="object"||Object.keys(policy).length!==Object.keys(defaults).length||

@@ -1,0 +1,18 @@
+.native-study {min-width:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.native-study form,.native-study fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px;align-items:end;margin:12px 0}
+.native-study label {display:grid;gap:4px;min-width:0}
+.native-study input:not([type=checkbox]),.native-study select,.native-study textarea {width:100%;min-width:0;box-sizing:border-box}
+.native-study textarea {resize:vertical;font:14px/1.5 monospace;padding:8px}
+.native-study label:has(textarea),.native-study .wide,.native-study form>button {grid-column:1/-1}
+.native-study dl {display:grid;grid-template-columns:1fr minmax(0,1fr);gap:6px 12px}
+.native-study dt,.native-study dd {padding:4px 0;border-bottom:1px solid var(--arch-border,#94a3b844)}
+.native-study dd {margin:0;text-align:right;font-weight:600}
+.native-study meter {width:38%;vertical-align:middle}
+.native-study svg {width:100%;height:auto;display:block}
+.native-study table {border-collapse:collapse;width:100%}
+.native-study th,.native-study td {text-align:right;padding:5px;border-bottom:1px solid var(--arch-border,#94a3b844)}
+.native-study [role=alert] {border-left:3px solid #e48a34;padding-left:9px}
+.native-study .ledger {max-height:250px;overflow:auto}
+.native-study .pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px}
+.native-study .pair article {min-width:0;background:var(--arch-node,#94a3b81a);padding:10px;border-radius:8px}
+.native-study pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}

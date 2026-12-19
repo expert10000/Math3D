@@ -1,5 +1,5 @@
 import { MATH3D_PLATFORM_DISCOVERY, type ScientificOperationDescriptor, scientificOperationMaturity } from "@math3d/core";
-import { capabilities, matrixMethod, supported, type Method, type Provider } from "@math3d/core/mathExecution";
+import { wolframProfiles, capabilities, matrixMethod, supported, type Method, type Provider } from "@math3d/core/mathExecution";
 import { ALGEBRA_OPERATION_REGISTRY } from "@math3d/core/algebraOperationRegistry";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "../scientificOperationBindings";
 
@@ -16,7 +16,8 @@ const checker:Record<Method,string|null>={
   simplify:"coefficients or branch sign",fullSimplify:"coefficients or branch sign",
   rank:"exact rank",determinant:"exact determinant",inverse:"matrix identity",
   integrate:"derivative and integration constant",expand:"coefficient identity",limit:"continuity at zero",
-  rationalRoots:"substitution and degree bound",solve:"substitution and degree bound",
+  rationalRoots:"substitution and degree bound",solve:"Sturm counts, multiplicity and domain",
+  integral01:"exact endpoint difference",rowReduce:"Native rational row reduction",linearCases:"rank split and substitution",
   quadrature:"numerical comparison",root:"numerical residual",
   derivativeGcd:null,evaluate:null,evaluate50:null,eigenvalues:null,singularValues:null,
   minimum:null,interpolate:null,ode:null
@@ -55,7 +56,7 @@ export function operationCoverage(bindings=SCIENTIFIC_OPERATION_BINDINGS,
     return methods.map(method=>{
       const enabled=supported(provider,method);
       return {method,provider,host:hosts[provider],implementation:enabled?provider+"."+method:null,
-        subset:matrixMethod(method)?"validRequest matrix over Q ≤8×8":"validRequest polynomial over Q, degree ≤12",
+        subset:method==="linearCases"?"Fixed real family a*x=b":matrixMethod(method)?"validRequest matrix over Q ≤8×8":"validRequest polynomial over Q, degree ≤12",
         checker:enabled?checker[method]:null,excluded:enabled?null:"Method absent from provider capabilities",
         unchecked:enabled && !checker[method]?"No independent checker registered":null};
     });
@@ -63,5 +64,5 @@ export function operationCoverage(bindings=SCIENTIFIC_OPERATION_BINDINGS,
   const specialist=ALGEBRA_OPERATION_REGISTRY.map(d=>({descriptor:d.id,implementation:d.capability,
     host:d.backends,subset:d.accepts,domain:d.domain,input:d.inputSchema,output:d.outputSchema,
     method:null,checker:null,excluded:"Requires a saved algebra parent and a specialist worker contract"}));
-  return {version:1,scientific,portable,specialist};
+  return {version:1,scientific,portable,specialist,wolframProfiles};
 }

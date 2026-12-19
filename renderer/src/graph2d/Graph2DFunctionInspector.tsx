@@ -1,3 +1,4 @@
+import {NativeGraphStudy} from "./NativeGraphStudy";
 import { RationalStudy } from "../components/RationalStudy";
 import { useState } from "react";
 import type { Graph2DDomain, Graph2DFunctionPointInspection, Graph2DFunctionRangeInspection,
@@ -205,6 +206,7 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
   const draft = boundDraft ?? { min: String(domain.min), max: String(domain.max) };
   return <section className="graph2d-function-inspector" aria-label="Function Inspector" data-testid="graph2d-function-inspector">
     <h3>Function Inspector</h3>
+    {model.enabled&&<NativeGraphStudy key={JSON.stringify([object.id,object.expression.source,domain])} source={object.expression.source} domain={domain}/>}
     <p className="graph2d-function-inspector-formula"><code>{object.label}(x) = {object.expression.source}</code></p>
     <div className="graph2d-function-inspector-buttons" role="group" aria-label="Function inspector mode">
       {modes.map(item => <button key={item.id} type="button" aria-pressed={item.id === mode}

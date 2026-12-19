@@ -1,3 +1,17 @@
+import {pinJourney,openPinnedJourney} from "../../renderer/src/kernel/journeyPins";
+import {parseJourney,runJourney} from "../../renderer/src/kernel/mathJourney";
+import {local,defaults} from "../../renderer/src/kernel/mathRuntime";
+import type {MathBridge} from "../../packages/core/src/mathExecution";
+import {compareQuantum} from "../../renderer/src/kernel/wolframQuantum";
+import {compareProfile,independentProfiles} from "../../renderer/src/kernel/wolframProfiles";
+import {compareEvolution} from "../../renderer/src/kernel/wolframEvolution";
+import {compareNativeNumerics} from "../../renderer/src/kernel/wolframNumerical";
+import {compareFactorDomains} from "../../renderer/src/kernel/wolframFactorDomains";
+import {sageFactorDomains} from "./sageFactorDomains";
+import {verifyTorusChain} from "../../renderer/src/kernel/wolframTopology";
+import {compareWolframSolids} from "../../renderer/src/kernel/wolframSolid";
+import {geometryWire} from "./wolframGeometry";
+import {verifyWolframField,fieldTransfers} from "../../renderer/src/kernel/wolframField";
 import {exportTorusStudy,openTorusStudy} from "../../renderer/src/projects/torusStudyProject";
 import {createTorusSource} from "../../renderer/src/journeys/scientificComputationTorus";
 import {editTorusRadii,type WolframTorusRecord} from "../../renderer/src/journeys/runWolframTorus";
@@ -14,14 +28,25 @@ import {wolframDispatchHistory} from "../../src/main/wolfram/dispatch";
 import { checkWolframIsolation } from "./wolframIsolation";
 import { wolframEnvironment } from "../../src/main/wolfram/localProcess";
 import { invokeWorker } from "../../src/main/ipc/mathWorker";
-import { normalizeOutput } from "../../renderer/src/kernel/mathProviders";
+import {verifyMath} from "../../renderer/src/kernel/mathVerification";
+import { normalizeOutput,parseOperation } from "../../renderer/src/kernel/mathProviders";
 import { TORUS_SAMPLE_COUNT } from "../../packages/core/src/wolframTorusContract";
 import type { Request } from "../../packages/core/src/mathExecution";
 
-const study=process.argv.includes("--study");
+const pinned=process.argv.includes("--pinned-journey");
+const quantum=process.argv.includes("--quantum");
+const profiles=process.argv.includes("--profiles");
+const selectedProfiles=independentProfiles.filter(name=>profiles||process.argv.includes("--"+name));
+const evolution=profiles||process.argv.includes("--evolution");
+const numerics=process.argv.includes("--numerics");
+const algebra=process.argv.includes("--algebra");
+const topology=algebra||process.argv.includes("--topology");
+const geometry=topology||process.argv.includes("--geometry");
+const families=geometry||process.argv.includes("--families");
+const study=families||process.argv.includes("--study");
 const patches=study||process.argv.includes("--patches");
 const extended=patches||process.argv.includes("--extended");
-const scope=study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02";
+const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":families?"D-02–10":study?"D-02–08":patches?"D-02–06":extended?"D-02–04":"D-02")+(evolution?" + D-15":"")+(selectedProfiles.length?" + D-16 ["+selectedProfiles.join(", ")+"]":"")+(quantum?" + D-17":"")+(pinned?" + D-18":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
@@ -32,6 +57,7 @@ process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
 async function qualify() {
+  if(algebra&&!process.argv.includes("--allow-sage"))throw Error("D-14 also requires --allow-sage.");
   const script = findWolframScript();
   if (!script) {
     if (process.env.MATH3D_WOLFRAMSCRIPT?.trim())
@@ -44,7 +70,7 @@ async function qualify() {
   const permission={provider:"wolfram",offline:false,openSource:false,verify:false,fallback:false};
   const commit = execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8",timeout:5000}).trim();
   const sha256 = (file:string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-  const scripts = Object.fromEntries(["qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
+  const scripts = Object.fromEntries([...(quantum?["quantum.wls"]:[]),...selectedProfiles.map(name=>name+".wls"),...(evolution?["oscillator.wls","heat.wls"]:[]),...(numerics?["numerical-reference.wls"]:[]),...(algebra?["factor-domains.wls"]:[]),...(topology?["chain-matrices.wls"]:[]),...(geometry?["field-transfer.wls","solid-measures.wls"]:[]),"qualification.wls","torus-curvature.wls","math-execution.wls",...(extended?["exact-values.wls","isolation.wls"]:[]),...(patches?["surface-forms.wls"]:[])]
     .map(name => [name,sha256(path.join(root,"wolfram",name))]));
   const adapterVersion = execFileSync(script,["--version"],{encoding:"utf8",timeout:10000,
     windowsHide:true,maxBuffer:8192,stdio:["ignore","pipe","pipe"]}).trim();
@@ -143,6 +169,94 @@ async function qualify() {
         revisions:records.map(r=>r.source),strictReplay:reopened.strictReplay,checks:reopened.alignment.checks};
     });
   }
+  if(families){
+    const examples=[
+      ["real-roots","x^2-2","solve","real"],["positive-roots","x^2-2","solve","positive"],
+      ["repeated-root","x^2","solve","real"],["linear-cases","a*x=b","linearCases","real"],
+      ["exact-integral","x^2","integral01","real"],["row-reduction","1 2;2 4","rowReduce","real"],
+      ["inverse-product","2 1;1 2","inverse","real"]
+    ] as const;
+    for(const [name,text,method,domain] of examples)await check(name,async()=>{
+      const request=parseOperation(text,method,domain),jobId=randomUUID();
+      const raw=await invokeWorker(owner,root,false,"wolfram",jobId,request,true,permission);
+      const output=normalizeOutput(request,raw),proof=verifyMath(request,output);
+      if(proof.status!=="proven"||(method==="solve"&&output.kind!=="solution-set"))
+        throw Error("Exact family verification failed.");
+      return {jobId,request,output,proof};
+    });
+  }
+  if(geometry){
+    await check("field-transfer",async()=>verifyWolframField(await geometryWire(script,root,permission,signal,"field")));
+    const record=JSON.parse(readFileSync(path.join(directory,"field-transfer.json"),"utf8"));
+    const drafts=fieldTransfers(record.result.wire);
+    await check("graph-domain",async()=>({derivative:drafts.derivative,divergence:drafts.divergence}));
+    await check("field-explorer",async()=>({gradient:drafts.gradient.source.field,curl:drafts.curl.source.field}));
+    await check("solid-measures",async()=>compareWolframSolids(await geometryWire(script,root,permission,signal,"solid")));
+    await check("mesh-volumes",async()=>{
+      const saved=JSON.parse(readFileSync(path.join(directory,"solid-measures.json"),"utf8")).result;
+      const verified=compareWolframSolids(saved.wire);
+      if(JSON.stringify(saved)!==JSON.stringify(verified))throw Error("Solid receipt changed.");
+      for(const s of [verified.sphere,verified.torus])
+        console.log("CHECK",s.shape,s.exact,s.unit,s.meshes[2].faces,"faces · relative error",s.meshes[2].relativeError);
+      return [verified.sphere.meshes,verified.torus.meshes];
+    });
+  }
+  if(topology)await check("torus-chain",async()=>verifyTorusChain(await geometryWire(script,root,permission,signal,"chain")));
+  if(numerics)await check("numerical-reference",async()=>{
+    const result=compareNativeNumerics(await geometryWire(script,root,permission,signal,"numeric"));
+    if(!result.passes)throw Error("Numerical reference disagrees with Native.");
+    return result;
+  });
+  if(algebra)await check("factor-domains",async()=>{
+    const wolfram=await geometryWire(script,root,permission,signal,"factor");
+    const sage=await sageFactorDomains(root,signal);
+    return {...compareFactorDomains(wolfram,sage),sageScript:sha256(path.join(root,"services","math-execution","sage_factor_domains.py"))};
+  });
+  if(evolution)for(const kind of ["oscillator","heat"] as const)await check(kind,async()=>{
+    const result=compareEvolution(kind,await geometryWire(script,root,permission,signal,kind));
+    if(!result.passes)throw Error(kind+" evolution comparison failed.");
+    console.log("CHECK",kind,result.rows.length,"samples · max error",Math.max(...result.rows.map(r=>r.error)));
+    return result;
+  });
+  for(const kind of selectedProfiles)await check(kind,async()=>{
+    const result=compareProfile(kind,await geometryWire(script,root,permission,signal,kind));
+    if(!result.passes)throw Error(kind+" independent comparison failed.");
+    console.log("CHECK",kind,result.rows.length,"entries · max error",Math.max(...result.rows.map(r=>r.error)));
+    return result;
+  });
+  if(quantum)await check("quantum",async()=>{
+    const result=compareQuantum(await geometryWire(script,root,permission,signal,"quantum"));
+    if(!result.passes)throw Error("Pauli X spectrum, amplitudes or transition probabilities disagree.");
+    console.log("CHECK Pauli X",result.wire.energies,result.wire.states.length,"states");
+    return result;
+  });
+  if(pinned)await check("pinned-journey",async()=>{
+    const inventory={...local,wolfram:{available:true,version:numericVersion}};
+    const bridge:MathBridge={
+      probe:async()=>inventory.wolfram,
+      run:async(p,id,request)=>{
+        signal.throwIfAborted();
+        if(p!=="wolfram")throw Error("Unexpected journey provider");
+        return invokeWorker(owner,root,false,p,id,request,true,permission);
+      },
+      cancel:async()=>{owner.emit("destroyed");},
+    };
+    const journey=parseJourney("let f = x^2\nprimitive = integrate f",
+      {...defaults,provider:"wolfram",offline:false,exact:true});
+    const result=await runJourney(journey,{inventory,bridge,signal});
+    if(JSON.stringify(result.records[1].value)!=='["0","0","0","1/3"]')throw Error("Wrong pinned primitive");
+    const save=(name:string,raw:string)=>{
+      const file=path.join(directory,name+".math3d.project.json");
+      writeFileSync(file,raw,{flag:"wx"});
+      return openPinnedJourney(readFileSync(file,"utf8"));
+    };
+    const first=save("journey",pinJourney(result).raw);
+    const replay=await runJourney(first.journey,{inventory,bridge,signal,replay:first.manifest});
+    const child=save("journey-replay",pinJourney(replay,first.id).raw);
+    if(child.parent!==first.id||child.id===first.id||
+       result.records[1].run?.primary.jobId===replay.records[1].run?.primary.jobId)throw Error("Missing replay lineage");
+    return {parent:first.id,id:child.id,manifest:child.manifest};
+  });
   writeFileSync(path.join(directory,"complete.json"),JSON.stringify({runId,commit,fingerprint,adapterVersion,kernelVersion:version,receipts,dispatch:wolframDispatchHistory()},null,2)+"\n",{flag:"wx"});
   console.log(scope+" receipts",directory);
 }

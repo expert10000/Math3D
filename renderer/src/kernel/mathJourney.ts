@@ -2,7 +2,7 @@ import {atlasTorus,torusStudy} from "./mathTorus";
 import { createStableDocumentId, structuralHash } from "@math3d/core";
 import { type MathBridge, type Provider, type Request } from "@math3d/core/mathExecution";
 import { parseOperation } from "./mathProviders";
-import { defaults, executeMath, local, providers, type Inventory, type Policy } from "./mathRuntime";
+import { defaults, executeMath, local, previewMathRoute, providers, type Inventory, type Policy } from "./mathRuntime";
 import { numericCheck, type Check } from "./mathVerification";
 import { curvature } from "./mathSurface";
 import { plotData, resultFormula } from "./kernelLab";
@@ -82,6 +82,11 @@ export async function runJourney(input:Journey,options:Options={}):Promise<Recei
   const manifest:Manifest={version:1,sourceHash,backend,backendVersion:runtime.version,results:[]};
   if(replay&&(replay.version!==1||replay.sourceHash!==sourceHash||replay.backend!==backend||
     replay.backendVersion!==runtime.version||replay.results.length!==steps.length))throw Error("Replay source or backend version mismatch");
+  if(replay)replay.results.forEach((pin,i)=>{
+    if(pin.id!==steps[i].id||pin.comparison!==null&&!providers.some(p=>
+      inventory[p]?.available&&pin.comparison===p+"@"+inventory[p]?.version))
+      throw Error("Replay step or comparison version mismatch");
+  });
   const records=new Map<string,RecordEntry>();
   for(const s of steps){
     // Allow host cancellation and source edits between synchronous Native steps.
@@ -112,6 +117,11 @@ export async function runJourney(input:Journey,options:Options={}):Promise<Recei
         const method=s.op==="solve"?"rationalRoots":s.op==="evaluate"?"simplify":s.op;
         if(method==="let"||method==="define")throw Error("Invalid declaration");
         const request=parseOperation(previous.formula,method,domain);
+        if(replay&&policy.verify){
+          const other=previewMathRoute(request,policy,inventory).comparison.find(p=>p!==backend);
+          if(!other||replay.results[records.size].comparison!==other+"@"+inventory[other]?.version)
+            throw Error("Replay comparison provider changed");
+        }
         const run=await executeMath(request,policy,inventory,bridge,signal,{source,current:()=>fresh()?source:null});
         if(run.verified===false||run.comparison?.evidence.check.status==="discrepant")throw Error("Provider disagreement");
         entry={id:s.id,value:run.primary.output.value,formula:resultFormula(run)??undefined,check:run.primary.evidence.check,run};

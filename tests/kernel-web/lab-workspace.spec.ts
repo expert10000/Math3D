@@ -1,0 +1,117 @@
+import {expect, test} from "@playwright/test";
+
+test.beforeEach(async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+});
+
+test("primary navigation opens the independent Lab and retains an edited notebook", async ({page}) => {
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  const toolbar=lab.getByRole("toolbar",{name:"Kernel Lab tools"});
+  await expect(page.getByTestId("architecture-explorer-panel")).toHaveCount(0);
+  await expect(page.getByTestId("workspace-nav-kernel-lab")).toHaveAttribute("aria-pressed","true");
+  await lab.getByRole("button",{name:"Run calculation",exact:true}).click();
+  await expect(lab.getByRole("img",{name:/Result plot/})).toBeVisible();
+  await lab.getByRole("slider",{name:/Plot probe/}).press("End");
+  await expect(lab.getByText(/x = 3 · y = 24/)).toBeVisible();
+  await lab.getByRole("button",{name:"Add calculation to notebook"}).click();
+  await expect(lab.getByRole("textbox",{name:"Formula 3",exact:true})).toHaveValue("x^3 - 3*x + 1");
+  await lab.getByLabel("Notebook title").fill("Native derivatives");
+  await lab.getByRole("button",{name:"Run all",exact:true}).click();
+  await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
+  await toolbar.getByRole("button",{name:"History"}).click();
+  await expect(lab.locator("summary").filter({hasText:/Notebook · Native derivatives/})).toBeVisible();
+  await toolbar.getByRole("button",{name:"Notebook"}).click();
+  await page.getByTestId("workspace-nav-graphs").click();
+  await expect(lab).toHaveCount(0);
+  await page.getByRole("button",{name:"Workspace back",exact:true}).click();
+  await expect(lab.getByLabel("Notebook title")).toHaveValue("Native derivatives");
+});
+
+test("field worker refines, replays a portable mesh and clears results on edits", async ({page}) => {
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Fields"}).click();
+  const field=lab.getByRole("region",{name:"Field laboratory"});
+  await field.getByRole("button",{name:"Solve field"}).click();
+  await expect(field.getByText("u = 0.5 · v = 0.5",{exact:true})).toBeVisible();
+  await field.getByRole("button",{name:"Refine at probe"}).click();
+  await expect(field.getByRole("rowheader",{name:"64 × 64"})).toBeVisible();
+  await expect(field.getByText("u = 0.5 · v = 0.5",{exact:true})).toBeVisible();
+  const ready=page.waitForEvent("download");
+  await field.getByRole("button",{name:"Export field Project"}).click();
+  const download=await ready;
+  await field.getByLabel("Domain").selectOption("cylinder");
+  await expect(field.getByRole("img",{name:"Selected field row"})).toHaveCount(0);
+  await field.getByLabel("Replay field Project").setInputFiles((await download.path())!);
+  await expect(field.getByRole("status")).toContainText("Replay matched");
+  await expect(field.getByLabel("Domain")).toHaveValue("square");
+  await expect(field.getByLabel("Subdivisions")).toHaveValue("64");
+});
+
+test("offline comparison recomputes the receipt instead of trusting its verdict",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByText("Native and Wolfram · Side by side",{exact:true}).click();
+  const file=lab.getByLabel("Wolfram numerical reference");
+  const wire={version:1,digits:15,profile:"optimum",objective:"(x-3)^2+2*(y+1)^2",lower:[0,-2],upper:[2,2],values:[2,-1,1]};
+  const upload=()=>file.setInputFiles({name:"optimum.json",mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({name:"optimum",schemaVersion:1,result:{wire,passes:true}}))});
+  await upload();
+  await expect(lab.getByText(/optimum · Agreement within tolerance/)).toBeVisible();
+  wire.values[2]=0;
+  await upload();
+  await expect(lab.getByText(/optimum · Discrepancy/)).toBeVisible();
+});
+
+test("Architecture Explorer shares the full calculator and notebook with main navigation",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  const architecture=page.getByTestId("architecture-workspace-panel");
+  await lab.getByRole("textbox",{name:"Lab input",exact:true}).fill("x^4+1");
+  await lab.getByRole("button",{name:"Explore architecture"}).click();
+  await expect(page.getByTestId("workspace-nav-architecture")).toHaveAttribute("aria-pressed","true");
+  await architecture.getByRole("button",{name:"Kernel Lab",exact:true}).click();
+  await expect(lab.getByRole("textbox",{name:"Lab input",exact:true})).toHaveValue("x^4+1");
+  await page.getByTestId("workspace-nav-architecture").click();
+  await architecture.getByRole("button",{name:"Notebook",exact:true}).click();
+  await lab.getByLabel("Notebook title").fill("Architecture handoff");
+  await page.getByRole("button",{name:"Workspace back",exact:true}).click();
+  await expect(architecture).toBeVisible();
+  await page.getByRole("button",{name:"Workspace forward",exact:true}).click();
+  await expect(lab.getByLabel("Notebook title")).toHaveValue("Architecture handoff");
+});
+
+test("Pauli X links the probability and Bloch plots and restores the selected sample",async({page})=>{
+  await page.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Quantum"}).click();
+  const panel=page.getByRole("region",{name:"Two-state quantum study"});
+  await panel.getByRole("button",{name:"Pauli X"}).click();
+  await panel.getByRole("button",{name:"Evolve state"}).click();
+  const slider=panel.getByRole("slider",{name:"Time sample"});
+  await slider.fill("64");
+  await expect(panel.getByText(/^t = .*P\(1\) = 1$/)).toBeVisible();
+  await expect(panel.getByRole("img",{name:/Projected Bloch/})).toBeVisible();
+  const ready=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Export quantum Project"}).click();
+  const file=await (await ready).path();
+  await panel.getByRole("button",{name:"Pauli Z"}).click();
+  await expect(slider).toHaveCount(0);
+  await panel.getByLabel("Replay quantum Project").setInputFiles(file!);
+  await expect(slider).toHaveValue("64");
+  await expect(panel.getByText(/^t = .*P\(1\) = 1$/)).toBeVisible();
+});
+
+test("Journey builder opens pins without execution and replays a linked child",async({page})=>{
+  await page.getByTestId("workspace-nav-architecture").click();
+  await page.getByTestId("architecture-workspace-panel").getByRole("button",{name:"Journey builder"}).click();
+  const panel=page.getByRole("region",{name:"Scientific journey"});
+  await panel.getByRole("button",{name:"Run journey"}).click();
+  const ready=page.waitForEvent("download");
+  await panel.getByRole("link",{name:"Export pinned Project"}).click();
+  const file=await (await ready).path();
+  await panel.getByRole("button",{name:"Torus example"}).click();
+  await panel.getByLabel("Open pinned Project").setInputFiles(file!);
+  await expect(panel.getByText(/^Pins opened/)).toBeVisible();
+  await expect(panel.getByText("Job and provenance")).toHaveCount(0);
+  await panel.getByRole("button",{name:"Replay journey"}).click();
+  await expect(panel.getByText("Replay matched",{exact:true})).toBeVisible();
+  await expect(panel.getByText(/^Parent sha256:/)).toBeVisible();
+});

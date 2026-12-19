@@ -100,3 +100,31 @@ describe("MK-D05 geodesic IVPs through shared C06 engine",()=>{
     const limited=solveMathematicalSurfaceGeodesic(plane(),[0,0],[1,0],0,1,{...settings,maxEvaluations:2});assert.equal(limited.status,"limit");assert.equal(limited.trajectory.length,1);
   });
 });
+
+import {inspectChartTransition} from "../../../packages/core/src/mathematicalIntrinsicDifferential";
+it("retains a nonlinear transition and masks a polar singularity",()=>{
+  const pull=surface(["u+v^2","v","0"]);
+  const map=asts(["u+v^2","v"],axes);
+  const r=inspectChartTransition(field(plane(),"scalar",["u^2+v^2"]),field(pull,"scalar",["(u+v^2)^2+v^2"]),
+    [map[0],map[1]],[.3,.5]);
+  assert.equal(r.status,"consistent",r.reason);
+  assert.equal(r.map.H![0][1][1],2);
+  const pole=field(sphere(),"scalar",["cos(v)"]);
+  const id=asts(["u","v"],sphereAxes);
+  const masked=inspectChartTransition(pole,pole,[id[0],id[1]],[0,0]);
+  assert.equal(masked.status,"masked");
+  assert.ok(masked.reason);
+});
+it("continues a helix on a checked seam and stops at unregistered or discontinuous edges",()=>{
+  const domain=[{...axis("u",0,2*Math.PI),periodic:true,includeMax:false},axis("v")];
+  const run=(p:ParametricDifferentialPlan,continuePeriodic=true)=>solveMathematicalSurfaceGeodesic(
+    p,[6,0],[1,.5],0,1,{method:"rk4",stepSize:.1,continuePeriodic});
+  const round=surface(["cos(u)","sin(u)","v"],domain);
+  const r=run(round),last=r.trajectory.at(-1)!;
+  assert.equal(r.status,"completed",r.reason);
+  tuple(last.position,[Math.cos(7),Math.sin(7),.5]);
+  tuple(last.velocity,[1,.5]);assert.deepEqual(last.turns,[1,0]);
+  assert.equal(run(round,false).status,"unconverged");
+  assert.match(run(surface(["u","v","0"],domain)).reason,/unqualified-periodic-seam/);
+  assert.match(run(surface(["cos(u)","sin(u)","v"],domain.map(a=>({...a,periodic:false})))).reason,/chart-boundary/);
+});

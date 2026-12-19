@@ -1,3 +1,4 @@
+import {checkWolframResult} from "./wolframSolutions";
 import { subtractExact, addExact, multiplyExact, compareExact, makeExactRational, structuralHash,
   type MathematicalExactValue as Q } from "@math3d/core";
 import { rational, type Request } from "@math3d/core/mathExecution";
@@ -122,6 +123,11 @@ export function verifyMath(r: Request, output: Output): Check {
   const rule=r.method+" · "+r.domain;
   try {
     const v=output.value;
+    if(r.method==="linearCases"||r.method==="rowReduce"||r.method==="integral01"||
+       (r.method==="solve"&&output.kind==="solution-set")){
+      const verified=checkWolframResult(r,v);
+      return exact(verified.kind===output.kind,rule,verified.detail);
+    }
     if (r.method==="determinant" || r.method==="rank") return verifyMatrixScalar(r.rows,v as string,r.method);
     if (r.method==="inverse") return matrixCheck(r.rows,v as string[][],"identity");
     const a=row(r.rows[0]);

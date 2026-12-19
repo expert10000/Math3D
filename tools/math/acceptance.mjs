@@ -79,7 +79,18 @@ export function qualify(dir,sha){
   }
   const sourceTests=checkTests(source("mk-e-desktop.json"),[...desktop,
     "Native policy survives cold restart without trusting a cached engine","live python agrees with Native through desktop IPC"]);
-  const web=checkTests(read("mk-web","mk-web.json"),["web Native API and saved torus replay","notebook updates a dependent proof and replays its project"]);
+  const web=checkTests(read("mk-web","mk-web.json"),[
+    "Pauli X links the probability and Bloch plots and restores the selected sample",
+    "Journey builder opens pins without execution and replays a linked child",
+    "Architecture Explorer shares the full calculator and notebook with main navigation",
+    "web Native API and saved torus replay",
+    "notebook updates a dependent proof and replays its project",
+    "primary navigation opens the independent Lab and retains an edited notebook",
+    "field worker refines, replays a portable mesh and clears results on edits",
+    "offline comparison recomputes the receipt instead of trusting its verdict",
+    "Native explorers invalidate edited results and retain the original session records",
+    "rotation preserves the world probe and a plane above the vertex clears it",
+  ]);
   const installed=checkTests(read("mk-installed","mk-installed.json"),desktop);
   return {schema:"math3d.kernel.acceptance/1",sha,status:"passed",bench,unitTests:unit.numPassedTests,
     sourceTests,web,installed,identity,hashes,excluded:["live Sage","live Wolfram","upgrade","signing","release distribution"]};

@@ -11,6 +11,7 @@
     "paths": {
       "@math3d/core": ["../../packages/core/src/index.ts"],
       "@math3d/kernel": ["../../packages/kernel/src/index.ts"],
+      "@math3d/workbook": ["../../packages/workbook/src/index.ts"],
       "three": ["../../renderer/node_modules/@types/three/index.d.ts"],
       "three/*": ["../../renderer/node_modules/@types/three/*"],
       "vitest": ["../../renderer/node_modules/vitest"]

@@ -199,6 +199,7 @@ import { QuantumStudyWorkbookCitation } from "./components/QuantumStudyWorkbookC
 import type { QuantumStudySelectionTarget } from "./projects/quantumStudyWorkbook";
 import { GeometryPickReadout } from "./components/GeometryPickReadout";
 import { GeometryAnalysisInspectorPanel } from "./components/GeometryAnalysisInspectorPanel";
+import { KernelLabWorkspace } from "./components/KernelLabWorkspace";
 import { KernelWorkspacePanel } from "./components/KernelWorkspacePanel";
 import { CatenoidJourneyWorkflow, CatenoidMeshReviewFlow, CatenoidSurfaceSubflow,
   type CatenoidMeshReviewStep, type CatenoidSurfaceStep } from "./components/CatenoidJourneyWorkflow";
@@ -1767,7 +1768,7 @@ type GeometryViewportSettings = {
   includeHelpersInFit?: boolean;
 };
 type AccentPresetId = "blue" | "teal" | "amber" | "rose";
-type WorkspaceModule = "surfaces" | "mesh" | "volume" | "curves" | "graphs" | "topology" | "geometry" | "mobius";
+type WorkspaceModule = "architecture" | "kernel-lab" | "surfaces" | "mesh" | "volume" | "curves" | "graphs" | "topology" | "geometry" | "mobius";
 type WorkspaceViewMode = "threeD" | "planar" | "claim" | "stage";
 type WorkspaceCameraPreset =
   | "fit_scene"
@@ -1806,6 +1807,7 @@ const isSurfacesLeftTabValue = (value: string | undefined): value is (typeof SUR
 const isMobiusSubTabValue = (value: string | undefined): value is MobiusSubTab =>
   !!value && MOBIUS_SUB_TAB_VALUES.includes(value as MobiusSubTab);
 const isWorkspaceModuleValue = (value: string | undefined): value is WorkspaceModule =>
+  value === "architecture" || value === "kernel-lab" ||
   value === "surfaces" ||
   value === "mesh" ||
   value === "volume" ||
@@ -81480,7 +81482,10 @@ case "mobius":
     workbookDirty,
   ]);
   const showOtherComplexBottomActions = mode === "mobius" && functionExplorerScene === "other_complex";
+  const [kernelHome, setKernelHome] = useState<"architecture" | "kernel-lab" | null>(null);
+  const kernelLabOpen = kernelHome !== null;
   const workspaceModule = useMemo<WorkspaceModule>(() => {
+    if (kernelHome) return kernelHome;
     if (activeGraph2DTarget) return activeGraph2DTarget.document.format === "math3d.curve-document" ? "curves" : activeGraph2DTarget.document.format === "math3d.geometry-document" ? "geometry" : "surfaces";
     if (mode === "mobius") return "mobius";
     if (mode === "graphs") return "graphs";
@@ -81493,7 +81498,7 @@ case "mobius":
       return "surfaces";
     }
     return "surfaces";
-  }, [activeGraph2DTarget, datasetKind, mode, surfaceViewerKind]);
+  }, [kernelHome, activeGraph2DTarget, datasetKind, mode, surfaceViewerKind]);
   const currentWorkspaceLocation = useMemo<WorkspaceLocationEntry>(() => {
     let workspaceMode: string | undefined;
     let panel: string | undefined;
@@ -81630,6 +81635,16 @@ case "mobius":
   const restoreWorkspaceLocation = useCallback(
     (entry: WorkspaceLocationEntry) => {
       if (!isWorkspaceModuleValue(entry.module)) return;
+      setKernelHome(null);
+      if (entry.module === "kernel-lab" || entry.module === "architecture") {
+        setKernelHome(entry.module);
+        setProjectMiddleContent(null);
+        setProjectsOpen(false);
+        setCasWorkspaceOpen(false);
+        setNumberTheoryWorkspaceOpen(false);
+        setScientificCapabilitiesOpen(false);
+        return;
+      }
       setWorkspaceCameraPreset(entry.cameraPreset ?? null);
       if (entry.module === "surfaces" || entry.module === "mesh" || entry.module === "volume") {
         skipSurfacesAutoBrowseOnModeChangeRef.current = true;
@@ -81797,7 +81812,7 @@ case "mobius":
   const torusProjectSessionSerial = useRef(0);
   const [torusNativeHost, setTorusNativeHost] = useState<HTMLDivElement | null>(null);
   const [torusNativePresentation, setTorusNativePresentation] = useState<TorusViewportPresentation | null>(null);
-  const scientificComputationWorkspaceOnly = !!scientificComputationView && !scientificComputationTools;
+  const scientificComputationWorkspaceOnly = kernelLabOpen || (!!scientificComputationView && !scientificComputationTools);
   const scientificToolSource = useRef<{
     view: ScientificComputationView;
     source: TorusSource;
@@ -81891,7 +81906,18 @@ case "mobius":
       if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
     } else openTorusInModule(view, source, v, curvature);
   };
+  const openKernelHome = (target: "architecture" | "kernel-lab") => {
+    closeScientificComputation();
+    setProjectsOpen(false);
+    setScientificCapabilitiesOpen(false);
+    setCasWorkspaceOpen(false);
+    setNumberTheoryWorkspaceOpen(false);
+    setProjectMiddleContent(null);
+    setCompactGraphNavOpen(false);
+    setKernelHome(target);
+  };
   const openScientificComputation = () => {
+    setKernelHome(null);
     setProjectsOpen(false);
     setCasWorkspaceOpen(false);
     setNumberTheoryWorkspaceOpen(false);
@@ -85369,7 +85395,7 @@ case "mobius":
   }, [pendingCatenoidComputeDocumentId, activeProjectDocumentId, catenoidJourneySurfaceActive,
     catenoidSurfaceComputeState, handleComputeSurfaceCurvature]);
   const catenoidSavedMesh = savedSurfaceMeshChoices.find(choice => choice.current) ?? savedSurfaceMeshChoices[0];
-  const workspaceHeaderContext = scientificComputationView ? "Scientific Computation" : projectsOpen ? "Projects" :
+  const workspaceHeaderContext = kernelHome === "architecture" ? "Architecture Explorer" : kernelLabOpen ? "Kernel Lab" : scientificComputationView ? "Scientific Computation" : projectsOpen ? "Projects" :
     catenoidJourneySurfaceActive ? "Catenoid evidence journey" :
     activeProjectDocumentId ? "Project document" : headerContextLabel;
   const showGlobalModuleControls =
@@ -88059,7 +88085,7 @@ case "mobius":
   );
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
-    <div className="math3d-app" data-testid="app-shell" data-geometry-focus={geometrySceneFocusActive || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
+    <div className="math3d-app" data-testid="app-shell" data-geometry-focus={(!kernelLabOpen && geometrySceneFocusActive) || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       {atlasLaunch&&<NativeSurfaceAtlasLaunchDialog reference={atlasLaunch.reference} error={atlasLaunch.error} onClose={closeAtlasLaunch} onOpen={openAtlasReference}/> }
       <KernelWorkspacePanel
         dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost, selection: geometryInspectorKernelInput } : undefined}
@@ -88069,6 +88095,7 @@ case "mobius":
         projectsOpen={projectsOpen}
         activeProjectDocumentId={activeProjectDocumentId}
         onProjectsOpenChange={setProjectsOpen}
+        onOpenKernelHome={openKernelHome}
         onOpenScientificComputation={openScientificComputation}
         noteRequest={projectNoteRequest}
         studyRequest={projectStudyRequest}
@@ -88408,7 +88435,7 @@ case "mobius":
             marginBottom: showGlobalModuleControls && mode !== "geometry" ? 8 : 0,
           }}
         >
-          {isSurfacePreviewMode && !scientificComputationView ? (
+          {isSurfacePreviewMode && !scientificComputationView && !kernelLabOpen ? (
             <div className="workspace-header__preview-row">
             <div style={{ display: "grid", gap: 2 }}>
               <h1 style={{ ...styles.h1, margin: 0 }}>MATH3D</h1>
@@ -88458,7 +88485,7 @@ case "mobius":
                   </div>
                   <div className="workspace-module-nav" style={topNavSegmentStyle}>
                     {sectionNavEntries.map((entry) => {
-                      const active = scientificComputationView
+                      const active = kernelLabOpen ? false : scientificComputationView
                         ? entry.id === (scientificComputationView === "surface" ? "surfaces" : "mesh") :
                         projectsOpen ? entry.id === "projects" :
                         entry.id === "cas" ? casWorkspaceOpen : entry.id === "number_theory"
@@ -88477,6 +88504,7 @@ case "mobius":
                           aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" && !scientificComputationWorkspaceOnly ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : geometrySubmenuActive ? geometryModeWorkflowOpen : undefined}
                           aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" && !scientificComputationWorkspaceOnly ? "surface-type-submenu" : geometrySubmenuActive ? "geometry-mode-workflow" : undefined}
                           onClick={() => {
+                            setKernelHome(null);
                             if (scientificComputationView) {
                               if (entry.id === "surfaces" || entry.id === "mesh") {
                                 const target = entry.id === "surfaces" ? "surface" : "mesh";
@@ -88549,19 +88577,25 @@ case "mobius":
                         </button>
                       );
                     })}
+                    <button type="button" data-testid="workspace-nav-kernel-lab" aria-controls="kernel-lab-workspace"
+                      aria-pressed={kernelHome==="kernel-lab"} style={topNavButtonStyle(kernelHome==="kernel-lab")}
+                      onClick={() => openKernelHome("kernel-lab")}>Kernel Lab</button>
+                    <button type="button" data-testid="workspace-nav-architecture" aria-controls="architecture-workspace"
+                      aria-pressed={kernelHome==="architecture"} style={topNavButtonStyle(kernelHome==="architecture")}
+                      onClick={() => openKernelHome("architecture")}>Architecture Explorer</button>
                     <button type="button" data-testid="workspace-nav-scientific-computation"
                       aria-pressed={!!scientificComputationView} style={topNavButtonStyle(!!scientificComputationView)}
                       onClick={openScientificComputation}>Scientific Computation</button>
                     <button type="button" data-testid="scientific-capabilities-toggle"
                       aria-expanded={scientificCapabilitiesOpen}
-                      onClick={() => { closeScientificComputation(); if (scientificCapabilitiesOpen) {
+                      onClick={() => { setKernelHome(null); closeScientificComputation(); if (scientificCapabilitiesOpen) {
                         setScientificWorkflowOpenRequest(null); focusViewerForJourneyDesigner(false);
                       }
                         setScientificCapabilitiesOpen(open => !open); }}
                       style={topNavButtonStyle(scientificCapabilitiesOpen)}>
                       Capabilities
                     </button>
-                    {geometryJourneyState.mode==="guided"&&<button type="button" data-testid="geometry-journey-resume" onClick={() => { closeScientificComputation(); returnToGeometryJourney(); }}
+                    {geometryJourneyState.mode==="guided"&&<button type="button" data-testid="geometry-journey-resume" onClick={() => { setKernelHome(null); closeScientificComputation(); returnToGeometryJourney(); }}
                       title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} style={topNavButtonStyle(false)}>↳ Geometry Journey</button>}
                   </div>
                 </div>
@@ -90618,6 +90652,25 @@ case "mobius":
         </div>}
         </>}
       </CollapsibleWorkspaceHeader>
+      <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
+        openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+        onGraph={() => {setKernelHome(null);setAdditionalActiveId(null);setActiveGraph2DTargetId(null);setMode("graphs");}}
+        onSurface={() => {setKernelHome(null);setAdditionalActiveId(null);setActiveGraph2DTargetId(null);
+          setMode("surfaces");setDatasetKind("surface");setSurfaceViewerKind("param");}}
+        onAlgebra={() => {setKernelHome(null);setCasWorkspaceOpen(true);}}
+        onWorkbook={workbook => {
+          setKernelHome(null);
+          setProjectMiddleContent(null);
+          setWorkbooks((current) => [workbook, ...current.filter((item) => item.id !== workbook.id)]);
+          setActiveWorkbookId(workbook.id);
+          setActiveStageId("compute");
+          setFullWorkbookSelectedBlockRef(null);
+          setMode("geometry");
+          setGeometryMode("workbook");
+          setGeometryWorkbookUiMode("full");
+          setRightPanelTab("workbook");
+        }}
+      />
       {scientificComputationView && <ScientificComputationWorkspace key={torusProjectSession?.key ?? "local"}
         view={scientificComputationView} projectInvestigation={torusProjectSession?.investigation}
         nativeTools={scientificComputationTools} nativeHost={torusNativeHost} nativeSourceCurrent={torusNativeSourceCurrent}

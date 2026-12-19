@@ -345,3 +345,42 @@ export function symmetricNumericEigenpairs(input: NumericMatrix, options: Numeri
       eigenpairs:pairs,sweeps,offDiagonalResidual:offdiag,orthogonalityResidual:ortho};
   }catch(e){return {...empty,...errorEvidence(e,w),sweeps};}
 }
+
+/** Truncated thin SVD. The positive spectrum of the symmetric dilation gives
+ * singular triplets without squaring the condition number in AᵀA. */
+export function numericSvd(input: NumericMatrix, options: NumericLinearOptions & { rankTolerance?: number } = {}) {
+  let w: Budget | undefined;
+  try {
+    w = budget(options);
+    const a = matrix(input), m = a.length, n = a[0].length;
+    if (m + n > 32) fail("limit", "svd-dilation-limit");
+    const rankTolerance = tolerance(options.rankTolerance, 1e-10);
+    if (rankTolerance < 1e-13) fail("unsupported", "rank-threshold-below-jacobi-resolution");
+    const scale = magnitude(a) || 1, block = zeros(m+n, m+n);
+    a.forEach((row,i) => row.forEach((v,j) => { block[i][m+j] = block[m+j][i] = v/scale; }));
+    const e = symmetricNumericEigenpairs(block, { ...options, tolerance: 1e-14 });
+    w.tick(e.work);
+    if (e.status !== "value" || !e.eigenpairs) return { ...evidence(e.status,e.reason,w), decomposition: null };
+    const spectrum = [...e.eigenpairs].reverse().slice(0, Math.min(m,n));
+    const cutoff = rankTolerance * spectrum[0].eigenvalue;
+    const unit = (v: number[]) => { const length = norm2(v); return v.map(x => checked(x/length)); };
+    const kept = spectrum.filter(p => p.eigenvalue > cutoff);
+    const left = kept.map(p => unit(p.eigenvector.slice(0,m)));
+    const right = kept.map(p => unit(p.eigenvector.slice(m)));
+    const orthogonality = (q: number[][]) => Math.max(0,...q.flatMap((v,i) =>
+      q.map((u,j) => Math.abs(dot(v,u,w) - Number(i===j)))));
+    const errors = a.flatMap((row,i) => row.map((v,j) => v/scale -
+      dot(kept.map((p,k) => p.eigenvalue * left[k][i]),right.map(r => r[j]),w)));
+    const reconstructionResidual = norm2(errors)/(norm2(a.flat().map(x => x/scale)) || 1);
+    const orthogonalityResidual = Math.max(orthogonality(left),orthogonality(right));
+    const singularValues = kept.map(p => checked(p.eigenvalue*scale));
+    if (singularValues.some(v => v===0) || orthogonalityResidual > tolerance(options.tolerance,1e-8) ||
+        reconstructionResidual > Math.sqrt(spectrum.length)*rankTolerance + 1e-12)
+      return { ...evidence("unconverged","svd-residual-or-resolution",w), decomposition: null };
+    return { ...evidence("value","truncated-jacobi-svd",w), decomposition: {
+      left, right, singularValues, numericalRank: kept.length, rankTolerance,
+      absoluteThreshold: checked(cutoff*scale), reconstructionResidual, orthogonalityResidual,
+      conditionEstimate: kept.length===spectrum.length ? kept[0].eigenvalue/kept[kept.length-1].eigenvalue : null
+    }};
+  } catch (e) { return { ...errorEvidence(e,w), decomposition: null }; }
+}

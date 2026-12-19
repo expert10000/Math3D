@@ -1,3 +1,4 @@
+import {recordStudy} from "../kernel/studyHistory";
 import { useState } from "react";
 import { checkMathematicalCertificate, quotientCertificate, formatMathematicalExpression as show, mathematicalPolynomialToAst, reopenRationalForm, type RationalForm } from "@math3d/core";
 import { exactText, rationalPlot, rationalStudy } from "../kernel/rationalStudy";
@@ -11,7 +12,7 @@ export function RationalStudy({text,bounds}:{text:string;bounds?:{min:number;max
       const next=read();
       const status=checkMathematicalCertificate({kind:"quotient",source:next.source,variableId:next.variableId},quotientCertificate(next));
       if(status!=="verified") throw Error("Exact cancellation check "+status);
-      setForm(next); setMessage("");
+      recordStudy("Rational simplification",next.source,next,status);setForm(next); setMessage("");
     }
     catch(error) { setForm(undefined); setMessage((error as Error).message); }
   }

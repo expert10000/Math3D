@@ -1,3 +1,11 @@
+import {recordStudy} from "../kernel/studyHistory";
+import {StudyHistory} from "./StudyHistory";
+import {NativeStudyComparison} from "./NativeStudyComparison";
+import {MatrixExplorer,OdeExplorer,OptimizationExplorer} from "./NativeExplorer";
+import {GeometryExperiments} from "./GeometryExperiments";
+import {WolframTransfer} from "./WolframTransfer";
+import {NativeNumerics} from "./NativeNumerics";
+import {CatenoidStudyPanel} from "./CatenoidStudyPanel";
 import { ExactStudies } from "./ExactStudies";
 import { RationalStudy } from "./RationalStudy";
 import { MathExpressionEditor } from "./MathExpressionEditor";
@@ -8,7 +16,7 @@ import { parseOperation } from "../kernel/mathProviders";
 import { executeMath, previewMathRoute, providers, type Policy } from "../kernel/mathRuntime";
 import { runtimeSnapshot, subscribeRuntime, savePolicy } from "../kernel/mathPreferences";
 import { unavailable } from "../kernel/providerComparison";
-import { describeInput, initial, plotData, readLab, recipes, resultFormula, saveLab,
+import { describeInput, initial, samplePlot, readLab, recipes, resultFormula, saveLab,
   type LabInput, type Snapshot } from "../kernel/kernelLab";
 import { algorithms, traceAlgorithm, type Algorithm } from "../kernel/algorithmTrace";
 import { torusCheck } from "../kernel/mathVerification";
@@ -19,7 +27,7 @@ import { MathCheck } from "./MathCheck";
 
 const Surface = React.lazy(async()=>({default:(await import("./SurfaceViewer")).SurfaceViewer}));
 const engines={auto:"Automatic",native:"Math3D Native",sage:"SageMath",python:"Python Scientific",wolfram:"Wolfram Engine"};
-type Props={onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
+type Props={separateStudies?:boolean;onCell?:(input:LabInput)=>void;onWorkbook?:(book:Workbook)=>void;onGraph?:()=>void;onSurface?:()=>void;onAlgebra?:()=>void};
 const id=()=>crypto.randomUUID();
 
 function workbook(snapshot:Snapshot,formula:string|null):Workbook {
@@ -41,15 +49,17 @@ function Derivation({input}:{input:LabInput}) {
   return trace?<TraceInspector key={trace.traceHash} trace={trace}/>:<p>Native derivation unavailable for this input.</p>;
 }
 
-function Result({snapshot,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:Props & {snapshot:Snapshot;onSave:()=>void}) {
+function Result({snapshot,onCell,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:Props & {snapshot:Snapshot;onSave:()=>void}) {
   const {input,run}=snapshot;
   const {primary,comparison}=run;
   const [surface,setSurface]=useState(false),[trace,setTrace]=useState(false);
   const [message,setMessage]=useState("");
   const formula=resultFormula(run);
-  const plot=useMemo(()=>{
-    try {return formula?plotData(formula,input.domain):null;} catch {return null;}
+  const [sample,selectSample]=useState(100);
+  const sampled=useMemo(()=>{
+    try {return formula?samplePlot(formula,input.domain):null;} catch {return null;}
   },[formula,input.domain]);
+  const plot=sampled?.plot, point=sampled?.samples[sample];
   const safe=primary.evidence.check.status!=="discrepant" && run.verified!==false;
   const transfer=(target:Destination)=>{
     if(!formula || !safe || input.domain==="positive")return;
@@ -65,13 +75,24 @@ function Result({snapshot,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:Props &
     {comparison&&<><h4>{comparison.backendId} · {run.verified?"Agreement":"Disagreement"}</h4>
       <pre className="architecture-json">{JSON.stringify(comparison.output.value)}</pre>
       <MathCheck result={comparison.evidence.check}/></>}
-    {plot&&<figure>
-      <svg viewBox="0 0 500 205" role="img" aria-label={"Result plot for "+formula}>
+    {plot&&point&&<figure>
+      <svg viewBox="0 0 500 205" role="img" aria-label={"Result plot for "+formula}
+        onPointerMove={e=>{
+          const transform=e.currentTarget.getScreenCTM();
+          if(!transform)return;
+          const local=new DOMPoint(e.clientX,e.clientY).matrixTransform(transform.inverse());
+          if(Number.isFinite(local.x))selectSample(Math.min(200,Math.max(0,Math.round((local.x-38)/2.2))));
+        }}>
         <path stroke="currentColor" opacity=".4" d={`M38 ${plot.axisY}H478 M${plot.axisX} 23V168`}/>
         <path stroke="var(--arch-accent)" fill="none" strokeWidth="2.5" d={plot.path}/>
+        <path stroke="currentColor" strokeDasharray="3 4" opacity=".6" d={`M${point.cx} 23V168`}/>
+        <circle cx={point.cx} cy={point.cy} r={5} fill="#df7525"/>
         <g fill="currentColor" fontSize="12"><text x="38" y="188">{plot.left}</text><text x="474" y="188">{plot.right}</text>
           <text x="5" y="14">{plot.max.toPrecision(3)}</text><text x="5" y="166">{plot.min.toPrecision(3)}</text></g>
-      </svg><figcaption>201 samples · x from {plot.left} to {plot.right}</figcaption>
+      </svg>
+      <label>Plot probe<input type="range" min={0} max={200} value={sample}
+        onChange={e=>selectSample(Number(e.target.value))}/></label>
+      <figcaption>x = {Number(point.x.toPrecision(7))} · y = {Number(point.y.toPrecision(7))} · 201 samples · x from {plot.left} to {plot.right}</figcaption>
     </figure>}
     <div className="architecture-nav-actions">
       <button type="button" onClick={onSave}>Save run</button>
@@ -82,6 +103,8 @@ function Result({snapshot,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:Props &
       {onWorkbook&&<button type="button" onClick={()=>onWorkbook(workbook(snapshot,formula))}>Create Workbook</button>}
     </div>
     {safe&&formula&&input.domain==="real"&&<div className="architecture-nav-actions">
+      {onCell&&["differentiate","simplify","expand","integrate","factor"].includes(input.method)&&!run.request.outer&&
+        <button type="button" onClick={()=>onCell(input)}>Add calculation to notebook</button>}
       {onGraph&&<button type="button" onClick={()=>transfer("graph")}>Send to Graph</button>}
       {onAlgebra&&<button type="button" onClick={()=>transfer("algebra")}>Send to Algebra</button>}
       {onSurface&&<button type="button" title="Load from an explicit Surface document’s formula controls" onClick={()=>transfer("surface")}>Send to Surface</button>}
@@ -100,6 +123,13 @@ function Result({snapshot,onWorkbook,onAlgebra,onGraph,onSurface,onSave}:Props &
       <pre className="architecture-json">{JSON.stringify(run,null,2)}</pre>
     </details>
   </article>;
+}
+
+export function LabStudies(){
+  return <section className="kernel-lab" aria-label="Interactive studies">
+    <div><MatrixExplorer/><NativeNumerics/><OptimizationExplorer/></div>
+    <div><OdeExplorer/><GeometryExperiments/></div>
+  </section>;
 }
 
 export function KernelLab(props:Props) {
@@ -136,6 +166,8 @@ export function KernelLab(props:Props) {
       job.signal.throwIfAborted();setState("Running");
       const receipt=await executeMath(parsed.request,policy,inventory,window.mathExecution,job.signal);
       job.signal.throwIfAborted();
+      recordStudy(input.method,input,{job:receipt.primary.jobId,output:receipt.primary.output,comparison:receipt.comparison?.output},
+        receipt.verified===false?"discrepant":receipt.primary.evidence.check.status,receipt.primary.backendId);
       setSnapshot({input,run:receipt});
       setState(receipt.verified===false||receipt.primary.evidence.check.status==="discrepant"?"Discrepancy":
         input.domain==="positive"?"Completed under x > 0":"Completed");
@@ -176,6 +208,9 @@ export function KernelLab(props:Props) {
         {notice&&<p role="status">{notice}</p>}
       </form>
       <ExactStudies/>
+      {!props.separateStudies&&<><NativeNumerics/><GeometryExperiments/></>}
+      <WolframTransfer onGraph={props.onGraph}/>
+      <CatenoidStudyPanel onWorkbook={props.onWorkbook}/>
       {!matrix && input.domain==="real" && <RationalStudy text={input.text} key={input.text}/>}
       <MathRuntimeManager workbench="kernel-lab" settingsOnly/>
       <details className="lab-card"><summary>Saved runs and timings ({history.length})</summary>
@@ -194,6 +229,8 @@ export function KernelLab(props:Props) {
         <p>Available for this input · {ready.map(c=>engines[c.p]).join(", ")||"None"}</p>
         {choices.filter(c=>c.reason).map(({p,reason})=><p key={p}>{engines[p]} · {reason}</p>)}
       </article>}
+      <NativeStudyComparison key={JSON.stringify([input,policy])} request={parsed.request} policy={policy} inventory={inventory}/>
+      {!props.separateStudies&&<><MatrixExplorer/><OdeExplorer/><OptimizationExplorer/><StudyHistory saved={history}/></>}
       <TorusExample/>
     </div>
   </section>;

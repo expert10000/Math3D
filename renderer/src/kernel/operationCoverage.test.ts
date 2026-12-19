@@ -6,7 +6,7 @@ it("accounts for partial descriptors, specialist workers and every provider pair
   expect(scientific).toHaveLength(140);
   expect(scientific.filter(x=>x.schema==="partial")).toHaveLength(63);
   expect(scientific.every(x=>!!(x.method||x.excluded))).toBe(true);
-  expect(portable).toHaveLength(88);
+  expect(portable).toHaveLength(100);
   expect(portable.every(x=>!!(x.excluded || x.implementation && (x.checker||x.unchecked)))).toBe(true);
   expect(specialist).toHaveLength(30);
 });

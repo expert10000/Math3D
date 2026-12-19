@@ -17,7 +17,8 @@ export function auditReceipt(receipt:Receipt,inventory:Inventory){
     if(["differentiate","solve","evaluate","integrate","quadrature"].includes(step.op)&&!r.run)throw Error("Missing execution");
     if(r.run){
       const {primary,source,request}=r.run;
-      if(source.structuralHash!==manifest.sourceHash||primary.backendId!==manifest.backend||primary.backendVersion!==manifest.backendVersion||
+      if(source.generation!==journey.revision||source.revision!==journey.revision||
+        source.structuralHash!==manifest.sourceHash||primary.backendId!==manifest.backend||primary.backendVersion!==manifest.backendVersion||
         structuralHash(primary.output.value)!==structuralHash(r.value)||structuralHash(primary.evidence.check)!==structuralHash(r.check)||
         (journey.policy.verify&&r.run.verified!==true))throw Error("Inconsistent job "+step.id);
       for(const job of [primary,...(other?[other]:[])]){

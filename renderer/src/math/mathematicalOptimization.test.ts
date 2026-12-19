@@ -65,3 +65,19 @@ describe("MK-C06 native unconstrained optimization",()=>{
     assert.ok(r.finalPoint===null||r.finalPoint.gradientNorm>1e-8);
   });
 });
+
+it("reports active bounds and a vanishing projected gradient at a constrained minimum",()=>{
+  for(const method of ["gradient-descent","safeguarded-newton"] as const){
+    const bounds={lower:[0],upper:[2]};
+    const result=run(method,{},{bounds,initialPoint:[0],variableIds:["x"],objective:ast("(x-3)^2")});
+    assert.equal(result.status,"converged");
+    assert.deepEqual(result.finalPoint!.point,[2]);
+    assert.deepEqual(result.finalPoint!.activeBounds,["upper"]);
+    assert.equal(result.finalPoint!.gradientNorm,2);
+    assert.equal(result.finalPoint!.projectedGradientNorm,0);
+    assert.ok(result.trajectory.every(p=>p.feasible));
+    assert.equal(run(method,{},{bounds,initialPoint:[3],variableIds:["x"]}).status,"invalid");
+    const mixed=run(method,{},{bounds:{lower:[0,-2],upper:[2,1]},initialPoint:[2,0]});
+    assert.deepEqual(mixed.finalPoint!.point,[2,-1]);
+  }
+});
