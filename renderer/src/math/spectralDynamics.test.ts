@@ -31,3 +31,16 @@ it("exponentiates a Jordan block, Pauli X and imaginary couplings using distinct
   assert.throws(()=>complexMatrixExponential([[100]]));
   assert.throws(()=>spectralExponential([[0]],NaN));
 });
+
+import {evolveSpectralState} from "../../../packages/core/src/spectralDynamics";
+it("transfers population along a three-site chain, retaining phase and energy",()=>{
+  const result=evolveSpectralState(h,[1,0,0],Math.PI/Math.SQRT2,65);
+  near(result.samples[64].probabilities[2],1);
+  near(result.samples[32].probabilities[1],.5);
+  near(result.samples[64].state[2][1],-1);
+  near(result.endpointError,0);near(result.normDrift,0);near(result.energyDrift,0);
+  for(const initial of [[1,1,1],[0,0],[1,null,0]])assert.throws(()=>evolveSpectralState(h,initial,1));
+  assert.throws(()=>evolveSpectralState(h,[1,0,0],1,514));
+  assert.throws(()=>evolveSpectralState(h,[1,0,0],-1));
+  near(evolveSpectralState([[1]],[[0,1]],Math.PI/2,2).samples[1].state[0][0],1);
+});

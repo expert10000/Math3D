@@ -114,3 +114,30 @@ export function spectralExponential(raw:unknown,t:number,unitary=false){
   if(!(relativeError<=1e-10&&(unitarity===null||unitarity<=1e-10)))throw Error("Matrix exponential checks disagree.");
   return {matrix:result,factors,relativeError,unitarity,squarings:independent.squarings};
 }
+
+const apply = (a:Matrix,x:Z[]) => a.map(row=>row.reduce<Z>((z,c,k)=>add(z,mul(c,x[k])),[0,0]));
+/** Dimensionless time, ℏ=1, constant Hermitian Hamiltonian in the supplied basis. */
+export function evolveSpectralState(raw:unknown,initial:unknown,end:number,count=129){
+  const {matrix,vectors,values}=hermitianSpectrum(raw);
+  requireBoundedMathData(initial);
+  if(!Array.isArray(initial)||initial.length!==matrix.length)throw Error("Supply one amplitude per basis state.");
+  const start=Array.from(initial,scalar);
+  if(Math.abs(Math.hypot(...start.flat())-1)>1e-12)throw Error("Initial state must have unit norm.");
+  if(!(end>0)||!Number.isInteger(count)||count<2||count>513)throw Error("Choose a positive duration and 2–513 samples.");
+  scaledGenerator(matrix,end,true);
+  const coefficients=apply(adjoint(vectors),start);
+  const samples=Array.from({length:count},(_,i)=>{
+    const time=end*i/(count-1);
+    const state=apply(vectors,coefficients.map((x,j)=>mul(x,phase(values[j],time))));
+    const probabilities=state.map(x=>abs(x)**2);
+    const energy=apply(matrix,state).reduce((sum,z,j)=>sum+mul(conj(state[j]),z)[0],0);
+    return {time,state,probabilities,energy,normSquared:probabilities.reduce((s,p)=>s+p,0)};
+  });
+  const normDrift=Math.max(...samples.map(s=>Math.abs(s.normSquared-1)));
+  const energyDrift=Math.max(...samples.map(s=>Math.abs(s.energy-samples[0].energy)));
+  const reference=apply(complexMatrixExponential(matrix,end,true).matrix,start);
+  const endpointError=Math.hypot(...reference.map((x,i)=>abs(sub(x,samples[count-1].state[i]))));
+  if(!(normDrift<=1e-10&&energyDrift<=1e-10*Math.max(1,norm(matrix))&&endpointError<=1e-10))
+    throw Error("Propagation failed conservation or endpoint checks.");
+  return {samples,normDrift,energyDrift,endpointError};
+}
