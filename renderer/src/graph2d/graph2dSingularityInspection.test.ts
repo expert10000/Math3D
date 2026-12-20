@@ -43,3 +43,15 @@ it("projects the tangent Jacobian under linear and logarithmic axes, withholding
  expect(projectSingularityTangent(v,size,{x:0,y:1},{x:1,y:1})).toBeNull();
  expect(projectSingularityTangent({...v,xScale:"linear",yScale:"linear"},size,{x:10,y:10},{x:1,y:1})!.unit.y/t.unit.x).toBeCloseTo(-.5);
 });
+
+import {reconcileGraphContacts} from "@math3d/core";
+it("GC-15 keeps independent residuals and rejects stale or wrong-branch contacts",()=>{
+ const doc=scene("t^2-1","t*(t^2-1)"),scan=report(doc);
+ const legacy=computeGraphReport(doc,scan.objectId,"parametric-self-crossings",settings);
+ const o={source:doc.identity,objectId:scan.objectId,algorithm:"Curves" as const,id:"c",tA:1,tB:-1,x:0,y:0,residual:1e-9};
+ const node=reconcileGraphContacts(doc,scan,[legacy,legacy],[o,o,{...o,id:"wrong",tA:0},
+  {...o,id:"stale",source:{...o.source,revision:8}},{...o,id:"far",x:1}]).find(c=>c.event.kind==="transverse")!;
+ expect(node.pairs).toHaveLength(1);
+ expect(node.pairs[0].evidence.map(e=>e.algorithm)).toEqual(["Curves","Graph"]);
+ expect(reconcileGraphContacts(scene("t","t"),scan,[legacy])).toEqual([]);
+});

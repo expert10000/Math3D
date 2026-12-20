@@ -109,3 +109,44 @@ export function projectSingularityTangent(viewport: Graph2DViewport, size: Graph
     return Number.isFinite(norm) && norm > 0 ? {anchor,unit:{x:x/norm,y:y/norm}} : null;
   } catch { return null; }
 }
+
+export type BranchObservation = {
+  source:Graph2DDocument["identity"]; objectId:string; algorithm:"Graph"|"Curves";
+  id:string; tA:number; tB:number; x:number; y:number; residual:number;
+};
+
+/** Observations retain their own residuals. A match never upgrades the native classifier. */
+export function reconcileGraphContacts(document:Graph2DDocument,scan:GraphReportResult,
+  reports:readonly GraphReportResult[],contacts:readonly BranchObservation[]=[]){
+  const events=graphReportSingularityEvents(document,scan);
+  const observations:BranchObservation[]=[...contacts];
+  for(const r of reports){
+    if(r.operation!=="parametric-self-crossings"||r.objectId!==scan.objectId)continue;
+    r.rows.forEach(([tA,tB,x,y,residual],i)=>{
+      if(finite(tA)&&finite(tB)&&finite(x)&&finite(y)&&finite(residual))
+        observations.push({source:r.source,objectId:r.objectId,algorithm:"Graph",id:r.id+"."+i,tA,tB,x,y,residual});
+    });
+  }
+  const span=scan.settings.max-scan.settings.min;
+  const epsilon=1e-7*span,tol=Math.min(1e-5,scan.settings.tolerance);
+  return events.map(event=>{
+    const visits=event.parameters.map((t,i)=>({t,id:event.id+"."+i}));
+    const pairs=new Map<string,{first:string;second:string;evidence:BranchObservation[]}>();
+    const locate=(t:number)=>{
+      const matches=visits.filter(v=>Math.abs(v.t-t)<=epsilon);
+      return matches.length===1?matches[0]:null;
+    };
+    for(const o of observations){
+      if(!event.point||o.source.id!==document.identity.id||o.source.revision!==document.identity.revision||
+         o.source.structuralHash!==document.identity.structuralHash||o.objectId!==scan.objectId||
+         !(o.residual>=0&&o.residual<=tol)||!(Math.hypot(o.x-event.point.x,o.y-event.point.y)<=tol))continue;
+      const a=locate(Math.min(o.tA,o.tB)),b=locate(Math.max(o.tA,o.tB));
+      if(!a||!b||a===b)continue;
+      const key=a.id+"/"+b.id;
+      const pair=pairs.get(key)??{first:a.id,second:b.id,evidence:[] as BranchObservation[]};
+      if(!pair.evidence.some(e=>e.id===o.id&&e.algorithm===o.algorithm))pair.evidence.push(o);
+      pairs.set(key,pair);
+    }
+    return {event,visits,pairs:[...pairs.values()]};
+  });
+}

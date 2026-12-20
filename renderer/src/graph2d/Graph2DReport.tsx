@@ -1,3 +1,4 @@
+import {reconcileGraphContacts} from "@math3d/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graphReportCsv,
   GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportSingularityEvents, graph2DSingularityLoopChoices, prepareGraphReportSingularityLoop,
@@ -332,9 +333,14 @@ export function Graph2DReport({ inspectorRange, open, document, selectionEpoch =
       {visibleResults.map(result => {
         const valid = graphReportResultCurrent(document, result), algorithmWarning = graphReportAlgorithmWarning(result);
         const singularityEvents=valid&&!algorithmWarning?graphReportSingularityEvents(document,result):[];
+        const clusters=singularityEvents.length?reconcileGraphContacts(document,result,current):[];
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
           {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
+          {clusters.length>0&&<details><summary>Visit and crossing evidence</summary>
+            {clusters.map(c=><p key={c.event.id}>{c.event.kind} · {c.event.evidence} · {c.visits.length} visits · {c.pairs.length} matched pairs
+              {c.pairs.flatMap(p=>p.evidence.map(o=><span key={o.id}> · {o.algorithm} t={o.tA}, {o.tB} · residual {o.residual}</span>))}</p>)}
+            <small>A bounded scan can miss contacts. Matches preserve the original evidence level.</small></details>}
           {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><ParametricSingularityCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
