@@ -47,3 +47,13 @@ function walls(r:Region,P:Terms,Q:Terms){
  return {component:loop.component,area:loop.signedArea,clipped:loop.clipped,circulation,flux}
  })
 }
+export type Integrands={density:string;p:string;q:string}
+export function greenStudy(r:Region,input:Integrands){
+ const P=polynomial(input.p),Q=polynomial(input.q),loops=walls(r,P,Q)
+ const integrate=moments(r)
+ const dx=(f:Terms)=>integrate(f.filter(([i])=>i>0).map(([i,j,c])=>[i-1,j,c*i]))
+ const dy=(f:Terms)=>integrate(f.filter(([,j])=>j>0).map(([i,j,c])=>[i,j-1,c*j]))
+ const circulation=loops.reduce((s,l)=>s+l.circulation,0),flux=loops.reduce((s,l)=>s+l.flux,0)
+ const curl=dx(Q)-dy(P),divergence=dx(P)+dy(Q)
+ return {grid:r.grid,...densityIntegral(r,input.density),loops,circulation,flux,curl,divergence,curlResidual:circulation-curl,fluxResidual:flux-divergence}
+}
