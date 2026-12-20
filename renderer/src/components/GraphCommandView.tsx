@@ -16,7 +16,7 @@ function sample(layer:NativeGraphLayer,index:number){
   const points:GraphCommandPoint[]="points" in layer?layer.points:[
     [layer.center[0]-layer.radius,layer.center[1]-layer.radius],
     [layer.center[0]+layer.radius,layer.center[1]+layer.radius]];
-  return {layer,color,segments:[points],plan:null,missing:0,breaks:0};
+  return {layer,color,segments:[points],plan:null,missing:0,breaks:0,unresolved:[]};
 }
 
 function viewport(points:GraphCommandPoint[]){
@@ -76,10 +76,11 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
       {!hidden.includes(selected)&&probe?.point&&<circle cx={frame.x(probe.point[0])} cy={frame.y(probe.point[1])}
         r="5" stroke="#fff" strokeWidth="2" fill={active.color}/>}
     </svg>:<p role="status">{hidden.length===rows.length?"Select a layer to display.":"No drawable samples in range."}</p>}
-    <div className="graph-command-legend">{rows.map(({layer:l,color,missing,breaks},i)=>
+    <div className="graph-command-legend">{rows.map(({layer:l,color,missing,breaks,unresolved},i)=>
       <label key={i}><input type="checkbox" checked={!hidden.includes(i)} onChange={()=>hide(hidden.includes(i)?
         hidden.filter(k=>k!==i):[...hidden,i])}/><span style={{background:color}}/>{i+1} · {l.kind}
-        {missing+breaks>0&&" · "+missing+" missing, "+breaks+" suspected gaps"}</label>)}</div>
+        {missing+breaks>0&&" · "+missing+" missing, "+breaks+" suspected gaps"}
+        {unresolved.length>0&&<strong role="status"> · {unresolved.length} unresolved intervals</strong>}</label>)}</div>
     {slider&&<label>Manipulate · {slider.variable} = {fmt(control!)}
       <input aria-label="Manipulate parameter" type="range" value={control} min={slider.min} max={slider.max}
         step={(slider.max-slider.min)/200} onChange={e=>adjust(Number(e.target.value))}/></label>}

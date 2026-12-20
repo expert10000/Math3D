@@ -68,7 +68,7 @@ function plot(formula:string) {
   if (!("expressions" in layer)) throw Error("Expected curve");
   return prepareNativeCurve(layer);
 }
-it.fails("GC-05 displays oscillations missed by a uniform grid", () => {
+it("GC-05 displays oscillations missed by a uniform grid", () => {
   const p = plot("Cos[320 Pi x]");
   expect(p.probe(1/320).point?.[1]).toBeCloseTo(-1);
   expect(Math.min(...p.sample().segments.flat().map(point=>point[1]))).toBeLessThan(-.99);
@@ -151,4 +151,25 @@ it("GC-04 distinguishes stationary parametrization, regular line and planar circ
     expect(study.points[0]).toMatchObject({curvature:k,torsion:tau});
     if (curve===line) expect(study.statistics.torsion).toBeNull();
   }
+});
+it("GC-05 catches midpoint aliases and separates limits from poles", () => {
+  for (const frequency of [320,640]) {
+    const p = plot("Cos["+frequency+" Pi x]");
+    const sample = p.sample();
+    const points = sample.segments.flat();
+    expect(sample.unresolved).toHaveLength(0);
+    expect(sample.segments.length).toBe(1);
+    expect(Math.max(...points.map(v=>v[1]))).toBeGreaterThan(.99);
+    expect(Math.min(...points.map(v=>v[1]))).toBeLessThan(-.99);
+    expect(points.every((v,i)=>!i||v[0]>points[i-1]![0])).toBe(true);
+    const limited = p.sample(160,10);
+    expect(limited.evaluations).toBe(10);
+    expect(limited.unresolved.length).toBeGreaterThan(0);
+    expect(limited.breaks).toBe(0);
+  }
+  expect(plot("2").sample().evaluations).toBeLessThan(500);
+  expect(plot("1/(x-.3)").sample().segments.every(s=>s.every(p=>p[0]<.3)||s.every(p=>p[0]>.3))).toBe(true);
+  const control = new AbortController();
+  control.abort();
+  expect(()=>plot("x").sample(160,500,control.signal)).toThrow(/cancelled/);
 });
