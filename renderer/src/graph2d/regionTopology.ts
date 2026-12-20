@@ -55,9 +55,40 @@ export function labelCells({ mask, grid, measures, world }: Region) {
 }
 
 // For each directed boundary edge, the incident occupied cell is on the left.
-export function componentEdges({edges,grid}:Region,labels:Int32Array){
- return edges.map(({a:[x,y],b:[u,v]})=>{
- const i=Math.floor((x+u-v+y)/2),j=Math.floor((y+v+u-x)/2)
- return labels[j*grid+i]
- })
+export function componentEdges({ edges, grid }: Region, labels: Int32Array) {
+  return edges.map(({ a: [x, y], b: [u, v] }) => {
+    const i = Math.floor((x + u - v + y) / 2),
+      j = Math.floor((y + v + u - x) / 2);
+    return labels[j * grid + i];
+  });
+}
+export function traceLoops(r: Region, cells = labelCells(r)) {
+  if (r.measures.pinch) return [];
+  const owners = componentEdges(r, cells.labels);
+  const key = ([x, y]: number[]) => x + (r.grid + 1) * y;
+  const next = new Map(r.edges.map((e, i) => [key(e.a), i]));
+  const seen = new Set<number>();
+  const loops = [];
+  for (let start = 0; start < r.edges.length; start++) {
+    if (seen.has(start)) continue;
+    let i = start,
+      twiceArea = 0,
+      length = 0,
+      clipped = false;
+    const path: number[] = [];
+    do {
+      if (seen.has(i) || !r.edges[i]) throw Error("Invalid directed boundary");
+      seen.add(i);
+      path.push(i);
+      const edge = r.edges[i],
+        a = r.world(edge.a),
+        b = r.world(edge.b);
+      twiceArea += a[0] * b[1] - a[1] * b[0];
+      length += Math.hypot(a[0] - b[0], a[1] - b[1]);
+      clipped ||= edge.clipped;
+      i = next.get(key(edge.b))!;
+    } while (i !== start);
+    loops.push({ path, component: owners[start], length, signedArea: twiceArea / 2, clipped });
+  }
+  return loops;
 }
