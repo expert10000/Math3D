@@ -99,3 +99,20 @@ test("Portable source inspection and copying leave the active session untouched"
   await expect(bar.getByText(/LANG009/)).toBeVisible();
   await expect(bar.getByRole("button", { name: "Copy to editor" })).toHaveCount(0);
 });
+
+test("Scientific studies expose channel source and downloadable sweep evidence", async ({ page }) => {
+  const { bar, editor, result } = await commands(page);
+  await bar.getByText("Scientific studies", { exact: true }).click();
+  await bar.getByLabel("Prepared state").selectOption("1");
+  await bar.getByRole("button", { name: "Insert channel" }).click();
+  await expect(editor).toHaveValue("M3DQubitChannel[M3DDensityMatrix[{0,1}],3,25/100,0]");
+  await editor.press("Control+Enter");
+  await expect(result).toContainText("0.125");
+  await bar.getByRole("button", { name: "Ring torus", exact: true }).click();
+  await editor.press("Control+Enter");
+  await expect(result).toContainText("6 valid");
+  const data = bar.getByRole("region", { name: "Ring torus dataset" });
+  await expect(data.getByRole("row")).toHaveCount(8);
+  await expect(data.getByText("Requires R > r")).toBeVisible();
+  await expect(data.getByRole("link", { name: "Download CSV" })).toHaveAttribute("download", "torus.csv");
+});
