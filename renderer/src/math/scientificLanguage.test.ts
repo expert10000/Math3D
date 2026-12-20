@@ -169,3 +169,23 @@ it("composes delayed calls with calculus, a plot and a coordinate without evalua
   expect(owner.run("M3DBox[{1,2,f[2]}]").value).toMatchObject({ position: [1, 2, 12] });
   expect(() => owner.run('f[x_]:=M3DSceneDelete["x"]')).toThrow(/LANG009/);
 });
+it("L26–27 · checks polynomial reconstructions, repeated roots and differentiation of exact primitives", () => {
+  expect(run("Expand[(x+1)^3]")).toMatchObject({ display: "x^3+3*x^2+3*x+1" });
+  expect(run("D[Integrate[x^2,x],x]")).toMatchObject({ display: "x^2" });
+  for (const [a, b] of [
+    [-2, 3],
+    [-1, -1],
+    [0, 2],
+    [4, 7],
+  ]) {
+    const polynomial = "x^2-(" + (a + b) + ")*x+(" + a * b + ")";
+    const roots = run("Solve[" + polynomial + "==0,x,Reals]");
+    const expected = a === b ? "{{x->" + a + "}}" : "{{x->" + a + "},{x->" + b + "}}";
+    expect(roots).toMatchObject({ display: expected });
+    for (const x of [-3, 0, 5]) {
+      const display = String((x - a) * (x - b));
+      expect(run("Factor[" + polynomial + "] /. x->" + x)).toMatchObject({ display });
+      expect(run("D[Integrate[" + polynomial + ",x],x] /. x->" + x)).toMatchObject({ display });
+    }
+  }
+});

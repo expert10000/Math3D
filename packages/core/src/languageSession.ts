@@ -32,7 +32,8 @@ const isReplace = (n: SyntaxNode) =>
 const isRule = (n: SyntaxNode) =>
   (n.kind === "binary" && n.text === "->") || (n.kind === "call" && n.text === "Rule");
 
-const isCalculation = (n: SyntaxNode) => isReplace(n) || (n.kind === "call" && n.text === "D");
+const isCalculation = (n: SyntaxNode) =>
+  isReplace(n) || (n.kind === "call" && ["D", "Integrate", "Factor", "Expand"].includes(n.text));
 
 // Only replace symbol leaves. Parentheses protect negative values, powers and
 // implicit products. A replacement's RHS is inserted once, never visited again.
@@ -104,6 +105,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       if (n.kind === "call" && n.text === "D") {
         const body = scalar(a, true);
         return runSymbolicCommand("D[" + body.display + "," + render(b, () => undefined) + "]");
+      }
+      if (n.kind === "call" && ["Integrate", "Expand", "Factor"].includes(n.text)) {
+        const body = scalar(a, true);
+        return runSymbolicCommand(n.text + "[" + body.display + (b ? "," + raw(b) : "") + "]");
       }
       if (values.uses(n)) return exactCommandValue(expanded(n, local), "Expression", true);
       const text = render(n, resolve, (child) => scalar(child, local));
@@ -215,7 +220,8 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       const usesBinding = (node: SyntaxNode): boolean =>
         isCalculation(node) || (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
-      if (!usesBinding(n)) return runStandaloneCommand(raw(n));
+      if (!(n.kind === "call" ? n.args.some(usesBinding) : usesBinding(n)))
+        return runStandaloneCommand(raw(n));
       if (n.kind === "call" && ["Expand", "Factor", "Integrate", "Simplify"].includes(n.text)) {
         const [body, other] = n.args;
         return runSymbolicCommand(
