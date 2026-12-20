@@ -42,8 +42,9 @@ type Token = LanguageSpan & {
   kind: "symbol" | "integer" | "decimal" | "string" | "operator" | "end";
 };
 const priority: Record<string, number> = {
-  "=": 1,
-  ":=": 1,
+  "=": 0,
+  ":=": 0,
+  "/.": 1,
   "->": 2,
   ":>": 2,
   "==": 3,
@@ -79,7 +80,7 @@ export function parseLanguage(source: string) {
   }
   const tokens: Token[] = [],
     comments: LanguageSpan[] = [];
-  const lex = /[a-zA-Z][a-zA-Z0-9]*|\d+(?:\.\d+)?|\.\d+|->|:>|:=|==|>=|<=|[.,;+\-*/^=<>()[\]{}]/y;
+  const lex = /[a-zA-Z][a-zA-Z0-9]*|\d+(?:\.\d+)?|\.\d+|\/\.(?!\d)|->|:>|:=|==|>=|<=|[.,;+\-*/^=<>()[\]{}]/y;
   while (offset < source.length) {
     const begin = mark();
     if (/\s/.test(source[offset])) {

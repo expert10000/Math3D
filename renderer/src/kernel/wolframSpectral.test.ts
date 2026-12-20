@@ -217,3 +217,24 @@ it("D-39 compares the transformed values and rejects incorrect branches and miss
   wire.series.identity.pop();
   assert.throws(()=>compareReference("reductions",wire));
 });
+
+it("D-40 holds the original derivative after reassignment at all nine rational points",()=>{
+  const wire=nativeReference("definitions");
+  assert.deepEqual(wire.series.original,wire.grid.map(x=>x**3-3*x+1));
+  assert.deepEqual(wire.series.snapshot,wire.grid.map(x=>3*x*x-3));
+  assert.deepEqual(wire.series.redefined,wire.grid.map(x=>x*x));
+  assert.equal(compareReference("definitions",wire).count,27);
+  wire.series.snapshot[1]++;
+  assert.equal(compareReference("definitions",wire).passes,false);
+});
+it("D-41 compares sampled values, tangents, endpoints and the computed Geometry width",()=>{
+  const wire=nativeReference("sessionplots");
+  assert.deepEqual(wire.series.values,wire.grid.map(x=>3*x*x-3));
+  assert.deepEqual(wire.series.slopes,wire.grid.map(x=>6*x));
+  assert.deepEqual(wire.series.boundsAndWidth,[-3,3,9]);
+  assert.equal(compareReference("sessionplots",wire).count,21);
+  wire.series.boundsAndWidth[2]=4;
+  assert.equal(compareReference("sessionplots",wire).passes,false);
+  wire.series.slopes.pop();
+  assert.throws(()=>compareReference("sessionplots",wire));
+});

@@ -42,7 +42,7 @@ export function CommandExplorer({ insert }: { insert: (source: string) => void }
             <p>
               {selected.profile} · {selected.help}
             </p>
-            {selected.handler && (
+            {(selected.handler || selected.program) && (
               <>
                 <p>
                   {selected.exactness} · {selected.domain} · {selected.effect}

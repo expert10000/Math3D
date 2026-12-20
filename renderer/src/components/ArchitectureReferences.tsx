@@ -3,6 +3,10 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  definitions:{title:"D-40 · Session definitions",input:"An immediate derivative and a reassigned polynomial",detail:"Compare the original formula, the saved derivative and the new formula at nine points.",
+    native:"Session snapshots and single-rule replacement",external:"Set, D and ReplaceAll",lab:"Commands"},
+  sessionplots:{title:"D-41 · Plot and box width",input:"A derivative plot and a box dimension",detail:"Compare graph ordinates, tangents, interval endpoints and the proposed width before scene edits.",
+    native:"Graph probes and the Geometry width command",external:"D, interval endpoints and substitution at 2",lab:"Commands"},
   rationals:{title:"D-38 · Rational arithmetic",input:"Reduced fractions at nine half-integers",detail:"Compare signed numerators, positive denominators and an exact sum.",
     native:"Reduced integer pairs in the native AST",external:"Rational, Numerator and Denominator",lab:"Commands"},
   reductions:{title:"D-39 · Factor and Simplify",input:"Repeated factors, trig identity and real square root",detail:"Check the values of factored and simplified expressions across zero.",
@@ -51,7 +55,7 @@ export function ArchitectureReferences({open,symbolic=false,surfaces=false,graph
   const [kind,choose]=useState<ReferenceKind>(symbolic?"derivatives":solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
   return <section className="arch-ref" aria-label={symbolic?"Symbolic reference checks":solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(symbolic?["derivatives","polynomials","reductions","rationals"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(symbolic?["derivatives","polynomials","reductions","rationals","definitions","sessionplots"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -90,7 +94,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="definitions"||kind==="sessionplots"||kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>

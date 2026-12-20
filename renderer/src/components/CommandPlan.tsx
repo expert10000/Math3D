@@ -1,10 +1,18 @@
 import { useState } from "react";
 import { planLanguage, parseLanguage, type LanguageSpan } from "@math3d/core";
 
-export function CommandPlan({ source, locate }: { source: string; locate: (s: LanguageSpan) => void }) {
+export function CommandPlan({
+  source,
+  locate,
+  revision,
+}: {
+  revision?: string;
+  source: string;
+  locate: (s: LanguageSpan) => void;
+}) {
   const [plan, show] = useState<ReturnType<typeof planLanguage>>();
   function preview() {
-    show(planLanguage(source, { frontend: true }));
+    show(planLanguage(source, { frontend: true, expectedRevision: revision, currentRevision: revision }));
   }
   return (
     <>

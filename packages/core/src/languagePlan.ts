@@ -1,3 +1,4 @@
+import { checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {
   parseLanguage,
   LanguageError,
@@ -141,17 +142,19 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     memory += 160 + 2 * n.text.length;
     check();
     let hold = held;
-    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":="].includes(n.text))) {
+    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":=", "/."].includes(n.text))) {
       const head =
         n.kind === "call"
           ? n.text
           : n.kind === "binary" && n.text === "="
             ? "Set"
-            : n.kind === "binary" && n.text === ":="
-              ? "SetDelayed"
-              : n.kind === "list"
-                ? "List"
-                : "Expression";
+            : n.kind === "binary" && n.text === "/."
+              ? "ReplaceAll"
+              : n.kind === "binary" && n.text === ":="
+                ? "SetDelayed"
+                : n.kind === "list"
+                  ? "List"
+                  : "Expression";
       const entry = commandRegistry.find((e) => e.head === head);
       let effect: Effect = "pure";
       const binders: string[] = [];
@@ -160,6 +163,21 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         (depth > 0 && directives.has(head))
       ) {
         /* structural node */
+      } else if (
+        head === "M3DBox" ||
+        (isSceneHead(head) && (head !== "M3DSceneAdd" || n.args[1]?.text === "M3DBox"))
+      ) {
+        const write = head !== "M3DBox";
+        effect = write ? "document" : "preview";
+        hold = true;
+        if (write && depth) issue("LANG009", "A write cannot be nested");
+        try {
+          checkGeometrySyntax(n);
+          if (write) stage("geometry", span);
+        } catch (e) {
+          if (!(e instanceof LanguageError)) throw e;
+          issue(e.code, e.message, e.span);
+        }
       } else if (head === "M3DSceneAdd") {
         effect = "document";
         hold = true;
@@ -185,7 +203,25 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       } else if (head === "Set" || head === "SetDelayed") {
         effect = "session";
         hold = true;
-        issue("LANG004", "Definitions are unavailable in this profile");
+        const name = n.args[0];
+        if (head === "SetDelayed") issue("LANG004", "Delayed definitions are unavailable");
+        else if (depth) issue("LANG009", "Definitions must be top-level");
+        else if (n.args.length !== 2) issue("LANG002", "Expected a name and a value");
+        else if (name.kind !== "symbol" || !/^[a-z][a-zA-Z0-9]{0,62}$/.test(name.text))
+          issue("LANG005", "Use a symbol starting with a lowercase letter", name.span);
+      } else if (head === "ReplaceAll" || head === "Rule") {
+        const rule = head === "Rule" ? n : n.args[1];
+        if (n.args.length !== 2) issue("LANG002", "Expected two arguments");
+        else if (
+          !(
+            (rule.kind === "binary" && rule.text === "->") ||
+            (rule.kind === "call" && rule.text === "Rule")
+          ) ||
+          rule.args.length !== 2 ||
+          rule.args[0].kind !== "symbol" ||
+          rule.args[0].text !== "x"
+        )
+          issue("LANG005", "Use a single x -> value rule", rule.span);
       } else if (!entry?.handler) {
         effect = "prohibited";
         issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
@@ -193,7 +229,29 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         effect = entry.effect === "preview" ? "preview" : "pure";
         hold = hold || entry.held.length > 0;
         const option = n.args.find((a) => a.kind === "binary" && ["->", ":>"].includes(a.text));
-        if (option) issue("LANG003", "Unknown option", option.span);
+        if (head === "Plot" && n.args.length >= 2) {
+          const seen = new Set<string>();
+          for (const arg of n.args.slice(2)) {
+            const [key, value] = arg.args;
+            if (
+              arg.kind !== "binary" ||
+              arg.text !== "->" ||
+              key.kind !== "symbol" ||
+              !["PlotRange", "PlotPoints"].includes(key.text) ||
+              seen.has(key.text)
+            )
+              issue("LANG003", "Unknown or duplicate Plot option", arg.span);
+            else {
+              seen.add(key.text);
+              if (
+                key.text === "PlotRange"
+                  ? value.kind !== "list" || value.args.length !== 2
+                  : value.kind !== "integer" || Number(value.text) < 5 || Number(value.text) > 513
+              )
+                issue("LANG005", "Use PlotRange -> {min,max} and PlotPoints -> 5 through 513", value.span);
+            }
+          }
+        } else if (option) issue("LANG003", "Unknown option", option.span);
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         for (const position of entry.binders) {
