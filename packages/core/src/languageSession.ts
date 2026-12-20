@@ -1,4 +1,4 @@
-import type {PanelDescription} from "./languagePanel";
+import type { PanelDescription } from "./languagePanel";
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
 import { LanguageError, parseLanguage, parseSessionProgram, type SyntaxNode } from "./languageParser";
 import { planLanguage, type LanguagePolicy } from "./languagePlan";
@@ -176,19 +176,20 @@ function sessionFrom(definitions: Map<string, string>) {
       return scalar(n);
     }
     let value: Value | undefined;
-    if(plan.panel)value=plan.panel.root.kind==="plot"?runGraphCommand(source):plan.panel;
-    else for (const n of root.args) {
-      try {
-        value = evaluate(n);
-      } catch (e) {
-        if (e instanceof LanguageError && (n.text === "M3DBox" || isSceneHead(n.text))) throw e;
-        throw new LanguageError(
-          e instanceof LanguageError ? e.code : "LANG005",
-          e instanceof Error ? e.message : String(e),
-          n.span,
-        );
+    if (plan.panel) value = plan.panel.root.kind === "plot" ? runGraphCommand(source) : plan.panel;
+    else
+      for (const n of root.args) {
+        try {
+          value = evaluate(n);
+        } catch (e) {
+          if (e instanceof LanguageError && (n.text === "M3DBox" || isSceneHead(n.text))) throw e;
+          throw new LanguageError(
+            e instanceof LanguageError ? e.code : "LANG005",
+            e instanceof Error ? e.message : String(e),
+            n.span,
+          );
+        }
       }
-    }
     if (
       policy.signal?.aborted ||
       (policy.currentGeneration && policy.currentGeneration() !== plan.generation)

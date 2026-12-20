@@ -9,6 +9,8 @@ import { runSolidCommand } from "./nativeSolidCommands";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { runNumericCommand } from "./nativeNumericCommands";
 
+export const isSolidComposite = (source: string) =>
+  /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
@@ -16,9 +18,7 @@ export const commandHandlers = Object.freeze({
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
-    /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source)
-      ? runSolidCommand(source)
-      : runGraphCommand(source),
+    isSolidComposite(source) ? runSolidCommand(source) : runGraphCommand(source),
 });
 type Handler = keyof typeof commandHandlers;
 export type LanguageCommandDescriptor = Readonly<{
@@ -167,9 +167,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     ? "M3D"
     : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
   const syntax =
-    catalog
-      .map((f) => f.signature)
-      .join(" or ") ||
+    catalog.map((f) => f.signature).join(" or ") ||
     head +
       "[" +
       Array.from({ length: min }, (_, i) => "a" + (i + 1)).join(",") +
@@ -227,22 +225,32 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    ...(panelHeads.includes(head) ? {
-      program:"controls" as const, effect:"preview" as const,
-      arity:[["DynamicModule","Button","InputField","Cell"].includes(head)?2:1,["DynamicModule","Button","InputField","Cell","Slider"].includes(head)?2:1] as const,
-      held:head==="Button"?[2]:[1],domain:"bounded private controls",exactness:"machine",
-    }:{}),
-    help: panelHeads.includes(head)?"Private panel values. Buttons run only on activation.":program
-      ? head.startsWith("M3D")
-        ? "Position uses the procedural anchor. Review scene edits before applying."
-        : "Immediate definition or single rule in Commands"
-      : head === "Plot"
-        ? "Commands supports PlotPoints and vertical PlotRange"
-        : !handler
-          ? "Syntax only · execution unavailable"
-          : handler === "solid"
-            ? "3D coordinates only at top level"
-            : "Native " + handler + " subset",
+    ...(panelHeads.includes(head)
+      ? {
+          program: "controls" as const,
+          effect: "preview" as const,
+          arity: [
+            ["DynamicModule", "Button", "InputField", "Cell"].includes(head) ? 2 : 1,
+            ["DynamicModule", "Button", "InputField", "Cell", "Slider"].includes(head) ? 2 : 1,
+          ] as const,
+          held: head === "Button" ? [2] : [1],
+          domain: "bounded private controls",
+          exactness: "machine",
+        }
+      : {}),
+    help: panelHeads.includes(head)
+      ? "Private panel values. Buttons run only on activation."
+      : program
+        ? head.startsWith("M3D")
+          ? "Position uses the procedural anchor. Review scene edits before applying."
+          : "Immediate definition or single rule in Commands"
+        : head === "Plot"
+          ? "Commands supports PlotPoints and vertical PlotRange"
+          : !handler
+            ? "Syntax only · execution unavailable"
+            : handler === "solid"
+              ? "3D coordinates only at top level"
+              : "Native " + handler + " subset",
   };
 }
 

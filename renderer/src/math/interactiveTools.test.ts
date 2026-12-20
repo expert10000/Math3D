@@ -75,3 +75,8 @@ it("denies hidden writes, unknown callbacks, invalid controls and scope escapes"
     expect(() => createLanguageSession().run(s)).toThrow();
   }
 });
+it("keeps the existing native 3D Manipulate dispatcher in the command session", () => {
+  const scene = createLanguageSession().run("Manipulate[Graphics3D[Sphere[{0,0,0},r]],{r,.5,5}]");
+  expect(scene.value).toMatchObject({ control: { symbol: "r", value: 0.5 } });
+  expect(scene.effects).toEqual([]);
+});
