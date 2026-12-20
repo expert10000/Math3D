@@ -1,3 +1,4 @@
+import { ViewRecipe } from "./ViewRecipe";
 import { panes, readLab, useLabStorage } from "./graphLabStorage";
 import { useMemo, useState } from "react";
 import {
@@ -22,7 +23,7 @@ export function SurfaceLab({ scope }: { scope: string }) {
     );
   const [height, level] = useState<number>(init?.height ?? 1),
     [arc, locate] = useState<number | null>(init?.arc ?? null);
-  const status = useLabStorage(key, {
+  const { status, raw } = useLabStorage(key, {
     kind: "surface",
     source,
     index,
@@ -55,6 +56,23 @@ export function SurfaceLab({ scope }: { scope: string }) {
     <>
       <h3>Graph 3D</h3>
       <small>{status}</small>
+      <ViewRecipe
+        storageKey={key}
+        raw={raw}
+        apply={(v) => {
+          const m = makeSurface(v.source);
+          const xy = horizontalSection(m, v.height);
+          if (v.arc !== null && !xy?.points[v.arc])
+            throw Error("Section point outside the current slice.");
+          edit(v.source);
+          rotate(v.yaw);
+          pick(v.index);
+          arrange(v.layout);
+          choose(v.views);
+          level(v.height);
+          locate(v.arc);
+        }}
+      />
       <div className="gux-controls">
         {plots.map((p, i) => (
           <button

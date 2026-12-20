@@ -11,12 +11,12 @@ const within = (n: unknown, min: number, max: number) =>
   typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
 const integer = (n: unknown, max: number) =>
   Number.isInteger(n) && within(n, 0, max);
-export function readLab(key: string) {
+export function readLab(key: string, imported?: string) {
   try {
-    const raw = localStorage.getItem("math3d.graph-lab.v1." + key);
+    const raw = imported ?? localStorage.getItem("math3d.graph-lab.v1." + key);
     if (!raw || raw.length > 8192) return;
     const x = JSON.parse(raw);
-    if (x.version !== 1 || x.key !== key) return;
+    if (x.version !== 1 || x.key !== key || !key.endsWith("." + x.kind)) return;
     if (
       x.kind === "surface" &&
       typeof x.source === "string" &&
@@ -57,5 +57,5 @@ export function useLabStorage(key: string, config: object) {
       set("Local storage unavailable. This view is temporary.");
     }
   }, [key, raw]);
-  return status;
+  return { status, raw };
 }

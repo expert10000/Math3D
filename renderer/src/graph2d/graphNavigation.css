@@ -27,3 +27,9 @@
 .gux-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;align-items:start;margin:12px 0}
 .gux-tiles>div {border:1px solid var(--border);border-radius:9px;padding:10px;min-width:0}
 .gux-tiles table{width:100%;text-align:left;font-variant-numeric:tabular-nums}
+.gux-lab .gux-recipe {margin:4px 0;font-size:12px}
+.gux-recipe summary {color:var(--text);cursor:pointer}
+.gux-recipe textarea {display:block;width:100%;margin:6px 0;min-height:70px;box-sizing:border-box}
+.gux-lab button[aria-pressed=true] {outline:2px solid #148c93}
+.gux-lab svg[aria-label="Rotatable surface"] {max-height:clamp(170px,25vh,320px)}
+.gux-lab :is(input[type=range],select){accent-color:#147d89}

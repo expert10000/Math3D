@@ -161,6 +161,14 @@ test("GUX-09–12 inspect a surface, link a section and reopen the saved layout"
   await expect(lab).toContainText("Circle · radius 1.4142");
   await lab.getByLabel("Section point").fill("24");
   await expect(lab.getByLabel("Physical selection")).toContainText("1.4142, 2");
+  await lab.getByText("View recipe", { exact: true }).click();
+  await lab.getByText("Capture view").click();
+  await lab.getByText("Saddle", { exact: true }).click();
+  await lab.getByText("Restore view").click();
+  await expect(lab.getByLabel("Section point")).toHaveValue("24");
+  await lab.getByLabel("View JSON").fill("{}");
+  await lab.getByText("Restore view").click();
+  await expect(lab).toContainText("Invalid settings");
   await mode.selectOption("2D Graph");
   await page.getByTestId("kernel-workspace-toggle").click();
   await page.getByTestId("kernel-workspace-save").click();

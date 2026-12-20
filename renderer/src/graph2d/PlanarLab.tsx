@@ -1,3 +1,4 @@
+import { ViewRecipe } from "./ViewRecipe";
 import { readLab, useLabStorage } from "./graphLabStorage";
 import { useMemo, useState } from "react";
 import type { Graph2DAuthoringAction } from "@math3d/core";
@@ -17,7 +18,13 @@ export function PlanarLab({
     [seed, place] = useState<XY>(init?.seed ?? [1, 0]),
     [index, pick] = useState<number>(init?.index ?? 0),
     [message, tell] = useState("");
-  const status = useLabStorage(key, { kind: "field", p, q, seed, index });
+  const { status, raw } = useLabStorage(key, {
+    kind: "field",
+    p,
+    q,
+    seed,
+    index,
+  });
   const data = useMemo(() => {
     try {
       return planarStudy(p, q, seed);
@@ -35,6 +42,19 @@ export function PlanarLab({
     <>
       <h3>Planar field</h3>
       <small>{status}</small>
+      <ViewRecipe
+        storageKey={key}
+        raw={raw}
+        apply={(v) => {
+          if (!planarStudy(v.p, v.q, v.seed).samples[v.index])
+            throw Error("Unknown streamline sample.");
+          P(v.p);
+          Q(v.q);
+          place(v.seed);
+          pick(v.index);
+          tell("");
+        }}
+      />
       <p>
         Native XY · unitless · [−2, 2]². Select a seed on the plane, then follow
         the speed profile.

@@ -42,7 +42,7 @@ it("GUX-11 distinguishes empty, singleton and inscribed circle with consistent c
 });
 it("GUX-12 refuses unknown, mismatched and out-of-range preferences", () => {
   let data = {
-    key: "a",
+    key: "a.field",
     version: 1,
     kind: "field",
     seed: [1, 0],
@@ -52,13 +52,13 @@ it("GUX-12 refuses unknown, mismatched and out-of-range preferences", () => {
   };
   vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(data) });
   try {
-    expect(readLab("a")).toEqual(data);
+    expect(readLab("a.field")).toEqual(data);
     expect(readLab("b")).toBeUndefined();
     data.index = 999;
-    expect(readLab("a")).toBeUndefined();
+    expect(readLab("a.field")).toBeUndefined();
     data.index = 0;
     data.version = 2;
-    expect(readLab("a")).toBeUndefined();
+    expect(readLab("a.field")).toBeUndefined();
   } finally {
     vi.unstubAllGlobals();
   }
