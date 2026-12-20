@@ -1,4 +1,4 @@
-import {GraphWebHost} from "../graph2d/GraphWebHost";
+import type {ReactNode} from "react";
 import {useState} from "react";
 import {KernelLabWorkspace} from "./KernelLabWorkspace";
 
@@ -17,7 +17,7 @@ export function webLabTarget():WebLabTarget|null{
   }catch{return "fallback";}
 }
 
-export function KernelLabWeb({target}:{target:WebLabTarget}){
+export function KernelLabWeb({target,children}:{target:WebLabTarget;children?:ReactNode}){
   const [architecture,showArchitecture]=useState(target==="architecture");
   const [graph,showGraph]=useState(target==="fallback"&&new URLSearchParams(location.search).get("lab")==="graph")
   const [visited,visit]=useState(graph)
@@ -32,7 +32,7 @@ export function KernelLabWeb({target}:{target:WebLabTarget}){
       <button aria-pressed={!graph} onClick={()=>showGraph(false)}>Kernel Lab</button></>}
       <a href={url.href}>{target==="fallback"?"Retry full Math3D":"Open full Math3D"}</a>
     </header>
-    {visited&&<div className="gux-host" hidden={!graph}><GraphWebHost/></div>}
+    {visited&&<div className="gux-host" hidden={!graph}>{children}</div>}
     <KernelLabWorkspace active={!graph&&!architecture} architecture={!graph&&architecture}
       initialView={target==="spectral"?"Spectral":target==="density"?"Density":"Calculate"}
       openHome={next=>showArchitecture(next==="architecture")} onExit={()=>showArchitecture(false)}/>
