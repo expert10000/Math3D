@@ -53,12 +53,12 @@ const parabola = {...base,dimension:2 as const,eval:(t:number)=>({x:t,y:t*t})};
 it("GC-03 recovers the endpoint second derivative vector", () => {
   expect(secondDerivative(parabola,0).x).toBeCloseTo(0,5);
 });
-it.fails("GC-04 withholds ordinary curvature at a stationary cusp", () => {
+it("GC-04 withholds ordinary curvature at a stationary cusp", () => {
   const cusp = {...parabola,domain:{tMin:-1,tMax:1},eval:(t:number)=>({x:t*t,y:t**3}),
     derivative:(t:number)=>({x:2*t,y:3*t*t}),secondDerivative:(t:number)=>({x:2,y:6*t})};
   expect(curvature2D(cusp,0)).toBeNull();
 });
-it.fails("GC-04 distinguishes a line from a planar curve with defined torsion", () => {
+it("GC-04 distinguishes a line from a planar curve with defined torsion", () => {
   const line = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:0,z:0}),
     derivative:()=>({x:1,y:0,z:0}),secondDerivative:()=>({x:0,y:0,z:0})};
   expect(torsion(line,.5)).toBeNull();
@@ -131,4 +131,24 @@ it("GC-03 differentiates at both ends, just inside, and in the interior", () => 
   expect(()=>secondDerivative({...parabola,domain:{tMin:1,tMax:1+Number.EPSILON}},1)).toThrow(/distinct/);
   const analytic = {...cubic,eval:()=>{throw Error("unexpected sample");},thirdDerivative:()=>({x:0,y:0,z:6})};
   expect(thirdDerivative(analytic,1).z).toBe(6);
+});
+
+import { frenetFrame } from "../../../packages/core/src/geometry/curve-core/eval/frenetFrame";
+import { analyzeCurveDifferentialGeometry } from "../../../packages/core/src/geometry/curve-core/analysis/differentialGeometry";
+it("GC-04 distinguishes stationary parametrization, regular line and planar circle across APIs", () => {
+  const line = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:0,z:0}),
+    derivative:()=>({x:1,y:0,z:0}),secondDerivative:()=>({x:0,y:0,z:0}),thirdDerivative:()=>({x:0,y:0,z:0})};
+  const stationary = {...line,eval:(t:number)=>({x:t**3,y:0,z:0}),derivative:(t:number)=>({x:3*t*t,y:0,z:0}),
+    secondDerivative:(t:number)=>({x:6*t,y:0,z:0}),thirdDerivative:()=>({x:6,y:0,z:0})};
+  const circle = {...line,eval:(t:number)=>({x:Math.cos(t),y:Math.sin(t),z:0}),
+    derivative:(t:number)=>({x:-Math.sin(t),y:Math.cos(t),z:0}),
+    secondDerivative:(t:number)=>({x:-Math.cos(t),y:-Math.sin(t),z:0}),
+    thirdDerivative:(t:number)=>({x:Math.sin(t),y:-Math.cos(t),z:0})};
+  for (const [curve,k,tau] of [[line,0,null],[stationary,null,null],[circle,1,0]] as const) {
+    const frame = frenetFrame(curve,0);
+    expect(frame).toMatchObject({curvature:k,torsion:tau,defined:tau!==null});
+    const study = analyzeCurveDifferentialGeometry(curve,{parameters:[0,.5,1]});
+    expect(study.points[0]).toMatchObject({curvature:k,torsion:tau});
+    if (curve===line) expect(study.statistics.torsion).toBeNull();
+  }
 });

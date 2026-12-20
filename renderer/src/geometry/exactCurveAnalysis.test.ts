@@ -54,7 +54,7 @@ describe("exact Geometry curve differential analysis", () => {
     expect(result.visualization.plot).toHaveLength(65);
     const sharedCurve = geometryAnalyticCurveToCoreCurve(helix) as Curve3D;
     expect(curvature(sharedCurve, Math.PI / 3)).toBeCloseTo(result.point.curvature ?? NaN, 12);
-    expect(frenetFrame(sharedCurve, Math.PI / 3).tangent.x).toBeCloseTo(result.point.tangent?.[0] ?? NaN, 12);
+    expect(frenetFrame(sharedCurve, Math.PI / 3).tangent?.x).toBeCloseTo(result.point.tangent?.[0] ?? NaN, 12);
   });
 
   it("detects stationary points with uncertainty and suppresses undefined quantities", () => {

@@ -18,7 +18,7 @@ export function thirdDerivative(
   if (!curveContainsParameter(curve.domain,tc)) throw new RangeError("Point outside curve domain.");
   if (curve.thirdDerivative) return curve.thirdDerivative(tc);
   if (curve.secondDerivative) {
-    const source = curve.dimension === 2 ? { ...curve, eval: curve.secondDerivative } : { ...curve, eval: curve.secondDerivative };
+    const source = { ...curve, eval: curve.secondDerivative };
     return finiteDifference(source, tc, 1, options.step);
   }
   return finiteDifference(curve, tc, 3, options.step);

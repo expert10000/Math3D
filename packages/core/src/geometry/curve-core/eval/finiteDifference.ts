@@ -1,4 +1,4 @@
-import { curveContainsParameter, type AnyCurve, type CurvePoint } from "../model";
+import { curveContainsParameter, type CurveDomain, type CurvePoint } from "../model";
 import { addPoint, distancePoint, finitePoint, lengthPoint, scalePoint, subPoint } from "../utils/vector";
 
 type Order = 1 | 2 | 3;
@@ -8,7 +8,7 @@ const defaultStep = [0, 2e-4, 5e-4, 2e-3];
 /** Differentiate the interpolating polynomial on actual, distinct floating-point
  * nodes. Shift the entire stencil near an endpoint, never clamp individual nodes.
  * Subtract the central value before differencing to reduce cancellation. */
-export function finiteDifference(curve: AnyCurve, t: number, order: Order, step?: number) {
+export function finiteDifference(curve: {domain: CurveDomain; eval: (t:number) => CurvePoint}, t: number, order: Order, step?: number) {
   const { tMin, tMax } = curve.domain;
   const span = tMax - tMin;
   const h = Math.min(step ?? defaultStep[order]! * span, span / 8);
