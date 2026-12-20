@@ -62,3 +62,23 @@ it("L27 · separates exact primitives from finite estimates and preserves orient
   expect(() => createLanguageSession().run(gaussian, { limits: { work: 64 } })).toThrow(/LANG010/);
   expect(() => createLanguageSession().run(gaussian, { signal: AbortSignal.abort() })).toThrow(/LANG010/);
 });
+it("L28 · computes exact rectangular products, inverses, rank and verified solutions", () => {
+  const a = "{{2,1},{1,2}}";
+  expect(run("Det[" + a + "]")).toMatchObject({ precision: "exact", display: "3" });
+  expect(run("Inverse[" + a + "]." + a)).toMatchObject({ display: "{{1,0},{0,1}}" });
+  expect(run("LinearSolve[" + a + ",{1,0}]")).toMatchObject({
+    display: "{2/3,-1/3}",
+    evidence: { residual: ["0", "0"] },
+  });
+  expect(run("Transpose[{{1,2,3},{4,5,6}}]")).toMatchObject({ display: "{{1,4},{2,5},{3,6}}" });
+  expect(run("MatrixRank[{{1,2,3},{2,4,6}}]")).toMatchObject({ display: "1" });
+  expect(run("{1/2,1/3}.{2,3}")).toMatchObject({ display: "2" });
+  expect(() => run("Dot[{1,2},{1}]")).toThrow();
+  expect(() => run("LinearSolve[{{1,1},{2,2}},{1,3}]")).toThrow(/LANG006/);
+  expect(() => run("Inverse[{{1,1},{1,1}}]")).toThrow(/LANG006/);
+  expect(run("LinearSolve[{{1,0},{0,0.00000000000001}},{1,1}]")).toMatchObject({
+    precision: "binary64",
+    evidence: { status: "near-singular", residual: expect.any(Object), warning: expect.any(String) },
+  });
+  expect(() => run("N[Pi,50]")).toThrow();
+});

@@ -140,6 +140,7 @@ const programs = new Map<string, [string, string, number, number]>([
       const count = ["Hold", "Head", "Clear"].includes(f.head) ? 1 : 2;
       return [f.head, [f.signature, f.input, f.head === "Blank" ? 0 : count, f.head === "Blank" ? 1 : count]];
     }),
+  ["MatrixRank", ["MatrixRank[m]", "MatrixRank[{{1,2,3},{2,4,6}}]", 1, 1]],
   ["Limit", ["Limit[Sin[x]/x,x->0]", "Limit[Sin[x]/x,x->0]", 2, 2]],
   ["Sum", ["Sum[e,{i,m,n}]", "Sum[i,{i,1,4}]", 2, 2]],
   ["NIntegrate", ["NIntegrate[e,{x,a,b}]", "NIntegrate[Exp[-x^2],{x,-1,1}]", 2, 2]],
@@ -219,7 +220,13 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
             : graphics
               ? "bounded real coordinates"
               : "finite scalars, real vectors or square matrices up to 16",
-    exactness: handler === "symbolic" ? "exact" : handler ? "machine" : "unavailable",
+    exactness: ["Det", "Inverse", "Transpose", "Dot", "IdentityMatrix", "LinearSolve"].includes(head)
+      ? "exact rational or binary64"
+      : handler === "symbolic"
+        ? "exact"
+        : handler
+          ? "machine"
+          : "unavailable",
     limits: { characters: 1024, tokens: 256 },
     options: {},
     fixtures: catalog.map((f) => f.id),

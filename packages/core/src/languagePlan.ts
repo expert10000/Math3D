@@ -344,6 +344,7 @@ export function planLanguage(
           )
             issue("LANG005", "Use x>0 or x>=0", a.span);
         }
+        if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
         if (head === "LinearSolve") {
           const [matrix, rhs] = n.args;
           if (matrix?.kind === "list" && rhs?.kind === "list") {

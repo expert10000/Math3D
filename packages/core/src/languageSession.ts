@@ -1,3 +1,4 @@
+import { matrixCommand } from "./languageMatrices";
 import { calculus } from "./languageCalculus";
 import { algebra } from "./languageAlgebra";
 import { languageValues, type ScientificValue, type FunctionDefinition } from "./languageValues";
@@ -145,6 +146,8 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       if (n.kind === "call" && n.text === "Plot") return plot(n);
       const inX = (arg: SyntaxNode) => render(arg, (name) => (name === "x" ? undefined : lookup(name)));
+      const matrix = matrixCommand(n, (arg) => render(arg, lookup), policy.signal);
+      if (matrix) return matrix;
       if (n.kind === "call" && ["Limit", "NIntegrate"].includes(n.text))
         return calculus(n, inX, policy.signal, policy.limits?.work);
       if (n.kind === "call" && ["Solve", "Together", "Cancel"].includes(n.text)) return algebra(n, inX);
