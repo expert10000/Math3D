@@ -1,3 +1,4 @@
+import {PlanarLab} from "./PlanarLab";
 import {useGraphSelection} from "./useGraphSelection";
 import {useGraphLayout,useParameterCardLayout} from "./useGraphLayout";
 import {InspectorNavigation} from "./InspectorNavigation";
@@ -3770,11 +3771,13 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
+  const [labMode,openLab]=useState<"Fields"|"3D Graph"|null>(null)
   const {activeMode, routeMode}=graphRoutes({
+    labMode,openLab,explorerOpen:vectorField3DOpen,
     twoDimensionalOnly, scientificImportAvailable, fieldOpen:vectorField2DOpen||vectorField3DOpen,
     hasPlane:!!(vectorField2DDocument||savedVectorField2D), scienceLab,
     dataOpen:galleryOpen&&galleryStartCategory==="Piecewise and data",
-    close:()=>{finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
+    close:()=>{openLab(null);finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
     lab:id=>{if(scienceLab===id)setScienceLab(id);else toggleScienceLab(id)},
     plane:()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)},
     explorer:()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)},
@@ -4782,6 +4785,17 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
             !sampling.ready ? sampling.error ? "Sampling error" : "Updating" :
               sampling.retained ? "Retained samples" : "Ready"}</span>}
         </header>
+        {labMode&&<section className="gux-lab" aria-label="Linked Graph lab" onKeyDown={e=>e.stopPropagation()}>
+          {labMode==="Fields"&&<>
+            <div className="gux-controls">
+              <button type="button" onClick={()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)}} disabled={!vectorField2DDocument&&!savedVectorField2D}>Open saved vector plane</button>
+              <button type="button" disabled={!scientificImportAvailable} onClick={()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)}}>Open Scientific Field Explorer</button>
+              <button type="button" disabled={!scientificFieldDocument&&!selectedSavedField} onClick={()=>{setScientificFieldDocument(scientificFieldDocument??selectedSavedField??null);setScientificFieldOpen(true)}}>Saved scalar or complex field</button>
+            </div>
+            {!scientificImportAvailable&&<small>Verified datasets and Explorer require desktop services. Complex functions are available in Complex mode.</small>}
+            <PlanarLab commit={parameterPreviewActive?undefined:onAuthoringCommit}/>
+          </>}
+        </section>}
         <Graph2DSeriesLegend document={document} selectedId={document.selection.objectId}
           onSelect={objectId => onSelectionCommit?.(keepIntersectionForSelection(
             parameterPreviewActive || !sampling.ready ? { objectId, probe: null } :

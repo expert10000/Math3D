@@ -12,3 +12,18 @@
 .gux-jump {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:0 10px}
 .gux-jump small {color:var(--muted)}
 .gux-jump p {font-size:13px;line-height:1.55;border-left:3px solid #148c93;padding-left:9px}
+.graph2d-view-stack:has(>.gux-lab) {grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important}
+.graph2d-view-stack:has(>.gux-lab)>:not(.gux-lab,.graph2d-chart-header,dialog){display:none!important}
+.graph2d-view-stack:has(>.gux-lab)>.graph2d-chart-header .gux-tools {display:none}
+.gux-lab {grid-row:2;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px;color:var(--text);background:var(--panel);font-size:13px;overflow-wrap:anywhere}
+.gux-lab h3,.gux-lab h4{margin:10px 0}
+.gux-lab label {display:grid;min-width:0;gap:4px;font-size:12px}
+.gux-lab :is(input,select,button){border-radius:6px;border:1px solid var(--border);padding:6px;min-width:0;max-width:100%;color:var(--text);background:var(--panel-strong);font:inherit;box-sizing:border-box}
+.gux-lab button {cursor:pointer}
+.gux-lab button:disabled{opacity:.55;cursor:default}
+.gux-lab svg {display:block;width:100%;max-height:390px;cursor:crosshair}
+.gux-controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.gux-controls label {flex:1 1 98px}
+.gux-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;align-items:start;margin:12px 0}
+.gux-tiles>div {border:1px solid var(--border);border-radius:9px;padding:10px;min-width:0}
+.gux-tiles table{width:100%;text-align:left;font-variant-numeric:tabular-nums}
