@@ -60,12 +60,13 @@ export function BoxCommands({
 
 export function CommandBar({
   request,
-  onOpen,
+  onCurve, onOpen,
   close,
   geometry,
   workspace,
 }: {
   request: BarRequest;
+  onCurve?:import("./SpaceCurveView").CurveTarget;
   onOpen?: import("./SurfaceCommandView").OpenCommandSurface;
   close: () => void;
   geometry?: SceneOwner;
@@ -100,6 +101,7 @@ export function CommandBar({
       {request.message && <p>{request.message}</p>}
       <NativeCommandCell
         compact="Command bar"
+        onCurve={onCurve ? doc=>{onCurve(doc);close();}:undefined}
         onOpen={onOpen ? (...args)=>{onOpen(...args);close();}:undefined}
         initial={request.source}
         origin={request.origin}

@@ -139,38 +139,65 @@ export function prepareNativeCurve(layer:NativeCurveLayer){
     const tangent:GraphCommandPoint|null=a!==undefined&&b!==undefined?[a,b]:null;
     return {point,tangent};
   }
-  // An off-grid pole can put the midpoint only slightly outside the chord.
-  // Follow the longer half if the midpoint leaves the endpoint range. A smooth
-  // extremum rapidly contracts, while a pole keeps growing under refinement.
-  function gap(left:number,right:number,a:GraphCommandPoint,b:GraphCommandPoint){
-    const distance=(u:GraphCommandPoint,v:GraphCommandPoint)=>Math.hypot(u[0]-v[0],u[1]-v[1]);
-    const chord=distance(a,b);
-    for(let depth=0;depth<6;depth++){
-      const t=left/2+right/2;
-      if(t<=left||t>=right)return false;
-      const mid=position(t);
-      if(!mid)return true;
-      const first=distance(a,mid),second=distance(mid,b);
-      if(Math.max(first,second)<=distance(a,b)||Math.max(first,second)<chord/4)return false;
-      if(first>second){right=t;b=mid;}else{left=t;a=mid;}
-    }
-    return true;
-  }
-  function sample(steps=160){
+  /** Adaptive display sampling only. Independent probes use the original plan.
+   * A shifted chord test catches periodic aliases even when the midpoint agrees.
+   * A gap is preferable to a connecting line across an unresolved interval. */
+  function sample(steps=160, maxEvaluations=24576, signal?:AbortSignal){
     if(!Number.isInteger(steps)||steps<4||steps>512)throw Error("Use 4 to 512 intervals.");
+    if(!Number.isInteger(maxEvaluations)||maxEvaluations<1||maxEvaluations>24576)
+      throw Error("Use 1 to 24576 preview evaluations.");
     const segments:GraphCommandPoint[][]=[];
-    let active:GraphCommandPoint[]|undefined,missing=0,breaks=0;
-    for(let i=0;i<=steps;i++){
-      const t=i===steps?layer.max:layer.min+(layer.max-layer.min)*(i/steps);
+    const unresolved:Array<readonly [number,number]>=[];
+    let active:GraphCommandPoint[]|undefined,missing=0,breaks=0,evaluations=0;
+    function read(t:number){
+      if(signal?.aborted)throw Error("Curve sampling cancelled.");
+      if(evaluations>=maxEvaluations)return undefined;
+      evaluations++;
       const p=position(t);
-      if(!p){missing++;active=undefined;continue;}
-      if(active&&gap(layer.min+(layer.max-layer.min)*((i-1)/steps),t,active[active.length-1],p)){
-        active=undefined;breaks++;
-      }
-      if(!active){active=[];segments.push(active);}
-      active.push(p);
+      if(!p)missing++;
+      return p;
     }
-    return {segments,missing,breaks};
+    const deviates=(a:GraphCommandPoint,b:GraphCommandPoint,p:GraphCommandPoint,f:number)=>
+      [0,1].some(i=>Math.abs(p[i]-((1-f)*a[i]+f*b[i])) >
+        .015*Math.max(1,Math.abs(a[i]),Math.abs(b[i]),Math.abs(p[i])));
+    function span(l:number,r:number,a:GraphCommandPoint,b:GraphCommandPoint,depth:number){
+      const m=l/2+r/2;
+      if(m<=l||m>=r){unresolved.push([l,r]);active=undefined;return;}
+      const mid=read(m);
+      const shift=(3-Math.sqrt(5))/2;
+      // Recheck flat-looking descendants too. A period can alias on
+      // several consecutive dyadic grids.
+      const shifted=depth===0 || !!mid && [0,1].every(i=>
+        Math.max(Math.abs(a[i]-mid[i]),Math.abs(b[i]-mid[i])) < 1e-10 || (i===0 && layer.kind==="Plot"));
+      const extra=shifted && mid ? read(l+(r-l)*shift) : mid;
+      if(mid===undefined||extra===undefined){unresolved.push([l,r]);active=undefined;return;}
+      if(!mid||!extra){breaks++;active=undefined;return;}
+      if(deviates(a,b,mid,.5)||(shifted&&deviates(a,b,extra,shift))){
+        if(depth<10){
+          span(l,m,a,mid,depth+1);
+          span(m,r,mid,b,depth+1);
+          return;
+        }
+        // A non-contracting sign jump is a suspected pole. Keep unresolved
+        // smooth structure distinct from invalid expression samples.
+        if([0,1].some(i=>a[i]*b[i]<0&&Math.abs(mid[i])>Math.max(Math.abs(a[i]),Math.abs(b[i]))))breaks++;
+        else unresolved.push([l,r]);
+        active=undefined;
+        return;
+      }
+      if(!active){active=[a];segments.push(active);}
+      active.push(b);
+    }
+    let left=layer.min,a=read(left);
+    for(let i=1;i<=steps;i++){
+      const right=i===steps?layer.max:layer.min+(layer.max-layer.min)*(i/steps);
+      const b=read(right);
+      if(b===undefined){unresolved.push([left,layer.max]);break;}
+      if(a&&b)span(left,right,a,b,0);
+      else active=undefined;
+      a=b;left=right;
+    }
+    return {segments,missing,breaks,unresolved,evaluations};
   }
   return {probe,sample};
 }

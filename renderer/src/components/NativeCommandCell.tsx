@@ -1,3 +1,7 @@
+import {RegionCommandView} from "./RegionCommandView";
+import {commandRegistry,type NativeGraphRegion} from "@math3d/core";
+import {SpaceCurveView, type CurveTarget} from "./SpaceCurveView";
+import type {NativeSpaceCurve} from "@math3d/core";
 import {notebookProgram} from "@math3d/core";
 import {useNotebookDocuments} from "./NotebookDocuments";
 import {LanguageExchange} from "./LanguageExchange";
@@ -55,7 +59,7 @@ function printValue(value: unknown): string {
 
 export function NativeCommandCell({
   context,
-  onOpen,
+  onCurve, onOpen,
   onGraph,
   onSolids,
   onCell,
@@ -74,6 +78,7 @@ export function NativeCommandCell({
   onSolids?: OpenSolids;
   onGraph?: () => void;
   context?: NativeCommandContext;
+  onCurve?:CurveTarget;
   onOpen?: OpenCommandSurface;
 }) {
   const pair = context && "pair" in context,
@@ -111,6 +116,7 @@ export function NativeCommandCell({
     panel?: PanelDescription;
     symbolic?: NativeSymbolicValue;
     scene?: NativeSolidScene;
+    region?:NativeGraphRegion;curve?:NativeSpaceCurve;
     graph?: NativeGraphPlot;
     plot?: NativeSurfacePlot;
     value?: string;
@@ -159,7 +165,10 @@ export function NativeCommandCell({
       }
       if (program?.preview) stage(program);
       else if (program) setPublished(shared.commit(program, geometry));
-      if (
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="CurveStudy")store({context,value:result.display});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="GraphRegion")store({context,region:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
+      else if (
         result &&
         typeof result === "object" &&
         "kind" in result &&
@@ -441,6 +450,11 @@ export function NativeCommandCell({
         </>
       )}
       {!context&&documents.view(change)}
+      {!context&&<>
+      <div className="native-examples">{commandRegistry.filter(e=>e.handler==="region"||e.handler==="curveStudy").map(e=>
+        <button type="button" key={e.head} onClick={()=>change(e.example)}>{e.head}</button>)}
+        <button type="button" onClick={()=>change("ParametricPlot3D[{Cos[t],Sin[t],t},{t,0,2 Pi}]")}>3D helix</button></div>
+      </>}
       {!context&&<LanguageExchange source={source} ids={geometry?.objects.map(o=>o.id)??[]} edit={change}/>}
       <textarea
         ref={editor}
@@ -561,7 +575,7 @@ export function NativeCommandCell({
         />
       )}
       {current &&
-        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.symbolic ? (
+        (last.region?<RegionCommandView result={last.region} onGraph={onGraph}/>:last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.symbolic ? (
           <SymbolicInspector
             onCell={onCell}
             result={last.symbolic}

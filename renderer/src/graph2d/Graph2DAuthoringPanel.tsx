@@ -322,6 +322,7 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
     mode === "slope-field" ? slopeFieldDraft : mode === "trajectory" ? trajectoryDraft :
     mode === "phase-portrait" ? phaseDraft : mode === "time-ode" ? timeOdeDraft :
     mode === "inequality" ? inequalityDraft : mode === "piecewise" ? piecewiseDraft : pointDraft;
+  const labOrigin = mode==="polar"?polarDraft.labOrigin:mode==="implicit"?implicitDraft.labOrigin:mode === "parametric" ? parametricDraft.labOrigin : mode === "explicit" ? draft.labOrigin : undefined;
   const save = () => {
     if (errors.length) return;
     if (mode === "point-series") {
@@ -357,14 +358,23 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
   return <div className="graph2d-authoring" data-palette={palette} data-modal-only={placement === "modal-only"}>
     {placement !== "modal-only" && <>
     {labDraft && !labDraft.field && <button type="button" disabled={!onCommit || open || choosing} onClick={()=>{
-      if(labDraft.pieces){
+      if(labDraft.review){
+        const {review} = labDraft;
+        setEditingId(null); setPresetId(""); setMessage("");
+        setMode(review.kind);
+        if(review.kind==="parametric") setParametricDraft(review.draft);
+        else if(review.kind==="polar")setPolarDraft(review.draft);
+        else if(review.kind==="implicit")setImplicitDraft(review.draft);
+        else setDraft(review.draft);
+        showEditor();
+      }else if(labDraft.pieces){
         beginCreatePiecewise();setPiecewiseDraft({...initialPiecewiseDraft(),label:"Wolfram derivative",pieces:labDraft.pieces});
       }else{
         beginCreate();const initial=initialDraft();
         setDraft({...initial,label:"Kernel Lab",expression:labDraft.formula,domain:labDraft.domain??initial.domain});
       }
       stageLabDraft("graph");
-    }}>Review Kernel Lab function · {labDraft.formula.slice(0,60)}</button>}
+    }}>Review Kernel Lab {labDraft.review?.kind==="parametric" ? "curve" : labDraft.review?.kind==="polar"?"polar":labDraft.review?.kind==="implicit"?"contour":"function"} · {labDraft.formula.slice(0,60)}</button>}
     <div className="graph2d-left-palette" role="group" aria-label="Graph left panel palette">
       <span>Panel palette</span>
       {(["classic", "geometry"] as const).map((option) => (
@@ -460,6 +470,8 @@ export function Graph2DAuthoringPanel({ document, onCommit, onSelect, palette, o
       <header><div><h2>{editingId ? `Edit ${previewLabel}` : "Add Graph"}</h2>
         <p>{previewing ? "Review the graph before saving." : "Edit the expression and properties. Formula fields include a live preview."}</p></div>
         <button type="button" aria-label="Close graph editor" onClick={closeEditor}>×</button></header>
+      {labOrigin && <p>Editable Kernel Lab snapshot · layer {labOrigin.layer+1} · {labOrigin.iterator} → {mode==="parametric"?"t":mode==="polar"?"theta":mode==="implicit"?"x, y":"x"}
+        {labOrigin.control && <> · {labOrigin.control.name} = {labOrigin.control.value} (fixed)</>}</p>}
       {!previewing && errors.length > 0 && <div className="graph2d-editor-error-summary" aria-label="Graph fields to correct">
         {errors.map((error, index) => <button key={`${index}-${error}`} type="button" onClick={() => focusError(error)}
           aria-label={`Go to ${errorField(error).label}: ${error}`}>{errorField(error).label}: {error}</button>)}

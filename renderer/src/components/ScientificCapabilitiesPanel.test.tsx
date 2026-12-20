@@ -45,7 +45,8 @@ describe("module scientific capabilities", () => {
     }
     expect(scientificCapabilityGroups("graph2d", "browser", []).workspaceFeatures)
       .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Roots" }),
-        expect.objectContaining({ id: "graph2d.report.parametric-area", title: "Report parametric signed loop area" })]));
+        expect.objectContaining({ id: "graph2d.report.parametric-area", title: "Report parametric signed loop area" }),
+        expect.objectContaining({ id: "graph2d.report.parametric-singularities", title: "Report parametric singularities" })]));
     expect(scientificCapabilityGroups("graph2d", "browser", []).registeredFunctions)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: "graph2d.visualization.view.parameter-inspection" }),
         expect.objectContaining({ id: "graph2d.command.study.probes" }),

@@ -1,3 +1,6 @@
+import {curveStudySpec} from "./nativeCurveStudy";
+import {regionSpec} from "./nativeGraphRegions";
+import { spaceCurveSpec, plotIterator } from "./nativeSpaceCurve";
 import { readPattern, localName } from "./languagePatterns";
 import { describePanel, panelHeads, type PanelDescription } from "./languagePanel";
 import { validSceneId, checkGeometrySyntax, isSceneHead } from "./languageGeometry";
@@ -316,6 +319,24 @@ export function planLanguage(
         else if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
+        else if(entry.handler==="curveStudy"){
+          try{curveStudySpec(source,n);}
+          catch(e){if(e instanceof LanguageError)issue(e.code,e.message,e.span);else throw e;}
+        }
+        else if(head==="PolarPlot"||head==="ContourPlot"){
+          try{regionSpec(source,n);}
+          catch(e){if(e instanceof LanguageError)issue(e.code,e.message,e.span);else throw e;}
+        }
+        else if(head==="ParametricPlot3D"){
+          try{
+            if(n.args.length===2)spaceCurveSpec(source,n);
+            else{
+              if(n.args[0].kind!=="list"||n.args[0].args.length!==3)issue("LANG005","Expected three coordinates",n.args[0].span);
+              if(plotIterator(source,n.args[1]).name===plotIterator(source,n.args[2]).name)
+                issue("LANG005","Duplicate parameter",n.args[2].span);
+            }
+          }catch(e){if(e instanceof LanguageError)issue(e.code,e.message,e.span);else throw e;}
+        }
         for (const position of entry.binders) {
           const b = n.args[position - 1];
           const variable = b?.kind === "list" ? b.args[0] : b;
