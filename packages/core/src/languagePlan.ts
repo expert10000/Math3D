@@ -333,7 +333,7 @@ export function planLanguage(
         }
         if ((head === "D" || head === "Integrate") && binders.length && binders[0] !== "x")
           issue("LANG004", "The native symbolic profile currently binds x", n.args[1].span);
-        if (head === "Simplify" && n.args.length === 2) {
+        if (["Simplify", "FullSimplify"].includes(head) && n.args.length === 2) {
           const a = n.args[1];
           if (
             a.kind !== "binary" ||

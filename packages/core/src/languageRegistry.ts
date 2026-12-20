@@ -140,6 +140,10 @@ const programs = new Map<string, [string, string, number, number]>([
       const count = ["Hold", "Head", "Clear"].includes(f.head) ? 1 : 2;
       return [f.head, [f.signature, f.input, f.head === "Blank" ? 0 : count, f.head === "Blank" ? 1 : count]];
     }),
+  ["Solve", ["Solve[eq,x,domain]", "Solve[x^2==2,x]", 2, 3]],
+  ["FullSimplify", ["FullSimplify[e,assumptions]", "FullSimplify[Sqrt[x^2],x>0]", 1, 2]],
+  ["Cancel", ["Cancel[p/q]", "Cancel[(x^2-1)/(x-1)]", 1, 1]],
+  ["Together", ["Together[p/q+r/s]", "Together[1/x+1/(x+1)]", 1, 1]],
   ["Set", ["Set[name,expr]", "a=3", 2, 2]],
   ["Rule", ["Rule[x,expr]", "x->2", 2, 2]],
   ["ReplaceAll", ["ReplaceAll[expr,x->value]", "x^2 /. x->3", 2, 2]],

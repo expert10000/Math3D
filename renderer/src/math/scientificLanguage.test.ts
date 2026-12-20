@@ -19,3 +19,23 @@ it("L25 · snapshots, current dependencies, scoped iterators and transactional r
   expect(() => s.run("Part[{3,5},0]")).toThrow(/LANG005/);
   expect(() => s.run("Hold[Run[1]]")).toThrow(/LANG009/);
 });
+it("L26 · verifies exact real and complex roots, multiplicities and exclusions", () => {
+  expect(run("Expand[(x+1)^3]")).toMatchObject({ kind: "Symbolic" });
+  expect(run("Solve[x^2==2,x]")).toMatchObject({
+    evidence: { verification: "exact substitution" },
+    data: [[{ multiplicity: 1 }], [{ multiplicity: 1 }]],
+  });
+  expect(run("Solve[(x-1)^2==0,x]")).toMatchObject({ data: [[{ multiplicity: 2 }]] });
+  expect(run("Solve[x^2+1==0,x,Complexes]")).toMatchObject({ display: "{{x->-I},{x->I}}" });
+  expect(run("Solve[x^2+1==0,x,Reals]")).toMatchObject({ display: "{}" });
+  expect(run("Solve[x==x,x]")).toMatchObject({ display: "{{}}" });
+  expect(() => run("Solve[x^3==2,x]")).toThrow(/LANG004/);
+  expect(run("FullSimplify[Sqrt[x^2]]")).toMatchObject({ display: "Abs[x]" });
+  expect(run("FullSimplify[Sqrt[x^2],x>0]")).toMatchObject({ display: "x" });
+  expect(run("Cancel[(x^2-1)/(x-1)]")).toMatchObject({
+    evidence: { conditions: [expect.stringContaining("!= 0")] },
+  });
+  expect(run("Together[1/x+1/(x+1)]")).toMatchObject({
+    evidence: { conditions: [expect.any(String), expect.any(String)] },
+  });
+});

@@ -1,3 +1,4 @@
+import { algebra } from "./languageAlgebra";
 import { languageValues, type ScientificValue, type FunctionDefinition } from "./languageValues";
 import type { PanelDescription } from "./languagePanel";
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
@@ -142,6 +143,14 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         return;
       }
       if (n.kind === "call" && n.text === "Plot") return plot(n);
+      const inX = (arg: SyntaxNode) => render(arg, (name) => (name === "x" ? undefined : lookup(name)));
+      if (n.kind === "call" && ["Solve", "Together", "Cancel"].includes(n.text)) return algebra(n, inX);
+      if (n.kind === "call" && n.text === "FullSimplify")
+        return {
+          ...runSymbolicCommand("Simplify[" + inX(n.args[0]) + (n.args[1] ? "," + raw(n.args[1]) : "") + "]"),
+          head: n.text,
+          source: raw(n),
+        };
       if (
         values.uses(n) ||
         (isSet(n) && (n.args[0].kind === "call" || n.args[1].kind === "list")) ||
