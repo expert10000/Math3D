@@ -11,6 +11,9 @@ export function sceneDependencies(graph: Graph): Dependency[] {
   // Transient analyses, parameter nodes and operation history belong to the
   // object itself. Follow the input of face/edge/vertex constructions as well.
   return graph.edges.flatMap((edge) => {
+    // Selection always creates a live slice. Neither it nor the transient
+    // comparison is a stored reference. Saved sections still block removal.
+    if (edge.targetId === "section:live" || edge.targetId === "comparison:active") return [];
     if (
       ["contains", "analyzes", "verifies", "operation-input", "modified-by", "parameterizes"].includes(
         edge.relation,
