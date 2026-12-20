@@ -566,6 +566,20 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
       await local.getByLabel("Replay point evidence").setInputFiles(path!);
       await expect(local).toContainText("Point verified");
       await expect(local.getByLabel("Point x",{exact:true})).toHaveValue("1");
+      const line=local.getByRole("region",{name:"Line intersections"});
+      await line.getByText("Find intersections").click();
+      await expect(line).toContainText("2 distinct intersections");
+      await line.getByLabel("Direction x").fill("0");
+      await line.getByLabel("Direction y").fill("1");
+      await line.getByText("Find intersections").click();
+      await expect(line).toContainText("Order 2 · same sign");
+      const evidence=page.waitForEvent("download");
+      await line.getByText("Save line evidence").click();
+      const saved=await (await evidence).path();
+      await line.getByLabel("Direction x").fill("1");
+      await expect(line.getByRole("img")).toHaveCount(0);
+      await line.getByLabel("Replay line evidence").setInputFiles(saved!);
+      await expect(line).toContainText("Line section verified");
     }
   });
 }

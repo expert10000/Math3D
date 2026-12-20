@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CurveSectionPanel } from "./CurveSectionPanel";
 import { inspectPoint, pointReceipt, replayPoint } from "./implicitPoint";
 
 export function ImplicitPointInspector({source}:{source:string}) {
@@ -58,5 +59,6 @@ export function ImplicitPointInspector({source}:{source:string}) {
       } catch(err){setMessage(String(err));}
     }}/></label>
     {message && <p role="status">{message}</p>}
+    {typeof point!=="string" && <CurveSectionPanel key={JSON.stringify([source,x,y])} source={source} x={x} y={y}/>}
   </details>;
 }
