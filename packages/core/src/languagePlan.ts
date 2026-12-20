@@ -1,4 +1,4 @@
-import { checkGeometrySyntax, isSceneHead } from "./languageGeometry";
+import { validSceneId, checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {
   parseLanguage,
   LanguageError,
@@ -186,7 +186,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         else if (n.args.length !== 2) issue("LANG002", "Expected an alias and a solid");
         else if (
           alias.kind !== "string" ||
-          !/^"[A-Za-z][A-Za-z0-9]{0,62}"$/.test(alias.text) ||
+          !validSceneId(alias.text.slice(1,-1)) ||
           shape.kind !== "call" ||
           !commandRegistry.some((e) => e.head === shape.text && e.handler === "solid")
         )
