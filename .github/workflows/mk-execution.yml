@@ -23,6 +23,9 @@ on:
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
+      - "renderer/src/kernel/language*.ts"
+      - "renderer/src/components/Language*.tsx"
+      - "renderer/src/components/NotebookDocuments.tsx"
       - "renderer/src/math/interactiveTools.test.ts"
       - "renderer/src/kernel/*Tools*.ts"
       - "renderer/src/components/ProjectTools.tsx"
@@ -163,6 +166,9 @@ on:
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
+      - "renderer/src/kernel/language*.ts"
+      - "renderer/src/components/Language*.tsx"
+      - "renderer/src/components/NotebookDocuments.tsx"
       - "renderer/src/math/interactiveTools.test.ts"
       - "renderer/src/kernel/*Tools*.ts"
       - "renderer/src/components/ProjectTools.tsx"
@@ -387,6 +393,8 @@ jobs:
           src/math/qubitTomography.test.ts src/math/pairTomography.test.ts
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
+          src/math/languageGuard.test.ts src/math/languageNotebook.test.ts
+          src/math/languageExchange.test.ts src/kernel/languageEvidence.test.ts
           src/math/languageRegistry.test.ts src/math/languageDocument.test.ts
           src/math/languageParser.test.ts src/math/languageLowering.test.ts
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
@@ -405,6 +413,7 @@ jobs:
           src/kernel/journeyPins.test.ts src/kernel/wolframQuantum.test.ts src/kernel/wolframSpectral.test.ts
           src/kernel/wolframEvolution.test.ts src/kernel/wolframProfiles.test.ts
       - run: npx playwright install --with-deps chromium
+      - run: node tools/math/language/profile.mjs --browser --check
       - run: npm run build:web
       - name: Retain the tested web build for local inspection
         uses: actions/upload-artifact@v4
@@ -422,6 +431,7 @@ jobs:
           name: mk-web-${{ github.sha }}
           path: |
             mk-web.json
+            output/math/platform-evidence.json
             test-results/
   installed:
     if: github.event_name != 'pull_request'

@@ -291,7 +291,9 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           exactness: "machine",
         }
       : {}),
-    help: panelHeads.includes(head)
+    ...(["Equal","Greater"].includes(head)?{domain:"Two nonnegative integer literals in infix form",exactness:"exact"}:{}),
+    help: ["Equal","Greater"].includes(head)?"Session infix comparison of unsigned integer literals":
+      ["NotebookPut","NotebookWrite","CreateDocument"].includes(head)?"Command editor front end · Title and Text string cells only":panelHeads.includes(head)
       ? "Private panel values. Buttons run only on activation."
       : program
         ? head.startsWith("M3D")

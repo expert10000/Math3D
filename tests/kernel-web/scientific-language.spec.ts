@@ -60,3 +60,42 @@ test("Scientific commands add one open chart snapshot to Geometry on request", a
   );
   await expect(page.getByText(/After: mesh V289 F512/)).toBeVisible();
 });
+
+test("Notebook documents preserve title, selection and inert receipt history across reload", async ({
+  page,
+}) => {
+  const { bar, submit } = await commands(page);
+  await submit('nb=NotebookPut[Notebook[{Cell["Radius study","Title"]}]]');
+  await expect(bar.getByRole("heading", { name: "Radius study" })).toBeVisible();
+  await submit('NotebookWrite[nb,Cell["Note","Text"]]');
+  await bar.getByRole("button", { name: "Edit cell 2" }).click();
+  await submit('NotebookWrite[nb,Cell["Replacement","Text"]]');
+  await expect(bar.getByText("Replacement", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByTestId("open-command-bar").click();
+  await expect(bar.getByText("Replacement", { exact: true })).toBeVisible();
+  await bar.getByText("Immutable revisions", { exact: true }).click();
+  await bar.locator("summary").filter({ hasText: "nb r2" }).click();
+  await bar.getByRole("button", { name: "Verify replay" }).click();
+  await expect(bar.getByText(/Verified sha256:/)).toBeVisible();
+});
+test("Portable source inspection and copying leave the active session untouched", async ({ page }) => {
+  const { bar, editor, submit, result } = await commands(page);
+  await submit("a=7");
+  await bar.getByText("Portable source and manifest", { exact: true }).click();
+  const file = bar.getByLabel("Inspect file");
+  await file.setInputFiles({ name: "study.wl", mimeType: "text/plain", buffer: Buffer.from("a=19") });
+  await expect(bar.getByText("Ready for review. No execution.", { exact: true })).toBeVisible();
+  await expect(editor).toHaveValue("a=7");
+  await bar.getByRole("button", { name: "Copy to editor" }).click();
+  await expect(editor).toHaveValue("a=19");
+  await submit("a");
+  await expect(result).toHaveText("7");
+  await file.setInputFiles({
+    name: "unsafe.wl",
+    mimeType: "text/plain",
+    buffer: Buffer.from('Hold[Get["file"]]'),
+  });
+  await expect(bar.getByText(/LANG009/)).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Copy to editor" })).toHaveCount(0);
+});

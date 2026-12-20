@@ -327,7 +327,7 @@ test("Exact commands share the inspector and editable notebook",async({page})=>{
   const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
   await cell.locator("summary").filter({hasText:"Command Explorer"}).click();
   await cell.getByRole("searchbox").fill("NotebookPut");
-  await expect(cell.getByText(/execution unavailable/)).toBeVisible();
+  await expect(cell.getByText(/Command editor front end · Title and Text string cells only/)).toBeVisible();
   const source=cell.getByRole("textbox",{name:"Native command",exact:true});
   await source.fill("D[x^4,x]");
   await cell.getByRole("button",{name:"Run native command"}).click();

@@ -160,6 +160,11 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
       policy.onDispatch?.("languageSession.evaluate");
+      if(n.kind==="binary"&&(n.text==="=="||n.text===">")&&n.args.every(a=>a.kind==="integer")){
+        const [a,b]=n.args.map(arg=>BigInt(arg.text));
+        const data=n.text==="=="?a===b:a>b;
+        return {kind:"Scientific",head:"Boolean",display:data?"True":"False",data,precision:"exact"};
+      }
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
         const command = lowerGeometryCommand(n, coordinate);
         if (command.kind === "M3DBox") return command;
