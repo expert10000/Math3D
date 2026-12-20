@@ -428,3 +428,4 @@ export * from "./nativeSymbolicCommands";
 export * from "./languageParser";
 export * from "./languageLowering";
 export * from "./languagePlan";
+export * from "./graph2dSingularityInspection";
