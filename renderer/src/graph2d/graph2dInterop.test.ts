@@ -8,7 +8,7 @@ import { advanceDocumentIdentity, compareGraph2DPromotionGenerations, graph2DPro
 
 const parsed = (source: string, variables: string[]) => {
   const result = parseGraph2DExpression(source, variables);
-  if (!result.ok) throw new Error(result.errors.join(" "));
+  if (!result.ok) throw new Error(result.diagnostics.map(d=>d.message).join(" "));
   return result.ast;
 };
 const domain = { min: -2, max: 3, includeMin: false, includeMax: true } as const;
@@ -45,7 +45,9 @@ describe("Graph2D promotion lineage", () => {
     const source = graph({ id: "function_1", kind: "explicit-cartesian", label: "line",
       expression: { source: "x", variable: "x", ast: parsed("x", ["x"]) }, domain });
     const promotion = promoteGraph2DToCurve(source, "function_1");
-    const nextSource = { ...source.source, objects: [{ ...source.source.objects[0]!,
+    const original = source.source.objects[0];
+    if (original?.kind !== "explicit-cartesian") throw Error("Expected an explicit fixture");
+    const nextSource = { ...source.source, objects: [{ ...original,
       expression: { source: "2*x", variable: "x" as const, ast: parsed("2*x", ["x"]) } }] };
     const current = createGraph2DDocument({ stableKey: "interop", source: nextSource,
       identity: advanceDocumentIdentity(source.identity, nextSource), display: source.display, selection: source.selection });

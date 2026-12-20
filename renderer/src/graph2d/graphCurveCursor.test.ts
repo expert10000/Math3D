@@ -31,7 +31,7 @@ describe("M3D20-03 Graph promotion cursor", () => {
     const changedCurve = replaceCurveDocumentSource(curve, { ...curve.source, definition: {
       ...curve.source.definition, expressions: { x: "x", y: "x^3" } } });
     const graphSource = { ...graph.source, variables: [{ name: "a", value: 2 }] };
-    const changedGraph = createGraph2DDocument({ source: graphSource,
+    const changedGraph = createGraph2DDocument({ stableKey: graph.identity.id, source: graphSource,
       identity: advanceDocumentIdentity(graph.identity, graphSource), title: graph.metadata.title });
     const withEntry = (document: typeof changedCurve | typeof changedGraph) => ({ ...project, workspace: {
       ...project.workspace, entries: project.workspace.entries.map(entry => entry.expected.id === document.identity.id ?
