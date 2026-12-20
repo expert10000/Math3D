@@ -123,6 +123,7 @@ export function NativeCommandCell({
         last.context.resource === context.resource &&
         last.context.message === context.message));
   function change(s: string) {
+    if (compact === "Command bar") geometry?.rememberProgram?.(s);
     edit(s);
     stage(undefined);
     store(undefined);

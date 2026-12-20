@@ -8,6 +8,7 @@ import type { GeometryObject } from "../proceduralObjects";
 
 export type SceneOwner = {
   scriptDraft?: string;
+  rememberProgram?: (source: string) => void;
   restoreDrafts?: (script: string, program: string) => void;
   dependencies?: readonly Dependency[];
   objects: GeometryObject[];
