@@ -38,12 +38,13 @@ export function createBoundedParametricEvaluator(input: Readonly<{ object: Graph
     const y = prior && differentiateGraph2DExpression(prior[1], 1, "t");
     plans.push(x?.ok && y?.ok ? [x.ast, y.ast] : null);
   }
-  let rawEvaluations = 0, stoppedBy: "evaluation-limit" | "cancelled" | null = null;
+  let rawEvaluations = 0, stageCeiling = maxEvaluations, stoppedBy: "evaluation-limit" | "stage-limit" | "cancelled" | null = null;
   const points = new Map<number, ParametricPoint | null>();
   const jets = new Map<number, Map<ParametricJetOrder, ParametricJet>>();
   const canEvaluate = () => {
     if (signal?.aborted) { stoppedBy = "cancelled"; return false; }
     if (rawEvaluations >= maxEvaluations) { stoppedBy = "evaluation-limit"; return false; }
+    if (rawEvaluations >= stageCeiling) { stoppedBy = "stage-limit"; return false; }
     return true;
   };
   const safe = (lo: number, hi: number) => lo <= hi && admitted(interval, lo) && admitted(interval, hi) &&
@@ -63,7 +64,8 @@ export function createBoundedParametricEvaluator(input: Readonly<{ object: Graph
     if (!admitted(interval, t)) return null;
     if (points.has(t)) return points.get(t)!;
     const value = pair(original, t);
-    points.set(t, value);
+    // A temporary stage cap is not a permanent unavailable source value.
+    if(stoppedBy!=="stage-limit")points.set(t, value);
     return value;
   };
   // One-sided order-two stencils are compared on *both* sides, guarding against
@@ -115,9 +117,13 @@ export function createBoundedParametricEvaluator(input: Readonly<{ object: Graph
       result=value && finitePoint(value) ? {order,value,method:"symbolic-rules",
         estimatedError: 64*Number.EPSILON*parametricNorm(value),step:null,diagnostic:null} : numerical(t,order);
     } else result=numerical(t,order);
-    cache.set(order,result); return result;
+    if(stoppedBy!=="stage-limit")cache.set(order,result); return result;
   };
   return { interval, span, point, jet, domainIsSafe: safe,
+    setStageCeiling(ceiling:number) {
+      if(!Number.isSafeInteger(ceiling)||ceiling<rawEvaluations||ceiling>maxEvaluations)throw new RangeError("Invalid stage ceiling.");
+      stageCeiling=ceiling;if(stoppedBy==="stage-limit")stoppedBy=null;
+    },
     get rawEvaluations() { return rawEvaluations; }, get remaining() { return maxEvaluations-rawEvaluations; },
     get stoppedBy() { return stoppedBy; }, get cancelled() { return signal?.aborted === true; } };
 }
