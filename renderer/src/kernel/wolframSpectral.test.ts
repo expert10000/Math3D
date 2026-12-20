@@ -172,3 +172,24 @@ it("D-35 rechecks corner order and rejects an incomplete axis record",()=>{
   wire.series.axis.pop();
   assert.throws(()=>compareReference("transforms3d",wire));
 });
+
+it("D-36 and D-37 agree with independent formulas and reject altered or missing evidence",()=>{
+  for(const kind of ["derivatives","polynomials"] as const){
+    const wire=nativeReference(kind);
+    const primitive=(x:number)=>x*x*x/3-1.5*x*x+x;
+    const checks:Record<string,(x:number)=>number>={
+      sine:Math.cos,chain:x=>2*x*Math.cos(x*x),second:x=>12*x*x,third:x=>60*x*x-18,
+      product:x=>(1+x)*Math.exp(x),expanded:x=>(x+1)**3*(x-2),primitive,definite:x=>primitive(x)-primitive(1)
+    };
+    for(const [key,values] of Object.entries(wire.series)){
+      assert.equal(values.length,wire.grid.length);
+      values.forEach((v,i)=>assert.ok(Math.abs(v-checks[key](wire.grid[i]))<1e-12,key));
+    }
+    assert.equal(compareReference(kind,wire).count,kind==="derivatives"?45:27);
+    const values=Object.values(wire.series)[0];
+    values[0]+=.01;
+    assert.equal(compareReference(kind,wire).passes,false);
+    values.pop();
+    assert.throws(()=>compareReference(kind,wire));
+  }
+});

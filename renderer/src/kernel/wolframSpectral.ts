@@ -1,3 +1,4 @@
+import {symbolicFixture} from "./wolframSymbolicCommands";
 import {solidFixture} from "./wolframSolidCommands";
 import {graphFixture} from "./wolframGraphCommands";
 import {surfaceFixture} from "./wolframSurfaceCommands";
@@ -5,13 +6,14 @@ import {gatesFixture,teleportationFixture} from "./wolframTeleportation";
 import {bellFixture,channelFixture} from "./wolframPairs";
 import {densityFromState,reduceDensity,densityEntanglement,evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
 
-export type ReferenceKind="spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas"|"graphplots"|"graphcontrols"|"solids3d"|"transforms3d";
+export type ReferenceKind="derivatives"|"polynomials"|"spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas"|"graphplots"|"graphcontrols"|"solids3d"|"transforms3d";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
 export const referenceHamiltonian=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
+  if(kind==="derivatives"||kind==="polynomials")return symbolicFixture(kind);
   if(kind==="solids3d"||kind==="transforms3d")return solidFixture(kind);
   if(kind==="graphplots"||kind==="graphcontrols")return graphFixture(kind);
   if(kind==="surfaceplots"||kind==="surfaceatlas")return surfaceFixture(kind);

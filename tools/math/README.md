@@ -888,3 +888,42 @@ and rotation pivots. The fixed scripts receive no editor input. Preserve
 solids3d.json, transforms3d.json and complete.json with the tested commit.
 Use **Architecture Explorer → Solid checks** to recompute the native values
 and compare the raw entries at an absolute tolerance of 1e-10.
+
+## Math3D Language · MK-L01–03, MK-N61–63, MK-I49–51
+
+Open **Kernel Lab → Commands → Command Explorer**. Search by prefix, inspect a signature and insert its example. Insertion edits the buffer. **Run native command** performs the calculation. Compatibility is bounded by the signature and domain. Syntax-only entries have no execution route. Scene Script and Journey keep their host-selected parsers.
+
+| Input | Result or interaction |
+| --- | --- |
+| `D[Sin[x],x]` | `Cos[x]`. Inspect the chain rule, native operation and result AST. |
+| `D[x^4,{x,2}]` | `12*x^2`. Move the probe to 5 to read 300. Change the order to 1 to edit the source and recompute. |
+| `Expand[(x+1)^3]` | `x^3+3*x^2+3*x+1` |
+| `Integrate[x^2,x]` | `1/3*x^3` with zero constant |
+| `Integrate[x^2,{x,1,-1/2}]` | `-3/8` with oriented rational bounds |
+| `Total[Range[5]]` | 15 in the machine-number evaluator |
+
+The symbolic subset uses real x, integer or rational coefficients, orders 1–4 and the existing native AST limits. A conditional derivative is refused. Expansion and integration require rational polynomials in x. Numerical probes are approximations. Numeric heads include binary Plus, Times and Power, unary Abs, Log and Exp, Length on real vectors and Range for positive integers through 16. There is no assignment, automatic external evaluation or implicit conversion between project grammars.
+
+Use **Add command to notebook** to append a first derivative, expansion or indefinite integral accepted by the polynomial notebook. Or choose **Notebook → Insert Math3D command**. The cell stores an editable operation and normalized mathematical input and reuses the existing proof and replay path. Higher orders, definite bounds, transcendental formulas and inputs outside the notebook budget stay in Commands.
+
+### Registry and acceptance
+
+See [the pinned baseline](language/baseline.md) and [the generated inventory](language/inventory.md). Run from the repository root after installing both dependency sets.
+
+```sh
+node tools/math/language/inventory.mjs --check
+npm --prefix renderer test -- src/math/language src/math/native src/kernel/commandNotebook src/kernel/wolframSpectral
+npm run test:geometry:scene-script:unit
+```
+
+Omit `--check` to refresh the inventory. Both modes produce `output/math/commands.json`. Every executable entry must run its standalone example. The example check only establishes callability. The 89 catalog expectations remain proposed until individually qualified.
+
+### Wolfram D-36 and D-37
+
+In **Architecture → Symbolic checks**, D-36 samples five derivative expressions and D-37 samples polynomial expansion, a primitive and oriented integrals. Each series has nine abscissae from −2 to 2. Compare 45 and 27 real entries at absolute tolerance 1e-10. These finite samples do not certify general symbolic equivalence.
+
+```sh
+npm run math:wolfram -- --allow-wolfram --derivatives --polynomials
+```
+
+Requires a configured local Engine. Retain derivatives.json, polynomials.json and complete.json for the same commit and run. The scripts use only fixed expressions. Importing the two receipts recomputes native values and differences. Formula tests and local replay alone cannot establish live Engine agreement.

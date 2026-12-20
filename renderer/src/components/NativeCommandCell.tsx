@@ -1,3 +1,7 @@
+import type {LabInput} from "../kernel/kernelLab";
+import {SymbolicInspector} from "./SymbolicInspector";
+import type {NativeSymbolicValue} from "@math3d/core";
+import {CommandExplorer} from "./CommandExplorer";
 import {useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
@@ -20,14 +24,14 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -36,7 +40,8 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
     const plot=nativeTorusPlot(R,r);
     setRadii([R,r]);edit(plot.source);store({plot});
   }
-  function run(){
+  function run(sourceText=source){
+    const source=sourceText;
     try{
       const result=runNativeCommand(source,context);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
@@ -44,6 +49,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,symbolic:result});
       else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
       recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
@@ -51,12 +57,13 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
   }
   return <section className="native-cell" aria-label={title+" editor"}>
     <h3>Math3D Language · Native</h3>
-    <p>Wolfram syntax · Machine precision · M3D commands are extensions.</p>
+    <p>Wolfram syntax · {context?"Machine precision":"Exact symbolic results · Machine precision for numerical commands"} · M3D commands are extensions.</p>
     {pair&&<p>Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>}
     {protocol&&<p>Use message for the input qubit and resource for the shared pair including noise.</p>}
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
       <button key={s} type="button" aria-pressed={source===s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>}
     {!context&&<>
+      <CommandExplorer insert={change}/>
       <h4>3D geometry commands</h4>
       <div className="native-examples">{solidExamples.map((s,i)=>
         <button type="button" key={s} onClick={()=>change(s)}>{["Sphere and cuboid","Cylinder and cone","Tube and polygon","Rotate and translate","Variable sphere"][i]}</button>)}</div>
@@ -89,7 +96,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids}:{onSolids?:O
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
     <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
-    <button className="lab-run" type="button" onClick={run}>Run native command</button>
-    {current&&(last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
+    {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

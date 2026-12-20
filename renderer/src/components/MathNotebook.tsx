@@ -1,3 +1,4 @@
+import {commandNotebookCell} from "../kernel/commandNotebook";
 import type {LabInput} from "../kernel/kernelLab";
 import {recordStudy} from "../kernel/studyHistory";
 import {TypedNotebook} from "./TypedNotebook";
@@ -9,6 +10,7 @@ import {calculate, example, methods, type Cell, type Notebook, type Result} from
 import {MathExpressionEditor} from "./MathExpressionEditor";
 
 export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?:LabInput}) {
+  const [command,setCommand]=useState("D[x^3-3*x+1,x]");
   const [selected,setSelected]=useState(0);
   const [book,setBook]=useState<Notebook>(example);
   const [results,setResults]=useState<Result[]>([]);
@@ -110,6 +112,19 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?
         if(file) void reopen(file);
       }}/></label>
     </div>
+    <details>
+      <summary>Insert Math3D command</summary>
+      <div className="architecture-nav-actions">
+        <label>Polynomial command <input value={command} maxLength={1024} onChange={e=>setCommand(e.target.value)}/></label>
+        <button type="button" disabled={book.cells.length>=16} onClick={()=>{
+          try{
+            const input=commandNotebookCell(command);
+            const method=methods.find(m=>m===input.method);
+            if(method)append({method,text:input.text});
+          }catch(error){setMessage((error as Error).message);}
+        }}>Insert as editable cell</button>
+      </div>
+    </details>
     <p>Native · Exact polynomials in x over ℚ · Real domain · Ctrl+Enter to run</p>
     <p>Use a cell name inside another formula, for example <code>f + x</code>. Editing refreshes dependent cells automatically.</p>
     <div className="architecture-nav-actions">

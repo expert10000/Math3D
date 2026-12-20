@@ -82,7 +82,7 @@ export function KernelLabWorkspace({active, architecture, openHome, onExit, onSo
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
-    <div hidden={view!=="Commands"}><NativeCommandCell onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
+    <div hidden={view!=="Commands"}><NativeCommandCell onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
     {notebook && <div hidden={view!=="Notebook"}><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}

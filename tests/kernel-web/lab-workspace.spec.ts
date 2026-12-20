@@ -319,3 +319,30 @@ test("Graphics3D transfers a composed snapshot into Mesh",async({page})=>{
   await cell.getByRole("button",{name:"Open Mesh snapshot"}).click();
   await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
 });
+
+test("Exact commands share the inspector and editable notebook",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  const toolbar=lab.getByRole("toolbar",{name:"Kernel Lab tools"});
+  await toolbar.getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.locator("summary").filter({hasText:"Command Explorer"}).click();
+  await cell.getByRole("searchbox").fill("NotebookPut");
+  await expect(cell.getByText(/execution unavailable/)).toBeVisible();
+  const source=cell.getByRole("textbox",{name:"Native command",exact:true});
+  await source.fill("D[x^4,x]");
+  await cell.getByRole("button",{name:"Run native command"}).click();
+  await cell.getByLabel("Derivative order").selectOption("2");
+  await expect(source).toHaveValue("D[x^4,{x,2}]");
+  await expect(cell.getByLabel("Command result")).toHaveText("12*x^2");
+  await cell.getByLabel("Symbolic probe").press("End");
+  await expect(cell.getByText(/Numerical value at x = 5/)).toContainText("300");
+  await cell.getByLabel("Derivative order").selectOption("1");
+  await cell.getByRole("button",{name:"Add command to notebook"}).click();
+  await expect(lab.getByLabel("Formula 3",{exact:true})).toHaveValue("(x^4)");
+  await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
+  await lab.getByText("Insert Math3D command",{exact:true}).click();
+  await lab.getByLabel("Polynomial command").fill("Integrate[x^2,x]");
+  await lab.getByRole("button",{name:"Insert as editable cell"}).click();
+  await expect(lab.getByLabel("Formula 4",{exact:true})).toHaveValue("(x^2)");
+  await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
+});

@@ -6,3 +6,11 @@
 .native-cell details {margin-block:12px}
 .native-cell [role=alert] {border-left:3px solid #d87b28;padding:8px}
 .native-examples {display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}
+.command-explorer input {margin:10px 0 0 10px;max-width:100%}
+.command-explorer .native-examples {max-height:150px;overflow:auto;padding:3px}
+.command-explorer article,.symbolic-inspector {padding:12px;background:var(--arch-node);border-radius:8px;margin-block:10px}
+.command-explorer strong {font:600 14px/1.5 monospace}
+.symbolic-inspector pre {max-height:220px;overflow:auto}
+.symbolic-inspector .native-examples {align-items:center;gap:20px}
+.symbolic-inspector input[type=range] {display:block;max-width:100%;margin-block:10px}
+.symbolic-inspector output {font-size:18px;border-left:3px solid currentColor}
