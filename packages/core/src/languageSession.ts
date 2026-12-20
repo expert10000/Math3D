@@ -1,5 +1,5 @@
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
-import { LanguageError, parseLanguage, type SyntaxNode } from "./languageParser";
+import { LanguageError, parseLanguage, parseSessionProgram, type SyntaxNode } from "./languageParser";
 import { planLanguage, type LanguagePolicy } from "./languagePlan";
 import { runStandaloneCommand } from "./nativeStandalone";
 import { exactCommandValue, runSymbolicCommand, type NativeSymbolicValue } from "./nativeSymbolicCommands";
@@ -67,9 +67,7 @@ function sessionFrom(definitions: Map<string, string>) {
     const error = plan.diagnostics[0];
     if (error)
       throw new LanguageError(error.code, error.message.replace(/^LANG\d+ at \d+:\d+ · /, ""), error.span);
-    const { root, suppressed, tokens } = parseLanguage(source);
-    if (source.length > 1024 || tokens.length > 256)
-      throw new LanguageError("LANG010", "Use at most 1024 characters and 256 tokens", root.span);
+    const { root, suppressed } = parseSessionProgram(source);
     const next = new Map(definitions);
     const lookup = (name: string) => next.get(name);
     const raw = (n: SyntaxNode) => source.slice(n.span.start, n.span.end);

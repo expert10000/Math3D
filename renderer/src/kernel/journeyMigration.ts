@@ -1,5 +1,11 @@
 import { polynomial, samplePlot } from "./kernelLab";
-import { prepareNativeCurve, createLanguageSession, planLanguage, structuralHash } from "@math3d/core";
+import {
+  prepareNativeCurve,
+  createLanguageSession,
+  parseSessionProgram,
+  planLanguage,
+  structuralHash,
+} from "@math3d/core";
 import { migrationSource, lineMap, mapDraft, type MigrationRow } from "./migrationMap";
 import { parseJourney, type Journey, type Step, type Manifest } from "./mathJourney";
 import { local, type Inventory } from "./mathRuntime";
@@ -137,6 +143,13 @@ export function compileJourney(input: string | Uint8Array, options: Options = {}
   const map = mapDraft(rows);
   if (map.draft && planLanguage(map.draft).status !== "ready")
     errors.push("Combined program exceeds the language limits or is invalid");
+  else if (map.draft) {
+    try {
+      parseSessionProgram(map.draft);
+    } catch (error) {
+      errors.push(String(error));
+    }
+  }
   const manifest = {
     version: 1,
     sourceHash,

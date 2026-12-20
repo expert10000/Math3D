@@ -156,9 +156,11 @@ function Review({
                         r.id +
                         " · " +
                         (r.formula ??
-                          (typeof r.value === "object" && !Array.isArray(r.value)
-                            ? "Plot"
-                            : JSON.stringify(r.value))),
+                          (typeof r.value === "string"
+                            ? r.value
+                            : typeof r.value === "object" && !Array.isArray(r.value)
+                              ? "Plot"
+                              : JSON.stringify(r.value))),
                     )
                     .join(" / "),
                 );

@@ -45,3 +45,10 @@ it("checks replay hashes for plots as well as native algebra", async () => {
   manifest.results[4].hash = "changed";
   expect(() => runJourneyPlan(examples.algebra, { manifest })).toThrow(/Replay mismatch at curve/);
 });
+it("rejects a combined export that exceeds the session token budget", () => {
+  const source = Array.from({ length: 25 }, (_, i) => "let f" + i + " = x^3+2*x+1").join("\n");
+  const plan = compileJourney(source);
+  expect(plan.rows.every((row) => row.status === "reversible")).toBe(true);
+  expect(plan.strict).toBe(false);
+  expect(plan.errors.join(" ")).toContain("256 tokens");
+});
