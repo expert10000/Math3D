@@ -12,7 +12,9 @@ function cli(args, status = 0) {
 test("plans without frontend or external actions, returns typed exact results", () => {
   assert.equal(cli(["--plan", "D[x^2,x]"]).status, "ready");
   assert.equal(cli(["--evaluate", "NotebookPut[1]"], 1).status, "blocked");
-  assert.equal(cli(["--evaluate", "w=9;w"]).record.result.value.display, "9");
+  const {record}=cli(["--evaluate", "w=9;w"]);
+  assert.equal(record.result.value.display, "9");
+  assert.equal(record.resultHash, "sha256:139ff33f8ff46fd0c51df9f01df06dcae13a0e7bb77c3d2cd0c2236b897f337e");
 });
 test("previews writes, then opens a saved project in a fresh process without replay", () => {
   const dir = mkdtempSync(join(tmpdir(), "math3d-"));

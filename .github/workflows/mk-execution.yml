@@ -29,6 +29,15 @@ on:
       - "wolfram/reductions.wls"
       - "wolfram/definitions.wls"
       - "wolfram/sessionplots.wls"
+      - "wolfram/boxmetrics.wls"
+      - "wolfram/programplots.wls"
+      - "renderer/src/geometry/scripting/boxProgram*.ts"
+      - "renderer/src/geometry/scripting/languageTransaction.ts"
+      - "renderer/src/kernel/commandPro*.ts"
+      - "renderer/src/kernel/wolframProgramCommands.ts"
+      - "renderer/src/components/CommandBar.tsx"
+      - "renderer/src/components/CommandWorkspace.tsx"
+      - "tools/math/languageCli*"
       - "packages/core/src/nativeStandalone.ts"
       - "renderer/src/geometry/scripting/languageScene*.ts"
       - "renderer/src/geometry/scripting/sceneScriptExecutor.ts"
@@ -133,6 +142,15 @@ on:
       - "wolfram/reductions.wls"
       - "wolfram/definitions.wls"
       - "wolfram/sessionplots.wls"
+      - "wolfram/boxmetrics.wls"
+      - "wolfram/programplots.wls"
+      - "renderer/src/geometry/scripting/boxProgram*.ts"
+      - "renderer/src/geometry/scripting/languageTransaction.ts"
+      - "renderer/src/kernel/commandPro*.ts"
+      - "renderer/src/kernel/wolframProgramCommands.ts"
+      - "renderer/src/components/CommandBar.tsx"
+      - "renderer/src/components/CommandWorkspace.tsx"
+      - "tools/math/languageCli*"
       - "packages/core/src/nativeStandalone.ts"
       - "renderer/src/geometry/scripting/languageScene*.ts"
       - "renderer/src/geometry/scripting/sceneScriptExecutor.ts"
@@ -300,6 +318,7 @@ jobs:
       - run: npm ci
       - run: npm --prefix renderer ci
       - run: npm run build:math
+      - run: node --test tools/math/languageCli.test.mjs
       - run: npm run math:bench -- --providers native 1
       - run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts tools/math/engineBench.test.ts tools/math/wolframDeployment.test.ts
       - run: node tools/math/language/inventory.mjs --check
@@ -318,6 +337,7 @@ jobs:
           src/math/languageParser.test.ts src/math/languageLowering.test.ts
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
           src/math/languageSession.test.ts src/geometry/scripting
+          src/kernel/commandProgram.test.ts src/kernel/commandProject.test.ts
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts
