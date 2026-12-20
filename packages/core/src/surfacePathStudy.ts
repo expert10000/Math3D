@@ -70,3 +70,29 @@ export function surfacePathStudy(
     : null;
   return { request, fine, gap, drift, coarseStatus: coarse?.status ?? null };
 }
+
+// Store the initial value problem, never a previously sampled path.
+export function pathRecipe(document: SurfaceDocument, request: PathRequest) {
+  return JSON.stringify({
+    version: 1,
+    source: document.identity.structuralHash,
+    request,
+  });
+}
+export function replayPath(
+  document: SurfaceDocument,
+  raw: string,
+  signal?: AbortSignal,
+) {
+  if (raw.length > 2048) throw Error("Path recipe too large");
+  const data = JSON.parse(raw);
+  if (
+    data?.version !== 1 ||
+    data.source !== document.identity.structuralHash ||
+    !Array.isArray(data.request?.point) ||
+    typeof data.request?.length !== "number"
+  )
+    throw Error("Invalid or stale path recipe");
+  const { angle, point, length, steps } = data.request;
+  return surfacePathStudy(document, { angle, point, length, steps }, signal);
+}
