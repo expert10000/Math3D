@@ -430,3 +430,4 @@ export * from "./languageLowering";
 export * from "./languagePlan";
 export * from "./graph2dSingularityInspection";
 export * from "./graph2dSingularityLoop";
+export type { GeometryIntent, LanguageBox } from "./languageGeometry";

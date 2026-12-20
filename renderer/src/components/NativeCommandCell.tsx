@@ -1,15 +1,22 @@
+import {createLanguageSession,LanguageError} from "@math3d/core";
+import {previewLanguageScene,sceneRevision,type SceneOwner} from "../geometry/scripting/languageScene";
 import type {LabInput} from "../kernel/kernelLab";
 import {SymbolicInspector} from "./SymbolicInspector";
 import type {NativeSymbolicValue} from "@math3d/core";
 import {CommandExplorer} from "./CommandExplorer";
 import {CommandPlan} from "./CommandPlan";
-import {useRef,useState} from "react";
+import {useMemo,useRef,useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
 import {solidExamples,type NativeSolidScene,graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runLanguageCommand,type NativeCommandContext} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./NativeCommandCell.css";
+
+type Session=ReturnType<typeof createLanguageSession>;
+type Receipt=ReturnType<Session["run"]>;
+const derivative="f=x^3-3*x+1;\nd=D[f,x];\nw=d /. x->2;";
+const boxProgram='M3DSceneAdd["box1", M3DBox[{1,2,3}, "Color"->"#ff0000"]];\nM3DSceneSet["box1","Width"->4,"Opacity"->0.5];\nM3DSceneHide["box1"]; M3DSceneShow["box1"]; M3DSelect["box1"]';
 
 const protocolExamples=[
   "M3DQubitFidelity[message, M3DTeleport[message, resource]]",
@@ -25,37 +32,74 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell,geometry}:{geometry?:SceneOwner;onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
   const editor=useRef<HTMLTextAreaElement>(null);
+  const [session,setSession]=useState(createLanguageSession);
+  const [bindings,setBindings]=useState<Receipt["bindings"]>([]);
+  const [pending,stage]=useState<{preview:ReturnType<typeof previewLanguageScene>; candidate:Session; receipt:Receipt}>();
   const [source,edit]=useState<string>(examples[0]);
+  const needsScene=/M3D(Scene|Select)/.test(source);
+  const revision=useMemo(()=>geometry && needsScene ? sceneRevision(geometry) : undefined,
+    [needsScene,geometry?.objects,geometry?.datasets,geometry?.selectedObjectId,geometry?.locked]);
   const [radii,setRadii]=useState<number[]>();
   const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
-  function change(s:string){edit(s);store(undefined);setRadii(undefined);}
+  function change(s:string){edit(s);stage(undefined);store(undefined);setRadii(undefined);}
   function torus(R:number,r:number){
     const plot=nativeTorusPlot(R,r);
-    setRadii([R,r]);edit(plot.source);store({plot});
+    stage(undefined);setRadii([R,r]);edit(plot.source);store({plot});
   }
   function run(sourceText=source){
     const source=sourceText;
     try{
-      const result=runLanguageCommand(source,context);
+      stage(undefined);
+      const candidate=session.fork();
+      const receipt=context?undefined:candidate.run(source,{expectedRevision:revision,currentRevision:revision});
+      const result=receipt?receipt.value:runLanguageCommand(source,context);
+      if(receipt?.effects.length){
+        if(!geometry)throw Error("Geometry is unavailable.");
+        const preview=previewLanguageScene(source,receipt.effects,geometry);
+        stage({candidate,receipt,preview});
+      }else if(receipt){
+        setSession(candidate);
+        setBindings(receipt.bindings);
+      }
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
         store({context,graph:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,symbolic:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Rule")store({context,value:result.display});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="M3DBox")store({context,value:"Box at ("+result.position.join(", ")+") · "+JSON.stringify(result.properties)+" · Preview only"});
+      else if(result===undefined)store(undefined);
       else store({context,value:printValue(result)});
+      if(receipt?.effects.length || (result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics"))return;
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
-      recordStudy(title,{profile:!context?"Native commands v4":"Native numeric v2",source,...inputs},result);
+      recordStudy(title,{profile:!context?"Native commands v5":"Native numeric v2",source,...inputs},receipt??result);
+    }catch(error){
+      if(error instanceof LanguageError){
+        editor.current?.focus();
+        editor.current?.setSelectionRange(error.span.start,error.span.end);
+      }
+      store({context,error:String(error)});
+    }
+  }
+  function apply(){
+    if(!pending || !geometry)return;
+    try{
+      pending.preview.apply(geometry);
+      setSession(pending.candidate);
+      setBindings(pending.receipt.bindings);
+      recordStudy("Geometry commands",{source},{...pending.receipt,commands:pending.preview.commands});
     }catch(error){store({context,error:String(error)});}
+    stage(undefined);
   }
   return <section className="native-cell" aria-label={title+" editor"}>
     <h3>Math3D Language · Native</h3>
@@ -91,18 +135,45 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
         UnitVector, IdentityMatrix, DiagonalMatrix, Diagonal (real), MatrixPower, KroneckerProduct, PauliMatrix,
         HadamardMatrix[2], Transpose, Conjugate, ConjugateTranspose and Hermitian Eigenvalues.</p>
       <p>Det, LinearSolve, Inverse and negative matrix powers require real matrices.
-        Complex results display I. No assignments or external execution.</p>
+        Complex results display I. External execution is disabled.</p>
     </details>
     <label>Insert example <select value="" onChange={e=>change(e.target.value)}>
       <option value="" disabled>Choose expression</option>
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
-    <textarea ref={editor} aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
+    {!context&&<>
+      <h4>Session and Geometry</h4>
+      <p>Assign exact values with = and end a line with a semicolon to hide its result. Definitions last until you clear them or reload.</p>
+      <div className="native-examples">
+        <button type="button" onClick={()=>change(derivative+"\nw")}>Evaluate derivative at 2</button>
+        <button type="button" onClick={()=>change(derivative+"\nPlot[d,{x,-3,3},PlotPoints->121]")}>Plot derivative</button>
+        {geometry&&<>
+          <button type="button" onClick={()=>change(boxProgram)}>Create box1</button>
+          <button type="button" onClick={()=>change(derivative+'\nM3DSceneSet["box1","Width"->w];\nPlot[d,{x,-3,3}]')}>Update box1 and plot</button>
+        </>}
+      </div>
+      {bindings.length>0&&<section aria-label="Session definitions" className="session-definitions">
+        {bindings.map(b=><code key={b.name}>{b.name} = {b.display}</code>)}
+        <button type="button" onClick={()=>{session.clear();setBindings([]);change(source);}}>Clear definitions</button>
+      </section>}
+    </>}
+    <textarea ref={editor} aria-label={title} spellCheck={false} rows={context?3:6} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
-    {!context&&<CommandPlan key={source} source={source} locate={s=>{
+    {!context&&<CommandPlan key={source+revision} revision={revision} source={source} locate={s=>{
       const area=editor.current;
       if(area){area.focus();area.setSelectionRange(s.start,s.end);}
     }}/>}
-    {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {pending&&<section className="command-plan" aria-label="Geometry changes">
+      <header><strong>Review Geometry changes</strong><span>Selection · {pending.preview.selectedObjectId}</span></header>
+      <ol>{pending.preview.commands.map(c=><li key={c.line}><code>{c.raw}</code></li>)}</ol>
+      <p>Pending definitions and scene edits take effect together.</p>
+      {pending.receipt.bindings.map(b=><code key={b.name}>{b.name} = {b.display}　</code>)}
+      <details><summary>Procedural Scene Script snapshot</summary><pre>{pending.preview.snapshot}</pre></details>
+      <div className="native-examples">
+        <button type="button" className="lab-run" onClick={apply}>Apply to Geometry</button>
+        <button type="button" onClick={()=>change(source)}>Discard preview</button>
+      </div>
+    </section>}
+    {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

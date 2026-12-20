@@ -100,10 +100,10 @@ for (const d of descriptors.filter((e) => e.handler)) {
 const signatures = descriptors.map((d) => [
   d.id,
   d.syntax,
-  d.handler ?? "help only",
+  d.handler ?? d.program ?? "help only",
   d.operation ?? "—",
   d.fixtures.join(","),
-  d.handler ? "executable example" : "—",
+  d.handler ? "executable example" : d.program ? "program example" : "—",
 ]);
 assert.equal(new Set(signatures.map((s) => s[0])).size, signatures.length);
 const markdown = (header, rows) =>

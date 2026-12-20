@@ -20,3 +20,6 @@
 .command-plan li {margin:6px 0}
 .command-plan dd {margin:0}
 .command-diagnostic {border-inline-start:3px solid #d87b28;padding-inline-start:10px}
+.session-definitions {display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 12px;border-radius:8px;background:var(--arch-node)}
+.session-definitions button {margin-inline-start:auto}
+.command-plan pre {max-height:180px;white-space:pre-wrap;overflow:auto}
