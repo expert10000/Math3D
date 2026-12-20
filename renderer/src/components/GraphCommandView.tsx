@@ -1,3 +1,4 @@
+import {useLatestPreview} from "./useLatestPreview";
 import {useId,useMemo,useState} from "react";
 import {stageLabDraft} from "../kernel/labDraft";
 import {parseGraph2DExpression,structuralHash,prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
@@ -41,9 +42,11 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
   const count=current.plotPoints??161;
   const clip=useId();
   const rows=useMemo(()=>current.layers.map((l,i)=>sample(l,i,count)),[current,count]);
+  const preview=useLatestPreview();
+  const [thumb,setThumb]=useState(control);
   function adjust(value:number){
-    try{setCurrent(runGraphCommand(plot.source,value));warn("");}
-    catch(e){warn(String(e));}
+    setThumb(value);
+    preview.submit(()=>runGraphCommand(plot.source,value), next=>{setCurrent(next);warn("")},e=>warn(String(e)));
   }
   const active=rows[selected],layer=active.layer;
   const frame=useMemo(()=>viewport(rows.flatMap((row,i)=>hidden.includes(i)?[]:row.segments.flat()),current.plotRange),[rows,hidden,current.plotRange]);
@@ -87,8 +90,8 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
         hidden.filter(k=>k!==i):[...hidden,i])}/><span style={{background:color}}/>{i+1} · {l.kind}
         {missing+breaks>0&&" · "+missing+" missing, "+breaks+" suspected gaps"}</label>)}</div>
     {slider&&<label>Manipulate · {slider.variable} = {fmt(control!)}
-      <input aria-label="Manipulate parameter" type="range" value={control} min={slider.min} max={slider.max}
-        step={(slider.max-slider.min)/200} onChange={e=>adjust(Number(e.target.value))}/></label>}
+      <input aria-label="Manipulate parameter" type="range" value={thumb} min={slider.min} max={slider.max}
+        step={slider.step} onChange={e=>adjust(Number(e.target.value))}/></label>}
     {error&&<p role="alert">{error}</p>}
     <label>Inspect layer<select value={selected} onChange={e=>select(Number(e.target.value))}>
       {rows.map(({layer:l},i)=><option key={i} value={i}>{i+1} · {l.kind}</option>)}
