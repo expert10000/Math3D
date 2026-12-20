@@ -210,7 +210,7 @@ export function planLanguage(
       } else if (forbidden.has(head)) {
         effect = "prohibited";
         issue("LANG009", "External action blocked: " + head);
-      } else if (controls.has(head) || head === "NotebookPut" || head === "NotebookWrite") {
+      } else if (controls.has(head) || head === "NotebookPut" || head === "NotebookWrite" || head === "CreateDocument") {
         effect = "frontend";
         hold = true;
         if (!policy.frontend) issue("LANG007", "Front end required for " + head);

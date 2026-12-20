@@ -1,3 +1,5 @@
+import {notebookProgram} from "@math3d/core";
+import {useNotebookDocuments} from "./NotebookDocuments";
 import {LanguageExchange} from "./LanguageExchange";
 import { LocalPanel, derivativePanel, counterPanel } from "./LocalPanel";
 import type {PanelDescription} from "@math3d/core";
@@ -84,6 +86,7 @@ export function NativeCommandCell({
   const title = compact ?? (pair ? "Bell command" : protocol ? "Teleportation command" : "Native command");
   const editor = useRef<HTMLTextAreaElement>(null);
   const local = useCommandWorkspace();
+  const documents=useNotebookDocuments();
   const shared = workspace ?? local;
   const { session, bindings } = shared;
   const [pending, stage] = useState<Program>();
@@ -146,6 +149,7 @@ export function NativeCommandCell({
     const source = sourceText;
     try {
       stage(undefined);
+      if(!context&&notebookProgram(source)){const book=documents.run(source);store({value:"NotebookObject "+book.name+" · revision "+book.revision});return;}
       const program = context ? undefined : stageProgram(session, source, geometry, origin);
       const receipt = program?.receipt;
       const result = receipt ? receipt.value : runLanguageCommand(source, context);
@@ -436,6 +440,7 @@ export function NativeCommandCell({
           )}
         </>
       )}
+      {!context&&documents.view(change)}
       {!context&&<LanguageExchange source={source} ids={geometry?.objects.map(o=>o.id)??[]} edit={change}/>}
       <textarea
         ref={editor}
