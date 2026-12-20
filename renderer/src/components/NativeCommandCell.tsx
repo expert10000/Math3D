@@ -1,3 +1,5 @@
+import { SurfaceMeshView } from "./SurfaceMeshView";
+import { surfaceMeshExamples, type SurfaceMeshReport } from "@math3d/core";
 import { TorusMeshView } from "./TorusMeshView";
 import { ScienceCommands, SweepTable } from "./ScienceCommands";
 import { RuntimeInspector } from "./RuntimeInspector";
@@ -120,6 +122,7 @@ export function NativeCommandCell({
     plot?: NativeSurfacePlot;
     value?: string;
     sweep?: TorusSweep;
+    surfaceMesh?: SurfaceMeshReport;
     ringMesh?: TorusMeshStudy;
     precision?: string;
     evidence?: Record<string,unknown>;
@@ -183,6 +186,7 @@ export function NativeCommandCell({
         store({
           context, value:result.display, precision:result.precision, evidence:result.evidence,
           sweep:result.head==="M3DTorusSweep"?result.data as TorusSweep:undefined,
+          surfaceMesh:result.head==="M3DSurfaceMeshStudy"?result.data as SurfaceMeshReport:undefined,
           ringMesh:result.head==="M3DTorusMeshStudy"?result.data as TorusMeshStudy:undefined,
         });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
@@ -271,6 +275,12 @@ export function NativeCommandCell({
                 <button type="button" onClick={()=>change("Solve[x^2==2,x,Reals]")}>Exact roots</button>
                 <button type="button" onClick={()=>change("NIntegrate[Exp[-x^2],{x,-1,1}]")}>Gaussian integral</button>
                 <button type="button" onClick={()=>change("M3DReport["+surfaceExamples[1]+"]")}>Catenoid report</button>
+              </div>
+              <h4>Surface mesh studies</h4>
+              <div className="native-examples">
+                {surfaceMeshExamples.map((s,i)=><button type="button" key={s} onClick={()=>change(s)}>
+                  {["Sphere mesh","Cylinder mesh","Saddle mesh","Parametric mesh"][i]}
+                </button>)}
               </div>
               <h4>Interactive tools</h4>
               <div className="native-examples">
@@ -596,6 +606,7 @@ export function NativeCommandCell({
           <div className="scientific-result">
             <output aria-label="Command result">{last.value}</output>
             {last.precision && <small> · {last.precision}</small>}
+            {last.surfaceMesh && <SurfaceMeshView key={last.surfaceMesh.command} command={last.surfaceMesh.command} onOpen={onOpen} />}
             {last.ringMesh && <TorusMeshView key={last.ringMesh.command} study={last.ringMesh} />}
             {last.sweep && <SweepTable insert={change} table={last.sweep} evidence={last.evidence} />}
             {last.evidence && <>

@@ -175,3 +175,34 @@ test("MK-I82–85 stage a ring mesh, inspect a coarser grid and export that geom
   await expect(mesh).toHaveCount(0);
   await expect(bar.getByRole("alert")).toBeVisible();
 });
+
+test("MK-I86–89 link curvature layers, probes and the selected triangle level to Mesh", async ({page})=>{
+  const {bar,submit}=await commands(page);
+  await submit("M3DSurfaceMeshStudy[Sphere[2],33]");
+  const panel=bar.getByRole("region",{name:"Surface mesh comparison"});
+  await expect(panel).toContainText("28 shared interior probes");
+  await panel.getByLabel("Quantity").selectOption("H");
+  await panel.getByLabel("Layer").selectOption("mesh");
+  await expect(panel.getByLabel("Linked curvature probe")).toContainText("Analytical -0.5");
+  await panel.getByLabel("v sample").press("Home");
+  await expect(panel.getByLabel("Linked curvature probe")).toContainText("pole");
+  await expect(panel.getByText("Open probe in Surface")).toBeDisabled();
+  await panel.getByRole("img",{name:"Curvature heatmap"}).click();
+  await expect(panel.getByLabel("Linked curvature probe")).toContainText("compared");
+  await panel.getByRole("button",{name:"17 × 17"}).click();
+  await expect(panel.getByRole("img",{name:"Curvature convergence"})).toBeVisible();
+  await panel.getByText("Open 480 triangles in Mesh").click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
+});
+
+test("MK-I86–89 send a custom chart probe to Surface", async ({page})=>{
+  const {bar,submit}=await commands(page);
+  await submit("M3DSurfaceMeshStudy[ParametricPlot3D[{u,v,u*v},{u,-1,1},{v,-1,1}],17]");
+  const panel=bar.getByRole("region",{name:"Surface mesh comparison"});
+  await expect(panel).toContainText("Open surface");
+  await panel.getByLabel("u sample").press("ArrowRight");
+  await panel.getByText("Open probe in Surface").click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed","true");
+});
