@@ -542,7 +542,7 @@ export function NativeCommandCell({
         />
       )}
       {current &&
-        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel}/> : last.symbolic ? (
+        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.symbolic ? (
           <SymbolicInspector
             onCell={onCell}
             result={last.symbolic}
@@ -554,7 +554,7 @@ export function NativeCommandCell({
         ) : last.scene ? (
           <SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids} />
         ) : last.graph ? (
-          <GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph} />
+          <GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph} keep={geometry?.tools?.save} />
         ) : last.plot ? (
           <SurfaceCommandView plot={last.plot} onOpen={onOpen} />
         ) : last.error ? (

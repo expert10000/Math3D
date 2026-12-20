@@ -33,7 +33,8 @@ function viewport(points:GraphCommandPoint[],range?:readonly [number,number]){
   return {x,y,coord,unit,left,right,top,bottom};
 }
 
-export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:()=>void}){
+export function GraphCommandView({plot,onGraph,keep}:{plot:NativeGraphPlot;onGraph?:()=>void;keep?:(source:string,values:Record<string,number>)=>void}){
+  const [kept,confirm]=useState(false);
   const [current,setCurrent]=useState(plot);
   const [error,warn]=useState("");
   const control=current.control?.value;
@@ -45,7 +46,7 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
   const preview=useLatestPreview();
   const [thumb,setThumb]=useState(control);
   function adjust(value:number){
-    setThumb(value);
+    setThumb(value);confirm(false);
     preview.submit(()=>runGraphCommand(plot.source,value), next=>{setCurrent(next);warn("")},e=>warn(String(e)));
   }
   const active=rows[selected],layer=active.layer;
@@ -92,6 +93,7 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
     {slider&&<label>Manipulate · {slider.variable} = {fmt(control!)}
       <input aria-label="Manipulate parameter" type="range" value={thumb} min={slider.min} max={slider.max}
         step={slider.step} onChange={e=>adjust(Number(e.target.value))}/></label>}
+    {slider&&keep&&<button type="button" disabled={kept||thumb!==control} onClick={()=>{try{keep(plot.source,{[slider.variable]:control!});confirm(true)}catch(e){warn(String(e))}}}>{kept?"Added to Project tools":"Keep as project tool"}</button>}
     {error&&<p role="alert">{error}</p>}
     <label>Inspect layer<select value={selected} onChange={e=>select(Number(e.target.value))}>
       {rows.map(({layer:l},i)=><option key={i} value={i}>{i+1} · {l.kind}</option>)}

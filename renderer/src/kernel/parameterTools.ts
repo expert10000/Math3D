@@ -189,8 +189,11 @@ export function moveControl(
   if (!result.ok) throw Error(result.error.message);
   guardBindings(others, owner.objects, result.objects);
   const edit = transaction(owner, result, [], "geometry", { source, commands: result.commands });
-  edit.operation.action = snapshot ? "Apply parameter snapshot" : "Adjust " + b.property;
-  edit.operation.parameters = tool.source + " · " + b.id + " · " + source;
+  edit.operation = {
+    ...edit.operation,
+    action: snapshot ? "Apply parameter snapshot" : "Adjust " + b.property,
+    parameters: tool.source + " · " + b.id + " · " + source,
+  };
   if (!snapshot)
     edit.control = {
       id: tool.id,

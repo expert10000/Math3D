@@ -1,3 +1,6 @@
+import {ProjectTools,useProjectTools} from "./components/ProjectTools";
+import {fromObject,unsupported} from "./kernel/actionTools";
+import {guardBindings} from "./kernel/parameterTools";
 import {ConstructionReview} from "./components/ConstructionReview";
 import {removalImpact,removedBy,sceneDependencies,type Dependency} from "./geometry/scripting/removalImpact";
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
@@ -15312,12 +15315,15 @@ const App: React.FC = () => {
     geometryProceduralPick,
     geometrySelectedObjectId,
   ]);
+  const projectTools=useProjectTools();
+  const toolBridge=projectTools.stable;
   const commandSceneRef = useRef<GeometryObject[] | null>(null);
   const [scriptOnly,setScriptOnly]=useState(false);
   const commandDraftRef=useRef("");
   const dependencyRef=useRef<readonly Dependency[]>([]);
   const [programHistory,setProgramHistory]=useState<CommandTransaction[]>([]);
   const recordSceneEdit=useCallback((entry:CommandTransaction,objects:GeometryObject[])=>{
+    toolBridge.onEdit(entry);
     commandSceneRef.current=objects;
     setProgramHistory(history=>[entry,...history].slice(0,32));
   },[]);
@@ -16370,6 +16376,7 @@ const App: React.FC = () => {
       next.material = { ...material, opacity: Math.min(Number(material.opacity ?? 1), 0.55) };
     }
     const placed = constrainSpherePlaneContact(next);
+    toolBridge.append(fromObject(placed));
     setGeometryObjects((prev) => [placed, ...prev]);
     geometryJourneyCreatedRef.current(placed);
     if (geometryAddSelectNewObject) {
@@ -16391,6 +16398,9 @@ const App: React.FC = () => {
     geometryNewObjectType,
   ]);
   const handleClearGeometryWorkspace = useCallback(() => {
+    const bound=toolBridge.panels.find(t=>t.binding)?.binding;
+    if(bound&&toolBridge.conflict(bound.objectId))return;
+    toolBridge.append(unsupported("Clear scene"));
     cancelGeometryPrimitivePlacement();
     suppressGeometryHistoryCapture();
     setProgramHistory([]);
@@ -16848,7 +16858,8 @@ const App: React.FC = () => {
   };
 
   const handleRemoveGeometryObject = useCallback((id: string) => {
-    if (geometryLockedObjectIds.has(id)) return;
+    if (geometryLockedObjectIds.has(id)||toolBridge.conflict(id)) return;
+    toolBridge.append(unsupported("Remove "+id));
     setGeometrySelectedObjectId((current) => (current === id ? null : current));
     setGeometryDerivedRelationConstraints((prev) => prev.filter((entry) => entry.objectId !== id));
     setGeometryObjects((prev) => prev.filter((o) => o.id !== id));
@@ -16976,6 +16987,7 @@ const App: React.FC = () => {
     if (!before) return;
     const changes = Object.entries(patch).filter(([key, value]) => before.params[key] !== value);
     if (!changes.length) return;
+    if(toolBridge.conflict(id,changes.map(([key])=>key)))return;
     if(before.type==="box" && changes.every(([key,value])=>["width","height","depth"].includes(key)&&typeof value==="number"&&Number.isFinite(value))){
       const assignments=changes.map(([key,value])=>({key,value:String(value)}));
       const source="set "+id+" "+assignments.map(a=>a.key+"="+a.value).join(" ");
@@ -16986,6 +16998,7 @@ const App: React.FC = () => {
       setGeometryObjects(objects);
       return;
     }
+    toolBridge.append(unsupported("Parameter change "+id));
     queueGeometryHistoryIntent(id, {
       action: "params",
       label: changes.length === 1 ? "Updated procedural parameter" : "Updated procedural parameters",
@@ -17432,7 +17445,8 @@ const App: React.FC = () => {
 
   const handleUpdateGeometryTransform = useCallback(
     (id: string, patch: GeometryTransformPatch) => {
-      if (geometryLockedObjectIds.has(id)) return;
+      if (geometryLockedObjectIds.has(id)||patch.scale?.x!==undefined&&toolBridge.conflict(id,["sx"])) return;
+      toolBridge.append(unsupported("Transform "+id));
       const axes: string[] = [];
       if (patch.position) axes.push(...Object.keys(patch.position).map((axis) => `position.${axis}`));
       if (patch.rotation) axes.push(...Object.keys(patch.rotation).map((axis) => `rotation.${axis}`));
@@ -17526,6 +17540,9 @@ const App: React.FC = () => {
         return { ok: false, error: formatSceneScriptDiagnostic(result.error) };
       }
 
+      try{guardBindings(toolBridge.panels,geometryObjects,result.objects)}catch(e){
+        const error=String(e);setGeometryProceduralScriptStatus(null);setGeometryProceduralScriptError(error);return {ok:false,error};
+      }
       const entry=transaction({objects:geometryObjects,selectedObjectId:geometrySelectedObjectId},
         result,[],"scene-script",{source:script,commands:result.commands});
       const impact=removalImpact(removedBy(result.commands,geometryObjects),{
@@ -57617,6 +57634,7 @@ case "mobius":
         ...normalizedDatasetMeshObjects.map((entry) => entry.id),
       ]);
       const filteredHistoryById = filterGeometryRecordByObjectIds(restoredHistoryById, restoredObjectIds);
+      toolBridge.clear();
       setProgramHistory([]);
       setGeometryObjects(normalized);
       setGeometryObjectRevisionById(restoredRevisions);
@@ -63131,12 +63149,16 @@ case "mobius":
     }));
     setSurfaceMeshTopologyStatus(`Replayed ${replay.results.filter((item) => item.status === "applied").length} Mesh modifiers.`);
   }, [setMeshDataset, surfaceMeshData?.label, surfaceMeshTopologyHistory]);
-  const commandDependencies = useMemo(()=>sceneDependencies(geometryDependencyGraph),[geometryDependencyGraph]);
+  const commandDependencies = useMemo(()=>[
+    ...sceneDependencies(geometryDependencyGraph),
+    ...projectTools.access.shelf.panels.flatMap(t=>t.binding?[{objectId:t.binding.objectId,target:t.binding.id,relation:"parameter binding"}]:[])
+  ],[geometryDependencyGraph,projectTools.access.shelf.panels]);
   useEffect(()=>{dependencyRef.current=commandDependencies;},[commandDependencies]);
   const restoreCommand = useCallback((step:CommandTransaction,side:"before"|"after")=>{
     try {
       const state=restoreTransaction({dependencies:commandDependencies,objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
         datasets:geometryDatasetMeshObjects,locked:geometryLockedObjectIds},step,side);
+      toolBridge.undo(step,side,geometryObjects,state.objects);
       commandSceneRef.current=state.objects;
       setGeometryObjects(state.objects);
       setGeometrySelectedObjectId(state.selectedObjectId);
@@ -88897,6 +88919,15 @@ case "mobius":
                     {(!scriptOnly || mode!=="geometry") && <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
                       title="Math3D command bar" style={topNavButtonStyle(!!barRequest)}
                       onClick={()=>setBarRequest({source:commandDraftRef.current,origin:"typed"})}>ƒx</button>}
+                    {(!scriptOnly || mode!=="geometry") && <ProjectTools host={projectTools}
+                      owner={{objects:geometryObjects,datasets:geometryDatasetMeshObjects,selectedObjectId:geometrySelectedObjectId,
+                       locked:geometryLockedObjectIds,dependencies:commandDependencies,undo:handleUndoSceneOperation,redo:handleRedoSceneOperation,
+                       canUndo:undoProgramFirst,canRedo:sceneRedoStack.at(-1)?.kind==="command"}}
+                      apply={(entry,state)=>{
+                        recordSceneEdit(entry,state.objects);
+                        setGeometryObjects(state.objects);
+                        setGeometrySelectedObjectId(state.selectedObjectId);
+                      }}/>}
                     <button type="button" data-testid="workspace-nav-kernel-lab" aria-controls="kernel-lab-workspace"
                       aria-pressed={kernelHome==="kernel-lab"} style={topNavButtonStyle(kernelHome==="kernel-lab")}
                       onClick={() => openKernelHome("kernel-lab")}>Kernel Lab</button>
@@ -90978,6 +91009,7 @@ case "mobius":
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
             locked:geometryLockedObjectIds,
             dependencies:commandDependencies,
+            tools:projectTools.access,
             scriptDraft:geometryProceduralScriptText,
             rememberProgram:source=>{commandDraftRef.current=source;},
             restoreDrafts:(script,program)=>{

@@ -10,3 +10,15 @@
 .math-local-panel .tool-Row,.math-tool-dialog .tool-Row {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .math-local-panel .tool-Grid>.tool-Row>*{flex:1;min-width:0}
 .math-local-panel :focus-visible,.math-tool-dialog :focus-visible{outline:3px solid #00778c;outline-offset:2px}
+.math-tool-dialog{width:min(38rem,94vw);max-height:88dvh;box-sizing:border-box;border:1px solid #8daabd;border-radius:16px;background:white;color:#16334d;font:14px/1.45 system-ui;padding:0 1.15rem 1.2rem;overflow-wrap:anywhere;box-shadow:0 20px 70px #11294044}
+.math-tool-dialog::backdrop{background:#102e475e}
+.math-tool-dialog header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid #d6e1ea}
+.math-tool-dialog h2{font-size:1.15rem}
+.math-tool-dialog button,.math-tool-dialog select,.math-tool-dialog input:not([type=range]){font:inherit;max-width:100%;border:1px solid #aebfce;background:white;color:#144566;border-radius:6px;padding:.4rem .6rem}
+.math-tool-dialog button:enabled{cursor:pointer}
+.math-tool-dialog button:hover:enabled,.math-tool-dialog button[aria-pressed=true]{background:#e2f5f2}
+.math-tool-dialog button:disabled{opacity:.52}
+.math-tool-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.math-tool-dialog [role=alert]{padding:.6rem;color:#912f17;background:#fff3e7}
+.math-tool-dialog article,.math-tool-dialog>.tool-Row {margin:.8rem 0}
+.math-tool-dialog .tool-preview svg{display:block;width:100%;max-width:300px}

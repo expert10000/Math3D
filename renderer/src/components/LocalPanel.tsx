@@ -52,11 +52,22 @@ export function LocalPanel({
     try {
       if (gesture && gesture.revision !== revision) throw Error("The document changed. Drag again.");
       checkValues(panel, next);
+      if (Object.keys(current).every((k) => current[k] === next[k])) {
+        warn("");
+        return;
+      }
       if (commit) commit(next);
       else set(next);
       warn("");
     } catch (e) {
       warn(String(e));
+    }
+  }
+  function available(read: () => ReactNode): ReactNode {
+    try {
+      return read();
+    } catch (e) {
+      return <span role="alert">Preview unavailable · {String(e)}</span>;
     }
   }
   function draw(node: PanelNode, key: string): ReactNode {
@@ -72,7 +83,7 @@ export function LocalPanel({
       case "Dynamic":
         return (
           <output key={key} aria-label="Dynamic value">
-            {String(localValue(node.expression, visible))}
+            {available(() => String(localValue(node.expression, visible)))}
           </output>
         );
       case "Button":
@@ -130,11 +141,15 @@ export function LocalPanel({
           </label>
         );
       case "plot": {
-        const plot = runGraphCommand(panel.source, Number(visible[node.spec.variable]));
         return (
           <div key={key}>
             {draw({ kind: "Slider", spec: node.spec }, key + "-control")}
-            <GraphCommandView key={String(plot.control!.value)} plot={{ ...plot, control: undefined }} />
+            {available(() => {
+              const plot = runGraphCommand(panel.source, Number(visible[node.spec.variable]));
+              return (
+                <GraphCommandView key={String(plot.control!.value)} plot={{ ...plot, control: undefined }} />
+              );
+            })}
           </div>
         );
       }
@@ -200,7 +215,7 @@ export function LocalPanel({
     content = (
       <>
         {draw(panel.root, "root")}
-        {preview?.(visible)}
+        {available(() => preview?.(visible))}
       </>
     );
   } catch (e) {
