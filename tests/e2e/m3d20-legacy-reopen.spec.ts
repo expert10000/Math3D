@@ -1,3 +1,4 @@
+import { expectProjectOpened } from "../helpers/projectOpen";
 import { mixedLegacyResourceFixture, readMixedProjectSelections } from "./helpers/meshProjectResources";
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
@@ -101,6 +102,8 @@ test("M3D20 mixed legacy Project package transfers real sidecars and recovers af
       await panel.getByTestId("project-import-file").setInputFiles({ name: "legacy.resources.json", mimeType: "application/json", buffer: Buffer.from(raw) });
     };
     const assertCurrent = async (expectedProject = fixture.project) => {
+      // A cold profile can already have this ID while openLibraryProject is pending.
+      await expectProjectOpened(panel);
       await expect.poll(() => ctx!.page.evaluate(() => {
         const raw = localStorage.getItem("math3d.project.v1");
         return raw ? JSON.parse(raw).identity.id : null;
