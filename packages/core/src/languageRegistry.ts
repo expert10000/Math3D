@@ -1,3 +1,4 @@
+import {runGraphRegion} from "./nativeGraphRegions";
 import { runSpaceCurve } from "./nativeSpaceCurve";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
 import { languageFixtures } from "./languageFixtures";
@@ -13,6 +14,7 @@ export const commandHandlers = Object.freeze({
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
+  region: runGraphRegion,
   curve: runSpaceCurve,
   solid: runSolidCommand,
   surface: runSurfaceCommand,
@@ -72,6 +74,8 @@ bind("Eigenvalues", "numeric", 1, 2);
 bind("M3DCNOT", "numeric", 0);
 bind("M3DCorrelation", "numeric", 3);
 bind("M3DCHSH", "numeric", 5);
+bind("PolarPlot","region",2);
+bind("ContourPlot","region",3);
 bind("Plot ParametricPlot", "graph", 2);
 bind("Graphics ListPlot ListLinePlot", "graph", 1);
 bind("Show", "composite", 1, 128);
@@ -92,6 +96,8 @@ const density = "DiagonalMatrix[{1,0,0,0}]";
 const message = "DiagonalMatrix[{1,0}]";
 const chart = "Plot3D[x*y,{x,0,1},{y,0,1}]";
 const examples: Record<string, string> = {
+  PolarPlot:"PolarPlot[1+Cos[q],{q,0,2 Pi}]",
+  ContourPlot:"ContourPlot[x^2+y^2==1,{x,-2,2},{y,-2,2}]",
   Plus: "Plus[2,3]",
   Times: "Times[2,3]",
   Power: "Power[2,3]",
@@ -156,11 +162,11 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     max = spec?.[2] ?? min;
   const operation = spec?.[3] ?? null;
   const graphics =
-    handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
+    handler === "region" || handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
   const binders =
-    head === "ParametricPlot3D" || head === "Plot3D"
+    head === "ContourPlot" || head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
-      : ["D", "Integrate", "Plot", "ParametricPlot", "Manipulate"].includes(head)
+      : ["D", "Integrate", "Plot", "ParametricPlot", "PolarPlot", "Manipulate"].includes(head)
         ? [2]
         : [];
   const profile = head.startsWith("M3D")
@@ -185,7 +191,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     handler,
     operation,
     arity: [min, max],
-    syntax: head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
+    syntax: head==="PolarPlot"?"PolarPlot[r,{q,min,max}]":head==="ContourPlot"?"ContourPlot[f==level,{x,a,b},{y,c,d}]":head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
     held: binders.length ? [1] : [],
     binders,
     effect: graphics
@@ -228,7 +234,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    help: head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
+    help: handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"

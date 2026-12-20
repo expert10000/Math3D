@@ -170,7 +170,7 @@ function sessionFrom(definitions: Map<string, string>) {
       }
       if (
         n.kind === "call" &&
-        ["Manipulate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
+        ["Manipulate", "PolarPlot", "ContourPlot", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
       )
         return runStandaloneCommand(raw(n));
       return scalar(n);

@@ -222,10 +222,10 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
       return { kind: "rule" as const, left: math(first), right: math(second) };
     if (
       n.kind === "call" &&
-      ["D", "Plot", "Integrate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
+      ["D", "Plot", "PolarPlot", "ContourPlot", "Integrate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
     ) {
       const iterators = n.args.slice(1);
-      if (iterators.length !== (n.text.endsWith("Plot3D") && !(n.text==="ParametricPlot3D"&&iterators.length===1) ? 2 : 1))
+      if (iterators.length !== (n.text==="ContourPlot" || n.text.endsWith("Plot3D") && !(n.text==="ParametricPlot3D"&&iterators.length===1) ? 2 : 1))
         throw new LanguageError("LANG002", "Wrong binder count", n.span);
       const locals: MathematicalSymbol[] = [];
       const bounds = iterators.map((iter) => {

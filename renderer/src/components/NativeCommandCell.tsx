@@ -1,3 +1,5 @@
+import {RegionCommandView} from "./RegionCommandView";
+import {commandRegistry,type NativeGraphRegion} from "@math3d/core";
 import {SpaceCurveView, type CurveTarget} from "./SpaceCurveView";
 import type {NativeSpaceCurve} from "@math3d/core";
 import {createLanguageSession,LanguageError} from "@math3d/core";
@@ -48,7 +50,7 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
   const revision=useMemo(()=>geometry && needsScene ? sceneRevision(geometry) : undefined,
     [needsScene,geometry?.objects,geometry?.datasets,geometry?.selectedObjectId,geometry?.locked]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;curve?:NativeSpaceCurve;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;region?:NativeGraphRegion;curve?:NativeSpaceCurve;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -72,7 +74,8 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
         setSession(candidate);
         setBindings(receipt.bindings);
       }
-      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="GraphRegion")store({context,region:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
@@ -119,6 +122,9 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
       <h4>Graph commands</h4>
       <div className="native-examples">{graphExamples.map(s=>
         <button type="button" key={s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>
+      <div className="native-examples">{commandRegistry.filter(e=>e.handler==="region").map(e=>
+        <button type="button" key={e.head} onClick={()=>change(e.example)}>{e.head}</button>)}
+        <button type="button" onClick={()=>change("ParametricPlot3D[{Cos[t],Sin[t],t},{t,0,2 Pi}]")}>3D helix</button></div>
       <h4>Surface commands</h4>
       <div className="native-examples">{surfaceExamples.map((s,i)=>
         <button type="button" key={s} onClick={()=>change(s)}>{["ParametricPlot3D · Torus","Catenoid","Bilinear patch","Plot3D · Waves"][i]}</button>)}
@@ -133,7 +139,7 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
       <p>Choose an example and run it, or use the live Atlas controls. Editing a formula detaches the controls.</p>
     </>}
     <details><summary>Supported operations</summary>
-      {!context&&<p>Plot3D and ParametricPlot3D accept two bounded parameters. Probe a plot with M3DSurfacePoint, M3DCurvature or M3DMeanCurvature and a parameter pair.</p>}
+      {!context&&<p>ParametricPlot3D takes one iterator for Curves or two for Surfaces. Plot3D takes two. Probe a plot with M3DSurfacePoint, M3DCurvature or M3DMeanCurvature and a parameter pair.</p>}
       <p>Real lists, square matrices up to order 16, scalar arithmetic, Pi, Sin, Cos, Sqrt, N, Dot, Tr, Norm, Normalize,
         UnitVector, IdentityMatrix, DiagonalMatrix, Diagonal (real), MatrixPower, KroneckerProduct, PauliMatrix,
         HadamardMatrix[2], Transpose, Conjugate, ConjugateTranspose and Hermitian Eigenvalues.</p>
@@ -177,6 +183,6 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
         <button type="button" onClick={()=>change(source)}>Discard preview</button>
       </div>
     </section>}
-    {current&&(last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.region?<RegionCommandView result={last.region} onGraph={onGraph}/>:last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

@@ -30,3 +30,24 @@ it("GC-10 locates invalid coordinates, iterators and options",()=>{
     expect(()=>runLanguageCommand(s)).toThrow();
   }
 });
+
+import {applyGraph2DAuthoring,createEmptyGraph2DDocument,evaluateGraph2DExpression,commandRegistry} from "@math3d/core";
+it("GC-11 maps registry examples into editable Graph sources with the right level and locals",()=>{
+  for(const entry of commandRegistry.filter(e=>e.handler==="region")){
+    expect(planLanguage(entry.example).status).toBe("ready");
+    expect(lowerLanguage(entry.example)[0]).toMatchObject({kind:"held"});
+    const result=runLanguageCommand(entry.example);
+    if(!result||typeof result!=="object"||!("kind" in result)||result.kind!=="GraphRegion")throw Error(entry.head);
+    const {review}=result;
+    const scene=applyGraph2DAuthoring(createEmptyGraph2DDocument(entry.head),review.kind==="polar"?
+      {type:"create-polar",draft:review.draft}:{type:"create-implicit",draft:review.draft});
+    const o=scene.source.objects[0];
+    if(o.kind==="polar")expect(evaluateGraph2DExpression(o.rExpression.ast,{theta:0})).toMatchObject({ok:true,value:2});
+    else if(o.kind==="implicit")expect(evaluateGraph2DExpression(o.expression.ast,{x:1,y:0})).toMatchObject({ok:true,value:0});
+    else throw Error("Wrong Graph object");
+  }
+  for(const bad of ["ContourPlot[x<y,{x,0,1},{y,0,1}]","ContourPlot[x==1,{x,0,1},{x,0,1}]","PolarPlot[t,{t,0,1},Foo->1]"]){
+    expect(planLanguage(bad).status).not.toBe("ready");
+    expect(()=>runLanguageCommand(bad)).toThrow();
+  }
+});

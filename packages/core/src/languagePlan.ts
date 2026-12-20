@@ -1,3 +1,4 @@
+import {regionSpec} from "./nativeGraphRegions";
 import { spaceCurveSpec, plotIterator } from "./nativeSpaceCurve";
 import { checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {
@@ -255,6 +256,10 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         } else if (option) issue("LANG003", "Unknown option", option.span);
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
+        else if(head==="PolarPlot"||head==="ContourPlot"){
+          try{regionSpec(source,n);}
+          catch(e){if(e instanceof LanguageError)issue(e.code,e.message,e.span);else throw e;}
+        }
         else if(head==="ParametricPlot3D"){
           try{
             if(n.args.length===2)spaceCurveSpec(source,n);
