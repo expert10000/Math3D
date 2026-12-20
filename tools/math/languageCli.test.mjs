@@ -68,3 +68,12 @@ test("migration retains original bytes and refuses lossy or overwriting exports"
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("headless controls are inert data and a hidden write is rejected", () => {
+  const view = cli(["--evaluate", 'DynamicModule[{a=2},Button["Advance",a=a+1]]']);
+  assert.equal(view.record.result.value.kind, "Controls");
+  assert.deepEqual(view.record.result.value.initial, { a: 2 });
+  assert.equal(view.record.result.value.root.kind, "Button");
+  assert.deepEqual(view.record.result.effects, []);
+  assert.equal(view.record.scene, null);
+  assert.equal(cli(["--evaluate", 'a=1; Button["Run",a=Run["cmd"]]'], 1).status, "blocked");
+});
