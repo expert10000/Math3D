@@ -1,3 +1,4 @@
+import {PlaneCurveEvidence} from "./PlaneCurveEvidence";
 import {dragBounds} from "./inspectorIntervals";
 import {stageLabDraft,useLabDraft} from "../kernel/labDraft";
 import { GraphNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
@@ -3912,10 +3913,12 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <span role="status">{derivedLineStatus.message}</span>}</>}
     </header>
     {functionInspector.enabled && selectedObject && (selectedObject.kind==="polar" || selectedObject.kind==="parametric" || selectedObject.kind==="implicit") &&
+      <>
       <GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
         kind={selectedObject.kind} objectId={selectedObject.id}
         initial={selectedObject.kind==="implicit"?0:document.selection.probe?.parameter??selectedObject.domain.min}
-        select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>}
+        select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>
+      {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</>}
     {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
       functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
       overlaysAvailable={!graph2DHasLogScale(document.display.viewport)}
