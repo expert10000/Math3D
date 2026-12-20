@@ -1,3 +1,4 @@
+import { triangleHomology } from "./languageTopology";
 import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
 import { sampleQubit, assessTomography } from "./qubitTomography";
 import { samplePair, assessPair, pairSettings } from "./pairTomography";
@@ -11,6 +12,17 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ...["M3DHomology", "M3DBettiNumbers", "M3DEulerCharacteristic"].map(
+    (head): [string, [string, string, number, string]] => [
+      head,
+      [
+        "triangles",
+        "{{0,1,2},{0,1,3},{0,2,3},{1,2,3}}",
+        1,
+        "Exact finite closed triangle complexes over Z/2Z",
+      ],
+    ],
+  ),
   ["GCD", ["a,b", "84,30", 2, "Exact signed integer literals up to 64 digits"]],
   ["LCM", ["a,b", "84,30", 2, "Exact signed integer literals up to 64 digits"]],
   [
@@ -104,6 +116,17 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DHomology":
+    case "M3DBettiNumbers":
+    case "M3DEulerCharacteristic": {
+      const { value, source: revision } = triangleHomology(n.args[0]);
+      const [v, e, f] = value.chainDimensions;
+      return result(
+        head === "M3DHomology" ? value : head === "M3DBettiNumbers" ? value.bettiNumbers : v - e + f,
+        { revision, field: "Z/2Z", boundaryRanks: value.boundaryRanks, integerTorsion: "unavailable" },
+        "exact",
+      );
+    }
     case "GCD":
     case "LCM": {
       const [a, b] = [0, 1].map((i) => {

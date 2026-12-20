@@ -50,3 +50,17 @@ it("L41 checks integer identities without converting through floating point", ()
   expect(sci("GCD[9007199254740993,3]").data).toBe("3");
   expect(() => run("GCD[1.2,2]")).toThrow();
 });
+it("L42 computes canonical sphere and torus homology and refuses open faces", () => {
+  const torus =
+    "{" +
+    Array.from({ length: 7 }, (_, i) => [1, 2].map((j) => "{" + [i, (i + j) % 7, (i + 3) % 7] + "}"))
+      .flat()
+      .join(",") +
+    "}";
+  expect(sci("M3DBettiNumbers[" + torus + "]").data).toEqual([1, 2, 1]);
+  expect(sci("M3DEulerCharacteristic[" + torus + "]").data).toBe(0);
+  const sphere = "{{0,1,2},{0,1,3},{0,2,3},{1,2,3}}";
+  expect(sci("M3DBettiNumbers[" + sphere + "]").data).toEqual([1, 0, 1]);
+  expect(sci("M3DEulerCharacteristic[" + sphere + "]").data).toBe(2);
+  expect(() => run("M3DHomology[{{0,1,2}}]")).toThrow();
+});
