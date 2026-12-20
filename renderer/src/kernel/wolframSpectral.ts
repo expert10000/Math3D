@@ -1,3 +1,4 @@
+import {constructionFixture} from "./wolframConstruction";
 import {migrationFixture} from "./wolframMigration";
 import {programFixture} from "./wolframProgramCommands";
 import {symbolicFixture} from "./wolframSymbolicCommands";
@@ -8,13 +9,14 @@ import {gatesFixture,teleportationFixture} from "./wolframTeleportation";
 import {bellFixture,channelFixture} from "./wolframPairs";
 import {densityFromState,reduceDensity,densityEntanglement,evolveSpectralState,hermitianSpectrum,requireBoundedMathData,spectralExponential} from "@math3d/core";
 
-export type ReferenceKind="scenebounds"|"journeyroots"|"boxmetrics"|"programplots"|"definitions"|"sessionplots"|"rationals"|"reductions"|"derivatives"|"polynomials"|"spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas"|"graphplots"|"graphcontrols"|"solids3d"|"transforms3d";
+export type ReferenceKind="graphidentity"|"editreplay"|"scenebounds"|"journeyroots"|"boxmetrics"|"programplots"|"definitions"|"sessionplots"|"rationals"|"reductions"|"derivatives"|"polynomials"|"spectral"|"density"|"channels"|"bell"|"gates"|"teleportation"|"surfaceplots"|"surfaceatlas"|"graphplots"|"graphcontrols"|"solids3d"|"transforms3d";
 type Series=Record<string,number[]>;
 const basis=["00","01","10","11"];
 export const referenceTolerance=1e-10;
 export const referenceHamiltonian=[[0,0,0,1],[0,0,1,0],[0,1,0,0],[1,0,0,0]];
 
 export function nativeReference(kind:ReferenceKind){
+  if(kind==="graphidentity"||kind==="editreplay")return constructionFixture(kind);
   if(kind==="scenebounds"||kind==="journeyroots")return migrationFixture(kind);
   if(kind==="boxmetrics"||kind==="programplots")return programFixture(kind);
   if(kind==="definitions"||kind==="sessionplots"||kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials")return symbolicFixture(kind);

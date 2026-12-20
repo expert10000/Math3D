@@ -283,3 +283,21 @@ it("D-45 compares the algebra Journey plan against analytic roots, coefficients 
  data.series.slopes.pop();
  assert.throws(()=>compareReference("journeyroots",data));
 });
+it("D-46 keeps the renamed endpoint's midpoint and distance after graph import",()=>{
+ const data=nativeReference("graphidentity");
+ assert.deepEqual(data.series.midpoints.slice(-3),[2,2.5,2]);
+ assert.equal(data.series.distances.at(-1),2.5);
+ assert.equal(compareReference("graphidentity",data).count,36);
+ data.series.distances[0]+=0.01;
+ assert.equal(compareReference("graphidentity",data).passes,false);
+});
+it("D-47 compares both restores and all three committed volumes on the same ID",()=>{
+ const data=nativeReference("editreplay");
+ assert.deepEqual(data.series.widths.slice(-5),[4,9,6,9,4]);
+ assert.deepEqual(data.series.volumes.slice(-5),[24,54,36,54,24]);
+ assert.equal(compareReference("editreplay",data).count,90);
+ data.series.widths[3]=6;
+ assert.equal(compareReference("editreplay",data).passes,false);
+ data.series.volumes.pop();
+ assert.throws(()=>compareReference("editreplay",data));
+});
