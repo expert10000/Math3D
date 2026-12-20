@@ -42,3 +42,45 @@ export function GraphMode({ route, active }: { route: (m: Mode) => string; activ
     </div>
   );
 }
+
+type Hosts = {
+  twoDimensionalOnly: boolean;
+  scientificImportAvailable: boolean;
+  fieldOpen: boolean;
+  hasPlane: boolean;
+  scienceLab: "ode" | "complex" | null;
+  dataOpen: boolean;
+  close: () => void;
+  lab: (id: "ode" | "complex") => void;
+  plane: () => void;
+  explorer: () => void;
+  data: () => void;
+};
+export function graphRoutes(host: Hosts) {
+  const activeMode: Mode = host.fieldOpen
+    ? "Fields"
+    : host.scienceLab === "ode"
+      ? "Dynamics"
+      : host.scienceLab === "complex"
+        ? "Complex"
+        : host.dataOpen
+          ? "Data"
+          : "2D Graph";
+  function routeMode(mode: Mode) {
+    if (mode === "3D Graph")
+      return host.twoDimensionalOnly
+        ? "WebGL 2 is unavailable. Use 2D Graph."
+        : "Dedicated Graph 3D is pending. Use Surfaces for a surface plot.";
+    if (mode === "Fields" && !host.hasPlane && (!host.scientificImportAvailable || host.twoDimensionalOnly))
+      return "Open a 2D field source first or use the desktop Scientific Field Explorer.";
+    if (mode === activeMode) return "";
+    host.close();
+    if (mode === "Dynamics" || mode === "Complex") host.lab(mode === "Dynamics" ? "ode" : "complex");
+    else if (mode === "Fields") {
+      if (host.hasPlane) host.plane();
+      else host.explorer();
+    } else if (mode === "Data") host.data();
+    return "";
+  }
+  return { activeMode, routeMode };
+}

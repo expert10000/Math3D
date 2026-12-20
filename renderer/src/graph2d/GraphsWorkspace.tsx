@@ -1,7 +1,7 @@
-import {useGraphLayout} from "./useGraphLayout";
+import {useGraphLayout,useParameterCardLayout} from "./useGraphLayout";
 import {InspectorNavigation} from "./InspectorNavigation";
 import {GraphActions} from "./GraphActions";
-import {GraphMode,type Mode} from "./GraphMode";
+import {GraphMode,graphRoutes} from "./GraphMode";
 import "./graphNavigation.css";
 import { RegionStudyDialog } from "./RegionStudyPanel";
 import {TraceInspector} from "./TraceInspector";
@@ -99,7 +99,7 @@ import {
   graph2DParameterStudyStatus,
   matchesScientificSourceGeneration, viewerSourceFromDocument,
 } from "@math3d/core";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { resolveWorkbookSageFreshness } from "@math3d/workbook";
 import type { WorkspaceDockLayout } from "../workspaceDocks";
@@ -1727,35 +1727,8 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
   }, []);
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
   const showRight = !presentation && !calculusOpen && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
-  // Dock preferences are not the actual plot bounds at responsive breakpoints.
-  // Keep the panel mounted across compact/full changes so an active preview survives expansion.
-  useLayoutEffect(() => {
-    if (!parameterCards || parametersOpen) return;
-    const plot = viewerRef.current, workspace = plot?.closest<HTMLElement>(".graph2d-workspace");
-    if (!plot || !workspace) return;
-    const update = () => {
-      const view = plot.getBoundingClientRect(), outer = workspace.getBoundingClientRect();
-      const inset = 12;
-      const right = outer.left + workspace.clientLeft + workspace.clientWidth - view.right + inset;
-      const top = view.top - outer.top - workspace.clientTop + inset;
-      workspace.style.setProperty("--graph2d-cards-right", `${right}px`);
-      workspace.style.setProperty("--graph2d-cards-top", `${top}px`);
-      workspace.style.setProperty("--graph2d-cards-width", `${Math.max(0, view.width - 2 * inset)}px`);
-      workspace.style.setProperty("--graph2d-cards-height", `${Math.max(0, view.height - 2 * inset)}px`);
-    };
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(plot);
-    observer?.observe(workspace);
-    window.addEventListener("resize", update);
-    workspace.addEventListener("scroll", update, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-      workspace.removeEventListener("scroll", update, true);
-      for (const property of ["right", "top", "width", "height"]) workspace.style.removeProperty(`--graph2d-cards-${property}`);
-    };
-  }, [parameterCards, parametersOpen, showLeft, showRight, toolsOpen, calculusOpen, parameterSpaceOpen, scienceLab]);
+  useParameterCardLayout(viewerRef, parameterCards, parametersOpen,
+    [showLeft, showRight, toolsOpen, calculusOpen, parameterSpaceOpen, scienceLab].join(":"));
   const guided = getGraph2DGuidedDocumentGuidance(document);
   const viewport = viewportPreview?.viewport ?? document.display.viewport;
   const hasBufferedCurves = useMemo(() => graph2DVisibleCurveDomains(document).length > 0, [document]);
@@ -3823,33 +3796,16 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
-  const activeMode:Mode=vectorField3DOpen||vectorField2DOpen?"Fields":scienceLab==="ode"?"Dynamics":scienceLab==="complex"?"Complex":galleryOpen&&galleryStartCategory==="Piecewise and data"?"Data":"2D Graph"
-  const routeMode=(mode:Mode)=>{
-    if(mode==="3D Graph")return twoDimensionalOnly?"WebGL 2 is unavailable. Use 2D Graph.":"Dedicated Graph 3D is pending. Use Surfaces for a surface plot."
-    if(mode==="Fields"&&!savedVectorField2D&&!vectorField2DDocument&&(!scientificImportAvailable||twoDimensionalOnly))
-      return "Open a 2D field source first or use the desktop Scientific Field Explorer."
-    finishWheel()
-    setGalleryOpen(false)
-    setVectorField2DOpen(false)
-    setVectorField3DOpen(false)
-    setScienceLab(null)
-    if(mode==="Dynamics"||mode==="Complex"){
-      const id=mode==="Dynamics"?"ode":"complex"
-      if(scienceLab===id)setScienceLab(id)
-      else toggleScienceLab(id)
-    }else if(mode==="Fields"){
-      if(vectorField2DDocument||savedVectorField2D){
-        setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null)
-        setVectorField2DOpen(true)
-      }else{
-        setVectorField3DDocument(current=>current??savedVectorField3D??null)
-        setVectorField3DOpen(true)
-      }
-    }else if(mode==="Data"){
-      setGalleryStartCategory("Piecewise and data");setGalleryError(null);setGalleryOpen(true)
-    }
-    return ""
-  }
+  const {activeMode, routeMode}=graphRoutes({
+    twoDimensionalOnly, scientificImportAvailable, fieldOpen:vectorField2DOpen||vectorField3DOpen,
+    hasPlane:!!(vectorField2DDocument||savedVectorField2D), scienceLab,
+    dataOpen:galleryOpen&&galleryStartCategory==="Piecewise and data",
+    close:()=>{finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
+    lab:id=>{if(scienceLab===id)setScienceLab(id);else toggleScienceLab(id)},
+    plane:()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)},
+    explorer:()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)},
+    data:()=>{setGalleryStartCategory("Piecewise and data");setGalleryError(null);setGalleryOpen(true)}
+  })
   const inspector = inspected ? <div className="graph2d-inspector">
     <InspectorNavigation key={JSON.stringify([document.identity,document.selection.objectId])}
       doc={document} preview={parameterPreviewActive} jump={jumpGraph}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 export function useGraphLayout(
   viewerRef: RefObject<HTMLDivElement | null>,
   toolbarRef: RefObject<HTMLDivElement | null>,
@@ -79,4 +79,44 @@ export function useGraphLayout(
     });
   }
   return { size, openInspector, jumpGraph };
+}
+
+export function useParameterCardLayout(
+  viewerRef: RefObject<HTMLDivElement | null>,
+  parameterCards: boolean,
+  parametersOpen: boolean,
+  layoutKey: string,
+) {
+  // Dock preferences are not the actual plot bounds at responsive breakpoints.
+  // Keep the panel mounted across compact/full changes so an active preview survives expansion.
+  useLayoutEffect(() => {
+    if (!parameterCards || parametersOpen) return;
+    const plot = viewerRef.current,
+      workspace = plot?.closest<HTMLElement>(".graph2d-workspace");
+    if (!plot || !workspace) return;
+    const update = () => {
+      const view = plot.getBoundingClientRect(),
+        outer = workspace.getBoundingClientRect();
+      const inset = 12;
+      const right = outer.left + workspace.clientLeft + workspace.clientWidth - view.right + inset;
+      const top = view.top - outer.top - workspace.clientTop + inset;
+      workspace.style.setProperty("--graph2d-cards-right", `${right}px`);
+      workspace.style.setProperty("--graph2d-cards-top", `${top}px`);
+      workspace.style.setProperty("--graph2d-cards-width", `${Math.max(0, view.width - 2 * inset)}px`);
+      workspace.style.setProperty("--graph2d-cards-height", `${Math.max(0, view.height - 2 * inset)}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(plot);
+    observer?.observe(workspace);
+    window.addEventListener("resize", update);
+    workspace.addEventListener("scroll", update, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+      workspace.removeEventListener("scroll", update, true);
+      for (const property of ["right", "top", "width", "height"])
+        workspace.style.removeProperty(`--graph2d-cards-${property}`);
+    };
+  }, [viewerRef, parameterCards, parametersOpen, layoutKey]);
 }
