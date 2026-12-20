@@ -429,3 +429,4 @@ export * from "./languageParser";
 export * from "./languageLowering";
 export * from "./languagePlan";
 export * from "./graph2dSingularityInspection";
+export * from "./graph2dSingularityLoop";
