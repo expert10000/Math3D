@@ -1,3 +1,4 @@
+import {PreviewSampling} from "./previewSampling";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Graph2DSamplingJobController, sampleGraph2DScene, resolveGraph2DConstructions,
   isGraph2DConstructionArtifactCurrent, graph2DSamplingPresentationContext, presentGraph2DSampling,
@@ -14,6 +15,7 @@ export type Graph2DSamplingFrame = Readonly<{
 
 /** Every replacement/unmount terminates the worker and releases its generation record. */
 export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, previewBase?: DocumentIdentity) {
+  const stats=useRef(new PreviewSampling()).current;
   const controller = useRef(new Graph2DSamplingJobController());
   const key = useMemo(() => graph2DSceneSamplingKey(request), [request]);
   // Point-table rows are part of the continuity hash. Hash them only when the
@@ -27,15 +29,30 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
   useEffect(() => {
     if (previous.current?.context !== context) previous.current = null;
     const handle = controller.current.begin("scene", key);
+    const received=performance.now(),finish=stats.begin();
+    let started=received,scheduled=0,paint=0,hit=false;
     let dispose: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | null = null;
     const publish = (series: readonly Graph2DSampledSeries[], error?: string, constructions?: Graph2DConstructionArtifact) => {
+      finish();
       if (controller.current.settle(handle, key) === "accepted" && latest.current === key) {
+        stats.computeMs=performance.now()-started;
+        if(!error&&request.interaction&&!hit)stats.keep(key,{series,constructions});
+        if(typeof requestAnimationFrame==="function")paint=requestAnimationFrame(()=>{
+          if(latest.current===key)stats.frame(performance.now()-received);
+        });
         const next = { key, context, series, constructions, error };
         if (!error) previous.current = { context, request,
           series: presentGraph2DSampling(context, key, next, previous.current).series };
         setResult(next);
       }
     };
+    const start=()=>{
+    started=performance.now();
+    stats.queueMs=started-received;
+    if(request.interaction&&attempt===0){
+      const cached=stats.get(key);
+      if(cached){hit=true;publish(cached.series,undefined,cached.constructions);return}
+    }
     if (typeof Worker !== "undefined") {
       try {
         const worker = new Worker(new URL("./graph2dSamplingWorker.ts", import.meta.url), { type: "module" });
@@ -60,7 +77,13 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
         catch (error) { publish([], (error as Error).message); }
       }, 0);
     }
+    };
+    if(request.interaction&&typeof requestAnimationFrame==="function")scheduled=requestAnimationFrame(start);
+    else start();
     return () => {
+      if(scheduled)cancelAnimationFrame(scheduled);
+      if(paint)cancelAnimationFrame(paint);
+      finish(true);
       dispose?.(); if (timer) clearTimeout(timer);
       controller.current.cancel(handle.jobId); controller.current.settle(handle, key);
     };
@@ -72,7 +95,7 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
   const constructions = useMemo(() => result?.constructions &&
     isGraph2DConstructionArtifactCurrent(result.constructions, request.document) ? result.constructions : null,
   [result?.constructions, request.document]);
-  return { key, ...presentation, frame: previous.current?.context === context ? previous.current : null,
+  return { previewStats:()=>stats.summary(), key, ...presentation, frame: previous.current?.context === context ? previous.current : null,
     retry: () => { setResult(null); setAttempt(value => value + 1); },
     constructions };
 }
