@@ -15,6 +15,9 @@ import { hermitianSpectrum, spectralExponential } from "./spectralDynamics";
 import { parseLanguage } from "./languageParser";
 import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
+function invalidEntry(): never {
+  throw Error("Non-scalar matrix entry");
+}
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
   ["M3DTorusSweep", ["minR,maxR,r,count", "1,4,1,7", 4, "Linear major radii, 2–256 rows, length units"]],
@@ -106,7 +109,11 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   const arg = (i: number) => {
     const v = runNumericCommand(raw(i));
     return Array.isArray(v)
-      ? v.map((r) => (Array.isArray(r) ? r.map((x) => (typeof x === "number" ? x : x.complex)) : r))
+      ? v.map((r) =>
+          Array.isArray(r)
+            ? r.map((x) => (typeof x === "number" ? x : "complex" in x ? x.complex : invalidEntry()))
+            : r,
+        )
       : v;
   };
   const num = (i: number) => {

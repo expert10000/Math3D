@@ -26,6 +26,26 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Linked operation | Fixture IDs | Validation |
 | --- | --- | --- | --- | --- | --- |
+| native.v1.M3DTorusSweep | M3DTorusSweep[minR,maxR,r,count] | science | — |  | executable example |
+| native.v1.Grad | Grad[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Div | Div[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Curl | Curl[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Laplacian | Laplacian[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.M3DHomology | M3DHomology[triangles] | science | — |  | executable example |
+| native.v1.M3DBettiNumbers | M3DBettiNumbers[triangles] | science | — |  | executable example |
+| native.v1.M3DEulerCharacteristic | M3DEulerCharacteristic[triangles] | science | — |  | executable example |
+| native.v1.GCD | GCD[a,b] | science | — |  | executable example |
+| native.v1.LCM | LCM[a,b] | science | — |  | executable example |
+| native.v1.M3DQubitTomography | M3DQubitTomography[rho,shots,seed] | science | — |  | executable example |
+| native.v1.M3DPairTomography | M3DPairTomography[rho,shots,seed] | science | — |  | executable example |
+| native.v1.M3DQubitChannel | M3DQubitChannel[rho,model,p,target] | science | — |  | executable example |
+| native.v1.M3DMeasure | M3DMeasure[rho,axis,target,shots,seed] | science | — |  | executable example |
+| native.v1.M3DDensityMatrix | M3DDensityMatrix[state] | science | — |  | executable example |
+| native.v1.M3DPartialTrace | M3DPartialTrace[rho,dA,keep] | science | — |  | executable example |
+| native.v1.M3DEvolveState | M3DEvolveState[H,state,time] | science | — |  | executable example |
+| native.v1.Eigensystem | Eigensystem[H] | science | — |  | executable example |
+| native.v1.Eigenvectors | Eigenvectors[H] | science | — |  | executable example |
+| native.v1.MatrixExp | MatrixExp[H] | science | — |  | executable example |
 | native.v1.M3DMetricTensor | M3DMetricTensor[surface,{u,v}] | study | — |  | executable example |
 | native.v1.M3DFundamentalForms | M3DFundamentalForms[surface,{u,v}] | study | — |  | executable example |
 | native.v1.M3DPrincipalDirections | M3DPrincipalDirections[surface,{u,v}] | study | — |  | executable example |
