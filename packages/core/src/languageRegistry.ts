@@ -1,3 +1,4 @@
+import { runSpaceCurve } from "./nativeSpaceCurve";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
 import { languageFixtures } from "./languageFixtures";
 import { validateReservedHeads, type LanguageEffect, type LanguageProfile } from "./languageDocument";
@@ -12,6 +13,7 @@ export const commandHandlers = Object.freeze({
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
+  curve: runSpaceCurve,
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
@@ -80,7 +82,8 @@ bind("Translate", "solid", 2);
 bind("Rotate", "solid", 3, 4);
 bind("Scale", "solid", 2, 3);
 bind("Tube", "solid", 1, 2);
-bind("Plot3D ParametricPlot3D", "surface", 3);
+bind("Plot3D", "surface", 3);
+bind("ParametricPlot3D", "surface", 2, 3);
 bind("M3DSurfacePoint M3DCurvature M3DMeanCurvature", "surface", 2);
 
 // Examples use only inputs accepted in a standalone command cell. Catalog
@@ -182,7 +185,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     handler,
     operation,
     arity: [min, max],
-    syntax,
+    syntax: head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
     held: binders.length ? [1] : [],
     binders,
     effect: graphics
@@ -225,7 +228,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    help: program
+    help: head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"
@@ -308,7 +311,7 @@ export function planCommand(request: unknown) {
     throw Error("LANG002 Wrong argument count for " + entry.head);
   return {
     entry,
-    handler: entry.handler,
+    handler: entry.head==="ParametricPlot3D"&&r.arity===2 ? "curve" as const : entry.handler,
     provider: "native" as const,
     options: { ...entry.options, ...r.options },
   };

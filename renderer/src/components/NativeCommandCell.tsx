@@ -1,3 +1,5 @@
+import {SpaceCurveView, type CurveTarget} from "./SpaceCurveView";
+import type {NativeSpaceCurve} from "@math3d/core";
 import {createLanguageSession,LanguageError} from "@math3d/core";
 import {previewLanguageScene,sceneRevision,type SceneOwner} from "../geometry/scripting/languageScene";
 import type {LabInput} from "../kernel/kernelLab";
@@ -32,7 +34,7 @@ function printValue(value:unknown):string{
   return String(value);
 }
 
-export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell,geometry}:{geometry?:SceneOwner;onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
+export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCell,geometry}:{onCurve?:CurveTarget;geometry?:SceneOwner;onCell?:(draft:LabInput)=>void;onSolids?:OpenSolids;onGraph?:()=>void;context?:NativeCommandContext;onOpen?:OpenCommandSurface}){
   const pair=context&&"pair" in context,protocol=context&&"message" in context;
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
@@ -46,7 +48,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell,geomet
   const revision=useMemo(()=>geometry && needsScene ? sceneRevision(geometry) : undefined,
     [needsScene,geometry?.objects,geometry?.datasets,geometry?.selectedObjectId,geometry?.locked]);
   const [radii,setRadii]=useState<number[]>();
-  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
+  const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;curve?:NativeSpaceCurve;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
   const current=last&&(last.context===context||
     (pair&&last.context&&"pair" in last.context&&last.context.pair===context.pair&&last.context.settings===context.settings)||
     (protocol&&last.context&&"message" in last.context&&last.context.resource===context.resource&&last.context.message===context.message));
@@ -70,7 +72,8 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell,geomet
         setSession(candidate);
         setBindings(receipt.bindings);
       }
-      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics")
@@ -174,6 +177,6 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell,geomet
         <button type="button" onClick={()=>change(source)}>Discard preview</button>
       </div>
     </section>}
-    {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
+    {current&&(last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

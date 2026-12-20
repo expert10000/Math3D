@@ -225,7 +225,7 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
       ["D", "Plot", "Integrate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
     ) {
       const iterators = n.args.slice(1);
-      if (iterators.length !== (n.text.endsWith("Plot3D") ? 2 : 1))
+      if (iterators.length !== (n.text.endsWith("Plot3D") && !(n.text==="ParametricPlot3D"&&iterators.length===1) ? 2 : 1))
         throw new LanguageError("LANG002", "Wrong binder count", n.span);
       const locals: MathematicalSymbol[] = [];
       const bounds = iterators.map((iter) => {

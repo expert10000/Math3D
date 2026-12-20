@@ -27,7 +27,7 @@ export type Graph2DCurvePromotion = Readonly<{
 type DirectCurve = Graph2DCurvePromotionSource | Graph2DPolarObject;
 const curveSource = (object: DirectCurve, graph: Graph2DDocument): CurveDocumentSource => {
   const parameter = object.kind === "explicit-cartesian" ? "x" : object.kind === "polar" ? "theta" : "t";
-  const expressions = object.kind === "explicit-cartesian" ? { x: "x", y: object.expression.source } :
+  const expressions:Record<string,string> = object.kind === "explicit-cartesian" ? { x: "x", y: object.expression.source } :
     object.kind === "polar" ? { r: object.rExpression.source,
       x: `(${object.rExpression.source})*cos(theta)`, y: `(${object.rExpression.source})*sin(theta)` } :
     { x: object.xExpression.source, y: object.yExpression.source };

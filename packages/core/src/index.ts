@@ -429,3 +429,4 @@ export * from "./languageParser";
 export * from "./languageLowering";
 export * from "./languagePlan";
 export type { GeometryIntent, LanguageBox } from "./languageGeometry";
+export * from "./nativeSpaceCurve";
