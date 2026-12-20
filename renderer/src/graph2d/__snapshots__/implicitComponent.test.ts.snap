@@ -1,0 +1,136 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GC-09 traces atriphthaloid-sextic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 1069,
+  "walks": 4,
+}
+`;
+
+exports[`GC-09 traces bernoullian-quartic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 1981,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces cartesian-oval / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 2,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces cassini-oval / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 0,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces cayley-oval / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 4,
+  "unresolvedCells": 180,
+  "walks": 3,
+}
+`;
+
+exports[`GC-09 traces chasles-homogeneous-cubic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 66,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces circular-coil-flux-line / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 12,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces conchal / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 4,
+  "unresolvedCells": 82,
+  "walks": 4,
+}
+`;
+
+exports[`GC-09 traces divergent-parabola / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 0,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces durer-shell / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 4,
+  "unresolvedCells": 23,
+  "walks": 7,
+}
+`;
+
+exports[`GC-09 traces elliptic-cubic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 42,
+  "walks": 2,
+}
+`;
+
+exports[`GC-09 traces fermat-quartic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 8,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces klein-quartic-real-affine / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 7,
+  "walks": 2,
+}
+`;
+
+exports[`GC-09 traces lemoine-concurrency-septic / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 1792,
+  "walks": 1,
+}
+`;
+
+exports[`GC-09 traces right-focal-elliptic-example / atlas_1 1`] = `
+{
+  "reason": "",
+  "stops": 0,
+  "unresolvedCells": 0,
+  "walks": 1,
+}
+`;

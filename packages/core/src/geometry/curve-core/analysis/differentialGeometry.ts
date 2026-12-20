@@ -1,3 +1,5 @@
+import { curveBending, curveTorsion, speedTolerance, bendingTolerance } from "../eval/regularity";
+import { curveContainsParameter } from "../model";
 import type { Vec3 } from "../../../math";
 import type { AnyCurve, CurvePoint } from "../model";
 import { derivative, secondDerivative, thirdDerivative } from "../eval";
@@ -173,6 +175,7 @@ const uniqueParameters = (curve: AnyCurve, parameters: readonly number[]): numbe
   const output = parameters
     .filter(Number.isFinite)
     .map((value) => Math.max(curve.domain.tMin, Math.min(curve.domain.tMax, value)))
+    .filter(t => curveContainsParameter(curve.domain,t))
     .sort((left, right) => left - right);
   return output.filter((value, index) => index === 0 || Math.abs(value - output[index - 1]) > 1e-14);
 };
@@ -184,8 +187,8 @@ export const analyzeCurveDifferentialGeometry = (
   curve: AnyCurve,
   options: CurveDifferentialAnalysisOptions = {}
 ): CurveDifferentialField => {
-  const regularityTolerance = Math.max(1e-14, options.regularityTolerance ?? 1e-7);
-  const curvatureTolerance = Math.max(1e-14, options.curvatureTolerance ?? 1e-8);
+  const regularityTolerance = Math.max(1e-14, options.regularityTolerance ?? speedTolerance);
+  const curvatureTolerance = Math.max(1e-14, options.curvatureTolerance ?? bendingTolerance);
   const method = options.method ?? (curve.derivative && curve.secondDerivative ? "analytic" : "numerical");
   const sampled = options.parameters
     ? null
@@ -206,23 +209,20 @@ export const analyzeCurveDifferentialGeometry = (
     const d2 = d2Raw && finitePoint(d2Raw) ? vec3(d2Raw) : null;
     const d3 = d3Raw && finitePoint(d3Raw) ? vec3(d3Raw) : null;
     const speed = d1 ? length(d1) : null;
-    const valid = finiteVec3(position) && finiteVec3(d1) && finiteVec3(d2) && finiteVec3(d3);
+    const valid = finiteVec3(position) && finiteVec3(d1) && finiteVec3(d2);
     const regular = valid && speed != null && speed > regularityTolerance;
     const tangent = regular && d1 ? unit(d1) : null;
-    const cross12 = regular && d1 && d2 ? cross(d1, d2) : null;
-    const crossLength = cross12 ? length(cross12) : 0;
-    const curvature = regular && speed && cross12 ? crossLength / Math.pow(speed, 3) : null;
+    const bending = regular && d1 && d2 ? curveBending(d1,d2,regularityTolerance,curvatureTolerance) : null;
+    const curvature = bending?.curvature ?? null;
     const signedCurvature = curve.dimension === 2 && regular && speed && d1 && d2
       ? (d1.x * d2.y - d1.y * d2.x) / Math.pow(speed, 3)
       : null;
-    const frenetDefined = !!(tangent && curvature != null && curvature > curvatureTolerance && cross12 && crossLength > curvatureTolerance);
-    const frenetBinormal = frenetDefined && cross12 ? unit(cross12) : null;
+    const frenetDefined = !!(tangent && bending?.defined);
+    const frenetBinormal = frenetDefined && bending ? unit(bending.cross) : null;
     const frenetNormal = tangent && frenetBinormal ? unit(cross(frenetBinormal, tangent)) : null;
-    const torsion = curve.dimension === 2
-      ? (regular ? 0 : null)
-      : frenetDefined && cross12 && d3
-        ? dot(cross12, d3) / Math.max(curvatureTolerance * curvatureTolerance, dot(cross12, cross12))
-        : null;
+    const torsion = frenetDefined && bending
+      ? curve.dimension === 2 ? 0 : d3 ? curveTorsion(bending,d3) : null
+      : null;
     const radiusOfCurvature = curvature != null && curvature > curvatureTolerance ? 1 / curvature : null;
     return {
       t,
@@ -246,10 +246,17 @@ export const analyzeCurveDifferentialGeometry = (
     };
   });
 
+  let interrupted=false;
   let previousTangent: Vec3 | null = null;
   let bishopNormal: Vec3 | null = null;
   const points: CurveDifferentialPoint[] = preliminary.map((row) => {
+    if (!row.tangent) {
+      previousTangent=null;
+      bishopNormal=null;
+      interrupted=true;
+    }
     if (row.tangent) {
+      if(interrupted&&!previousTangent)warnings.push("Bishop transport restarted after unavailable tangent at t="+row.t);
       bishopNormal = !previousTangent || !bishopNormal
         ? deterministicNormal(row.tangent)
         : transportNormal(bishopNormal, previousTangent, row.tangent);
@@ -261,7 +268,7 @@ export const analyzeCurveDifferentialGeometry = (
     if (options.surfaceContext && row.frenetNormal && row.curvature != null && row.tangent) {
       const surfaceNormalRaw = safeEvaluate(() => options.surfaceContext!.normalAt(row.t, row.position));
       const surfaceNormal = surfaceNormalRaw && finitePoint(surfaceNormalRaw) ? unit(vec3(surfaceNormalRaw)) : null;
-      if (surfaceNormal) {
+      if (surfaceNormal && Math.abs(dot(surfaceNormal,row.tangent))<1e-6) {
         const curvatureVector = scale(row.frenetNormal, row.curvature);
         normalCurvature = dot(curvatureVector, surfaceNormal);
         geodesicCurvature = dot(curvatureVector, cross(surfaceNormal, row.tangent));
@@ -334,10 +341,10 @@ export const analyzeCurveDifferentialGeometry = (
   }
 
   let bishopHolonomy: number | null = null;
-  if ((curve.domain.closed || curve.domain.periodic) && points.length > 2) {
+  if ((curve.domain.closed || curve.domain.periodic) && points.length > 2 && !interrupted && points[0].t===curve.domain.tMin && points.at(-1)?.t===curve.domain.tMax) {
     const first = points.find((point) => point.tangent && point.bishopNormal);
     const last = [...points].reverse().find((point) => point.tangent && point.bishopNormal);
-    if (first?.bishopNormal && first.tangent && last?.bishopNormal) {
+    if (first?.bishopNormal && first.tangent && last?.bishopNormal && last.tangent && dot(first.tangent,last.tangent)>1-1e-7 && Math.hypot(first.position.x-last.position.x,first.position.y-last.position.y,first.position.z-last.position.z)<1e-7) {
       bishopHolonomy = Math.atan2(dot(first.tangent, cross(last.bishopNormal, first.bishopNormal)), dot(last.bishopNormal, first.bishopNormal));
     }
   }
