@@ -22,3 +22,18 @@ it("N108 resolves chart-line geodesic curvature independently from normal curvat
   expect(meshSection(j, Math.PI / 2)?.kn).toBeCloseTo(0);
   expect(meshSection(j, NaN)).toBeNull();
 });
+it("N109 keeps the boundary term for disks, cylinders and all welded sphere poles", () => {
+  for (const [index, chi] of [2, 0, 1].entries()) {
+    const { summary } = surfaceMeshStudy(surfaceMeshExamples[index]).report;
+    for (const { gaussBonnet: g } of summary) {
+      expect(g.chi).toBe(chi);
+      expect(g.residual).toBeCloseTo(0, 9);
+      if (index === 2) {
+        expect(g.interior).toBeLessThan(0);
+        expect(g.turning).toBeGreaterThan(2 * Math.PI);
+      }
+    }
+    if (index === 0)
+      expect(summary[2].gaussBonnet.integral).toBeCloseTo(4 * Math.PI, 1);
+  }
+});
