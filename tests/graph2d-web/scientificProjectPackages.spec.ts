@@ -1,3 +1,4 @@
+import { expectProjectOpened } from "../helpers/projectOpen";
 import { test, expect, chromium, type BrowserContext, type Page } from "@playwright/test";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +21,7 @@ async function importOpen(page: Page, raw: string) {
     mimeType: "application/json", buffer: Buffer.from(raw) });
   await expect(panel.getByTestId("project-import-open")).toBeEnabled();
   await panel.getByTestId("project-import-open").click();
-  await expect(panel.getByTestId("project-message")).toContainText("Opened");
+  await expectProjectOpened(panel);
 }
 async function explorer(page: Page) {
   const panel = page.getByTestId("project-explorer-panel");
@@ -116,7 +117,7 @@ test("portable scientific Project survives independent browser import, cold rest
     page = await start(destinationProfile);
     panel = await projects(page);
     await panel.getByTestId(`project-open-saved-${exported.project.identity.id}`).click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened");
+    await expectProjectOpened(panel);
     field = await explorer(page); pair = field.getByRole("region", { name: "Linked A/B field views" });
     await expect(pair).toContainText("Both scientific sources verified");
     await expect(pair.getByRole("region", { name: "Line profile through probe" })).toHaveCount(2);
@@ -230,7 +231,7 @@ test("MK-D10 portable native geometry Project retains exact Surface and Mesh evi
     page = await start();
     const panel = await projects(page);
     await panel.getByTestId(`project-open-saved-${importedId}`).click();
-    await expect(panel.getByTestId("project-message")).toContainText("Opened supported project", { timeout: 60_000 });
+    await expectProjectOpened(panel);
     expect(verify(await downloadPackage(page))).toBe(importedId);
   } finally { if (context) await (context as BrowserContext).close(); await rm(directory, { recursive: true, force: true }); }
 });

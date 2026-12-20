@@ -1,0 +1,89 @@
+.geometry-viewport-operation-panel {
+  position: absolute;
+  z-index: 20;
+  top: 57px;
+  left: 12px;
+  width: min(320px, calc(100% - 24px));
+  max-height: calc(100% - 75px);
+  box-sizing: border-box;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgb(15 23 42 / 14%);
+  background: var(--panel-strong);
+  color: var(--text);
+  font: 12px/1.35 system-ui, sans-serif;
+}
+
+.geometry-viewport-operation-panel header,
+.geometry-viewport-operation-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.geometry-viewport-operation-panel header {
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.geometry-viewport-operation-panel header button {
+  min-width: 24px;
+  padding: 1px 5px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.geometry-viewport-operation-source,
+.geometry-viewport-operation-panel ul {
+  margin: 0;
+}
+
+.geometry-viewport-operation-panel ul { padding-inline-start: 16px; }
+.geometry-viewport-operation-panel [role="status"]:empty { display: none; }
+
+.geometry-viewport-operation-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.geometry-viewport-operation-panel label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.geometry-viewport-operation-panel :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 27px;
+  padding: 3px 6px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 5px;
+  background: var(--workspace-control-bg);
+  color: var(--workspace-control-text);
+}
+
+.geometry-viewport-operation-panel .geometry-viewport-operation-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.geometry-viewport-operation-checkbox input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+}
+
+.geometry-viewport-operation-actions { flex-wrap: wrap; }
+.geometry-viewport-operation-actions output { flex: 1; }
+.geometry-viewport-operation-actions button:last-child { margin-inline-start: auto; }
+.geometry-viewport-operation-actions button[data-primary="true"]:enabled {
+  background: var(--workspace-control-active-bg);
+  border-color: var(--workspace-control-active-border);
+}

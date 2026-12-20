@@ -17,6 +17,7 @@ import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
 import { GeometryViewportTools, GeometrySelectionReadout, GeometryReferenceReadout } from "./components/GeometryViewportTools";
+import { GeometryViewportBooleanPanel, GeometryViewportMirrorPanel, GeometryViewportSectionPanel, GeometryViewportSplitPanel } from "./components/GeometryViewportOperationPanel";
 import {
   GeometryInspectorAppearance, GeometryInspectorDefinition, GeometryInspectorDependencies,
   GeometryInspectorFacts, GeometryInspectorHistory, GeometryInspectorInvariants, GeometryInspectorMathematics,
@@ -28,7 +29,7 @@ import type { CameraOrientation } from "./components/cameraOrientation";
 import {
   buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
   normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane, spherePlaneContact, viewportTuple,
-  type BoardCell, type ViewportDisplay, type ViewportProjection,
+  type BoardCell, type ConstructionPlaneAxis, type ViewportDisplay, type ViewportProjection,
 } from "./geometry/viewportReferences";
 import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
 import { GeometryRelativePlacement } from "./components/GeometryRelativePlacement";
@@ -726,6 +727,8 @@ import {
 import { createGeometryAnalysisEvidence, geometryAnalysisEvidenceCsv,
   geometryAnalysisEvidenceJson } from "./geometry/geometryAnalysisEvidence";
 import { evaluateGeometryMeshReadiness } from "./geometry/meshReadiness";
+import { joinCoincidentGeometryMeshVertices } from "./geometry/meshPositionIdentity";
+import { reflectGeometryMeshShape, reflectGeometryPoint } from "./geometry/mirrorMesh";
 import {
   GEOMETRY_TO_MESH_PROMOTION_MODES,
   promoteGeometryToMesh,
@@ -758,7 +761,7 @@ import { GeometryAnalyticSection, GeometrySectionAreaProperties } from "./compon
 import { measureAnalyticSphereSection } from "./geometry/analyticSphereSection";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
-import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
+import { measureSectionSideVolumes, qualifySectionSolid, type SectionSide, type SectionSolid } from "./geometry/sectionVolumes";
 import { buildSectionSolidMesh, splitSolidAtPlane, type SectionMeshBuffers } from "./geometry/sectionSolidMesh";
 import { buildSectionSlice } from "./geometry/sectionSlice";
 import { cloneSectionCutProvenance, type SectionCutProvenance } from "./geometry/sectionCutProvenance";
@@ -10170,6 +10173,24 @@ function geometrySectionFrameCenter(object: GeometryObject | GeometryDatasetMesh
   } : { x: 0, y: 0, z: 0 };
 }
 
+function geometryViewportPlaneControl(sourceId: string, center: Vec3, size: number, origin: Vec3, normal: Vec3, offset: number) {
+  const radius = Math.max(size * 0.53, 0.24);
+  const signedDistance = vDot(vSub(center, origin), normal);
+  const pivot = vSub(center, vScale(normal, signedDistance));
+  const axis = Math.abs(normal.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+  const tangent = vScale(vNormalize(vCross(axis, normal)) ?? { x: 1, y: 0, z: 0 }, radius);
+  const bitangent = vCross(normal, tangent);
+  const corners = [vSub(vSub(pivot, tangent), bitangent), vAdd(vSub(pivot, bitangent), tangent),
+    vAdd(vAdd(pivot, tangent), bitangent), vAdd(vSub(pivot, tangent), bitangent)];
+  const handle: SurfaceTopologyGizmoTarget = {
+    enabled: true, mode: "section", origin: pivot, axis: normal, length: radius * 1.15, color: 0x8b35d0,
+  };
+  const outline: OverlayPolylineGroup = { lines: [[...corners, corners[0]]], color: 0x8b35d0, opacity: 0.62, radiusScale: 1.1 };
+  const centerOffset = offset + signedDistance;
+  return { handle, outline, centerOffset, sourceId,
+    min: Math.min(offset, centerOffset - radius * 2), max: Math.max(offset, centerOffset + radius * 2) };
+}
+
 function boundsFromPositions(positions: ArrayLike<number> | null | undefined): BBox3 | null {
   if (!positions || positions.length < 3) return null;
   let minX = Infinity;
@@ -14173,12 +14194,16 @@ const App: React.FC = () => {
   const [geometryBooleanObjectBId, setGeometryBooleanObjectBId] = useState<string | null>(null);
   const [geometryBooleanOperation, setGeometryBooleanOperation] =
     useState<GeometryBooleanOperation>("union");
+  const [geometryViewportOperation, setGeometryViewportOperation] = useState<"section" | "boolean" | "split" | "mirror" | null>(null);
+  const [geometryViewportMirror, setGeometryViewportMirror] = useState<{
+    sourceId: string; axis: SectionPlanePreset; offset: number; showSource: boolean;
+  } | null>(null);
   const [geometrySplitMethod, setGeometrySplitMethod] = useState<"plane" | "body">("plane");
+  const [geometrySplitPlane, setGeometrySplitPlane] = useState<{ axis: ConstructionPlaneAxis; offset: number } | null>(null);
   const [geometryPlaneSplitPreviewRequested, setGeometryPlaneSplitPreviewRequested] = useState(false);
   const [geometryBooleanSolver, setGeometryBooleanSolver] = useState<GeometryBooleanSolver>("auto");
   const [geometryBooleanBusy, setGeometryBooleanBusy] = useState(false);
   const [geometryBooleanPreviewStatus, setGeometryBooleanPreviewStatus] = useState<string | null>(null);
-  const geometryBooleanComposerRef = useRef<HTMLDetailsElement>(null);
   const [geometryBooleanPreviewWarnings, setGeometryBooleanPreviewWarnings] = useState<string[]>([]);
   const [geometryBooleanPreviewMeshes, setGeometryBooleanPreviewMeshes] = useState<GeometryBooleanPreviewMesh[]>([]);
   const [geometryBooleanPreviewCurveLines, setGeometryBooleanPreviewCurveLines] = useState<PolylineSet>([]);
@@ -14214,6 +14239,7 @@ const App: React.FC = () => {
   const [geometryPolyDihedralReadoutsEnabled, setGeometryPolyDihedralReadoutsEnabled] = useState(false);
   const [geometrySectionPlanePreset, setGeometrySectionPlanePreset] = useState<SectionPlanePreset>("xy");
   const [geometrySectionPlaneOffset, setGeometrySectionPlaneOffset] = useState(0);
+  const geometryPlaneDrag = useRef<{ tool: "section" | "split" | "mirror"; sourceId: string; offset: number; min: number; max: number } | null>(null);
   const [geometrySectionCustomNormal, setGeometrySectionCustomNormal] = useState<Vec3>({ x: 0, y: 0, z: 1 });
   const [geometrySectionShowCap, setGeometrySectionShowCap] = useState(false);
   const [geometrySectionVolumeView, setGeometrySectionVolumeView] = useState<{ sourceId: string; view: SectionView } | null>(null);
@@ -14995,8 +15021,9 @@ const App: React.FC = () => {
     }
     const optionIds = new Set(geometryBooleanObjectOptions.map((entry) => entry.id));
     const selectedId = geometrySelectedSceneObject?.id ?? null;
-    const activeOperandAId = geometryBooleanOperation === "split" ? geometryBooleanObjectAId : selectedId;
-    if (geometryBooleanOperation !== "split" && selectedId && optionIds.has(selectedId) && geometryBooleanObjectAId !== selectedId) {
+    const composerOwnsOperand = geometryBooleanOperation === "split" || geometryViewportOperation === "boolean";
+    const activeOperandAId = composerOwnsOperand ? geometryBooleanObjectAId : selectedId;
+    if (!composerOwnsOperand && selectedId && optionIds.has(selectedId) && geometryBooleanObjectAId !== selectedId) {
       setGeometryBooleanObjectAId(selectedId);
     } else if (!geometryBooleanObjectAId || !optionIds.has(geometryBooleanObjectAId)) {
       setGeometryBooleanObjectAId(selectedId && optionIds.has(selectedId) ? selectedId : geometryBooleanObjectOptions[0].id);
@@ -15016,7 +15043,25 @@ const App: React.FC = () => {
     geometryBooleanOperation,
     geometryBooleanObjectOptions,
     geometrySelectedSceneObject?.id,
+    geometryViewportOperation,
   ]);
+  useEffect(() => {
+    if (geometryViewportOperation === null || (mode === "geometry" && geometryMode === "procedural" &&
+        geometryProceduralPanelTab === (geometryViewportOperation === "section" ? "analysis" : "transform") &&
+        (geometryViewportOperation !== "split" || geometryBooleanOperation === "split"))) return;
+    if (geometryViewportOperation === "boolean" || geometryViewportOperation === "split") {
+      setGeometryBooleanPreviewMeshes([]);
+      setGeometryBooleanPreviewCurveLines([]);
+      setGeometryBooleanPreviewWarnings([]);
+      setGeometryBooleanPreviewStatus(null);
+    }
+    if (geometryViewportOperation === "split") {
+      setGeometryPlaneSplitPreviewRequested(false);
+      setGeometrySplitPlane(null);
+    }
+    if (geometryViewportOperation === "mirror") setGeometryViewportMirror(null);
+    setGeometryViewportOperation(null);
+  }, [geometryBooleanOperation, geometryMode, geometryProceduralPanelTab, geometryViewportOperation, mode]);
   useEffect(() => {
     if (geometryMode === "procedural") return;
     if (geometryBooleanPreviewMeshes.length) setGeometryBooleanPreviewMeshes([]);
@@ -18061,23 +18106,40 @@ const App: React.FC = () => {
     (id: string) => resolveGeometrySceneMeshById(id, true), [resolveGeometrySceneMeshById]
   );
   const geometryPlaneSplitActive = geometryBooleanOperation === "split" && geometrySplitMethod === "plane";
+  const geometrySplitPlaneAxis = geometrySplitPlane?.axis ?? geometryViewportReferences.axis;
+  const geometrySplitFrame = useMemo(() => geometrySplitPlane
+    ? geometryConstructionFrame(geometrySplitPlane.axis, geometrySplitPlane.offset) : geometryConstructionPlane,
+    [geometryConstructionPlane, geometrySplitPlane]);
   const geometryPlaneSplitTargetId = mode === "geometry" && geometryMode === "procedural" &&
-    geometryProceduralPanelTab === "transform" && geometryPlaneSplitActive && geometryPlaneSplitPreviewRequested
+    geometryProceduralPanelTab === "transform" && geometryPlaneSplitActive &&
+    (geometryPlaneSplitPreviewRequested || geometryViewportOperation === "split")
     ? geometryBooleanObjectAId : null;
-  const geometryPlaneSplitPreview = useMemo(() => {
+  const geometryPlaneSplitSource = useMemo<{
+    object: GeometryObject | GeometryDatasetMeshObject;
+    mesh: SurfaceMeshData;
+    size: number;
+    center: Vec3;
+    solid: SectionSolid;
+  } | { reason: string } | null>(() => {
     if (!geometryPlaneSplitTargetId) return null;
     const resolved = resolveGeometrySceneMeshById(geometryPlaneSplitTargetId);
     if (!resolved) return { reason: "Select a visible solid to split." };
     const bounds = boundsFromPositions(resolved.mesh.positions);
     if (!bounds) return { reason: "The selected body has no mesh to split." };
     const size = Math.hypot(...bounds.max.map((limit, index) => limit - bounds.min[index]));
-    const { origin, normal, offset } = geometryConstructionPlane;
-    const plane = { origin, normal, preset: geometryViewportReferences.axis, offset };
-    const result = splitSolidAtPlane(resolved.mesh, plane, Math.max(1e-7, size * 1e-6));
+    return { ...resolved, size, center: geometrySectionFrameCenter(resolved.object, bounds), solid: qualifySectionSolid(resolved.mesh) };
+  }, [geometryPlaneSplitTargetId, resolveGeometrySceneMeshById]);
+  const geometryPlaneSplitPreview = useMemo(() => {
+    if (!geometryPlaneSplitPreviewRequested || !geometryPlaneSplitSource) return null;
+    if ("reason" in geometryPlaneSplitSource) return geometryPlaneSplitSource;
+    const { object, mesh: sourceMesh, size, solid } = geometryPlaneSplitSource;
+    const { origin, normal, offset } = geometrySplitFrame;
+    const plane = { origin, normal, preset: geometrySplitPlaneAxis, offset };
+    const result = splitSolidAtPlane(sourceMesh, plane, Math.max(1e-7, size * 1e-6), solid);
     if ("reason" in result) return result;
     const previewMeshes = (["positive", "negative"] as const).map((side): GeometryBooleanPreviewMesh => {
-      const id = `plane-split-preview-${resolved.object.id}-${side}`;
-      const mesh = computeVertexNormals({ ...result.pieces[side], label: `Split preview · ${side} side`, source: resolved.mesh.source });
+      const id = `plane-split-preview-${object.id}-${side}`;
+      const mesh = computeVertexNormals({ ...result.pieces[side], label: `Split preview · ${side} side`, source: sourceMesh.source });
       return {
         ...mesh, id, color: side === "positive" ? 0x0284c7 : 0x0d9488, flatShading: true,
         pickPolicy: "never", renderableMetadata: { objectId: id, pickPolicy: "never" },
@@ -18087,8 +18149,8 @@ const App: React.FC = () => {
         },
       };
     });
-    return { ...result, object: resolved.object, plane, previewMeshes };
-  }, [geometryConstructionPlane, geometryPlaneSplitTargetId, geometryViewportReferences.axis, resolveGeometrySceneMeshById]);
+    return { ...result, object, plane, previewMeshes };
+  }, [geometryPlaneSplitPreviewRequested, geometryPlaneSplitSource, geometrySplitFrame, geometrySplitPlaneAxis]);
   useEffect(() => {
     if (mode !== "geometry" || geometryMode !== "procedural" || geometryProceduralPanelTab !== "transform") {
       setGeometryPlaneSplitPreviewRequested(false);
@@ -19941,6 +20003,45 @@ const App: React.FC = () => {
     () => resolveGeometryOperationFaceTarget(geometryMirrorPlaneOperationPick),
     [geometryMirrorPlaneOperationPick, resolveGeometryOperationFaceTarget]
   );
+  const geometryViewportMirrorAxis = geometryViewportMirror?.axis;
+  const geometryViewportMirrorPlaneBasis = useMemo(() => {
+    if (!geometryViewportMirrorAxis) return null;
+    if (geometryViewportMirrorAxis === "custom") {
+      const target = geometryMirrorPlaneOperationTarget;
+      const normal = target && vNormalize(target.normal);
+      return target && normal ? { normal, origin: target.point, label: "Picked face" } : null;
+    }
+    const { normal, origin } = geometryConstructionFrame(geometryViewportMirrorAxis, 0);
+    return { normal, origin, label: `${geometryViewportMirrorAxis.toUpperCase()} plane` };
+  }, [geometryMirrorPlaneOperationTarget, geometryViewportMirrorAxis]);
+  const geometryViewportMirrorSourceId = mode === "geometry" && geometryMode === "procedural" &&
+    geometryProceduralPanelTab === "transform" && geometryViewportOperation === "mirror" ? geometryViewportMirror?.sourceId : null;
+  const geometryViewportMirrorSource = useMemo(() => {
+    if (!geometryViewportMirrorSourceId) return null;
+    const resolved = resolveGeometrySceneMeshById(geometryViewportMirrorSourceId);
+    const bounds = resolved && boundsFromPositions(resolved.mesh.positions);
+    if (!resolved || !bounds) return null;
+    return { ...resolved, center: geometrySectionFrameCenter(resolved.object, bounds),
+      size: Math.hypot(...bounds.max.map((limit, index) => limit - bounds.min[index])) };
+  }, [geometryViewportMirrorSourceId, resolveGeometrySceneMeshById]);
+  const geometryViewportMirrorShape = useMemo(() => {
+    const source = geometryViewportMirrorSource;
+    const basis = geometryViewportMirrorPlaneBasis;
+    if (!source || !basis) return null;
+    return computeVertexNormals(reflectGeometryMeshShape(source.mesh, source.object.transform.position, basis.normal));
+  }, [geometryViewportMirrorPlaneBasis, geometryViewportMirrorSource]);
+  const geometryViewportMirrorOffset = geometryViewportMirror?.offset ?? 0;
+  const geometryViewportMirrorPreview = useMemo<GeometryViewerMeshOverride | null>(() => {
+    const source = geometryViewportMirrorSource;
+    const basis = geometryViewportMirrorPlaneBasis;
+    if (!source || !basis || !geometryViewportMirrorShape) return null;
+    const origin = vAdd(basis.origin, vScale(basis.normal, geometryViewportMirrorOffset));
+    const position = reflectGeometryPoint(source.object.transform.position, origin, basis.normal);
+    const id = `mirror-preview-${source.object.id}`;
+    return { ...geometryViewportMirrorShape, id, label: "Mirror preview", transform: { position },
+      opacity: 0.62, wireframe: true, color: 0x0e7490, pickPolicy: "never",
+      renderableMetadata: { objectId: id, pickPolicy: "never" } };
+  }, [geometryViewportMirrorOffset, geometryViewportMirrorPlaneBasis, geometryViewportMirrorShape, geometryViewportMirrorSource]);
   const geometryEdgeOperationTarget = useMemo(
     () => resolveGeometryOperationEdgeTarget(geometryEdgeOperationPick),
     [geometryEdgeOperationPick, resolveGeometryOperationEdgeTarget]
@@ -26309,7 +26410,9 @@ const App: React.FC = () => {
   }, [geometryBooleanPreviewCurveLines, geometryMode]);
   const geometryProceduralMeshOverrides = useMemo<GeometryViewerMeshOverride[] | null>(() => {
     if (geometryMode !== "procedural") return null;
-    const base = geometryPlaneSplitPreview && "previewMeshes" in geometryPlaneSplitPreview
+    const base = geometryViewportMirrorPreview
+      ? [...proceduralMeshSet.meshes.filter(mesh => geometryViewportMirror?.showSource || mesh.id !== geometryViewportMirrorSourceId), geometryViewportMirrorPreview]
+      : geometryPlaneSplitPreview && "previewMeshes" in geometryPlaneSplitPreview
       ? [...proceduralMeshSet.meshes.filter(mesh => mesh.id !== geometryPlaneSplitPreview.object.id), ...geometryPlaneSplitPreview.previewMeshes]
       : geometryBooleanPreviewMeshes.length > 0
         ? [...proceduralMeshSet.meshes, ...geometryBooleanPreviewMeshes]
@@ -26343,6 +26446,9 @@ const App: React.FC = () => {
   }, [
     geometryBooleanPreviewMeshes,
     geometryPlaneSplitPreview,
+    geometryViewportMirror?.showSource,
+    geometryViewportMirrorPreview,
+    geometryViewportMirrorSourceId,
     geometryMode,
     geometrySelectedVariantId,
     geometrySelectedVariantSet,
@@ -34341,6 +34447,7 @@ const App: React.FC = () => {
   const [geometryInspectorPanelTab, setGeometryInspectorPanelTab] = useState<GeometryInspectorPanelTab>("probe");
   const geometryTransformGizmoActive =
     geometryMode === "procedural" &&
+    geometryViewportOperation === null &&
     !geometryCreatePlacementModeActive &&
     geometryProceduralPanelTab !== "demonstrations" &&
     !geometryPrimitivePlacement &&
@@ -61928,6 +62035,7 @@ case "mobius":
 
   const handleSurfaceMeshTopologyGizmoDrag = useCallback(
     (info: SurfaceTopologyGizmoDragInfo) => {
+      if (info.mode === "section") return;
       const selectionType = info.mode === "face" ? "Face" : info.mode === "edge" ? "Edge" : "Vertex";
       const requestedOperation =
         info.mode === "face"
@@ -66242,9 +66350,10 @@ case "mobius":
     }
 
     const toMeshInput = (resolved: NonNullable<ReturnType<typeof resolveGeometrySceneMeshById>>): MeshOperationMeshInput => {
-      const vertexCount = Math.floor(resolved.mesh.positions.length / 3);
+      const mesh = joinCoincidentGeometryMeshVertices(resolved.mesh);
+      const vertexCount = Math.floor(mesh.positions.length / 3);
       const indices =
-        resolved.mesh.indices ??
+        mesh.indices ??
         (() => {
           const seq = new Uint32Array(vertexCount);
           for (let i = 0; i < vertexCount; i += 1) seq[i] = i;
@@ -66252,9 +66361,9 @@ case "mobius":
         })();
       return {
         label: resolved.object.name,
-        positions: resolved.mesh.positions,
+        positions: mesh.positions,
         indices,
-        normals: resolved.mesh.normals ?? null,
+        normals: mesh.normals ?? null,
         source: {
           kind: "geometryObject" as const,
           objectId: resolved.object.id,
@@ -82322,25 +82431,93 @@ case "mobius":
     setGeometryBooleanPreviewMeshes([]);
     setGeometryBooleanPreviewCurveLines([]);
   };
-  const openGeometryBooleanComposer = (operation: "union" | "split") => {
-    const targetId = operation === "split" && geometrySelectedSceneObject?.visible
-      ? geometrySelectedSceneObject.id : geometryBooleanObjectAId;
-    if (operation === "split" || geometryBooleanOperation !== operation) clearGeometryBooleanPreview();
-    setGeometryBooleanOperation(operation);
-    if (operation === "split") {
-      setGeometryBooleanObjectAId(targetId);
-      setGeometrySplitMethod("plane");
-      setGeometryPlaneSplitPreviewRequested(true);
+  const openGeometryViewportSplit = () => {
+    clearGeometryBooleanPreview();
+    setGeometryBooleanOperation("split");
+    setGeometryBooleanObjectAId(geometrySelectedSceneMesh?.id ?? null);
+    setGeometrySplitMethod("plane");
+    setGeometrySplitPlane({ axis: geometryViewportReferences.axis, offset: geometryConstructionPlane.offset });
+    setGeometryPlaneSplitPreviewRequested(true);
+    setGeometryViewportOperation("split");
+  };
+  const changeGeometrySplitMethod = (method: "plane" | "body") => {
+    clearGeometryBooleanPreview();
+    setGeometrySplitMethod(method);
+    if (method === "plane") setGeometryPlaneSplitPreviewRequested(true);
+  };
+  const changeGeometrySplitPlane = (axis: ConstructionPlaneAxis, offset: number) => {
+    setGeometrySplitPlane({ axis, offset });
+    setGeometryBooleanPreviewStatus(null);
+    setGeometryPlaneSplitPreviewRequested(true);
+  };
+  const openGeometrySection = () => {
+    if (!geometrySelectedSceneMesh) {
+      setGeometryCreateActionStatus("Select a mesh-backed body to open a section.");
+      return;
     }
-    const composer = geometryBooleanComposerRef.current;
-    if (!composer) return;
-    composer.open = true;
-    requestAnimationFrame(() => {
-      const focus = operation === "split" ? '[data-testid="geometry-split-composer-hint"]' : "summary";
-      const target = composer.querySelector<HTMLElement>(focus);
-      target?.scrollIntoView({ block: "nearest" });
-      target?.focus({ preventScroll: true });
+    if (geometryViewportOperation === "boolean" || geometryViewportOperation === "split") clearGeometryBooleanPreview();
+    setGeometrySplitPlane(null);
+    const sourceId = geometrySelectedSceneMesh.id;
+    setGeometryProceduralPanelTab("analysis");
+    setGeometrySectionShowCurve(true);
+    setGeometrySectionShowCap(true);
+    setGeometrySectionVolumeView(current => current?.sourceId === sourceId ? current : { sourceId, view: "whole" });
+    setGeometryViewportOperation("section");
+  };
+  const openGeometryViewportMirror = () => {
+    clearGeometryBooleanPreview();
+    setGeometrySplitPlane(null);
+    setGeometryViewportNotice("");
+    setGeometryViewportMirror({
+      sourceId: geometrySelectedSceneMesh?.id ?? "",
+      axis: geometryMirrorPlaneOperationTarget ? "custom" : geometryViewportReferences.axis,
+      offset: geometryMirrorPlaneOperationTarget ? 0 : geometryConstructionPlane.offset,
+      showSource: true,
     });
+    setGeometryViewportOperation("mirror");
+  };
+  const closeGeometryViewportMirror = () => {
+    setGeometryViewportMirror(null);
+    setGeometryViewportOperation(null);
+  };
+  const handleApplyGeometryViewportMirror = () => {
+    const source = geometryViewportMirrorSource?.object;
+    const position = geometryViewportMirrorPreview?.transform?.position;
+    const basis = geometryViewportMirrorPlaneBasis;
+    if (!source || !position || !basis || !geometryViewportMirror || !geometryViewportMirrorShape || geometryLockedObjectIds.has(source.id)) return;
+    const id = makeId();
+    const name = `${source.name} mirror copy`;
+    const parameters = `${basis.label}, offset ${formatHistoryNumber(geometryViewportMirror.offset)}`;
+    const promoted = promoteGeometryToMesh({
+      mesh: toDetachedMeshData(geometryViewportMirrorShape, name),
+      sourceGeometryId: source.id,
+      sourceGeometryKind: "mesh" in source ? "dataset-object" : "procedural-object",
+      sourceRevision: geometryObjectRevisionById[source.id] ?? 0,
+      sourceOperationHistory: [`Mirror copy across ${parameters}`],
+      promotionMode: "editable_mesh_object",
+      traceMeshId: id,
+    });
+    const copy: GeometryDatasetMeshObject = {
+      id, name, mesh: promoted.mesh, visible: true,
+      transform: { position, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      material: normalizeGeometryMaterial(source.material),
+      promotion: promoted.metadata,
+    };
+    queueGeometryHistoryIntent(id, {
+      action: "mirror-copy", label: "Mirror copy", operationType: "Mirror", target: source.name, parameters,
+      destructive: false, sourceObjectId: source.id, sourceObjectName: source.name,
+    });
+    const hideSource = !geometryViewportMirror.showSource;
+    if (hideSource && !("mesh" in source)) {
+      setGeometryObjects(previous => previous.map(entry => entry.id === source.id ? { ...entry, visible: false } : entry));
+    }
+    setGeometryDatasetMeshObjects(previous => [copy, ...(hideSource && "mesh" in source
+      ? previous.map(entry => entry.id === source.id ? { ...entry, visible: false } : entry) : previous)]);
+    setGeometrySelectedObjectId(id);
+    setGeometryProceduralPick(null);
+    setGeometryProceduralHoverPick(null);
+    setGeometryViewportNotice(`Created ${name}.`);
+    closeGeometryViewportMirror();
   };
   const handleApplyGeometryPlaneSplit = () => {
     if (!geometryPlaneSplitPreview || "reason" in geometryPlaneSplitPreview || geometryPlaneSplitLocked) return;
@@ -82366,6 +82543,12 @@ case "mobius":
     const transformMode = geometryModifyGizmoModes[modifyCommand.id];
     if (transformMode) {
       if (geometryModifyTransformUnavailableReason) return;
+      if (geometryViewportOperation === "mirror") closeGeometryViewportMirror();
+      if (geometryViewportOperation === "boolean" || geometryViewportOperation === "split") {
+        setGeometryViewportOperation(null);
+        clearGeometryBooleanPreview();
+        setGeometrySplitPlane(null);
+      }
       if (geometryRightPanelTab === "selection" && geometryProbeSelectionMode !== "object") {
         handleGeometryPickModeChange("object");
       }
@@ -82411,17 +82594,26 @@ case "mobius":
         setGeometryCreateActionStatus("Intersection is open in Construct / Derived; choose the second source to preview and commit.");
         return;
       case "body-boolean":
-        openGeometryBooleanComposer("union");
+        clearGeometryBooleanPreview();
+        setGeometryViewportMirror(null);
+        setGeometrySplitPlane(null);
+        setGeometryBooleanOperation("union");
+        setGeometryBooleanObjectAId(geometrySelectedSceneMesh?.id ?? null);
+        if (!geometryBooleanObjectOptions.some(({ id, visible }) => visible && id === geometryBooleanObjectBId && id !== geometrySelectedSceneMesh?.id)) {
+          setGeometryBooleanObjectBId(geometryBooleanObjectOptions.find(({ id, visible }) => visible && id !== geometrySelectedSceneMesh?.id)?.id ?? null);
+        }
+        setGeometryViewportOperation("boolean");
         return;
       case "body-split":
-        openGeometryBooleanComposer("split");
+        setGeometryViewportMirror(null);
+        openGeometryViewportSplit();
         return;
       case "body-section":
-        setGeometryProceduralPanelTab("analysis");
-        setGeometryCreateActionStatus("Section controls are open for the selected body.");
+        setGeometryViewportMirror(null);
+        openGeometrySection();
         return;
       case "body-mirror":
-        handleMirrorSelectedConstructionOperation();
+        openGeometryViewportMirror();
         return;
       case "reference-rebuild":
         setGeometryProceduralPanelTab("object");
@@ -87124,6 +87316,59 @@ case "mobius":
     geometryPrimitivePlacement, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePreviewPose,
     geometrySelectedSceneObject, resolveGeometrySceneMeshById, geometryConstructionPlane, geometryProceduralPick]);
   const showGeometryPickHighlights = !geometrySectionCutaway && !geometryEvidenceRendering;
+  const geometrySectionPanelVisible = geometryViewportOperation === "section" && geometryProceduralPanelTab === "analysis" && !cleanScreenshotActive;
+  const geometryBooleanPanelVisible = geometryViewportOperation === "boolean" && geometryProceduralPanelTab === "transform" &&
+    geometryBooleanOperation !== "split" && !cleanScreenshotActive;
+  const geometrySplitPanelVisible = geometryViewportOperation === "split" && geometryProceduralPanelTab === "transform" &&
+    geometryBooleanOperation === "split" && !cleanScreenshotActive;
+  const geometryMirrorPanelVisible = geometryViewportOperation === "mirror" && geometryProceduralPanelTab === "transform" && !cleanScreenshotActive;
+  const geometryViewportOperationVisible = geometrySectionPanelVisible || geometryBooleanPanelVisible || geometrySplitPanelVisible || geometryMirrorPanelVisible;
+  const geometrySectionHandle = useMemo<SurfaceTopologyGizmoTarget | null>(() => {
+    if (!geometrySectionPanelVisible || !geometrySectionPreview ||
+        (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))) return null;
+    return {
+      enabled: true, mode: "section", origin: geometrySectionPreview.planeOrigin, axis: geometrySectionPreview.normal,
+      length: geometrySectionPreview.planeSize * 0.6, color: 0x8b35d0,
+    };
+  }, [geometrySectionCustomNormal, geometrySectionPanelVisible, geometrySectionPlanePreset, geometrySectionPreview]);
+  const geometrySplitControl = useMemo(() => {
+    if (!geometrySplitPanelVisible || !geometryPlaneSplitActive || !geometryPlaneSplitSource || "reason" in geometryPlaneSplitSource) return null;
+    const { center, size, object } = geometryPlaneSplitSource;
+    const { origin, normal, offset } = geometrySplitFrame;
+    return geometryViewportPlaneControl(object.id, center, size, origin, normal, offset);
+  }, [geometryPlaneSplitActive, geometryPlaneSplitSource, geometrySplitFrame, geometrySplitPanelVisible]);
+  const geometryMirrorControl = useMemo(() => {
+    const source = geometryViewportMirrorSource;
+    const basis = geometryViewportMirrorPlaneBasis;
+    if (!geometryMirrorPanelVisible || !source || !basis) return null;
+    const origin = vAdd(basis.origin, vScale(basis.normal, geometryViewportMirrorOffset));
+    return geometryViewportPlaneControl(source.object.id, source.center, source.size, origin, basis.normal, geometryViewportMirrorOffset);
+  }, [geometryMirrorPanelVisible, geometryViewportMirrorOffset, geometryViewportMirrorPlaneBasis, geometryViewportMirrorSource]);
+  const startGeometryPlaneDrag = () => {
+    if (geometryMirrorControl) {
+      geometryPlaneDrag.current = { tool: "mirror", sourceId: geometryMirrorControl.sourceId, offset: geometryViewportMirrorOffset,
+        min: geometryMirrorControl.min, max: geometryMirrorControl.max };
+    } else if (geometrySplitControl) {
+      geometryPlaneDrag.current = { tool: "split", sourceId: geometrySplitControl.sourceId, offset: geometrySplitFrame.offset,
+        min: geometrySplitControl.min, max: geometrySplitControl.max };
+    } else if (geometrySectionHandle && geometrySelectedSceneMesh && geometrySectionPreview) {
+      const limit = Math.max(geometrySectionPreview.offsetRange, Math.abs(geometrySectionPlaneOffset));
+      geometryPlaneDrag.current = { tool: "section", sourceId: geometrySelectedSceneMesh.id, offset: geometrySectionPlaneOffset,
+        min: -limit, max: limit };
+    }
+  };
+  const updateGeometryPlaneDrag = (info: SurfaceTopologyGizmoDragInfo) => {
+    const drag = geometryPlaneDrag.current;
+    if (!drag || !Number.isFinite(info.distance)) return;
+    const offset = Number(clampNumber(drag.offset + info.distance, drag.min, drag.max).toPrecision(8));
+    if (drag.tool === "section" && geometrySectionHandle && drag.sourceId === geometrySelectedSceneMesh?.id) {
+      setGeometrySectionPlaneOffset(offset);
+    } else if (drag.tool === "split" && drag.sourceId === geometrySplitControl?.sourceId && offset !== geometrySplitFrame.offset) {
+      changeGeometrySplitPlane(geometrySplitPlaneAxis, offset);
+    } else if (drag.tool === "mirror" && drag.sourceId === geometryMirrorControl?.sourceId && offset !== geometryViewportMirrorOffset) {
+      setGeometryViewportMirror(current => current ? { ...current, offset } : current);
+    }
+  };
   const geometryViewportPersistentMeshes = useMemo(() => [
     ...(geometrySectionCutaway?.cap ?? geometrySectionCap ?? []),
     ...(geometryViewportConstructionLayers?.meshes ?? []),
@@ -87131,11 +87376,13 @@ case "mobius":
   ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers,
     showGeometryPickHighlights, geometryPickHighlights.meshGroups]);
   const geometryViewportPersistentLines = useMemo(() => [
-    ...(geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
+    ...(geometrySectionPanelVisible || geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
+    ...(geometrySplitControl ? [geometrySplitControl.outline] : []),
+    ...(geometryMirrorControl ? [geometryMirrorControl.outline] : []),
     ...(geometryViewportConstructionLayers?.lines ?? []),
     ...(geometryViewportSelection?.lines ?? []),
     ...(showGeometryPickHighlights ? geometryPickHighlights.polylineGroups : []),
-  ], [geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers,
+  ], [geometrySectionPanelVisible, geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometrySplitControl, geometryMirrorControl, geometryViewportConstructionLayers,
     geometryViewportSelection, showGeometryPickHighlights, geometryPickHighlights.polylineGroups]);
   const geometryViewportPersistentPoints = useMemo(() => [
     ...(geometryNotePointSets ?? []), ...(geometryViewportConstructionLayers?.points ?? []), ...(geometryViewportSelection?.points ?? []),
@@ -104825,9 +105072,8 @@ case "mobius":
                       />
 
                       <details
-                        ref={geometryBooleanComposerRef}
                         onToggle={event => {
-                          if (!event.currentTarget.open) setGeometryPlaneSplitPreviewRequested(false);
+                          if (!event.currentTarget.open && geometryViewportOperation !== "split") setGeometryPlaneSplitPreviewRequested(false);
                         }}
                         style={{
                           border: "1px solid #dbe4f0",
@@ -104843,7 +105089,7 @@ case "mobius":
                           {geometryBodySplitActive && (
                             <div data-testid="geometry-split-composer-hint" role="status" tabIndex={-1} style={{ fontSize: 11, color: "#334155" }}>
                               {geometryPlaneSplitActive
-                                ? `${geometryConstructionPlane.label}. Apply split creates two solids.`
+                                ? `${geometrySplitFrame.label}. Apply split creates two solids.`
                                 : geometrySplitCutterOptions.length
                                 ? "Choose an intersecting solid as the cutter, then select Preview split."
                                 : "Add a second visible solid to use as the cutter."}
@@ -104914,12 +105160,7 @@ case "mobius":
                           {geometryBodySplitActive && (
                             <label style={{ display: "grid", gap: 3, fontSize: 11 }}>
                               Split with
-                              <select value={geometrySplitMethod} onChange={(event) => {
-                                clearGeometryBooleanPreview();
-                                const method = event.target.value as "plane" | "body";
-                                setGeometrySplitMethod(method);
-                                if (method === "plane") setGeometryPlaneSplitPreviewRequested(true);
-                              }}>
+                              <select value={geometrySplitMethod} onChange={event => changeGeometrySplitMethod(event.currentTarget.value as "plane" | "body")}>
                                 <option value="plane">Construction plane</option>
                                 <option value="body">Cutter body</option>
                               </select>
@@ -109432,11 +109673,7 @@ case "mobius":
                           source={geometrySelectedSceneMesh?.label ?? null}
                           sectionActive={sectionVolumesEnabled && geometrySectionShowCurve && geometrySectionShowCap}
                           onSection={() => {
-                            if (!geometrySelectedSceneMesh) return;
-                            const sourceId = geometrySelectedSceneMesh.id;
-                            setGeometrySectionShowCurve(true);
-                            setGeometrySectionShowCap(true);
-                            setGeometrySectionVolumeView(current => current?.sourceId === sourceId ? current : { sourceId, view: "whole" });
+                            openGeometrySection();
                             focusGeometryJourneyTool('[data-testid="geometry-section-volume-target"]');
                           }} />
                         {geometryEvidencePanel}
@@ -114107,14 +114344,22 @@ case "mobius":
                   onGizmoTransform={geometryMode === "procedural" ? handleProceduralGizmoTransform : undefined}
                   previewGizmoTransform={geometryMode === "procedural" && !geometrySectionCutaway && !geometryEvidenceRendering}
                   topologyGizmo={
-                    geometryMode === "procedural" && !geometryTransformGizmoActive ? geometryTopologyGizmoTarget : null
+                    geometryMode === "procedural" ? geometryMirrorControl?.handle ?? geometrySplitControl?.handle ?? geometrySectionHandle ??
+                      (geometryViewportOperation === null && !geometryTransformGizmoActive ? geometryTopologyGizmoTarget : null) : null
                   }
-                  onTopologyGizmoDrag={
-                    geometryMode === "procedural" ? handleGeometryTopologyGizmoDrag : undefined
-                  }
-                  onTopologyGizmoDragEnd={
-                    geometryMode === "procedural" ? handleGeometryTopologyGizmoDragEnd : undefined
-                  }
+                  onTopologyGizmoDragStart={info => {
+                    if (info.mode === "section") startGeometryPlaneDrag();
+                  }}
+                  onTopologyGizmoDrag={geometryMode === "procedural" ? info => {
+                    if (info.mode === "section") updateGeometryPlaneDrag(info);
+                    else handleGeometryTopologyGizmoDrag(info);
+                  } : undefined}
+                  onTopologyGizmoDragEnd={geometryMode === "procedural" ? info => {
+                    if (info.mode === "section") {
+                      updateGeometryPlaneDrag(info);
+                      geometryPlaneDrag.current = null;
+                    } else handleGeometryTopologyGizmoDragEnd(info);
+                  } : undefined}
                   pickEnabled={
                     geometryMode === "procedural"
                       ? geometryProceduralPanelTab !== "demonstrations"
@@ -114167,6 +114412,92 @@ case "mobius":
                 />
                   {geometryMode === "procedural" && !cleanScreenshotActive && (
                     <>
+                      {geometrySectionPanelVisible && geometrySectionPreview && geometrySelectedSceneMesh && (
+                        <GeometryViewportSectionPanel
+                          source={geometrySelectedSceneMesh.label} plane={geometrySectionPlanePreset} offset={geometrySectionPlaneOffset}
+                          area={geometrySectionPreview.section.area === null ? null : `${formatSectionArea(geometrySectionPreview.section.area)} units²`}
+                          intersects={geometrySectionPreview.section.segmentCount > 0} view={sectionVolumeView ?? "whole"}
+                          onView={geometrySectionVolumes && "shell" in geometrySectionVolumes ? view => {
+                            setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view });
+                          } : undefined}
+                          onPlane={setGeometrySectionPlanePreset} onOffset={setGeometrySectionPlaneOffset}
+                          onClose={() => setGeometryViewportOperation(null)} />
+                      )}
+                      {geometryBooleanPanelVisible && (
+                        <GeometryViewportBooleanPanel
+                          objects={geometryBooleanObjectOptions} objectA={geometryBooleanObjectAId} objectB={geometryBooleanObjectBId}
+                          operation={geometryBooleanOperation} solver={geometryBooleanSolver}
+                          status={geometryBooleanPreviewStatus} warnings={geometryBooleanPreviewWarnings}
+                          busy={geometryBooleanBusy || meshOperationBusy} onPreview={handlePreviewGeometryBoolean}
+                          onApply={() => void handleApplyGeometryBoolean()}
+                          onOperand={(role, id) => {
+                            clearGeometryBooleanPreview();
+                            if (role === "a") setGeometryBooleanObjectAId(id);
+                            else setGeometryBooleanObjectBId(id);
+                          }}
+                          onOperation={operation => {
+                            clearGeometryBooleanPreview();
+                            if (operation === "imprint" && geometryBooleanSolver === "robust") setGeometryBooleanSolver("auto");
+                            setGeometryBooleanOperation(operation);
+                          }}
+                          onSolver={setGeometryBooleanSolver}
+                          onDetails={() => focusGeometryJourneyTool('[data-testid="geometry-boolean-composer-operation"]')}
+                          onClose={() => {
+                            clearGeometryBooleanPreview();
+                            setGeometryViewportOperation(null);
+                          }} />
+                      )}
+                      {geometrySplitPanelVisible && (
+                        <GeometryViewportSplitPanel objects={geometryBooleanObjectOptions}
+                          objectA={geometryBooleanObjectAId} objectB={geometrySplitCutterId} method={geometrySplitMethod}
+                          plane={geometrySplitPlaneAxis} offset={geometrySplitFrame.offset}
+                          previewActive={geometryPlaneSplitPreviewRequested} status={geometryBooleanPreviewStatus}
+                          volumes={geometryPlaneSplitPreview && "volumes" in geometryPlaneSplitPreview ? geometryPlaneSplitPreview.volumes : undefined}
+                          error={geometryPlaneSplitPreview && "reason" in geometryPlaneSplitPreview ? geometryPlaneSplitPreview.reason :
+                            geometryPlaneSplitLocked && geometryPlaneSplitActive ? "Unlock the body to apply the split." : undefined}
+                          warnings={geometryBooleanPreviewWarnings}
+                          onOperand={(role, id) => {
+                            clearGeometryBooleanPreview();
+                            if (role === "a") {
+                              setGeometryBooleanObjectAId(id);
+                              if (geometryPlaneSplitActive) setGeometryPlaneSplitPreviewRequested(true);
+                            } else setGeometryBooleanObjectBId(id);
+                          }}
+                          onMethod={changeGeometrySplitMethod}
+                          onPlane={axis => changeGeometrySplitPlane(axis, geometryPlaneSplitSource && !("reason" in geometryPlaneSplitSource)
+                            ? geometryPlaneSplitSource.center[geometryConstructionFrame(axis, 0).heightKey] : geometrySplitFrame.offset)}
+                          onOffset={offset => changeGeometrySplitPlane(geometrySplitPlaneAxis, offset)}
+                          onCenter={geometrySplitControl ? () => changeGeometrySplitPlane(geometrySplitPlaneAxis, geometrySplitControl.centerOffset) : undefined}
+                          onPreview={geometryPlaneSplitActive ? () => {
+                            clearGeometryBooleanPreview();
+                            setGeometryPlaneSplitPreviewRequested(!geometryPlaneSplitPreviewRequested);
+                          } : handlePreviewGeometryBoolean}
+                          onApply={geometryPlaneSplitPreview && "pieces" in geometryPlaneSplitPreview && !geometryPlaneSplitLocked
+                            ? handleApplyGeometryPlaneSplit : undefined}
+                          onDetails={() => focusGeometryJourneyTool('[data-testid="geometry-split-composer-hint"]')}
+                          onClose={() => {
+                            clearGeometryBooleanPreview();
+                            setGeometrySplitPlane(null);
+                            setGeometryViewportOperation(null);
+                          }} />
+                      )}
+                      {geometryMirrorPanelVisible && geometryViewportMirror && (
+                        <GeometryViewportMirrorPanel objects={geometryBooleanObjectOptions}
+                          source={geometryViewportMirror.sourceId} plane={geometryViewportMirror.axis}
+                          offset={geometryViewportMirror.offset} showSource={geometryViewportMirror.showSource}
+                          pickedFace={!!geometryMirrorPlaneOperationTarget}
+                          error={!geometryViewportMirrorSource ? "Choose a visible mesh-backed body to mirror." :
+                            !geometryViewportMirrorPlaneBasis ? "Choose an available mirror plane." :
+                            geometryLockedObjectIds.has(geometryViewportMirrorSource.object.id) ? "Unlock the body to apply the mirror." : undefined}
+                          onSource={sourceId => setGeometryViewportMirror(current => current ? { ...current, sourceId } : current)}
+                          onPlane={axis => setGeometryViewportMirror(current => current ? { ...current, axis,
+                            offset: axis === geometryViewportReferences.axis ? geometryConstructionPlane.offset : 0 } : current)}
+                          onOffset={offset => setGeometryViewportMirror(current => current ? { ...current, offset } : current)}
+                          onShowSource={showSource => setGeometryViewportMirror(current => current ? { ...current, showSource } : current)}
+                          onApply={geometryViewportMirrorPreview && !geometryLockedObjectIds.has(geometryViewportMirror.sourceId)
+                            ? handleApplyGeometryViewportMirror : undefined}
+                          onClose={closeGeometryViewportMirror} />
+                      )}
                       <GeometryReferenceReadout frame={geometryConstructionPlane} refs={geometryViewportReferences} cell={geometryViewportActiveCell} />
                       {geometryViewportSelection?.readout && geometryViewportReferences.flags.label && !geometryPrimitivePlacement && (
                         <GeometrySelectionReadout key={geometrySelectedObjectId} selection={geometryViewportSelection.readout} />
@@ -114369,7 +114700,7 @@ case "mobius":
                     {geometrySelectionBreadcrumb}
                   </div>
                 )}
-                {!geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
+                {!geometryViewportOperationVisible && !geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
                   <ContextualViewportPreviewBadge
                     testId="geometry-viewport-command-preview"
                     preview={geometryVisibleContextualViewportPreview}
@@ -114394,7 +114725,7 @@ case "mobius":
                     }}
                   />
                 )}
-                {!geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" &&
+                {!geometryViewportOperationVisible && !geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" &&
                   geometryProbeSelectionMode === "object" &&
                   !!geometrySelectedSceneObject &&
                   !cleanScreenshotActive && (
