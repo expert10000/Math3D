@@ -398,7 +398,7 @@ test("Notebook preserves the selected Factor operation",async({page})=>{
   await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
 });
 
-test("GC-06 reviews the second layer as an editable parametric snapshot",async({page})=>{
+test("GC-06 reviews the second layer as an editable parametric snapshot and GC-24 replays the study",async({page})=>{
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
   const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
@@ -416,6 +416,21 @@ test("GC-06 reviews the second layer as an editable parametric snapshot",async({
   await editor.getByRole("button",{name:"Preview",exact:true}).click();
   await editor.getByRole("button",{name:"Create graph",exact:true}).click();
   await expect(page.getByRole("button",{name:"Select Lab circle",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Select Lab circle",exact:true}).click();
+  await page.getByText("Linked trace study",{exact:true}).click();
+  const action=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  await action("Preview capture");
+  await expect(page.getByText(/Sampled length 6\.283/)).toBeVisible();
+  await action("Keep study");
+  await action("Preview freeze");
+  await action("Keep study");
+  const download=page.waitForEvent("download");
+  await action("Save history");
+  const path=await (await download).path();
+  await action("Undo study");
+  await expect(page.getByText(/capture · linked/)).toBeVisible();
+  await page.getByLabel("Reopen study").setInputFiles(path!);
+  await expect(page.getByText(/freeze · frozen/)).toBeVisible();
 });
 
 async function openSession(page:import("@playwright/test").Page){

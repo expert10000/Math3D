@@ -1000,3 +1000,30 @@ Run `npm run math:wolfram -- --allow-wolfram --definitions --sessionplots` with 
 - D-41 compares 21 values covering ordinates, slopes, domain endpoints and the proposed width. Wolfram supplies mathematical reference values. The native tests separately verify rendering gaps, box placement, selection and Scene Script equivalence.
 
 The replay recomputes native values and checks a tolerance of 1e-10. Passing native fixture tests alone does not establish a live Wolfram comparison.
+
+### GC-19–24 · Graph and Curves qualification
+
+Run `node tools/math/curveAcceptance.mjs` after installing the root and renderer dependencies.
+Use `npm run build:web` and add `--web` for Chromium. Each candidate gets a manifest and
+logs in `output/curve-acceptance/<commit>`. Repeat on the integrated revision.
+The Atlas comparison retains 169 object rows across 149 entries. The 154 explicit,
+parametric and polar promotions retain endpoint flags. The remaining 15 implicit cases
+require component selection and use their own snapshots.
+
+Try `ParametricPlot[{Cos[t],Sin[t]},{t,0,2 Pi}]`, review the layer in Graph, then
+open Linked trace study in the inspector. Preview and keep a trace, freeze it, export
+history and undo. Reopen validates each record against its stored document offline.
+These archives are separate from the main project file. Refresh follows the original
+document and tracked ID. Fork creates a new study ID. Detach keeps source provenance.
+The trace is a sampled chord sum. Refinement differences are diagnostics and sampled
+gaps cannot exclude every hidden discontinuity. The envelope helper covers the bounded
+parabola tangent family only.
+
+For a separate activated-kernel comparison run
+`npm run math:wolfram -- --allow-wolfram --curveinvariants`. Keep the receipt and
+complete manifest together. Imported comparisons are numerical observations.
+For an implicit integer polynomial, use Exact plane curve to request Docker Sage.
+The operation returns real algebraic points, tangent multiplicities and slopes over AA.
+The whole-equation result does not certify membership in a particular sampled walk.
+No optional service is invoked by a slider or preview. Installed apps, physical touch,
+locale coverage, live providers and machine-specific interaction limits require separate runs.

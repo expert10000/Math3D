@@ -111,7 +111,7 @@ jobs:
           done
       - name: PS-12 native and report regression fixtures
         working-directory: renderer
-        run: npm test -- src/graph2d/graph2dParametric*.test.ts src/graph2d/graph2dSingularity*.test.ts src/graph2d/graph2dReport*.test.ts src/graph2d/GraphReportSingularityOverlay.test.tsx
+        run: npm test -- src/graph2d/graph2dParametric*.test.ts src/graph2d/graph2dSingularity*.test.ts src/graph2d/graph2dReport*.test.ts src/graph2d/GraphReportSingularityOverlay.test.tsx src/graph2d/curveTrace.test.ts src/graph2d/planeCurveEvidence.test.ts src/graph2d/previewSampling.test.ts src/kernel/curveReference.test.ts
       - run: npm run build:web
       - name: Record tested source
         run: mkdir -p scope-evidence && git rev-parse HEAD > scope-evidence/source.txt
