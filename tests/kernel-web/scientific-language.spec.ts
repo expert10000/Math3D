@@ -206,3 +206,14 @@ test("MK-I86–89 send a custom chart probe to Surface", async ({page})=>{
   await expect(bar).toHaveCount(0);
   await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed","true");
 });
+
+test("MK-I86–89 admit saddle and cylinder studies through the command bar", async ({page})=>{
+  const {bar,submit}=await commands(page);
+  for(const [input,kind] of [["M3DSaddle[1/2]","saddle"],["Cylinder[1]","cylinder"]]){
+    await submit("M3DSurfaceMeshStudy["+input+",33]");
+    const panel=bar.getByRole("region",{name:"Surface mesh comparison"});
+    await expect(panel).toContainText("Curvature · "+kind);
+    await expect(panel).toContainText("49 shared interior probes");
+    await expect(panel.getByLabel("Linked curvature probe")).toContainText("compared");
+  }
+});

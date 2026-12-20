@@ -1,5 +1,10 @@
 import { it, expect } from "vitest";
-import { surfaceMeshExamples, surfaceMeshStudy, runLanguageCommand } from "@math3d/core";
+import {
+  createLanguageSession,
+  surfaceMeshExamples,
+  surfaceMeshStudy,
+  runLanguageCommand,
+} from "@math3d/core";
 
 it("N103 welds sphere poles and seam and converges to closed area and volume", () => {
   const { levels, report } = surfaceMeshStudy(surfaceMeshExamples[0]);
@@ -53,4 +58,19 @@ it("N106 runs custom charts via the language, rejects bad resolutions, singular 
   ])
     expect(() => runLanguageCommand("M3DSurfaceMeshStudy[" + s + "]")).toThrow();
   expect(() => surfaceMeshStudy(surfaceMeshExamples[0], AbortSignal.abort())).toThrow(/cancelled/);
+});
+
+it("plans every surface example in the same session used by Kernel Lab", () => {
+  for (const command of surfaceMeshExamples) {
+    expect(createLanguageSession().run(command).value).toMatchObject({
+      kind: "Scientific",
+      head: "M3DSurfaceMeshStudy",
+    });
+  }
+  for (const bad of [
+    "M3DSaddle[1]",
+    "M3DSurfaceMeshStudy[M3DSaddle[1,2],9]",
+    "M3DSurfaceMeshStudy[M3DSaddle[Run[1]],9]",
+  ])
+    expect(() => createLanguageSession().run(bad)).toThrow();
 });
