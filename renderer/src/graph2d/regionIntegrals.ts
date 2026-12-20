@@ -1,0 +1,29 @@
+import {curveTerms} from "./planeCurveEvidence"
+import {traceLoops} from "./regionTopology"
+import {integrateRegion,type Region} from "./regionStudy"
+import {boundImplicitArea} from "./implicitArea"
+type Terms=ReturnType<typeof curveTerms>
+function polynomial(s:string):Terms{
+ if(typeof s!=="string"||s.length>160)throw Error("Use at most 160 characters per polynomial")
+ return s.trim()==="0"?[]:curveTerms(s)
+}
+// Integrate monomials analytically along each cell axis. Precompute powers
+// once so high degree polynomials do not multiply the grid allocation.
+function moments(r:Region){
+ const [x,y]=r.world([0,0]),[u,v]=r.world([1,1])
+ const axis=(a:number,h:number)=>Array.from({length:r.grid},(_,i)=>Array.from({length:10},(_,k)=>((a+(i+1)*h)**(k+1)-(a+i*h)**(k+1))/(k+1)))
+ const xs=axis(x,u-x),ys=axis(y,v-y)
+ const cache=new Map<number,number>()
+ function monomial(i:number,j:number){
+ const key=i*10+j
+ if(cache.has(key))return cache.get(key)!
+ let sum=0
+ for(let k=0;k<r.mask.length;k++)if(r.mask[k])sum+=xs[k%r.grid][i]*ys[Math.floor(k/r.grid)][j]
+ cache.set(key,sum);return sum
+ }
+ return (terms:Terms,i=0,j=0)=>terms.reduce((s,[a,b,c])=>s+c*monomial(a+i,b+j),0)
+}
+export function densityIntegral(r:Region,source:string){
+ const f=polynomial(source),integrate=moments(r)
+ return {integral:integrate(f),firstX:integrate(f,1,0),firstY:integrate(f,0,1)}
+}
