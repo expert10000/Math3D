@@ -154,6 +154,8 @@ const programs = new Map<string, [string, string, number, number]>([
   ["M3DBox", ["M3DBox[{x,y,z},properties…]", 'M3DBox[{1,2,3},"Color"->"#ff0000"]', 1, 6]],
   ["M3DSceneAdd", ["M3DSceneAdd[id,box]", 'M3DSceneAdd["box1",M3DBox[{1,2,3}]]', 2, 2]],
   ["M3DSceneSet", ["M3DSceneSet[id,properties…]", 'M3DSceneSet["box1","Width"->4]', 2, 6]],
+  ["M3DSceneClear", ["M3DSceneClear[]", "M3DSceneClear[]", 0, 0]],
+  ["M3DSceneDelete", ["M3DSceneDelete[id]", 'M3DSceneDelete["box1"]', 1, 1]],
   ...["M3DSceneShow", "M3DSceneHide", "M3DSelect"].map((head): [string, [string, string, number, number]] => [
     head,
     [head + "[id]", head + '["box1"]', 1, 1],

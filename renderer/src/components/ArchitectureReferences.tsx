@@ -3,6 +3,14 @@ import {nativeReference,readReferenceFile,referenceTolerance,type ReferenceKind}
 
 type LabTarget="spectral"|"density"|"commands";
 const experiments={
+  scenebounds:{title:"D-44 · Scene Script bounds",input:"Nine translated Scene Script boxes with width 1 + x²",detail:"Compare the lower and upper corners of the generated Geometry meshes after translation.",
+    native:"Scene Script projection and procedural box meshes",external:"Cuboid and RegionBounds",lab:"Commands"},
+  journeyroots:{title:"D-45 · Journey roots",input:"Algebra Journey with a cubic and its derivative",detail:"Compare derivative coefficients, exact real roots, plotted values and slopes.",
+    native:"Translated Journey plan and curve probes",external:"D, Solve and CoefficientList",lab:"Commands"},
+  boxmetrics:{title:"D-42 · Box measurements",input:"Nine procedural boxes with width 1 + 2x²",detail:"Compare volume, surface area and space diagonal after applying the program to an isolated scene.",
+    native:"Committed box dimensions and solid measures",external:"Cuboid, Volume, SurfaceArea and Norm",lab:"Commands"},
+  programplots:{title:"D-43 · Derivative tangents",input:"Quartic derivative and box dimensions",detail:"Compare curve ordinates, tangent slopes and intercepts, then check all three box dimensions.",
+    native:"Committed dimensions and native graph probes",external:"D and exact substitution",lab:"Commands"},
   definitions:{title:"D-40 · Session definitions",input:"An immediate derivative and a reassigned polynomial",detail:"Compare the original formula, the saved derivative and the new formula at nine points.",
     native:"Session snapshots and single-rule replacement",external:"Set, D and ReplaceAll",lab:"Commands"},
   sessionplots:{title:"D-41 · Plot and box width",input:"A derivative plot and a box dimension",detail:"Compare graph ordinates, tangents, interval endpoints and the proposed width before scene edits.",
@@ -56,7 +64,7 @@ export function ArchitectureReferences({open,symbolic=false,surfaces=false,graph
   const [kind,choose]=useState<ReferenceKind>(symbolic?"derivatives":solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
   return <section className="arch-ref" aria-label={symbolic?"Symbolic reference checks":solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(symbolic?["derivatives","polynomials","reductions","rationals","definitions","sessionplots"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols","curveinvariants"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(symbolic?["derivatives","polynomials","reductions","rationals","definitions","sessionplots","boxmetrics","programplots","scenebounds","journeyroots"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols","curveinvariants"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>
@@ -95,7 +103,7 @@ function Experiment({kind,open}:{kind:ReferenceKind;open?: (kind:LabTarget)=>voi
   return <>
     <div className="arch-ref-flow">
       <article><h3>1 · Input</h3><strong>{info.input}</strong><p>{info.detail}</p>
-        <small>{kind==="definitions"||kind==="sessionplots"||kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
+        <small>{kind==="scenebounds"||kind==="journeyroots"||kind==="boxmetrics"||kind==="programplots"||kind==="definitions"||kind==="sessionplots"||kind==="rationals"||kind==="reductions"||kind==="derivatives"||kind==="polynomials"?"x":kind==="solids3d"?"Size":kind==="transforms3d"?"Angle / π":kind==="graphcontrols"?"Control":kind==="spectral"?"Time":kind==="channels"?"Strength":kind==="gates"?"Stage":info.lab==="Commands"?"Parameter fraction":"Noise"} · {native.grid.map(display).join(" · ")}</small></article>
       <article><h3>2 · Native</h3><p>{info.native}</p><p>{count} real values · basis {native.basis.join(", ")}</p>
         {open&&<button type="button" onClick={()=>open(info.lab==="Commands"?"commands":kind==="spectral"?"spectral":"density")}>Open {info.lab}{info.lab==="Commands"?"":" example"}</button>}</article>
       <article><h3>3 · Wolfram</h3><p>{info.external}</p><code>npm run math:wolfram -- --allow-wolfram --{kind}</code>
