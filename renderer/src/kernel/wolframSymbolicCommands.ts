@@ -1,6 +1,8 @@
-import { runLanguageCommand, probeSymbolic } from "@math3d/core";
+import { createLanguageSession, prepareNativeCurve, runLanguageCommand, probeSymbolic } from "@math3d/core";
 
-export function symbolicFixture(kind: "derivatives" | "polynomials" | "reductions" | "rationals") {
+export function symbolicFixture(
+  kind: "definitions" | "sessionplots" | "derivatives" | "polynomials" | "reductions" | "rationals",
+) {
   const grid = Array.from({ length: 9 }, (_, i) => (i - 4) / 2);
   const series: Record<string, number[]> = {};
   function samples(source: string, points = grid) {
@@ -9,7 +11,42 @@ export function symbolicFixture(kind: "derivatives" | "polynomials" | "reduction
       throw Error("Expected symbolic result");
     return points.map((x) => probeSymbolic(value, x));
   }
-  if (kind === "derivatives") {
+  if (kind === "definitions" || kind === "sessionplots") {
+    const session = createLanguageSession();
+    session.run("f=x^3-3*x+1; d=D[f,x]; w=d /. x->2;");
+    if (kind === "definitions") {
+      function at(name: string, i: number) {
+        const { value } = session.run(name + " /. x -> (" + (i - 4) + "/2)");
+        if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "Symbolic")
+          throw Error("Expected replacement");
+        return probeSymbolic(value, 0);
+      }
+      series.original = grid.map((_, i) => at("f", i));
+      session.run("f=x^2;");
+      series.snapshot = grid.map((_, i) => at("d", i));
+      series.redefined = grid.map((_, i) => at("f", i));
+    } else {
+      const { value, effects } = session.run('M3DSceneSet["box1","Width"->w];Plot[d,{x,-3,3}]', {
+        expectedRevision: "fixture",
+        currentRevision: "fixture",
+      });
+      if (
+        !value ||
+        typeof value !== "object" ||
+        !("kind" in value) ||
+        value.kind !== "Graphics" ||
+        value.layers[0].kind !== "Plot"
+      )
+        throw Error("Expected Plot");
+      const layer = value.layers[0],
+        curve = prepareNativeCurve(layer),
+        edit = effects[0];
+      if (edit.kind !== "set" || edit.properties.width === undefined) throw Error("Expected width");
+      series.values = grid.map((x) => curve.probe(x).point![1]);
+      series.slopes = grid.map((x) => curve.probe(x).tangent![1]);
+      series.boundsAndWidth = [layer.min, layer.max, edit.properties.width];
+    }
+  } else if (kind === "derivatives") {
     series.sine = samples("D[Sin[x],x]");
     series.chain = samples("D[Sin[x^2],x]");
     series.second = samples("D[x^4,{x,2}]");
