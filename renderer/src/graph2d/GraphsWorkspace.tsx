@@ -1,3 +1,4 @@
+import {useGraphSelection} from "./useGraphSelection";
 import {useGraphLayout,useParameterCardLayout} from "./useGraphLayout";
 import {InspectorNavigation} from "./InspectorNavigation";
 import {GraphActions} from "./GraphActions";
@@ -97,7 +98,6 @@ import {
   poincareReturnGraphRows,
   type VerifiedTemporalTransfers, type TemporalSpectrumRecipe,
   graph2DParameterStudyStatus,
-  matchesScientificSourceGeneration, viewerSourceFromDocument,
 } from "@math3d/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
@@ -116,8 +116,8 @@ import "./graph2dCurveViews.css";
 import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 import { scientificCursorBus, type ProjectScientificCursor } from "../components/scientificCursor";
 import { NativeProjectCursorInspector } from "../components/NativeProjectCursorInspector";
-import { graphAnalyticRowCursorDraft, projectFieldCursorToAnalyticLine } from "./fieldGraphCursor";
-import { currentGraphCurvePair, graphProbeCurveCursorDraft, projectCurveParameterToGraph } from "./graphCurveCursor";
+import { graphAnalyticRowCursorDraft } from "./fieldGraphCursor";
+import { graphProbeCurveCursorDraft } from "./graphCurveCursor";
 import { ScientificFieldPlane } from "./ScientificFieldPlane";
 import { ScientificFieldVectorPlane } from "./ScientificFieldVectorPlane";
 import { ScientificFieldVolume } from "./ScientificFieldVolume";
@@ -927,7 +927,14 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       (saved.workspace?.probe ? { point: saved.workspace.probe,
         units: saved.source.axes.map(axis => axis.unit) as [string, string, string] } : null));
   }, [savedVectorField3D?.identity.id]);
-  const [vectorField3DOpen, setVectorField3DOpen] = useState(() => !twoDimensionalOnly && readFieldExplorerSession() !== null);
+  const [vectorField3DOpen, showFieldExplorer] = useState(() => !twoDimensionalOnly && readFieldExplorerSession() !== null);
+  function setVectorField3DOpen(open: boolean) {
+    if (open && twoDimensionalOnly) {
+      setToolHint("The 3D Field Explorer requires WebGL 2. Continue with 2D Graph.");
+      return;
+    }
+    showFieldExplorer(open);
+  }
   const [vectorField2DDocument, setVectorField2DDocument] = useState<VectorField2DDocument | null>(null);
   const [vectorField2DOpen, setVectorField2DOpen] = useState(false);
   const [scientificFieldDocument, setScientificFieldDocument] = useState<ScientificFieldDocument | null>(null);
@@ -2286,42 +2293,9 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     if (key === "f") { event.preventDefault(); fitVisible(); }
   };
   const selectedSeries = series.find((item) => item.objectId === document.selection.objectId);
-  const selectedObject = document.source.objects.find((item) => item.id === document.selection.objectId);
-  const fieldCursorProjection = useMemo(() => fieldCursor && selectedObject?.kind === "point-series" &&
-    selectedObject.analyticOrigin ? projectFieldCursorToAnalyticLine(fieldCursor,
-      selectedObject.analyticOrigin, selectedObject.id, pointTableStore.resolve(selectedObject.table),
-      readFieldExplorerSession() ?? vectorField3DDocument ?? savedVectorField3D ?? null) : null,
-  [fieldCursor, selectedObject, vectorField3DDocument, savedVectorField3D]);
-  const curveCursorProjection = useMemo(() => {
-    if (!curveCursor || !project || !selectedObject || !project.workspace.relations.some(item =>
-        item.operation === "graph2d.promote-curve" && item.sources[0]?.documentId === document.identity.id &&
-        item.target.type === "document" && item.target.generation.documentId === curveCursor.source.documentId)) return null;
-    const pair = currentGraphCurvePair(project, document.identity.id, curveCursor.source.documentId);
-    if (!pair || !matchesScientificSourceGeneration(viewerSourceFromDocument(document), viewerSourceFromDocument(pair.graph)))
-      return { status: "incompatible-source" as const, reason: "The active Graph source differs from the saved promotion." };
-    return projectCurveParameterToGraph(curveCursor, project, document.identity.id, selectedObject.id);
-  }, [curveCursor, project, document, selectedObject]);
-  const selectedGraphCurve = useMemo(() => {
-    if (!project || !selectedObject) return null;
-    for (const entry of project.workspace.entries) {
-      if (entry.module !== "curve") continue;
-      const pair = currentGraphCurvePair(project, document.identity.id, entry.expected.id);
-      if (pair?.object.id === selectedObject.id &&
-          matchesScientificSourceGeneration(viewerSourceFromDocument(document), viewerSourceFromDocument(pair.graph)))
-        return pair;
-    }
-    return null;
-  }, [project, document, selectedObject]);
-  const selectedProjectProfile = selectedObject?.kind === "point-series" ?
-    selectedObject.projectProfileOrigin : undefined;
-  const selectedComparisonProfile = selectedObject?.kind === "point-series" ?
-    selectedObject.comparisonProfileOrigin : undefined;
-  const selectedSpectrum = selectedObject?.kind === "point-series" ?
-    selectedObject.temporalSpectrumOrigin : undefined;
-  const selectedFtle = selectedObject?.kind === "point-series" ?
-    selectedObject.temporalFtleOrigin : undefined;
-  const selectedPoincare = selectedObject?.kind === "point-series" ?
-    selectedObject.poincareOrigin : undefined;
+  const {selectedObject, fieldCursorProjection, curveCursorProjection, selectedGraphCurve, selectedProjectProfile,
+    selectedComparisonProfile, selectedSpectrum, selectedFtle, selectedPoincare} =
+    useGraphSelection(document, project, fieldCursor, curveCursor, vectorField3DDocument, savedVectorField3D);
   const selectedProjectProfileState = selectedProjectProfile && selectedObject ?
     projectProfileStates[selectedObject.id] : null;
   const selectedProjectProfileRowsReady = selectedProjectProfile && selectedObject?.kind === "point-series" ?

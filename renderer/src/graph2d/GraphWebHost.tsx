@@ -98,7 +98,7 @@ export function GraphWebHost() {
         twoDimensionalOnly
         dockLayout={recommendedWorkspaceDockLayout("graphs")}
         onMathInputCommit={(x) => commit(adapter.commitMathInput(x))}
-        onAuthoringCommit={(a) => commit(adapter.commitScene(applyGraph2DAuthoring(doc, a), a.type))}
+        onAuthoringCommit={(a) => commit(adapter.commitScene(applyGraph2DAuthoring(adapter.document(), a), a.type))}
         onSelectionCommit={(s) => commit(adapter.commitSelection(s))}
         onViewportCommit={(v) => commit(adapter.commitViewport(v))}
         onGridModeCommit={(v) => commit(adapter.commitGridMode(v))}

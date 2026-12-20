@@ -27,6 +27,7 @@ test("GUX-02–06 author, inspect and reopen a project without WebGL 2", async (
   await panel.getByLabel("Point position x").fill("2");
   await panel.getByText("Set point", { exact: true }).click();
   await expect(panel.locator(".graph2d-function-inspector-metrics").first()).toContainText("4");
+  await graph.getByLabel("Graph toolstrip").selectOption("Inline");
   await page.getByText("Save Graph project", { exact: true }).click();
   await expect(page.getByText("Graph project saved", { exact: true })).toBeVisible();
   await graph.getByLabel("Graph mode", { exact: true }).selectOption("3D Graph");
@@ -38,6 +39,7 @@ test("GUX-02–06 author, inspect and reopen a project without WebGL 2", async (
   await page.getByRole("button", { name: "Graph 2D", exact: true }).click();
   await page.getByText("Reopen Graph project").click();
   await expect(path).toHaveAttribute("d", /M/i);
+  await expect(graph.getByLabel("Graph toolstrip")).toHaveValue("Inline");
   await expect(page.getByText("Graph project reopened")).toBeVisible();
   expect(errors).toEqual([]);
 });

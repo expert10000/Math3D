@@ -1,7 +1,31 @@
 import { useRef, useState } from "react";
-export type GraphAction = { group: string; label: string; run: () => void; reason?: string | null };
+export type GraphAction = {
+  group: string;
+  label: string;
+  run: () => void;
+  reason?: string | null;
+};
+const preference = "math3d.graph2d.actions";
+function initialLayout() {
+  try {
+    return localStorage.getItem(preference) === "Inline" ? "Inline" : "Hidden";
+  } catch {
+    return "Hidden";
+  }
+}
 export function GraphActions({ actions }: { actions: GraphAction[] }) {
-  const [layout, change] = useState("Hidden");
+  const [layout, setLayout] = useState<string>(initialLayout);
+  function change(next: string) {
+    setLayout(next);
+    // Never reopen a floating panel over the next project.
+    if (next !== "Panel") {
+      try {
+        localStorage.setItem(preference, next);
+      } catch {
+        // Preferences remain session-local when storage is disabled.
+      }
+    }
+  }
   const opener = useRef<HTMLSelectElement>(null);
   function close() {
     change("Hidden");
