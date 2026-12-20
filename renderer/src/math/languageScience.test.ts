@@ -24,3 +24,10 @@ it("L38 preserves basis, purity, trace and norm", () => {
   expect(() => run("M3DDensityMatrix[{1,1}]")).toThrow();
   expect(() => run("M3DPartialTrace[DiagonalMatrix[{2,-1,0,0}],2,1]")).toThrow();
 });
+it("L39 separates Born probabilities and reproducible counts", () => {
+  const m = "M3DMeasure[M3DDensityMatrix[{1,0}],1,0,123,42]";
+  expect(sci(m).data.probabilities).toEqual([0.5, 0.5]);
+  expect(sci(m).data).toEqual(sci(m).data);
+  expect(sci("M3DQubitChannel[M3DDensityMatrix[{1,0}],3,1,0]").data[1][1][0]).toBeCloseTo(0.5);
+  expect(() => run("M3DQubitChannel[M3DDensityMatrix[{1,0}],3,2,0]")).toThrow();
+});

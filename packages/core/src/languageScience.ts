@@ -1,3 +1,5 @@
+import { applyQubitChannel, measureQubit } from "./quantumChannels";
+import { shotStream } from "./qubitTools";
 import { densityFromState, reduceDensity } from "./quantumDensity";
 import { evolveSpectralState } from "./spectralDynamics";
 import { hermitianSpectrum, spectralExponential } from "./spectralDynamics";
@@ -6,6 +8,24 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  [
+    "M3DQubitChannel",
+    [
+      "rho,model,p,target",
+      "M3DDensityMatrix[{1,0}],3,1/2,0",
+      4,
+      "1 relaxation, 2 dephasing, 3 depolarization, zero-based target",
+    ],
+  ],
+  [
+    "M3DMeasure",
+    [
+      "rho,axis,target,shots,seed",
+      "M3DDensityMatrix[{1,0}],1,0,100,42",
+      5,
+      "Pauli 1–3, zero-based target, 1–100000 shots",
+    ],
+  ],
   ["M3DDensityMatrix", ["state", "{1,0}", 1, "Unit vector, real or complex pairs, dimension 1–16"]],
   [
     "M3DPartialTrace",
@@ -66,6 +86,28 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DQubitChannel": {
+      const channel = (["relaxation", "dephasing", "depolarization"] as const)[num(1) - 1];
+      if (!channel) throw Error("Select model 1–3");
+      const { output, ...checks } = applyQubitChannel(arg(0), channel, num(2), num(3));
+      return result(output.matrix, { ...checks, trace: output.trace, purity: output.purity });
+    }
+    case "M3DMeasure": {
+      const axis = (["X", "Y", "Z"] as const)[num(1) - 1],
+        shots = num(3),
+        seed = num(4),
+        random = shotStream(seed);
+      if (!axis || !Number.isInteger(shots) || shots < 1 || shots > 100000)
+        throw Error("Invalid axis or shot count");
+      const { outcomes, expectation, target } = measureQubit(arg(0), axis, num(2)),
+        probabilities = outcomes.map((o) => o.probability);
+      let plus = 0;
+      for (let i = 0; i < shots; i++) if (random() < probabilities[0]) plus++;
+      return result(
+        { probabilities, expectation, simulated: { plus, minus: shots - plus } },
+        { axis, target, seed, shots, order: "+1, -1" },
+      );
+    }
     case "M3DDensityMatrix": {
       const { matrix, trace, purity, residual } = densityFromState(arg(0));
       return result(matrix, {
