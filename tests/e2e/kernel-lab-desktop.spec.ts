@@ -1,3 +1,4 @@
+import {exerciseContinuity,compareTranslatedRender} from "../helpers/constructionContinuity";
 import { join } from "node:path";
 import { expect,test,type Page } from "@playwright/test";
 import { launchSurfaceApp,resetSurfaceAppState,closeSurfaceApp } from "./helpers/surfaceAppHarness";
@@ -132,4 +133,13 @@ test("symbolic notebook reopens the verified project after cold restart",async()
     await expect(book).toContainText("Replay matched");
     await expect(book.locator("output").last()).toHaveText("4*x^3");
   } finally {await closeSurfaceApp(ctx);}
+});
+
+test("Bilingual Geometry retains one box across both undo and redo steps",async()=>{
+  const ctx=await launchSurfaceApp();
+  try{
+    await resetSurfaceAppState(ctx.page);
+    await exerciseContinuity(ctx.page);
+    await compareTranslatedRender(ctx.page);
+  }finally{await closeSurfaceApp(ctx);}
 });

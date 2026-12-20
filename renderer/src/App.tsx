@@ -15313,6 +15313,7 @@ const App: React.FC = () => {
     geometrySelectedObjectId,
   ]);
   const commandSceneRef = useRef<GeometryObject[] | null>(null);
+  const [scriptOnly,setScriptOnly]=useState(false);
   const commandDraftRef=useRef("");
   const dependencyRef=useRef<readonly Dependency[]>([]);
   const [programHistory,setProgramHistory]=useState<CommandTransaction[]>([]);
@@ -88893,9 +88894,9 @@ case "mobius":
                         </button>
                       );
                     })}
-                    <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
+                    {(!scriptOnly || mode!=="geometry") && <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
                       title="Math3D command bar" style={topNavButtonStyle(!!barRequest)}
-                      onClick={()=>setBarRequest({source:commandDraftRef.current,origin:"typed"})}>ƒx</button>
+                      onClick={()=>setBarRequest({source:commandDraftRef.current,origin:"typed"})}>ƒx</button>}
                     <button type="button" data-testid="workspace-nav-kernel-lab" aria-controls="kernel-lab-workspace"
                       aria-pressed={kernelHome==="kernel-lab"} style={topNavButtonStyle(kernelHome==="kernel-lab")}
                       onClick={() => openKernelHome("kernel-lab")}>Kernel Lab</button>
@@ -102419,13 +102420,14 @@ case "mobius":
                       <GeometryScriptWorkspace
                         sessionId="procedural"
                         constructionTools={<>
-                          <ConstructionReview history={programHistory} undone={sceneUndoneOperationIds}
+                          <button type="button" aria-pressed={scriptOnly} onClick={()=>setScriptOnly(v=>!v)}>Scene Script only</button>
+                          {!scriptOnly&&<ConstructionReview history={programHistory} undone={sceneUndoneOperationIds}
                             owner={{objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,datasets:geometryDatasetMeshObjects,
-                              locked:geometryLockedObjectIds,dependencies:commandDependencies}}/>
+                              locked:geometryLockedObjectIds,dependencies:commandDependencies}}/>}
                           {undoProgramFirst&&<button type="button" onClick={handleUndoSceneOperation}>Undo scene edit</button>}
                           {sceneRedoStack.at(-1)?.kind==="command"&&<button type="button" onClick={handleRedoSceneOperation}>Redo scene edit</button>}
                         </>}
-                        migration={{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
+                        migration={scriptOnly?undefined:{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
                           selectedObjectId:geometrySelectedObjectId,locked:geometryLockedObjectIds,dependencies:commandDependencies},
                           open:source=>setBarRequest({source,origin:"migration",message:"Translated Scene Script. Run to review changes against the current scene."})}}
                         onClearFeedback={() => { setGeometryProceduralScriptError(null); setGeometryProceduralScriptStatus(null); }}
@@ -115042,7 +115044,7 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
-                        {geometryInspectedPrimitive && <BoxCommands box={geometryInspectedPrimitive}
+                        {!scriptOnly && geometryInspectedPrimitive && <BoxCommands box={geometryInspectedPrimitive}
                           selected={geometryInspectedPrimitive.id===geometrySelectedObjectId} open={setBarRequest}/>}
                         {geometryInspectedPrimitive && <SolidInspector object={geometryInspectedPrimitive}
                           locked={Boolean(geometryInspectedEntry?.locked)||geometryLockedObjectIds.has(geometryInspectedPrimitive.id)}

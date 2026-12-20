@@ -33,6 +33,16 @@ on:
       - "wolfram/programplots.wls"
       - "wolfram/scenebounds.wls"
       - "wolfram/journeyroots.wls"
+      - "wolfram/graphidentity.wls"
+      - "wolfram/editreplay.wls"
+      - "renderer/src/kernel/wolframConstruction.ts"
+      - "renderer/src/geometry/scripting/constructionReplay*.ts"
+      - "renderer/src/geometry/geometryCommandBridge*.ts"
+      - "renderer/src/geometry/scratchIdentity*.ts"
+      - "renderer/src/components/ConstructionReview.tsx"
+      - "renderer/src/components/ConstructionLabPanel.tsx"
+      - "renderer/src/components/constructionReview.css"
+      - "tests/helpers/constructionContinuity.ts"
       - "renderer/src/geometry/scripting/removalImpact.ts"
       - "renderer/src/geometry/scripting/sceneMigration*.ts"
       - "renderer/src/kernel/migration*.ts"
@@ -156,6 +166,16 @@ on:
       - "wolfram/programplots.wls"
       - "wolfram/scenebounds.wls"
       - "wolfram/journeyroots.wls"
+      - "wolfram/graphidentity.wls"
+      - "wolfram/editreplay.wls"
+      - "renderer/src/kernel/wolframConstruction.ts"
+      - "renderer/src/geometry/scripting/constructionReplay*.ts"
+      - "renderer/src/geometry/geometryCommandBridge*.ts"
+      - "renderer/src/geometry/scratchIdentity*.ts"
+      - "renderer/src/components/ConstructionReview.tsx"
+      - "renderer/src/components/ConstructionLabPanel.tsx"
+      - "renderer/src/components/constructionReview.css"
+      - "tests/helpers/constructionContinuity.ts"
       - "renderer/src/geometry/scripting/removalImpact.ts"
       - "renderer/src/geometry/scripting/sceneMigration*.ts"
       - "renderer/src/kernel/migration*.ts"
@@ -357,6 +377,8 @@ jobs:
           src/math/languageParser.test.ts src/math/languageLowering.test.ts
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
           src/math/languageSession.test.ts src/geometry/scripting
+          src/geometry/geometryCommandBridge.test.ts src/geometry/geometryDocumentAdapter.test.ts
+          src/geometry/scratchIdentity.test.ts
           src/kernel/commandProgram.test.ts src/kernel/commandProject.test.ts
           src/kernel/mathJourney.test.ts src/kernel/journeyMigration.test.ts src/kernel/migrationReview.test.ts
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts

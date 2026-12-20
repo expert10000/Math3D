@@ -110,6 +110,8 @@ test("Migration checks expose native bounds and Journey values pending external 
   for (const [name, count, field] of [
     ["D-44", "54", "minimum"],
     ["D-45", "23", "coefficients"],
+    ["D-46", "36", "midpoints"],
+    ["D-47", "90", "volumes"],
   ]) {
     await checks.getByRole("button", { name: new RegExp(name) }).click();
     await expect(checks).toContainText(count + " real values");
