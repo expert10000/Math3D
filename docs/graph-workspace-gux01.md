@@ -30,3 +30,21 @@ Tests below are under [renderer/src/graph2d](https://github.com/expert10000/Math
 ## Ownership across the roadmap
 
 GUX-02–06 use the existing document, command adapter, workspace, GEO-G inspector and PS/GC evidence. The graphical selector routes existing labs. Dedicated Graph 3D is missing. GUX-07–12 own embedded 2D fields, the GF/SCI explorer, Graph 3D, linked panes, physical cross-sections and saved layouts. GUX-13–18 extend the MK-L command paths, native jobs and Sage/Wolfram adapters with execution policy, UI parity, result projection and comparison. GUX-19–22 qualify promotions, field transfers, algebraic curves and notebook/report replay over GC and MK-I. GUX-23–24 cover installed platform parity and release qualification. No document migration or Scene Script change is required here.
+
+## GUX-02–06 implementation and acceptance
+
+On the refreshed GC-60 branch, Graph uses its existing document and command adapter in both hosts. In a browser without WebGL 2, open Graph 2D from the header or visit `/?lab=graph`. Enter `f(x) = x^2`, select Evaluate in the Inspector and set x to 2. Check for 4. Save, switch to Kernel Lab, reload, return to Graph and reopen. The fallback can reopen the most recent standalone Graph project in this browser. Mixed projects, linked results, data sidecars and persistent transaction replay require the full host.
+
+Use the mode selector to open Dynamics, Complex or the data gallery. Fields routes to an existing plane or the supported desktop Explorer. A request for an unavailable mode keeps the current work visible and explains the limitation. Dedicated Graph 3D belongs to GUX-09. Browser Back reverses mode changes. The inline actions preference lives outside project data. The expanded actions panel closes with Escape and returns keyboard focus to the selector.
+
+The GraphsWorkspace source decreased from 5,854 to 5,803 lines while adding navigation. The extracted units cover viewer and parameter layout, focus, route decisions, source-bound cursor selection and promotion matching. This is the first controller split. The full workspace still owns scientific jobs, authoring and promotion callbacks. No runtime speedup is inferred from line counts.
+
+|Check|What to verify|
+|---|---|
+|renderer/src/graph2d/graphRoutes.test.ts|Unsupported modes preserve unsaved work. A saved plane takes precedence over a 3D route.|
+|tests/kernel-web/graph-workspace.spec.ts|Graphics-free startup, probe, local project restore, mode history, inline preference and keyboard focus at desktop and 412 px widths.|
+|tests/kernel-web/lab-web-entry.spec.ts|Density and Architecture links continue to work.|
+|tests/graph2d-web/tools-canvas.spec.ts and parameters.spec.ts|Prerequisite messages, compact focus, transient previews, undo, replay and sampling cancellation.|
+|tests/graph2d-web/parametric-singularities.spec.ts|Inspect a cusp, follow its measurements and reload the project.|
+
+Web browser checks do not qualify installed desktop, Android or live Sage and Wolfram sessions.
