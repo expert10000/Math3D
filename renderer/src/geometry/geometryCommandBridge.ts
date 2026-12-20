@@ -1,3 +1,4 @@
+import {inspectScratch} from "./scratchIdentity";
 import {
   GEOMETRY_COMMAND_TYPES,
   geometryDocumentToSceneDocument,
@@ -125,6 +126,8 @@ export const geometryDocumentScratchGraph = (adapter: GeometryDocumentAdapter): 
 
 /** Advertised common subset: one published `constructed/scratch-scene` object. */
 export const scratchGraphToSceneScript = (graph: ScratchConstructionGraph): Readonly<{ script: string; diagnostics: readonly GeometryConversionDiagnostic[] }> => {
+  const {diagnostics}=inspectScratch(graph);
+  if(diagnostics.length)return {script:"",diagnostics};
   const object = createGeometryObject("constructed", "scratch_scene");
   object.name = "Scratch construction";
   object.params.constructionKind = "scratch-scene";
@@ -145,6 +148,10 @@ export const sceneScriptToScratchGraph = (script: string): ScratchConversionResu
   try {
     const graph = JSON.parse(String(candidates[0]!.params.sourcePayload ?? "")) as ScratchConstructionGraph;
     if (!Array.isArray(graph.nodes) || !Array.isArray(graph.checkDefs) || !Array.isArray(graph.constraints)) throw new TypeError("missing graph arrays");
+    const { diagnostics, rows } = inspectScratch(graph);
+    if (diagnostics.length) return {ok:false,diagnostics};
+    if (candidates[0]!.params.sourceEntityIds !== rows.map(r=>r.id).join(","))
+      return {ok:false,diagnostics:[{severity:"error",code:"source-ids",message:"Source IDs differ from the construction payload."}]};
     return { ok: true, graph: clone(graph), diagnostics: [] };
   } catch (error) {
     return { ok: false, diagnostics: [{ severity: "error", code: "invalid-scratch-payload", message: `Scratch payload is not editable: ${String((error as Error).message ?? error)}`, entityId: candidates[0]!.id }] };
