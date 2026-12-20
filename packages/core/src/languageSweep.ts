@@ -15,7 +15,15 @@ export function torusSweep(
     total > 256
   )
     throw Error("Expected increasing radii, positive tube and 2–256 samples");
-  const rows = [];
+  const rows: Array<{
+    R: number;
+    r: number;
+    valid: boolean;
+    reason: string;
+    area: number | null;
+    outerK: number | null;
+    innerK: number | null;
+  }> = [];
   for (let i = 0; i < total && !signal?.aborted; i++) {
     const R = i === total - 1 ? maxR : minR + ((maxR - minR) * i) / (total - 1),
       valid = R > r;

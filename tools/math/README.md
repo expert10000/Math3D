@@ -1175,3 +1175,27 @@ Use the same surface and parameter pair with M3DFundamentalForms, M3DPrincipalDi
 M3DMeshFrom and M3DMeshQuality take an analytic plot and a side length of 9, 17 or 33. M3DRefine takes 17 or 33 and returns the refined mesh with comparison data from the coarser levels. M3DReport compares all three levels at the same qualified interior parameter pairs. Curvatures use automatic differentiation and binary64 arithmetic. The independent mesh estimate uses float32 positions and the triangle estimator shared with Mesh. Every level records its source and buffer checksum.
 
 A pure preview leaves the document unchanged. **Open editable Surface copy** preserves the analytic definition. The separate Geometry and Mesh actions create a frozen 17 × 17 open chart, with source identity and revision. Endpoints remain separate even if their positions coincide. A snapshot cannot follow later source edits. Missing, stale, changed or degenerate samples block transfer.
+
+## Scientific studies · MK-L37–44, MK-N79–86 and MK-I67–69
+
+Open **Scientific studies** in the native editor or command bar. Each control inserts
+source. Run explicitly to calculate. Command Explorer lists the exact accepted arities.
+The Language 1 preview fixture set remains unchanged.
+
+| Area | Example | Admitted scope |
+| --- | --- | --- |
+| Spectrum | `Eigensystem[{{2,1},{1,2}}]` | Hermitian, descending absolute eigenvalue, vectors in rows with complex pairs |
+| Density | `M3DPartialTrace[M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}],2,1]` | Keep A (1) or B (2) in computational order A then B |
+| Channel | `M3DQubitChannel[M3DDensityMatrix[{1,0}],3,1/2,0]` | Relaxation (1), dephasing (2), depolarization (3), target 0 first |
+| Measurement | `M3DMeasure[M3DDensityMatrix[{1,0}],1,0,100,42]` | X, Y, Z indexed 1–3. Simulated counts separate from Born probabilities |
+| Tomography | `M3DPairTomography[M3DDensityMatrix[{1,0,0,0}],256,42]` | Nine settings, 15 raw and fitted moments, 95% confidence |
+| Arithmetic | `LCM[84,30]` | Signed integer literals up to 64 digits. No extension-field operations |
+| Topology | `M3DBettiNumbers[{{0,1,2},{0,1,3},{0,2,3},{1,2,3}}]` | Closed triangle lists, two incidences per edge over Z/2Z. No integer torsion claim |
+| Cartesian fields | `Curl[{-y,x,0},{x,y,z}]` | Real Cartesian integer polynomials with explicit x, y, z order |
+| Dataset | `M3DTorusSweep[1,4,1,7]` | Uniform inclusive major radii, fixed tube radius, validity mask for R > r |
+
+The bounded sweep uses analytic ring-torus area and Gaussian curvature at the
+inner and outer equators. Save CSV for values and study JSON for settings and
+evidence. The editor runs at most 256 rows synchronously. The core API also
+accepts a progress callback and an abort signal. Persistent project jobs,
+full algebra object exchange and live external comparisons remain separate.
