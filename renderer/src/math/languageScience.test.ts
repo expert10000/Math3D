@@ -64,3 +64,14 @@ it("L42 computes canonical sphere and torus homology and refuses open faces", ()
   expect(sci("M3DEulerCharacteristic[" + sphere + "]").data).toBe(2);
   expect(() => run("M3DHomology[{{0,1,2}}]")).toThrow();
 });
+it("L43 returns exact derivatives with a declared Cartesian order", () => {
+  expect(sci("Grad[x^2+y^2+z^2,{x,y,z}]").data.map((v: string) => v.replaceAll(" ", ""))).toEqual([
+    "(2*x)",
+    "(2*y)",
+    "(2*z)",
+  ]);
+  expect(sci("Div[{x,y,z},{x,y,z}]").data).toBe("3");
+  expect(sci("Curl[{-y,x,0},{x,y,z}]").data).toEqual(["0", "0", "2"]);
+  expect(sci("Laplacian[x^2+y^2+z^2,{x,y,z}]").data).toBe("6");
+  expect(() => run("Grad[x,{x,z,y}]")).toThrow();
+});

@@ -1,3 +1,7 @@
+import {createMathematicalAssumptions} from "./mathematicalAssumptions"
+import { parseMathematicalExpression, formatMathematicalExpression } from "./mathematicalParser";
+import { differentiateMathematicalExpression } from "./mathematicalDifferentiation";
+import { simplifyMathematicalExpression } from "./mathematicalSimplification";
 import { triangleHomology } from "./languageTopology";
 import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
 import { sampleQubit, assessTomography } from "./qubitTomography";
@@ -12,6 +16,20 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ...["Grad", "Div", "Curl", "Laplacian"].map((head): [string, [string, string, number, string]] => [
+    head,
+    [
+      "field,{x,y,z}",
+      (
+        { Grad: "x^2+y^2+z^2", Div: "{x,y,z}", Curl: "{-y,x,0}", Laplacian: "x^2+y^2+z^2" } as Record<
+          string,
+          string
+        >
+      )[head] + ",{x,y,z}",
+      2,
+      "Exact integer polynomials in Cartesian x, y, z",
+    ],
+  ]),
   ...["M3DHomology", "M3DBettiNumbers", "M3DEulerCharacteristic"].map(
     (head): [string, [string, string, number, string]] => [
       head,
@@ -116,6 +134,50 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "Grad":
+    case "Div":
+    case "Curl":
+    case "Laplacian": {
+      const vars = ["x", "y", "z"],
+        symbols = vars.map((id) => ({ id, name: id })),
+        vector = head === "Div" || head === "Curl";
+      if (
+        raw(1).replace(/\s/g, "") !== "{x,y,z}" ||
+        (vector && (n.args[0].kind !== "list" || n.args[0].args.length !== 3))
+      )
+        throw Error("Use Cartesian x,y,z");
+      const parse = (s: string) => {
+        const a = parseMathematicalExpression(s, symbols);
+        if (!a.ok) throw Error("Unsupported polynomial");
+        return a.ast;
+      };
+      const fields = (vector ? n.args[0].args : [n.args[0]]).map((node) => {
+        const s = source.slice(node.span.start, node.span.end);
+        if (!/^[xyz0-9+*^()\s-]+$/.test(s) || /\^\s*[^0-9\s]/.test(s)) throw Error("Use integer polynomials");
+        return parse(s);
+      });
+      const d = (f: number, i: number, order = 1) => {
+        const a = differentiateMathematicalExpression(fields[f], vars[i], { order, simplify: true, context:createMathematicalAssumptions(fields[f],vars.map(symbolId=>({kind:"domain",symbolId,domain:"real"}))) });
+        if (a.status !== "value" || !a.derivative) throw Error("Derivative outside supported domain");
+        return formatMathematicalExpression(a.derivative);
+      };
+      const simple = (s: string) =>
+        formatMathematicalExpression(simplifyMathematicalExpression(parse(s)).expression);
+      const data =
+        head === "Grad"
+          ? vars.map((_, i) => d(0, i))
+          : head === "Curl"
+            ? vars.map((_, i) => {
+                const j = (i + 1) % 3,
+                  k = (i + 2) % 3;
+                return simple("(" + d(k, j) + ")-(" + d(j, k) + ")");
+              })
+            : simple(vars.map((_, i) => "(" + (vector ? d(i, i) : d(0, i, 2)) + ")").join("+"));
+      return {
+        ...result(data, { coordinates: vars }, "exact"),
+        display: Array.isArray(data) ? "{" + data.join(",") + "}" : data,
+      };
+    }
     case "M3DHomology":
     case "M3DBettiNumbers":
     case "M3DEulerCharacteristic": {
