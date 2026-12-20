@@ -2,6 +2,8 @@ import { LanguageError, parseLanguage, type SyntaxNode } from "./languageParser"
 import { planLanguage, type LanguagePolicy } from "./languagePlan";
 import { runStandaloneCommand } from "./nativeStandalone";
 import { exactCommandValue, runSymbolicCommand, type NativeSymbolicValue } from "./nativeSymbolicCommands";
+import { runGraphCommand, type NativeGraphPlot } from "./nativeGraphCommands";
+import { constant } from "./nativePlotSyntax";
 import type { NativeCommandContext } from "./nativeNumericCommands";
 
 type Value = ReturnType<typeof runStandaloneCommand> | { kind: "Rule"; display: string };
@@ -79,7 +81,43 @@ export function createLanguageSession() {
       const text = render(n, resolve);
       return exactCommandValue(text, "Expression", true);
     }
+    function plot(n: SyntaxNode): NativeGraphPlot {
+      const [body, range, ...options] = n.args;
+      if (range.kind !== "list" || range.args.length !== 3) throw Error("Use {variable,min,max}.");
+      const [variable, min, max] = range.args;
+      const resolve = (name: string) => (name === variable.text ? undefined : lookup(name));
+      const curve = (arg: SyntaxNode): string => {
+        if (arg.kind === "list") return "{" + arg.args.map(curve).join(",") + "}";
+        if (arg.kind === "call" && arg.text === "D") return scalar(arg, true).display;
+        return render(arg, resolve);
+      };
+      const expanded =
+        "Plot[" +
+        curve(body) +
+        ",{" +
+        variable.text +
+        "," +
+        render(min, lookup) +
+        "," +
+        render(max, lookup) +
+        "}]";
+      const graph = runGraphCommand(expanded);
+      graph.source = raw(n);
+      for (const option of options) {
+        const [key, value] = option.args;
+        if (key.text === "PlotPoints") graph.plotPoints = Number(value.text);
+        else {
+          const [lo, hi] = value.args.map((arg) =>
+            constant(parseLanguage(render(arg, lookup)).tokens.map((t) => t.text)),
+          );
+          if (!(lo < hi && Number.isFinite(hi - lo))) throw Error("Use increasing finite PlotRange bounds.");
+          graph.plotRange = [lo, hi];
+        }
+      }
+      return graph;
+    }
     function evaluate(n: SyntaxNode): Value {
+      if (n.kind === "call" && n.text === "Plot") return plot(n);
       if (isRule(n)) {
         if (n.args[0].kind !== "symbol" || n.args[0].text !== "x") throw Error("Use x -> value");
         return { kind: "Rule", display: "x -> " + scalar(n.args[1]).display };

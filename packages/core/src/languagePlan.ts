@@ -213,7 +213,29 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         effect = entry.effect === "preview" ? "preview" : "pure";
         hold = hold || entry.held.length > 0;
         const option = n.args.find((a) => a.kind === "binary" && ["->", ":>"].includes(a.text));
-        if (option) issue("LANG003", "Unknown option", option.span);
+        if (head === "Plot" && n.args.length >= 2) {
+          const seen = new Set<string>();
+          for (const arg of n.args.slice(2)) {
+            const [key, value] = arg.args;
+            if (
+              arg.kind !== "binary" ||
+              arg.text !== "->" ||
+              key.kind !== "symbol" ||
+              !["PlotRange", "PlotPoints"].includes(key.text) ||
+              seen.has(key.text)
+            )
+              issue("LANG003", "Unknown or duplicate Plot option", arg.span);
+            else {
+              seen.add(key.text);
+              if (
+                key.text === "PlotRange"
+                  ? value.kind !== "list" || value.args.length !== 2
+                  : value.kind !== "integer" || Number(value.text) < 5 || Number(value.text) > 513
+              )
+                issue("LANG005", "Use PlotRange -> {min,max} and PlotPoints -> 5 through 513", value.span);
+            }
+          }
+        } else if (option) issue("LANG003", "Unknown option", option.span);
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         for (const position of entry.binders) {

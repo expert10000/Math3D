@@ -1,3 +1,4 @@
+import { prepareNativeCurve } from "../../../packages/core/src/nativeGraphCommands";
 import { expect, it } from "vitest";
 import { createLanguageSession, runLanguageCommand } from "../../../packages/core/src/nativeCommands";
 import { LanguageError } from "../../../packages/core/src/languageParser";
@@ -51,4 +52,36 @@ it("MK-N67–68 · applies exactly one structural rule with rational arithmetic"
   ])
     expect(runLanguageCommand(s)).toMatchObject({ display });
   expect(runLanguageCommand("1/.5")).toBe(2);
+});
+
+function chart(source: string) {
+  const value = runLanguageCommand(source);
+  if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "Graphics")
+    throw Error("Missing graphics");
+  const layer = value.layers[0];
+  if (layer.kind !== "Plot") throw Error("Missing Plot");
+  return { value, layer, curve: prepareNativeCurve(layer) };
+}
+it("L08-A/C · plots a stored derivative with local scope, original source and explicit bounds", () => {
+  const source = "Plot[d,{x,-3,3},PlotRange->{-4,25},PlotPoints->121]";
+  const { value, curve } = chart("f=x^3-3*x+1;d=D[f,x];x=11;" + source);
+  expect(value).toMatchObject({ source, plotRange: [-4, 25], plotPoints: 121 });
+  for (const x of [-1, 1]) expect(curve.probe(x).point).toEqual([x, 0]);
+  expect(curve.sample(value.plotPoints! - 1).segments[0]).toHaveLength(121);
+  const session = createLanguageSession();
+  session.run("x=11; a=2;Plot[Sin[x],{x,0,a Pi}]");
+  expect(session.run("x").value).toMatchObject({ display: "11" });
+  expect(chart("Plot[Sin[x],{x,0,2 Pi}]").layer.max).toBeCloseTo(2 * Math.PI);
+});
+it("L08-B/D · preserves gaps, rejects invalid domains and cancels without changing bindings", () => {
+  const sample = chart("Plot[1/x,{x,-1,1}]").curve.sample();
+  expect(sample.missing).toBe(1);
+  expect(sample.segments).toHaveLength(2);
+  for (const segment of sample.segments) expect(segment[0][0] * segment.at(-1)![0]).toBeGreaterThan(0);
+  const owner = createLanguageSession();
+  owner.run("a=1;");
+  for (const suffix of ["{x,2,1}", "{x,1,2},PlotRange->{1,0}", "{x,1,2},Foo->3", "{x,1,2},PlotPoints->4"])
+    expect(() => owner.run("a=2;Plot[x," + suffix + "]")).toThrow();
+  expect(() => owner.run("a=2;Plot[x,{x,0,1}]", { signal: AbortSignal.abort() })).toThrow();
+  expect(owner.run("a").value).toMatchObject({ display: "1" });
 });
