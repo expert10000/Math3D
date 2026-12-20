@@ -1,5 +1,5 @@
 import {TraceInspector} from "./TraceInspector";
-import {PlaneCurveEvidence} from "./PlaneCurveEvidence";
+import {PlaneCurveEvidence} from "./PlaneCurveEvidencePanel";
 import {dragBounds} from "./inspectorIntervals";
 import {stageLabDraft,useLabDraft} from "../kernel/labDraft";
 import { GraphNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
