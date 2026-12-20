@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from "../../../math";
 import type { AnyCurve, Curve2D, Curve3D, CurvePoint } from "../model";
-import { normalizeCurveDomain } from "../model";
+import { normalizeCurveDomain, reverseCurveDomain } from "../model";
 import { derivative } from "../eval/derivative";
 import { secondDerivative } from "../eval/secondDerivative";
 import { buildArcLengthTable, invertArcLengthTable } from "../utils/reparameterization";
@@ -323,11 +323,14 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
       const lo = clamp(Math.min(interval[0], interval[1]), domain.tMin, domain.tMax);
       const hi = clamp(Math.max(interval[0], interval[1]), domain.tMin, domain.tMax);
       if (hi - lo <= EPS) return result(request, [], [{ code: "degenerate-input", message: "Trim interval must have positive extent." }], "error");
-      outputDomain = normalizeCurveDomain({ ...domain, tMin: lo, tMax: hi, closed: false, periodic: false });
+      outputDomain = normalizeCurveDomain({ ...domain, tMin: lo, tMax: hi, includeMin: lo > domain.tMin || domain.includeMin !== false, includeMax: hi < domain.tMax || domain.includeMax !== false, closed: false, periodic: false });
       evaluate = (t) => source.eval(t);
       break;
     }
-    case "reverse": evaluate = (t) => source.eval(domain.tMin + domain.tMax - t); break;
+    case "reverse":
+      outputDomain = reverseCurveDomain(domain);
+      evaluate = (t) => source.eval(t === domain.tMin ? domain.tMax : domain.tMin + (domain.tMax - t));
+      break;
     case "reparameterize": {
       const target = parameters.targetDomain ?? [0, 1];
       if (!(target[1] > target[0])) return result(request, [], [{ code: "degenerate-input", message: "Target domain must have positive extent." }], "error");

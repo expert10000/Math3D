@@ -22,8 +22,10 @@ function prepare(axes:readonly ParametricAxis[], expressions:readonly (string|un
   catch(e){return invalid(e instanceof Error?e.message:"Invalid parametric map.");}
 }
 const axis=(id:string,v:Record<string,unknown>):ParametricAxis|undefined=>
-  typeof v.min==="number"&&typeof v.max==="number"&&(v.periodic===undefined||typeof v.periodic==="boolean")?
-    {id,min:v.min,max:v.max,includeMin:true,includeMax:true,periodic:v.periodic??false}:undefined;
+  typeof v.min==="number"&&typeof v.max==="number"&&
+    (v.includeMin===undefined||typeof v.includeMin==="boolean")&&
+    (v.includeMax===undefined||typeof v.includeMax==="boolean")&&(v.periodic===undefined||typeof v.periodic==="boolean")?
+    {id,min:v.min,max:v.max,includeMin:v.includeMin??true,includeMax:v.includeMax??true,periodic:v.periodic??false}:undefined;
 
 /** Read-only projection. The original Real expression dialect and parameter scope are retained. */
 export function prepareCurveDocumentDifferential(document:CurveDocument):ParametricDocumentDifferential{
@@ -31,7 +33,8 @@ export function prepareCurveDocumentDifferential(document:CurveDocument):Paramet
   if(s.representation!=="parametric"||s.definition.settings?.recipe!==undefined)
     return unsupported("Only direct expression-backed parametric Curves are supported.");
   if(s.units.angle!=="rad")return unsupported("Degree-angle sources require an explicit conversion policy.");
-  const a=axis(s.domain.parameter,s.domain),e=s.definition.expressions;
+  const a=axis(s.domain.parameter,{...s.domain,
+    includeMin:s.definition.settings?.includeMin,includeMax:s.definition.settings?.includeMax}),e=s.definition.expressions;
   if(!a)return invalid("Invalid Curve parameter domain.");
   return prepare([a],s.dimension===2?[e?.x,e?.y??e?.formula]:[e?.x,e?.y??e?.formula,e?.z??"0"],{kind:"curve-document",id:document.identity.id,revision:document.identity.revision,structuralHash:document.identity.structuralHash});
 }

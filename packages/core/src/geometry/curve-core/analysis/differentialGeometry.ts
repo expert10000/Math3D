@@ -1,3 +1,4 @@
+import { curveContainsParameter } from "../model";
 import type { Vec3 } from "../../../math";
 import type { AnyCurve, CurvePoint } from "../model";
 import { derivative, secondDerivative, thirdDerivative } from "../eval";
@@ -173,6 +174,7 @@ const uniqueParameters = (curve: AnyCurve, parameters: readonly number[]): numbe
   const output = parameters
     .filter(Number.isFinite)
     .map((value) => Math.max(curve.domain.tMin, Math.min(curve.domain.tMax, value)))
+    .filter(t => curveContainsParameter(curve.domain,t))
     .sort((left, right) => left - right);
   return output.filter((value, index) => index === 0 || Math.abs(value - output[index - 1]) > 1e-14);
 };

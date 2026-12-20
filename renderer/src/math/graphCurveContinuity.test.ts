@@ -45,7 +45,7 @@ it("GC-01 tracks each authored Atlas branch and differential adapter after reope
   expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,111,81]);
   expect(audit.rows).toMatchSnapshot();
 });
-it.fails("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
+it("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
 
 const domain = {tMin:0,tMax:1};
 const base = {id:"test",name:"test",kind:"custom" as const,domain};
@@ -72,4 +72,43 @@ it.fails("GC-05 displays oscillations missed by a uniform grid", () => {
   const p = plot("Cos[320 Pi x]");
   expect(p.probe(1/320).point?.[1]).toBeCloseTo(-1);
   expect(Math.min(...p.sample().segments.flat().map(point=>point[1]))).toBeLessThan(-.99);
+});
+
+import { createDerivedCurveCollection } from "../../../packages/core/src/geometry/curve-core/derived/derivedOperations";
+import { sampleCurveRobust } from "../../../packages/core/src/geometry/curve-core/sampling/sampleRobust";
+import { evaluateCurve } from "../../../packages/core/src/geometry/curve-core/eval/evaluateCurve";
+import { arcLength } from "../../../packages/core/src/geometry/curve-core/eval/arcLength";
+import { createCurveDocument } from "../../../packages/core/src/curveDocument";
+import { sampleMathematicalParametricRegularity } from "../../../packages/core/src/mathematicalParametricDifferential";
+
+it("GC-02 respects all four endpoint combinations in point and grid requests", () => {
+  for (const includeMin of [true,false]) for (const includeMax of [true,false]) {
+    const doc = createCurveDocument({source:{representation:"parametric",dimension:2,
+      domain:{parameter:"t",min:0,max:1,closed:false,periodic:false},
+      units:{position:"m",parameter:"1",angle:"rad"},orientation:{},derivatives:{},
+      definition:{familyId:"test",expressions:{x:"cos(t)",y:"sin(t)"},settings:{includeMin,includeMax}},dependencies:[]}});
+    const result = prepareCurveDocumentDifferential(parseCurveDocument(serializeCurveDocument(doc)));
+    if (result.status !== "ready") throw Error(result.reason);
+    const settings = {method:"automatic" as const};
+    expect(result.plan.evaluate([0],settings).status).toBe(includeMin ? "value" : "invalid");
+    expect(result.plan.evaluate([1],settings).status).toBe(includeMax ? "value" : "invalid");
+    expect(result.plan.evaluate([.5],settings).status).toBe("value");
+    const grid = sampleMathematicalParametricRegularity(result.plan,[5],settings);
+    expect(grid.statuses).toEqual(Array(5).fill("value"));
+  }
+});
+it("GC-02 does not evaluate an excluded endpoint on a reversed arc", () => {
+  const calls:number[] = [];
+  const curve = {...parabola,domain:{...domain,includeMin:false,includeMax:true},
+    eval:(t:number)=>{calls.push(t);return parabola.eval(t);}};
+  const reverse = (c:typeof curve | ReturnType<typeof createDerivedCurveCollection>["branches"][number]) =>
+    createDerivedCurveCollection({id:"reverse",operation:"reverse",sources:[{curve:c,curveId:c.id,revision:1}]}).branches[0]!;
+  const reversed = reverse(curve);
+  expect(reversed.domain.includeMax).toBe(false);
+  expect(reverse(reversed).domain).toMatchObject(curve.domain);
+  expect(()=>evaluateCurve(curve,0)).toThrow(/outside/);
+  expect(()=>arcLength(curve)).toThrow(/included/);
+  sampleCurveRobust(reversed);
+  expect(calls.length).toBeGreaterThan(1);
+  expect(calls).not.toContain(0);
 });

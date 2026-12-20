@@ -1,3 +1,4 @@
+import { curveSamplingBounds } from "../model";
 import type { AnyCurve } from "../model";
 import { curveDomainSpan } from "../model";
 import { distancePoint, finitePoint } from "./vector";
@@ -55,8 +56,7 @@ export const buildArcLengthTable = (curve: AnyCurve, segments = 256): ArcLengthT
   const count = Math.max(2, Math.floor(segments));
   const ts: number[] = new Array(count + 1);
   const lengths: number[] = new Array(count + 1);
-  const tMin = curve.domain.tMin;
-  const tMax = curve.domain.tMax;
+  const {tMin,tMax} = curveSamplingBounds(curve.domain);
   const dt = (tMax - tMin) / count;
 
   let total = 0;
