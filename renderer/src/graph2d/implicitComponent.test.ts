@@ -45,17 +45,20 @@ it("GC-09 separates clipped rings, remembers the selected walk and stops at cros
     for(const c of parts)expect(c.points.every(([x])=>Math.abs(x)<1e-7)||c.points.every(([,y])=>Math.abs(y)<1e-7)).toBe(true);
   }
 });
-it("GC-09 records every implicit Atlas outcome",()=>{
-  const results=[];
-  for(const entry of curveAtlasRegistry.entries){
-    const graph=createCurveAtlasPreset(entry.id).template;
-    for(const object of graph.source.objects)if(object.kind==="implicit"){
-      const {components,stops,unresolvedCells,reason}=graphImplicitComponents(graph,object);
-      results.push([entry.id,components.length,stops,unresolvedCells,reason]);
-      if(components.length)expect(promoteGraph2DToCurve(graph,object.id,{key:components[0]!.key}).document.source.definition.points?.length).toBeGreaterThan(1);
-      else expect(reason).toBeTruthy();
-    }
-  }
-  expect(results).toHaveLength(15);
-  expect(results).toMatchSnapshot();
+
+// Give each branch its own diagnostic and the normal Vitest time budget.
+const implicitCases=curveAtlasRegistry.entries.flatMap(entry=>{
+  const graph=createCurveAtlasPreset(entry.id).template;
+  return graph.source.objects.flatMap(object=>object.kind==="implicit"?[{id:entry.id,graph,object}]:[]);
 });
+it("GC-09 covers every implicit Atlas branch",()=>expect(implicitCases).toHaveLength(15));
+for(const {id,graph,object} of implicitCases){
+  it("GC-09 traces "+id+" / "+object.id,()=>{
+    const {components,stops,unresolvedCells,reason}=graphImplicitComponents(graph,object);
+    expect({walks:components.length,stops,unresolvedCells,reason}).toMatchSnapshot();
+    if(components.length){
+      const selected=promoteGraph2DToCurve(graph,object.id,{key:components[0]!.key});
+      expect(selected.document.source.definition.points?.length).toBeGreaterThan(1);
+    }else expect(reason).toBeTruthy();
+  });
+}
