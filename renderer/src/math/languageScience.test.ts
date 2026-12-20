@@ -31,3 +31,15 @@ it("L39 separates Born probabilities and reproducible counts", () => {
   expect(sci("M3DQubitChannel[M3DDensityMatrix[{1,0}],3,1,0]").data[1][1][0]).toBeCloseTo(0.5);
   expect(() => run("M3DQubitChannel[M3DDensityMatrix[{1,0}],3,2,0]")).toThrow();
 });
+it("L40 checks Bell signs, white noise thresholds and simulated pair moments", () => {
+  const b = "M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}]";
+  for (const p of [0, 1 / 3, 1 / Math.sqrt(2), 1]) {
+    const r = p + "*" + b + "+(1-" + p + ")*IdentityMatrix[4]/4";
+    expect(run("M3DCHSHMaximum[" + r + "]")).toBeCloseTo(2 * Math.SQRT2 * p);
+    expect(run("M3DConcurrence[" + r + "]")).toBeCloseTo(Math.max(0, (3 * p - 1) / 2));
+  }
+  expect(run("Tr[" + b + " . KroneckerProduct[PauliMatrix[2],PauliMatrix[2]]]")).toBeCloseTo(-1);
+  const a = sci("M3DPairTomography[" + b + ",1024,73]");
+  expect(a.data.counts).toHaveLength(9);
+  expect(a.data.moments).toHaveLength(15);
+});

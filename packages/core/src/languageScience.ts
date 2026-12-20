@@ -1,3 +1,5 @@
+import { sampleQubit, assessTomography } from "./qubitTomography";
+import { samplePair, assessPair, pairSettings } from "./pairTomography";
 import { applyQubitChannel, measureQubit } from "./quantumChannels";
 import { shotStream } from "./qubitTools";
 import { densityFromState, reduceDensity } from "./quantumDensity";
@@ -8,6 +10,19 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  [
+    "M3DQubitTomography",
+    ["rho,shots,seed", "M3DDensityMatrix[{1,0}],256,42", 3, "Simulate X Y Z on qubit 0, 95% confidence"],
+  ],
+  [
+    "M3DPairTomography",
+    [
+      "rho,shots,seed",
+      "M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}],256,42",
+      3,
+      "Nine Pauli settings on qubits 0 and 1, 95% confidence",
+    ],
+  ],
   [
     "M3DQubitChannel",
     [
@@ -86,6 +101,26 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DQubitTomography":
+    case "M3DPairTomography": {
+      const rho = arg(0),
+        shots = num(1),
+        seed = num(2);
+      if (head === "M3DQubitTomography") {
+        const { counts } = sampleQubit(rho, 0, shots, seed),
+          { fit, intervals, bound } = assessTomography(counts);
+        return result(
+          { counts, vector: fit.vector, intervals },
+          { shots, seed, confidence: 0.95, bound, correction: fit.correction },
+        );
+      }
+      const { counts } = samplePair(rho, 0, 1, shots, seed),
+        { fit, widths, radius } = assessPair(counts);
+      return result(
+        { counts, moments: fit.fitted, rawMoments: fit.raw, density: fit.state.matrix },
+        { shots, seed, settings: pairSettings, confidence: 0.95, widths, radius, correction: fit.correction },
+      );
+    }
     case "M3DQubitChannel": {
       const channel = (["relaxation", "dephasing", "depolarization"] as const)[num(1) - 1];
       if (!channel) throw Error("Select model 1–3");
