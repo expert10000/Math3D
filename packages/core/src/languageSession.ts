@@ -1,3 +1,4 @@
+import { scienceCommand, scienceCommands } from "./languageScience";
 import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { matrixCommand } from "./languageMatrices";
 import { calculus } from "./languageCalculus";
@@ -184,6 +185,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         const data = n.args.map(coordinate);
         if (data.some((c) => !(c >= 0 && c <= 1))) throw Error("Expected color and opacity in [0,1]");
         return { kind: "Scientific", head: n.text, display: raw(n), data, precision: "binary64" };
+      }
+      if (n.kind === "call" && scienceCommands.has(n.text)) {
+        if (++studyCount > 3) throw new LanguageError("LANG010", "Use at most three studies per program", n.span);
+        return scienceCommand(raw(n), policy.signal);
       }
       if (n.kind === "call" && studyCommands.has(n.text)) {
         if (++studyCount > 3)

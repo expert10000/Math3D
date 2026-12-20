@@ -1,3 +1,4 @@
+import { scienceCommand, scienceCommands } from "./languageScience";
 import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { panelHeads } from "./languagePanel";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
@@ -13,6 +14,7 @@ import { runNumericCommand } from "./nativeNumericCommands";
 export const isSolidComposite = (source: string) =>
   /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
+  science: scienceCommand,
   study: surfaceStudy,
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
@@ -54,6 +56,7 @@ function bind(names: string, ...spec: Spec) {
     bindings.set(name, spec);
   }
 }
+for (const [head, [, , arity]] of scienceCommands) bind(head, "science", arity);
 for (const [head, [, , arity]] of studyCommands) bind(head, "study", arity);
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
@@ -247,6 +250,12 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     options: {},
     fixtures: catalog.map((f) => f.id),
     example: examples[head] ?? catalog[0]?.input ?? "",
+    ...(scienceCommands.has(head) ? {
+      syntax: head+"["+scienceCommands.get(head)![0]+"]",
+      example: head+"["+scienceCommands.get(head)![1]+"]",
+      domain: scienceCommands.get(head)![3],
+      exactness: scienceCommands.get(head)![3].startsWith("Exact") ? "exact" : "binary64",
+    } : {}),
     ...(studyCommands.has(head)
       ? {
           syntax: studyCommands.get(head)![0],

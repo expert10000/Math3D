@@ -1,0 +1,17 @@
+import { it, expect } from "vitest";
+import { runLanguageCommand as run } from "../../../packages/core/src/nativeCommands";
+import { scienceCommands } from "../../../packages/core/src/languageScience";
+const sci = (s: string) => run(s) as { data: any; evidence: any; precision: string };
+it("runs each admitted family through the session", () => {
+  for (const [head, [, args]] of scienceCommands)
+    expect(sci(head + "[" + args + "]").evidence.source).toBe(head + "[" + args + "]");
+});
+it("L37 checks Hermitian residuals, complex adjoints and the independent exponential", () => {
+  const e = sci("Eigensystem[{{2,1},{1,2}}]");
+  expect(e.data[0][0]).toBeCloseTo(3);
+  expect(e.data[0][1]).toBeCloseTo(1);
+  expect(e.evidence.residual).toBeLessThan(1e-12);
+  expect(run("Tr[PauliMatrix[2] . ConjugateTranspose[PauliMatrix[2]]]")).toBe(2);
+  expect(sci("MatrixExp[DiagonalMatrix[{0,1}]]").data[1][1][0]).toBeCloseTo(Math.E);
+  expect(() => run("Eigenvectors[{{1,1},{0,1}}]")).toThrow();
+});
