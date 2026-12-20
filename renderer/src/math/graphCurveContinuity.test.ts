@@ -1,0 +1,75 @@
+import { expect, it } from "vitest";
+import { curveAtlasRegistry } from "../../../packages/core/src/atlas/atlasRegistry";
+import { createCurveAtlasPreset } from "../../../packages/core/src/atlas/atlasDocuments";
+import { promoteGraph2DToCurve } from "../../../packages/core/src/graph2dInterop";
+import { parseCurveDocument, serializeCurveDocument } from "../../../packages/core/src/curveDocument";
+import { prepareCurveDocumentDifferential } from "../../../packages/core/src/mathematicalParametricDocuments";
+import { prepareNativeCurve, runGraphCommand } from "../../../packages/core/src/nativeGraphCommands";
+import { curvature2D } from "../../../packages/core/src/geometry/curve-core/eval/curvature";
+import { secondDerivative } from "../../../packages/core/src/geometry/curve-core/eval/secondDerivative";
+import { torsion } from "../../../packages/core/src/geometry/curve-core/eval/torsion";
+
+function atlasRows() {
+  const rows: string[] = [];
+  let promoted = 0, ready = 0, changed = 0;
+  const interval = (d: { min:number; max:number; includeMin:boolean; includeMax:boolean }) =>
+    (d.includeMin ? "[" : "(") + d.min + "," + d.max + (d.includeMax ? "]" : ")");
+  for (const entry of curveAtlasRegistry.entries) {
+    const graph = createCurveAtlasPreset(entry.id).template;
+    for (const object of graph.source.objects) {
+      if (!("domain" in object)) throw Error(entry.id);
+      const source = interval(object.domain);
+      const key = [entry.id, object.id, object.kind, source].join(" ");
+      if (object.kind !== "parametric" && object.kind !== "explicit-cartesian") {
+        expect(() => promoteGraph2DToCurve(graph, object.id)).toThrow(/Only explicit or parametric/);
+        rows.push(key + " promotion unsupported");
+        continue;
+      }
+      const curve = promoteGraph2DToCurve(graph, object.id).document;
+      promoted++;
+      const result = prepareCurveDocumentDifferential(parseCurveDocument(serializeCurveDocument(curve)));
+      if (result.status !== "ready") {
+        rows.push(key + " " + result.status + " " + result.reason);
+        continue;
+      }
+      ready++;
+      const target = interval(result.plan.axes[0]!);
+      if (target !== source) changed++;
+      rows.push(key + " ready " + target);
+    }
+  }
+  return { rows: rows.sort(), promoted, ready, changed };
+}
+const audit = atlasRows();
+it("GC-01 tracks each authored Atlas branch and differential adapter after reopening", () => {
+  expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,111,81]);
+  expect(audit.rows).toMatchSnapshot();
+});
+it.fails("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
+
+const domain = {tMin:0,tMax:1};
+const base = {id:"test",name:"test",kind:"custom" as const,domain};
+const parabola = {...base,dimension:2 as const,eval:(t:number)=>({x:t,y:t*t})};
+it.fails("GC-03 recovers the endpoint second derivative vector", () => {
+  expect(secondDerivative(parabola,0).x).toBeCloseTo(0,5);
+});
+it.fails("GC-04 withholds ordinary curvature at a stationary cusp", () => {
+  const cusp = {...parabola,domain:{tMin:-1,tMax:1},eval:(t:number)=>({x:t*t,y:t**3}),
+    derivative:(t:number)=>({x:2*t,y:3*t*t}),secondDerivative:(t:number)=>({x:2,y:6*t})};
+  expect(curvature2D(cusp,0)).toBeNull();
+});
+it.fails("GC-04 distinguishes a line from a planar curve with defined torsion", () => {
+  const line = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:0,z:0}),
+    derivative:()=>({x:1,y:0,z:0}),secondDerivative:()=>({x:0,y:0,z:0})};
+  expect(torsion(line,.5)).toBeNull();
+});
+function plot(formula:string) {
+  const layer = runGraphCommand("Plot["+formula+",{x,0,1}]").layers[0]!;
+  if (!("expressions" in layer)) throw Error("Expected curve");
+  return prepareNativeCurve(layer);
+}
+it.fails("GC-05 displays oscillations missed by a uniform grid", () => {
+  const p = plot("Cos[320 Pi x]");
+  expect(p.probe(1/320).point?.[1]).toBeCloseTo(-1);
+  expect(Math.min(...p.sample().segments.flat().map(point=>point[1]))).toBeLessThan(-.99);
+});
