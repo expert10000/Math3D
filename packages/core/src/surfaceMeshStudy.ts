@@ -252,7 +252,7 @@ export function surfaceMeshStudy(command: string, signal?: AbortSignal) {
     levels.every((l) => l.cells[index(k, l.side)].status === "compared"),
   );
   if (!common.length) throw Error("No common regular samples");
-  const summary = levels.map((l) => {
+  const errors = levels.map((l) => {
     const rmse = (field: "errorK" | "errorH") =>
       Math.hypot(...common.map((k) => l.cells[index(k, l.side)][field]!)) /
       Math.sqrt(common.length);
@@ -265,6 +265,22 @@ export function surfaceMeshStudy(command: string, signal?: AbortSignal) {
       gaussBonnet: l.gaussBonnet,
       rmseK: rmse("errorK"),
       rmseH: rmse("errorH"),
+    };
+  });
+  // Doubling the interval count halves chart spacing. Zero error has no logarithmic order.
+  const summary = errors.map((row, i) => {
+    const prev = errors[i - 1];
+    const order = (x: number, y: number) =>
+      x > 0 && y > 0 ? Math.log2(x) - Math.log2(y) : null;
+    return {
+      ...row,
+      orderK: prev ? order(prev.rmseK, row.rmseK) : null,
+      orderH: prev ? order(prev.rmseH, row.rmseH) : null,
+      areaError: spec.area === null ? null : row.area - spec.area,
+      volumeError:
+        spec.volume === null || row.volume === null
+          ? null
+          : row.volume - spec.volume,
     };
   });
   return {

@@ -37,3 +37,15 @@ it("N109 keeps the boundary term for disks, cylinders and all welded sphere pole
       expect(summary[2].gaussBonnet.integral).toBeCloseTo(4 * Math.PI, 1);
   }
 });
+it("N110 reports measured order on common probes without infinite rates", () => {
+  const { summary } = surfaceMeshStudy(surfaceMeshExamples[0]).report;
+  expect(summary[0].orderK).toBeNull();
+  expect(summary[2].orderK).toBeCloseTo(2, 1);
+  expect(Math.abs(summary[2].areaError!)).toBeLessThan(
+    Math.abs(summary[1].areaError!),
+  );
+  expect(
+    surfaceMeshStudy("M3DSurfaceMeshStudy[Plot3D[0,{x,0,1},{y,0,1}],17]").report
+      .summary[1].orderK,
+  ).toBeNull();
+});
