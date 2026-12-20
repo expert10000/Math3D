@@ -1,8 +1,41 @@
 import { it, expect, vi } from "vitest";
 import { createLanguageSession } from "@math3d/core";
 import { saveProject, readProject, reopenProject } from "./commandProject";
-import { stageProgram, completeProgram } from "./commandProgram";
+import { stageProgram, completeProgram, commitProjectProgram } from "./commandProgram";
+import { sceneRevision } from "../geometry/scripting/languageScene";
 import type { SceneOwner } from "../geometry/scripting/languageScene";
+it("L45/L48 checks capability and revision then reopens a mixed study without replaying jobs", () => {
+  const owner: SceneOwner = {
+    objects: [],
+    datasets: [],
+    selectedObjectId: null,
+    locked: new Set(),
+    apply: (r) => {
+      owner.objects = r.objects;
+      owner.selectedObjectId = r.selectedObjectId;
+    },
+  };
+  const s = createLanguageSession(),
+    p = stageProgram(s, completeProgram, owner, "cli");
+  const expectedRevision = sceneRevision(owner);
+  expect(() => commitProjectProgram(p, s, owner, { allowCommit: false, expectedRevision })).toThrow(
+    /LANG009/,
+  );
+  expect(() => commitProjectProgram(p, s, owner, { allowCommit: true, expectedRevision: "stale" })).toThrow(
+    /LANG008/,
+  );
+  expect(owner.objects).toHaveLength(0);
+  const { record, session } = commitProjectProgram(p, s, owner, { allowCommit: true, expectedRevision });
+  const q = stageProgram(session, "M3DDensityMatrix[{1,0}]", owner).commit(session, owner);
+  const raw = saveProject(completeProgram, [q.record, record], owner);
+  const fresh: SceneOwner = { ...owner, objects: [], selectedObjectId: null, apply: vi.fn() };
+  const { project, preview } = reopenProject(raw, fresh);
+  expect(project.records).toEqual([q.record, record]);
+  expect(project.boxes[0].params.width).toBe(9);
+  expect(fresh.apply).not.toHaveBeenCalled();
+  preview.apply(fresh);
+  expect(fresh.apply).toHaveBeenCalledOnce();
+});
 it("reopens the saved width, selection and immutable receipt without evaluating a changed draft", () => {
   const owner: SceneOwner = {
     objects: [],
