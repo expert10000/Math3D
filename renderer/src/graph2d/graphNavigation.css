@@ -1,0 +1,4 @@
+.graph2d-chart-header .gux-mode {margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0}
+.gux-mode select,.gux-tools select,.gux-jump select {border:1px solid #7998a8;border-radius:6px;padding:4px;color:var(--text);background:var(--panel-strong);font-size:12px}
+.gux-mode [role=status] {position:absolute;top:56px;right:4px;background:var(--panel-strong);color:var(--text);padding:10px;max-width:min(310px,80vw);border:1px solid #7998a8;border-radius:8px;z-index:24}
+@media(max-width:600px){.graph2d-view-stack .graph2d-chart-header{gap:4px;flex-wrap:wrap}.graph2d-chart-header>div:first-child{flex:1}.gux-mode select{max-width:96px}}

@@ -1,3 +1,5 @@
+import {GraphMode,type Mode} from "./GraphMode";
+import "./graphNavigation.css";
 import { RegionStudyDialog } from "./RegionStudyPanel";
 import {TraceInspector} from "./TraceInspector";
 import {PlaneCurveEvidence} from "./PlaneCurveEvidencePanel";
@@ -728,7 +730,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [leftSection, setLeftSection] = useState<"objects" | "services">("objects");
   const [sageRecord, setSageRecord] = useState<SymbolicResultRecord | null>(null);
-  const [galleryStartCategory, setGalleryStartCategory] = useState<"All" | "Differential equations">("All");
+  const [galleryStartCategory, setGalleryStartCategory] = useState<"All" | "Differential equations" | "Piecewise and data">("All");
   const [quickPresets, setQuickPresets] = useState<readonly Graph2DPreset[]>([]);
   const canOpenPreset = Boolean(onOpenPreset);
   useEffect(() => {
@@ -3856,6 +3858,33 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
+  const activeMode:Mode=vectorField3DOpen||vectorField2DOpen?"Fields":scienceLab==="ode"?"Dynamics":scienceLab==="complex"?"Complex":galleryOpen&&galleryStartCategory==="Piecewise and data"?"Data":"2D Graph"
+  const routeMode=(mode:Mode)=>{
+    if(mode==="3D Graph")return twoDimensionalOnly?"WebGL 2 is unavailable. Use 2D Graph.":"Dedicated Graph 3D is pending. Use Surfaces for a surface plot."
+    if(mode==="Fields"&&!savedVectorField2D&&!vectorField2DDocument&&(!scientificImportAvailable||twoDimensionalOnly))
+      return "Open a 2D field source first or use the desktop Scientific Field Explorer."
+    finishWheel()
+    setGalleryOpen(false)
+    setVectorField2DOpen(false)
+    setVectorField3DOpen(false)
+    setScienceLab(null)
+    if(mode==="Dynamics"||mode==="Complex"){
+      const id=mode==="Dynamics"?"ode":"complex"
+      if(scienceLab===id)setScienceLab(id)
+      else toggleScienceLab(id)
+    }else if(mode==="Fields"){
+      if(vectorField2DDocument||savedVectorField2D){
+        setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null)
+        setVectorField2DOpen(true)
+      }else{
+        setVectorField3DDocument(current=>current??savedVectorField3D??null)
+        setVectorField3DOpen(true)
+      }
+    }else if(mode==="Data"){
+      setGalleryStartCategory("Piecewise and data");setGalleryError(null);setGalleryOpen(true)
+    }
+    return ""
+  }
   const inspector = inspected ? <div className="graph2d-inspector">
     <header className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
       <strong>{inspected.label}</strong>
@@ -4831,6 +4860,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
+          <GraphMode route={routeMode} active={activeMode}/>
           {sampling.ready && !sampling.retained && !parameterPreviewActive && incompletePaths.length > 0 ?
             <details className="graph2d-path-sampling-warning" data-testid="graph2d-path-sampling-warning" aria-label="Curve sampling diagnostics">
               <summary className="graph2d-chart-state"><span role="status" data-testid="graph2d-sampling-status">Sampling incomplete</span></summary>

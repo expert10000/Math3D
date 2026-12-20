@@ -102,10 +102,20 @@ export function GraphWebHost() {
         onViewportCommit={(v) => commit(adapter.commitViewport(v))}
         onGridModeCommit={(v) => commit(adapter.commitGridMode(v))}
         onAxesCommit={(axes) =>
-          commit(adapter.commitScene({ ...doc, display: { ...doc.display, axes } }, "style"))
+          commit(
+            adapter.commitScene(
+              { source: doc.source, selection: doc.selection, display: { ...doc.display, axes } },
+              "style",
+            ),
+          )
         }
         onProbesCommit={(pinnedProbes) =>
-          commit(adapter.commitScene({ ...doc, display: { ...doc.display, pinnedProbes } }, "pinned-probes"))
+          commit(
+            adapter.commitScene(
+              { source: doc.source, selection: doc.selection, display: { ...doc.display, pinnedProbes } },
+              "pinned-probes",
+            ),
+          )
         }
         onConstructionCommit={(a) => commit(adapter.commitConstruction(a))}
         onConstructionBatchCommit={(a) => commit(adapter.commitConstructions(a))}
