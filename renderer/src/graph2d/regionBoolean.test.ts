@@ -1,0 +1,23 @@
+import { it, expect } from "vitest";
+import { boundImplicitArea } from "./implicitArea";
+import { integrateRegion, extrudeRegion, reopenRegion, saveRegion } from "./regionStudy";
+import { regionOps } from "./regionBoolean";
+const bounds = (s: string) => boundImplicitArea(s, { xmin: -2, xmax: 2, ymin: -2, ymax: 2, depth: 6 });
+const annulus = integrateRegion(bounds("x^2+y^2-1"), "negative", {
+  source: "4*x^2+4*y^2-1",
+  operation: "difference",
+  sign: "negative",
+});
+it("GC-55 combines signs, encloses area and rejects altered operations", () => {
+  regionOps.forEach((operation, i) => {
+    const r = integrateRegion(bounds("x"), "negative", { source: "y", operation, sign: "positive" });
+    const area = [12, 4, 4, 8][i];
+    expect(r.measures.area).toBe(area);
+    expect(r.areaBounds.min).toBeLessThanOrEqual(area);
+    expect(r.areaBounds.max).toBeGreaterThanOrEqual(area);
+    expect(r.reference).toBeNull();
+  });
+  const raw = saveRegion(annulus, extrudeRegion(annulus, 2), 1);
+  expect(reopenRegion(raw).region.mask).toEqual(annulus.mask);
+  expect(() => reopenRegion(raw.replace("difference", "union"))).toThrow();
+});

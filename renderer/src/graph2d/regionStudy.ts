@@ -1,3 +1,4 @@
+import { combineGrid, type Combination } from "./regionBoolean";
 import { boundImplicitArea } from "./implicitArea";
 import { curveTerms } from "./planeCurveEvidence";
 
@@ -31,7 +32,21 @@ function ellipse(terms: ReturnType<typeof curveTerms>, box: Bounds["summary"]["w
   };
 }
 
-export function integrateRegion(bounds: Bounds, sign: Sign) {
+export function integrateRegion(bounds: Bounds, sign: Sign, combination?: Combination) {
+  if (!combination) return measure(bounds, sign);
+  if (typeof combination.source !== "string" || combination.source.length > 1024)
+    throw Error("Invalid second polynomial");
+  const other = boundImplicitArea(combination.source, bounds.summary.window);
+  const a = measure(bounds, sign),
+    b = measure(other, combination.sign);
+  const combined = combineGrid(bounds, sign, a.mask, other, b.mask, combination);
+  return measure(bounds, sign, { ...combined, combination, probes: a.measures.probes + b.measures.probes });
+}
+function measure(
+  bounds: Bounds,
+  sign: Sign,
+  combined?: ReturnType<typeof combineGrid> & { combination: Combination; probes: number },
+) {
   if (sign !== "negative" && sign !== "positive") throw Error("Invalid region sign");
   const { grid, summary, leaves } = bounds,
     { source, window: box } = summary;
@@ -72,16 +87,22 @@ export function integrateRegion(bounds: Bounds, sign: Sign) {
   }
   const px = powers(box.xmin, box.xmax),
     py = powers(box.ymin, box.ymax);
-  for (const { x, y, size, region } of leaves) {
-    if (region === sign) add(x, y, size);
-    if (region !== "unresolved") continue;
-    for (let j = y; j < y + size; j++)
-      for (let i = x; i < x + size; i++) {
-        probes++;
-        const value = factors.reduce((s, [u, v, c]) => s + c * px[i][u] * py[j][v], 0n);
-        if (sign === "negative" ? value < 0n : value > 0n) add(i, j, 1);
-      }
-  }
+  if (combined) {
+    probes = combined.probes;
+    combined.mask.forEach((v, k) => {
+      if (v) add(k % grid, Math.floor(k / grid), 1);
+    });
+  } else
+    for (const { x, y, size, region } of leaves) {
+      if (region === sign) add(x, y, size);
+      if (region !== "unresolved") continue;
+      for (let j = y; j < y + size; j++)
+        for (let i = x; i < x + size; i++) {
+          probes++;
+          const value = factors.reduce((s, [u, v, c]) => s + c * px[i][u] * py[j][v], 0n);
+          if (sign === "negative" ? value < 0n : value > 0n) add(i, j, 1);
+        }
+    }
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < grid && y < grid && !!mask[y * grid + x];
   const edges: Edge[] = [];
   let pinch = false;
@@ -99,7 +120,19 @@ export function integrateRegion(bounds: Bounds, sign: Sign) {
   const length = edges.reduce((s, e) => s + (e.a[0] === e.b[0] ? dy : dx), 0);
   const centroid: Point | null = area ? [intX / area, intY / area] : null;
   const measures = { area, centroid, intX, intY, Ixx, Iyy, Ixy, length, probes, pinch };
-  return { summary, sign, grid, mask, edges, world, measures, reference: ellipse(terms, box, sign) };
+  return {
+    summary,
+    sign,
+    grid,
+    mask,
+    edges,
+    world,
+    measures,
+    combination: combined?.combination,
+    areaBounds: combined ? { min: combined.min, max: combined.max } : summary[sign],
+    limited: combined?.limited ?? summary.limited,
+    reference: combined ? null : ellipse(terms, box, sign),
+  };
 }
 export type Region = ReturnType<typeof integrateRegion>;
 
@@ -176,7 +209,8 @@ export type Extrusion = ReturnType<typeof extrudeRegion>;
 export function saveRegion(region: Region, mesh: Extrusion, edge: number) {
   if (!Number.isInteger(edge) || !region.edges[edge]) throw Error("Invalid boundary edge");
   return JSON.stringify({
-    format: "Math3D/region-study/1",
+    format: region.combination ? "Math3D/region-study/2" : "Math3D/region-study/1",
+    combination: region.combination,
     bounds: region.summary,
     sign: region.sign,
     edge,
@@ -189,12 +223,16 @@ export function reopenRegion(raw: string) {
   if (raw.length > 100000) throw Error("Region study too large");
   const file = JSON.parse(raw);
   if (
-    file?.format !== "Math3D/region-study/1" ||
+    !["Math3D/region-study/1", "Math3D/region-study/2"].includes(file?.format) ||
     typeof file.bounds?.source !== "string" ||
     file.bounds.source.length > 4096
   )
     throw Error("Invalid region study");
-  const region = integrateRegion(boundImplicitArea(file.bounds.source, file.bounds.window), file.sign);
+  const region = integrateRegion(
+    boundImplicitArea(file.bounds.source, file.bounds.window),
+    file.sign,
+    file.combination,
+  );
   const mesh = extrudeRegion(region, file.mesh?.height);
   if (saveRegion(region, mesh, file.edge) !== raw.trim())
     throw Error("Region evidence differs from the recomputed study");
