@@ -1,3 +1,4 @@
+import { sceneHash, restoreTransaction } from "./languageTransaction";
 import { expect, it, vi } from "vitest";
 import { commandRegistry, createLanguageSession } from "@math3d/core";
 import { createGeometryObject } from "../proceduralObjects";
@@ -104,4 +105,47 @@ it("plans every session and scene example and applies the registry examples to o
   expect(owner.selectedObjectId).toBe("box1");
   expect(owner.objects).toHaveLength(1);
   expect(owner.objects[0].params.width).toBe(4);
+});
+
+it("L10 · one history item restores geometry, stable IDs and selection in either direction", () => {
+  const owner = scene();
+  owner.objects = [createGeometryObject("box", "other")];
+  owner.selectedObjectId = "other";
+  const edit = stage(program + ';M3DSceneSet["box1","Width"->9]', owner);
+  const apply = vi.fn();
+  owner.apply = apply;
+  const result = edit.apply(owner);
+  const after = apply.mock.calls[0][0];
+  expect(after.transaction.ids).toEqual(["box1"]);
+  expect(result.afterHash).toBe(sceneHash(after));
+  expect(after.objects[1].params.width).toBe(9);
+  const undo = restoreTransaction({ ...owner, objects: after.objects }, after.transaction, "before");
+  expect(sceneHash(undo)).toBe(result.beforeHash);
+  expect(undo.selectedObjectId).toBe("other");
+  const redo = restoreTransaction({ ...owner, ...undo }, after.transaction, "after");
+  expect(sceneHash(redo)).toBe(result.afterHash);
+  expect(redo.selectedObjectId).toBe("box1");
+  expect(() =>
+    restoreTransaction({ ...owner, locked: new Set(["box1"]) }, after.transaction, "after"),
+  ).toThrow(/LANG008/);
+});
+it("L10 · stale, cancelled, failed and mixed-owner work cannot publish", () => {
+  const owner = scene();
+  owner.objects = [createGeometryObject("box", "box1")];
+  const set = 'M3DSceneSet["box1","Width"->9]';
+  const first = stage(set, owner);
+  owner.objects[0].params.width = 3;
+  expect(() => first.apply(owner)).toThrow(/LANG008/);
+  expect(stage(set, owner).diff).toContain("box1 · width 3 → 9");
+  const controller = new AbortController();
+  const { effects } = createLanguageSession().run(set, revision);
+  const cancelled = previewLanguageScene(set, effects, owner, "typed", controller.signal);
+  controller.abort();
+  expect(() => cancelled.apply(owner)).toThrow();
+  expect(() => stage(set + ";NotebookWrite[1]", owner)).toThrow();
+  expect(() => stage(set + ';M3DSceneSet["box1","Width"->-1]', owner)).toThrow();
+  expect(owner.apply).not.toHaveBeenCalled();
+  owner.apply = () => false;
+  expect(() => stage(set, owner).apply(owner)).toThrow(/rejected/);
+  expect(owner.objects[0].params.width).toBe(3);
 });
