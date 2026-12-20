@@ -20,7 +20,9 @@ import { computeGraphReportStudy } from "./graph2dReportStudies";
 import { GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION } from "./graph2dParametricSignedArea";
 import { GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION } from "./graph2dParametricArcLength";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "area-between", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
+import { GRAPH2D_PARAMETRIC_SINGULARITIES_VERSION } from "./graph2dParametricSingularities";
+
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "area-between", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
@@ -43,6 +45,12 @@ export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick
   document.identity.structuralHash === result.source.structuralHash;
 /** Algorithm validity is separate from source currency. Never rewrite a saved numerical record. */
 export function graphReportAlgorithmWarning(result: Pick<GraphReportResult, "operation" | "publication" | "status">): string | null {
+  if (result.operation === "parametric-singularities") {
+    if (result.status === "unsupported" && !result.publication) return null;
+    const evidence = result.publication?.publication.provenance.operation;
+    if (evidence?.type === "graph2d.parametric-singularities" && evidence.algorithmVersion === GRAPH2D_PARAMETRIC_SINGULARITIES_VERSION) return null;
+    return `Singularity algorithm v${evidence?.algorithmVersion ?? "unverified"} requires rerun with v${GRAPH2D_PARAMETRIC_SINGULARITIES_VERSION}. Recorded observations are retained, not revalidated.`;
+  }
   if (!["parametric-area", "parametric-length"].includes(result.operation) || result.status === "unsupported" && !result.publication) return null;
   const operation = result.publication?.publication.provenance.operation;
   const length = result.operation === "parametric-length", version = length ? GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION : GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION;
@@ -79,7 +87,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
   if (operation === "convergence" || operation === "study-map") { computeGraphReportStudy(document, result, computeGraphReport); return result; }
-  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
+  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
     computeGraphReportExtension(document, object, result, rows);
     if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
     return result;

@@ -25,7 +25,7 @@ const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema 
   "area-between": "Area between functions", sweep: "Parameter sweep",
   derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
   "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area",
-  "parametric-self-crossings": "Parametric self-crossings", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
+  "parametric-self-crossings": "Parametric self-crossings", "parametric-singularities": "Parametric singularities", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
   "sweep-metrics": "Measurement parameter sweep", convergence: "Convergence and uncertainty", "study-map": "Two-parameter measurement map", workspace: "Existing workspace evidence" };
 const family = (r: GraphReportResult) => {
   if (r.label.includes("pinned probe")) return "Probes";
@@ -34,7 +34,7 @@ const family = (r: GraphReportResult) => {
     /parametric|polar|differential/.test(key) ? "Curves" : "Calculus";
 };
 const compatible = (kind: string): GraphReportOperation[] => kind === "explicit-cartesian" ? ["critical", "derivatives", "intervals", "differential", "integral", "arc-length"] :
-  kind === "parametric" ? ["differential", "parametric-length"] : kind === "polar" ? ["differential", "integral", "arc-length"] : kind === "point-series" ? ["regression"] :
+  kind === "parametric" ? ["differential", "parametric-length", "parametric-singularities"] : kind === "polar" ? ["differential", "integral", "arc-length"] : kind === "point-series" ? ["regression"] :
     ["phase-portrait", "trajectory", "time-ode"].includes(kind) ? ["ode"] : [];
 const initialSettings = (document: Graph2DDocument): GraphReportSettings => {
   const parameter = document.source.variables.find(p => p.control);
@@ -69,7 +69,19 @@ function ScalarOdeCoverage({ result }: { result: GraphReportResult }) {
     {result.status === "unsupported" ? " Search unavailable for these time bounds." : result.status === "incomplete" ? " Search incomplete; inspect uncovered time, level contacts or event limits in the evidence." : " Finite sampled observations; absence between samples is not established."}</p></section>;
 }
 const rerunKinds = (results: readonly GraphReportResult[]) => [...new Set(results.filter(r => graphReportAlgorithmWarning(r))
-  .map(r => r.operation === "parametric-length" ? "traversal-length" : "signed-area"))];
+  .map(r => r.operation === "parametric-length" ? "traversal-length" : r.operation === "parametric-singularities" ? "singularity" : "signed-area"))];
+function ParametricSingularityCoverage({ result }: { result: GraphReportResult }) {
+  if (result.operation !== "parametric-singularities" || !result.publication || graphReportAlgorithmWarning(result)) return null;
+  const summary = result.publication.publication.summary;
+  return <section aria-label="Parametric singularity search coverage"><p className="graph2d-report-attention">
+    {result.rows.length} published observations · {result.status === "incomplete" ? "Partial or unresolved evidence" : "Finite scan finished"}.
+    No certified completeness; retraced intervals are candidates.
+  </p><details className="graph2d-report-provenance"><summary>Coverage and native jet / branch evidence</summary>
+    <p>Algorithm version: {result.publication.publication.provenance.operation.algorithmVersion}</p>
+    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto" }}>{JSON.stringify(summary.coverage, null, 2)}</pre>
+    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>{JSON.stringify(summary.events, null, 2)}</pre>
+  </details></section>;
+}
 function ParametricMeasurementValidation({ result }: { result: GraphReportResult }) {
   if (!result.publication || !["parametric-area", "parametric-length"].includes(result.operation) || graphReportAlgorithmWarning(result)) return null;
   const length = result.operation === "parametric-length", quantity = length ? "length" : "area";
@@ -263,7 +275,12 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
           r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
         }
-        if (r.operation === "parametric-self-crossings" && r.publication) {
+        if (["parametric-self-crossings", "parametric-singularities"].includes(r.operation) && r.publication) {
+          if (r.operation === "parametric-singularities") {
+            rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication.publication.provenance.operation.algorithmVersion ?? "unverified"]);
+            rows.push([r.label, r.source.structuralHash, status, "coverage", JSON.stringify(r.publication.publication.summary.coverage ?? null)]);
+            rows.push([r.label, r.source.structuralHash, status, "event evidence", JSON.stringify(r.publication.publication.summary.events ?? [])]);
+          }
           rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
           r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
         }
@@ -304,7 +321,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
           {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
-          {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><ParametricSingularityCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
             {result.operation === "area-between" && result.status === "incomplete" &&
@@ -339,9 +356,10 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         </>}
         {operations.includes("parametric-self-crossings") && <p>Self-crossings use t bounds and the numerical tolerance as a maximum coordinate residual. The search compares separate branches within the chosen interval and reports where the scan is incomplete.</p>}
         {operations.includes("area-between") && <p>Area between functions integrates the absolute vertical gap between the selected graph and the second function. The x bounds are trimmed to their shared domain. Choose included endpoints.</p>}
+        {operations.includes("parametric-singularities") && <p>Singularities use t bounds and a shared raw-expression evaluation budget to search for crossings, tangencies, cusps, stationary parameters and repeated visits. Retraced intervals are candidates; a completed scan does not prove absence of other singularities.</p>}
         <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({
-          min: operations.includes("parametric-self-crossings") ? "From x / t / θ" : "From x / θ",
-          max: operations.includes("parametric-self-crossings") ? "To x / t / θ" : "To x / θ",
+          min: operations.some(o => o === "parametric-self-crossings" || o === "parametric-singularities") ? "From x / t / θ" : "From x / θ",
+          max: operations.some(o => o === "parametric-self-crossings" || o === "parametric-singularities") ? "To x / t / θ" : "To x / θ",
           tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
           <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>
         <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
