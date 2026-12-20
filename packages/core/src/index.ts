@@ -432,6 +432,7 @@ export * from "./languagePlan";
 export * from "./graph2dSingularityInspection";
 export * from "./graph2dSingularityLoop";
 export type { GeometryIntent, LanguageBox } from "./languageGeometry";
+export { validSceneId } from "./languageGeometry";
 export * from "./nativeSpaceCurve";
 export * from "./nativeGraphRegions";
 export * from "./nativeCurveStudy";

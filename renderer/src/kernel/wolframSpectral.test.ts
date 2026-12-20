@@ -238,3 +238,28 @@ it("D-41 compares sampled values, tangents, endpoints and the computed Geometry 
   wire.series.slopes.pop();
   assert.throws(()=>compareReference("sessionplots",wire));
 });
+
+it("D-42 compares committed widths through volume, area and diagonal",()=>{
+ const wire=nativeReference("boxmetrics");
+ for(const [i,x] of wire.grid.entries()){
+   const w=1+2*x*x;
+   assert.equal(wire.series.volume[i],6*w);
+   assert.equal(wire.series.area[i],10*w+12);
+   assert.ok(Math.abs(wire.series.diagonal[i]-Math.sqrt(w*w+13))<1e-12);
+ }
+ assert.equal(compareReference("boxmetrics",wire).count,27);
+ wire.series.volume[3]++;
+ assert.equal(compareReference("boxmetrics",wire).passes,false);
+});
+it("D-43 compares the full derivative plot and the committed dimensions",()=>{
+ const wire=nativeReference("programplots");
+ assert.deepEqual(wire.series.dimensions,[9,2,3]);
+ assert.deepEqual(wire.series.ordinates,wire.grid.map(x=>x**3-2*x+5));
+ assert.deepEqual(wire.series.slopes,wire.grid.map(x=>3*x*x-2));
+ assert.deepEqual(wire.series.intercepts,wire.grid.map(x=>5-2*x**3));
+ assert.equal(compareReference("programplots",wire).count,30);
+ wire.series.dimensions[0]=1;
+ assert.equal(compareReference("programplots",wire).passes,false);
+ wire.series.slopes.pop();
+ assert.throws(()=>compareReference("programplots",wire));
+});

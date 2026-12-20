@@ -1000,3 +1000,45 @@ Run `npm run math:wolfram -- --allow-wolfram --definitions --sessionplots` with 
 - D-41 compares 21 values covering ordinates, slopes, domain endpoints and the proposed width. Wolfram supplies mathematical reference values. The native tests separately verify rendering gaps, box placement, selection and Scene Script equivalence.
 
 The replay recomputes native values and checks a tolerance of 1e-10. Passing native fixture tests alone does not establish a live Wolfram comparison.
+
+### MK-L10–12 · Shared commands and grouped Geometry edits
+
+This developer preview links the **ƒx** button, **Kernel Lab → Commands** and **Notebook → Session command cells**. Each editor keeps its own draft and shares the current native definitions. Notebook cells run individually. Editing source marks the previous result stale. Command history keeps the last 24 receipts with the submitted source, origin, typed result and hashes.
+
+Choose **Derivative → box → plot** with a free `box1` ID. Review the plot and changes, then choose **Apply to Geometry**. In the editor, Ctrl or Cmd + Enter runs or previews. Add Shift to apply an existing preview. The same revision checks cover both shortcuts and buttons. A changed scene or session requires a fresh preview.
+
+```wolfram
+f=x^3-3*x+1; d=D[f,x]; w=d /. x->2;
+M3DSceneAdd["box1",M3DBox[{1,2,3}]];
+M3DSceneSet["box1","Width"->w]; M3DSelect["box1"];
+Plot[d,{x,-3,3}]
+```
+
+The position is (1, 2, 3) and the committed width is 9. Undo and redo act on the whole Geometry edit and restore selection. Historical receipts stay available and the session retains its definitions. A transaction cannot combine writes to different document owners. Existing Scene Script remains a separate input format.
+
+In Geometry, **Copy as commands** generates an add command for a free ID. **Edit as commands** targets the existing box. Copy includes the anchor, dimensions, color, opacity, visibility and selection when applicable. It omits rotation, scale, subdivisions, labels, groups and surface finish.
+
+**Local command project** saves one draft, receipts and referenced or selected procedural boxes on this device. Review before restoring. Matching boxes are updated by stable ID and unrelated objects remain in place. A locked ID or collision with a different object type blocks the restore. Reopen clears live definitions and evaluates no source. This focused project format limits snapshots to 128 boxes and two million JSON characters.
+
+#### Native CLI
+
+Build once with `npm run build:math`. The CLI emits JSON and exits nonzero for invalid or blocked input. Pass a quoted program or `-` for standard input. The following commands work without optional providers.
+
+```sh
+node output/math/languageCli.cjs --plan --example
+node output/math/languageCli.cjs --evaluate --example
+node output/math/languageCli.cjs --evaluate --example --apply --save study.json
+node output/math/languageCli.cjs --open study.json
+node --test tools/math/languageCli.test.mjs
+```
+
+Evaluation previews writes unless explicitly applied. Saving requires a new file. An open project can supply Geometry for a subsequent evaluation in the same invocation. The CLI uses the shared native registry and blocks frontend actions.
+
+#### Wolfram D-42 and D-43
+
+On a host with an activated Engine, run `npm run math:wolfram -- --allow-wolfram --boxmetrics --programplots`. Open **Architecture → Symbolic checks** and load the matching reference files.
+
+- D-42 compares volume, surface area and space diagonal for nine boxes of width 1 + 2x², height 2 and depth 3. The native side measures dimensions after a commit to an isolated scene.
+- D-43 differentiates x⁴/4 − x² + 5x. The nine tangent lines give 27 ordinates, slopes and intercepts. The final three values are the box dimensions (9, 2, 3).
+
+The native suite tests analytic expectations, altered values and incomplete input. A live comparison additionally requires fresh Engine output.

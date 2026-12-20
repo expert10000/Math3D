@@ -93,6 +93,7 @@
     "build:scientific-api": "node scripts/build-scientific-api.mjs",
     "start:scientific-api": "node output/scientific-api/server.mjs",
     "build:math": "node scripts/build-math.mjs",
+    "math:language": "node output/math/languageCli.cjs",
     "math:wolfram": "npm run build:math && node output/math/wolframEvidence.cjs",
     "math:bench": "node output/math/bench.cjs",
     "math:journey": "node output/math/journey.cjs",
