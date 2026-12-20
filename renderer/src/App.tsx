@@ -1,3 +1,4 @@
+import {ConstructionReview} from "./components/ConstructionReview";
 import {removalImpact,removedBy,sceneDependencies,type Dependency} from "./geometry/scripting/removalImpact";
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
 import {transaction,restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
@@ -102417,6 +102418,13 @@ case "mobius":
                       <div style={{ fontSize: 12, fontWeight: 700 }}>Procedural scripting</div>
                       <GeometryScriptWorkspace
                         sessionId="procedural"
+                        constructionTools={<>
+                          <ConstructionReview history={programHistory} undone={sceneUndoneOperationIds}
+                            owner={{objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,datasets:geometryDatasetMeshObjects,
+                              locked:geometryLockedObjectIds,dependencies:commandDependencies}}/>
+                          {undoProgramFirst&&<button type="button" onClick={handleUndoSceneOperation}>Undo scene edit</button>}
+                          {sceneRedoStack.at(-1)?.kind==="command"&&<button type="button" onClick={handleRedoSceneOperation}>Redo scene edit</button>}
+                        </>}
                         migration={{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
                           selectedObjectId:geometrySelectedObjectId,locked:geometryLockedObjectIds,dependencies:commandDependencies},
                           open:source=>setBarRequest({source,origin:"migration",message:"Translated Scene Script. Run to review changes against the current scene."})}}

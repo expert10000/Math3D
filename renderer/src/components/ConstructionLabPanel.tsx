@@ -1,3 +1,4 @@
+import {ScratchReview} from "./ConstructionReview";
 import {checkReferencedIds} from "../geometry/scratchIdentity";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DiagramVertexMove } from "../geometry/diagramVertexDrag";
@@ -3733,7 +3734,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               Command palette (Ctrl/Cmd+K)
             </button>
           </div>
-          <GeometryScriptWorkspace language="Construction commands" draft={scriptText} sceneSource={currentSceneScript}
+          <GeometryScriptWorkspace constructionTools={<ScratchReview graph={{nodes,checkDefs,constraints,selectedNodeId:selectedNodeId||null,scriptText} as unknown as ScratchConstructionGraph}/>} language="Construction commands" draft={scriptText} sceneSource={currentSceneScript}
             onClearFeedback={() => setScriptError(null)}
             workflow={<>
               {scriptPlacement.placement === "docked" ? olympiadPath && <details className="geometry-script-task"><summary>{currentProblem?.title ?? "Olympiad problem"}</summary>{olympiadPath}</details>

@@ -37,6 +37,7 @@ type Props = {
   status?: string | null;
   captureMessage?: string;
   note?: ReactNode;
+  constructionTools?: ReactNode;
   draftActions?: ReactNode;
   sessionId?: string;
   validate?: (source: string) => readonly GeometryScriptDiagnostic[];
@@ -215,6 +216,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
     </div>}
     <div className="geometry-script-toolbar">
       <button type="button" className="geometry-script-run" data-testid={props.runTestId} disabled={liveConflicts.length > 0} title="Apply the active editable source · Ctrl/Cmd+Enter" onClick={run}>Run script → scene</button>
+      {props.constructionTools}
       {props.migration&&<MigrationPreview source={source} context={props.migration}/>}
       <button type="button" data-testid={props.captureTestId} onClick={capture}>Scene → script</button>
       <span className={`geometry-script-sync${error ? " geometry-script-failed" : runState === "applied" ? " geometry-script-applied" : ""}`}
