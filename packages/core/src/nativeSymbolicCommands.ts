@@ -1,4 +1,6 @@
-import { integrateMathematicalPolynomial } from "./mathematicalAlgebra";
+import { simplifyMathematicalExpression } from "./mathematicalSimplification";
+import { lowerLanguage } from "./languageLowering";
+import { factorMathematicalPolynomial, integrateMathematicalPolynomial } from "./mathematicalAlgebra";
 import {
   makeExactRational,
   makeExactInteger,
@@ -9,7 +11,7 @@ import {
   type MathematicalExactValue,
 } from "./mathematicalExactArithmetic";
 import { mathematicalPolynomialFromAst, mathematicalPolynomialToAst } from "./mathematicalPolynomial";
-import { type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
+import { validateMathematicalAst, type MathematicalAst, type MathematicalNode } from "./mathematicalAst";
 import { createMathematicalAssumptions } from "./mathematicalAssumptions";
 import { differentiateMathematicalExpression } from "./mathematicalDifferentiation";
 import { parseMathematicalExpression } from "./mathematicalParser";
@@ -24,6 +26,7 @@ export type NativeSymbolicValue = {
   expression: MathematicalAst;
   display: string;
   order: number;
+  assumption?: "x>0" | "x>=0";
   rules: readonly string[];
   work: number;
 };
@@ -33,7 +36,9 @@ function print(node: MathematicalNode, outer = 0): string {
     case "integer":
       return node.value.startsWith("-") ? wrap(node.value, 2) : node.value;
     case "rational":
-      return node.denominator === "1" ? wrap(node.numerator, 2) : wrap(node.numerator + "/" + node.denominator, 2);
+      return node.denominator === "1"
+        ? wrap(node.numerator, 2)
+        : wrap(node.numerator + "/" + node.denominator, 2);
     case "symbol":
       return node.id;
     case "constant":
@@ -67,17 +72,43 @@ function print(node: MathematicalNode, outer = 0): string {
 }
 
 export function probeSymbolic(value: NativeSymbolicValue, x: number) {
+  if ((value.assumption === "x>0" && x <= 0) || (value.assumption === "x>=0" && x < 0))
+    throw Error("Outside the assumed domain.");
   if (!Number.isFinite(x)) throw Error("Use a finite real point.");
   const answer = evaluateMathematicalNumericExpression(value.expression, { x }).value;
   if (typeof answer !== "number" || !Number.isFinite(answer)) throw Error("Outside the real domain.");
   return answer;
 }
 
+export function exactCommandValue(source: string, head = "Expression"): NativeSymbolicValue {
+  const values = lowerLanguage(source);
+  const v = values[0];
+  if (values.length !== 1 || v.kind !== "math" || v.shape.length || v.approximate || v.ast.symbols.length)
+    throw Error("Expected an exact scalar constant.");
+  return {
+    kind: "Symbolic",
+    source,
+    head,
+    input: source,
+    expression: v.ast,
+    display: print(v.ast.root),
+    order: 0,
+    rules: ["exact arithmetic", "reduce rational coefficients"],
+    work: v.map.length,
+  };
+}
 export function runSymbolicCommand(source: string): NativeSymbolicValue {
   if (typeof source !== "string" || source.length > 1024) throw Error("Use at most 1024 characters.");
   const [head = "", ...rest] = source.match(/[A-Za-z][A-Za-z0-9]*|\d+|[^\s]/g) ?? [];
   if (rest.length > 255) throw Error("Command exceeds 256 tokens.");
-  const [body, binder] = items(rest, "[", head === "Expand" ? 1 : 2);
+  if (head === "Rational") return exactCommandValue(source, head);
+  const args = items(
+    rest,
+    "[",
+    head === "Simplify" ? undefined : head === "Expand" || head === "Factor" ? 1 : 2,
+  );
+  if (args.length > 2) throw Error("LANG002 Expected at most two arguments.");
+  const [body, binder] = args;
   if (body.includes(".")) throw Error("Use exact integers or fractions.");
   const input = formula(body, ["x"], ["x"]).replaceAll("log(", "ln(");
   const parsed = parseMathematicalExpression(input, [{ id: "x", name: "x" }]);
@@ -96,9 +127,57 @@ export function runSymbolicCommand(source: string): NativeSymbolicValue {
       order,
     };
   }
-  if (head === "Expand" || head === "Integrate") {
+  if (head === "Simplify") {
+    const assumption = binder?.join("");
+    if (assumption !== undefined && assumption !== "x>0" && assumption !== "x>=0")
+      throw Error("Only x>0 and x>=0 are supported.");
+    const context = createMathematicalAssumptions(ast, [
+      { kind: "domain", symbolId: "x", domain: "real" },
+      ...(assumption
+        ? [
+            {
+              kind: "comparison",
+              symbolId: "x",
+              relation: assumption === "x>0" ? "gt" : "ge",
+              value: makeExactInteger("0"),
+            },
+          ]
+        : []),
+    ]);
+    const simplified = simplifyMathematicalExpression(ast, { context, budget: { maxWork: 8192 } });
+    if (simplified.status !== "fixed-point" || simplified.definedness.status === "undefined")
+      throw Error("Simplify · " + simplified.definedness.status + " · " + simplified.status);
+    const v = value(simplified.expression, simplified.work, [
+      "real x",
+      ...simplified.steps.map((s) => s.ruleId),
+    ]);
+    if (assumption) v.assumption = assumption;
+    return v;
+  }
+  if (head === "Expand" || head === "Factor" || head === "Integrate") {
     const converted = mathematicalPolynomialFromAst(ast, "x", "Q");
     if (!converted.polynomial) throw Error(converted.message);
+    if (head === "Factor") {
+      const factored = factorMathematicalPolynomial(converted.polynomial);
+      if (factored.status !== "complete")
+        throw Error("Factor · " + factored.status + " · " + factored.message);
+      const parts: MathematicalNode[] = [];
+      const { unit } = factored;
+      if (!factored.factors.length || unit.kind !== "integer" || unit.value !== "1") parts.push(unit);
+      for (const { polynomial, multiplicity } of factored.factors) {
+        const base = mathematicalPolynomialToAst(polynomial).root;
+        parts.push(
+          multiplicity === 1
+            ? base
+            : { kind: "power", base, exponent: makeExactInteger(String(multiplicity)) },
+        );
+      }
+      const root = parts.length === 1 ? parts[0] : { kind: "multiply" as const, args: parts };
+      return value(validateMathematicalAst({ ...ast, root }), converted.work + factored.usage.work, [
+        "factor over Q",
+        "retain unit and multiplicities",
+      ]);
+    }
     if (head === "Integrate") {
       const integral = integrateMathematicalPolynomial(converted.polynomial);
       if (!integral.primitive) throw Error(integral.message ?? "Integration limit reached.");

@@ -13,7 +13,8 @@ export function SymbolicInspector({
   rerun: (text: string) => void;
 }) {
   const [x, setX] = useState(1);
-  const entry = exploreCommands(result.head).find((d) => d.head === result.head)!;
+  const entry = exploreCommands(result.head).find((d) => d.head === result.head);
+  const variable = result.expression.symbols.some((s) => s.id === "x");
   const draft = notebookDraft(result);
   let probe: string;
   try {
@@ -23,7 +24,10 @@ export function SymbolicInspector({
   }
   return (
     <section className="symbolic-inspector" aria-label="Symbolic result inspector">
-      <strong>Native · Exact · Real x</strong>
+      <strong>
+        Native · Exact{variable ? " · Real x" : ""}
+        {result.assumption && " · " + result.assumption}
+      </strong>
       <output aria-label="Command result">{result.display}</output>
       <div className="native-examples">
         {result.head === "D" && (
@@ -43,21 +47,42 @@ export function SymbolicInspector({
             </select>
           </label>
         )}
-        <label>
-          Probe x = {x}
-          <input
-            type="range"
-            min="-5"
-            max="5"
-            step=".1"
-            value={x}
-            aria-label="Symbolic probe"
-            onChange={(e) => setX(Number(e.target.value))}
-          />
-        </label>
+        {result.head === "Simplify" && (
+          <label>
+            Assumption
+            <select
+              value={result.assumption ?? "real"}
+              onChange={(event) => {
+                const condition = event.target.value;
+                const original = result.source
+                  .slice(result.source.indexOf("[") + 1, result.source.lastIndexOf("]"))
+                  .split(",")[0];
+                rerun("Simplify[" + original + (condition === "real" ? "" : "," + condition) + "]");
+              }}
+            >
+              <option value="real">Real x</option>
+              <option value="x>0">x &gt; 0</option>
+              <option value="x>=0">x ≥ 0</option>
+            </select>
+          </label>
+        )}
+        {variable && (
+          <label>
+            Probe x = {x}
+            <input
+              type="range"
+              min="-5"
+              max="5"
+              step=".1"
+              value={x}
+              aria-label="Symbolic probe"
+              onChange={(e) => setX(Number(e.target.value))}
+            />
+          </label>
+        )}
       </div>
       <p>
-        Numerical value at x = {x} · <strong>{probe}</strong>
+        {variable ? "Numerical value at x = " + x : "Numerical approximation"} · <strong>{probe}</strong>
       </p>
       {onCell &&
         (draft ? (
@@ -65,12 +90,14 @@ export function SymbolicInspector({
             Add command to notebook
           </button>
         ) : (
-          <p>Notebook supports bounded polynomial expansion, first derivatives and indefinite integrals.</p>
+          <p>Notebook accepts polynomial Factor, Simplify, Expand, first derivatives and indefinite integrals without extra assumptions.</p>
         ))}
       <details>
         <summary>Inspect calculation</summary>
         <p>
-          {entry.syntax} · {entry.operation ?? entry.id} · v{entry.version}
+          {entry
+            ? entry.syntax + " · " + (entry.operation ?? entry.id) + " · v" + entry.version
+            : "Exact arithmetic · MathematicalAst v1"}
         </p>
         <p>
           Input <code>{result.input}</code>

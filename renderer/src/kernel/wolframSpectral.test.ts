@@ -193,3 +193,27 @@ it("D-36 and D-37 agree with independent formulas and reject altered or missing 
     assert.throws(()=>compareReference(kind,wire));
   }
 });
+
+it("D-38 compares exact reduced components, including zero and negative fractions",()=>{
+  const wire=nativeReference("rationals");
+  assert.deepEqual(wire.series.numerator,[-4,-1,-2,-1,0,1,2,1,4]);
+  assert.deepEqual(wire.series.denominator,[3,1,3,3,1,3,3,1,3]);
+  wire.series.sum.forEach((v,i)=>assert.ok(Math.abs(v-(2*i-7)/6)<1e-14));
+  assert.equal(compareReference("rationals",wire).count,27);
+  wire.series.denominator[0]*=-1;
+  assert.equal(compareReference("rationals",wire).passes,false);
+});
+
+it("D-39 compares the transformed values and rejects incorrect branches and missing points",()=>{
+  const wire=nativeReference("reductions");
+  wire.grid.forEach((x,i)=>{
+    assert.equal(wire.series.factor[i],1.5*(x*x*x-3*x+2));
+    assert.equal(wire.series.identity[i],1);
+    assert.equal(wire.series.absolute[i],Math.abs(x));
+  });
+  assert.equal(compareReference("reductions",wire).count,27);
+  wire.series.absolute[0]*=-1;
+  assert.equal(compareReference("reductions",wire).passes,false);
+  wire.series.identity.pop();
+  assert.throws(()=>compareReference("reductions",wire));
+});

@@ -114,6 +114,11 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?
     </div>
     <details>
       <summary>Insert Math3D command</summary>
+      <p>Keep the original polynomial editable. Each new cell recomputes and verifies its result.</p>
+      <div className="architecture-nav-actions">
+        {["Factor[x^2-1]","Simplify[2*x+3*x]"].map(s=>
+          <button type="button" key={s} onClick={()=>setCommand(s)}>{s}</button>)}
+      </div>
       <div className="architecture-nav-actions">
         <label>Polynomial command <input value={command} maxLength={1024} onChange={e=>setCommand(e.target.value)}/></label>
         <button type="button" disabled={book.cells.length>=16} onClick={()=>{

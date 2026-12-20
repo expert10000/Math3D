@@ -2,11 +2,12 @@ import type {LabInput} from "../kernel/kernelLab";
 import {SymbolicInspector} from "./SymbolicInspector";
 import type {NativeSymbolicValue} from "@math3d/core";
 import {CommandExplorer} from "./CommandExplorer";
-import {useState} from "react";
+import {CommandPlan} from "./CommandPlan";
+import {useRef,useState} from "react";
 import {SolidCommandView,type OpenSolids} from "./SolidCommandView";
 import {GraphCommandView} from "./GraphCommandView";
 import {SurfaceCommandView,type OpenCommandSurface} from "./SurfaceCommandView";
-import {solidExamples,type NativeSolidScene,graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runNativeCommand,type NativeCommandContext} from "@math3d/core";
+import {solidExamples,type NativeSolidScene,graphExamples,type NativeGraphPlot,surfaceExamples,nativeTorusPlot,type NativeSurfacePlot,bellExamples,nativeMatrixExamples,runLanguageCommand,type NativeCommandContext} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./NativeCommandCell.css";
 
@@ -29,6 +30,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
   const examples=pair?[...bellExamples,...nativeMatrixExamples]:
     protocol?[...protocolExamples,...nativeMatrixExamples]:nativeMatrixExamples;
   const title=pair?"Bell command":protocol?"Teleportation command":"Native command";
+  const editor=useRef<HTMLTextAreaElement>(null);
   const [source,edit]=useState<string>(examples[0]);
   const [radii,setRadii]=useState<number[]>();
   const [last,store]=useState<{context?:NativeCommandContext;symbolic?:NativeSymbolicValue;scene?:NativeSolidScene;graph?:NativeGraphPlot;plot?:NativeSurfacePlot;value?:string;error?:string}>();
@@ -43,7 +45,7 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
   function run(sourceText=source){
     const source=sourceText;
     try{
-      const result=runNativeCommand(source,context);
+      const result=runLanguageCommand(source,context);
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
       else if(result&&typeof result==="object"&&"objects" in result)store({context,scene:result});
@@ -52,12 +54,12 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Symbolic")store({context,symbolic:result});
       else store({context,value:printValue(result)});
       const inputs=pair?{rho:context.pair,settings:context.settings}:context;
-      recordStudy(title,{profile:!context?"Native commands v3":"Native numeric v2",source,...inputs},result);
+      recordStudy(title,{profile:!context?"Native commands v4":"Native numeric v2",source,...inputs},result);
     }catch(error){store({context,error:String(error)});}
   }
   return <section className="native-cell" aria-label={title+" editor"}>
     <h3>Math3D Language · Native</h3>
-    <p>Wolfram syntax · {context?"Machine precision":"Exact symbolic results · Machine precision for numerical commands"} · M3D commands are extensions.</p>
+    <p>Wolfram syntax · {context?"Machine precision":"Exact arithmetic and symbolic results · Decimals use machine precision"} · M3D commands are extensions.</p>
     {pair&&<p>Use rho for the current matrix, t for its tensor and a, ap, b, bp for the unit axes.</p>}
     {protocol&&<p>Use message for the input qubit and resource for the shared pair including noise.</p>}
     {!context&&<div className="native-examples">{nativeMatrixExamples.map(s=>
@@ -95,8 +97,12 @@ export function NativeCommandCell({context,onOpen,onGraph,onSolids,onCell}:{onCe
       <option value="" disabled>Choose expression</option>
       {examples.map(s=><option key={s} value={s}>{s}</option>)}
     </select></label>
-    <textarea aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
+    <textarea ref={editor} aria-label={title} spellCheck={false} rows={3} maxLength={1024} value={source} onChange={e=>change(e.target.value)}/>
     <button className="lab-run" type="button" onClick={()=>run()}>Run native command</button>
+    {!context&&<CommandPlan key={source} source={source} locate={s=>{
+      const area=editor.current;
+      if(area){area.focus();area.setSelectionRange(s.start,s.end);}
+    }}/>}
     {current&&(last.symbolic?<SymbolicInspector onCell={onCell} result={last.symbolic} rerun={text=>{change(text);run(text);}}/>:last.scene?<SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids}/>:last.graph?<GraphCommandView key={last.graph.source} plot={last.graph} onGraph={onGraph}/>:last.plot?<SurfaceCommandView plot={last.plot} onOpen={onOpen}/>:last.error?<p role="alert">{last.error}</p>:<output aria-label="Command result">{last.value}</output>)}
   </section>;
 }

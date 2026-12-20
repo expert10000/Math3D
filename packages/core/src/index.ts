@@ -424,3 +424,6 @@ export * from "./nativeSolidGeometry";
 export * from "./languageDocument";
 export * from "./languageRegistry";
 export * from "./nativeSymbolicCommands";
+export * from "./languageParser";
+export * from "./languageLowering";
+export * from "./languagePlan";

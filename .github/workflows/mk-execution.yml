@@ -18,12 +18,16 @@ on:
       - "packages/core/src/language*.ts"
       - "tools/math/language/**"
       - "renderer/src/components/CommandExplorer.tsx"
+      - "renderer/src/components/CommandPlan.tsx"
+      - "renderer/src/math/nativeExactLanguage.test.ts"
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
       - "renderer/src/math/nativeSymbolicCommands.test.ts"
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
+      - "wolfram/reductions.wls"
+      - "wolfram/rationals.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
       - "renderer/src/components/SolidInspector.tsx"
@@ -113,12 +117,16 @@ on:
       - "packages/core/src/language*.ts"
       - "tools/math/language/**"
       - "renderer/src/components/CommandExplorer.tsx"
+      - "renderer/src/components/CommandPlan.tsx"
+      - "renderer/src/math/nativeExactLanguage.test.ts"
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
       - "renderer/src/math/nativeSymbolicCommands.test.ts"
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
+      - "wolfram/reductions.wls"
+      - "wolfram/rationals.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
       - "renderer/src/components/SolidInspector.tsx"
@@ -297,6 +305,8 @@ jobs:
           src/math/bellCommands.test.ts src/math/bellCorrelations.test.ts
           src/math/quantumTeleportation.test.ts src/math/nativeCommands.test.ts
           src/math/languageRegistry.test.ts src/math/languageDocument.test.ts
+          src/math/languageParser.test.ts src/math/languageLowering.test.ts
+          src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts

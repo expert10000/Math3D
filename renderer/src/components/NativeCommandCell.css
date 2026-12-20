@@ -14,3 +14,9 @@
 .symbolic-inspector .native-examples {align-items:center;gap:20px}
 .symbolic-inspector input[type=range] {display:block;max-width:100%;margin-block:10px}
 .symbolic-inspector output {font-size:18px;border-left:3px solid currentColor}
+.command-plan {margin:12px 0;padding:14px;background:var(--arch-node);border:1px solid var(--arch-border);border-radius:8px}
+.command-plan header,.command-plan dl div {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.command-plan ol {max-height:245px;overflow:auto;padding-inline-start:24px}
+.command-plan li {margin:6px 0}
+.command-plan dd {margin:0}
+.command-diagnostic {border-inline-start:3px solid #d87b28;padding-inline-start:10px}

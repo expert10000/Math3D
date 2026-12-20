@@ -1,0 +1,348 @@
+import {
+  parseLanguage,
+  LanguageError,
+  type LanguageCode,
+  type LanguageSpan,
+  type SyntaxNode,
+} from "./languageParser";
+import { commandRegistry } from "./languageRegistry";
+import { validRequest, type Provider, type Request } from "./mathExecution";
+import { mathematicalPolynomialFromAst } from "./mathematicalPolynomial";
+import { lowerLanguage } from "./languageLowering";
+import { structuralHash } from "./documentIdentity";
+
+type Effect = "pure" | "preview" | "document" | "session" | "frontend" | "prohibited";
+export const planLimits = Object.freeze({ work: 2048, memory: 524288, output: 131072, ms: 1000 });
+export type LanguagePolicy = {
+  generation?: number;
+  currentGeneration?: () => number;
+  signal?: AbortSignal;
+  limits?: Partial<Record<keyof typeof planLimits, number>>;
+  expectedRevision?: string;
+  currentRevision?: string;
+  target?: "geometry" | "notebook";
+  frontend?: boolean;
+  provider?: Provider;
+  available?: Partial<Record<Provider, boolean>>;
+  allowExternal?: boolean;
+  domain?: "real" | "positive";
+};
+type Step = {
+  head: string;
+  span: LanguageSpan;
+  effect: Effect;
+  result: string;
+  depth: number;
+  binders: string[];
+};
+type Diagnostic = { code: LanguageCode; message: string; span: LanguageSpan };
+const forbidden = new Set([
+  "Get",
+  "Put",
+  "PutAppend",
+  "Run",
+  "RunProcess",
+  "StartProcess",
+  "Import",
+  "Export",
+  "OpenWrite",
+  "Read",
+  "Write",
+  "Needs",
+  "Install",
+  "ExternalEvaluate",
+  "ToExpression",
+  "SystemOpen",
+  "URLRead",
+  "NotebookEvaluate",
+]);
+const controls = new Set(["Button", "Slider", "Dynamic", "DynamicModule", "InputField"]);
+const directives = new Set(["Circle", "RGBColor", "Opacity", "Tan", "Sinh", "Cosh", "Tanh"]);
+const providers: Provider[] = ["native", "sage", "python", "wolfram"];
+/** The sole bridge candidate is a generated coefficient vector, never an editor string. */
+function providerRequest(
+  n: SyntaxNode,
+  source: string,
+  domain: LanguagePolicy["domain"],
+): Request | undefined {
+  if (!domain || n.kind !== "call") return;
+  const [body, binder] = n.args;
+  const methods = {
+    D: "differentiate",
+    Expand: "expand",
+    Factor: "factor",
+    Simplify: "simplify",
+    Integrate: "integrate",
+  } as const;
+  if (!Object.hasOwn(methods, n.text) || !body) return;
+  const method = methods[n.text as keyof typeof methods];
+  if (
+    method === "differentiate" || method === "integrate"
+      ? n.args.length !== 2 || binder.kind !== "symbol" || binder.text !== "x"
+      : n.args.length !== 1
+  )
+    return;
+  try {
+    const [v] = lowerLanguage(source.slice(body.span.start, body.span.end));
+    if (v.kind !== "math" || v.approximate || v.shape.length || v.ast.symbols.some((s) => s.id !== "x"))
+      return;
+    const p = mathematicalPolynomialFromAst(v.ast, "x", "Q").polynomial;
+    if (!p || p.terms.some((t) => t.exponent > 12)) return;
+    const row = Array<string>(Math.max(0, ...p.terms.map((t) => t.exponent)) + 1).fill("0");
+    for (const t of p.terms) {
+      const c = t.coefficient;
+      row[t.exponent] = c.kind === "integer" ? c.value : c.numerator + "/" + c.denominator;
+    }
+    return { domain, method, rows: [row] };
+  } catch {
+    return;
+  }
+}
+/** Inspect held syntax only. No handler dispatch, service probes, undo history or project references. */
+export function planLanguage(source: string, policy: LanguagePolicy = {}) {
+  const generation = policy.generation ?? 0;
+  const diagnostics: Diagnostic[] = [],
+    steps: Step[] = [];
+  const limits = { ...planLimits, ...policy.limits };
+  const start = Date.now();
+  let work = 0,
+    memory = 0,
+    output = 0;
+  let status: "ready" | "blocked" | "cancelled" | "stale" = "ready";
+  const initial = { start: 0, end: 0, line: 1, column: 1 };
+  let span = initial;
+  let request: Request | undefined, hash: string | undefined;
+  const selected = policy.provider ?? "native";
+  const routes: { provider: Provider; eligible: boolean; reason: string }[] = [];
+  const intended: { target: string; expectedRevision: string; span: LanguageSpan }[] = [];
+  function issue(code: LanguageCode, message: string, at = span) {
+    diagnostics.push({ code, message, span: at });
+  }
+  function check() {
+    if (policy.signal?.aborted) throw new LanguageError("LANG010", "Cancelled", span);
+    if (policy.currentGeneration && policy.currentGeneration() !== generation)
+      throw new LanguageError("LANG008", "Stale generation", span);
+    if (
+      Date.now() - start > limits.ms ||
+      work > limits.work ||
+      memory > limits.memory ||
+      output > limits.output
+    )
+      throw new LanguageError("LANG010", "Planning budget exceeded", span);
+  }
+  function stage(target: string, at: LanguageSpan) {
+    if (!policy.expectedRevision || policy.expectedRevision !== policy.currentRevision)
+      issue("LANG008", "Expected current revision for " + target, at);
+    else intended.push({ target, expectedRevision: policy.expectedRevision, span: at });
+  }
+  function walk(n: SyntaxNode, depth: number, held = false) {
+    span = n.span;
+    work += 1 + n.args.length;
+    memory += 160 + 2 * n.text.length;
+    check();
+    let hold = held;
+    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":="].includes(n.text))) {
+      const head =
+        n.kind === "call"
+          ? n.text
+          : n.kind === "binary" && n.text === "="
+            ? "Set"
+            : n.kind === "binary" && n.text === ":="
+              ? "SetDelayed"
+              : n.kind === "list"
+                ? "List"
+                : "Expression";
+      const entry = commandRegistry.find((e) => e.head === head);
+      let effect: Effect = "pure";
+      const binders: string[] = [];
+      if (
+        (n.kind !== "call" && (head === "Expression" || head === "List")) ||
+        (depth > 0 && directives.has(head))
+      ) {
+        /* structural node */
+      } else if (head === "M3DSceneAdd") {
+        effect = "document";
+        hold = true;
+        const [alias, shape] = n.args;
+        if (depth !== 0) issue("LANG009", "A write cannot be nested");
+        else if (n.args.length !== 2) issue("LANG002", "Expected an alias and a solid");
+        else if (
+          alias.kind !== "string" ||
+          !/^"[A-Za-z][A-Za-z0-9]{0,62}"$/.test(alias.text) ||
+          shape.kind !== "call" ||
+          !commandRegistry.some((e) => e.head === shape.text && e.handler === "solid")
+        )
+          issue("LANG005", "Expected an alias and a supported solid");
+        else stage("geometry", span);
+      } else if (forbidden.has(head)) {
+        effect = "prohibited";
+        issue("LANG009", "External action blocked: " + head);
+      } else if (controls.has(head) || head === "NotebookPut" || head === "NotebookWrite") {
+        effect = "frontend";
+        hold = true;
+        if (!policy.frontend) issue("LANG007", "Front end required for " + head);
+        else issue("LANG004", "Interaction unavailable in preview: " + head);
+      } else if (head === "Set" || head === "SetDelayed") {
+        effect = "session";
+        hold = true;
+        issue("LANG004", "Definitions are unavailable in this profile");
+      } else if (!entry?.handler) {
+        effect = "prohibited";
+        issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
+      } else {
+        effect = entry.effect === "preview" ? "preview" : "pure";
+        hold = hold || entry.held.length > 0;
+        const option = n.args.find((a) => a.kind === "binary" && ["->", ":>"].includes(a.text));
+        if (option) issue("LANG003", "Unknown option", option.span);
+        else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
+          issue("LANG002", "Wrong argument count for " + head);
+        for (const position of entry.binders) {
+          const b = n.args[position - 1];
+          const variable = b?.kind === "list" ? b.args[0] : b;
+          if (variable?.kind === "symbol") binders.push(variable.text);
+          else if (b) issue("LANG005", "Expected local variable", b.span);
+        }
+        if (head === "D" && n.args.length === 2) {
+          const arg = n.args[1];
+          if (
+            arg.kind === "list" &&
+            (arg.args.length !== 2 || arg.args[1].kind !== "integer" || !/^[1-4]$/.test(arg.args[1].text))
+          )
+            issue("LANG005", "Use a derivative order from one to four", arg.span);
+        }
+        if ((head === "D" || head === "Integrate") && binders.length && binders[0] !== "x")
+          issue("LANG004", "The native symbolic profile currently binds x", n.args[1].span);
+        if (head === "Simplify" && n.args.length === 2) {
+          const a = n.args[1];
+          if (
+            a.kind !== "binary" ||
+            ![">", ">="].includes(a.text) ||
+            a.args[0].kind !== "symbol" ||
+            a.args[0].text !== "x" ||
+            a.args[1].text !== "0"
+          )
+            issue("LANG005", "Use x>0 or x>=0", a.span);
+        }
+        if (head === "LinearSolve") {
+          const [matrix, rhs] = n.args;
+          if (matrix?.kind === "list" && rhs?.kind === "list") {
+            const rows = matrix.args;
+            if (
+              !rows.length ||
+              rows.length > 16 ||
+              rows.length !== rhs.args.length ||
+              rows.some((r) => r.kind !== "list" || r.args.length !== rhs.args.length)
+            )
+              issue("LANG005", "Matrix and vector dimensions disagree");
+            else if (
+              [...rows.flatMap((r) => r.args), ...rhs.args].every(
+                (t) => t.kind === "integer" && t.text.length <= 256,
+              )
+            ) {
+              // Reject directly contradictory equations without invoking a numerical solver.
+              const A = rows.map((r) => r.args.map((t) => BigInt(t.text))),
+                b = rhs.args.map((t) => BigInt(t.text));
+              if (
+                A.some((r, i) => {
+                  const k = r.findIndex((x) => x !== 0n);
+                  if (k === -1) return b[i] !== 0n;
+                  return A.some(
+                    (s, j) =>
+                      i !== j &&
+                      s[k] !== 0n &&
+                      r.every((v, c) => v * s[k] === s[c] * r[k]) &&
+                      b[i] * s[k] !== b[j] * r[k],
+                  );
+                })
+              )
+                issue("LANG006", "Inconsistent right hand sides");
+            }
+          }
+        }
+      }
+      if (
+        depth === 0 &&
+        policy.target &&
+        effect !== "prohibited" &&
+        effect !== "document" &&
+        effect !== "session" &&
+        effect !== "frontend"
+      ) {
+        if (policy.target === "geometry" && effect !== "preview")
+          issue("LANG005", "Geometry needs a preview");
+        else {
+          stage(policy.target, span);
+          effect = "document";
+        }
+      }
+      steps.push({ head, span, effect, depth, binders, result: entry?.exactness ?? "expression" });
+      output += 160 + head.length * 2;
+      check();
+    }
+    for (const arg of n.args) walk(arg, depth + 1, hold);
+  }
+  try {
+    for (const k of Object.keys(planLimits) as (keyof typeof planLimits)[])
+      if (!Number.isSafeInteger(limits[k]) || limits[k] < 1 || limits[k] > planLimits[k])
+        throw new LanguageError("LANG010", "Invalid limit", span);
+    check();
+    const parsed = parseLanguage(source);
+    hash = structuralHash({ source });
+    memory += 2 * source.length + parsed.tokens.length * 96;
+    work += parsed.tokens.length;
+    check();
+    for (const n of parsed.root.args) walk(n, 0);
+    if (!diagnostics.length && parsed.root.args.length === 1 && steps.every((s) => s.effect === "pure"))
+      request = providerRequest(parsed.root.args[0], source, policy.domain);
+    for (const provider of providers) {
+      const reason = diagnostics.length
+        ? "Invalid plan"
+        : policy.available?.[provider] === false
+          ? "Unavailable"
+          : provider === "native"
+            ? "Native registry"
+            : !policy.allowExternal
+              ? "Local policy"
+              : !policy.available?.[provider]
+                ? "Unavailable"
+                : !request || !validRequest(provider, request)
+                  ? "No admitted typed payload"
+                  : "Validated coefficient vector";
+      routes.push({
+        provider,
+        reason,
+        eligible: reason === "Native registry" || reason === "Validated coefficient vector",
+      });
+    }
+    if (!diagnostics.length && !routes.find((r) => r.provider === selected)?.eligible)
+      issue("LANG009", "Pinned provider unavailable or ineligible");
+    output = JSON.stringify({ steps, routes, diagnostics, intended, request }).length * 2;
+    memory += output;
+    check();
+    if (diagnostics.length) status = "blocked";
+  } catch (e) {
+    status = policy.signal?.aborted
+      ? "cancelled"
+      : e instanceof LanguageError && e.message.endsWith("Stale generation")
+        ? "stale"
+        : "blocked";
+    if (e instanceof LanguageError) issue(e.code, e.message, e.span);
+    else issue("LANG001", "Invalid input");
+    steps.length = 0;
+    routes.length = 0;
+  }
+  return {
+    version: 1 as const,
+    status,
+    hash,
+    generation,
+    selected,
+    steps,
+    diagnostics,
+    routes,
+    usage: { work, memory, output },
+    limits,
+    staged: status === "ready" ? intended : [],
+    payload: status === "ready" && selected !== "native" ? request : undefined,
+  };
+}
