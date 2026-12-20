@@ -1,5 +1,6 @@
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
 import {restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
+import { optionalViewerFrame } from "./curveAnalysis/viewerFrame";
 import {solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
@@ -11288,14 +11289,14 @@ const normalizedCurveVec3 = (value: CurveViewerVec3 | null | undefined): CurveVi
   return { x: value.x / len, y: value.y / len, z: value.z / len };
 };
 
-const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | null => {
+const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | null => optionalViewerFrame<CurveFrameSample | null>(() => {
   const evalRow = curveEvaluate(curve as never, t);
   const point = toCurveViewerVec3(evalRow.point as { x: number; y: number; z?: number });
   if (!isFiniteCurveVec3(point)) return null;
 
   if (curve.dimension === 3) {
     const frame = curveFrenetFrame(curve as CoreCurve3D, t);
-    const tangent = normalizedCurveVec3(toCurveViewerVec3(frame.tangent));
+    const tangent = normalizedCurveVec3(frame.tangent);
     const normal = frame.normal ? normalizedCurveVec3(toCurveViewerVec3(frame.normal)) : null;
     const binormal = frame.binormal ? normalizedCurveVec3(toCurveViewerVec3(frame.binormal)) : null;
     return {
@@ -11304,9 +11305,9 @@ const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | n
       tangent,
       normal,
       binormal,
-      curvature: Number.isFinite(frame.curvature) ? frame.curvature : 0,
+      curvature: frame.curvature ?? NaN,
       torsion: frame.torsion != null && Number.isFinite(frame.torsion) ? frame.torsion : NaN,
-      frameKind: frame.defined ? "frenet" : "bishop",
+      frameKind: frame.defined ? "frenet" : undefined,
     };
   }
 
@@ -11321,10 +11322,10 @@ const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | n
     tangent,
     normal,
     binormal,
-    curvature: Number.isFinite(curvatureValue) ? curvatureValue : 0,
-    torsion: 0,
+    curvature: curvatureValue ?? NaN,
+    torsion: curvatureValue == null || curvatureValue === 0 ? NaN : 0,
   };
-};
+});
 
 type CurveMetricSummary = { min: number; max: number; avg: number };
 
