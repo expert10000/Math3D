@@ -223,7 +223,8 @@ test("Native commands and teleportation connect circuit stages, branches and fid
   const cell=page.getByRole("region",{name:"Native command editor",exact:true});
   await cell.getByRole("button",{name:"LinearSolve",exact:true}).click();
   await cell.getByRole("button",{name:"Run native command",exact:true}).click();
-  await expect(cell.locator("output")).toHaveText("{2, 3}");
+  await expect(cell.locator("output")).toHaveText("{2,3}");
+  await expect(cell.locator(".scientific-result small")).toHaveText("· exact");
   await cell.getByRole("textbox").fill("Inverse[{{1,1},{1,1}}]");
   await cell.getByRole("button",{name:"Run native command",exact:true}).click();
   await expect(cell.getByRole("alert")).toContainText("singular");

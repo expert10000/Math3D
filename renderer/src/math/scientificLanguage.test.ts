@@ -111,3 +111,57 @@ it("L29 · preserves chart endpoints, dimensions, source generation and typed gr
     layers: [{ color: "#ff0000", opacity: 0.5 }],
   });
 });
+import { runNativeGeometryStudy } from "../surfaceAnalysis/nativeGeometryStudy";
+import { createSurfaceDocument } from "../../../packages/core/src/surfaceDocument";
+import { prepareNativeSurface } from "../../../packages/core/src/nativeSurfaceCommands";
+it("L30 · checks both orientations and independent torus and catenoid curvature oracles", () => {
+  const doc = chart(0);
+  const neg = createSurfaceDocument({
+    source: { ...doc.source, orientation: { convention: "parameter-cross", sign: -1 } },
+  });
+  for (const [v, k] of [
+    [0, 0.25],
+    [Math.PI, -0.5],
+    [Math.PI / 2, 0],
+    [(3 * Math.PI) / 2, 0],
+  ]) {
+    const a = prepareNativeSurface(doc).probe([1, v]),
+      b = prepareNativeSurface(neg).probe([1, v]);
+    expect(a.K).toBeCloseTo(k, 10);
+    expect(b.K).toBeCloseTo(k, 10);
+    expect(b.H).toBeCloseTo(-a.H!, 10);
+  }
+  expect(run("M3DPrincipalDirections[" + surfaceExamples[0] + ",{0,Pi}]")).toMatchObject({
+    evidence: { status: "value" },
+  });
+  expect(run("M3DMetricTensor[ParametricPlot3D[{u,u,0},{u,0,1},{v,0,1}],{0,0}]")).toMatchObject({
+    data: null,
+    evidence: { status: "unavailable" },
+  });
+  const c = chart(1);
+  const study = runNativeGeometryStudy(c);
+  const levels = study.report.levels;
+  for (const v of [-1, 0, 1]) {
+    const probe = prepareNativeSurface(c).probe([1, v]);
+    expect(probe.K).toBeCloseTo(-1 / Math.cosh(v) ** 4, 10);
+    expect(probe.H).toBeCloseTo(0, 10);
+  }
+  expect(levels[2].commonK!.rmse).toBeLessThan(levels[0].commonK!.rmse);
+  expect(run("M3DReport[" + surfaceExamples[1] + "]")).toMatchObject({
+    evidence: { reportHash: study.reportHash, commonSamples: 49 },
+  });
+  expect(() => surfaceSnapshot({ ...c, identity: { ...c.identity, revision: 2 } }, 17, study)).toThrow(
+    /stale/,
+  );
+  study.artifacts[1].mesh.positions[0] += 1;
+  expect(() => surfaceSnapshot(c, 17, study)).toThrow(/stale/);
+});
+it("composes delayed calls with calculus, a plot and a coordinate without evaluating held project writes", () => {
+  const owner = createLanguageSession();
+  owner.run("a=2; f[x_]:=a*x^2; a=3");
+  expect(owner.run("D[f[x],x]").value).toMatchObject({ display: "6*x" });
+  expect(owner.run("Integrate[f[x],{x,0,1}]").value).toMatchObject({ display: "1" });
+  expect(owner.run("Plot[f[x],{x,-1,1}]").value).toMatchObject({ kind: "Graphics" });
+  expect(owner.run("M3DBox[{1,2,f[2]}]").value).toMatchObject({ position: [1, 2, 12] });
+  expect(() => owner.run('f[x_]:=M3DSceneDelete["x"]')).toThrow(/LANG009/);
+});

@@ -1,3 +1,4 @@
+import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { matrixCommand } from "./languageMatrices";
 import { calculus } from "./languageCalculus";
 import { algebra } from "./languageAlgebra";
@@ -80,6 +81,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     const values = languageValues(next, functions, policy.signal, policy.limits?.work);
     const lookup = (name: string) => next.get(name);
     const raw = (n: SyntaxNode) => source.slice(n.span.start, n.span.end);
+    function expanded(n: SyntaxNode, local = false) {
+      return values.evaluate(n, local ? new Map([["x", { head: "Symbol", display: "x" }]]) : undefined)
+        .display;
+    }
     function scalar(n: SyntaxNode, local = false): NativeSymbolicValue {
       const [a, b] = n.args;
       const resolve = (name: string) => (local && name === "x" ? undefined : lookup(name));
@@ -100,11 +105,12 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         const body = scalar(a, true);
         return runSymbolicCommand("D[" + body.display + "," + render(b, () => undefined) + "]");
       }
+      if (values.uses(n)) return exactCommandValue(expanded(n, local), "Expression", true);
       const text = render(n, resolve, (child) => scalar(child, local));
       return exactCommandValue(text, "Expression", true);
     }
     function coordinate(arg: SyntaxNode) {
-      const text = render(arg, lookup, (child) => scalar(child));
+      const text = values.uses(arg) ? expanded(arg) : render(arg, lookup, (child) => scalar(child));
       return constant(parseLanguage(text).tokens.map((t) => t.text));
     }
     function plot(n: SyntaxNode): NativeGraphPlot {
@@ -112,8 +118,9 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       if (range.kind !== "list" || range.args.length !== 3) throw Error("Use {variable,min,max}.");
       const [variable, min, max] = range.args;
       const resolve = (name: string) => (name === variable.text ? undefined : lookup(name));
-      const curve = (arg: SyntaxNode) => render(arg, resolve, (child) => scalar(child, true));
-      const expanded =
+      const curve = (arg: SyntaxNode) =>
+        values.uses(arg) ? expanded(arg, true) : render(arg, resolve, (child) => scalar(child, true));
+      const plotSource =
         "Plot[" +
         curve(body) +
         ",{" +
@@ -123,7 +130,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         "," +
         render(max, lookup) +
         "}]";
-      const graph = runGraphCommand(expanded);
+      const graph = runGraphCommand(plotSource);
       graph.source = raw(n);
       for (const option of options) {
         const [key, value] = option.args;
@@ -136,6 +143,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       return graph;
     }
+    let studyCount = 0;
     const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
@@ -158,12 +166,29 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         if (data.some((c) => !(c >= 0 && c <= 1))) throw Error("Expected color and opacity in [0,1]");
         return { kind: "Scientific", head: n.text, display: raw(n), data, precision: "binary64" };
       }
-      const inX = (arg: SyntaxNode) => render(arg, (name) => (name === "x" ? undefined : lookup(name)));
+      if (n.kind === "call" && studyCommands.has(n.text)) {
+        if (++studyCount > 3)
+          throw new LanguageError("LANG010", "Use at most three surface studies per program", n.span);
+        return surfaceStudy(raw(n), policy.signal);
+      }
+      const inX = (arg: SyntaxNode) =>
+        values.uses(arg)
+          ? expanded(arg, true)
+          : render(arg, (name) => (name === "x" ? undefined : lookup(name)));
       const matrix = matrixCommand(n, (arg) => render(arg, lookup), policy.signal);
       if (matrix) return matrix;
       if (n.kind === "call" && ["Limit", "NIntegrate"].includes(n.text))
         return calculus(n, inX, policy.signal, policy.limits?.work);
       if (n.kind === "call" && ["Solve", "Together", "Cancel"].includes(n.text)) return algebra(n, inX);
+      if (
+        n.kind === "call" &&
+        ["Expand", "Factor", "Integrate", "Simplify"].includes(n.text) &&
+        values.uses(n.args[0])
+      )
+        return runSymbolicCommand(
+          n.text + "[" + inX(n.args[0]) + (n.args[1] ? "," + raw(n.args[1]) : "") + "]",
+        );
+      if (n.kind === "call" && n.text === "D") return scalar(n);
       if (n.kind === "call" && n.text === "FullSimplify")
         return {
           ...runSymbolicCommand("Simplify[" + inX(n.args[0]) + (n.args[1] ? "," + raw(n.args[1]) : "") + "]"),
@@ -252,6 +277,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       definitions.clear();
       stored.clear();
     },
+    functionNames: () => Array.from(stored.keys()),
     fork: () => sessionFrom(new Map(definitions), new Map(stored)),
   };
 }

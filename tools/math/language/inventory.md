@@ -26,6 +26,16 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Linked operation | Fixture IDs | Validation |
 | --- | --- | --- | --- | --- | --- |
+| native.v1.M3DMetricTensor | M3DMetricTensor[surface,{u,v}] | study | — |  | executable example |
+| native.v1.M3DFundamentalForms | M3DFundamentalForms[surface,{u,v}] | study | — |  | executable example |
+| native.v1.M3DPrincipalDirections | M3DPrincipalDirections[surface,{u,v}] | study | — |  | executable example |
+| native.v1.M3DPrincipalCurvatures | M3DPrincipalCurvatures[surface,{u,v}] | study | — |  | executable example |
+| native.v1.M3DGaussianCurvature | M3DGaussianCurvature[surface,{u,v}] | study | — |  | executable example |
+| native.v1.M3DGeodesic | M3DGeodesic[surface,{u,v},{du,dv},duration] | study | — |  | executable example |
+| native.v1.M3DMeshFrom | M3DMeshFrom[surface,side] | study | — |  | executable example |
+| native.v1.M3DRefine | M3DRefine[surface,side] | study | — |  | executable example |
+| native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | study | — |  | executable example |
+| native.v1.M3DReport | M3DReport[surface] | study | — |  | executable example |
 | native.v1.Abs | Abs[x] | numeric | — | WL006 | executable example |
 | native.v1.Exp | Exp[x] | numeric | — | WL009 | executable example |
 | native.v1.Log | Log[x] | numeric | — | WL010 | executable example |
@@ -97,6 +107,28 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface | — |  | executable example |
+| native.v1.SetDelayed | SetDelayed[f[x_],e] | session | — | WL018 | program example |
+| native.v1.Pattern | Pattern[s,Blank[]] | session | — | WL019 | program example |
+| native.v1.Blank | Blank[] | session | — | WL020 | program example |
+| native.v1.Hold | Hold[e] | session | — | WL021 | program example |
+| native.v1.RuleDelayed | RuleDelayed[p,e] | session | — | WL022 | program example |
+| native.v1.Clear | Clear[s] | session | — | WL023 | program example |
+| native.v1.Module | Module[{s=v},e] | session | — | WL024 | program example |
+| native.v1.Part | Part[a,i] | session | — | WL025 | program example |
+| native.v1.Head | Head[e] | session | — | WL027 | program example |
+| native.v1.Table | Table[e,{i,m,n}] | session | — | WL028 | program example |
+| native.v1.Map | Map[f,a] | session | — | WL029 | program example |
+| native.v1.Circle | Circle[center,radius] | session | — | WL058 | program example |
+| native.v1.RGBColor | RGBColor[r,g,b] | session | — | WL060 | program example |
+| native.v1.Opacity | Opacity[a] | session | — | WL061 | program example |
+| native.v1.MatrixRank | MatrixRank[m] | session | — |  | program example |
+| native.v1.Limit | Limit[Sin[x]/x,x->0] | session | — | WL044 | program example |
+| native.v1.Sum | Sum[e,{i,m,n}] | session | — | WL045 | program example |
+| native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | session | — | WL043 | program example |
+| native.v1.Solve | Solve[eq,x,domain] | session | — | WL039,WL040 | program example |
+| native.v1.FullSimplify | FullSimplify[e,assumptions] | session | — | WL038 | program example |
+| native.v1.Cancel | Cancel[p/q] | session | — |  | program example |
+| native.v1.Together | Together[p/q+r/s] | session | — |  | program example |
 | native.v1.Set | Set[name,expr] | session | — | WL015 | program example |
 | native.v1.Rule | Rule[x,expr] | session | — | WL016 | program example |
 | native.v1.ReplaceAll | ReplaceAll[expr,x->value] | session | — | WL017 | program example |
@@ -112,25 +144,6 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Greater | Greater[a,b] | help only | — | WL012 | — |
 | native.v1.List | List[a,b] | help only | — | WL013 | — |
 | native.v1.CompoundExpression | CompoundExpression[a,b] | help only | — | WL014 | — |
-| native.v1.SetDelayed | SetDelayed[f[x_],e] | help only | — | WL018 | — |
-| native.v1.Pattern | Pattern[s,Blank[]] | help only | — | WL019 | — |
-| native.v1.Blank | Blank[] | help only | — | WL020 | — |
-| native.v1.Hold | Hold[e] | help only | — | WL021 | — |
-| native.v1.RuleDelayed | RuleDelayed[p,e] | help only | — | WL022 | — |
-| native.v1.Clear | Clear[s] | help only | — | WL023 | — |
-| native.v1.Module | Module[{s=v},e] | help only | — | WL024 | — |
-| native.v1.Part | Part[a,i] | help only | — | WL025 | — |
-| native.v1.Head | Head[e] | help only | — | WL027 | — |
-| native.v1.Table | Table[e,{i,m,n}] | help only | — | WL028 | — |
-| native.v1.Map | Map[f,a] | help only | — | WL029 | — |
-| native.v1.FullSimplify | FullSimplify[e] | help only | — | WL038 | — |
-| native.v1.Solve | Solve[eq,x] or Solve[eq,x,Reals] | help only | — | WL039,WL040 | — |
-| native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | help only | — | WL043 | — |
-| native.v1.Limit | Limit[e,x->a] | help only | — | WL044 | — |
-| native.v1.Sum | Sum[e,{i,m,n}] | help only | — | WL045 | — |
-| native.v1.Circle | Circle[] | help only | — | WL058 | — |
-| native.v1.RGBColor | RGBColor[r,g,b] | help only | — | WL060 | — |
-| native.v1.Opacity | Opacity[a] | help only | — | WL061 | — |
 | native.v1.Dynamic | Dynamic[e] | controls | — | WL073 | program example |
 | native.v1.DynamicModule | DynamicModule[{x=v},e] | controls | — | WL074 | program example |
 | native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | controls | — | WL075,WL076,WL077 | program example |

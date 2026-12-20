@@ -390,7 +390,7 @@ jobs:
           src/math/languageRegistry.test.ts src/math/languageDocument.test.ts
           src/math/languageParser.test.ts src/math/languageLowering.test.ts
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
-          src/math/languageSession.test.ts src/geometry/scripting
+          src/math/languageSession.test.ts src/math/scientificLanguage.test.ts src/geometry/scripting
           src/geometry/geometryCommandBridge.test.ts src/geometry/geometryDocumentAdapter.test.ts
           src/geometry/scratchIdentity.test.ts
           src/kernel/commandProgram.test.ts src/kernel/commandProject.test.ts

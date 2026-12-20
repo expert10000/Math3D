@@ -110,6 +110,8 @@ export function NativeCommandCell({
     graph?: NativeGraphPlot;
     plot?: NativeSurfacePlot;
     value?: string;
+    precision?: string;
+    evidence?: Record<string,unknown>;
     error?: string;
   }>();
   const current =
@@ -165,7 +167,9 @@ export function NativeCommandCell({
         store({ context, graph: result });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Symbolic")
         store({ context, symbolic: result });
-      else if (result && typeof result === "object" && "kind" in result && (result.kind === "Rule" || result.kind==="Scientific"))
+      else if (result && typeof result === "object" && "kind" in result && result.kind === "Scientific")
+        store({context,value:result.display,precision:result.precision,evidence:result.evidence});
+      else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
         store({ context, value: result.display });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "M3DBox")
         store({
@@ -178,7 +182,7 @@ export function NativeCommandCell({
             " · Preview only",
         });
       else if (result === undefined) store(undefined);
-      else store({ context, value: printValue(result) });
+      else store({ context, value: printValue(result), precision: "binary64" });
       if (
         receipt?.effects.length ||
         (result && typeof result === "object" && "kind" in result && result.kind === "Graphics")
@@ -242,6 +246,13 @@ export function NativeCommandCell({
           {!context && (
             <>
               <CommandExplorer insert={change} />
+              <h4>Scientific commands</h4>
+              <div className="native-examples">
+                <button type="button" onClick={()=>change("a=2; f[x_]:=a*x; a=4; Map[f,Range[3]]")}>Delayed function</button>
+                <button type="button" onClick={()=>change("Solve[x^2==2,x,Reals]")}>Exact roots</button>
+                <button type="button" onClick={()=>change("NIntegrate[Exp[-x^2],{x,-1,1}]")}>Gaussian integral</button>
+                <button type="button" onClick={()=>change("M3DReport["+surfaceExamples[1]+"]")}>Catenoid report</button>
+              </div>
               <h4>Interactive tools</h4>
               <div className="native-examples">
                 <button type="button" onClick={()=>change(derivativePanel)}>Derivative slider</button>
@@ -470,6 +481,7 @@ export function NativeCommandCell({
         <CommandPlan
           key={source + revision}
           revision={revision}
+          functions={session.functionNames()}
           source={source}
           locate={(s) => {
             const area = editor.current;
@@ -560,7 +572,20 @@ export function NativeCommandCell({
         ) : last.error ? (
           <p role="alert">{last.error}</p>
         ) : (
-          <output aria-label="Command result">{last.value}</output>
+          <div className="scientific-result">
+            <output aria-label="Command result">{last.value}</output>
+            {last.precision && <small> · {last.precision}</small>}
+            {last.evidence && <>
+              {last.evidence.status==="near-singular" && <p role="alert">Near-singular system. The solution may be sensitive to small changes.</p>}
+              {Array.isArray(last.evidence.conditions) && last.evidence.conditions.length>0 && <p>Valid when {last.evidence.conditions.join(" and ")}</p>}
+              <details>
+                <summary>Calculation evidence</summary>
+                <dl>{Object.entries(last.evidence).map(([field,v])=><div key={field}>
+                  <dt>{field}</dt><dd>{typeof v==="string"?v:JSON.stringify(v)}</dd>
+                </div>)}</dl>
+              </details>
+            </>}
+          </div>
         ))}
     </section>
   );

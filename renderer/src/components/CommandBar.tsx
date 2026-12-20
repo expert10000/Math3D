@@ -60,11 +60,13 @@ export function BoxCommands({
 
 export function CommandBar({
   request,
+  onOpen,
   close,
   geometry,
   workspace,
 }: {
   request: BarRequest;
+  onOpen?: import("./SurfaceCommandView").OpenCommandSurface;
   close: () => void;
   geometry?: SceneOwner;
   workspace: Workspace;
@@ -98,6 +100,7 @@ export function CommandBar({
       {request.message && <p>{request.message}</p>}
       <NativeCommandCell
         compact="Command bar"
+        onOpen={onOpen ? (...args)=>{onOpen(...args);close();}:undefined}
         initial={request.source}
         origin={request.origin}
         geometry={geometry}

@@ -47,7 +47,7 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     setView(next);
   }
   return <>
-    {bar&&closeBar&&<CommandBar request={bar} close={closeBar} workspace={workspace} geometry={geometry}/>}
+    {bar&&closeBar&&<CommandBar onOpen={onCommandSurface} request={bar} close={closeBar} workspace={workspace} geometry={geometry}/>}
     {(architecture||explored)&&<section id="architecture-workspace" hidden={!architecture} aria-label="Architecture workspace">
       <ArchitectureExplorerPanel onReference={kind=>{
         if(kind==="commands")select("Commands");

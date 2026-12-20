@@ -1,3 +1,4 @@
+import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { panelHeads } from "./languagePanel";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
 import { languageFixtures } from "./languageFixtures";
@@ -12,6 +13,7 @@ import { runNumericCommand } from "./nativeNumericCommands";
 export const isSolidComposite = (source: string) =>
   /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
+  study: surfaceStudy,
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
@@ -52,6 +54,7 @@ function bind(names: string, ...spec: Spec) {
     bindings.set(name, spec);
   }
 }
+for (const [head, [, , arity]] of studyCommands) bind(head, "study", arity);
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
 bind("Rational", "symbolic", 2);
@@ -234,6 +237,14 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     options: {},
     fixtures: catalog.map((f) => f.id),
     example: examples[head] ?? catalog[0]?.input ?? "",
+    ...(studyCommands.has(head)
+      ? {
+          syntax: studyCommands.get(head)![0],
+          example: studyCommands.get(head)![1],
+          domain: "analytic open chart, 9/17/33 samples per axis",
+          exactness: "binary64, float32 mesh positions",
+        }
+      : {}),
     ...(program
       ? {
           program: head.startsWith("M3D") ? ("geometry" as const) : ("session" as const),
