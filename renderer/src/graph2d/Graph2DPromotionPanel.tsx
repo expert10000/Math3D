@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { promoteGraph2DToCurve, promoteGraph2DToGeometry, revolveGraph2DProfile, extrudeGraph2DProfile,
+import { useMemo, useState } from "react";
+import { graphImplicitComponents, promoteGraph2DToCurve, promoteGraph2DToGeometry, revolveGraph2DProfile, extrudeGraph2DProfile,
   graph2DPromotionStatus, isGraph2DPromotionTargetEdited, evaluateGraph2DPromotionGeometry,
   graph2DProfileJet, type Graph2DDocument, type Graph2DAnyPromotion, type Graph2DExtrudeOptions, type Graph2DRevolveOptions } from "@math3d/core";
 import { PromotionGeometryView } from "./PromotionGeometryView";
@@ -23,6 +23,10 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const [studyBusy, setStudyBusy] = useState(false), [studyMessage, setStudyMessage] = useState("");
   const source = document.source.objects.find((object) => object.id === document.selection.objectId);
   const allowed = source?.kind === "explicit-cartesian" || source?.kind === "parametric";
+  const implicit = useMemo(()=>source?.kind==="implicit"?graphImplicitComponents(document,source):null,[source,document]);
+  const [key,setKey]=useState(""), [reverse,setReverse]=useState(false);
+  const [start,setStart]=useState(""), [end,setEnd]=useState("");
+  const component=implicit?.components.find(c=>c.key===key);
   const operation = allowed ? profileOperation : "curve";
   const sampleValue = allowed ? sample?.id === source.id ? sample.value : String(source.domain.min / 2 + source.domain.max / 2) : "";
   const jet = allowed && sampleValue.trim() ? graph2DProfileJet(document, source, Number(sampleValue)) : null;
@@ -30,7 +34,8 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const createPreview = () => {
     try {
       const id = source!.id;
-      const next = operation === "curve" ? promoteGraph2DToCurve(document, id) : operation === "geometry" ?
+      const next = operation === "curve" ? promoteGraph2DToCurve(document, id, implicit ? {
+        key, reverse, ...(start?{start:Number(start)}:{}), ...(end?{end:Number(end)}:{}) } : undefined) : operation === "geometry" ?
         promoteGraph2DToGeometry(document, id) : operation === "revolve" ?
         revolveGraph2DProfile(document, id, { axis, orientation, angleMin: Number(angleMin), angleMax: Number(angleMax) }) :
         extrudeGraph2DProfile(document, id, { direction: direction.split(",").map(Number) as [number, number, number], length: Number(length), caps });
@@ -44,7 +49,7 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const update = (action: () => void) => { action(); setPreview(null); setError(""); };
   return <section aria-label="Graph promotions" data-testid="graph2d-promotions">
     <h3>Curve, Geometry and Surface</h3>
-    {allowed || source?.kind==="polar" ? <>
+    {allowed || source?.kind==="polar" || source?.kind==="implicit" ? <>
       <label>Operation <select aria-label="Promotion operation" value={operation}
         onChange={(event) => update(() => setOperation(event.target.value as typeof operation))}>
         <option value="curve">Promote to Curve</option>{allowed && <><option value="geometry">Promote to Geometry</option><option value="revolve">Revolve to Surface</option><option value="extrude">Extrude to Surface</option></>}
@@ -63,13 +68,29 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
         <label>Caps <select aria-label="Extrusion caps" value={caps} onChange={(event) => update(() => setCaps(event.target.value as typeof caps))}>
           {(["none", "start", "end", "both"] as const).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
       </>}
-      <button type="button" onClick={createPreview}>Preview promotion</button>
+      {implicit && <fieldset><legend>Implicit component</legend>
+        <p>{implicit.reason} {implicit.unresolvedCells} unresolved cells · {implicit.stops} correction stops</p>
+        <label>Branch <select value={component?.key??""} onChange={event=>update(()=>{
+          setKey(event.target.value); setStart(""); setEnd("");
+        })}><option value="">Choose a branch</option>
+          {implicit.components.map((c,i)=><option key={c.key} value={c.key}>
+            {i+1} · {c.closed?"closed":c.clipped?"clipped":"open"} · length ≈ {format(c.length)}
+          </option>)}
+        </select></label>
+        {component&&<>
+          <p>Samples 0–{component.points.length-1} · maximum residual {format(component.maxResidual)}</p>
+          <label>First sample <input type="number" min="0" placeholder="0" value={start} onChange={e=>update(()=>setStart(e.target.value))}/></label>
+          <label>Last sample <input type="number" placeholder={String(component.points.length-1)} value={end} onChange={e=>update(()=>setEnd(e.target.value))}/></label>
+          <label><input type="checkbox" checked={reverse} onChange={e=>update(()=>setReverse(e.target.checked))}/>Reverse traversal</label>
+        </>}
+      </fieldset>}
+      <button type="button" disabled={!!implicit&&!component} onClick={createPreview}>Preview promotion</button>
       {currentPreview && <div><PromotionGeometryView document={currentPreview.document} />
         <p>{source.label} · {operation} · domain {source.domain.min} to {source.domain.max}</p>
         <button type="button" onClick={() => { onCreate(currentPreview); setPreview(null); }}>Create and open</button>
         <button type="button" onClick={() => setPreview(null)}>Cancel preview</button>
       </div>}
-    </> : <p>Select an explicit, parametric or polar graph to promote.</p>}
+    </> : <p>Select an explicit, parametric, polar or implicit graph to promote.</p>}
     {error && <p role="alert">{error}</p>}
     {allowed && onRevolutionSave && <details open={operation === "revolve" || !!existingStudy || source.label === "Torus profile" || undefined}>
       <summary>Linked revolution study</summary>

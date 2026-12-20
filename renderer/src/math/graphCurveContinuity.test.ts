@@ -32,8 +32,8 @@ function atlasRows() {
       const source = interval(object.domain);
       const key = [entry.id, object.id, object.kind, source].join(" ");
       if (object.kind !== "parametric" && object.kind !== "explicit-cartesian" && object.kind !== "polar") {
-        expect(() => promoteGraph2DToCurve(graph, object.id)).toThrow(/Select an explicit/);
-        rows.push(key + " promotion unsupported");
+        expect(() => promoteGraph2DToCurve(graph, object.id)).toThrow(/Select an implicit/);
+        rows.push(key + " choose component");
         continue;
       }
       const curve = promoteGraph2DToCurve(graph, object.id).document;
