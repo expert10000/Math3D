@@ -111,8 +111,28 @@ export function ProjectTools(props: Props) {
   const tools = [...host.access.shelf.panels, ...host.access.shelf.recordings];
   return (
     <>
-      <button type="button" onClick={() => host.display("")} aria-label="Project tools">
-        {host.recording ? "● Recording · " + host.recording.length : "Project tools"}
+      <button
+        type="button"
+        onClick={() => host.display("")}
+        aria-label="Project tools"
+        aria-haspopup="dialog"
+        title={host.recording ? "Project tools · Recording · " + host.recording.length : "Project tools"}
+        style={{
+          padding: "3px", border: "1px solid transparent", borderRadius: 6, background: "transparent",
+          color: "var(--workspace-control-text)", boxShadow: "none", cursor: "pointer", fontSize: 10,
+          width: host.recording ? "auto" : 30, whiteSpace: "nowrap",
+        }}
+      >
+        {host.recording ? (
+          <span role="status" aria-label={"Recording " + host.recording.length + " actions"}>● {host.recording.length}</span>
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+            strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M7 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            <rect x="2" y="6" width="16" height="11" rx="2" />
+            <path d="M2 10h16M8 10v2h4v-2" />
+          </svg>
+        )}
       </button>
       {tools
         .filter((t) => t.pinned)
