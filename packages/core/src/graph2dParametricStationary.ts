@@ -1,9 +1,9 @@
 import { parametricDet, parametricDot, parametricNorm, parametricScale,
-  type BoundedParametricEvaluator, type ParametricJet, type ParametricPoint } from "./graph2dParametricJets";
+  parametricSubtract, type BoundedParametricEvaluator, type ParametricJet, type ParametricPoint } from "./graph2dParametricJets";
 
-export type ParametricStationaryCandidate = Readonly<{ kind: "ordinary-cusp" | "stationary" | "stationary-endpoint" | "unresolved";
+export type ParametricStationaryCandidate = Readonly<{ kind: "ordinary-cusp" | "higher-cusp" | "stationary" | "stationary-endpoint" | "unresolved";
   parameter: number; point: ParametricPoint; speedResidual: number; interval: readonly [number,number];
-  limitingTangent: ParametricPoint | null; jets: readonly ParametricJet[]; evidence: "numerically-supported" | "candidate";
+  limitingTangent: ParametricPoint | null; cuspOrders?: readonly [number,number]; jets: readonly ParametricJet[]; evidence: "numerically-supported" | "candidate";
   diagnostics: readonly string[] }>;
 export type ParametricStationaryScan = Readonly<{ candidates: readonly ParametricStationaryCandidate[];
   status: "complete" | "incomplete"; diagnostics: readonly string[]; cells: number }>;
@@ -58,6 +58,8 @@ export function findParametricStationaryCandidates(e: BoundedParametricEvaluator
     const h=Math.min((hi-lo)/8,(t-interval.min)/2,(interval.max-t)/2,span*.001);
     let kind:ParametricStationaryCandidate["kind"]="stationary", limitingTangent:ParametricPoint|null=null;
     const notes:string[]=[];
+    const jets=[v,a,b];
+    let cuspOrders:readonly [number,number]|undefined;
     // For nonzero measured residual, near-zero speed cannot be promoted on tolerance alone.
     let supported=residual===0 && v.method==="symbolic-rules";
     if(endpoint){kind="stationary-endpoint";notes.push("one-sided-endpoint");}
@@ -71,14 +73,37 @@ export function findParametricStationaryCandidates(e: BoundedParametricEvaluator
           residual===0){
           // Require an observed shared zero, not merely a small nonzero speed. This conservative
           // rule may leave a true root unresolved if no representable parameter evaluates to zero.
-          kind="ordinary-cusp";limitingTangent=direction;supported=true;
+          kind="ordinary-cusp";limitingTangent=direction;supported=true;cuspOrders=[2,3];
+        }
+      }
+    }
+    // Qualified higher-order analytic germs: first nonzero vector jet is even,
+    // all earlier normal jets vanish, first independent normal jet is odd (<=5).
+    // Do not infer this from parities alone for an arbitrary stationary point.
+    if(!endpoint&&supported&&kind==="stationary"&&h>resolution&&e.domainIsSafe(t-h,t+h)){
+      jets.push(e.jet(t,4),e.jet(t,5));
+      if(jets.every(j=>j.method==="symbolic-rules"&&j.value!==null)){
+        const leading=jets.find(j=>j.value&&parametricNorm(j.value)>0);
+        if(leading?.value&&(leading.order===2||leading.order===4)){
+          const tangent=parametricScale(leading.value,1/parametricNorm(leading.value));
+          const independent=jets.find(j=>j.order>leading.order&&j.value&&parametricDet(tangent,j.value)!==0);
+          if(independent?.value&&independent.order===5&&Math.abs(parametricDet(tangent,parametricScale(independent.value,1/parametricNorm(independent.value))))>1e-5){
+            // Inspect both sides (twice) in common tangent/normal coordinates.
+            const signs=[h,h/2].every(step=>{
+              const l=e.point(t-step),r=e.point(t+step);if(!l||!r)return false;
+              const dl=parametricSubtract(l,p),dr=parametricSubtract(r,p);
+              const left=parametricDet(tangent,dl),right=parametricDet(tangent,dr);
+              return parametricDot(dl,tangent)>0&&parametricDot(dr,tangent)>0&&left*right<0;
+            });
+            if(signs){kind="higher-cusp";limitingTangent=tangent;cuspOrders=[leading.order,5];}
+          }
         }
       }
     }
     if(!supported){kind="unresolved";limitingTangent=null;notes.push("zero-speed-uncertain");diagnostics.add("stationary-refinement-unresolved");}
     if(kind==="stationary")notes.push("geometric-image-unclassified");
     if(candidates.length>=64){diagnostics.add("result-limit");return;}
-    candidates.push({kind,parameter:t,point:p,speedResidual:residual,interval:[lo,hi],limitingTangent,jets:[v,a,b],
+    candidates.push({kind,parameter:t,point:p,speedResidual:residual,interval:[lo,hi],limitingTangent,...(cuspOrders?{cuspOrders}:{}),jets,
       evidence:supported?"numerically-supported":"candidate",diagnostics:notes});
   };
   for(let i=1;i+1<cells.length&&!e.stoppedBy&&!e.cancelled;i++){
