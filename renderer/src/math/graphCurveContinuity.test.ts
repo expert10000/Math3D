@@ -50,7 +50,7 @@ it("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
 const domain = {tMin:0,tMax:1};
 const base = {id:"test",name:"test",kind:"custom" as const,domain};
 const parabola = {...base,dimension:2 as const,eval:(t:number)=>({x:t,y:t*t})};
-it.fails("GC-03 recovers the endpoint second derivative vector", () => {
+it("GC-03 recovers the endpoint second derivative vector", () => {
   expect(secondDerivative(parabola,0).x).toBeCloseTo(0,5);
 });
 it.fails("GC-04 withholds ordinary curvature at a stationary cusp", () => {
@@ -111,4 +111,24 @@ it("GC-02 does not evaluate an excluded endpoint on a reversed arc", () => {
   sampleCurveRobust(reversed);
   expect(calls.length).toBeGreaterThan(1);
   expect(calls).not.toContain(0);
+});
+
+import { derivative } from "../../../packages/core/src/geometry/curve-core/eval/derivative";
+import { thirdDerivative } from "../../../packages/core/src/geometry/curve-core/eval/thirdDerivative";
+it("GC-03 differentiates at both ends, just inside, and in the interior", () => {
+  const cubic = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:t*t,z:t**3})};
+  for (const t of [0,1e-8,.5,1-1e-8,1]) {
+    const d = derivative(parabola,t), dd = secondDerivative(parabola,t), ddd = thirdDerivative(cubic,t);
+    expect(d.x).toBeCloseTo(1,8);
+    expect(d.y).toBeCloseTo(2*t,8);
+    expect(dd.x).toBeCloseTo(0,5);
+    expect(dd.y).toBeCloseTo(2,5);
+    expect(ddd.x).toBeCloseTo(0,3);
+    expect(ddd.y).toBeCloseTo(0,3);
+    expect(ddd.z).toBeCloseTo(6,3);
+  }
+  expect(secondDerivative({...parabola,domain:{tMin:20,tMax:120}},120).y).toBeCloseTo(2,5);
+  expect(()=>secondDerivative({...parabola,domain:{tMin:1,tMax:1+Number.EPSILON}},1)).toThrow(/distinct/);
+  const analytic = {...cubic,eval:()=>{throw Error("unexpected sample");},thirdDerivative:()=>({x:0,y:0,z:6})};
+  expect(thirdDerivative(analytic,1).z).toBe(6);
 });
