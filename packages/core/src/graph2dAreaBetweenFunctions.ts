@@ -7,7 +7,7 @@ import { GRAPH2D_INTEGRAL_MAX_EVALUATIONS } from "./graph2dIntegral";
 import { graph2DExpressionPossibleDomainBoundary } from "./graph2dInterval";
 import type { ScientificSourceGeneration } from "./scientificJobs";
 
-const VERSION = "1";
+const VERSION = "2";
 const METHOD = "adaptive-simpson-with-shifted-grid";
 const CELLS = 128;
 const GRID_SHIFT = (3 - Math.sqrt(5)) / 2;
@@ -41,20 +41,24 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
   const openEndpoint = excludes(interval.min) || excludes(interval.max);
   const samples = new Map<number, number | null>();
   let evaluations = 0, budgetReached = false, domainIssue = openEndpoint;
-  const height = (x: number) => {
+  const differenceAt = (x: number) => {
     const cached = samples.get(x);
     if (cached !== undefined) return cached;
     if (evaluations + 2 > maxEvaluations) { budgetReached = true; return null; }
     evaluations += 2;
     const a = first.at(x), b = second.at(x);
-    const difference = a === null || b === null ? NaN : Math.abs(a - b);
+    const difference = a === null || b === null ? NaN : a - b;
     const value = Number.isFinite(difference) ? difference : null;
     if (value === null) domainIssue = true;
     samples.set(x, value);
     return value;
   };
 
-  const integrate = (shift: number) => {
+  const integrate = (shift: number, signed=false) => {
+    const height=(x:number)=>{
+      const value=differenceAt(x);
+      return value===null||signed?value:Math.abs(value);
+    };
     const grid = [interval.min,
       ...Array.from({ length: shift ? CELLS : CELLS - 1 }, (_, index) =>
         interval.min + width * ((index + 1 - shift) / CELLS)),
@@ -72,7 +76,7 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
       const a = height(left), m = height(middle), b = height(right);
       if (a === null || m === null || b === null) return null;
       const cell = integrateGraph2DSimpsonCell(height, left, right, a, m, b, cellTolerance);
-      if (!cell || !(cell.value >= 0) || !Number.isFinite(value + cell.value) || !Number.isFinite(error + cell.error)) return null;
+      if (!cell || (!signed && cell.value < 0) || !Number.isFinite(value + cell.value) || !Number.isFinite(error + cell.error)) return null;
       value += cell.value;
       error += cell.error;
     }
@@ -95,13 +99,31 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
       : { code: "quadrature-unresolved", message: "Quadrature did not resolve or the two sample grids disagreed beyond tolerance." };
     diagnostics.push({ ...issue, severity: "warning" });
   }
+  // Reuse cached signed heights. Both passes debit the same evaluation budget.
+  const forward=value===null?null:integrate(0,true);
+  const check=forward?integrate(GRID_SHIFT,true):null;
+  const signedError=forward&&check?Math.max(forward.error,check.error+Math.abs(check.value-forward.value)):Infinity;
+  const signed=forward&&signedError<=tolerance?forward.value:null;
+  const splits:number[]=[];
+  if(value!==null){
+    const points=[...samples.entries()].sort(([a],[b])=>a-b);
+    for(let i=1;i<points.length&&splits.length<64;i++){
+      const [x,y]=points[i]!,[a,b]=points[i-1]!;
+      if(y===null||b===null)continue;
+      if(y*b<0)splits.push(a+(x-a)*(b/(b-y)));
+      else if(y===0&&b!==0&&x<interval.max)splits.push(x);
+    }
+  }
+  const comparison={requested,interval,includeMin:!excludes(interval.min),includeMax:!excludes(interval.max),
+    objectId,secondObjectId,signed,signedError:signed===null?null:signedError,splits,maxEvaluations,
+    unresolved:value===null||signed===null?[interval]:[]};
   const publication = createAnalysisResultEnvelope({ resultId, status: status === "complete" ? "numerical" : "heuristic",
     provenance: { source, operation: { type: "graph2d.area-between", algorithm: METHOD, algorithmVersion: VERSION, parameters },
       numericContext: { precision: { binaryBits: 53 }, tolerance: { absolute: tolerance } },
       engine: { name: "math3d-core", version: VERSION }, elapsedMs: Math.max(0, Date.now() - started) },
-    summary: { requested, interval, status, value, errorEstimate, evaluations, gridDiscrepancy: discrepancy },
+    summary: { comparison, requested, interval, status, value, errorEstimate, evaluations, gridDiscrepancy: discrepancy },
     warnings: ["Area integrates the absolute vertical gap on the common authored x interval.",
       "Quadrature agreement estimates error. Finite sampling can miss narrow features."],
     diagnostics, artifacts: [] });
-  return { status, value, errorEstimate, evaluations, diagnostics, publication };
+  return { status, value, errorEstimate, evaluations, diagnostics, publication,comparison };
 }

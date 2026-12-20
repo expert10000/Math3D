@@ -21,14 +21,19 @@ import { GRAPH2D_MAX_PARAMETER_STUDIES, isGraph2DParameterStudy,
   isGraph2DParameterStudyOrigin, type Graph2DParameterStudy,
   type Graph2DParameterStudyOrigin } from "./graph2dParameterStudy";
 
-export type Graph2DScene = Pick<Graph2DDocument, "source" | "display" | "selection">;
+/** Informational snapshot only. Never evaluated by the Graph projector. */
+export type GraphLabOrigin = Readonly<{source:string; layer:number; iterator:string;
+  control: Readonly<{name:string;value:number}> | null}>;
+export type Graph2DScene = Pick<Graph2DDocument, "source" | "display" | "selection"> & {labOrigin?: GraphLabOrigin};
 export type Graph2DFunctionDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   expression: string;
   domain: Graph2DDomain;
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DParametricDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   xExpression: string;
   yExpression: string;
@@ -36,12 +41,14 @@ export type Graph2DParametricDraft = Readonly<{
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DPolarDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   rExpression: string;
   domain: Graph2DDomain;
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DImplicitDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   expression: string;
   domain: Graph2DDomain;
@@ -845,7 +852,8 @@ export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2D
     objects.splice(action.toIndex, 0, objects.splice(index, 1)[0]!);
     displays.splice(action.toIndex, 0, displays.splice(index, 1)[0]!);
   }
-  return { source: { ...document.source, objects }, display: { ...document.display, objects: displays,
+  const labOrigin = action.type === "create" || action.type === "create-parametric" || action.type === "create-polar" || action.type === "create-implicit" ? action.draft.labOrigin : undefined;
+  return { ...(labOrigin ? {labOrigin} : {}), source: { ...document.source, objects }, display: { ...document.display, objects: displays,
     ...(document.display.pinnedProbes !== undefined ? { pinnedProbes: document.display.pinnedProbes.filter((probe) =>
       objects.some((object) => object.id === probe.objectId)) } : {}) }, selection };
 };
