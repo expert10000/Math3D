@@ -34,15 +34,16 @@ function walls(r:Region,P:Terms,Q:Terms){
  if(r.measures.pinch)throw Error("Corner contact makes the directed loops ambiguous")
  const sample=(terms:Terms,x:number,y:number)=>terms.reduce((s,[a,b,c])=>s+c*x**a*y**b,0)
  return traceLoops(r).map(loop=>{
- let circulation=0
+ let circulation=0,flux=0
  for(const id of loop.path){
  const e=r.edges[id], [x,y]=r.world(e.a),[u,v]=r.world(e.b)
  const dx=(u-x)/2,dy=(v-y)/2
  for(const [t,w] of nodes){
  const a=x+(1+t)*dx,b=y+(1+t)*dy,p=sample(P,a,b),q=sample(Q,a,b)
  circulation+=w*(p*dx+q*dy)
+ flux+=w*(p*dy-q*dx)
  }
  }
- return {component:loop.component,area:loop.signedArea,clipped:loop.clipped,circulation}
+ return {component:loop.component,area:loop.signedArea,clipped:loop.clipped,circulation,flux}
  })
 }
