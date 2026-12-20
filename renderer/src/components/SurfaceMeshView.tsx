@@ -26,6 +26,7 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
   const max = Math.max(...errors) || 1;
   const points = errors.map((e, k) => [35 + k * 115, 92 - (74 * e) / max]);
   const move = (x: number, y: number) => probe([x / (side - 1), y / (side - 1)]);
+  const g=level.gaussBonnet;
   const reference = report.reference;
   return (
     <section className="surface-mesh-study" aria-label="Surface mesh comparison">
@@ -132,6 +133,14 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
           </small>
         </div>
       </div>
+      <details>
+        <summary>Gauss–Bonnet · χ = {g.chi}</summary>
+        <p>V − E + F = {level.positions.length/3} − {g.edges} + {level.indices.length/3}<br/>
+        Interior defect {fmt(g.interior)} + boundary turning {fmt(g.turning)} rad<br/>
+        2πχ = {fmt(g.expected)} · residual {fmt(g.residual)} rad</p>
+        <small>Discrete identity on the indexed mesh · {g.boundaryVertices} boundary vertices.
+        Independent smooth ∫K dA ≈ {fmt(g.integral)} (midpoint rule, excludes boundary turning).</small>
+      </details>
       <SectionInspector jet={jet} level={level} />
       <h4>
         {metric} RMSE · {report.common} shared interior probes
