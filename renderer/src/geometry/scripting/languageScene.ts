@@ -1,4 +1,4 @@
-import { LanguageError, type GeometryIntent } from "@math3d/core";
+import { structuralHash, LanguageError, type GeometryIntent } from "@math3d/core";
 import { executeSceneCommands } from "./sceneScriptExecutor";
 import { serializeSceneToScript } from "./sceneScriptSerializer";
 import type { SceneScriptCommand, SceneScriptExecutionSuccess } from "./sceneScriptTypes";
@@ -69,4 +69,12 @@ export function previewLanguageScene(source: string, effects: readonly GeometryI
       applied = true;
     },
   };
+}
+
+export function sceneRevision(owner: SceneOwner) {
+  return structuralHash({
+    script: serializeSceneToScript(owner.objects, { selectedObjectId: owner.selectedObjectId }),
+    datasets: owner.datasets.map((d) => d.id),
+    locks: [...owner.locked].sort(),
+  });
 }
