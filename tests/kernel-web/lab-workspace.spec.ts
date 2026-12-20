@@ -398,6 +398,26 @@ test("Notebook preserves the selected Factor operation",async({page})=>{
   await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
 });
 
+test("GC-06 reviews the second layer as an editable parametric snapshot",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.getByRole("textbox",{name:"Native command",exact:true}).fill(
+    "Show[Plot[x^2,{x,0,1}],ParametricPlot[{Cos[q],Sin[q]},{q,0,2 Pi}]]");
+  await cell.getByRole("button",{name:"Run native command"}).click();
+  await cell.getByRole("combobox",{name:"Inspect layer"}).selectOption("1");
+  await cell.getByRole("button",{name:"Review curve in Graph"}).click();
+  await page.getByRole("button",{name:/Review Kernel Lab curve/}).click();
+  const editor=page.getByRole("dialog",{name:"Create graph"});
+  await expect(editor.getByLabel("Parametric x expression",{exact:true})).toHaveValue("cos(t)");
+  await expect(editor.getByLabel("Parametric y expression",{exact:true})).toHaveValue("sin(t)");
+  await expect(editor).toContainText("layer 2");
+  await editor.getByLabel("Parametric name",{exact:true}).fill("Lab circle");
+  await editor.getByRole("button",{name:"Preview",exact:true}).click();
+  await editor.getByRole("button",{name:"Create graph",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Select Lab circle",exact:true})).toBeVisible();
+});
+
 async function openSession(page:import("@playwright/test").Page){
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();

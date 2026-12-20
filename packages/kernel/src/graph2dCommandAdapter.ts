@@ -3,7 +3,7 @@ import { createCommandEnvelope, graph2dCommandDefinitions, GRAPH2D_COMMAND_TYPES
   type Graph2DCommandState, type Graph2DDocument, type Graph2DViewport, type Graph2DSelection,
   projectCommandTransaction, structuralHash,
   type CommandEnvelope, type StructuralHash,
-  type Graph2DSceneOperation, type CanonicalJsonValue } from "@math3d/core";
+  type Graph2DScene, type GraphLabOrigin, type Graph2DSceneOperation, type CanonicalJsonValue } from "@math3d/core";
 import { createInMemoryDocumentKernel, type InMemoryDocumentKernel } from "./inMemoryDocumentKernel";
 
 /** Platform-neutral Graph2D command history shared by desktop and native mobile. */
@@ -28,10 +28,12 @@ export class Graph2DCommandAdapter {
   }
   document(): Graph2DDocument { return this.#kernel.query((state) => state.document) as Graph2DDocument; }
   history() { return this.#kernel.historyStatus(); }
-  #commit(type: string, payload: CanonicalJsonValue, inverse: CanonicalJsonValue) {
+  #commit(type: string, payload: CanonicalJsonValue, inverse: CanonicalJsonValue, labOrigin?: GraphLabOrigin) {
     const transactionId = `graph2d/${++this.#sequence}`;
     const command = (id: string, value: CanonicalJsonValue) => createCommandEnvelope({ commandId: id,
-      origin: { kind: "interactive", sourceId: "graph2d-workspace" }, command: { type, payload: value } });
+      origin: { kind: "interactive", sourceId: labOrigin ? "kernel-lab" : "graph2d-workspace" },
+      ...(labOrigin ? {diagnostics:{label:"Kernel Lab snapshot",correlationId:structuralHash(labOrigin),details:labOrigin}} : {}),
+      command: { type, payload: value } });
     const commands = [command(`${transactionId}/forward`, payload)], inverseCommands = [command(`${transactionId}/inverse`, inverse)];
     const result = this.#kernel.transact({ transactionId, commands,
       history: { kind: "reversible", inverseCommands } });
@@ -57,10 +59,10 @@ export class Graph2DCommandAdapter {
     return this.#commit(GRAPH2D_COMMAND_TYPES.setSelection,
       { selection } as CanonicalJsonValue, { selection: before.selection } as CanonicalJsonValue);
   }
-  commitScene(candidate: Pick<Graph2DDocument, "source" | "display" | "selection">, operation: Graph2DSceneOperation): Graph2DDocument {
+  commitScene({labOrigin, ...candidate}: Graph2DScene, operation: Graph2DSceneOperation): Graph2DDocument {
     const before = this.document();
     return this.#commit(GRAPH2D_COMMAND_TYPES.replaceScene, { ...candidate, operation } as CanonicalJsonValue,
-      { source: before.source, display: before.display, selection: before.selection, operation: "restore" } as CanonicalJsonValue);
+      { source: before.source, display: before.display, selection: before.selection, operation: "restore" } as CanonicalJsonValue, labOrigin);
   }
   commitConstructions(actions: readonly Graph2DConstructionAction[]): Graph2DDocument {
     const before = this.document();
