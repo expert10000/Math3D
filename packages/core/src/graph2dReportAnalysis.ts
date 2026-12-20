@@ -9,6 +9,8 @@ import { analyzeGraph2DPolarLocalDifferential } from "./graph2dPolarDifferential
 import { evaluateGraph2DParametric } from "./graph2dParametric";
 import { analyzeGraph2DParametricArcLength } from "./graph2dParametricArcLength";
 import { analyzeGraph2DParametricSignedArea } from "./graph2dParametricSignedArea";
+import { analyzeGraph2DSingularityLoop } from "./graph2dSingularityLoop";
+import { analyzeGraph2DParametricSingularities } from "./graph2dParametricSingularities";
 import { analyzeGraph2DParametricSelfCrossings } from "./graph2dParametricSelfCrossings";
 import { evaluateGraph2DPolar } from "./graph2dPolar";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
@@ -112,6 +114,30 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     result.targets = analysis.crossings.map(({ x, y }, index) => pointTarget(`Self-crossing ${index + 1}`, { x, y }));
     result.warnings.push(`Effective t interval [${interval.min}, ${interval.max}]. ${analysis.evaluations} parameter evaluations and ${analysis.pairs} chord-pair checks. ${analysis.crossings.length} verified numerical candidates.`);
     publication(analysis);
+  } else if (op === "parametric-singularities") {
+    if (object.kind !== "parametric") return unsupported("Parametric singularities require an authored x(t), y(t) source.");
+    if (interval.min >= interval.max || !Number.isFinite(interval.max - interval.min))
+      return unsupported("Choose a finite, overlapping parameter interval.");
+    const a = analyzeGraph2DParametricSingularities({ document, objectId, interval, tolerance: s.tolerance, maxEvaluations: s.maxEvaluations });
+    result.id = a.resultId; result.status = a.status; result.method = a.method;
+    result.columns = ["Classification", "Visit parameters t", "x", "y", "Observed residual (coordinate / speed)", "Contact / cusp order", "Evidence", "Parameter intervals / orientation", "Diagnostics"];
+    result.rows = a.events.map(z => [z.kind, z.parameters.length ? z.parameters.slice(0, 64).join(", ") + (z.parameters.length > 64 ? ` … (+${z.parameters.length - 64}; full visits in provenance)` : "") : null,
+      z.point?.x ?? null, z.point?.y ?? null, z.residual, z.contactOrder ?? z.cuspOrders?.join(", ") ?? null,
+      z.evidence, z.intervals ? z.intervals.map(i => `[${i.min}, ${i.max}]`).join(" ↔ ") + (z.orientation ? ` · ${z.orientation}` : "") : null,
+      z.diagnostics.join("; ") || null]);
+    result.targets = a.events.map(z => z.point ? pointTarget(z.kind, z.point) :
+      { label: "Retraced interval candidate (first visit)", objectId, interval: z.intervals![0]! });
+    result.warnings.push(`Algorithm v${a.publication.provenance.operation.algorithmVersion}. Effective t interval ${a.interval.includeMin ? "[" : "("}${a.interval.min}, ${a.interval.max}${a.interval.includeMax ? "]" : ")"}. ${a.coverage.rawEvaluations} raw expression evaluations out of ${s.maxEvaluations}; ${a.coverage.chordPairChecks} chord-pair checks; ${a.events.length} published observations. Multibranch groups summarize visits, not additional isolated points. Retrace Locate frames the first sampled parameter interval.`);
+    publication(a);
+  } else if (op === "parametric-singularity-loop") {
+    if (object.kind !== "parametric") return unsupported("Linked loop measurement requires an authored parametric curve.");
+    const a=analyzeGraph2DSingularityLoop(document,objectId,s);
+    result.id=a.resultId; result.method=a.method; result.status=a.status;
+    result.columns=["From t","To t","Signed area","Area error","Traversal length","Length error","Closure residual","Closure state","Parent classification","Multiplicity","Geometric union area"];
+    result.rows=[[a.traversal.entry,a.traversal.exit,a.signed,a.area?.errorEstimate??null,a.length?.value??null,a.length?.errorEstimate??null,a.area?.closureResidual??null,a.area?.closureState??"unavailable",a.event.kind,a.traversal.multiplicity,a.traversal.geometricArea]];
+    result.warnings.push(a.traversal.decomposition);
+    result.targets=a.status==="complete"?[{label:"Linked closed traversal",objectId,interval:a.interval}]:[];
+    publication(a);
   } else if (op === "parametric-area") {
     if (object.kind !== "parametric") return unsupported("Parametric signed loop area requires authored x(t), y(t).");
     const a = analyzeGraph2DParametricSignedArea({ document, objectId, interval: { min: s.min, max: s.max },

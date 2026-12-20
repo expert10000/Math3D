@@ -34,3 +34,12 @@ html[data-theme=dark] .graph2d-report-study polyline{stroke:#63d4d0}
 
 .graph-report-map-frame{position:relative;margin-left:40px;max-width:560px}.graph-report-map-columns{display:grid;text-align:center;font-size:11px;padding-bottom:5px}.graph-report-map-rows{position:absolute;left:-40px;top:21px;bottom:0;display:flex;flex-direction:column;justify-content:space-around;font-size:11px;width:32px;text-align:right}.graph-report-map{overflow-x:auto}
 .graph2d-report-evidence[data-status=rerun-required] .graph2d-report-badge{background:#fff0d6;color:#815309}
+.graph2d-singularity-marker{pointer-events:all;cursor:pointer;outline:none}
+.graph2d-singularity-marker:focus-visible{filter:drop-shadow(0 0 3px #2563eb)}
+.graph2d-singularity-inspector{max-height:min(340px,50%);overflow:auto}
+.graph2d-singularity-branches{display:flex;flex-wrap:wrap;gap:4px;max-height:92px;overflow:auto}
+.graph2d-singularity-branches button{font-variant-numeric:tabular-nums}
+.graph2d-singularity-branches button[aria-pressed=true]{background:#0f766e;color:white}
+.graph2d-linked-loop-actions{display:grid;gap:4px;min-width:132px;margin-top:8px}
+.graph2d-linked-loop-actions select{width:100%;max-width:230px}
+.graph2d-linked-loop-actions small{white-space:normal}

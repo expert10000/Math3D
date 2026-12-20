@@ -3,8 +3,8 @@ import {useState} from "react";
 import type {Graph2DDomain} from "@math3d/core";
 import {graphStudy,graphRoots} from "../kernel/nativeGraph";
 
-export function NativeGraphStudy({source,domain}:{source:string;domain:Graph2DDomain}){
-  const [lo,setLo]=useState(String(domain.min)),[hi,setHi]=useState(String(domain.max));
+export function NativeGraphStudy({source,domain,initial=domain}:{source:string;domain:Graph2DDomain;initial?:{min:number;max:number}}){
+  const [lo,setLo]=useState(String(initial.min)),[hi,setHi]=useState(String(initial.max));
   const [certificate,setCertificate]=useState<ReturnType<typeof graphRoots>>();
   const [r,setResult]=useState<ReturnType<typeof graphStudy>>(),[error,setError]=useState("");
   return <details className="native-study"><summary>Native calculus · Area and roots</summary>

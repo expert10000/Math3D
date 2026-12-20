@@ -139,7 +139,9 @@ export function PromotedDocumentWorkspace({ promotion, source, onEdit, onLocateS
       {!sourceAvailable && <p role="status">The source graph object is unavailable. This target snapshot is preserved.</p>}
       <p><button type="button" disabled={!sourceAvailable} onClick={onLocateSource}>Locate graph source</button></p>
       {promotion.document.format === "math3d.geometry-document" ?
-        <p>Sampled profile in the z=0 plane · {promotion.document.source.geometry?.segments?.length ?? 0} segments. The Graph expression and source generation are recorded in this Geometry document.</p> : <>
+        <p>Sampled profile in the z=0 plane · {promotion.document.source.geometry?.segments?.length ?? 0} segments. The Graph expression and source generation are recorded in this Geometry document.</p> :
+        promotion.document.format==="math3d.curve-document"&&promotion.document.source.representation==="polyline"?
+        <p>Sampled implicit component · {promotion.document.source.definition.pointCount} points · maximum residual {promotion.document.source.definition.settings?.maxResidual}. Edit the equation in Graph.</p> : <>
         <label>Profile y expression <input aria-label="Target y expression" value={expression} onChange={(event) => setExpression(event.target.value)} /></label>
         <button type="button" onClick={edit}>Apply target edit</button></>}
       {promotion.document.format === "math3d.curve-document" && <SavedCurveCursorControls document={promotion.document} />}

@@ -1,3 +1,4 @@
+import {commitBounds} from "./inspectorIntervals";
 import { useEffect, useMemo, useState } from "react";
 import {
   inspectGraph2DFunctionPoint, inspectGraph2DFunctionRange, structuralHash,
@@ -12,9 +13,14 @@ export function useGraph2DFunctionInspector(document: Graph2DDocument, selected:
   const [mode, setMode] = useState<Mode>("point");
   const [position, setPosition] = useState<{ key: string; x: number } | null>(null);
   const [lines, setLines] = useState({ tangent: true, normal: true });
-  const [requested, setRequested] = useState<Graph2DFunctionRangeRequest | null>(null);
+  const [history,save]=useState<readonly Graph2DFunctionRangeRequest[]>([]);
+  const [second,choose]=useState("");
+  const [armed,arm]=useState(false);
+  const requested=history.at(-1)??null;
   const [response, setResponse] = useState<{ key: string; reply: FunctionInspectorReply } | null>(null);
   const object = selected?.kind === "explicit-cartesian" ? selected : null;
+  useEffect(()=>{save([]);choose("");arm(false);},[object?.id,document.identity.id,document.identity.structuralHash]);
+  useEffect(()=>{arm(false);},[mode,enabled]);
   const probe = document.selection.probe;
   const positionKey = JSON.stringify([object?.id, probe?.x, probe?.y]);
   const moved = enabled && position?.key === positionKey;
@@ -58,12 +64,20 @@ export function useGraph2DFunctionInspector(document: Graph2DDocument, selected:
     if (!pointActive) setPosition({ key: positionKey, x });
   };
   return {
+    others:document.source.objects.filter(o=>o.kind==="explicit-cartesian"&&o.id!==object?.id),
     enabled, object, mode, setMode, x, point, lines, toggleLine, pointActive, plotPoint,
     setX: (value: number) => setPosition({ key: positionKey, x: value }),
     range: reply && "result" in reply ? reply.result : null,
     error: reply && "error" in reply ? reply.error : null,
     running: !!request && !reply,
-    analyze: setRequested,
+    second,choose,armed:armed&&enabled&&!!object&&(mode==="region"||mode==="interval"),arm,
+    shared:enabled&&requested&&requested.objectId===object?.id&&requested.mode!=="global"?requested:null,
+    analyze:(r:Graph2DFunctionRangeRequest)=>{arm(false);save(h=>commitBounds(h,r));},
+    canUndo:history.length>0,undo:()=>{
+      const previous=history.at(-2);
+      save(h=>h.slice(0,-1));arm(false);choose(previous?.secondObjectId??"");
+      if(previous)setMode(previous.mode);
+    },
   };
 }
 

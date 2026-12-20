@@ -17,10 +17,10 @@ import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
-type Props = ComponentProps<typeof KernelLab> & {bar?:BarRequest|null;closeBar?:()=>void;geometry?:ComponentProps<typeof NativeCommandCell>["geometry"];onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
+type Props = ComponentProps<typeof KernelLab> & {bar?:BarRequest|null;closeBar?:()=>void;geometry?:ComponentProps<typeof NativeCommandCell>["geometry"];onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;onCommandCurve?:import("./SpaceCurveView").CurveTarget;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, initialView="Calculate", ...targets}: Props) {
+export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, onCommandCurve, initialView="Calculate", ...targets}: Props) {
   const workspace=useCommandWorkspace();
   const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
@@ -86,8 +86,8 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
-    <div hidden={view!=="Commands"}><NativeCommandCell workspace={workspace} geometry={geometry} onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
-    {notebook && <div hidden={view!=="Notebook"}><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook draft={draft} onWorkbook={targets.onWorkbook}/></div>}
+    <div hidden={view!=="Commands"}><NativeCommandCell onCurve={onCommandCurve} workspace={workspace} geometry={geometry} onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
+    {notebook && <div hidden={view!=="Notebook"}><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
   </>;
