@@ -23,3 +23,21 @@
 .session-definitions {display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 12px;border-radius:8px;background:var(--arch-node)}
 .session-definitions button {margin-inline-start:auto}
 .command-plan pre {max-height:180px;white-space:pre-wrap;overflow:auto}
+.math-command-bar {
+  color-scheme:light dark; --arch-border:light-dark(#a6bac9,#58768a); --arch-accent:light-dark(#006a68,#67dfcd);
+  --arch-node:light-dark(#edf4fa,#1b2a38); --lab-paper:light-dark(white,#132130);
+  background:var(--arch-node); color:light-dark(#192f45,#e0edf5);
+  width:min(820px,94vw); max-height:90dvh; padding:clamp(8px,2vw,20px); box-sizing:border-box;
+  font:14px/1.5 system-ui,sans-serif; border:1px solid var(--arch-border); border-radius:14px;
+}
+.math-command-bar::backdrop {background:#0b1c2a88}
+.math-command-bar header {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.math-command-bar :is(textarea,button) {color:inherit;background:var(--lab-paper);padding:7px 10px;border:1px solid var(--arch-border);border-radius:7px;max-width:100%;overflow-wrap:anywhere}
+.math-command-bar button {cursor:pointer}
+.math-command-bar button:disabled {opacity:.65;cursor:default}
+.math-command-bar :focus-visible {outline:2px solid var(--arch-accent);outline-offset:2px}
+.math-command-bar textarea {font:14px/1.5 monospace;resize:vertical}
+.math-command-bar .lab-run {background:var(--arch-accent);color:var(--lab-paper)}
+.command-help {font-size:13px;margin:6px 0 12px}
+.command-help > div {margin-block:5px}
+.native-cell details pre {max-height:240px;overflow:auto;white-space:pre-wrap}

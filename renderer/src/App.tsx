@@ -1,3 +1,4 @@
+import {BoxCommands,type BarRequest} from "./components/CommandBar";
 import {restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
 import {solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
@@ -81624,6 +81625,7 @@ case "mobius":
     workbookDirty,
   ]);
   const showOtherComplexBottomActions = mode === "mobius" && functionExplorerScene === "other_complex";
+  const [barRequest,setBarRequest]=useState<BarRequest|null>(null);
   const [kernelHome, setKernelHome] = useState<"architecture" | "kernel-lab" | null>(null);
   const kernelLabOpen = kernelHome !== null;
   const workspaceModule = useMemo<WorkspaceModule>(() => {
@@ -88857,6 +88859,9 @@ case "mobius":
                         </button>
                       );
                     })}
+                    <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
+                      title="Math3D command bar" style={topNavButtonStyle(!!barRequest)}
+                      onClick={()=>setBarRequest({source:"",origin:"typed"})}>ƒx</button>
                     <button type="button" data-testid="workspace-nav-kernel-lab" aria-controls="kernel-lab-workspace"
                       aria-pressed={kernelHome==="kernel-lab"} style={topNavButtonStyle(kernelHome==="kernel-lab")}
                       onClick={() => openKernelHome("kernel-lab")}>Kernel Lab</button>
@@ -90932,7 +90937,7 @@ case "mobius":
         </div>}
         </>}
       </CollapsibleWorkspaceHeader>
-      <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
+      <KernelLabWorkspace bar={barRequest} closeBar={()=>setBarRequest(null)} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
           geometry={{
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
@@ -90940,6 +90945,8 @@ case "mobius":
             canUndo:undoProgramFirst, canRedo:sceneRedoStack.at(-1)?.kind==="command",
             undo:handleUndoSceneOperation, redo:handleRedoSceneOperation,
             apply:result=>{
+              setBarRequest(null);
+              setGeometrySelectedObjectId(result.selectedObjectId);
               commandSceneRef.current=result.objects;
               setProgramHistory(history=>[result.transaction,...history].slice(0,32));
               cancelGeometryPrimitivePlacement();
@@ -114985,6 +114992,8 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
+                        {geometryInspectedPrimitive && <BoxCommands box={geometryInspectedPrimitive}
+                          selected={geometryInspectedPrimitive.id===geometrySelectedObjectId} open={setBarRequest}/>}
                         {geometryInspectedPrimitive && <SolidInspector object={geometryInspectedPrimitive}
                           locked={Boolean(geometryInspectedEntry?.locked)||geometryLockedObjectIds.has(geometryInspectedPrimitive.id)}
                           pending={!!Object.keys(geometryObjectParamDrafts[geometryInspectedPrimitive.id]??{}).length}
