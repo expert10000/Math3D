@@ -15,7 +15,10 @@ export function PathInspector({document,point,angle}:{document:SurfaceDocument;p
  <button type="button" onClick={solve}>Trace geodesic</button></div>
  {error&&<p role="alert">{error}</p>}
  {run&&<section aria-label="Path result"><p>{run.fine.status} · {run.fine.reason} · {run.fine.trajectory.length} accepted points</p>
- <PathView run={run}/></section>}
+ <PathView run={run}/>
+ <p>Maximum frame drift {fmt(run.drift)}</p>
+ {run.gap===null?<p>Endpoint comparison unavailable. Both paths must finish.</p>:<p>Endpoint gap · {run.request.steps/2} vs {run.request.steps} intervals · {fmt(run.gap)} surface units</p>}
+ <small>Frame drift measures speed, transported norm and orthogonality. The gap compares two numerical solutions.</small></section>}
  </details>
 }
 function PathView({run}:{run:Run}){
