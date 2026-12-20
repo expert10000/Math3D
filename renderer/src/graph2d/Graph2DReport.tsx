@@ -104,8 +104,9 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
   return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
     {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
-export function Graph2DReport({ open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
+export function Graph2DReport({ inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
+  inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string}|null;
   open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
   onClose: () => void; onSelect: (id: string) => void; onAnalyze: () => void; onExport: () => void;
@@ -359,6 +360,10 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, singularityF
       })}
       {!visibleResults.length && <p>No matching evidence yet. Compute compatible analyses above, or select another family.</p>}</section>
       <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
+        {inspectorRange&&inspectorRange.objectId===document.selection.objectId&&!loaded&&<button type="button" disabled={queue.busy||saving} onClick={()=>{
+          setScope("selected");setOperations(inspectorRange.secondObjectId?["area-between"]:["integral"]);
+          setSettings(({singularityLoop,...rest})=>({...rest,...inspectorRange.interval,secondObjectId:inspectorRange.secondObjectId??""}));
+        }}>Use inspector bounds [{inspectorRange.interval.min}, {inspectorRange.interval.max}]</button>}
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
         {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed magnitude independently of the plot, counting retracing without cancellation. Candidate cells must pass nonuniform quadrature agreement. The shared budget counts all speed samples including validation (up to four expression evaluations each). Supported symbolic coordinate derivatives are required; finite zero speed is valid. Undefined cells, unresolved validation or an exhausted budget withhold the full length and error. Finite agreement is not certification.</p>}

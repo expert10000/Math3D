@@ -149,6 +149,9 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
       const requested = { min: settings.min, max: settings.max };
       const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, requested, interval: overlap });
       const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
+      const pair=analysis.comparison;
+      result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
+        "Sampled split points (up to 64) · "+(pair.splits.join(", ")||"none resolved"));
       result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
       result.status = analysis.status;
       result.method = analysis.publication.provenance.operation.algorithm;

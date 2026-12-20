@@ -1,3 +1,4 @@
+import {analyzeGraph2DAreaBetweenFunctions} from "./graph2dAreaBetweenFunctions";
 import { analyzeGraph2DArcLength } from "./graph2dArcLength";
 import { analyzeGraph2DCriticalPoints } from "./graph2dCriticalPoints";
 import { analyzeGraph2DLocalDifferential } from "./graph2dDifferential";
@@ -138,7 +139,7 @@ export function inspectGraph2DFunctionPoint(document: Graph2DDocument, objectId:
 }
 
 export type Graph2DFunctionPointInspection = NonNullable<ReturnType<typeof inspectGraph2DFunctionPoint>>;
-export type Graph2DFunctionRangeRequest = Readonly<{ objectId: string } & (
+export type Graph2DFunctionRangeRequest = Readonly<{ objectId: string; secondObjectId?:string } & (
   { mode: "global" } | { mode: "interval" | "region"; interval: Interval }
 )>;
 
@@ -154,7 +155,14 @@ export function inspectGraph2DFunctionRange(document: Graph2DDocument, request: 
   }
   const input = { document, objectId, interval };
   if (mode === "region") {
-    return { mode, interval, area: analyzeGraph2DIntegral({ ...input, mode: "absolute" }),
+    if(request.secondObjectId){
+      const other=document.source.objects.find(o=>o.id===request.secondObjectId);
+      if(other?.kind!=="explicit-cartesian")throw Error("Choose a second function.");
+      const overlap={min:Math.max(min,other.domain.min),max:Math.min(max,other.domain.max)};
+      const pair=analyzeGraph2DAreaBetweenFunctions({...input,interval:overlap,requested:interval,secondObjectId:other.id,tolerance:1e-6,maxEvaluations:12000});
+      return {mode,interval:overlap,pair,area:null,signedArea:null} as const;
+    }
+    return { mode, interval, pair:null, area: analyzeGraph2DIntegral({ ...input, mode: "absolute" }),
       signedArea: analyzeGraph2DIntegral({ ...input, mode: "signed" }) } as const;
   }
   const critical = analyzeGraph2DCriticalPoints(input);

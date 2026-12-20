@@ -1,3 +1,4 @@
+import {dragBounds} from "./inspectorIntervals";
 import {stageLabDraft,useLabDraft} from "../kernel/labDraft";
 import { GraphNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
 import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
@@ -2037,10 +2038,18 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const fitSelection = () => fitBounds(graph2DSceneFitBounds(series, null, "selection", document.selection.objectId));
   const fitVisible = () => fitBounds(graph2DSceneFitBounds(series, sampling.constructions, "all", null));
   const fitConstruction = (id: string) => fitBounds(graph2DConstructionFitBounds(sampling.constructions, id));
+  const [rangeDrag,previewRange]=useState<{id:number;start:number;end:number;key:string}|null>(null);
+  const rangeKey=JSON.stringify([document.identity,document.selection.objectId,viewport,size]);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!localPoint(event)) return;
     if (event.button !== 0 || (event.target as HTMLElement).closest("button,summary,details,input,select,textarea,label,form")) return;
     if (event.pointerType === "touch") { setTouchInspectionPoint(null); setHoverPoint(null); }
+    if(functionInspector.armed){
+      if(rangeDrag||!event.isPrimary)return;
+      const start=graph2DScreenToWorld(viewport,size,localPoint(event)!).x;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      previewRange({id:event.pointerId,start,end:start,key:rangeKey});return;
+    }
     const phaseTarget = (event.target as Element).closest("[data-graph2d-phase-seed]")?.getAttribute("data-graph2d-phase-seed");
     if (phaseTarget && onAuthoringCommit && sampling.ready && !parameterPreviewActive && !graph2DHasLogScale(viewport)) {
       const split = phaseTarget.lastIndexOf("-");
@@ -2079,6 +2088,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const pointer = localPoint(event);
+    if(rangeDrag){
+      if(pointer&&event.pointerId===rangeDrag.id)previewRange({...rangeDrag,end:graph2DScreenToWorld(viewport,size,pointer).x});
+      return;
+    }
     if (!pointer) {
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = null;
@@ -2141,6 +2154,16 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   };
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const pointer = localPoint(event);
+    if(rangeDrag){
+      if(event.pointerId!==rangeDrag.id)return;
+      previewRange(null);
+      const {object,mode,second,armed}=functionInspector;
+      if(pointer&&armed&&object&&rangeDrag.key===rangeKey&&(mode==="interval"||mode==="region")){
+        const interval=dragBounds(rangeDrag.start,graph2DScreenToWorld(viewport,size,pointer).x,object.domain);
+        if(interval)functionInspector.analyze({mode,objectId:object.id,...(mode==="region"&&second?{secondObjectId:second}:{}),interval});
+      }
+      return;
+    }
     if (!pointer) {
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = null;
@@ -4963,8 +4986,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         data-point-dragging={!!pointDragPreview} data-phase-seed-dragging={!!phaseSeedPreview}
         tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onDoubleClick={onPlotDoubleClick}
-        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; clearPreview(); setHoverSelection(null); setTouchInspectionPoint(null); }}
-        onLostPointerCapture={event => { if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
+        onPointerCancel={() => { previewRange(null);cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; clearPreview(); setHoverSelection(null); setTouchInspectionPoint(null); }}
+        onLostPointerCapture={event => { if(rangeDrag?.id===event.pointerId)previewRange(null);if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
           if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag();
           if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; clearPreview(); } }}
         onPointerLeave={() => { setHoverSelection(null); setHoverPoint(null); }} onKeyDown={onKeyDown}>
@@ -5461,6 +5484,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <button type="button" onClick={() => { resetScientificSlice();
               void window.scientificScenes?.closeGraphDataset(scientificImport.fingerprint); setScientificImport(null); }}>Cancel</button></div>
         </div>}
+        {functionInspector.armed&&<p className="graph2d-tool-hint" style={{pointerEvents:"none"}} role="status">{rangeDrag?
+          "Preview x = "+rangeDrag.start.toPrecision(6)+" to "+rangeDrag.end.toPrecision(6):"Drag across the plot to set x bounds. Release to analyze."}</p>}
         {toolHint && <p className="graph2d-tool-hint" role="status">{toolHint}</p>}
         <div className="graph2d-compact-panels">
           {showLeft && <details><summary>Graph objects ({document.source.objects.length})</summary>{functionList("compact")}</details>}
@@ -5792,7 +5817,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
-      <Graph2DReport open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
+      <Graph2DReport inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
         singularityFocus={reportLocation?.singularity && graphReportResultCurrent(document,reportLocation) ? {resultId:reportLocation.singularity.result.id,eventId:reportLocation.singularity.inspection.event.id}:undefined} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
         onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);
