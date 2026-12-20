@@ -1,5 +1,8 @@
 import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { panelHeads } from "./languagePanel";
+import {runCurveStudyCommand} from "./nativeCurveStudy";
+import {runGraphRegion} from "./nativeGraphRegions";
+import { runSpaceCurve } from "./nativeSpaceCurve";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
 import { languageFixtures } from "./languageFixtures";
 import { validateReservedHeads, type LanguageEffect, type LanguageProfile } from "./languageDocument";
@@ -13,10 +16,13 @@ import { runNumericCommand } from "./nativeNumericCommands";
 export const isSolidComposite = (source: string) =>
   /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
-  study: surfaceStudy,
+  surfaceStudy,
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
+  region: runGraphRegion,
+  curve: runSpaceCurve,
+  study: runCurveStudyCommand,
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
@@ -54,7 +60,7 @@ function bind(names: string, ...spec: Spec) {
     bindings.set(name, spec);
   }
 }
-for (const [head, [, , arity]] of studyCommands) bind(head, "study", arity);
+for (const [head, [, , arity]] of studyCommands) bind(head, "surfaceStudy", arity);
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
 bind("Rational", "symbolic", 2);
@@ -74,6 +80,9 @@ bind("Eigenvalues", "numeric", 1, 2);
 bind("M3DCNOT", "numeric", 0);
 bind("M3DCorrelation", "numeric", 3);
 bind("M3DCHSH", "numeric", 5);
+bind("ArcLength FrenetSerretSystem M3DTraversalLength","study",2);
+bind("PolarPlot","region",2);
+bind("ContourPlot","region",3);
 bind("Plot ParametricPlot", "graph", 2);
 bind("Graphics ListPlot ListLinePlot", "graph", 1);
 bind("Show", "composite", 1, 128);
@@ -84,7 +93,8 @@ bind("Translate", "solid", 2);
 bind("Rotate", "solid", 3, 4);
 bind("Scale", "solid", 2, 3);
 bind("Tube", "solid", 1, 2);
-bind("Plot3D ParametricPlot3D", "surface", 3);
+bind("Plot3D", "surface", 3);
+bind("ParametricPlot3D", "surface", 2, 3);
 bind("M3DSurfacePoint M3DCurvature M3DMeanCurvature", "surface", 2);
 
 // Examples use only inputs accepted in a standalone command cell. Catalog
@@ -93,6 +103,11 @@ const density = "DiagonalMatrix[{1,0,0,0}]";
 const message = "DiagonalMatrix[{1,0}]";
 const chart = "Plot3D[x*y,{x,0,1},{y,0,1}]";
 const examples: Record<string, string> = {
+  ArcLength:"ArcLength[{Cos[t],Sin[t]},{t,0,2 Pi}]",
+  FrenetSerretSystem:"FrenetSerretSystem[{Cos[t],Sin[t],t},t]",
+  M3DTraversalLength:"M3DTraversalLength[{Cos[t],Sin[t]},{t,0,4 Pi}]",
+  PolarPlot:"PolarPlot[1+Cos[q],{q,0,2 Pi}]",
+  ContourPlot:"ContourPlot[x^2+y^2==1,{x,-2,2},{y,-2,2}]",
   Plus: "Plus[2,3]",
   Times: "Times[2,3]",
   Power: "Power[2,3]",
@@ -176,12 +191,12 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     max = spec?.[2] ?? min;
   const operation = spec?.[3] ?? null;
   const graphics =
-    handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
+    handler === "region" || handler === "solid" || handler === "graph" || handler === "surface" || handler === "composite";
   const binders =
-    head === "ParametricPlot3D" || head === "Plot3D"
+    head === "ContourPlot" || head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
       : [
-            "D",
+            "D", "ArcLength", "FrenetSerretSystem", "M3DTraversalLength", "PolarPlot",
             "Solve",
             "Sum",
             "Table",
@@ -212,7 +227,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     handler,
     operation,
     arity: [min, max],
-    syntax,
+    syntax: handler==="study"?examples[head]:head==="PolarPlot"?"PolarPlot[r,{q,min,max}]":head==="ContourPlot"?"ContourPlot[f==level,{x,a,b},{y,c,d}]":head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
     held: ["SetDelayed", "RuleDelayed", "Module"].includes(head)
       ? [1, 2]
       : binders.length || ["Set", "Clear", "Hold", "Table", "Pattern"].includes(head)
@@ -226,7 +241,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
         : ["Set", "SetDelayed", "Clear", "DynamicModule"].includes(head)
           ? "session"
           : "pure",
-    domain:
+    domain: handler==="study"?"Real bounded curves or exact unit helix":
       head === "Rational"
         ? "integer arguments, nonzero denominator"
         : !handler
@@ -238,7 +253,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
               : "finite scalars, real vectors or square matrices up to 16",
     exactness: ["Det", "Inverse", "Transpose", "Dot", "IdentityMatrix", "LinearSolve"].includes(head)
       ? "exact rational or binary64"
-      : handler === "symbolic"
+      : (handler === "study" && head !== "M3DTraversalLength") || handler === "symbolic"
         ? "exact"
         : handler
           ? "machine"
@@ -295,17 +310,17 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     help: ["Equal","Greater"].includes(head)?"Session infix comparison of unsigned integer literals":
       ["NotebookPut","NotebookWrite","CreateDocument"].includes(head)?"Command editor front end · Title and Text string cells only":panelHeads.includes(head)
       ? "Private panel values. Buttons run only on activation."
-      : program
-        ? head.startsWith("M3D")
-          ? "Position uses the procedural anchor. Review scene edits before applying."
-          : "Bounded native session command"
-        : head === "Plot"
-          ? "Commands supports PlotPoints and vertical PlotRange"
-          : !handler
-            ? "Syntax only · execution unavailable"
-            : handler === "solid"
-              ? "3D coordinates only at top level"
-              : "Native " + handler + " subset",
+      : handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
+      ? head.startsWith("M3D")
+        ? "Position uses the procedural anchor. Review scene edits before applying."
+        : "Immediate definition or single rule in Commands"
+      : head === "Plot"
+        ? "Commands supports PlotPoints and vertical PlotRange"
+        : !handler
+          ? "Syntax only · execution unavailable"
+          : handler === "solid"
+            ? "3D coordinates only at top level"
+            : "Native " + handler + " subset",
   };
 }
 
@@ -378,7 +393,7 @@ export function planCommand(request: unknown) {
     throw Error("LANG002 Wrong argument count for " + entry.head);
   return {
     entry,
-    handler: entry.handler,
+    handler: entry.head==="ParametricPlot3D"&&r.arity===2 ? "curve" as const : entry.handler,
     provider: "native" as const,
     options: { ...entry.options, ...r.options },
   };

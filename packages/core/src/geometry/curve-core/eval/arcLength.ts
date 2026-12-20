@@ -1,3 +1,4 @@
+import { curveContainsParameter } from "../model";
 import type { AnyCurve } from "../model";
 import type { Curve2D } from "../model/Curve2D";
 import type { Curve3D } from "../model/Curve3D";
@@ -23,6 +24,7 @@ export const arcLength = (curve: AnyCurve, a?: number, b?: number, options: ArcL
   const b0 = b ?? curve.domain.tMax;
   const lo = Math.max(curve.domain.tMin, Math.min(curve.domain.tMax, a0));
   const hi = Math.max(curve.domain.tMin, Math.min(curve.domain.tMax, b0));
+  if (!curveContainsParameter(curve.domain,lo) || !curveContainsParameter(curve.domain,hi)) throw new RangeError("Arc length requires included bounds.");
   if (Math.abs(hi - lo) <= 1e-12) return 0;
   if (curve.arcLength) return curve.arcLength(lo, hi);
   const segments = Math.max(16, Math.floor(options.segments ?? 256));

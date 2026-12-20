@@ -58,3 +58,19 @@ describe("measured endpoint-constrained spline fitting", () => {
     expect(() => fitSplineToPoints([{ x: NaN, y: 0 }, points[1]], options)).toThrow(/finite/);
   });
 });
+
+import {compareFits} from "./fitComparison";
+it("GC-17 retains repeated observations, 3D vectors and fit-specific parameters",()=>{
+  const arc=[0,.01,.1,.4,.4,.9,1.3,1.6].map(t=>({x:Math.cos(t),y:Math.sin(t),z:t*t}));
+  const fits=compareFits(arc,{id:"arc",name:"arc",dimension:3,controlPoints:4,tolerance:.1},"m");
+  for(const {rows,worst,rms} of fits){
+    expect(rows).toHaveLength(arc.length);
+    expect(rows[3].source).toEqual(rows[4].source);
+    expect(rows[3].id).not.toBe(rows[4].id);
+    expect(rows[worst.id-1]).toEqual(worst);
+    expect(worst.error).toEqual(Math.max(...rows.map(r=>Math.hypot(...r.residual))));
+    expect(rms).toBeCloseTo(Math.sqrt(rows.reduce((n,r)=>n+r.error**2,0)/rows.length),12);
+    expect(worst.spatial).not.toEqual(worst.projected);
+  }
+  expect(fits[0].rows[2].t).not.toBeCloseTo(fits[1].rows[2].t);
+});
