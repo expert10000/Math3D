@@ -1,3 +1,4 @@
+import { ImplicitAreaPanel } from "./ImplicitAreaPanel";
 import { useEffect, useRef, useState } from "react";
 import { sageExecutionRegistry, type SageOperationHandle } from "../services/sageOperationExecution";
 import { curveTerms } from "./planeCurveEvidence";
@@ -48,6 +49,7 @@ export function PlaneCurveEvidence({ equation, revision }: { equation: string; r
   return (
     <>
     <ImplicitPointInspector key={JSON.stringify([revision,equation])} source={equation} />
+    <ImplicitAreaPanel key={"area"+JSON.stringify([revision,equation])} source={equation} />
     <details>
       <summary>Exact plane curve · Sage</summary>
       <p>

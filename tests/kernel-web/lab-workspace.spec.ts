@@ -592,6 +592,27 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
       await expect(line.getByRole("img")).toHaveCount(0);
       await line.getByLabel("Replay line evidence").setInputFiles(saved!);
       await expect(line).toContainText("Line section verified");
+      const area=page.locator("summary:visible").filter({hasText:"Implicit region area"}).locator("..");
+      await area.locator("summary").click();
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      const bounds=area.getByRole("region",{name:"Area bounds"});
+      await expect(bounds.getByRole("img",{name:"Polynomial sign cells"})).toBeVisible();
+      const areaDownload=page.waitForEvent("download");
+      await bounds.getByText("Save area evidence").click();
+      const areaPath=await (await areaDownload).path();
+      const summary=JSON.parse(await (await import("node:fs/promises")).readFile(areaPath!,"utf8"));
+      expect(summary.negative.min).toBeLessThan(Math.PI);
+      expect(summary.negative.max).toBeGreaterThan(Math.PI);
+      await bounds.getByLabel("Verify area evidence").setInputFiles(areaPath!);
+      await expect(bounds).toContainText("Area bounds verified for this window.");
+      await area.getByLabel("Subdivision depth").selectOption("7");
+      await expect(bounds).toHaveCount(0);
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      await bounds.getByLabel("Verify area evidence").setInputFiles(areaPath!);
+      await expect(bounds).toContainText("Area evidence differs");
+      await area.getByLabel("Minimum x").fill("3");
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      await expect(area.getByRole("alert")).toContainText("increasing integer bounds");
     }
   });
 }
