@@ -1,3 +1,4 @@
+import {LanguageEvidence} from "./LanguageEvidence";
 import {wolframCatalog} from "../kernel/wolframCatalog";
 import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {capabilities,matrixMethod,type Method,type Provider} from "@math3d/core/mathExecution";
@@ -77,6 +78,7 @@ export function CapabilityExplorer(){
     }catch(e){if(job.current===c)setResult(c.signal.aborted?"Cancelled":String(e));}
   }
   return <section className="kernel-lab" aria-label="API and CLI explorer">
+    <LanguageEvidence/>
     <article className="lab-card"><h3>Operation capabilities</h3>
       <button type="button" onClick={()=>void downloadInventory()}>Export operation coverage</button>
       <button type="button" disabled={!record} onClick={saveStudy}>Export kernel study</button>

@@ -24,7 +24,7 @@ type Binding = { name: string; display: string };
 type SessionPolicy = Pick<
   LanguagePolicy,
   "limits" | "signal" | "generation" | "currentGeneration" | "expectedRevision" | "currentRevision"
->;
+> & {onDispatch?:(handler:string)=>void};
 const isSet = (n: SyntaxNode) =>
   (n.kind === "binary" && n.text === "=") || (n.kind === "call" && n.text === "Set");
 const isReplace = (n: SyntaxNode) =>
@@ -104,6 +104,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       if (n.kind === "call" && n.text === "D") {
         const body = scalar(a, true);
+        policy.onDispatch?.("runSymbolicCommand.D");
         return runSymbolicCommand("D[" + body.display + "," + render(b, () => undefined) + "]");
       }
       if (n.kind === "call" && ["Integrate", "Expand", "Factor"].includes(n.text)) {
@@ -151,6 +152,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     let studyCount = 0;
     const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
+      policy.onDispatch?.("languageSession.evaluate");
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
         const command = lowerGeometryCommand(n, coordinate);
         if (command.kind === "M3DBox") return command;
@@ -244,6 +246,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       return scalar(n);
     }
     let value: Value | undefined;
+    if (plan.panel) policy.onDispatch?.("describePanel");
     if (plan.panel) value = plan.panel.root.kind === "plot" ? runGraphCommand(source) : plan.panel;
     else
       for (const n of root.args) {
