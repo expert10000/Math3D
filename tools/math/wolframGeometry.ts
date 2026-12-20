@@ -5,6 +5,7 @@ import {admitWolfram} from "../../src/main/wolfram/dispatch";
 import {runLocalWolfram} from "../../src/main/wolfram/localProcess";
 
 const filenames={
+  boxmetrics:"boxmetrics.wls",programplots:"programplots.wls",
   definitions:"definitions.wls",sessionplots:"sessionplots.wls",
   rationals:"rationals.wls",
   reductions:"reductions.wls",
