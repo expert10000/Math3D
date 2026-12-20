@@ -1,3 +1,4 @@
+import {useGraphLayout} from "./useGraphLayout";
 import {InspectorNavigation} from "./InspectorNavigation";
 import {GraphActions} from "./GraphActions";
 import {GraphMode,type Mode} from "./GraphMode";
@@ -1624,20 +1625,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
   }); };
   const viewerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const openInspector = () => {
-    setCalculusOpen(false);
-    requestAnimationFrame(() => {
-      const workspace = viewerRef.current?.closest(".graph2d-workspace");
-      const compact = workspace?.querySelector<HTMLDetailsElement>(".graph2d-compact-panels > details:last-child");
-      if (compact && window.matchMedia("(max-width: 1320px)").matches) {
-        compact.open = true;
-        (compact.querySelector<HTMLElement>(".graph2d-inspector-current") ?? compact.querySelector<HTMLElement>("summary"))?.focus();
-      } else {
-        workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
-      }
-    });
-  };
-  const [size, setSize] = useState({ width: 800, height: 600 });
+  const {size,openInspector,jumpGraph}=useGraphLayout(viewerRef,toolbarRef,setCalculusOpen,setToolHint)
   const [viewportPreview, setViewportPreview] = useState<Graph2DViewportPreview | null>(null);
   const previewRef = useRef<Graph2DViewport | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; viewport: Graph2DViewport; moved: boolean } | null>(null);
@@ -1736,31 +1724,6 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     // stop native scrolling/browser zoom, which moves the apparent focal point.
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
-  }, []);
-  useEffect(() => {
-    const element = viewerRef.current;
-    if (!element) return;
-    const update = () => {
-      const width = Math.max(1, Math.round(element.clientWidth));
-      const height = Math.max(1, Math.round(element.clientHeight));
-      setSize((previous) => previous.width === width && previous.height === height ? previous : { width, height });
-    };
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(element);
-    if (!observer) window.addEventListener("resize", update);
-    return () => { observer?.disconnect(); if (!observer) window.removeEventListener("resize", update); };
-  }, []);
-  useEffect(() => {
-    const viewer = viewerRef.current, toolbar = toolbarRef.current;
-    if (!viewer || !toolbar) return;
-    const update = () => viewer.style.setProperty("--graph2d-toolbar-bottom", `${Math.max(8,
-      toolbar.getBoundingClientRect().bottom - viewer.getBoundingClientRect().top + 8)}px`);
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(toolbar);
-    if (!observer) window.addEventListener("resize", update);
-    return () => { observer?.disconnect(); if (!observer) window.removeEventListener("resize", update); };
   }, []);
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
   const showRight = !presentation && !calculusOpen && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
@@ -3860,16 +3823,6 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
-  function jumpGraph(id:string){
-    openInspector()
-    requestAnimationFrame(()=>{
-      const root=viewerRef.current?.closest(".graph2d-workspace")
-      const el=Array.from(root?.querySelectorAll<HTMLElement>('[data-testid="'+id+'"]')??[]).find(e=>e.getBoundingClientRect().width>0)
-      if(!el){setToolHint("Unavailable for the current selection.");return}
-      if(id==="gux-visit")el.querySelector("details")?.setAttribute("open","")
-      el.tabIndex=-1;el.focus();el.scrollIntoView({block:"nearest"})
-    })
-  }
   const activeMode:Mode=vectorField3DOpen||vectorField2DOpen?"Fields":scienceLab==="ode"?"Dynamics":scienceLab==="complex"?"Complex":galleryOpen&&galleryStartCategory==="Piecewise and data"?"Data":"2D Graph"
   const routeMode=(mode:Mode)=>{
     if(mode==="3D Graph")return twoDimensionalOnly?"WebGL 2 is unavailable. Use 2D Graph.":"Dedicated Graph 3D is pending. Use Surfaces for a surface plot."
