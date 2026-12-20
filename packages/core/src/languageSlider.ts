@@ -1,6 +1,13 @@
 import { constant, heads, items } from "./nativePlotSyntax";
 
-export type SliderSpec = { variable: string; min: number; max: number; step: number; initial: number };
+export type SliderSpec = {
+  variable: string;
+  min: number;
+  max: number;
+  step: number;
+  discrete: boolean;
+  initial: number;
+};
 export function checkSlider(spec: SliderSpec, value: number) {
   const n = (value - spec.min) / spec.step;
   if (
@@ -8,7 +15,7 @@ export function checkSlider(spec: SliderSpec, value: number) {
     value < spec.min ||
     value > spec.max ||
     !Number.isFinite(n) ||
-    Math.abs(Math.round(n) - n) > 1e-7
+    (spec.discrete && Math.abs(Math.round(n) - n) > 1e-7)
   )
     throw Error("Use a value within the slider range and on its step.");
   return value;
@@ -17,9 +24,10 @@ export function sliderSpec(
   variable: string,
   min: number,
   max: number,
-  step = (max - min) / 200,
+  requested?: number,
   initial = min,
 ): SliderSpec {
+  const step = requested ?? (max - min) / 200;
   const ticks = (max - min) / step;
   if (
     !/^[a-zA-Z][a-zA-Z0-9]{0,62}$/.test(variable) ||
@@ -37,7 +45,7 @@ export function sliderSpec(
     min + step === min
   )
     throw Error("Use increasing finite bounds and a positive step with at most 100000 intervals.");
-  const spec = { variable, min, max, step, initial };
+  const spec = { variable, min, max, step, discrete: requested !== undefined, initial };
   checkSlider(spec, initial);
   return spec;
 }

@@ -1,0 +1,12 @@
+.math-local-panel,.math-tool-dialog article,.math-local-panel .tool-Panel {
+  display:grid; gap:.65rem; padding:.8rem; border:1px solid #b8cbd7; border-radius:10px;
+  min-width:0; overflow-wrap:anywhere; background:var(--panel-bg,#f7fbff);color:#16334d
+}
+.math-local-panel label {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;font-weight:600}
+.math-local-panel input[type="range"]{flex:1 1 10rem;min-width:6rem;width:100%;accent-color:#096a83;touch-action:pan-y;height:1.75rem}
+.math-local-panel input[type="number"]{max-width:9rem}
+.math-local-panel output {font:600 1.1rem ui-monospace,monospace;color:#075e61}
+.math-local-panel .tool-Column,.math-local-panel .tool-Grid,.math-local-panel .tool-Notebook {display:grid;gap:.55rem;min-width:0}
+.math-local-panel .tool-Row,.math-tool-dialog .tool-Row {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.math-local-panel .tool-Grid>.tool-Row>*{flex:1;min-width:0}
+.math-local-panel :focus-visible,.math-tool-dialog :focus-visible{outline:3px solid #00778c;outline-offset:2px}

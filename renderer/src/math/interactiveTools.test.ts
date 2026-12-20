@@ -39,3 +39,39 @@ it("validates stepped local plots and coalesces frames even when an older result
     throw e;
   }
 });
+import { describePanel, createLanguageSession, localValue, planLanguage, checkValues } from "@math3d/core";
+import { languageFixtures } from "../../../packages/core/src/languageFixtures";
+it("holds buttons and isolates the local scope for every UI example", () => {
+  const session = createLanguageSession();
+  session.run("x=7");
+  for (const f of languageFixtures.slice(70, 86)) {
+    const q = session.run(f.input);
+    expect(q.bindings).toEqual([{ name: "x", display: "7" }]);
+    expect(q.effects).toEqual([]);
+    expect(q.value).toMatchObject({ kind: f.id === "WL071" ? "Graphics" : "Controls" });
+  }
+  const a = describePanel('DynamicModule[{x=1},Button["Next",x=x+1]]');
+  const b = describePanel(a.source);
+  if (a.root.kind !== "Button") throw Error();
+  expect(a.initial.x).toBe(1);
+  a.initial.x = localValue(a.root.rhs, a.initial);
+  expect([a.initial.x, b.initial.x]).toEqual([2, 1]);
+  const panel = describePanel("Manipulate[a^2,{{a,2},1,4,1}]");
+  expect(localValue(panel.output!, { a: 3 })).toBe(9);
+  expect(() => checkValues(panel, { a: 2.5 })).toThrow();
+});
+it("denies hidden writes, unknown callbacks, invalid controls and scope escapes", () => {
+  for (const s of [
+    'x=1;Button["Go",x=Run["cmd"]]',
+    'DynamicModule[{x=1},Button["X",x=Get["x"]]]',
+    "Slider[Dynamic[x]]",
+    "Manipulate[Set[a,3],{a,0,1}]",
+    "Panel[Dynamic[M3DSceneClear[]]]",
+    'x=1;Button["Go",x=URLRead["a"]]',
+    "Manipulate[b+a,{a,0,1}]",
+    "x=1;Slider[Dynamic[x],{1,2,-1}]",
+  ]) {
+    expect(planLanguage(s).status, s).toBe("blocked");
+    expect(() => createLanguageSession().run(s)).toThrow();
+  }
+});

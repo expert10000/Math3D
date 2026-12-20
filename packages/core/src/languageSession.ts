@@ -1,3 +1,4 @@
+import type {PanelDescription} from "./languagePanel";
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
 import { LanguageError, parseLanguage, parseSessionProgram, type SyntaxNode } from "./languageParser";
 import { planLanguage, type LanguagePolicy } from "./languagePlan";
@@ -8,6 +9,7 @@ import { constant } from "./nativePlotSyntax";
 import type { NativeCommandContext } from "./nativeNumericCommands";
 
 type Value =
+  | PanelDescription
   | LanguageBox
   | undefined
   | ReturnType<typeof runStandaloneCommand>
@@ -174,7 +176,8 @@ function sessionFrom(definitions: Map<string, string>) {
       return scalar(n);
     }
     let value: Value | undefined;
-    for (const n of root.args) {
+    if(plan.panel)value=plan.panel.root.kind==="plot"?runGraphCommand(source):plan.panel;
+    else for (const n of root.args) {
       try {
         value = evaluate(n);
       } catch (e) {

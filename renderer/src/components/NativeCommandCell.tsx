@@ -1,3 +1,5 @@
+import { LocalPanel, derivativePanel, counterPanel } from "./LocalPanel";
+import type {PanelDescription} from "@math3d/core";
 import { CommandHelp, CommandJournal, useCommandWorkspace, type Workspace } from "./CommandWorkspace";
 import { completeProgram, stageProgram, type Program, type CommandRecord } from "../kernel/commandProgram";
 import type { CommandOrigin } from "../geometry/scripting/languageTransaction";
@@ -102,6 +104,7 @@ export function NativeCommandCell({
   const [radii, setRadii] = useState<number[]>();
   const [last, store] = useState<{
     context?: NativeCommandContext;
+    panel?: PanelDescription;
     symbolic?: NativeSymbolicValue;
     scene?: NativeSolidScene;
     graph?: NativeGraphPlot;
@@ -143,6 +146,10 @@ export function NativeCommandCell({
       const program = context ? undefined : stageProgram(session, source, geometry, origin);
       const receipt = program?.receipt;
       const result = receipt ? receipt.value : runLanguageCommand(source, context);
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Controls"){
+        store({context,panel:result});
+        return;
+      }
       if (program?.preview) stage(program);
       else if (program) setPublished(shared.commit(program, geometry));
       if (
@@ -235,6 +242,11 @@ export function NativeCommandCell({
           {!context && (
             <>
               <CommandExplorer insert={change} />
+              <h4>Interactive tools</h4>
+              <div className="native-examples">
+                <button type="button" onClick={()=>change(derivativePanel)}>Derivative slider</button>
+                <button type="button" onClick={()=>change(counterPanel)}>Local controls</button>
+              </div>
               <h4>3D geometry commands</h4>
               <div className="native-examples">
                 {solidExamples.map((s, i) => (
@@ -530,7 +542,7 @@ export function NativeCommandCell({
         />
       )}
       {current &&
-        (last.symbolic ? (
+        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel}/> : last.symbolic ? (
           <SymbolicInspector
             onCell={onCell}
             result={last.symbolic}

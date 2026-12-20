@@ -1,3 +1,4 @@
+import { panelHeads } from "./languagePanel";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
 import { languageFixtures } from "./languageFixtures";
 import { validateReservedHeads, type LanguageEffect, type LanguageProfile } from "./languageDocument";
@@ -27,7 +28,7 @@ export type LanguageCommandDescriptor = Readonly<{
   syntax: string;
   profile: LanguageProfile;
   handler: Handler | null;
-  program?: "session" | "geometry";
+  program?: "session" | "geometry" | "controls";
   version: 1;
   operation: string | null;
   arity: readonly [number, number];
@@ -167,7 +168,6 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
   const syntax =
     catalog
-      .filter((f) => !handler || f.id !== "WL072")
       .map((f) => f.signature)
       .join(" or ") ||
     head +
@@ -227,7 +227,12 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    help: program
+    ...(panelHeads.includes(head) ? {
+      program:"controls" as const, effect:"preview" as const,
+      arity:[["DynamicModule","Button","InputField","Cell"].includes(head)?2:1,["DynamicModule","Button","InputField","Cell","Slider"].includes(head)?2:1] as const,
+      held:head==="Button"?[2]:[1],domain:"bounded private controls",exactness:"machine",
+    }:{}),
+    help: panelHeads.includes(head)?"Private panel values. Buttons run only on activation.":program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"
