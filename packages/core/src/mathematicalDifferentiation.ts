@@ -139,6 +139,10 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
       stop("unresolved","unproved-boundary","Regular derivative formula is not valid at this boundary; a special-point analysis is required.",path);
     }
   }
+  // These real functions have value and AD implementations only. Check before
+  // constant folding so an independent, out-of-domain acosh cannot vanish.
+  const numericalOnly=(name:string):name is "floor"|"sinc"|"sign"|"asinh"|"acosh" =>
+    name==="floor"||name==="sinc"||name==="sign"||name==="asinh"||name==="acosh";
   // Check original definedness even for subtrees independent of the differentiation variable.
   function scan(n:MathematicalNode,path:readonly number[]):void{
     tick();
@@ -154,6 +158,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
     }
     if(n.kind==="call"){
       const a=n.args[0];
+      if(numericalOnly(n.name))stop("unsupported","unsupported-node",n.name+" supports real evaluation and automatic differentiation only.",path);
       if(isNativeSpecialFunction(n.name)||isNativeBinarySpecialFunction(n.name))stop("unsupported","unsupported-node","Bounded numerical special functions use native AD; exact symbolic calculus is not certified.",path);
       switch(n.name){
         case "tan":require(call("cos",a),"nonzero","source-domain",[...path,0]);break;
@@ -206,6 +211,7 @@ export function differentiateMathematicalExpression(input:unknown,variableId:str
         return mul([e,pow(n.base,exponent),db]);
       }
       case "call":{
+        if(numericalOnly(n.name))return stop("unsupported","unsupported-node","No certified symbolic rule for "+n.name+".",path);
         if(isNativeBinarySpecialFunction(n.name))return stop("unsupported","unsupported-node","Binary special-function symbolic rule is not certified.",path);
         const a=n.args[0],da=d(a,0);
         // Do not infer extra derivative-domain conditions merely from a zero derivative; an

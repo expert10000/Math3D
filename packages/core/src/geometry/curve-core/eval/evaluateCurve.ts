@@ -1,3 +1,4 @@
+import { curveContainsParameter } from "../model";
 import type { CurveEvalResult } from "../model";
 import type { Curve2D } from "../model/Curve2D";
 import type { Curve3D } from "../model/Curve3D";
@@ -19,6 +20,7 @@ export function evaluateCurve(
   options: EvaluateCurveOptions = {}
 ): CurveEvalResult {
   const tc = options.clampToDomain === false ? t : clampToDomain(curve, t);
+  if (!curveContainsParameter(curve.domain,tc)) throw new RangeError("Point outside curve domain.");
   const point = curve.eval(tc);
   const out: CurveEvalResult = { t: tc, point };
   if (options.includeDerivative) out.tangent = derivative(curve as never, tc);

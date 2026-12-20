@@ -1,3 +1,4 @@
+import { curveSamplingBounds } from "../model";
 import type { AnyCurve, CurveEvalResult, CurvePoint } from "../model";
 import { buildArcLengthTableFromSamples, invertArcLengthTable, type ArcLengthTable } from "../utils/reparameterization";
 import { distancePoint, dotPoint, finitePoint, lengthPoint, lerpPoint, subPoint } from "../utils/vector";
@@ -161,7 +162,7 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
   const maximumEvaluations = Math.max(minimumSamples * 5, integerAtLeast(options.maximumEvaluations, 5, maximumSamples * 12));
   const maxDepth = integerAtLeast(options.maxDepth, 1, 12);
   const closed = options.closed ?? Boolean(curve.domain.closed);
-  const periodic = options.periodic ?? Boolean(curve.domain.periodic ?? curve.domain.closed);
+  const periodic = options.periodic ?? Boolean(curve.domain.periodic);
   const discontinuityTolerance = options.discontinuityTolerance == null ? null : finitePositive(options.discontinuityTolerance, tolerance * 50);
   const diagnostics: CurveSamplingDiagnostic[] = [];
   const diagnosticKeys = new Set<string>();
@@ -266,8 +267,7 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     return { a, b, depth, score, geometricError, tangentAngle, invalid, reason, chordExcess: 0 };
   };
 
-  const tMin = curve.domain.tMin;
-  const tMax = curve.domain.tMax;
+  const {tMin,tMax} = curveSamplingBounds(curve.domain);
   const uniformBoundaries = Array.from({ length: minimumSamples }, (_, index) =>
     index === minimumSamples - 1 ? tMax : tMin + (tMax - tMin) * index / (minimumSamples - 1));
   const boundaries = uniqueSorted([tMin, ...uniformBoundaries, ...declaredBreakpoints, tMax], tMin, tMax, boundarySpacing);

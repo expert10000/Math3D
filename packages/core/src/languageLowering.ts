@@ -222,10 +222,10 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
       return { kind: "rule" as const, left: math(first), right: math(second) };
     if (
       n.kind === "call" &&
-      ["D", "Plot", "Integrate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
+      ["D", "ArcLength", "FrenetSerretSystem", "M3DTraversalLength", "Plot", "PolarPlot", "ContourPlot", "Integrate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
     ) {
       const iterators = n.args.slice(1);
-      if (iterators.length !== (n.text.endsWith("Plot3D") ? 2 : 1))
+      if (iterators.length !== (n.text==="ContourPlot" || n.text.endsWith("Plot3D") && !(n.text==="ParametricPlot3D"&&iterators.length===1) ? 2 : 1))
         throw new LanguageError("LANG002", "Wrong binder count", n.span);
       const locals: MathematicalSymbol[] = [];
       const bounds = iterators.map((iter) => {
@@ -240,7 +240,7 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
           n.text === "D"
             ? iter.kind === "list" &&
               (limits.length !== 1 || limits[0].kind !== "integer" || !/^[1-4]$/.test(limits[0].text))
-            : !(n.text === "Integrate" && iter.kind === "symbol") && limits.length !== 2
+            : !((n.text === "Integrate" || n.text==="FrenetSerretSystem") && iter.kind === "symbol") && limits.length !== 2
         )
           throw new LanguageError("LANG005", "Invalid iterator", iter.span);
         let id = "local" + variable.span.start;
@@ -250,8 +250,9 @@ export function lowerLanguage(source: string, env: LanguageEnvironment = {}) {
       });
       const body = math(first, locals);
       const size = n.text === "ParametricPlot" ? 2 : n.text === "ParametricPlot3D" ? 3 : undefined;
-      const curves = n.text === "Plot" && body.shape.length === 1 && body.shape[0] > 0 && body.shape[0] <= 12;
-      if (!curves && (size ? body.shape.join() !== String(size) : body.shape.length))
+      const study=["ArcLength","FrenetSerretSystem","M3DTraversalLength"].includes(n.text);
+      const curves = study ? body.shape.length===1 && [2,3].includes(body.shape[0]) : n.text === "Plot" && body.shape.length === 1 && body.shape[0] > 0 && body.shape[0] <= 12;
+      if (!curves && (study || (size ? body.shape.join() !== String(size) : body.shape.length)))
         throw new LanguageError("LANG005", "Wrong expression shape", first.span);
       return { kind: "held" as const, head: n.text, locals, bounds, body };
     }

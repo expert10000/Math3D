@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from "../../../math";
 import type { AnyCurve, Curve2D, Curve3D, CurvePoint } from "../model";
-import { normalizeCurveDomain } from "../model";
+import { curveSamplingBounds, normalizeCurveDomain, reverseCurveDomain } from "../model";
 import { derivative } from "../eval/derivative";
 import { secondDerivative } from "../eval/secondDerivative";
 import { buildArcLengthTable, invertArcLengthTable } from "../utils/reparameterization";
@@ -120,6 +120,8 @@ const from3 = (point: Vec3, dimension: 2 | 3): CurvePoint => dimension === 2 ? {
 const stableId = (request: DerivedCurveRequest, branch: number) => `${request.id}:branch-${branch}`;
 
 export function resolveCurveJoinEndpoints(first: AnyCurve, second: AnyCurve, parameters: DerivedCurveParameters = {}) {
+  if ([first, second].some(c => c.domain.includeMin === false || c.domain.includeMax === false))
+    throw new RangeError("Automatic endpoint pairing requires included curve endpoints.");
   const startA = first.eval(first.domain.tMin), endA = first.eval(first.domain.tMax);
   const startB = second.eval(second.domain.tMin), endB = second.eval(second.domain.tMax);
   const candidates = [
@@ -234,8 +236,8 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
       return result(request, [], [{ code: "degenerate-input", message: "Split parameter must lie strictly inside the curve domain.", parameter: split }], "error");
     }
     return result(request, [
-      curveWithEval(request, source, 0, normalizeCurveDomain({ ...domain, tMax: split, closed: false, periodic: false }), (t) => source.eval(t), warnings),
-      curveWithEval(request, source, 1, normalizeCurveDomain({ ...domain, tMin: split, closed: false, periodic: false }), (t) => source.eval(t), warnings),
+      curveWithEval(request, source, 0, normalizeCurveDomain({ ...domain, tMax: split, includeMax: true, closed: false, periodic: false }), (t) => source.eval(t), warnings),
+      curveWithEval(request, source, 1, normalizeCurveDomain({ ...domain, tMin: split, includeMin: true, closed: false, periodic: false }), (t) => source.eval(t), warnings),
     ], warnings);
   }
 
@@ -243,6 +245,8 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
     const second = request.sources[1]?.curve;
     if (!second) return result(request, [], [{ code: "degenerate-input", message: "Join requires two source curves." }], "error");
     if (second.dimension !== source.dimension) return result(request, [], [{ code: "incompatible-dimension", message: "Joined curves must have the same dimension." }], "error");
+    if ([source, second].some(c => c.domain.includeMin === false || c.domain.includeMax === false))
+      return result(request, [], [{code:"degenerate-input", message:"Select included endpoints before joining curves."}], "error");
     const joinEndpoints = resolveCurveJoinEndpoints(source, second, parameters);
     const { selected, ambiguous } = joinEndpoints;
     if (ambiguous) warnings.push({ code: "ambiguous-join", message: "Multiple endpoint pairings are within the join tolerance." });
@@ -267,8 +271,7 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
         if (!normal) return source.eval(t);
         return addPoint(source.eval(t), scalePoint(normal, distance));
       };
-      for (let index = 0; index <= 64; index += 1) {
-        const t = domain.tMin + (index / 64) * (domain.tMax - domain.tMin);
+      for (const t of sampleParameters(source, 65)) {
         if (lengthPoint(derivative(source as Curve2D, t)) <= 1e-8) warnings.push({ code: "cusp", message: "Offset is undefined at a source cusp; the source position is retained.", parameter: t });
         const cv = curvatureVector(source, t);
         if (cv && Math.abs(1 - Math.abs(distance) * lengthPoint(cv) / Math.max(EPS, dotPoint(derivative(source as Curve2D, t), derivative(source as Curve2D, t)))) < 1e-3) {
@@ -323,11 +326,14 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
       const lo = clamp(Math.min(interval[0], interval[1]), domain.tMin, domain.tMax);
       const hi = clamp(Math.max(interval[0], interval[1]), domain.tMin, domain.tMax);
       if (hi - lo <= EPS) return result(request, [], [{ code: "degenerate-input", message: "Trim interval must have positive extent." }], "error");
-      outputDomain = normalizeCurveDomain({ ...domain, tMin: lo, tMax: hi, closed: false, periodic: false });
+      outputDomain = normalizeCurveDomain({ ...domain, tMin: lo, tMax: hi, includeMin: lo > domain.tMin || domain.includeMin !== false, includeMax: hi < domain.tMax || domain.includeMax !== false, closed: false, periodic: false });
       evaluate = (t) => source.eval(t);
       break;
     }
-    case "reverse": evaluate = (t) => source.eval(domain.tMin + domain.tMax - t); break;
+    case "reverse":
+      outputDomain = reverseCurveDomain(domain);
+      evaluate = (t) => source.eval(t === domain.tMin ? domain.tMax : domain.tMin + (domain.tMax - t));
+      break;
     case "reparameterize": {
       const target = parameters.targetDomain ?? [0, 1];
       if (!(target[1] > target[0])) return result(request, [], [{ code: "degenerate-input", message: "Target domain must have positive extent." }], "error");
@@ -349,10 +355,15 @@ export const previewDerivedCurve = (request: DerivedCurveRequest): DerivedCurveP
 export type CurvePointResult = { parameter: number; point: CurvePoint; distance?: number };
 export type CurvePairResult = { parameterA: number; parameterB: number; pointA: CurvePoint; pointB: CurvePoint; distance: number };
 
-const sampleParameters = (curve: AnyCurve, count: number) => Array.from({ length: Math.max(2, count) }, (_, index) => curve.domain.tMin + (index / (Math.max(2, count) - 1)) * (curve.domain.tMax - curve.domain.tMin));
+const sampleParameters = (curve: AnyCurve, count: number) => {
+  const { tMin, tMax } = curveSamplingBounds(curve.domain);
+  const n = Math.max(2, Math.floor(count));
+  return Array.from({ length: n }, (_, index) => index === n - 1 ? tMax : tMin + (index / (n - 1)) * (tMax - tMin));
+};
 
 export const closestPointOnCurve = (curve: AnyCurve, target: CurvePoint, samples = 512): CurvePointResult => {
-  let bestT = curve.domain.tMin;
+  const { tMin, tMax } = curveSamplingBounds(curve.domain);
+  let bestT = tMin;
   let bestPoint = curve.eval(bestT);
   let bestDistance = distancePoint(bestPoint, target);
   for (const t of sampleParameters(curve, samples)) {
@@ -362,7 +373,7 @@ export const closestPointOnCurve = (curve: AnyCurve, target: CurvePoint, samples
   }
   let step = (curve.domain.tMax - curve.domain.tMin) / Math.max(2, samples);
   for (let iteration = 0; iteration < 24; iteration += 1) {
-    const candidates = [clamp(bestT - step, curve.domain.tMin, curve.domain.tMax), bestT, clamp(bestT + step, curve.domain.tMin, curve.domain.tMax)];
+    const candidates = [clamp(bestT - step, tMin, tMax), bestT, clamp(bestT + step, tMin, tMax)];
     for (const t of candidates) {
       const point = curve.eval(t);
       const distance = distancePoint(point, target);
