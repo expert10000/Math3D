@@ -435,3 +435,4 @@ export type { GeometryIntent, LanguageBox } from "./languageGeometry";
 export * from "./nativeSpaceCurve";
 export * from "./nativeGraphRegions";
 export * from "./nativeCurveStudy";
+export * from "./graphVisit";

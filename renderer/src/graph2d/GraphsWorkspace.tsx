@@ -167,6 +167,7 @@ import type { LinkedOverlayGraphSeries } from "../vectorfield3d/linkedOverlayGra
 import { VectorField2DPanel } from "./VectorField2DPanel";
 import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthoringPanel";
 import { Graph2DMathInput } from "./Graph2DMathInput";
+import {GraphVisitInspector} from "./GraphVisitInspector";
 import { Graph2DFunctionInspector } from "./Graph2DFunctionInspector";
 import { useGraph2DFunctionInspector } from "./useGraph2DFunctionInspector";
 import { Graph2DCalculusExplorer, type CalculusPlotState } from "./Graph2DCalculusExplorer";
@@ -3887,6 +3888,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           {derivedLineStatus?.id === selectedObject.id &&
             <span role="status">{derivedLineStatus.message}</span>}</>}
     </header>
+    {functionInspector.enabled && selectedObject && (selectedObject.kind==="polar" || selectedObject.kind==="parametric" || selectedObject.kind==="implicit") &&
+      <GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
+        kind={selectedObject.kind} objectId={selectedObject.id}
+        initial={selectedObject.kind==="implicit"?0:document.selection.probe?.parameter??selectedObject.domain.min}
+        select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>}
     {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
       functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
       overlaysAvailable={!graph2DHasLogScale(document.display.viewport)}
