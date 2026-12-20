@@ -227,3 +227,11 @@ export function parseLanguage(source: string) {
   const normalized = tokens.map((t) => (implicit.has(t.start) ? "* " : "") + t.text).join(" ");
   return { source, root, comments, tokens, normalized, suppressed };
 }
+
+/** Command bar and strict exports must fit one atomic session program. */
+export function parseSessionProgram(source: string) {
+  const parsed = parseLanguage(source);
+  if (source.length > 1024 || parsed.tokens.length > 256)
+    throw new LanguageError("LANG010", "Use at most 1024 characters and 256 tokens", parsed.root.span);
+  return parsed;
+}

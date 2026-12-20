@@ -263,3 +263,23 @@ it("D-43 compares the full derivative plot and the committed dimensions",()=>{
  wire.series.slopes.pop();
  assert.throws(()=>compareReference("programplots",wire));
 });
+it("D-44 compares both mesh extrema for the translated scene",()=>{
+ const data=nativeReference("scenebounds");
+ assert.deepEqual(data.series.minimum,data.grid.flatMap(x=>[x-(1+x*x)/2,0,-3.5]));
+ assert.deepEqual(data.series.maximum,data.grid.flatMap(x=>[x+(1+x*x)/2,2,-.5]));
+ assert.equal(compareReference("scenebounds",data).count,54);
+ data.series.maximum[5]++;
+ assert.equal(compareReference("scenebounds",data).passes,false);
+});
+it("D-45 compares the algebra Journey plan against analytic roots, coefficients and tangent values",()=>{
+ const data=nativeReference("journeyroots");
+ assert.deepEqual(data.series.coefficients,[-3,0,3]);
+ assert.deepEqual(data.series.roots,[-1,1]);
+ assert.deepEqual(data.series.values,data.grid.map(x=>3*x*x-3));
+ assert.deepEqual(data.series.slopes,data.grid.map(x=>6*x));
+ assert.equal(compareReference("journeyroots",data).count,23);
+ data.series.roots.reverse();
+ assert.equal(compareReference("journeyroots",data).passes,false);
+ data.series.slopes.pop();
+ assert.throws(()=>compareReference("journeyroots",data));
+});

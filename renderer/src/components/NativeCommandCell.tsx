@@ -95,7 +95,14 @@ export function NativeCommandCell({
   const needsScene = /M3D(Scene|Select)/.test(source);
   const revision = useMemo(
     () => (geometry && needsScene ? sceneRevision(geometry) : undefined),
-    [needsScene, geometry?.objects, geometry?.datasets, geometry?.selectedObjectId, geometry?.locked],
+    [
+      needsScene,
+      geometry?.objects,
+      geometry?.datasets,
+      geometry?.selectedObjectId,
+      geometry?.locked,
+      geometry?.dependencies,
+    ],
   );
   const [radii, setRadii] = useState<number[]>();
   const [last, store] = useState<{
@@ -489,6 +496,14 @@ export function NativeCommandCell({
           {pending.preview.diff.map((line, i) => (
             <p key={i}>{line}</p>
           ))}
+          {pending.preview.removedIds.length > 0 && (
+            <p>Remove · {pending.preview.removedIds.join(", ")}. Imported datasets stay attached.</p>
+          )}
+          {pending.preview.blockers.map((reason, i) => (
+            <p role="alert" key={i}>
+              Removal blocked · {reason}
+            </p>
+          ))}
           <p>Pending definitions and scene edits take effect together.</p>
           {pending.receipt.bindings.map((b) => (
             <code key={b.name}>
@@ -500,7 +515,12 @@ export function NativeCommandCell({
             <pre>{pending.preview.snapshot}</pre>
           </details>
           <div className="native-examples">
-            <button type="button" className="lab-run" onClick={apply}>
+            <button
+              type="button"
+              className="lab-run"
+              disabled={pending.preview.blockers.length > 0}
+              onClick={apply}
+            >
               Apply to Geometry
             </button>
             <button type="button" onClick={() => change(source)}>

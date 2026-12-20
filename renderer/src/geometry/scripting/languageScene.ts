@@ -1,3 +1,4 @@
+import { removalImpact, removedBy, type Dependency } from "./removalImpact";
 import { transaction, type CommandOrigin, type CommandTransaction } from "./languageTransaction";
 import { structuralHash, LanguageError, type GeometryIntent } from "@math3d/core";
 import { executeSceneCommands } from "./sceneScriptExecutor";
@@ -6,6 +7,7 @@ import type { SceneScriptCommand, SceneScriptExecutionSuccess } from "./sceneScr
 import type { GeometryObject } from "../proceduralObjects";
 
 export type SceneOwner = {
+  dependencies?: readonly Dependency[];
   objects: GeometryObject[];
   datasets: readonly { id: string }[];
   selectedObjectId: string | null;
@@ -33,9 +35,15 @@ export function previewLanguageScene(
   signal?.throwIfAborted();
   const ids = new Map(owner.objects.map((obj) => [obj.id, obj.type]));
   const commands = effects.map((effect, index): SceneScriptCommand => {
-    const { id, span, kind } = effect;
+    const { span, kind } = effect;
+    if (effect.kind === "clear") {
+      ids.clear();
+      return { kind: "clear", line: index + 1, raw: source.slice(span.start, span.end) };
+    }
+    const { id } = effect;
+    if (kind === "delete") ids.delete(id);
     const base = { id, line: index + 1, raw: source.slice(span.start, span.end) };
-    if (owner.locked.has(id) && kind !== "select")
+    if (owner.locked.has(id) && kind !== "select" && kind !== "delete")
       throw new LanguageError("LANG009", "Locked object " + id, span);
     if (kind === "add") {
       const [x, y, z] = effect.box.position;
@@ -76,10 +84,15 @@ export function stageScene(
   signal?: AbortSignal,
 ) {
   const entry = transaction(owner, result, effects, origin);
-  if (entry.ids.some((id) => owner.locked.has(id))) throw Error("An affected object is locked.");
+  const removedIds = removedBy(result.commands, owner.objects);
+  const { blockers } = removalImpact(removedIds, owner);
+  if (entry.ids.some((id) => owner.locked.has(id) && !removedIds.includes(id)))
+    throw Error("An affected object is locked.");
   const snapshot = serializeSceneToScript(result.objects, { selectedObjectId: result.selectedObjectId });
   let applied = false;
   return {
+    removedIds,
+    blockers,
     commands: result.commands,
     snapshot,
     selectedObjectId: result.selectedObjectId,
@@ -102,11 +115,14 @@ export function stageScene(
           "Geometry changed. Run the program again.",
           effects[0]?.span ?? { start: 0, end: 0, line: 1, column: 1 },
         );
+      if (blockers.length)
+        throw new LanguageError("LANG009", "Removal blocked · " + blockers.join(", "), effects[0].span);
       applied = true;
       if (current.apply({ ...result, transaction: entry }) === false)
         throw Error("Geometry rejected the command program.");
       return {
         origin,
+        removedIds,
         mutationHash: entry.mutationHash,
         beforeHash: entry.beforeHash,
         afterHash: entry.afterHash,
@@ -115,11 +131,12 @@ export function stageScene(
   };
 }
 
-export function sceneRevision(owner: SceneOwner) {
+export function sceneRevision(owner: Omit<SceneOwner, "apply">) {
   return structuralHash({
     objects: JSON.parse(JSON.stringify(owner.objects)),
     selectedObjectId: owner.selectedObjectId,
     datasets: owner.datasets.map((d) => d.id),
     locks: [...owner.locked].sort(),
+    dependencies: owner.dependencies ?? [],
   });
 }

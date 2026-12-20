@@ -1042,3 +1042,23 @@ On a host with an activated Engine, run `npm run math:wolfram -- --allow-wolfram
 - D-43 differentiates x⁴/4 − x² + 5x. The nine tangent lines give 27 ordinates, slopes and intercepts. The final three values are the box dimensions (9, 2, 3).
 
 The native suite tests analytic expectations, altered values and incomplete input. A live comparison additionally requires fresh Engine output.
+
+### MK-L13–15 · Scene Script and Journey migration
+
+In **Geometry → Procedural → Scene Script** or **Architecture → Journey builder**, choose **Preview translation**. Both text areas are independent working copies. Choose a line in the report to locate its original text, or **Locate command** for the mapped command. Changing either copy invalidates the mapping. **Refresh translation** rebuilds the command copy. Cancel leaves the editor, history, selection and project unchanged.
+
+The scene adapter parses the existing grammar and checks the proposed program against the legacy result, including stable IDs and selection. It supports add, set, visibility, selection, delete and clear. Box dimensions, anchor at creation, color, opacity and visibility have command equivalents. The report lists omitted fields and unsupported shapes. Strict export requires matching scene hashes, no losses and an unchanged scene. The preview accepts up to 128 operations within its bounded snapshot budget.
+
+- `M3DSceneDelete["box1"]` and `M3DSceneClear[]` list the affected procedural IDs before commit. Locks and tracked dependent constructions block removal. Imported datasets stay attached. Apply and undo use the existing grouped history.
+- Scene Script `show a` changes visibility. Journey `out = show a` reports a value. Graphics `Show[…]` composes layers.
+- Journey v1 retains its original validator and 32-step ceiling. The migration plan preserves step IDs, output labels, dependencies, revision, policy and hashes. Local aliases such as `j1` avoid conflicts with the plot variable. **Check native plan** runs in isolation. Verification and rational roots remain typed plan steps. Strict plain-text export is disabled when it would drop evidence, intermediate outputs or unsupported operations. Use **Run journey** for the original workflow.
+
+After `npm run build:math`, inspect a file or pipe UTF-8 input to `-`. Preview writes no files. The explicit export flag requires an unused destination.
+
+```sh
+node output/math/languageCli.cjs --translate-scene input.txt
+node output/math/languageCli.cjs --translate-scene input.txt --export draft.m3dlang
+node output/math/languageCli.cjs --translate-journey journey.json --check
+```
+
+D-44 compares 54 lower and upper mesh coordinates for nine translated box scenes. D-45 compares 23 Journey values covering derivative samples, slopes, exact roots and coefficients. Run `npm run math:wolfram -- --allow-wolfram --scenebounds --journeyroots` on an activated host and import the receipts under **Architecture → Symbolic checks**. The fixed Wolfram programs receive no user source.

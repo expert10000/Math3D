@@ -31,6 +31,16 @@ on:
       - "wolfram/sessionplots.wls"
       - "wolfram/boxmetrics.wls"
       - "wolfram/programplots.wls"
+      - "wolfram/scenebounds.wls"
+      - "wolfram/journeyroots.wls"
+      - "renderer/src/geometry/scripting/removalImpact.ts"
+      - "renderer/src/geometry/scripting/sceneMigration*.ts"
+      - "renderer/src/kernel/migration*.ts"
+      - "renderer/src/kernel/journeyMigration*.ts"
+      - "renderer/src/kernel/wolframMigration.ts"
+      - "renderer/src/components/MigrationPreview.tsx"
+      - "renderer/src/components/migrationPreview.css"
+      - "renderer/src/components/GeometryScriptWorkspace.tsx"
       - "renderer/src/geometry/scripting/boxProgram*.ts"
       - "renderer/src/geometry/scripting/languageTransaction.ts"
       - "renderer/src/kernel/commandPro*.ts"
@@ -144,6 +154,16 @@ on:
       - "wolfram/sessionplots.wls"
       - "wolfram/boxmetrics.wls"
       - "wolfram/programplots.wls"
+      - "wolfram/scenebounds.wls"
+      - "wolfram/journeyroots.wls"
+      - "renderer/src/geometry/scripting/removalImpact.ts"
+      - "renderer/src/geometry/scripting/sceneMigration*.ts"
+      - "renderer/src/kernel/migration*.ts"
+      - "renderer/src/kernel/journeyMigration*.ts"
+      - "renderer/src/kernel/wolframMigration.ts"
+      - "renderer/src/components/MigrationPreview.tsx"
+      - "renderer/src/components/migrationPreview.css"
+      - "renderer/src/components/GeometryScriptWorkspace.tsx"
       - "renderer/src/geometry/scripting/boxProgram*.ts"
       - "renderer/src/geometry/scripting/languageTransaction.ts"
       - "renderer/src/kernel/commandPro*.ts"
@@ -338,6 +358,7 @@ jobs:
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
           src/math/languageSession.test.ts src/geometry/scripting
           src/kernel/commandProgram.test.ts src/kernel/commandProject.test.ts
+          src/kernel/mathJourney.test.ts src/kernel/journeyMigration.test.ts src/kernel/migrationReview.test.ts
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts

@@ -1,3 +1,4 @@
+import {sceneDependencies} from "./geometry/scripting/removalImpact";
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
 import {restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
 import { optionalViewerFrame } from "./curveAnalysis/viewerFrame";
@@ -63099,9 +63100,10 @@ case "mobius":
     }));
     setSurfaceMeshTopologyStatus(`Replayed ${replay.results.filter((item) => item.status === "applied").length} Mesh modifiers.`);
   }, [setMeshDataset, surfaceMeshData?.label, surfaceMeshTopologyHistory]);
+  const commandDependencies = useMemo(()=>sceneDependencies(geometryDependencyGraph),[geometryDependencyGraph]);
   const restoreCommand = useCallback((step:CommandTransaction,side:"before"|"after")=>{
     try {
-      const state=restoreTransaction({objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
+      const state=restoreTransaction({dependencies:commandDependencies,objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
         datasets:geometryDatasetMeshObjects,locked:geometryLockedObjectIds},step,side);
       commandSceneRef.current=state.objects;
       setGeometryObjects(state.objects);
@@ -63112,7 +63114,7 @@ case "mobius":
       setGeometryCreateActionStatus(String(error));
       return false;
     }
-  },[geometryObjects,geometrySelectedObjectId,geometryDatasetMeshObjects,geometryLockedObjectIds]);
+  },[commandDependencies,geometryObjects,geometrySelectedObjectId,geometryDatasetMeshObjects,geometryLockedObjectIds]);
   type SceneRedoEntry =
     | { id:string; kind:"command"; step:CommandTransaction }
     | { id: string; kind: "mesh"; step: SurfaceMeshTopologyHistoryEntry }
@@ -90943,6 +90945,7 @@ case "mobius":
           geometry={{
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
             locked:geometryLockedObjectIds,
+            dependencies:commandDependencies,
             canUndo:undoProgramFirst, canRedo:sceneRedoStack.at(-1)?.kind==="command",
             undo:handleUndoSceneOperation, redo:handleRedoSceneOperation,
             apply:result=>{
@@ -102389,6 +102392,9 @@ case "mobius":
                       <div style={{ fontSize: 12, fontWeight: 700 }}>Procedural scripting</div>
                       <GeometryScriptWorkspace
                         sessionId="procedural"
+                        migration={{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
+                          selectedObjectId:geometrySelectedObjectId,locked:geometryLockedObjectIds,dependencies:commandDependencies},
+                          open:source=>setBarRequest({source,origin:"migration",message:"Translated Scene Script. Run to review changes against the current scene."})}}
                         onClearFeedback={() => { setGeometryProceduralScriptError(null); setGeometryProceduralScriptStatus(null); }}
                         validate={source => parseProceduralSceneScript(source).diagnostics}
                         language="Procedural commands"

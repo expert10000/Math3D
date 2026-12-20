@@ -3,7 +3,7 @@ import type { GeometryObject } from "../proceduralObjects";
 import type { SceneOperationSource } from "../../scene/sceneOperations";
 import type { SceneOwner } from "./languageScene";
 
-export type CommandOrigin = "typed" | "inspector" | "notebook" | "cli" | "reopen";
+export type CommandOrigin = "migration" | "typed" | "inspector" | "notebook" | "cli" | "reopen";
 export type SceneState = { objects: GeometryObject[]; selectedObjectId: string | null };
 export type CommandTransaction = {
   operation: SceneOperationSource;
@@ -101,6 +101,9 @@ export function restoreTransaction(
   const actual = sceneHash({ objects: owner.objects, selectedObjectId: expected.selectedObjectId });
   if (
     actual !== (side === "before" ? entry.afterHash : entry.beforeHash) ||
+    (owner.dependencies ?? []).some(
+      (d) => entry.ids.includes(d.objectId) && !entry[side].objects.some((o) => o.id === d.objectId),
+    ) ||
     entry.ids.some((id) => owner.locked.has(id) || owner.datasets.some((o) => o.id === id))
   )
     throw new LanguageError("LANG008", "Scene or object locks changed. Restore the newer edit first.", {
