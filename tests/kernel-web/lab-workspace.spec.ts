@@ -417,10 +417,26 @@ test("MK-I70–73 plans, evaluates and replays private packages in the native wo
   await expect(result).toContainText("curves@1.0.0");
   await source.fill("M3DTorusSweep[1,10,1,256]");
   await button("Unload packages").click();
-  await button("Evaluate in isolation").click();
-  await button("Cancel calculation").click();
+  // Hold worker startup until cancellation, even on a fast cached machine.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const workerUrl = /languageRuntimeWorker[^/]*\.(js|ts)(\?.*)?$/;
+  await page.route(workerUrl, async route => {
+    await gate;
+    await route.continue().catch(() => undefined);
+  }, { times: 1 });
+  try {
+    const loading = page.waitForRequest(workerUrl, { timeout: 10000 });
+    await button("Evaluate in isolation").click();
+    await loading;
+    await button("Cancel calculation").click();
+  } finally {
+    release();
+  }
   await expect(cell.getByText("Cancelled",{exact:true})).toBeVisible();
   await expect(result).toHaveCount(0);
+  await button("Evaluate in isolation").click();
+  await expect(result).toContainText("256/256");
 });
 
 async function openSession(page:import("@playwright/test").Page){
