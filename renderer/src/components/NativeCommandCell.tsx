@@ -1,4 +1,5 @@
 import { ScienceCommands, SweepTable } from "./ScienceCommands";
+import { RuntimeInspector } from "./RuntimeInspector";
 import type { TorusSweep } from "@math3d/core";
 import {notebookProgram} from "@math3d/core";
 import {useNotebookDocuments} from "./NotebookDocuments";
@@ -255,6 +256,7 @@ export function NativeCommandCell({
           {!context && (
             <>
               <CommandExplorer insert={change} />
+              <RuntimeInspector source={source} />
               <h4>Scientific commands</h4>
               <div className="native-examples">
                 <button type="button" onClick={()=>change("a=2; f[x_]:=a*x; a=4; Map[f,Range[3]]")}>Delayed function</button>

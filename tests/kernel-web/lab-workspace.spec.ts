@@ -398,6 +398,31 @@ test("Notebook preserves the selected Factor operation",async({page})=>{
   await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
 });
 
+test("MK-I70–73 plans, evaluates and replays private packages in the native worker",async({page})=>{
+  const {cell,source,button}=await openSession(page);
+  const result=cell.getByRole("region",{name:"Runtime evidence"});
+  await cell.getByText("Native runtime · isolated session",{exact:true}).click();
+  await button("Find signatures").click();
+  await expect(result).toContainText("GCD");
+  await source.fill("1/3+1/6");
+  await button("Plan in isolation").click();
+  await expect(result).toContainText("ready");
+  await button("Evaluate in isolation").click();
+  await expect(result).toContainText('"display": "1/2"');
+  await cell.getByText("Local command packages",{exact:true}).click();
+  await button("Activate packages").click();
+  await cell.getByRole("slider",{name:"height"}).press("ArrowRight");
+  await expect(result).toContainText('"display": "10"');
+  await button("Replay last result").click();
+  await expect(result).toContainText("curves@1.0.0");
+  await source.fill("M3DTorusSweep[1,10,1,256]");
+  await button("Unload packages").click();
+  await button("Evaluate in isolation").click();
+  await button("Cancel calculation").click();
+  await expect(cell.getByText("Cancelled",{exact:true})).toBeVisible();
+  await expect(result).toHaveCount(0);
+});
+
 async function openSession(page:import("@playwright/test").Page){
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
