@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { createLanguageSession, runLanguageCommand as run } from "../../../packages/core/src/nativeCommands";
 import { languageFixtures } from "../../../packages/core/src/languageFixtures";
+import { surfaceExamples, runSurfaceCommand } from "../../../packages/core/src/nativeSurfaceCommands";
+import { surfaceSnapshot } from "../../../packages/core/src/nativeSurfaceSnapshot";
+import { runNativeGeometryStudy } from "../surfaceAnalysis/nativeGeometryStudy";
+import { createSurfaceDocument } from "../../../packages/core/src/surfaceDocument";
+import { prepareNativeSurface } from "../../../packages/core/src/nativeSurfaceCommands";
+
 it("L25 · executes held syntax, typed rules and list fixtures", () => {
   for (const f of languageFixtures.filter((f) => f.milestone === "MK-L25"))
     expect(run(f.input), f.input).toMatchObject({ display: f.expected });
@@ -80,10 +86,9 @@ it("L28 · computes exact rectangular products, inverses, rank and verified solu
     precision: "binary64",
     evidence: { status: "near-singular", residual: expect.any(Object), warning: expect.any(String) },
   });
-  expect(() => run("N[Pi,50]")).toThrow();
+  expect(createLanguageSession().run("N[Pi]")).toMatchObject({ precision: "binary64", value: Math.PI });
+  expect(() => run("N[Pi,50]")).toThrow(/LANG004/);
 });
-import { surfaceExamples, runSurfaceCommand } from "../../../packages/core/src/nativeSurfaceCommands";
-import { surfaceSnapshot } from "../../../packages/core/src/nativeSurfaceSnapshot";
 function chart(i: number) {
   const result = runSurfaceCommand(surfaceExamples[i]);
   if (typeof result === "number" || Array.isArray(result)) throw Error();
@@ -111,9 +116,6 @@ it("L29 · preserves chart endpoints, dimensions, source generation and typed gr
     layers: [{ color: "#ff0000", opacity: 0.5 }],
   });
 });
-import { runNativeGeometryStudy } from "../surfaceAnalysis/nativeGeometryStudy";
-import { createSurfaceDocument } from "../../../packages/core/src/surfaceDocument";
-import { prepareNativeSurface } from "../../../packages/core/src/nativeSurfaceCommands";
 it("L30 · checks both orientations and independent torus and catenoid curvature oracles", () => {
   const doc = chart(0);
   const neg = createSurfaceDocument({
@@ -159,6 +161,8 @@ it("L30 · checks both orientations and independent torus and catenoid curvature
 it("composes delayed calls with calculus, a plot and a coordinate without evaluating held project writes", () => {
   const owner = createLanguageSession();
   owner.run("a=2; f[x_]:=a*x^2; a=3");
+  expect(owner.run("f[x] /. x->2").value).toMatchObject({ display: "12" });
+  expect(owner.run("D[f[x],x] /. x->2").value).toMatchObject({ display: "12" });
   expect(owner.run("D[f[x],x]").value).toMatchObject({ display: "6*x" });
   expect(owner.run("Integrate[f[x],{x,0,1}]").value).toMatchObject({ display: "1" });
   expect(owner.run("Plot[f[x],{x,-1,1}]").value).toMatchObject({ kind: "Graphics" });

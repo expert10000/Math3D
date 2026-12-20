@@ -151,7 +151,11 @@ export function planLanguage(
     memory += 160 + 2 * n.text.length;
     check();
     let hold = held;
-    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":=", "/."].includes(n.text))) {
+    if (
+      n.kind === "call" ||
+      depth === 0 ||
+      (n.kind === "binary" && ["=", ":=", "/.", ":>"].includes(n.text))
+    ) {
       const head =
         n.kind === "call"
           ? n.text
@@ -159,11 +163,13 @@ export function planLanguage(
             ? "Set"
             : n.kind === "binary" && n.text === "/."
               ? "ReplaceAll"
-              : n.kind === "binary" && n.text === ":="
-                ? "SetDelayed"
-                : n.kind === "list"
-                  ? "List"
-                  : "Expression";
+              : n.kind === "binary" && n.text === ":>"
+                ? "RuleDelayed"
+                : n.kind === "binary" && n.text === ":="
+                  ? "SetDelayed"
+                  : n.kind === "list"
+                    ? "List"
+                    : "Expression";
       const entry = commandRegistry.find((e) => e.head === head);
       let effect: Effect = "pure";
       const binders: string[] = [];
@@ -307,6 +313,7 @@ export function planLanguage(
             }
           }
         } else if (option && head !== "Limit") issue("LANG003", "Unknown option", option.span);
+        else if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         for (const position of entry.binders) {
@@ -344,7 +351,7 @@ export function planLanguage(
           )
             issue("LANG005", "Use x>0 or x>=0", a.span);
         }
-        if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
+
         if (head === "LinearSolve") {
           const [matrix, rhs] = n.args;
           if (matrix?.kind === "list" && rhs?.kind === "list") {

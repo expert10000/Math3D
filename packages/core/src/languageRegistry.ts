@@ -180,7 +180,17 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
   const binders =
     head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
-      : ["D", "Integrate", "Plot", "ParametricPlot", "Manipulate"].includes(head)
+      : [
+            "D",
+            "Solve",
+            "Sum",
+            "Table",
+            "NIntegrate",
+            "Integrate",
+            "Plot",
+            "ParametricPlot",
+            "Manipulate",
+          ].includes(head)
         ? [2]
         : [];
   const profile = head.startsWith("M3D")

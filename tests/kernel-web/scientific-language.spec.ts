@@ -53,6 +53,10 @@ test("Scientific commands add one open chart snapshot to Geometry on request", a
   await expect(bar).toHaveCount(0);
   await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByText("Plot3D · Native · 17 × 17 · open chart", { exact: true }).first(),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Plot3D · Native · 17 × 17 · open chart In scene", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Plot3D · Native · 17 × 17 · open chart",
+  );
+  await expect(page.getByText(/After: mesh V289 F512/)).toBeVisible();
 });

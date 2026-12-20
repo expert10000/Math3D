@@ -2,7 +2,7 @@ import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
 import { matrixCommand } from "./languageMatrices";
 import { calculus } from "./languageCalculus";
 import { algebra } from "./languageAlgebra";
-import { languageValues, type ScientificValue, type FunctionDefinition } from "./languageValues";
+import { delayedRule, languageValues, type ScientificValue, type FunctionDefinition } from "./languageValues";
 import type { PanelDescription } from "./languagePanel";
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
 import { LanguageError, parseLanguage, parseSessionProgram, type SyntaxNode } from "./languageParser";
@@ -188,7 +188,8 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         return runSymbolicCommand(
           n.text + "[" + inX(n.args[0]) + (n.args[1] ? "," + raw(n.args[1]) : "") + "]",
         );
-      if (n.kind === "call" && n.text === "D") return scalar(n);
+      if ((n.kind === "call" && n.text === "D") || (isReplace(n) && !delayedRule(n.args[1])))
+        return scalar(n);
       if (n.kind === "call" && n.text === "FullSimplify")
         return {
           ...runSymbolicCommand("Simplify[" + inX(n.args[0]) + (n.args[1] ? "," + raw(n.args[1]) : "") + "]"),
@@ -212,7 +213,6 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         next.set(name.text, result.display);
         return result;
       }
-      if (isReplace(n) || (n.kind === "call" && n.text === "D")) return scalar(n);
       const usesBinding = (node: SyntaxNode): boolean =>
         isCalculation(node) || (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
       if (!usesBinding(n)) return runStandaloneCommand(raw(n));
@@ -269,7 +269,14 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     );
     stored = functions;
     definitions = next;
-    return { value: suppressed ? undefined : value, bindings, suppressed, effects };
+    const precision = typeof value === "number" || Array.isArray(value) ? ("binary64" as const) : undefined;
+    return {
+      value: suppressed ? undefined : value,
+      bindings,
+      suppressed,
+      effects,
+      ...(precision && !suppressed ? { precision } : {}),
+    };
   }
   return {
     run,
