@@ -55,6 +55,8 @@ if(process.argv.includes("--derivatives"))references.push("derivatives");
 if(process.argv.includes("--polynomials"))references.push("polynomials");
 if(process.argv.includes("--rationals"))references.push("rationals");
 if(process.argv.includes("--reductions"))references.push("reductions");
+if(process.argv.includes("--scenebounds"))references.push("scenebounds");
+if(process.argv.includes("--journeyroots"))references.push("journeyroots");
 if(process.argv.includes("--boxmetrics"))references.push("boxmetrics");
 if(process.argv.includes("--programplots"))references.push("programplots");
 if(process.argv.includes("--definitions"))references.push("definitions");
@@ -86,7 +88,9 @@ const scope=(algebra?"D-02–14":topology?"D-02–13":geometry?"D-02–12":famil
   (references.includes("definitions")?" + D-40":"")+
   (references.includes("sessionplots")?" + D-41":"")+
   (references.includes("boxmetrics")?" + D-42":"")+
-  (references.includes("programplots")?" + D-43":"");
+  (references.includes("programplots")?" + D-43":"")+
+  (references.includes("scenebounds")?" + D-44":"")+
+  (references.includes("journeyroots")?" + D-45":"");
 const root = path.resolve(__dirname, "../..");
 const runId = randomUUID();
 const directory = path.join(root,"output","wolfram-d02",runId);
