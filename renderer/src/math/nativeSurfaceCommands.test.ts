@@ -52,7 +52,7 @@ it("supports scoped Plot3D variables and omits faces touching undefined samples"
 it("rejects malformed, unsupported and effectful commands without falling back to another parser",()=>{
   for(const s of ["Plot3D[x,{x,0,1},{x,0,1}]","Plot3D[y,{x,1,0},{y,0,1}]","Plot3D[z,{x,0,1},{y,0,1}]",
     "Plot3D[x,{x,1/0,1},{y,0,1}]","Plot3D[sin[x],{x,0,1},{y,0,1}]","Plot3D[x,{x,0,1},{y,0,1},ColorFunction->Red]",
-    "ParametricPlot3D[{t,t,t},{t,0,1}]","Plot3D[Run[x],{x,0,1},{y,0,1}]",surfaceExamples[0]+";1",
+    "ParametricPlot3D[{t,t},{t,0,1}]","Plot3D[Run[x],{x,0,1},{y,0,1}]",surfaceExamples[0]+";1",
     "M3DCurvature["+surfaceExamples[0]+",{9,9}]","Plot3D["+"(".repeat(45)+"x"+")".repeat(45)+",{x,0,1},{y,0,1}]"])
     assert.throws(()=>runNativeCommand(s),s);
 });
