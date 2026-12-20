@@ -439,3 +439,4 @@ export * from "./languagePackages";
 export * from "./languageRuntime";
 export * from "./galleryCommands";
 export * from "./torusSweepStudy";
+export * from "./torusMeshStudy";
