@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { fixtureCatalog, inspectFixture } from "./languageEvidence";
+import { fixtureCatalog, inspectFixture, runtimeCatalog } from "./languageEvidence";
+it("L48 links the extended catalog to native handlers outside the original baseline", () => {
+  expect(runtimeCatalog).toHaveLength(10);
+  for (const fixture of runtimeCatalog) {
+    expect(inspectFixture(fixture.id), fixture.id).toMatchObject({
+      status: "executed", actual: "native", descriptor: fixture.descriptor.id,
+    });
+  }
+});
 it("L31 links source spans, the native derivative dispatch and registry owner", () => {
   expect(new Set(fixtureCatalog.map((f) => f.id)).size).toBe(89);
   expect(fixtureCatalog.filter((f) => f.baseline?.cli === "frontend required").map((f) => f.id)).toEqual([

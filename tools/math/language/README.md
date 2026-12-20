@@ -1,5 +1,7 @@
 # Math3D Language 1 preview
 
+See [Native runtime 1](runtime.md) for the versioned API, package declarations, worker controls and WL090–099 qualification.
+
 Use the [89 example results](profile.md) to check one input on one platform. The [inventory](./) also includes proposed signatures. A parser entry, a catalog label or a checked example does not qualify every expression with the same head. This preview covers a bounded Wolfram-style subset.
 
 ## Try it in Math3D

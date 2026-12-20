@@ -7,6 +7,7 @@ import {
   planLanguage,
 } from "@math3d/core";
 import { languageFixtures } from "@math3d/core/languageFixtures";
+import { extendedFixtures } from "@math3d/core/languageExtendedFixtures";
 import { operationCoverage } from "./operationCoverage";
 import type { Run } from "./providerComparison";
 
@@ -18,6 +19,22 @@ export const fixtureCatalog = languageFixtures.map((f) => {
     owner === descriptor.id && signature === f.signature && input === f.input ? { cli, browser } : null;
   return { ...f, descriptor, baseline };
 });
+
+export const runtimeCatalog = extendedFixtures.map(([id, input, expected]) => {
+  const head = input.split("[")[0];
+  const descriptor = commandRegistry.find((c) => c.head === head);
+  if (!descriptor) throw Error("Missing runtime command " + head);
+  return {
+    id,
+    input,
+    expected,
+    descriptor,
+    signature: descriptor.syntax,
+    profile: "Native runtime 1",
+    baseline: null,
+  };
+});
+export const inspectableCatalog = [...fixtureCatalog, ...runtimeCatalog];
 
 export function routeEvidence(run: Run) {
   return {
@@ -33,7 +50,7 @@ export function routeEvidence(run: Run) {
 
 /** Run only a checked-in fixture in an isolated session. No document commit or provider fallback. */
 export function inspectFixture(id: string) {
-  const fixture = fixtureCatalog.find((f) => f.id === id);
+  const fixture = inspectableCatalog.find((f) => f.id === id);
   if (!fixture) throw Error("Unknown fixture");
   const { input, descriptor: d } = fixture;
   const plan = planLanguage(input, { domain: "real" });

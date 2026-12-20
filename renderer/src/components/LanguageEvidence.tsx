@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { fixtureCatalog, inspectFixture } from "../kernel/languageEvidence";
+import { inspectableCatalog, inspectFixture } from "../kernel/languageEvidence";
 
 export function LanguageEvidence() {
   const [id, select] = useState("WL032"),
     [result, display] = useState<ReturnType<typeof inspectFixture>>();
-  const f = fixtureCatalog.find((item) => item.id === id)!;
+  const f = inspectableCatalog.find((item) => item.id === id)!;
   const [span, highlight] = useState<[number, number]>([0, 0]);
   return (
     <details className="lab-card">
@@ -19,7 +19,7 @@ export function LanguageEvidence() {
             highlight([0, 0]);
           }}
         >
-          {fixtureCatalog.map((row) => (
+          {inspectableCatalog.map((row) => (
             <option key={row.id} value={row.id}>
               {row.id} · {row.signature}
             </option>
