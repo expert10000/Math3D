@@ -432,3 +432,4 @@ export { validSceneId } from "./languageGeometry";
 export * from "./languagePanel";
 export * from "./languageSlider";
 export * from "./nativeSurfaceSnapshot";
+export * from "./languageExchange";

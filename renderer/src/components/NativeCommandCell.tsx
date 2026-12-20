@@ -1,3 +1,4 @@
+import {LanguageExchange} from "./LanguageExchange";
 import { LocalPanel, derivativePanel, counterPanel } from "./LocalPanel";
 import type {PanelDescription} from "@math3d/core";
 import { CommandHelp, CommandJournal, useCommandWorkspace, type Workspace } from "./CommandWorkspace";
@@ -435,6 +436,7 @@ export function NativeCommandCell({
           )}
         </>
       )}
+      {!context&&<LanguageExchange source={source} ids={geometry?.objects.map(o=>o.id)??[]} edit={change}/>}
       <textarea
         ref={editor}
         aria-label={title}
