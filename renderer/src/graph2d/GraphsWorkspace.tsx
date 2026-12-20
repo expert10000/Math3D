@@ -1,3 +1,4 @@
+import {GraphActions} from "./GraphActions";
 import {GraphMode,type Mode} from "./GraphMode";
 import "./graphNavigation.css";
 import { RegionStudyDialog } from "./RegionStudyPanel";
@@ -3858,6 +3859,15 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
+  function jumpGraph(id:string){
+    openInspector()
+    requestAnimationFrame(()=>{
+      const root=viewerRef.current?.closest(".graph2d-workspace")
+      const el=Array.from(root?.querySelectorAll<HTMLElement>('[data-testid="'+id+'"]')??[]).find(e=>e.getBoundingClientRect().width>0)
+      if(!el){setToolHint("Unavailable for the current selection.");return}
+      el.tabIndex=-1;el.focus();el.scrollIntoView({block:"nearest"})
+    })
+  }
   const activeMode:Mode=vectorField3DOpen||vectorField2DOpen?"Fields":scienceLab==="ode"?"Dynamics":scienceLab==="complex"?"Complex":galleryOpen&&galleryStartCategory==="Piecewise and data"?"Data":"2D Graph"
   const routeMode=(mode:Mode)=>{
     if(mode==="3D Graph")return twoDimensionalOnly?"WebGL 2 is unavailable. Use 2D Graph.":"Dedicated Graph 3D is pending. Use Surfaces for a surface plot."
@@ -4861,6 +4871,19 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
           <GraphMode route={routeMode} active={activeMode}/>
+          <GraphActions actions={[
+            {group:"Create",label:"Input",run:()=>viewerRef.current?.closest(".graph2d-workspace")?.querySelector<HTMLElement>('[data-testid="graph2d-math-input"]')?.focus(),reason:onMathInputCommit?null:"Input is unavailable in this host."},
+            {group:"Construct",label:"Dependencies",run:()=>jumpGraph("graph2d-constructions"),reason:onConstructionCommit?null:"Requires editable constructions."},
+            {group:"Measure",label:"Probe",run:()=>routeTool("probe"),reason:graph2DToolUnavailable(document,"probe",toolRowsAvailable)},
+            selectedObject?.kind==="point-series"?
+            {group:"Analyze",label:"Regression",run:()=>routeTool("regression"),reason:graph2DToolUnavailable(document,"regression",toolRowsAvailable)}:
+            {group:"Analyze",label:selectedObject?.kind==="explicit-cartesian"?"Roots":"Inspect",run:()=>selectedObject?.kind==="explicit-cartesian"?routeTool("roots"):openInspector(),reason:!selectedObject?"Select an object.":parameterPreviewActive?"Finish the preview first.":null},
+            {group:"Transform",label:"Promote",run:()=>jumpGraph("graph2d-promotions"),reason:!onPromotionCreate?"Open full Math3D.":!selectedObject?"Select an object.":null},
+            {group:"Explore",label:selectedObject?.kind==="slope-field"?"Dynamics":"Linked views",run:()=>{if(selectedObject?.kind==="slope-field")routeMode("Dynamics");else setLinkedViewsOpen(v=>!v)}},
+            {group:"View",label:"Fit all",run:()=>{finishWheel();fitVisible()},reason:!sampling.ready||parameterPreviewActive?"Wait for current samples.":null},
+            {group:"Compute",label:"Services",run:()=>setLeftSection("services")},
+            {group:"Project",label:"Report",run:()=>setReportOpen(true)}
+          ]}/>
           {sampling.ready && !sampling.retained && !parameterPreviewActive && incompletePaths.length > 0 ?
             <details className="graph2d-path-sampling-warning" data-testid="graph2d-path-sampling-warning" aria-label="Curve sampling diagnostics">
               <summary className="graph2d-chart-state"><span role="status" data-testid="graph2d-sampling-status">Sampling incomplete</span></summary>

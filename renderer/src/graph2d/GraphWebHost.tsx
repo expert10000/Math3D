@@ -69,6 +69,7 @@ export function GraphWebHost() {
       if (
         saved.workspace.entries.length !== 1 ||
         entry?.module !== "graph2d" ||
+        entry.checkpoint.format !== "math3d.graph2d-document" ||
         entry.replay ||
         saved.workspace.relations.length ||
         saved.workspace.results.length ||
