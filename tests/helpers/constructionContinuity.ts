@@ -1,11 +1,20 @@
 import { expect, type Page } from "@playwright/test";
+import { fitGeometryViewport } from "../e2e/helpers/geometryViewportControls";
 import { clickGeometryControl } from "./geometryControl";
 
 export async function proceduralEditor(page: Page) {
-  if (!(await page.getByTestId("geometry-primary-navigation").isVisible()))
-    await page.getByTestId("workspace-nav-geometry").click();
-  await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   const editor = page.getByTestId("geometry-procedural-script-editor");
+  const navigation = page.getByTestId("workspace-nav-geometry");
+  await expect(navigation).toBeVisible();
+  if (!(await editor.isVisible()) && (await navigation.getAttribute("aria-pressed")) !== "true")
+    await navigation.click();
+  // On reopen the editor can be docked with the primary navigation collapsed.
+  await expect
+    .poll(
+      async () =>
+        (await editor.isVisible()) || (await page.getByTestId("geometry-primary-navigation").isVisible()),
+    )
+    .toBe(true);
   if (!(await editor.isVisible())) {
     await clickGeometryControl(page, "geometry-mode-procedural");
     await clickGeometryControl(page, "geometry-open-script-workspace");
@@ -71,7 +80,7 @@ export async function exerciseContinuity(page: Page) {
   await bar.getByRole("button", { name: "Close", exact: true }).click();
 }
 
-const countConstructionPixels = async (page: Page) => {
+const constructionCoverage = async (page: Page) => {
   const canvas = page
     .getByTestId("geometry-viewer-panel")
     .getByTestId("surface-viewer-canvas-host")
@@ -84,15 +93,18 @@ const countConstructionPixels = async (page: Page) => {
     if (!gl) throw new Error("Geometry WebGL context is unavailable.");
     const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
     gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    let bluePixels = 0;
+    let objectPixels = 0;
     for (let index = 0; index < pixels.length; index += 4) {
       const r = pixels[index],
         g = pixels[index + 1],
         b = pixels[index + 2],
         a = pixels[index + 3];
-      if (a > 0 && b > 120 && b > r + 35 && b > g + 15) bluePixels += 1;
+      // The selected surface can be drawn with the warm selection overlay.
+      const material = b > 120 && b > r + 35 && b > g + 15;
+      const selection = r > 165 && r > g + 40 && r > b + 35;
+      if (a > 0 && (material || selection)) objectPixels += 1;
     }
-    return bluePixels;
+    return objectPixels / (gl.drawingBufferWidth * gl.drawingBufferHeight);
   });
 };
 export async function compareTranslatedRender(page: Page) {
@@ -102,8 +114,10 @@ export async function compareTranslatedRender(page: Page) {
   await expect(page.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
   const source = page.getByLabel("Current geometry scene script", { exact: true });
   const snapshot = await source.inputValue();
-  await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
-  const area = await countConstructionPixels(page);
+  await fitGeometryViewport(page);
+  // Reject a blank frame or coordinate axes alone.
+  await expect.poll(() => constructionCoverage(page)).toBeGreaterThan(0.04);
+  const area = await constructionCoverage(page);
   await page.getByRole("button", { name: "Preview translation" }).click();
   await page.getByRole("button", { name: "Review in command bar" }).click();
   const bar = page.getByRole("dialog", { name: "Math3D command bar" });
@@ -114,7 +128,8 @@ export async function compareTranslatedRender(page: Page) {
   await expect(bar).toHaveCount(0);
   await proceduralEditor(page);
   await expect(source).toHaveValue(snapshot);
+  await fitGeometryViewport(page);
   await expect
-    .poll(async () => Math.abs((await countConstructionPixels(page)) - area) / area)
+    .poll(async () => Math.abs((await constructionCoverage(page)) - area) / area)
     .toBeLessThan(0.02);
 }

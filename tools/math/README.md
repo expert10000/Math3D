@@ -1084,7 +1084,9 @@ In **Scratch**, open **Inspect construction graph** in the script editor. Scene 
 4. In **Local command project**, save both drafts and the referenced or selected boxes. Review and restore after a reload. Matching IDs update in place. Restoring executes neither draft. Older command projects remain readable.
 5. Turn on **Scene Script only** in the procedural editor to hide the Geometry command shortcuts and translation controls for this session. The legacy script editor, capture and execution remain available.
 
-The shared browser and Electron test compares canonical object state and checks the blue object’s rendered pixel count with a 2% tolerance. The desktop suite also runs against the installed candidate when its job is enabled.
+In the browser, open the object inspector and set the width of `linked` to 8. Check that the recorded edits include `set linked width=8`. Undo restores width 6 and the selection.
+
+The shared browser and Electron test compares canonical object state and fits the camera before each frame. The selected box must cover over 4% of the WebGL frame, with less than 2% relative variation between the two renderings. The desktop suite also runs against the installed candidate when its job is enabled.
 
 #### Wolfram D-46 and D-47
 

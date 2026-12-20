@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { test, expect } from "@playwright/test";
 import {
   exerciseContinuity,
@@ -23,6 +24,24 @@ test("Bilingual Geometry retains one box across both undo and redo steps", async
         : "Verified history · 1 objects · 3 recorded edits",
     );
   }
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await clickGeometryControl(page, "geometry-professional-panel-object");
+  const width = page.getByTestId("geometry-object-param-width");
+  await expect(width).toHaveValue("6");
+  await width.fill("8");
+  await width.press("Tab");
+  await proceduralEditor(page);
+  const scene = page.getByLabel("Current geometry scene script", { exact: true });
+  await expect(scene).toHaveValue(/add box as linked width=8\s/);
+  await page.getByRole("button", { name: "Construction exports" }).click();
+  await expect(panel.getByRole("list", { name: "Applied construction edits" })).toContainText(
+    "set linked width=8",
+  );
+  await expect(panel.getByRole("button", { name: "Export recorded history" })).toBeEnabled();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Undo scene edit", exact: true }).click();
+  await expect(scene).toHaveValue(/add box as linked width=6\s/);
+  await expect(scene).toHaveValue(/select linked$/);
 });
 test("Restoring both unfinished drafts merges a box by ID without running either source", async ({
   page,
@@ -42,6 +61,8 @@ test("Restoring both unfinished drafts merges a box by ID without running either
   await expect(bar).toContainText("Command project saved.");
   await page.reload();
   const area = await proceduralEditor(page);
+  const keep = page.getByRole("button", { name: "Keep current draft" });
+  if (await keep.isVisible()) await keep.click();
   await area.fill("clear\nadd box as stable width=2");
   await area.press("Control+Enter");
   await expect(page.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
@@ -64,22 +85,25 @@ test("Restoring both unfinished drafts merges a box by ID without running either
 test("Scene Script and translated commands agree on object state and rendered area", async ({ page }) => {
   await compareTranslatedRender(page);
 });
-test("Scene Script only preserves anonymous IDs and capture without the command UI", async ({ page }) => {
-  const editor = await proceduralEditor(page);
-  const toggle = page.getByRole("button", { name: "Scene Script only", exact: true });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("open-command-bar")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Preview translation" })).toHaveCount(0);
-  await editor.fill("clear\nadd box width=4");
-  await editor.press("Control+Enter");
-  await expect(page.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
-  const current = page.getByLabel("Current geometry scene script", { exact: true });
-  const source = await current.inputValue();
-  expect(source).toMatch(/add box as obj_\d+ width=4/);
-  await page.getByTestId("geometry-scene-to-script").click();
-  await page.getByTestId("geometry-script-to-scene").click();
-  await expect(current).toHaveValue(source);
-  await toggle.click();
-  await expect(page.getByTestId("open-command-bar")).toBeVisible();
+test.describe("Touch controls", () => {
+  test.use({ hasTouch: true });
+  test("Scene Script only preserves anonymous IDs and capture without the command UI", async ({ page }) => {
+    const editor = await proceduralEditor(page);
+    const toggle = page.getByRole("button", { name: "Scene Script only", exact: true });
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("open-command-bar")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Preview translation" })).toHaveCount(0);
+    await editor.fill("clear\nadd box width=4");
+    await editor.press("Control+Enter");
+    await expect(page.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
+    const current = page.getByLabel("Current geometry scene script", { exact: true });
+    const source = await current.inputValue();
+    expect(source).toMatch(/add box as obj_\d+ width=4/);
+    await page.getByTestId("geometry-scene-to-script").click();
+    await page.getByTestId("geometry-script-to-scene").click();
+    await expect(current).toHaveValue(source);
+    await toggle.tap();
+    await expect(page.getByTestId("open-command-bar")).toBeVisible();
+  });
 });
