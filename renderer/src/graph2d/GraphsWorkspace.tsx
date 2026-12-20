@@ -1,3 +1,4 @@
+import {TraceInspector} from "./TraceInspector";
 import {PlaneCurveEvidence} from "./PlaneCurveEvidence";
 import {dragBounds} from "./inspectorIntervals";
 import {stageLabDraft,useLabDraft} from "../kernel/labDraft";
@@ -3918,6 +3919,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         kind={selectedObject.kind} objectId={selectedObject.id}
         initial={selectedObject.kind==="implicit"?0:document.selection.probe?.parameter??selectedObject.domain.min}
         select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>
+      {selectedObject.kind==="parametric" && <TraceInspector doc={document} id={selectedObject.id}/>}
       {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</>}
     {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
       functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
