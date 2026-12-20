@@ -66,6 +66,7 @@ run("native", "renderer", [
     "src/kernel/curveReference.test.ts",
     "src/kernel/wolframSpectral.test.ts",
     "src/graph2d/planeCurveEvidence.test.ts",
+    "src/graph2d/implicitPoint.test.ts",
     "src/services/sageOperationExecution.test.ts",
     "src/graph2d/curveTrace.test.ts",
     "src/graph2d/graph2dSampling",
