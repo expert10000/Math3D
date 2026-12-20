@@ -1,3 +1,4 @@
+import {SplineFitComparison} from "./SplineFitComparison";
 import { useEffect, useRef, useState } from "react";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import { fitRecheckMatches } from "../curveAnalysis/curveFitRecheck";
@@ -55,6 +56,7 @@ export function CurveFittedSplineRecheck({ definition, creation, saved, onSave }
     const summary = (draft ?? saved)?.summary;
     return <section className="curve-scene-tool" data-testid="scene-fit-recheck">
         <h4>Fitted spline residuals</h4>
+        <SplineFitComparison key={definition.fingerprint} definition={definition}/>
         {creation && <p data-testid="scene-fitted-spline-status">
             Recorded creation fit · {creation.accepted ? "measured tolerance met" : "measured tolerance not met"}
             {" · "}max {display(creation.maximum)} {unit} · RMS {display(creation.rms)} {unit} · tolerance {display(creation.tolerance)} {unit}.

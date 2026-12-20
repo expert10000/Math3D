@@ -64,6 +64,11 @@ export const evaluateGraph2DPromotionGeometry = (document: CurveDocument | Surfa
     if (positions.some((value) => !Number.isFinite(value))) throw new TypeError("Non-finite promoted geometry.");
     return { positions, indices: [], kind: "curve" };
   }
+  if(document.format==="math3d.curve-document"&&document.source.representation==="polyline"){
+    const points=document.source.definition.points;
+    if(!points||points.length<2||points.some(p=>p.length!==2||!p.every(Number.isFinite)))throw Error("Invalid planar component.");
+    return {positions:points.flatMap(p=>[p[0]!,p[1]!,0]),indices:[],kind:"curve"};
+  }
   const source = document.source, expressions = source.definition.expressions;
   if (!expressions?.x || !expressions.y) throw new TypeError("This document has no profile expressions.");
   const surface = document.format === "math3d.surface-document" ? document : null;

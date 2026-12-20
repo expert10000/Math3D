@@ -1,8 +1,9 @@
+import { implicitCurveSource, type GraphComponentSelection } from "./graph2dComponent";
 import { createCurveDocument, type CurveDocument, type CurveDocumentSource } from "./curveDocument";
 import { createDocumentRelation, evaluateDocumentRelationStatus, type DocumentRelation,
   type DocumentRelationStatus } from "./documentRelations";
 import { advanceDocumentIdentity, type CanonicalJsonValue, type StableDocumentId } from "./documentIdentity";
-import type { Graph2DDocument, Graph2DExplicitObject, Graph2DParametricObject } from "./graph2dDocument";
+import type { Graph2DDocument, Graph2DExplicitObject, Graph2DPolarObject, Graph2DParametricObject } from "./graph2dDocument";
 import { viewerSourceFromDocument } from "./viewerProvenance";
 import { createSurfaceDocument, type SurfaceDocument, type SurfaceDocumentSource } from "./surfaceDocument";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
@@ -23,9 +24,12 @@ export type Graph2DCurvePromotion = Readonly<{
   trace: Graph2DPromotionTrace;
 }>;
 
-const curveSource = (object: Graph2DCurvePromotionSource, graph: Graph2DDocument): CurveDocumentSource => {
-  const parameter = object.kind === "explicit-cartesian" ? "x" : "t";
-  const expressions = object.kind === "explicit-cartesian" ? { x: "x", y: object.expression.source } :
+type DirectCurve = Graph2DCurvePromotionSource | Graph2DPolarObject;
+const curveSource = (object: DirectCurve, graph: Graph2DDocument): CurveDocumentSource => {
+  const parameter = object.kind === "explicit-cartesian" ? "x" : object.kind === "polar" ? "theta" : "t";
+  const expressions:Record<string,string> = object.kind === "explicit-cartesian" ? { x: "x", y: object.expression.source } :
+    object.kind === "polar" ? { r: object.rExpression.source,
+      x: `(${object.rExpression.source})*cos(theta)`, y: `(${object.rExpression.source})*sin(theta)` } :
     { x: object.xExpression.source, y: object.yExpression.source };
   return {
     representation: object.kind === "explicit-cartesian" ? "explicit" : "parametric",
@@ -34,22 +38,25 @@ const curveSource = (object: Graph2DCurvePromotionSource, graph: Graph2DDocument
     units: { position: "unitless", parameter: "unitless", angle: "rad" },
     orientation: { direction: "increasing-parameter" }, derivatives: {},
     definition: { familyId: `graph2d.${object.kind}`, expressions,
-      settings: { includeMin: object.domain.includeMin, includeMax: object.domain.includeMax } },
+      settings: { includeMin: object.domain.includeMin, includeMax: object.domain.includeMax,
+        ...(object.kind==="polar"?{angle:"rad",grid:graph.display.axes.gridMode??"cartesian",branch:object.label}:{}) } },
     dependencies: graph.source.variables.map((entry) => ({ ...entry, kind: "parameter" })),
   };
 };
 
 /** Creates a normal Curve document while preserving exact source expressions and endpoint intent. */
-export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string): Graph2DCurvePromotion => {
-  const object = source.source.objects.find((entry): entry is Graph2DCurvePromotionSource =>
-    entry.id === objectId && (entry.kind === "explicit-cartesian" || entry.kind === "parametric"));
-  if (!object) throw new TypeError("Only explicit or parametric Graph2D objects can be promoted to Curve.");
-  const document = createCurveDocument({ source: curveSource(object, source),
-    stableKey: { operation: "graph2d.promote-curve", sourceDocumentId: source.identity.id, sourceObjectId: object.id },
+export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string, selection?:GraphComponentSelection): Graph2DCurvePromotion => {
+  const object = source.source.objects.find((entry): entry is DirectCurve | import("./graph2dDocument").Graph2DImplicitObject =>
+    entry.id === objectId && (entry.kind === "explicit-cartesian" || entry.kind === "parametric" || entry.kind === "polar" || entry.kind === "implicit"));
+  if (!object) throw new TypeError("Select an explicit, parametric or polar Graph2D curve.");
+  if(object.kind==="implicit"&&!selection)throw Error("Select an implicit component before promotion.");
+  if(object.kind!=="implicit"&&selection)throw Error("The selected source is no longer implicit.");
+  const document = createCurveDocument({ source: object.kind==="implicit"?implicitCurveSource(source,object,selection!):curveSource(object, source),
+    stableKey: { operation: "graph2d.promote-curve", sourceDocumentId: source.identity.id, sourceObjectId: object.id, ...(selection?{selection}:{}) },
     metadata: { title: object.label } });
   const expressionMap = document.source.definition.expressions!;
   const parameters = { sourceObjectId: object.id, expressionMap,
-    domain: object.domain } as CanonicalJsonValue;
+    domain: object.domain, ...(object.kind==="implicit"?{selection,yDomain:object.yDomain}:{}) } as CanonicalJsonValue;
   const relation = createDocumentRelation({ kind: "promoted-from", sources: [viewerSourceFromDocument(source)],
     sourceOrder: "ordered", target: { type: "document", generation: viewerSourceFromDocument(document) },
     operation: "graph2d.promote-curve", parameters });
@@ -238,7 +245,7 @@ export const regenerateGraph2DPromotion = (promotion: Graph2DAnyPromotion, curre
     throw new TypeError("The selected Graph2D document is not the promotion source.");
   const parameters = promotion.relation.parameters as Record<string, unknown>;
   let generated: Graph2DAnyPromotion;
-  if (promotion.trace.operation === "graph2d.promote-curve") generated = promoteGraph2DToCurve(currentSource, promotion.trace.sourceObjectId);
+  if (promotion.trace.operation === "graph2d.promote-curve") generated = promoteGraph2DToCurve(currentSource, promotion.trace.sourceObjectId, parameters.selection as GraphComponentSelection|undefined);
   else if (promotion.trace.operation === "graph2d.revolve-surface") generated = revolveGraph2DProfile(currentSource,
     promotion.trace.sourceObjectId, { axis: parameters.axis as "x" | "y",
       orientation: parameters.orientation as "positive" | "negative",

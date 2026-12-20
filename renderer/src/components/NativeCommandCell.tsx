@@ -6,6 +6,9 @@ import {useNotebookDocuments} from "./NotebookDocuments";
 import {LanguageExchange} from "./LanguageExchange";
 import { LocalPanel, derivativePanel, counterPanel } from "./LocalPanel";
 import type {PanelDescription} from "@math3d/core";
+import {RegionCommandView} from "./RegionCommandView";
+import {commandRegistry,type NativeGraphRegion,type NativeSpaceCurve} from "@math3d/core";
+import {SpaceCurveView, type CurveTarget} from "./SpaceCurveView";
 import { CommandHelp, CommandJournal, useCommandWorkspace, type Workspace } from "./CommandWorkspace";
 import { completeProgram, stageProgram, type Program, type CommandRecord } from "../kernel/commandProgram";
 import type { CommandOrigin } from "../geometry/scripting/languageTransaction";
@@ -60,6 +63,7 @@ function printValue(value: unknown): string {
 export function NativeCommandCell({
   context,
   onOpen,
+  onCurve,
   onGraph,
   onSolids,
   onCell,
@@ -76,6 +80,7 @@ export function NativeCommandCell({
   geometry?: SceneOwner;
   onCell?: (draft: LabInput) => void;
   onSolids?: OpenSolids;
+  onCurve?: CurveTarget;
   onGraph?: () => void;
   context?: NativeCommandContext;
   onOpen?: OpenCommandSurface;
@@ -115,6 +120,8 @@ export function NativeCommandCell({
     panel?: PanelDescription;
     symbolic?: NativeSymbolicValue;
     scene?: NativeSolidScene;
+    region?: NativeGraphRegion;
+    curve?: NativeSpaceCurve;
     graph?: NativeGraphPlot;
     plot?: NativeSurfacePlot;
     value?: string;
@@ -164,7 +171,10 @@ export function NativeCommandCell({
       }
       if (program?.preview) stage(program);
       else if (program) setPublished(shared.commit(program, geometry));
-      if (
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="CurveStudy")store({context,value:result.display});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="GraphRegion")store({context,region:result});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
+      else if (
         result &&
         typeof result === "object" &&
         "kind" in result &&
@@ -297,6 +307,9 @@ export function NativeCommandCell({
               </div>
               <h4>Surface commands</h4>
               <div className="native-examples">
+                {commandRegistry.filter(e=>e.handler==="region"||e.handler==="study").map(e=>
+                  <button type="button" key={e.head} onClick={()=>change(e.example)}>{e.head}</button>)}
+                <button type="button" onClick={()=>change("ParametricPlot3D[{Cos[t],Sin[t],t},{t,0,2 Pi}]")}>3D helix</button>
                 {surfaceExamples.map((s, i) => (
                   <button type="button" key={s} onClick={() => change(s)}>
                     {["ParametricPlot3D · Torus", "Catenoid", "Bilinear patch", "Plot3D · Waves"][i]}
@@ -344,7 +357,7 @@ export function NativeCommandCell({
             <summary>Supported operations</summary>
             {!context && (
               <p>
-                Plot3D and ParametricPlot3D accept two bounded parameters. Probe a plot with M3DSurfacePoint,
+                ParametricPlot3D takes one iterator for Curves or two for Surfaces. Plot3D takes two. Probe a plot with M3DSurfacePoint,
                 M3DCurvature or M3DMeanCurvature and a parameter pair.
               </p>
             )}
@@ -569,7 +582,7 @@ export function NativeCommandCell({
         />
       )}
       {current &&
-        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.symbolic ? (
+        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.region?<RegionCommandView result={last.region} onGraph={onGraph}/>:last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic ? (
           <SymbolicInspector
             onCell={onCell}
             result={last.symbolic}

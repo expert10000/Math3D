@@ -147,3 +147,16 @@ describe("Graph Report workspace", () => {
     expect(html).toContain(report.source.structuralHash); expect(html).toContain("not mathematical certification");
   });
 });
+
+import {inspectGraph2DFunctionRange} from "@math3d/core";
+it("GC-14 retains ordered signed differences, common bounds and sampled splits",()=>{
+  const doc=areaScene("-x"),[a,b]=doc.source.objects.map(o=>o.id);
+  const run=(objectId:string,secondObjectId:string,min:number)=>{
+    const r=inspectGraph2DFunctionRange(doc,{mode:"region",objectId,secondObjectId,interval:{min,max:1}});
+    if(r.mode!=="region"||!r.pair)throw Error("missing comparison");
+    return r.pair;
+  };
+  expect(run(a,b,-1)).toMatchObject({value:2,comparison:{signed:0,splits:[0]}});
+  expect(run(a,b,0)).toMatchObject({value:1,comparison:{signed:1}});
+  expect(run(b,a,0)).toMatchObject({value:1,comparison:{signed:-1}});
+});

@@ -176,3 +176,12 @@ describe("MK-B03 bounded real symbolic derivatives",()=>{
     expect(r.source).toEqual(a);
   });
 });
+
+it("GC-07 reports numerical-only functions before symbolic constant folding",()=>{
+  for(const source of ["floor(x)","sinc(x)","sign(x)","asinh(x)","acosh(x)","x+acosh(0)"]){
+    const result=apply(source);
+    expect(result.status,source).toBe("unsupported");
+    expect(result.derivative).toBeNull();
+    expect(result.diagnostics[0].code).toBe("unsupported-node");
+  }
+});
