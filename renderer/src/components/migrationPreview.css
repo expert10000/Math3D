@@ -1,0 +1,19 @@
+.migration-dialog {
+  color-scheme:light dark; color:light-dark(#192f45,#e0edf5); background:light-dark(#f5f9fc,#142330);
+  width:min(1024px,96vw); max-height:92dvh; padding:clamp(10px,2vw,22px); box-sizing:border-box;
+  font:14px/1.5 system-ui,sans-serif; border:1px solid #718999; border-radius:14px;overflow-wrap:anywhere
+}
+.migration-dialog::backdrop {background:#0b1c2a99}
+.migration-dialog header,.migration-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.migration-dialog header {justify-content:space-between}
+.migration-dialog h2 {margin:0;font-size:19px}
+.migration-editors {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:12px}
+.migration-dialog textarea,.migration-dialog button {color:inherit;background:light-dark(white,#1d3448);border:1px solid #718999;border-radius:6px;padding:7px}
+.migration-editors textarea {display:block;box-sizing:border-box;margin:6px 0 12px;width:100%;height:clamp(140px,26vh,340px);font:14px/21px monospace;white-space:pre;resize:vertical}
+.migration-dialog button:enabled {cursor:pointer}
+.migration-dialog button:disabled {opacity:.55}
+.migration-dialog button:enabled:hover,.migration-dialog :focus-visible {outline:2px solid light-dark(#087874,#78ded3)}
+.migration-dialog li {padding:6px;border-bottom:1px solid #8596a666}
+.migration-dialog li button {margin:4px}
+.migration-dialog li div,.migration-dialog [role=alert] {color:light-dark(#8a3704,#ffc289)}
+.migration-dialog pre {max-height:200px;overflow:auto;white-space:pre-wrap}
