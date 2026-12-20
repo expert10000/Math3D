@@ -793,3 +793,26 @@ test("GC-54 saves a Graph region, opens its mesh and reconstructs it after a col
   await reopened.getByText("Open extrusion in Mesh").click();
   await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
 });
+
+test("GC-60 inspect a Boolean hole and replay the extrusion in Mesh",async({page})=>{
+  await page.getByTestId("workspace-nav-graphs").click()
+  const menu=page.locator(".graph2d-toolbar-menu:visible")
+  await menu.locator("summary").first().click()
+  await menu.getByRole("button",{name:"Region study",exact:true}).click()
+  const dialog=page.getByRole("dialog",{name:"Implicit region study"})
+  await dialog.getByText("Measure region",{exact:true}).click()
+  await dialog.getByLabel("Set operation").selectOption("difference")
+  await expect(dialog).toContainText("components 1 · holes 1 · χ 0")
+  await dialog.getByLabel("Boundary loop").selectOption("1")
+  await expect(dialog).toContainText("Signed area -")
+  await dialog.getByText("Extrude region",{exact:true}).click()
+  const save=page.waitForEvent("download")
+  await dialog.getByText("Save region study").click()
+  const path=await (await save).path()
+  await dialog.getByLabel("Polynomial G(x,y)").fill("x")
+  await expect(dialog.getByText("Open extrusion in Mesh")).toHaveCount(0)
+  await dialog.getByLabel("Open region study").setInputFiles(path!)
+  await expect(dialog.getByLabel("Boundary loop")).toHaveValue("1")
+  await dialog.getByText("Open extrusion in Mesh").click()
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true")
+})

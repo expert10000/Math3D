@@ -251,7 +251,8 @@ function RegionReview({
               type="button"
               onClick={() =>
                 send({
-                  label: "Region · " + summary.source + " · height " + height,
+                  label: "Region · " + summary.source + (sign==="positive"?" > 0":" < 0")+
+                    (region.combination?" "+region.combination.operation+" ("+region.combination.source+(region.combination.sign==="positive"?" > 0)":" < 0)"):"")+" · height "+height,
                   positions: mesh.positions.slice(),
                   indices: mesh.indices.slice(),
                   source: { kind: "bakedFromImplicit" },
