@@ -11,9 +11,10 @@ export function surfacePathStudy(document:SurfaceDocument,request:PathRequest,si
  if(prepared.status!=="ready")throw Error(prepared.reason)
  const jet=prepareNativeSurface(document).differential(point)
  const seed=meshSection(jet,angle)
- if(!seed)throw Error("A regular tangent frame is required")
+ const normal=meshSection(jet,angle+Math.PI/2)
+ if(!seed||!normal)throw Error("A regular tangent frame is required")
  const solve=(n:number)=>solveMathematicalSurfaceGeodesic(prepared.plan,point,seed.velocity,0,length,{
- method:"rk4",stepSize:length/n,continuePeriodic:true,stabilityCheck:false,maxSteps:n+2},{signal})
+ method:"rk4",transport:[normal.velocity[0],normal.velocity[1]],stepSize:length/n,continuePeriodic:true,stabilityCheck:false,maxSteps:n+2},{signal})
  const fine=solve(steps)
  return {request,fine}
 }
