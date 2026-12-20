@@ -1,6 +1,7 @@
+import { TorusMeshView } from "./TorusMeshView";
 import { ScienceCommands, SweepTable } from "./ScienceCommands";
 import { RuntimeInspector } from "./RuntimeInspector";
-import type { TorusSweep } from "@math3d/core";
+import type { TorusSweep, TorusMeshStudy } from "@math3d/core";
 import {notebookProgram} from "@math3d/core";
 import {useNotebookDocuments} from "./NotebookDocuments";
 import {LanguageExchange} from "./LanguageExchange";
@@ -119,6 +120,7 @@ export function NativeCommandCell({
     plot?: NativeSurfacePlot;
     value?: string;
     sweep?: TorusSweep;
+    ringMesh?: TorusMeshStudy;
     precision?: string;
     evidence?: Record<string,unknown>;
     error?: string;
@@ -178,7 +180,11 @@ export function NativeCommandCell({
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Symbolic")
         store({ context, symbolic: result });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Scientific")
-        store({context,value:result.display,precision:result.precision,evidence:result.evidence,sweep:result.head==="M3DTorusSweep"?result.data as TorusSweep:undefined});
+        store({
+          context, value:result.display, precision:result.precision, evidence:result.evidence,
+          sweep:result.head==="M3DTorusSweep"?result.data as TorusSweep:undefined,
+          ringMesh:result.head==="M3DTorusMeshStudy"?result.data as TorusMeshStudy:undefined,
+        });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
         store({ context, value: result.display });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "M3DBox")
@@ -590,6 +596,7 @@ export function NativeCommandCell({
           <div className="scientific-result">
             <output aria-label="Command result">{last.value}</output>
             {last.precision && <small> · {last.precision}</small>}
+            {last.ringMesh && <TorusMeshView key={last.ringMesh.command} study={last.ringMesh} />}
             {last.sweep && <SweepTable insert={change} table={last.sweep} evidence={last.evidence} />}
             {last.evidence && <>
               {last.evidence.status==="near-singular" && <p role="alert">Near-singular system. The solution may be sensitive to small changes.</p>}
