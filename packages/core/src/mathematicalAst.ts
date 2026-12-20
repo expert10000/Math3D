@@ -11,7 +11,7 @@ export const MATHEMATICAL_AST_LIMITS = Object.freeze({
 });
 const MATHEMATICAL_UNARY_FUNCTIONS = Object.freeze([
   "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
-  "sqrt", "abs", "exp", "ln", "log10", "log2", ...NATIVE_SPECIAL_FUNCTIONS,
+  "floor", "sinc", "sign", "asinh", "acosh", "sqrt", "abs", "exp", "ln", "log10", "log2", ...NATIVE_SPECIAL_FUNCTIONS,
 ] as const);
 export type MathematicalFunction = typeof MATHEMATICAL_UNARY_FUNCTIONS[number];
 export type MathematicalCallName=MathematicalFunction|NativeBinarySpecialFunction;

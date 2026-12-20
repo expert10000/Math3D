@@ -1,3 +1,4 @@
+import { createGraph2DDocument, evaluateGraph2DExpression, parseGraph2DExpression } from "@math3d/core";
 import { expect, it } from "vitest";
 import { curveAtlasRegistry } from "../../../packages/core/src/atlas/atlasRegistry";
 import { createCurveAtlasPreset } from "../../../packages/core/src/atlas/atlasDocuments";
@@ -42,6 +43,15 @@ function atlasRows() {
         rows.push(key + " " + result.status + " " + result.reason);
         continue;
       }
+      if (object.kind === "explicit-cartesian") {
+        for(const f of [.27181,.71828]){
+          const x=object.domain.min+f*(object.domain.max-object.domain.min);
+          const value=evaluateGraph2DExpression(object.expression.ast,{x,...Object.fromEntries(graph.source.variables.map(v=>[v.name,v.value]))});
+          const resultAtX=result.plan.evaluate([x],{method:"automatic"});
+          if(value.ok)expect(resultAtX.position?.[1],key).toBeCloseTo(value.value,7);
+          else expect(resultAtX.position,key).toBeNull();
+        }
+      }
       ready++;
       const target = interval(result.plan.axes[0]!);
       if (target !== source) changed++;
@@ -52,7 +62,7 @@ function atlasRows() {
 }
 const audit = atlasRows();
 it("GC-01 tracks each authored Atlas branch and differential adapter after reopening", () => {
-  expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,111,81]);
+  expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,111,111]);
   expect(audit.rows).toMatchSnapshot();
 });
 it("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
@@ -176,4 +186,28 @@ it("GC-05 catches midpoint aliases and separates limits from poles", () => {
   const control = new AbortController();
   control.abort();
   expect(()=>plot("x").sample(160,500,control.signal)).toThrow(/cancelled/);
+});
+
+it("GC-07 separates defined values from undefined derivatives and keeps Graph scope",()=>{
+  function probe(source:string,x:number) {
+    const parsed=parseGraph2DExpression(source,["x","a"]);
+    if(!parsed.ok)throw Error(parsed.errors.join());
+    const graph=createGraph2DDocument({stableKey:"scope",source:{variables:[{name:"a",value:2}],assumptions:[],
+      objects:[{kind:"explicit-cartesian",id:"f",label:"f",domain:{min:-2,max:2,includeMin:true,includeMax:true},
+        expression:{source,variable:"x",ast:parsed.ast}}]}});
+    const result=prepareCurveDocumentDifferential(promoteGraph2DToCurve(graph,"f").document);
+    if(result.status!=="ready")throw Error(result.reason);
+    return result.plan.evaluate([x],{method:"automatic"});
+  }
+  expect(probe("ln(x)+a*log(10)",1).position).toEqual([1,2]);
+  expect(probe("ln(x)",-1).position).toBeNull();
+  for(const x of [0,1e-10]){
+    const r=probe("sinc(x)",x);
+    expect(r.position?.[1]).toBe(1);
+    expect(r.hessians?.[1]?.[0]?.[0]).toBeCloseTo(-1/3,10);
+  }
+  for(const f of ["asinh(sinh(x))","acosh(cosh(x))"])expect(probe(f,1).jacobian?.[1]?.[0]).toBeCloseTo(1,10);
+  expect(probe("acosh(x)",1)).toMatchObject({position:[1,0],jacobian:null});
+  expect(probe("sign(x)",0)).toMatchObject({position:[0,0],jacobian:null});
+  for(const x of [-1,1])expect(probe("sign(x)",x).position).toEqual([x,x]);
 });

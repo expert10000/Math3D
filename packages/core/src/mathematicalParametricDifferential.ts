@@ -117,6 +117,7 @@ export function prepareMathematicalParametricMap(input:MathematicalParametricMap
         meter.startEvaluation();const r=differentiateMathematicalNumericVector(plans,at(p),names,{order:2,maxWork:Math.min(meter.remaining(),MATHEMATICAL_AD_LIMITS.maxWork),deadlineMs:meter.deadline,signal:meter.signal});
         meter.consume(r.work);
         if(r.status!=="value"){
+          if(r.status==="undefined"||r.status==="unsupported")position=vector(p);
           diagnostic={component:r.component,code:r.diagnostic.code,message:r.diagnostic.message};
           return finish(r.status==="undefined"?"undefined":r.status,"automatic-"+r.diagnostic.code);
         }

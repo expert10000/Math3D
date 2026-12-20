@@ -61,6 +61,25 @@ export function createMathematicalJetMachine(n: number, order: MathematicalADOrd
     let first: number, second = 0;
     switch (name) {
       case "elliptick":case "elliptice":case "besselj0":case "besselj1":case "besseli0":case "besseli1":case "airyai":case "airybi":case "gamma":case "loggamma":case "si":case "ci":case "fresnelc":case "fresnels":case "erf":case "erfc": [first,second]=nativeSpecialFunctionDerivatives(name,x);break;
+      case "floor":
+        if (Number.isInteger(x)) return branch("Floor is discontinuous at integers.");
+        first = 0; break;
+      case "sign":
+        if (x === 0) return branch("Sign is discontinuous at zero.");
+        first = 0; break;
+      case "asinh": case "acosh":
+        if (name === "acosh" && x === 1) return branch("Acosh has no finite derivative at 1.");
+        first = name === "asinh" ? 1/Math.hypot(1,x) : 1/Math.sqrt(x-1)/Math.sqrt(x+1);
+        second = -(x*first)*first*first; break;
+      case "sinc":
+        if (Math.abs(x) < .02) {
+          first = x*(-1/3 + x*x*(1/30 + x*x*(-1/840 + x*x/45360)));
+          second = -1/3 + x*x*(1/10 + x*x*(-1/168 + x*x/6480));
+        } else {
+          first = (Math.cos(x)-v)/x;
+          second = -v-2*first/x;
+        }
+        break;
       case "sin": first = Math.cos(x); second = -v; break;
       case "cos": first = -Math.sin(x); second = -v; break;
       case "tan": first = 1 + v*v; second = 2*v*first; break;
