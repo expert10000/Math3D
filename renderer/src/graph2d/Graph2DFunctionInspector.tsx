@@ -1,6 +1,6 @@
 import {NativeGraphStudy} from "./NativeGraphStudy";
 import { RationalStudy } from "../components/RationalStudy";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Graph2DDomain, Graph2DFunctionPointInspection, Graph2DFunctionRangeInspection,
   Graph2DIntervalPartition } from "@math3d/core";
 import type { Graph2DFunctionInspectorModel } from "./useGraph2DFunctionInspector";
@@ -137,6 +137,17 @@ function RangeResults({ result, domain, onFocus }: {
   const { min, max } = result.interval;
   const interval = bounds(min, max, domain);
   if (result.mode === "region") {
+    if(result.pair){
+      const {comparison:c,value,errorEstimate,evaluations,diagnostics}=result.pair;
+      return <div aria-live="polite">
+        <p>Requested {c.requested.min} to {c.requested.max} · common domain {c.includeMin?"[":"("}{min}, {max}{c.includeMax?"]":")"}</p>
+        <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>
+        <p>Absolute area {number(value)} ± {error(errorEstimate)}</p>
+        <p>Sampled split points {c.splits.map(number).join(", ")||"none resolved"}</p>
+        <p>Adaptive Simpson · {evaluations}/{c.maxEvaluations} evaluations</p>
+        {diagnostics.map(d=><p key={d.code}>{d.message}</p>)}
+      </div>;
+    }
     const measures = [["Geometric area", result.area], ["Signed integral", result.signedArea]] as const;
     return <>
       <p className="graph2d-function-inspector-note">Region against y = 0 · x ∈ {interval}</p>
@@ -198,15 +209,17 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
   onLine: Graph2DFunctionInspectorModel["toggleLine"]; linesVisible: boolean;
   onFocus: (part: Graph2DIntervalPartition) => void; functionVisible: boolean; overlaysAvailable: boolean;
 }) {
+  const {second,choose,shared}=model;
   const [boundDraft, setBoundDraft] = useState<{ min: string; max: string } | null>(null);
   const [invalid, setInvalid] = useState(false);
   const { object, mode, range } = model;
+  useEffect(()=>{setBoundDraft(shared?{min:String(shared.interval.min),max:String(shared.interval.max)}:null);setInvalid(false);},[shared]);
   if (!object) return null;
   const domain = object.domain;
   const draft = boundDraft ?? { min: String(domain.min), max: String(domain.max) };
   return <section className="graph2d-function-inspector" aria-label="Function Inspector" data-testid="graph2d-function-inspector">
     <h3>Function Inspector</h3>
-    {model.enabled&&<NativeGraphStudy key={JSON.stringify([object.id,object.expression.source,domain])} source={object.expression.source} domain={domain}/>}
+    {model.enabled&&<NativeGraphStudy key={JSON.stringify([object.id,object.expression.source,domain,shared?.interval])} initial={shared?.interval} source={object.expression.source} domain={domain}/>}
     <p className="graph2d-function-inspector-formula"><code>{object.label}(x) = {object.expression.source}</code></p>
     <div className="graph2d-function-inspector-buttons" role="group" aria-label="Function inspector mode">
       {modes.map(item => <button key={item.id} type="button" aria-pressed={item.id === mode}
@@ -228,17 +241,23 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
             setInvalid(true); return;
           }
           setInvalid(false);
-          model.analyze({ mode, objectId: object.id, interval: { min, max } });
+          model.analyze({ mode, objectId: object.id, ...(mode==="region"&&second?{secondObjectId:second}:{}),interval: { min, max } });
         }}>
+          {mode==="region"&&<label>Compare with<select value={second} onChange={e=>choose(e.target.value)}>
+            <option value="">x-axis</option>{model.others.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}
+          </select></label>}
           <label>From x <input type="number" step="any" value={draft.min}
             onChange={event => { setBoundDraft({ ...draft, min: event.target.value }); setInvalid(false); }} /></label>
           <label>To x <input type="number" step="any" value={draft.max}
             onChange={event => { setBoundDraft({ ...draft, max: event.target.value }); setInvalid(false); }} /></label>
+          <button type="button" aria-pressed={model.armed} onClick={()=>model.arm(!model.armed)}>{model.armed?"Cancel interval drag":"Drag interval on plot"}</button>
+          <button type="button" disabled={!model.canUndo} onClick={model.undo}>Undo interval</button>
           <button type="submit" disabled={model.running}>{mode === "region" ? "Measure region" : "Analyze interval"}</button>
           {invalid && <small role="alert">Enter increasing bounds within {bounds(domain.min, domain.max, domain)}.</small>}
         </form>}
         {model.running && <p role="status">Analyzing…</p>}
         {model.error && <p role="alert">{model.error}</p>}
+        {shared&&<p>Last committed bounds [{shared.interval.min}, {shared.interval.max}] · {shared.secondObjectId?("second function "+shared.secondObjectId):shared.mode}</p>}
         {range && <RangeResults result={range} domain={domain} onFocus={onFocus} />}
       </>}
   </section>;

@@ -1,3 +1,4 @@
+import {reconcileGraphContacts} from "@math3d/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graphReportCsv,
   GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportSingularityEvents, graph2DSingularityLoopChoices, prepareGraphReportSingularityLoop,
@@ -83,15 +84,17 @@ function ParametricSingularityCoverage({ result }: { result: GraphReportResult }
     <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>{JSON.stringify(summary.events, null, 2)}</pre>
   </details></section>;
 }
-function SingularityLoopActions({ event, disabled, onMeasure }: { event: ParametricSingularityEvent; disabled: boolean; onMeasure: (choice: SingularityLoopChoice) => void }) {
-  const choices=graph2DSingularityLoopChoices(event), [index,setIndex]=useState(0);
+function SingularityLoopActions({ event, siblings, disabled, onMeasure }: { siblings:readonly ParametricSingularityEvent[]; event: ParametricSingularityEvent; disabled: boolean; onMeasure: (choice: SingularityLoopChoice) => void }) {
+  const [reverse,setReverse]=useState(false);
+  const choices=graph2DSingularityLoopChoices(event,siblings), [index,setIndex]=useState(0);
   const choice=choices[index]??choices[0];
   if (!choice) return null;
   return <div className="graph2d-linked-loop-actions">
     {choices.length>1 ? <label>Traversal interval<select aria-label="Choose linked traversal" value={String(index)} disabled={disabled} onClick={e=>e.stopPropagation()} onChange={e=>setIndex(Number(e.target.value))}>
       {choices.map((c,i)=><option key={i} value={i}>{c.label}: [{Number(c.min.toPrecision(8))}, {Number(c.max.toPrecision(8))}]</option>)}
     </select></label> : <small>t: [{Number(choice.min.toPrecision(8))}, {Number(choice.max.toPrecision(8))}]</small>}
-    <button disabled={disabled} onClick={e=>{e.stopPropagation();onMeasure(choice);}}>Measure signed area + traversal length</button>
+    <label onClick={e=>e.stopPropagation()}><input type="checkbox" checked={reverse} disabled={disabled} onChange={e=>setReverse(e.target.checked)}/> Reverse traversal</label>
+    <button disabled={disabled} onClick={e=>{e.stopPropagation();onMeasure({...choice,reverse});}}>Measure signed area + traversal length</button>
     <small>Closure rechecked; no closing chord.</small>
   </div>;
 }
@@ -104,8 +107,9 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
   return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
     {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
-export function Graph2DReport({ open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
+export function Graph2DReport({ inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
+  inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string}|null;
   open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
   onClose: () => void; onSelect: (id: string) => void; onAnalyze: () => void; onExport: () => void;
@@ -331,9 +335,14 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, singularityF
       {visibleResults.map(result => {
         const valid = graphReportResultCurrent(document, result), algorithmWarning = graphReportAlgorithmWarning(result);
         const singularityEvents=valid&&!algorithmWarning?graphReportSingularityEvents(document,result):[];
+        const clusters=singularityEvents.length?reconcileGraphContacts(document,result,current):[];
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
           {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
+          {clusters.length>0&&<details><summary>Visit and crossing evidence</summary>
+            {clusters.map(c=><p key={c.event.id}>{c.event.kind} · {c.event.evidence} · {c.visits.length} visits · {c.pairs.length} matched pairs
+              {c.pairs.flatMap(p=>p.evidence.map(o=><span key={o.id}> · {o.algorithm} t={o.tA}, {o.tB} · residual {o.residual}</span>))}</p>)}
+            <small>A bounded scan can miss contacts. Matches preserve the original evidence level.</small></details>}
           {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><ParametricSingularityCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
@@ -352,13 +361,17 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, singularityF
             {result.operation==="parametric-singularity-loop" && <p className="graph2d-report-attention">Linked event: {result.settings.singularityLoop?.eventId ?? "Unavailable"}. Signed area is not geometric union area; length counts repeated traversal.</p>}
             {result.columns.length > 0 && <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i} data-row-selected={focusedResult === result.id && focusedRow === i}
               onClick={() => { setFocusedResult(result.id); setFocusedRow(i); if (!algorithmWarning && result.targets[i]) onLocate?.(result, result.targets[i]!); }}>
-              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}{singularityEvents[i] && <SingularityLoopActions key={singularityEvents[i]!.id} event={singularityEvents[i]!} disabled={queue.busy || saving} onMeasure={choice=>runLinkedLoop(result,singularityEvents[i]!.id,choice)}/>}</td></tr>)}</tbody></table></div>}
+              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}{singularityEvents[i] && <SingularityLoopActions siblings={singularityEvents} key={singularityEvents[i]!.id} event={singularityEvents[i]!} disabled={queue.busy || saving} onMeasure={choice=>runLinkedLoop(result,singularityEvents[i]!.id,choice)}/>}</td></tr>)}</tbody></table></div>}
             {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
           </>}
         </article>;
       })}
       {!visibleResults.length && <p>No matching evidence yet. Compute compatible analyses above, or select another family.</p>}</section>
       <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
+        {inspectorRange&&inspectorRange.objectId===document.selection.objectId&&!loaded&&<button type="button" disabled={queue.busy||saving} onClick={()=>{
+          setScope("selected");setOperations(inspectorRange.secondObjectId?["area-between"]:["integral"]);
+          setSettings(({singularityLoop,...rest})=>({...rest,...inspectorRange.interval,secondObjectId:inspectorRange.secondObjectId??""}));
+        }}>Use inspector bounds [{inspectorRange.interval.min}, {inspectorRange.interval.max}]</button>}
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
         {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed magnitude independently of the plot, counting retracing without cancellation. Candidate cells must pass nonuniform quadrature agreement. The shared budget counts all speed samples including validation (up to four expression evaluations each). Supported symbolic coordinate derivatives are required; finite zero speed is valid. Undefined cells, unresolved validation or an exhausted budget withhold the full length and error. Finite agreement is not certification.</p>}
