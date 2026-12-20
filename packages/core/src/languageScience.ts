@@ -1,3 +1,4 @@
+import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
 import { sampleQubit, assessTomography } from "./qubitTomography";
 import { samplePair, assessPair, pairSettings } from "./pairTomography";
 import { applyQubitChannel, measureQubit } from "./quantumChannels";
@@ -10,6 +11,8 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["GCD", ["a,b", "84,30", 2, "Exact signed integer literals up to 64 digits"]],
+  ["LCM", ["a,b", "84,30", 2, "Exact signed integer literals up to 64 digits"]],
   [
     "M3DQubitTomography",
     ["rho,shots,seed", "M3DDensityMatrix[{1,0}],256,42", 3, "Simulate X Y Z on qubit 0, 95% confidence"],
@@ -101,6 +104,20 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "GCD":
+    case "LCM": {
+      const [a, b] = [0, 1].map((i) => {
+        const s = raw(i);
+        if (!/^[+-]?\d{1,64}$/.test(s)) throw Error("Expected bounded integers");
+        return BigInt(s.replace(/^[-+]/, ""));
+      });
+      const g = euclideanBigIntGcd(a, b),
+        value = head === "GCD" ? g : g ? (a / g) * b : 0n;
+      return {
+        ...result(String(value), { parent: "Integers", gcd: String(g) }, "exact"),
+        display: String(value),
+      };
+    }
     case "M3DQubitTomography":
     case "M3DPairTomography": {
       const rho = arg(0),

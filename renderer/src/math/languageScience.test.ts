@@ -43,3 +43,10 @@ it("L40 checks Bell signs, white noise thresholds and simulated pair moments", (
   expect(a.data.counts).toHaveLength(9);
   expect(a.data.moments).toHaveLength(15);
 });
+it("L41 checks integer identities without converting through floating point", () => {
+  expect(sci("GCD[-84,30]").data).toBe("6");
+  expect(sci("LCM[84,30]").data).toBe("420");
+  expect(sci("LCM[0,0]").data).toBe("0");
+  expect(sci("GCD[9007199254740993,3]").data).toBe("3");
+  expect(() => run("GCD[1.2,2]")).toThrow();
+});
