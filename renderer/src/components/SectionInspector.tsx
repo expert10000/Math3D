@@ -1,10 +1,11 @@
+import {PathInspector} from "./PathInspector"
 import { useState } from "react";
 import { meshSection, type surfaceMeshStudy } from "@math3d/core";
 type Study = ReturnType<typeof surfaceMeshStudy>;
 type Jet = ReturnType<Study["differential"]>;
 const fmt = (n: number | null) => (n === null ? "—" : Number(n.toPrecision(5)).toString());
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, x, i) => s + x * b[i], 0);
-export function SectionInspector({ jet, level }: { jet: Jet | null; level: Study["levels"][number] }) {
+export function SectionInspector({ jet, level, document, point }: { document:Study["document"];point:readonly [number,number];jet: Jet | null; level: Study["levels"][number] }) {
   const [angle, turn] = useState(0);
   const frame = jet?.metric.tangentFrame;
   if (!jet || !frame) return <p>Regular tangent frame unavailable here.</p>;
@@ -92,6 +93,7 @@ export function SectionInspector({ jet, level }: { jet: Jet | null; level: Study
           </p>
         </div>
       )}
+      <PathInspector key={JSON.stringify([document.identity.structuralHash,point,angle])} document={document} point={point} angle={angle*Math.PI/180} />
     </section>
   );
 }
