@@ -75,3 +75,20 @@ it("L43 returns exact derivatives with a declared Cartesian order", () => {
   expect(sci("Laplacian[x^2+y^2+z^2,{x,y,z}]").data).toBe("6");
   expect(() => run("Grad[x,{x,z,y}]")).toThrow();
 });
+import { torusSweep, sweepCSV } from "../../../packages/core/src/languageSweep";
+it("L44 masks invalid radii, records units, and preserves partial results", () => {
+  const t = sci("M3DTorusSweep[1,4,1,7]").data;
+  expect(t).toEqual(torusSweep(1, 4, 1, 7));
+  expect(t.rows[0]).toMatchObject({ valid: false, area: null });
+  expect(t.rows[2].area).toBeCloseTo(8 * Math.PI ** 2);
+  expect(t.rows[2].outerK).toBeCloseTo(1 / 3);
+  expect(t.rows[2].innerK).toBeCloseTo(-1);
+  expect(sweepCSV(t)).toContain("area [u^2]");
+  const c = new AbortController();
+  const p = torusSweep(1, 4, 1, 100, c.signal, (i) => {
+    if (i === 4) c.abort();
+  });
+  expect(p.status).toBe("partial");
+  expect(p.rows).toHaveLength(4);
+  expect(() => run("M3DTorusSweep[1,4,1,999]")).toThrow();
+});

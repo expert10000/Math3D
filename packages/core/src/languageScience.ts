@@ -1,4 +1,5 @@
-import {createMathematicalAssumptions} from "./mathematicalAssumptions"
+import { torusSweep } from "./languageSweep";
+import { createMathematicalAssumptions } from "./mathematicalAssumptions";
 import { parseMathematicalExpression, formatMathematicalExpression } from "./mathematicalParser";
 import { differentiateMathematicalExpression } from "./mathematicalDifferentiation";
 import { simplifyMathematicalExpression } from "./mathematicalSimplification";
@@ -16,6 +17,7 @@ import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DTorusSweep", ["minR,maxR,r,count", "1,4,1,7", 4, "Linear major radii, 2–256 rows, length units"]],
   ...["Grad", "Div", "Curl", "Laplacian"].map((head): [string, [string, string, number, string]] => [
     head,
     [
@@ -134,6 +136,27 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DTorusSweep": {
+      const data = torusSweep(num(0), num(1), num(2), num(3), signal);
+      return {
+        ...result(data, {
+          status: data.status,
+          units: data.units,
+          completed: data.rows.length,
+          total: data.total,
+          method: "analytic ring torus/1",
+        }),
+        display:
+          data.rows.length +
+          "/" +
+          data.total +
+          " · " +
+          data.status +
+          " · " +
+          data.rows.filter((r) => r.valid).length +
+          " valid",
+      };
+    }
     case "Grad":
     case "Div":
     case "Curl":
@@ -157,7 +180,14 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
         return parse(s);
       });
       const d = (f: number, i: number, order = 1) => {
-        const a = differentiateMathematicalExpression(fields[f], vars[i], { order, simplify: true, context:createMathematicalAssumptions(fields[f],vars.map(symbolId=>({kind:"domain",symbolId,domain:"real"}))) });
+        const a = differentiateMathematicalExpression(fields[f], vars[i], {
+          order,
+          simplify: true,
+          context: createMathematicalAssumptions(
+            fields[f],
+            vars.map((symbolId) => ({ kind: "domain", symbolId, domain: "real" })),
+          ),
+        });
         if (a.status !== "value" || !a.derivative) throw Error("Derivative outside supported domain");
         return formatMathematicalExpression(a.derivative);
       };
