@@ -238,3 +238,48 @@ it("D-41 compares sampled values, tangents, endpoints and the computed Geometry 
   wire.series.slopes.pop();
   assert.throws(()=>compareReference("sessionplots",wire));
 });
+
+it("D-42 compares committed widths through volume, area and diagonal",()=>{
+ const wire=nativeReference("boxmetrics");
+ for(const [i,x] of wire.grid.entries()){
+   const w=1+2*x*x;
+   assert.equal(wire.series.volume[i],6*w);
+   assert.equal(wire.series.area[i],10*w+12);
+   assert.ok(Math.abs(wire.series.diagonal[i]-Math.sqrt(w*w+13))<1e-12);
+ }
+ assert.equal(compareReference("boxmetrics",wire).count,27);
+ wire.series.volume[3]++;
+ assert.equal(compareReference("boxmetrics",wire).passes,false);
+});
+it("D-43 compares the full derivative plot and the committed dimensions",()=>{
+ const wire=nativeReference("programplots");
+ assert.deepEqual(wire.series.dimensions,[9,2,3]);
+ assert.deepEqual(wire.series.ordinates,wire.grid.map(x=>x**3-2*x+5));
+ assert.deepEqual(wire.series.slopes,wire.grid.map(x=>3*x*x-2));
+ assert.deepEqual(wire.series.intercepts,wire.grid.map(x=>5-2*x**3));
+ assert.equal(compareReference("programplots",wire).count,30);
+ wire.series.dimensions[0]=1;
+ assert.equal(compareReference("programplots",wire).passes,false);
+ wire.series.slopes.pop();
+ assert.throws(()=>compareReference("programplots",wire));
+});
+it("D-44 compares both mesh extrema for the translated scene",()=>{
+ const data=nativeReference("scenebounds");
+ assert.deepEqual(data.series.minimum,data.grid.flatMap(x=>[x-(1+x*x)/2,0,-3.5]));
+ assert.deepEqual(data.series.maximum,data.grid.flatMap(x=>[x+(1+x*x)/2,2,-.5]));
+ assert.equal(compareReference("scenebounds",data).count,54);
+ data.series.maximum[5]++;
+ assert.equal(compareReference("scenebounds",data).passes,false);
+});
+it("D-45 compares the algebra Journey plan against analytic roots, coefficients and tangent values",()=>{
+ const data=nativeReference("journeyroots");
+ assert.deepEqual(data.series.coefficients,[-3,0,3]);
+ assert.deepEqual(data.series.roots,[-1,1]);
+ assert.deepEqual(data.series.values,data.grid.map(x=>3*x*x-3));
+ assert.deepEqual(data.series.slopes,data.grid.map(x=>6*x));
+ assert.equal(compareReference("journeyroots",data).count,23);
+ data.series.roots.reverse();
+ assert.equal(compareReference("journeyroots",data).passes,false);
+ data.series.slopes.pop();
+ assert.throws(()=>compareReference("journeyroots",data));
+});

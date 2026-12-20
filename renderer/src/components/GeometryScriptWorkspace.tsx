@@ -1,3 +1,5 @@
+import {MigrationPreview} from "./MigrationPreview";
+import type {MigrationContext} from "../kernel/migrationReview";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { GeometryScriptOverlay, GeometryScriptPlacementContext } from "./GeometryScriptPlacement";
@@ -17,6 +19,7 @@ export type GeometryScriptRunResult = {
 export type GeometryScriptDiagnostic = { severity: "error" | "warning"; message: string; line?: number; kind?: "reference" | "construction" };
 
 type Props = {
+  migration?:Extract<MigrationContext,{kind:"scene"}>;
   language: string;
   draft: string;
   sceneSource: string;
@@ -212,6 +215,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
     </div>}
     <div className="geometry-script-toolbar">
       <button type="button" className="geometry-script-run" data-testid={props.runTestId} disabled={liveConflicts.length > 0} title="Apply the active editable source · Ctrl/Cmd+Enter" onClick={run}>Run script → scene</button>
+      {props.migration&&<MigrationPreview source={source} context={props.migration}/>}
       <button type="button" data-testid={props.captureTestId} onClick={capture}>Scene → script</button>
       <span className={`geometry-script-sync${error ? " geometry-script-failed" : runState === "applied" ? " geometry-script-applied" : ""}`}
         role="status" data-testid="geometry-script-execution-status">{executionLabel}{errorLine || syntaxError?.line ? ` · line ${errorLine ?? syntaxError?.line}` : ""}</span>
