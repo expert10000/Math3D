@@ -41,12 +41,14 @@ export type Graph2DParametricDraft = Readonly<{
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DPolarDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   rExpression: string;
   domain: Graph2DDomain;
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DImplicitDraft = Readonly<{
+  labOrigin?: GraphLabOrigin;
   label: string;
   expression: string;
   domain: Graph2DDomain;
@@ -850,7 +852,7 @@ export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2D
     objects.splice(action.toIndex, 0, objects.splice(index, 1)[0]!);
     displays.splice(action.toIndex, 0, displays.splice(index, 1)[0]!);
   }
-  const labOrigin = action.type === "create" || action.type === "create-parametric" ? action.draft.labOrigin : undefined;
+  const labOrigin = action.type === "create" || action.type === "create-parametric" || action.type === "create-polar" || action.type === "create-implicit" ? action.draft.labOrigin : undefined;
   return { ...(labOrigin ? {labOrigin} : {}), source: { ...document.source, objects }, display: { ...document.display, objects: displays,
     ...(document.display.pinnedProbes !== undefined ? { pinnedProbes: document.display.pinnedProbes.filter((probe) =>
       objects.some((object) => object.id === probe.objectId)) } : {}) }, selection };

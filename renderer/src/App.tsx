@@ -90955,6 +90955,16 @@ case "mobius":
             setActiveGraph2DTargetId(null);
             setKernelHome(null);
           }}
+          onCommandCurve={document=>{
+            const seed=curveEditorSeed(document);
+            const adapter=new CurveDocumentAdapter(document);
+            setCurveAnalysisWorkspaceDocument(workspace=>({...workspace,scene:{...workspace.scene,activeId:null}}));
+            setRestoredCurveAdapter(adapter); setActiveGraph2DTargetId(null); setCurveImportedSection(null);
+            setCurvePresetId("custom3d"); setCurveCustomXExpr(seed.x); setCurveCustomYExpr(seed.y); setCurveCustomZExpr(seed.z);
+            setCurveCustomTMin(seed.min); setCurveCustomTMax(seed.max); setCurveCustomClosed(seed.closed);
+            setAdditionalActiveId(null); setActiveProjectDocumentId(null); setKernelHome(null);
+            setCurveWorkspaceTab("definition"); setMode("curves");
+          }}
           onCommandSurface={(document,point)=>{
             surfaceEditorSeed(document);
             showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});

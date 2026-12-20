@@ -1,3 +1,4 @@
+import { analyzeGraph2DPolarMeasurement, createGraph2DDocument, evaluateGraph2DExpression, parseGraph2DExpression } from "@math3d/core";
 import { expect, it } from "vitest";
 import { curveAtlasRegistry } from "../../../packages/core/src/atlas/atlasRegistry";
 import { createCurveAtlasPreset } from "../../../packages/core/src/atlas/atlasDocuments";
@@ -30,9 +31,9 @@ function atlasRows() {
       if (!("domain" in object)) throw Error(entry.id);
       const source = interval(object.domain);
       const key = [entry.id, object.id, object.kind, source].join(" ");
-      if (object.kind !== "parametric" && object.kind !== "explicit-cartesian") {
-        expect(() => promoteGraph2DToCurve(graph, object.id)).toThrow(/Only explicit or parametric/);
-        rows.push(key + " promotion unsupported");
+      if (object.kind !== "parametric" && object.kind !== "explicit-cartesian" && object.kind !== "polar") {
+        expect(() => promoteGraph2DToCurve(graph, object.id)).toThrow(/Select an implicit/);
+        rows.push(key + " choose component");
         continue;
       }
       const curve = promoteGraph2DToCurve(graph, object.id).document;
@@ -41,6 +42,29 @@ function atlasRows() {
       if (result.status !== "ready") {
         rows.push(key + " " + result.status + " " + result.reason);
         continue;
+      }
+      if (object.kind === "explicit-cartesian") {
+        for(const f of [.27181,.71828]){
+          const x=object.domain.min+f*(object.domain.max-object.domain.min);
+          const value=evaluateGraph2DExpression(object.expression.ast,{x,...Object.fromEntries(graph.source.variables.map(v=>[v.name,v.value]))});
+          const resultAtX=result.plan.evaluate([x],{method:"automatic"});
+          if(value.ok)expect(resultAtX.position?.[1],key).toBeCloseTo(value.value,7);
+          else expect(resultAtX.position,key).toBeNull();
+        }
+      }
+      if(object.kind==="polar"){
+        expect(curve.source.definition.expressions?.r).toBe(object.rExpression.source);
+        expect(result.plan.axes[0]?.id).toBe("theta");
+        for(const f of [0,.357,1]){
+          const theta=f===1?object.domain.max:object.domain.min+f*(object.domain.max-object.domain.min);
+          if((!f&&!object.domain.includeMin)||(f===1&&!object.domain.includeMax))continue;
+          const radius=evaluateGraph2DExpression(object.rExpression.ast,{theta,...Object.fromEntries(graph.source.variables.map(v=>[v.name,v.value]))});
+          const at=result.plan.evaluate([theta],{method:"automatic"});
+          if(radius.ok){
+            expect(at.position?.[0],key).toBeCloseTo(radius.value*Math.cos(theta),6);
+            expect(at.position?.[1],key).toBeCloseTo(radius.value*Math.sin(theta),6);
+          }else expect(at.position,key).toBeNull();
+        }
       }
       ready++;
       const target = interval(result.plan.axes[0]!);
@@ -52,7 +76,7 @@ function atlasRows() {
 }
 const audit = atlasRows();
 it("GC-01 tracks each authored Atlas branch and differential adapter after reopening", () => {
-  expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,111,81]);
+  expect([curveAtlasRegistry.entries.length, audit.rows.length, audit.promoted, audit.ready]).toEqual([149,169,154,154]);
   expect(audit.rows).toMatchSnapshot();
 });
 it("GC-02 preserves all endpoint flags", () => expect(audit.changed).toBe(0));
@@ -176,4 +200,49 @@ it("GC-05 catches midpoint aliases and separates limits from poles", () => {
   const control = new AbortController();
   control.abort();
   expect(()=>plot("x").sample(160,500,control.signal)).toThrow(/cancelled/);
+});
+
+it("GC-07 separates defined values from undefined derivatives and keeps Graph scope",()=>{
+  function probe(source:string,x:number) {
+    const parsed=parseGraph2DExpression(source,["x","a"]);
+    if(!parsed.ok)throw Error(parsed.diagnostics[0]?.message);
+    const graph=createGraph2DDocument({stableKey:"scope",source:{variables:[{name:"a",value:2}],assumptions:[],
+      objects:[{kind:"explicit-cartesian",id:"f",label:"f",domain:{min:-2,max:2,includeMin:true,includeMax:true},
+        expression:{source,variable:"x",ast:parsed.ast}}]}});
+    const result=prepareCurveDocumentDifferential(promoteGraph2DToCurve(graph,"f").document);
+    if(result.status!=="ready")throw Error(result.reason);
+    return result.plan.evaluate([x],{method:"automatic"});
+  }
+  expect(probe("ln(x)+a*log(10)",1).position).toEqual([1,2]);
+  expect(probe("ln(x)",-1).position).toBeNull();
+  for(const x of [0,1e-10]){
+    const r=probe("sinc(x)",x);
+    expect(r.position?.[1]).toBe(1);
+    expect(r.hessians?.[1]?.[0]?.[0]).toBeCloseTo(-1/3,10);
+  }
+  for(const f of ["asinh(sinh(x))","acosh(cosh(x))"])expect(probe(f,1).jacobian?.[1]?.[0]).toBeCloseTo(1,10);
+  expect(probe("acosh(x)",1)).toMatchObject({position:[1,0],jacobian:null});
+  expect(probe("sign(x)",0)).toMatchObject({position:[0,0],jacobian:null});
+  for(const x of [-1,1])expect(probe("sign(x)",x).position).toEqual([x,x]);
+});
+
+it("GC-08 preserves negative radii, speed through the origin and separate visits",()=>{
+  function polar(source:string){
+    const parsed=parseGraph2DExpression(source,["theta"]);
+    if(!parsed.ok)throw Error(parsed.diagnostics[0]?.message);
+    const domain={min:0,max:4*Math.PI,includeMin:true,includeMax:true};
+    const document=createGraph2DDocument({stableKey:"polar",source:{variables:[],assumptions:[],
+      objects:[{kind:"polar",id:"r",label:"r",domain,rExpression:{source,variable:"theta",ast:parsed.ast}}]}});
+    const result=prepareCurveDocumentDifferential(parseCurveDocument(serializeCurveDocument(promoteGraph2DToCurve(document,"r").document)));
+    if(result.status!=="ready")throw Error(result.reason);
+    return {at:(t:number)=>result.plan.evaluate([t],{method:"automatic"}),document,domain};
+  }
+  expect(polar("cos(theta)").at(Math.PI).position?.[0]).toBeCloseTo(1);
+  expect(polar("cos(theta)").at(Math.PI/2).regularity).toBe("regular");
+  expect(polar("1+cos(theta)").at(Math.PI).regularity).toBe("degenerate");
+  const {document,domain,at}=polar("1");
+  const reference=analyzeGraph2DPolarMeasurement({document,objectId:"r",kind:"arc-length",interval:domain});
+  expect(reference.value).toBeCloseTo(4*Math.PI,8);
+  expect(at(3*Math.PI).parameters[0]).toBe(3*Math.PI);
+  expect(at(3*Math.PI).minimumStretch!*domain.max).toBeCloseTo(reference.value!,8);
 });

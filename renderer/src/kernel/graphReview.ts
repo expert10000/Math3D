@@ -2,6 +2,7 @@ import { structuralHash, validateGraph2DFunctionDraft, validateGraph2DParametric
   type NativeGraphPlot, type Graph2DParametricDraft, type Graph2DFunctionDraft } from "@math3d/core";
 
 export type GraphReview =
+  | import("@math3d/core").NativeGraphRegion["review"]
   | { kind: "parametric"; draft: Graph2DParametricDraft }
   | { kind: "explicit"; draft: Graph2DFunctionDraft };
 
