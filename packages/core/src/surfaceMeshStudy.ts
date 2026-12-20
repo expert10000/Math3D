@@ -69,7 +69,8 @@ function parseStudy(command: string) {
 export function surfaceMeshStudy(command: string, signal?: AbortSignal) {
   const spec = parseStudy(command);
   const { kind, document, source } = spec;
-  const { axes, probe } = prepareNativeSurface(document);
+  const evaluator = prepareNativeSurface(document);
+  const { axes, probe } = evaluator;
   const periodic = kind === "sphere" || kind === "cylinder";
   const closed = kind === "sphere";
   const levels = [9, 17, 33]
@@ -193,6 +194,7 @@ export function surfaceMeshStudy(command: string, signal?: AbortSignal) {
   });
   return {
     document,
+    differential: evaluator.differential,
     levels,
     report: {
       command,
