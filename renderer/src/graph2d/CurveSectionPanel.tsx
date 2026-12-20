@@ -1,3 +1,4 @@
+import { SectionSignPanel } from "./SectionSignPanel";
 import { useState } from "react";
 import { curveSection, archiveSection, restoreSection } from "./curveSection";
 const labels = ["Direction x", "Direction y", "Start t", "End t"];
@@ -100,6 +101,7 @@ export function CurveSectionPanel({ source, x, y }: { source: string; x: number;
               <small>Exact coefficients in ascending powers of t: {section.coefficients.join(", ")}</small>
             </>
           )}
+          <SectionSignPanel key={JSON.stringify(section.input)} section={section} />
           <button type="button" onClick={save}>
             Save line evidence
           </button>
