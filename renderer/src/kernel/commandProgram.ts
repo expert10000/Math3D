@@ -55,7 +55,8 @@ export function stageProgram(
           beforeHash: preview.beforeHash,
           afterHash: preview.afterHash,
           mutationHash: preview.mutationHash,
-          ids: [...new Set(receipt.effects.map((e) => e.id))],
+          ids: [...new Set(receipt.effects.flatMap((e) => (e.kind === "clear" ? [] : [e.id])))],
+          removedIds: preview.removedIds,
         }
       : null,
   };

@@ -93,18 +93,27 @@ it("plans every session and scene example and applies the registry examples to o
   const owner = scene();
   const session = createLanguageSession();
   const entries = commandRegistry.filter((entry) => entry.program);
-  expect(entries).toHaveLength(9);
+  expect(entries).toHaveLength(11);
   owner.apply = (result) => {
     owner.objects = result.objects;
     owner.selectedObjectId = result.selectedObjectId;
   };
-  for (const { example } of entries) {
+  for (const { example, head } of entries) {
+    if (head === "M3DSceneDelete" || head === "M3DSceneClear") continue;
     const receipt = session.run(example, revision);
     if (receipt.effects.length) previewLanguageScene(example, receipt.effects, owner).apply(owner);
   }
   expect(owner.selectedObjectId).toBe("box1");
   expect(owner.objects).toHaveLength(1);
   expect(owner.objects[0].params.width).toBe(4);
+  for (const entry of entries.filter((e) => e.head === "M3DSceneDelete" || e.head === "M3DSceneClear")) {
+    const isolated = { ...owner, apply: vi.fn() };
+    const p = stage(entry.example, isolated);
+    expect(p.apply(isolated).removedIds).toEqual(["box1"]);
+    expect(isolated.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ objects: [], selectedObjectId: null }),
+    );
+  }
 });
 
 it("L10 · one history item restores geometry, stable IDs and selection in either direction", () => {
@@ -148,4 +157,22 @@ it("L10 · stale, cancelled, failed and mixed-owner work cannot publish", () => 
   owner.apply = () => false;
   expect(() => stage(set, owner).apply(owner)).toThrow(/rejected/);
   expect(owner.objects[0].params.width).toBe(3);
+});
+
+it("L13 · clear and delete retain imported IDs, report dependencies and check them again on apply", () => {
+  const owner = scene();
+  owner.objects = [createGeometryObject("box", "b"), createGeometryObject("sphere", "s")];
+  owner.datasets = [{ id: "file" }];
+  const clear = stage("M3DSceneClear[]", owner);
+  expect(clear.removedIds).toEqual(["b", "s"]);
+  expect(() => stage('M3DSceneDelete["file"]', owner)).toThrow();
+  expect(() => stage('M3DSceneClear["b"]', owner)).toThrow();
+  owner.dependencies = [{ objectId: "b", target: "measurement:m", relation: "measured-from" }];
+  expect(() => clear.apply(owner)).toThrow(/LANG008/);
+  const removal = stage('M3DSceneDelete["b"]', owner);
+  expect(removal.blockers.join()).toContain("measurement:m");
+  expect(() => removal.apply(owner)).toThrow(/LANG009/);
+  expect(owner.apply).not.toHaveBeenCalled();
+  expect(owner.objects).toHaveLength(2);
+  expect(owner.datasets).toEqual([{ id: "file" }]);
 });

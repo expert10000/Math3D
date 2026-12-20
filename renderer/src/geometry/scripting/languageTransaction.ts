@@ -101,6 +101,9 @@ export function restoreTransaction(
   const actual = sceneHash({ objects: owner.objects, selectedObjectId: expected.selectedObjectId });
   if (
     actual !== (side === "before" ? entry.afterHash : entry.beforeHash) ||
+    (owner.dependencies ?? []).some(
+      (d) => entry.ids.includes(d.objectId) && !entry[side].objects.some((o) => o.id === d.objectId),
+    ) ||
     entry.ids.some((id) => owner.locked.has(id) || owner.datasets.some((o) => o.id === id))
   )
     throw new LanguageError("LANG008", "Scene or object locks changed. Restore the newer edit first.", {
