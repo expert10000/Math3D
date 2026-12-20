@@ -266,6 +266,7 @@ function readGraph2DLeftPalette(): Graph2DLeftPalette {
 }
 
 type Props = {
+  twoDimensionalOnly?: boolean;
   dockLayout: WorkspaceDockLayout;
   document: Graph2DDocument;
   project?: Math3DProject | null;
@@ -383,7 +384,7 @@ type Props = {
 };
 
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
-export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
+export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
   onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onRevolutionSave, onRevolutionDemo, existingRevolutionStudy,
   onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
@@ -921,7 +922,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       (saved.workspace?.probe ? { point: saved.workspace.probe,
         units: saved.source.axes.map(axis => axis.unit) as [string, string, string] } : null));
   }, [savedVectorField3D?.identity.id]);
-  const [vectorField3DOpen, setVectorField3DOpen] = useState(() => readFieldExplorerSession() !== null);
+  const [vectorField3DOpen, setVectorField3DOpen] = useState(() => !twoDimensionalOnly && readFieldExplorerSession() !== null);
   const [vectorField2DDocument, setVectorField2DDocument] = useState<VectorField2DDocument | null>(null);
   const [vectorField2DOpen, setVectorField2DOpen] = useState(false);
   const [scientificFieldDocument, setScientificFieldDocument] = useState<ScientificFieldDocument | null>(null);
@@ -944,13 +945,13 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   }, [openVectorField3DRequest?.token]);
   const labField=useLabDraft("graph")?.field;
   useEffect(()=>{
-    if(!labField)return;
+    if(!labField||twoDimensionalOnly)return;
     setVectorField3DDocument(labField);
     setLinkedExplorerProbe(null);
     setVectorField3DOpen(true);
     stageLabDraft("graph");
   },[labField]);
-  const scientificImportAvailable = typeof window !== "undefined" && !!window.scientificScenes?.openGraphDataset;
+  const scientificImportAvailable = !twoDimensionalOnly && typeof window !== "undefined" && !!window.scientificScenes?.openGraphDataset;
   const scientificSelected = scientificImport?.datasets.find(item => `${item.datasetId}:${item.component}` === scientificDatasetId);
   const scientificManifest = useMemo(() => scientificImport ? parseScientificSceneManifest(scientificImport.manifestJson) : null,
     [scientificImport]);
@@ -5006,7 +5007,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         </div>}
         {scientificImportBusy && <p className="graph2d-tool-hint" role="status">Verifying scientific dataset…</p>}
         {scientificImportError && !scientificImport && <p className="graph2d-tool-hint" role="alert">{scientificImportError}</p>}
-        {vectorField3DOpen && <VectorField3DPanel key={`${vectorField3DDocument?.identity.id ?? "new"}:${
+        {!twoDimensionalOnly && vectorField3DOpen && <VectorField3DPanel key={`${vectorField3DDocument?.identity.id ?? "new"}:${
           linkedRegionFocus?.token ?? 0}`}
           mount={viewerRef.current?.closest<HTMLElement>(".graph2d-workspace") ?? undefined}
           initialDocument={vectorField3DDocument ?? undefined} savedDocument={savedVectorField3D}

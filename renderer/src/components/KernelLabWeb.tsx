@@ -1,3 +1,4 @@
+import {GraphWebHost} from "../graph2d/GraphWebHost";
 import {useState} from "react";
 import {KernelLabWorkspace} from "./KernelLabWorkspace";
 
@@ -18,15 +19,21 @@ export function webLabTarget():WebLabTarget|null{
 
 export function KernelLabWeb({target}:{target:WebLabTarget}){
   const [architecture,showArchitecture]=useState(target==="architecture");
+  const [graph,showGraph]=useState(target==="fallback"&&new URLSearchParams(location.search).get("lab")==="graph")
+  const [visited,visit]=useState(graph)
+  function openGraph(){visit(true);showGraph(true)}
   const url=new URL(location.href);
   url.searchParams.delete("lab");
   return <main className="lab-web">
     <header>
       <strong>Math3D</strong>
-      <span>{target==="fallback"?"WebGL 2 is unavailable. Kernel Lab and Architecture Explorer can run without the 3D viewer.":"Mathematical workspaces"}</span>
+      <span>{target==="fallback"?"WebGL 2 is unavailable. Graph 2D and Kernel Lab are available. 3D views require WebGL 2.":"Mathematical workspaces"}</span>
+      {target==="fallback"&&<><button aria-pressed={graph} onClick={openGraph}>Graph 2D</button>
+      <button aria-pressed={!graph} onClick={()=>showGraph(false)}>Kernel Lab</button></>}
       <a href={url.href}>{target==="fallback"?"Retry full Math3D":"Open full Math3D"}</a>
     </header>
-    <KernelLabWorkspace active={!architecture} architecture={architecture}
+    {visited&&<div className="gux-host" hidden={!graph}><GraphWebHost/></div>}
+    <KernelLabWorkspace active={!graph&&!architecture} architecture={!graph&&architecture}
       initialView={target==="spectral"?"Spectral":target==="density"?"Density":"Calculate"}
       openHome={next=>showArchitecture(next==="architecture")} onExit={()=>showArchitecture(false)}/>
   </main>;

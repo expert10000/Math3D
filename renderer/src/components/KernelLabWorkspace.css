@@ -64,3 +64,7 @@
 .lab-web > header span {flex:1;min-width:160px}
 .lab-web > header a {color:inherit;text-underline-offset:3px}
 .lab-web [hidden] {display:none!important}
+
+.lab-web .gux-host {flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.gux-host>.graph2d-workspace {min-height:0;flex:1}
+.gux-save {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 12px}
