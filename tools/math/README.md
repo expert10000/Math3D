@@ -956,3 +956,47 @@ The core exports `parseLanguage`, `lowerLanguage`, `planLanguage` and `runLangua
 ### Wolfram D-38 and D-39
 
 Run `npm run math:wolfram -- --allow-wolfram --rationals --reductions` with an activated local WolframScript installation. Open **Architecture → Symbolic checks** and load the corresponding local receipt. D-38 compares reduced numerators, denominators and sums. D-39 samples factored polynomials, a trigonometric identity and the real square root of a square. Each fixture covers 27 numbers. Replay validates the input structure and recomputes the comparison using an absolute tolerance of 1e-10. Finite samples cannot certify general equivalence.
+
+### Kernel Lab session, Graph and Geometry (MK-L07–09, MK-N67–69, MK-I55–57)
+
+In **Kernel Lab → Commands**, choose **Create box1** and run the program. Inspect the ordered edits and the procedural Scene Script snapshot. **Apply to Geometry** creates the box. **Discard preview** leaves both the scene and the current definitions unchanged.
+
+```wolfram
+M3DSceneAdd["box1", M3DBox[{1,2,3}, "Color" -> "#ff0000"]];
+M3DSceneSet["box1", "Width" -> 4, "Opacity" -> 0.5];
+M3DSceneHide["box1"];
+M3DSceneShow["box1"];
+M3DSelect["box1"]
+```
+
+Return to Commands and choose **Update box1 and plot**. Run the program and inspect the graph and pending width before applying it.
+
+```wolfram
+f = x^3 - 3*x + 1;
+d = D[f,x];
+w = d /. x -> 2;
+M3DSceneSet["box1", "Width" -> w];
+Plot[d,{x,-3,3}]
+```
+
+The stored derivative is 3x² − 3. Its zeros are −1 and 1. Substitution gives the exact integer 9, which becomes the new box width on apply. Running the graph alone creates no scene object. Graph receives a copy of the active formula and its domain through **Review curve in Graph**. The formula stays editable. Changes to definitions, sample counts and viewport limits do not follow the copy.
+
+| Command | Scope |
+|---|---|
+| `a=3;` or `Set[a,3]` | Immediate exact scalar or expression in x. A final semicolon suppresses ordinary output. Up to 64 names starting with a lowercase letter. Clear definitions or reload to reset. |
+| `D[f,x]` or `D[f,{x,2}]` | Existing native differentiator, orders 1–4. A changed input definition requires re-evaluating the derivative. |
+| `d /. x -> -1/2` or `ReplaceAll[d,Rule[x,-1/2]]` | One structural replacement of x. The inserted expression is not recursively rewritten. |
+| `Plot[d,{x,-3,3},PlotPoints->121,PlotRange->{-4,25}]` | Local iterator, 5–513 sample points and optional vertical range. Missing samples and suspected gaps break the plotted line. |
+| `M3DBox[{1,2,3}]` | Pure descriptor with the legacy box position and procedural defaults. Width, Height and Depth accept 0.1–10, Opacity accepts 0–1 and Color accepts a quoted six-digit hex color. |
+| `M3DSceneAdd`, `M3DSceneSet`, `M3DSceneHide`, `M3DSceneShow`, `M3DSelect` | Quoted stable IDs within the current scene. Add and property edits support procedural boxes. Duplicate IDs, unknown targets, locked edits and stale previews are rejected. |
+
+For a persistent editor call `createLanguageSession()` once per owner, then `.run(source)` for each submission. Programs containing writes need matching `expectedRevision` and `currentRevision`. The Commands UI evaluates on a fork and submits the typed intents to the procedural executor for validation. Only explicit apply publishes the fork and the scene. The low-level session engine has no document access. Scene Script continues to use its original parser. Cross-workspace grouped undo and persistent live bindings are outside this batch.
+
+### Wolfram D-40 and D-41
+
+Run `npm run math:wolfram -- --allow-wolfram --definitions --sessionplots` with an activated local WolframScript installation. In **Architecture → Symbolic checks**, open the matching experiment and load its local receipt.
+
+- D-40 compares 27 original, differentiated and reassigned polynomial values over a nine-point half-integer grid.
+- D-41 compares 21 values covering ordinates, slopes, domain endpoints and the proposed width. Wolfram supplies mathematical reference values. The native tests separately verify rendering gaps, box placement, selection and Scene Script equivalence.
+
+The replay recomputes native values and checks a tolerance of 1e-10. Passing native fixture tests alone does not establish a live Wolfram comparison.
