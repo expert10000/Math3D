@@ -2,7 +2,7 @@ import { createCurveDocument, type CurveDocument, type CurveDocumentSource } fro
 import { createDocumentRelation, evaluateDocumentRelationStatus, type DocumentRelation,
   type DocumentRelationStatus } from "./documentRelations";
 import { advanceDocumentIdentity, type CanonicalJsonValue, type StableDocumentId } from "./documentIdentity";
-import type { Graph2DDocument, Graph2DExplicitObject, Graph2DParametricObject } from "./graph2dDocument";
+import type { Graph2DDocument, Graph2DExplicitObject, Graph2DPolarObject, Graph2DParametricObject } from "./graph2dDocument";
 import { viewerSourceFromDocument } from "./viewerProvenance";
 import { createSurfaceDocument, type SurfaceDocument, type SurfaceDocumentSource } from "./surfaceDocument";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
@@ -23,9 +23,12 @@ export type Graph2DCurvePromotion = Readonly<{
   trace: Graph2DPromotionTrace;
 }>;
 
-const curveSource = (object: Graph2DCurvePromotionSource, graph: Graph2DDocument): CurveDocumentSource => {
-  const parameter = object.kind === "explicit-cartesian" ? "x" : "t";
+type DirectCurve = Graph2DCurvePromotionSource | Graph2DPolarObject;
+const curveSource = (object: DirectCurve, graph: Graph2DDocument): CurveDocumentSource => {
+  const parameter = object.kind === "explicit-cartesian" ? "x" : object.kind === "polar" ? "theta" : "t";
   const expressions = object.kind === "explicit-cartesian" ? { x: "x", y: object.expression.source } :
+    object.kind === "polar" ? { r: object.rExpression.source,
+      x: `(${object.rExpression.source})*cos(theta)`, y: `(${object.rExpression.source})*sin(theta)` } :
     { x: object.xExpression.source, y: object.yExpression.source };
   return {
     representation: object.kind === "explicit-cartesian" ? "explicit" : "parametric",
@@ -34,16 +37,17 @@ const curveSource = (object: Graph2DCurvePromotionSource, graph: Graph2DDocument
     units: { position: "unitless", parameter: "unitless", angle: "rad" },
     orientation: { direction: "increasing-parameter" }, derivatives: {},
     definition: { familyId: `graph2d.${object.kind}`, expressions,
-      settings: { includeMin: object.domain.includeMin, includeMax: object.domain.includeMax } },
+      settings: { includeMin: object.domain.includeMin, includeMax: object.domain.includeMax,
+        ...(object.kind==="polar"?{angle:"rad",grid:graph.display.axes.gridMode??"cartesian",branch:object.label}:{}) } },
     dependencies: graph.source.variables.map((entry) => ({ ...entry, kind: "parameter" })),
   };
 };
 
 /** Creates a normal Curve document while preserving exact source expressions and endpoint intent. */
 export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string): Graph2DCurvePromotion => {
-  const object = source.source.objects.find((entry): entry is Graph2DCurvePromotionSource =>
-    entry.id === objectId && (entry.kind === "explicit-cartesian" || entry.kind === "parametric"));
-  if (!object) throw new TypeError("Only explicit or parametric Graph2D objects can be promoted to Curve.");
+  const object = source.source.objects.find((entry): entry is DirectCurve =>
+    entry.id === objectId && (entry.kind === "explicit-cartesian" || entry.kind === "parametric" || entry.kind === "polar"));
+  if (!object) throw new TypeError("Select an explicit, parametric or polar Graph2D curve.");
   const document = createCurveDocument({ source: curveSource(object, source),
     stableKey: { operation: "graph2d.promote-curve", sourceDocumentId: source.identity.id, sourceObjectId: object.id },
     metadata: { title: object.label } });

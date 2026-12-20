@@ -12,7 +12,7 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   onRevolutionSave?: (id: string, options: Graph2DRevolveOptions) => Promise<string>;
   existingStudy?: Graph2DRevolveOptions;
 }) {
-  const [operation, setOperation] = useState<"curve" | "geometry" | "revolve" | "extrude">("curve");
+  const [profileOperation, setOperation] = useState<"curve" | "geometry" | "revolve" | "extrude">("curve");
   const [axis, setAxis] = useState<"x" | "y">("x");
   const [orientation, setOrientation] = useState<"positive" | "negative">("positive");
   const [angleMin, setAngleMin] = useState("0"), [angleMax, setAngleMax] = useState(String(Math.PI * 2));
@@ -23,6 +23,7 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const [studyBusy, setStudyBusy] = useState(false), [studyMessage, setStudyMessage] = useState("");
   const source = document.source.objects.find((object) => object.id === document.selection.objectId);
   const allowed = source?.kind === "explicit-cartesian" || source?.kind === "parametric";
+  const operation = allowed ? profileOperation : "curve";
   const sampleValue = allowed ? sample?.id === source.id ? sample.value : String(source.domain.min / 2 + source.domain.max / 2) : "";
   const jet = allowed && sampleValue.trim() ? graph2DProfileJet(document, source, Number(sampleValue)) : null;
   const format = (value: number) => Number(value.toPrecision(7));
@@ -43,10 +44,10 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
   const update = (action: () => void) => { action(); setPreview(null); setError(""); };
   return <section aria-label="Graph promotions" data-testid="graph2d-promotions">
     <h3>Curve, Geometry and Surface</h3>
-    {allowed ? <>
+    {allowed || source?.kind==="polar" ? <>
       <label>Operation <select aria-label="Promotion operation" value={operation}
         onChange={(event) => update(() => setOperation(event.target.value as typeof operation))}>
-        <option value="curve">Promote to Curve</option><option value="geometry">Promote to Geometry</option><option value="revolve">Revolve to Surface</option><option value="extrude">Extrude to Surface</option>
+        <option value="curve">Promote to Curve</option>{allowed && <><option value="geometry">Promote to Geometry</option><option value="revolve">Revolve to Surface</option><option value="extrude">Extrude to Surface</option></>}
       </select></label>
       {operation === "revolve" && <>
         <label>Axis <select aria-label="Revolution axis" value={axis} onChange={(event) => update(() => setAxis(event.target.value as typeof axis))}>
@@ -68,7 +69,7 @@ export function Graph2DPromotionPanel({ document, promotions, onCreate, onLocate
         <button type="button" onClick={() => { onCreate(currentPreview); setPreview(null); }}>Create and open</button>
         <button type="button" onClick={() => setPreview(null)}>Cancel preview</button>
       </div>}
-    </> : <p>Select an explicit or parametric graph to promote.</p>}
+    </> : <p>Select an explicit, parametric or polar graph to promote.</p>}
     {error && <p role="alert">{error}</p>}
     {allowed && onRevolutionSave && <details open={operation === "revolve" || !!existingStudy || source.label === "Torus profile" || undefined}>
       <summary>Linked revolution study</summary>
