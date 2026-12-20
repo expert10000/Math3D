@@ -1,16 +1,16 @@
 import type { Vec3 } from "../../../math";
 import type { Curve3D } from "../model/Curve3D";
-import { curvature3D } from "./curvature";
+import { curveBending, curveTorsion, speedTolerance } from "./regularity";
 import { derivative } from "./derivative";
 import { secondDerivative } from "./secondDerivative";
-import { torsion } from "./torsion";
-import { crossPoint3, normalizePoint } from "../utils/vector";
+import { thirdDerivative } from "./thirdDerivative";
+import { crossPoint3, lengthPoint, normalizePoint } from "../utils/vector";
 
 export type FrenetFrame = {
-  tangent: Vec3;
+  tangent: Vec3 | null;
   normal: Vec3 | null;
   binormal: Vec3 | null;
-  curvature: number;
+  curvature: number | null;
   torsion: number | null;
   defined: boolean;
 };
@@ -18,17 +18,15 @@ export type FrenetFrame = {
 export const frenetFrame = (curve: Curve3D, t: number): FrenetFrame => {
   const d1 = derivative(curve, t);
   const d2 = secondDerivative(curve, t);
-  const tangent = normalizePoint(d1);
-  const cross = crossPoint3(d1, d2);
-  const defined = Math.hypot(cross.x, cross.y, cross.z) > 1e-9;
-  const binormal = defined ? normalizePoint(cross) : null;
-  const normal = binormal ? normalizePoint(crossPoint3(binormal, tangent)) : null;
+  const speed = lengthPoint(d1);
+  const tangent = Number.isFinite(speed) && speed > speedTolerance ? normalizePoint(d1) : null;
+  const bending = curveBending(d1,d2);
+  const binormal = bending.defined ? normalizePoint(bending.cross) : null;
+  const normal = binormal && tangent ? normalizePoint(crossPoint3(binormal, tangent)) : null;
   return {
-    tangent,
-    normal,
-    binormal,
-    curvature: curvature3D(curve, t),
-    torsion: defined ? torsion(curve, t) : null,
-    defined,
+    tangent, normal, binormal,
+    curvature: bending.curvature,
+    torsion: bending.defined ? curveTorsion(bending,thirdDerivative(curve,t)) : null,
+    defined: bending.defined,
   };
 };
