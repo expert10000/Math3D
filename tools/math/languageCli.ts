@@ -1,3 +1,4 @@
+import { reviewMigration, type MigrationContext } from "../../renderer/src/kernel/migrationReview";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createLanguageSession, planLanguage } from "@math3d/core";
 import { sceneRevision, type SceneOwner } from "../../renderer/src/geometry/scripting/languageScene";
@@ -25,6 +26,38 @@ function main(args: string[]) {
     if (!args.length) return { status: "opened", ...project };
   }
   const [mode, input, ...options] = args;
+  if (mode === "--translate-scene" || mode === "--translate-journey") {
+    if (
+      !input ||
+      (options.length &&
+        !(options.length === 2 && options[0] === "--export" && options[1]) &&
+        !(mode === "--translate-journey" && options.length === 1 && options[0] === "--check"))
+    )
+      throw Error(
+        "Use --translate-scene|--translate-journey source-file|- [--export new-file] or --translate-journey source-file --check",
+      );
+    const bytes = readFileSync(input === "-" ? 0 : input);
+    const source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    const context: MigrationContext =
+      mode === "--translate-scene"
+        ? { kind: "scene", owner }
+        : { kind: "journey", blocked: false, options: {} };
+    const review = reviewMigration(source, context);
+    const { original, ...plan } = review.plan;
+    if (options[0] === "--export") {
+      const draft = review.strictExport(source, plan.draft, context);
+      writeFileSync(options[1], draft, { flag: "wx" });
+    }
+    const checked =
+      options[0] === "--check" ? review.checkJourney(source, plan.draft, context).outputs : undefined;
+    return {
+      status: checked ? "checked" : options.length ? "exported" : "preview",
+      ...plan,
+      errors: review.errors,
+      originalHash: original.originalHash,
+      checked,
+    };
+  }
   if (!["--plan", "--evaluate"].includes(mode) || !input)
     throw Error("Use [--open file] --plan|--evaluate 'source'|-|--example [--apply] [--save new-file]");
   const source =
@@ -48,8 +81,18 @@ function main(args: string[]) {
     program = stageProgram(session, source, owner, "cli");
   if (program.preview && !apply) {
     if (file) throw Error("Review and pass --apply before saving a mutation.");
-    const { diff, selectedObjectId, beforeHash, afterHash, mutationHash } = program.preview;
-    return { status: "preview", diff, selectedObjectId, beforeHash, afterHash, mutationHash };
+    const { removedIds, blockers, diff, selectedObjectId, beforeHash, afterHash, mutationHash } =
+      program.preview;
+    return {
+      status: "preview",
+      removedIds,
+      blockers,
+      diff,
+      selectedObjectId,
+      beforeHash,
+      afterHash,
+      mutationHash,
+    };
   }
   const { record } = program.commit(session, owner);
   if (file)
