@@ -9,3 +9,6 @@
 .gux-tools[data-layout=Panel] [role=group] {display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));width:390px;max-height:min(65vh,420px)}
 .gux-tools button,.gux-save button,.gux-mode button {font:inherit;font-size:12px;padding:5px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:5px;cursor:pointer}
 .gux-tools button:disabled {opacity:.6;cursor:default}
+.gux-jump {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:0 10px}
+.gux-jump small {color:var(--muted)}
+.gux-jump p {font-size:13px;line-height:1.55;border-left:3px solid #148c93;padding-left:9px}

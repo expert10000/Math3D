@@ -1,3 +1,4 @@
+import {InspectorNavigation} from "./InspectorNavigation";
 import {GraphActions} from "./GraphActions";
 import {GraphMode,type Mode} from "./GraphMode";
 import "./graphNavigation.css";
@@ -3865,6 +3866,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       const root=viewerRef.current?.closest(".graph2d-workspace")
       const el=Array.from(root?.querySelectorAll<HTMLElement>('[data-testid="'+id+'"]')??[]).find(e=>e.getBoundingClientRect().width>0)
       if(!el){setToolHint("Unavailable for the current selection.");return}
+      if(id==="gux-visit")el.querySelector("details")?.setAttribute("open","")
       el.tabIndex=-1;el.focus();el.scrollIntoView({block:"nearest"})
     })
   }
@@ -3896,7 +3898,10 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     return ""
   }
   const inspector = inspected ? <div className="graph2d-inspector">
-    <header className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
+    <InspectorNavigation key={JSON.stringify([document.identity,document.selection.objectId])}
+      doc={document} preview={parameterPreviewActive} jump={jumpGraph}
+      parameters={()=>routeTool("slider")} report={()=>setReportOpen(true)} services={()=>setLeftSection("services")}/>
+    <header data-testid="gux-properties" className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
       <strong>{inspected.label}</strong>
       <span>{inspected.probe ? `Probe (${inspected.probe.x.toPrecision(5)}, ${inspected.probe.y.toPrecision(5)})` :
         "Select a point or run an analysis below."}</span>
@@ -3956,12 +3961,12 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     </header>
     {functionInspector.enabled && selectedObject && (selectedObject.kind==="polar" || selectedObject.kind==="parametric" || selectedObject.kind==="implicit") &&
       <>
-      <GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
+      <div data-testid="gux-visit"><GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
         kind={selectedObject.kind} objectId={selectedObject.id}
         initial={selectedObject.kind==="implicit"?0:document.selection.probe?.parameter??selectedObject.domain.min}
         select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>
       {selectedObject.kind==="parametric" && <TraceInspector doc={document} id={selectedObject.id}/>}
-      {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</>}
+      {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</div></>}
     {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
       functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
       overlaysAvailable={!graph2DHasLogScale(document.display.viewport)}
