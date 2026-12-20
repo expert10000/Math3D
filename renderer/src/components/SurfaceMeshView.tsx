@@ -1,12 +1,23 @@
+import { SectionInspector } from "./SectionInspector";
 import { useContext, useMemo, useState } from "react";
 import { surfaceMeshStudy } from "@math3d/core";
 import { StudyMeshContext } from "../mesh/StudyMeshContext";
 import type { OpenCommandSurface } from "./SurfaceCommandView";
 import "./SurfaceMeshView.css";
 
-const fmt = (x: number | null) => (x === null ? "—" : Number(x.toPrecision(5)).toString());
-export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?: OpenCommandSurface }) {
-  const { levels, document, report } = useMemo(() => surfaceMeshStudy(command), [command]);
+const fmt = (x: number | null) =>
+  x === null ? "—" : Number(x.toPrecision(5)).toString();
+export function SurfaceMeshView({
+  command,
+  onOpen,
+}: {
+  command: string;
+  onOpen?: OpenCommandSurface;
+}) {
+  const { levels, document, report, differential } = useMemo(
+    () => surfaceMeshStudy(command),
+    [command],
+  );
   const openMesh = useContext(StudyMeshContext);
   const [step, select] = useState(levels.length - 1);
   const [metric, measure] = useState<"K" | "H">("K");
@@ -16,29 +27,45 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
     { cells, side } = level;
   const [i, j] = fraction.map((t) => Math.round(t * (side - 1)));
   const cell = cells[i * side + j];
+  const jet = useMemo(
+    () => (cell.status === "pole" ? null : differential(cell.point)),
+    [cell, differential],
+  );
   const mesh = metric === "K" ? "meshK" : "meshH",
     error = metric === "K" ? "errorK" : "errorH";
   const key = field === "analytic" ? metric : field === "mesh" ? mesh : error;
   const limit = Math.max(0, ...cells.map((c) => Math.abs(c[key] ?? 0)));
-  const errors = report.summary.map((r) => (metric === "K" ? r.rmseK : r.rmseH));
+  const errors = report.summary.map((r) =>
+    metric === "K" ? r.rmseK : r.rmseH,
+  );
   const max = Math.max(...errors) || 1;
   const points = errors.map((e, k) => [35 + k * 115, 92 - (74 * e) / max]);
-  const move = (x: number, y: number) => probe([x / (side - 1), y / (side - 1)]);
+  const move = (x: number, y: number) =>
+    probe([x / (side - 1), y / (side - 1)]);
   const reference = report.reference;
   return (
-    <section className="surface-mesh-study" aria-label="Surface mesh comparison">
+    <section
+      className="surface-mesh-study"
+      aria-label="Surface mesh comparison"
+    >
       <h4>Curvature · {report.kind}</h4>
       <div className="sms-row">
         <label>
           Quantity{" "}
-          <select value={metric} onChange={(e) => measure(e.target.value === "K" ? "K" : "H")}>
+          <select
+            value={metric}
+            onChange={(e) => measure(e.target.value === "K" ? "K" : "H")}
+          >
             <option value="K">Gaussian K</option>
             <option value="H">Mean H</option>
           </select>
         </label>
         <label>
           Layer{" "}
-          <select value={field} onChange={(e) => show(e.target.value as typeof field)}>
+          <select
+            value={field}
+            onChange={(e) => show(e.target.value as typeof field)}
+          >
             <option value="analytic">Analytical</option>
             <option value="mesh">Discrete</option>
             <option value="error">Signed error</option>
@@ -53,8 +80,12 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
             viewBox={"0 0 " + side + " " + side}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              const bin = (x: number) => Math.min(side - 1, Math.max(0, Math.floor(x * side)));
-              move(bin((e.clientX - r.left) / r.width), side - 1 - bin((e.clientY - r.top) / r.height));
+              const bin = (x: number) =>
+                Math.min(side - 1, Math.max(0, Math.floor(x * side)));
+              move(
+                bin((e.clientX - r.left) / r.width),
+                side - 1 - bin((e.clientY - r.top) / r.height),
+              );
             }}
           >
             {cells.map((c, k) => {
@@ -70,13 +101,31 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
                   fill={
                     v === null
                       ? "#9199a5"
-                      : "hsl(" + (s < 0 ? 18 : 193) + " 78% " + (96 - 60 * Math.sqrt(Math.abs(s))) + "%)"
+                      : "hsl(" +
+                        (s < 0 ? 18 : 193) +
+                        " 78% " +
+                        (96 - 60 * Math.sqrt(Math.abs(s))) +
+                        "%)"
                   }
                 />
               );
             })}
-            <circle cx={i + 0.5} cy={side - j - 0.5} r=".55" fill="none" stroke="white" strokeWidth=".35" />
-            <circle cx={i + 0.5} cy={side - j - 0.5} r=".55" fill="none" stroke="#132432" strokeWidth=".16" />
+            <circle
+              cx={i + 0.5}
+              cy={side - j - 0.5}
+              r=".55"
+              fill="none"
+              stroke="white"
+              strokeWidth=".35"
+            />
+            <circle
+              cx={i + 0.5}
+              cy={side - j - 0.5}
+              r=".55"
+              fill="none"
+              stroke="#132432"
+              strokeWidth=".16"
+            />
           </svg>
           <small>
             −{fmt(limit)} <i /> +{fmt(limit)} · gray unavailable
@@ -90,7 +139,9 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
                 min="0"
                 max={side - 1}
                 value={k ? j : i}
-                onChange={(e) => (k ? move(i, +e.target.value) : move(+e.target.value, j))}
+                onChange={(e) =>
+                  k ? move(i, +e.target.value) : move(+e.target.value, j)
+                }
               />
             </label>
           ))}
@@ -126,14 +177,21 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
             )}
           </p>
           <small>
-            {report.periodic ? "Joined longitude" : "Open chart"} · signed error = discrete − analytical
+            {report.periodic ? "Joined longitude" : "Open chart"} · signed error
+            = discrete − analytical
           </small>
         </div>
       </div>
+      <SectionInspector jet={jet} />
       <h4>
         {metric} RMSE · {report.common} shared interior probes
       </h4>
-      <svg className="sms-trend" role="img" aria-label="Curvature convergence" viewBox="0 0 300 115">
+      <svg
+        className="sms-trend"
+        role="img"
+        aria-label="Curvature convergence"
+        viewBox="0 0 300 115"
+      >
         <path d="M10 92 H290" stroke="currentColor" opacity=".35" />
         <polyline
           points={points.map((p) => p.join(",")).join(" ")}
@@ -143,7 +201,12 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
         />
         {points.map(([x, y], k) => (
           <g key={k} onClick={() => select(k)}>
-            <circle cx={x} cy={y} r={step === k ? 5 : 3} fill={step === k ? "#df7433" : "#219ca5"} />
+            <circle
+              cx={x}
+              cy={y}
+              r={step === k ? 5 : 3}
+              fill={step === k ? "#df7433" : "#219ca5"}
+            />
             <text x={x} y={y - 8}>
               {fmt(errors[k])}
             </text>
@@ -155,7 +218,12 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
       </svg>
       <div className="sms-row">
         {levels.map((l, k) => (
-          <button type="button" aria-pressed={step === k} key={k} onClick={() => select(k)}>
+          <button
+            type="button"
+            aria-pressed={step === k}
+            key={k}
+            onClick={() => select(k)}
+          >
             {l.side} × {l.side}
           </button>
         ))}
