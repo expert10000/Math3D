@@ -5828,7 +5828,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
               beginMeshInteraction();
               const visualLength = Math.max(0.18, activeTopologyGizmo.length ?? radiusRef.current * 0.16);
               const handleStartPoint = origin.clone().addScaledVector(axis, visualLength);
-              let sectionPointer = null;
+              let sectionPointer: NonNullable<typeof topologyGizmoDragStateRef.current>["sectionPointer"] = null;
               if (activeTopologyGizmo.mode === "section") {
                 const start = handleStartPoint.clone().project(viewportCamera);
                 const along = handleStartPoint.clone().addScaledVector(axis, visualLength).project(viewportCamera);
