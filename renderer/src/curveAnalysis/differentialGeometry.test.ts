@@ -124,3 +124,12 @@ describe("Curve differential geometry field", () => {
     expect(field.uncertaintyMask.every((value) => value === 1)).toBe(true);
   });
 });
+
+it("GC-18 restarts transport after gaps and leaves the seam unresolved",()=>{
+ const field=analyzeCurveDifferentialGeometry({...circle,derivative:t=>t===Math.PI?{x:0,y:0}:circle.derivative!(t)},
+   {parameters:[0,1,Math.PI,4,2*Math.PI]});
+ expect(field.points[2].bishopNormal).toBeNull();
+ expect(field.points[3].bishopNormal).toBeTruthy();
+ expect(field.warnings.join(" ")).toMatch(/restarted/);
+ expect(field.bishopHolonomy).toBeNull();
+});
