@@ -77,3 +77,9 @@ it("pins implicit IDs in order, even after deleting an earlier object", () => {
   expect(replay.frames[3].script).toContain("as obj_3");
   expect(replay.state.objects.map((o) => o.id)).toEqual(["a", "obj_3"]);
 });
+
+it("enforces the same UTF-8 byte limit on export as the file picker", () => {
+  const { owner, steps } = example();
+  steps[1].recording!.source = "角".repeat(670000);
+  expect(() => exportHistory(owner, steps)).toThrow(/exceeds 2 MB/);
+});

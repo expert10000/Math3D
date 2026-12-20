@@ -14,7 +14,7 @@ type Frame = {
   before: string;
   after: string;
 };
-const limit = 2_000_000;
+export const constructionByteLimit = 2_000_000;
 const format = "math3d.construction.v1";
 function select(scene: SceneState, id: string | null): SceneState {
   if (id !== null && !scene.objects.some((o) => o.id === id)) throw Error("Unknown selection " + id);
@@ -97,7 +97,8 @@ export function exportHistory(scene: State, chronological: readonly CommandTrans
 }
 
 export function replayConstruction(raw: string) {
-  if (raw.length > limit) throw Error("Construction exceeds 2 MB");
+  if (raw.length > constructionByteLimit || new TextEncoder().encode(raw).byteLength > constructionByteLimit)
+    throw Error("Construction exceeds 2 MB");
   const { hash, ...data } = JSON.parse(raw);
   if (
     data.format !== format ||

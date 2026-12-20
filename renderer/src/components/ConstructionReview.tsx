@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { structuralHash } from "@math3d/core";
-import { exportHistory, exportSnapshot, replayConstruction } from "../geometry/scripting/constructionReplay";
+import {
+  constructionByteLimit,
+  exportHistory,
+  exportSnapshot,
+  replayConstruction,
+} from "../geometry/scripting/constructionReplay";
 import type { SceneOwner } from "../geometry/scripting/languageScene";
 import type { CommandTransaction } from "../geometry/scripting/languageTransaction";
 import { inspectScratch } from "../geometry/scratchIdentity";
@@ -86,7 +91,7 @@ function Exports({ owner, history, undone }: Props) {
   async function verify(file: File) {
     const id = ++generation.current;
     try {
-      if (file.size > 2000000) throw Error("Choose a construction under 2 MB");
+      if (file.size > constructionByteLimit) throw Error("Choose a construction under 2 MB");
       const result = replayConstruction(await file.text());
       if (id !== generation.current) return;
       setCheck(
