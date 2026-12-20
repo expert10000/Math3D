@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {stageLabDraft} from "../kernel/labDraft";
-import {parseGraph2DExpression,structuralHash,prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
+import {graphReview} from "../kernel/graphReview";
+import {prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./GraphCommandView.css";
 
@@ -48,9 +49,7 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
   const t="min" in layer?fraction===1?layer.max:layer.min+(layer.max-layer.min)*fraction:0;
   const probe=active.plan?.probe(t);
   const slider=plot.control;
-  const draft=layer.kind==="Plot"&&parseGraph2DExpression(layer.expressions[1]).ok?{
-    formula:layer.expressions[1],domain:{min:layer.min,max:layer.max,includeMin:true,includeMax:true}
-  }:undefined;
+  const review=graphReview(current,selected,active.color);
   return <section className="graph-command" aria-label="Graph preview">
     <h4>Graphics · {rows.length} {rows.length===1?"layer":"layers"}</h4>
     {frame?<svg viewBox="0 0 560 300" role="img" aria-label="Native graph with equal axis scales">
@@ -94,10 +93,10 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
         <input aria-label="Curve probe" type="range" min="0" max="1" step=".005" value={fraction} onChange={e=>move(Number(e.target.value))}/></label>
       <output aria-label="Curve values">Point {pair(probe.point)} · Tangent {pair(probe.tangent)}</output>
       <button type="button" onClick={()=>recordStudy("Graph probe",{source:plot.source,control,selected,t},probe)}>Save graph probe</button>
-      {onGraph&&(draft?<button type="button" onClick={()=>{
-        stageLabDraft("graph",{...draft,jobId:structuralHash(draft)});
+      {onGraph&&(review.value?<button type="button" onClick={()=>{
+        stageLabDraft("graph",review.value);
         onGraph();
-      }}>Review curve in Graph</button>:<p>Graph review requires a supported explicit function of x.</p>)}
+      }}>Review curve in Graph</button>:<p>Graph review unavailable. {review.error}</p>)}
     </div>:"points" in layer?<p>{layer.points.map(pair).join(" · ")}</p>:
       "center" in layer?<p>Center {pair(layer.center)} · Radius {fmt(layer.radius)}</p>:null}
   </section>;
