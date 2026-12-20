@@ -27,3 +27,10 @@ it("GC-56 excludes exterior and refuses ambiguous holes", () => {
   expect(labelCells(integrateRegion(bounds("x*y"), "positive")).holes).toBeNull();
   expect(labelCells(integrateRegion(bounds("x"), "positive")).holes).toBe(0);
 });
+import {componentEdges} from "./regionTopology"
+it("GC-57 associates exposed walls with each connected component",()=>{
+ const r=integrateRegion(bounds("x^2-1"),"positive")
+ const {parts,labels}=labelCells(r)
+ expect(parts.map(p=>p.centroid)).toEqual([[-1.5,0],[1.5,0]])
+ expect(new Set(componentEdges(r,labels))).toEqual(new Set([1,2]))
+})

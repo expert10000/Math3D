@@ -53,3 +53,11 @@ export function labelCells({ mask, grid, measures, world }: Region) {
     chi: measures.pinch ? null : components - holes,
   };
 }
+
+// For each directed boundary edge, the incident occupied cell is on the left.
+export function componentEdges({edges,grid}:Region,labels:Int32Array){
+ return edges.map(({a:[x,y],b:[u,v]})=>{
+ const i=Math.floor((x+u-v+y)/2),j=Math.floor((y+v+u-x)/2)
+ return labels[j*grid+i]
+ })
+}
