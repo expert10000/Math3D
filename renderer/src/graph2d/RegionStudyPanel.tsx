@@ -1,3 +1,5 @@
+import { labelCells, traceLoops } from "./regionTopology";
+import { regionOps, type Combination } from "./regionBoolean";
 import { useContext, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { StudyMeshContext } from "../mesh/StudyMeshContext";
@@ -29,9 +31,13 @@ function RegionReview({
   const [error, warn] = useState("");
   const { summary, measures: m, world, edges, reference, sign, grid } = region;
   const box = summary.window,
-    bounds = summary[sign],
+    bounds = region.areaBounds,
     w = box.xmax - box.xmin,
     h = box.ymax - box.ymin;
+  const cells = useMemo(() => labelCells(region), [region]);
+  const loops = useMemo(() => traceLoops(region, cells), [region, cells]);
+  const ring = loops.find((l) => l.path.includes(edge));
+  const part = ring && cells.parts[ring.component - 1];
   const line = edges[edge];
   const paths = useMemo(
     () =>
@@ -61,6 +67,13 @@ function RegionReview({
     >
       <h4>
         {summary.source} {sign === "negative" ? "<" : ">"} 0
+        {region.combination &&
+          " " +
+            region.combination.operation +
+            " (" +
+            region.combination.source +
+            (region.combination.sign === "negative" ? " < " : " > ") +
+            "0)"}
       </h4>
       <p>
         Window [{box.xmin}, {box.xmax}] × [{box.ymin}, {box.ymax}] · {grid} × {grid} grid
@@ -88,8 +101,31 @@ function RegionReview({
       <small>
         Adaptive rectangles · {m.probes} midpoint tests near uncertain cells. Only the area bounds are
         certified.
-        {summary.limited && " Subdivision budget reached."}
+        {region.limited && " Subdivision budget reached."}
       </small>
+      <p>
+        Sampled topology · components {cells.components} · holes {cells.holes ?? "ambiguous"} · χ{" "}
+        {cells.chi ?? "—"}
+      </p>
+      {ring && part && (
+        <>
+          <label>
+            Boundary loop{" "}
+            <select value={loops.indexOf(ring)} onChange={(e) => select(loops[+e.target.value].path[0])}>
+              {loops.map((l, i) => (
+                <option key={i} value={i}>
+                  {i + 1} · {l.signedArea > 0 ? "Outer" : "Hole"} · component {l.component}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            Signed area {fmt(ring.signedArea)} · length {fmt(ring.length)} {ring.clipped ? "· clipped" : ""}
+            <br />
+            Component {part.id} · area {fmt(part.area)} · centroid {pair(part.centroid)}
+          </p>
+        </>
+      )}
       {line && (
         <>
           <svg
@@ -108,6 +144,22 @@ function RegionReview({
                 vectorEffect="non-scaling-stroke"
               />
             ))}
+            {ring && loops.length > 1 && (
+              <path
+                d={
+                  ring.path
+                    .map((k, i) => {
+                      const [x, y] = edges[k].a;
+                      return (i ? "L" : "M") + x * w + " " + (grid - y) * h;
+                    })
+                    .join("") + "Z"
+                }
+                fill="none"
+                stroke="#ad3870"
+                strokeWidth="3"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             {m.centroid && (
               <circle
                 cx={(m.centroid[0] - box.xmin) * grid}
@@ -222,7 +274,21 @@ function RegionReview({
 
 export function RegionStudyPanel({ bounds }: { bounds: ReturnType<typeof boundImplicitArea> }) {
   const [sign, choose] = useState<"negative" | "positive">("negative");
-  const region = useMemo(() => integrateRegion(bounds, sign), [bounds, sign]);
+  const [operation, setOp] = useState<"single" | Combination["operation"]>("single");
+  const [source, edit] = useState("4*x^2+4*y^2-1");
+  const [second, setSecond] = useState<Combination["sign"]>("negative");
+  const result = useMemo(() => {
+    try {
+      return integrateRegion(
+        bounds,
+        sign,
+        operation === "single" ? undefined : { source, sign: second, operation },
+      );
+    } catch (e) {
+      return String(e);
+    }
+  }, [bounds, sign, source, operation, second]);
+
   return (
     <>
       <label>
@@ -235,7 +301,42 @@ export function RegionStudyPanel({ bounds }: { bounds: ReturnType<typeof boundIm
           <option value="positive">F &gt; 0</option>
         </select>
       </label>
-      <RegionReview key={sign} region={region} />
+      <label>
+        Set operation{" "}
+        <select value={operation} onChange={(e) => setOp(e.target.value as typeof operation)}>
+          <option value="single">F only</option>
+          {regionOps.map((op) => (
+            <option key={op} value={op}>
+              {op === "difference" ? "Difference (F minus G)" : op}
+            </option>
+          ))}
+        </select>
+      </label>
+      {operation !== "single" && (
+        <>
+          <label>
+            Polynomial G(x,y) <input maxLength={1024} value={source} onChange={(e) => edit(e.target.value)} />
+          </label>
+          <label>
+            Second sign{" "}
+            <select
+              value={second}
+              onChange={(e) => setSecond(e.target.value === "positive" ? "positive" : "negative")}
+            >
+              <option value="negative">G &lt; 0</option>
+              <option value="positive">G &gt; 0</option>
+            </select>
+          </label>
+        </>
+      )}
+      {typeof result === "string" ? (
+        <p role="alert">{result}</p>
+      ) : (
+        <RegionReview
+          key={JSON.stringify([bounds.summary, sign, operation, source, second])}
+          region={result}
+        />
+      )}
     </>
   );
 }
