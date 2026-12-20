@@ -179,7 +179,7 @@ import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
 import { loadGraph2DPresetCatalog } from "./loadGraph2DPresetCatalog";
 import { graph2DNearbySpatialValues, graph2DSpatialHoverIndex, graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
-import { graphReportResultCurrent, type GraphReportResult, type GraphReportTarget } from "@math3d/core";
+import { graphReportResultCurrent, graphReportSingularityEvents, inspectGraphReportSingularity, type GraphReportResult, type GraphReportTarget } from "@math3d/core";
 import { GraphReportPlotOverlay, type GraphReportPlotLocation } from "./GraphReportPlotOverlay";
 import { Graph2DReport } from "./Graph2DReport";
 import { Graph2DExportDialog } from "./Graph2DExportDialog";
@@ -3703,12 +3703,17 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const probeMarkers = useMemo(() => parameterPreviewActive ? [] :
     projectGraph2DProbeMarkers({ ...document, display: renderedDisplay }, size, probeContext),
   [document, renderedDisplay, size, parameterPreviewActive, probeContext]);
-  const locateReportResult = (result: Pick<GraphReportResult, "source" | "method" | "segments">, target: GraphReportTarget) => {
+  const locateReportResult = (result: Pick<GraphReportResult, "source" | "method" | "segments"> | GraphReportResult, target: GraphReportTarget) => {
     if (!graphReportResultCurrent(document, result)) { setToolHint("Report result is historical; recompute before locating."); return; }
     const object = document.source.objects.find(o => o.id === target.objectId);
     if (!object) { setToolHint("Report source object is missing."); return; }
+    const singularityResult = "operation" in result && result.operation === "parametric-singularities" ? result : null;
+    const event = singularityResult ? graphReportSingularityEvents(document, singularityResult)[singularityResult.targets.indexOf(target)] : null;
+    const inspection = singularityResult && event ? inspectGraphReportSingularity(document, singularityResult, event.id) : null;
+    if (singularityResult && !inspection) { setToolHint("Singularity evidence is unavailable, hidden or requires recomputation."); return; }
     const sourcePoints = series.find(s => s.objectId === target.objectId)?.artifact.segments.flatMap(s => s.points) ?? [];
-    const points = target.point ? [target.point] : result.segments.length ? result.segments.flatMap(s => s.points) :
+    const points = inspection?.event.kind === "retraced-segment" ? inspection.paths.flatMap(p => p.points).filter(p => (viewport.xScale !== "log10" || p.x > 0) && (viewport.yScale !== "log10" || p.y > 0)) :
+      target.point ? [target.point] : result.segments.length ? result.segments.flatMap(s => s.points) :
       sourcePoints.filter(p => !target.interval || (object.kind === "polar" || object.kind === "parametric" ? p.parameter !== undefined && p.parameter >= target.interval.min && p.parameter <= target.interval.max : p.x >= target.interval.min && p.x <= target.interval.max));
     if (!points.length) { setToolHint("No current sampled region is available for this report result."); return; }
     try {
@@ -3716,9 +3721,14 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         yMin = Math.min(...points.map(p => p.y)), yMax = Math.max(...points.map(p => p.y));
       const padX = Math.max((xMax - xMin) * .1, (viewport.xMax - viewport.xMin) * .04),
         padY = Math.max((yMax - yMin) * .1, (viewport.yMax - viewport.yMin) * .04);
-      onViewportCommit?.(fitGraph2DViewport({ xMin: xMin - padX, xMax: xMax + padX, yMin: yMin - padY, yMax: yMax + padY }, size, viewport.aspect, .1, viewport));
+      // Log axes cannot frame nonpositive coordinates or pad across zero.
+      const bounds = { xMin: viewport.xScale === "log10" ? Math.max(xMin / 1.15, 1e-100) : xMin-padX,
+        xMax: viewport.xScale === "log10" ? Math.min(xMax * 1.15, 1e100) : xMax+padX,
+        yMin: viewport.yScale === "log10" ? Math.max(yMin / 1.15, 1e-100) : yMin-padY,
+        yMax: viewport.yScale === "log10" ? Math.min(yMax * 1.15, 1e100) : yMax+padY };
+      onViewportCommit?.(fitGraph2DViewport(bounds, size, viewport.aspect, .1, viewport));
       onSelectionCommit?.(target.point && object.kind === "explicit-cartesian" ? { objectId: object.id, probe: { objectId: object.id, ...target.point } } : { objectId: object.id, probe: null });
-      setReportLocation({ source: result.source, target, segments: result.segments, method: result.method });
+      setReportLocation({ source: result.source, target, segments: result.segments, method: result.method, ...(singularityResult && inspection ? { singularity: { result: singularityResult, inspection } } : {}) });
       setLockedInspectionPoint(null); setHoverPoint(null); setTouchInspectionPoint(null);
       requestAnimationFrame(() => viewerRef.current?.focus());
     } catch (e) { setToolHint(`Cannot frame report result with these axis policies: ${(e as Error).message}`); }
@@ -5500,7 +5510,19 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
               data-object-id={value.objectId} data-complete={value.complete} aria-hidden="true"
               style={{ left: screen.x, top: screen.y, borderColor: value.color }} />;
         })}
-        <GraphReportPlotOverlay document={document} location={reportLocation} size={size} viewport={viewport} onDismiss={() => setReportLocation(null)} />
+        <GraphReportPlotOverlay document={document} location={parameterPreviewActive ? null : reportLocation} size={size} viewport={viewport} onDismiss={() => setReportLocation(null)}
+          onSelectEvent={eventId => {
+            const result = reportLocation?.singularity?.result;
+            if (!result) return;
+            const index = graphReportSingularityEvents(document, result).findIndex(e => e.id === eventId);
+            if (index >= 0 && result.targets[index]) locateReportResult(result, result.targets[index]!);
+          }}
+          onSelectBranch={branchIndex => {
+            const selected = reportLocation?.singularity;
+            if (!selected) return;
+            const inspection = inspectGraphReportSingularity(document, selected.result, selected.inspection.event.id, branchIndex);
+            if (inspection) setReportLocation(old => old && { ...old, singularity: { result: selected.result, inspection } });
+          }} />
         {spatialHoverValues[0] && !dragRef.current && status === "ready" &&
           <span className="graph2d-spatial-hover-marker" data-testid={spatialHoverValues[0].kind === "phase-portrait" ?
             "graph2d-phase-hover-marker" : "graph2d-spatial-hover-marker"} aria-hidden="true"
@@ -5764,7 +5786,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
-      <Graph2DReport open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch} analyses={exportAnalyses.analyses} context={probeContext}
+      <Graph2DReport open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
+        singularityFocus={reportLocation?.singularity && graphReportResultCurrent(document,reportLocation) ? {resultId:reportLocation.singularity.result.id,eventId:reportLocation.singularity.inspection.event.id}:undefined} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
         onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);
           if (p && graph2DPinnedProbeState(document, p, probeContext) === "current") locateReportResult({ source: document.identity, method: "checked saved probe", segments: [] }, { label: p.label, objectId: p.objectId, point: { x: p.x, y: p.y } }); }}
