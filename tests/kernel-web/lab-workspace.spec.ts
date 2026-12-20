@@ -597,6 +597,10 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
       await area.getByRole("button",{name:"Bound region area"}).click();
       const bounds=area.getByRole("region",{name:"Area bounds"});
       await expect(bounds.getByRole("img",{name:"Polynomial sign cells"})).toBeVisible();
+      await expect(bounds).toContainText("Centroid (0, 0)");
+      await bounds.getByRole("button",{name:"Extrude region"}).click();
+      await expect(bounds).toContainText("Analytical volume 6.283185");
+      await expect(bounds.getByText("Open extrusion in Mesh")).toBeVisible();
       const areaDownload=page.waitForEvent("download");
       await bounds.getByText("Save area evidence").click();
       const areaPath=await (await areaDownload).path();
@@ -626,4 +630,38 @@ test("GC-12 distinguishes exact length from traversal estimates",async({page})=>
     await cell.getByRole("button",{name:"Run native command"}).click();
     await expect(cell.getByLabel("Command result")).toContainText(text);
   }
+});
+
+test("GC-54 saves a Graph region, opens its mesh and reconstructs it after a cold reload",async({page})=>{
+  async function openStudy(){
+    await page.getByTestId("workspace-nav-graphs").click();
+    const menu=page.locator(".graph2d-toolbar-menu:visible");
+    await menu.locator("summary").first().click();
+    await menu.getByRole("button",{name:"Region study",exact:true}).click();
+    return page.getByRole("dialog",{name:"Implicit region study"});
+  }
+  const dialog=await openStudy();
+  await dialog.getByLabel("Polynomial F(x,y)").fill("4*(x-1)^2+y^2-1");
+  await dialog.getByText("Measure region",{exact:true}).click();
+  await expect(dialog).toContainText("Centroid (1, 0)");
+  await dialog.getByLabel("Boundary edge").press("ArrowRight");
+  await dialog.getByLabel("Extrusion height").fill("3");
+  await dialog.getByText("Extrude region",{exact:true}).click();
+  await expect(dialog).toContainText("Analytical volume 4.712389");
+  const download=page.waitForEvent("download");
+  await dialog.getByText("Save region study").click();
+  const path=await (await download).path();
+  const before=await dialog.getByRole("region",{name:"Region measurements"}).innerText();
+  await dialog.getByText("Open extrusion in Mesh").click();
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
+  await page.reload();
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const reopened=await openStudy();
+  await reopened.getByLabel("Open region study").setInputFiles(path!);
+  await expect(reopened).toContainText("Verified study and rebuilt extrusion");
+  expect(await reopened.getByRole("region",{name:"Region measurements"}).innerText()).toBe(before);
+  await expect(reopened.getByLabel("Boundary edge")).toHaveValue("1");
+  await expect(reopened.getByLabel("Extrusion height")).toHaveValue("3");
+  await reopened.getByText("Open extrusion in Mesh").click();
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
 });

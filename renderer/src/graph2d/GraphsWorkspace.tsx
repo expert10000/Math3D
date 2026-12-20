@@ -1,3 +1,4 @@
+import { RegionStudyDialog } from "./RegionStudyPanel";
 import {TraceInspector} from "./TraceInspector";
 import {PlaneCurveEvidence} from "./PlaneCurveEvidencePanel";
 import {dragBounds} from "./inspectorIntervals";
@@ -4914,6 +4915,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <details className="graph2d-toolbar-menu"><summary>More</summary><div className="graph2d-toolbar-menu-content">
               {!presentation && <div className="graph2d-toolbar-group" role="group" aria-label="Scientific labs">
                 <span>Scientific labs</span>
+                <RegionStudyDialog />
                 {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) =>
                   <button type="button" key={id} aria-expanded={scienceLab === id} data-testid={`graph2d-${id}-lab-open`}
                     aria-controls={scienceLab === id ? panelId : undefined}

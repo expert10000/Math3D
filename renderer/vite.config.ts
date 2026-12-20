@@ -161,6 +161,11 @@ export default defineConfig({
           if (mod.endsWith("/src/surfacePanels.tsx")) return "surface-panels";
           if (mod.endsWith("/src/surfacePanelShared.tsx")) return "surface-panel-shared";
 
+          // Both Mesh and Services register providers at startup. The registry
+          // must be initialized before either feature executes its module body.
+          if (mod.endsWith("/src/features/computeCenter/scientificJobTelemetry.ts")) return "shared-telemetry";
+          if (mod.endsWith("/src/mesh/StudyMeshContext.ts")) return "study-mesh-context";
+
           // Shared document definitions must initialize before feature singletons.
           // Resource transfer makes Graph and Mesh depend on the same core types;
           // allowing Rollup to absorb them into a UI feature creates an init cycle.

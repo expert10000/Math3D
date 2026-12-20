@@ -1,3 +1,4 @@
+import { RegionStudyPanel } from "./RegionStudyPanel";
 import { useState } from "react";
 import { boundImplicitArea, verifyImplicitArea, type AreaWindow } from "./implicitArea";
 const labels = [
@@ -87,6 +88,7 @@ function AreaResult({ result }: { result: ReturnType<typeof boundImplicitArea> }
         />
       </label>
       {message && <p role="status">{message}</p>}
+      <RegionStudyPanel bounds={result} />
     </section>
   );
 }
