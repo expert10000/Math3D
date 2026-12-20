@@ -1,9 +1,25 @@
+import { densityFromState, reduceDensity } from "./quantumDensity";
+import { evolveSpectralState } from "./spectralDynamics";
 import { hermitianSpectrum, spectralExponential } from "./spectralDynamics";
 import { parseLanguage } from "./languageParser";
 import type { ScientificValue } from "./languageValues";
 import { runNumericCommand } from "./nativeNumericCommands";
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DDensityMatrix", ["state", "{1,0}", 1, "Unit vector, real or complex pairs, dimension 1–16"]],
+  [
+    "M3DPartialTrace",
+    [
+      "rho,dA,keep",
+      "M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}],2,1",
+      3,
+      "Bipartite density, keep 1 for A or 2 for B",
+    ],
+  ],
+  [
+    "M3DEvolveState",
+    ["H,state,time", "PauliMatrix[1],{1,0},Pi/2", 3, "Hermitian Hamiltonian, positive time, hbar=1"],
+  ],
   ["Eigensystem", ["H", "{{2,1},{1,2}}", 1, "Hermitian matrices, descending absolute eigenvalue"]],
   ["Eigenvectors", ["H", "PauliMatrix[2]", 1, "Hermitian matrices, eigenvectors in rows"]],
   ["MatrixExp", ["H", "DiagonalMatrix[{0,1}]", 1, "Hermitian, maximum absolute row sum 64"]],
@@ -50,6 +66,27 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DDensityMatrix": {
+      const { matrix, trace, purity, residual } = densityFromState(arg(0));
+      return result(matrix, {
+        trace,
+        purity,
+        residual,
+        dimension: matrix.length,
+        basis: "computational, most significant factor first",
+      });
+    }
+    case "M3DPartialTrace": {
+      const { a, b, dA, dB } = reduceDensity(arg(0), num(1)),
+        keep = num(2);
+      if (keep !== 1 && keep !== 2) throw Error("Keep subsystem 1 or 2");
+      const { matrix, purity, trace } = keep === 1 ? a : b;
+      return result(matrix, { dA, dB, keep, purity, trace, basis: "a*dB+b" });
+    }
+    case "M3DEvolveState": {
+      const { samples, ...checks } = evolveSpectralState(arg(0), arg(1), num(2), 17);
+      return result(samples.at(-1), checks);
+    }
     case "Eigensystem":
     case "Eigenvectors": {
       const s = hermitianSpectrum(arg(0)),

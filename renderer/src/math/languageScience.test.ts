@@ -15,3 +15,12 @@ it("L37 checks Hermitian residuals, complex adjoints and the independent exponen
   expect(sci("MatrixExp[DiagonalMatrix[{0,1}]]").data[1][1][0]).toBeCloseTo(Math.E);
   expect(() => run("Eigenvectors[{{1,1},{0,1}}]")).toThrow();
 });
+it("L38 preserves basis, purity, trace and norm", () => {
+  expect(sci("M3DDensityMatrix[{1,0}]").data[0][0]).toEqual([1, 0]);
+  expect(sci("M3DPartialTrace[M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}],2,2]").evidence.purity).toBeCloseTo(
+    0.5,
+  );
+  expect(sci("M3DEvolveState[PauliMatrix[1],{1,0},Pi/2]").data.probabilities[1]).toBeCloseTo(1);
+  expect(() => run("M3DDensityMatrix[{1,1}]")).toThrow();
+  expect(() => run("M3DPartialTrace[DiagonalMatrix[{2,-1,0,0}],2,1]")).toThrow();
+});
