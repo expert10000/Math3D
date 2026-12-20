@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graph2DPublicationCSVCell,
+import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graphReportCsv,
   GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportSingularityEvents, graph2DSingularityLoopChoices, prepareGraphReportSingularityLoop,
   type ParametricSingularityEvent, type SingularityLoopChoice, graphReportAlgorithmWarning, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
   type Graph2DDocument, type Graph2DProbeContext, type Graph2DPublicationTable, type Math3DProject,
@@ -104,9 +104,9 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
   return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
     {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
-export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, context, project, onSaveReport, onDeleteReport,
+export function Graph2DReport({ open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
-  open: boolean; document: Graph2DDocument; selectionEpoch?: number; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
+  open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
   onClose: () => void; onSelect: (id: string) => void; onAnalyze: () => void; onExport: () => void;
   onLocate?: (result: GraphReportResult, target: GraphReportTarget) => void;
@@ -181,6 +181,14 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     }
     setFocusedResult(result.id); setFocusedRow(row); setCategory("All evidence"); setQuery(""); setTab("Analysis");
   }, [open, plotSelection]);
+  useEffect(() => {
+    if (!open || !singularityFocus) return;
+    const result=current.find(r=>r.id===singularityFocus.resultId);
+    if (!result) return;
+    const row=graphReportSingularityEvents(document,result).findIndex(e=>e.id===singularityFocus.eventId);
+    if(row<0) return;
+    setFocusedResult(result.id);setFocusedRow(row);setCategory("All evidence");setQuery("");setTab("Analysis");
+  }, [open,singularityFocus?.resultId,singularityFocus?.eventId]);
   useEffect(() => { if (!focusedResult || tab !== "Analysis") return;
     const timer = setTimeout(() => { const card = ref.current?.querySelector(`[data-result-id="${CSS.escape(focusedResult)}"]`);
       (card?.querySelector('[data-row-selected="true"]') ?? card)?.scrollIntoView({ block: "nearest" }); }, 50);
@@ -295,37 +303,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     <div className="graph2d-report-actions" id="graph-report-file-actions"><label>Report name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>
       <button disabled={saving || queue.busy} onClick={() => void save()}>{saving ? "Saving…" : "Save to Project"}</button>
       <button onClick={() => void buildSnapshot().then(s => download("graph-report.json", JSON.stringify(s, null, 2), "application/json")).catch(e => setNotice(e.message))}>JSON</button>
-      <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => {
-        const warning = graphReportAlgorithmWarning(r), status = warning ? "recorded; rerun required" : r.status;
-        r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")]));
-        if (["parametric-area", "parametric-length"].includes(r.operation)) rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
-        if (warning) rows.push([r.label, r.source.structuralHash, status, "algorithm validity", warning]);
-        else if (["parametric-area", "parametric-length"].includes(r.operation)) {
-          rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
-          r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-        if (r.operation==="parametric-singularity-loop" && r.publication) {
-          rows.push([r.label,r.source.structuralHash,status,"parent event and scan link",JSON.stringify(r.settings.singularityLoop)]);
-          rows.push([r.label,r.source.structuralHash,status,"measurement provenance",JSON.stringify(r.publication.publication.summary)]);
-          r.publication.publication.diagnostics.forEach(d=>rows.push([r.label,r.source.structuralHash,status,`diagnostic ${d.code}`,d.message]));
-        }
-        if (["parametric-self-crossings", "parametric-singularities"].includes(r.operation) && r.publication) {
-          if (r.operation === "parametric-singularities") {
-            rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication.publication.provenance.operation.algorithmVersion ?? "unverified"]);
-            rows.push([r.label, r.source.structuralHash, status, "coverage", JSON.stringify(r.publication.publication.summary.coverage ?? null)]);
-            rows.push([r.label, r.source.structuralHash, status, "event evidence", JSON.stringify(r.publication.publication.summary.events ?? [])]);
-          }
-          rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
-          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-        if (r.operation === "area-between" && r.publication) {
-          rows.push([r.label, r.source.structuralHash, status, "area settings", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
-          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-      });
-        const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
-        if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
-        download("graph-report.csv", csv, "text/csv"); }}>CSV</button>
+      <button onClick={() => { try { download("graph-report.csv", graphReportCsv(current), "text/csv"); } catch (e) { setNotice((e as Error).message); } }}>CSV</button>
       <button onClick={() => setTab("Publication")}>Publication preview</button><button onClick={onExport}>Graph image/data export</button></div>
     {notice && <p role="status">{notice}</p>}
     <div className="graph2d-report-summary"><span>{document.source.objects.length} scene objects</span><span>{current.length} current report results</span>

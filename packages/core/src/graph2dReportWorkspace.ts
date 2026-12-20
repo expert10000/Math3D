@@ -11,7 +11,7 @@ import { evaluateGraph2DExpression } from "./graph2dExpression";
 import { previewGraph2DParameterValues } from "./graph2dParameters";
 import { sampleGraph2DExplicit, type Graph2DSampleSegment } from "./graph2dSampling";
 import { escapeGraph2DPublicationText, type Graph2DPublicationTable } from "./graph2dPublication";
-import { graph2DPublicationAnalysisTable } from "./graph2dPublication";
+import { graph2DPublicationCSVCell, graph2DPublicationAnalysisTable } from "./graph2dPublication";
 import { computeGraphReportExtension } from "./graph2dReportAnalysis";
 import type { Graph2DPointRow } from "./graph2dPointSeries";
 import type { Graph2DRegressionModel } from "./graph2dRegression";
@@ -306,4 +306,40 @@ export function graphReportPublicationHtml(input: ProjectGraphReport): string {
   const report = parseProjectGraphReport(input), escape = escapeGraph2DPublicationText;
   const selected = report.results.filter(r => report.layout.resultIds.includes(r.id));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${escape(report.layout.title)}</title><style>@page{size:A4 ${report.layout.orientation};margin:16mm}body{font:14px/1.5 system-ui;color:#172d47;max-width:1000px;margin:auto;padding:20px}img{width:100%;max-height:380px;object-fit:contain}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:6px;border-bottom:1px solid #cbd5e1}section{margin:24px 0}article,figure,tr,.result-intro{break-inside:avoid}h1,h2,h3,figcaption{break-after:avoid}h2{font-size:20px;border-top:2px solid #cbd5e1;padding-top:12px}th,td{overflow-wrap:anywhere;vertical-align:top}th{min-width:3ch}td{font-variant-numeric:tabular-nums}.study-table th,.study-table td{min-width:6ch}.study-notes{font-size:11px}thead{display:table-header-group}tfoot{display:table-footer-group}figure{margin:16px 0}footer{font-size:11px;border-top:1px solid #cbd5e1;padding-top:10px}p,li{orphans:3;widows:3}code,p{overflow-wrap:anywhere}h1{font-size:28px}.annotation{white-space:pre-wrap;border-left:3px solid #2563eb;padding:12px}@media screen{html{background:#e2e8f0}body{box-sizing:border-box;background:white;max-width:100%;width:${report.layout.orientation === "portrait" ? "210mm" : "297mm"};padding:16mm;box-shadow:0 2px 16px #94a3b8}}@media print{body{padding:0;font-size:10pt}table{font-size:8pt}img{max-height:85mm}a{color:inherit}}</style></head><body><h1>${escape(report.layout.title)}</h1><p>${escape(report.name)} · ${new Date(report.createdAt).toISOString()}</p><p>Source ${escape(report.source.id)} · r${report.source.revision}<br><code>${escape(report.source.structuralHash)}</code></p><p>Declared units: x ${escape(report.units.x)} · y ${escape(report.units.y)}. No dimensional conversion is inferred.</p>${report.figure ? `<figure><img src="${report.figure}" alt="Saved Graph figure snapshot"><figcaption>Saved sampled figure; numerical results below retain their own method and settings.</figcaption></figure>` : "<p>No figure snapshot was available within the image budget.</p>"}${report.layout.annotation ? `<p class="annotation">${escape(report.layout.annotation)}</p>` : ""}${selected.map(r => `<section><div class="result-intro"><h2>${escape(r.label)}</h2><p>${escape(graphReportAlgorithmWarning(r) ? "recorded — rerun required" : r.status)} · ${escape(r.method)}</p><p>Bounds [${r.settings.min}, ${r.settings.max}], tolerance ${r.settings.tolerance}, evaluation budget ${r.settings.maxEvaluations}</p></div>${graphReportAlgorithmWarning(r) ? `<p role="note"><strong>${escape(graphReportAlgorithmWarning(r) ?? "")}</strong></p>` : ""}<ul>${r.warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>${reportStudySvg(r)}${reportTableHtml(r)}</section>`).join("")}<footer>Read-only numerical evidence. Source changes make this report historical. Approximate results and estimated errors are not mathematical certification.</footer></body></html>`;
+}
+
+/** Exact CSV projection shared by desktop and browser report exports. Retains the
+ * source and algorithm warning for historical numerical versions. */
+export function graphReportCsv(results: readonly GraphReportResult[]): string {
+  const rows = [["result", "source", "status", "field", "value"]]; results.forEach(r => {
+        const warning = graphReportAlgorithmWarning(r), status = warning ? "recorded; rerun required" : r.status;
+        r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")]));
+        if (["parametric-area", "parametric-length"].includes(r.operation)) rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
+        if (warning) rows.push([r.label, r.source.structuralHash, status, "algorithm validity", warning]);
+        else if (["parametric-area", "parametric-length"].includes(r.operation)) {
+          rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
+          r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
+        if (r.operation==="parametric-singularity-loop" && r.publication) {
+          rows.push([r.label,r.source.structuralHash,status,"parent event and scan link",JSON.stringify(r.settings.singularityLoop ?? null)]);
+          rows.push([r.label,r.source.structuralHash,status,"measurement provenance",JSON.stringify(r.publication.publication.summary)]);
+          r.publication.publication.diagnostics.forEach(d=>rows.push([r.label,r.source.structuralHash,status,`diagnostic ${d.code}`,d.message]));
+        }
+        if (["parametric-self-crossings", "parametric-singularities"].includes(r.operation) && r.publication) {
+          if (r.operation === "parametric-singularities") {
+            rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication.publication.provenance.operation.algorithmVersion ?? "unverified"]);
+            rows.push([r.label, r.source.structuralHash, status, "coverage", JSON.stringify(r.publication.publication.summary.coverage ?? null)]);
+            rows.push([r.label, r.source.structuralHash, status, "event evidence", JSON.stringify(r.publication.publication.summary.events ?? [])]);
+          }
+          rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
+          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
+        if (r.operation === "area-between" && r.publication) {
+          rows.push([r.label, r.source.structuralHash, status, "area settings", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
+          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
+      });
+        const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
+    if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) throw new RangeError("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope.");
+    return csv;
 }

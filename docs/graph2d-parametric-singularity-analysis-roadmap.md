@@ -288,3 +288,5 @@ Release evidence: before/after old regression outputs; analytical fixture manife
 
 - [PS-01–PS-05 initial native evidence](graph2d-parametric-singularity-ps01-05-evidence.md).
 - [PS-06–PS-09 expansion and Graph Report evidence](graph2d-parametric-singularity-ps06-09-evidence.md).
+
+- [PS-10–PS-12 inspection, linked traversal and qualification evidence](graph2d-parametric-singularity-ps10-12-evidence.md).

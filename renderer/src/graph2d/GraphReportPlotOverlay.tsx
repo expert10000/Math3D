@@ -51,7 +51,7 @@ export function GraphReportPlotOverlay({ document, location, size, viewport, onD
             aria-label={`Locate ${e.kind} (${e.parameters.join(", ")})${candidate?" candidate":""}`}
             className="graph2d-singularity-marker" onPointerDown={e=>e.stopPropagation()} onClick={ev=>{ev.stopPropagation();onSelectEvent?.(e.id);}}
             onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();ev.stopPropagation();onSelectEvent?.(e.id);}}}>
-            <title>{e.kind} · {candidate?"candidate":"numerically supported"} · t={e.parameters.join(", ")}</title>
+            <title>{`${e.kind} · ${candidate?"candidate":"numerically supported"} · t=${e.parameters.join(", ")}`}</title>
             {active && <circle r="13" fill="none" stroke={c} strokeWidth="2.5"/>}
             <g fill="#fff" stroke={c} strokeWidth="2.5" strokeDasharray={candidate?"3 2":undefined}>
               {shape === "triangle" ? <path d="M0 -8L8 7H-8Z"/> : shape === "diamond" ? <path d="M0 -8L8 0L0 8L-8 0Z"/> : shape === "square" ? <rect x="-7" y="-7" width="14" height="14"/> : <circle r="7"/>}
