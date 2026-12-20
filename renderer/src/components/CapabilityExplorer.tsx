@@ -1,3 +1,4 @@
+import {comparisonIds,compareLanguage} from "../kernel/languageComparison";
 import {LanguageEvidence} from "./LanguageEvidence";
 import {wolframCatalog} from "../kernel/wolframCatalog";
 import React,{useEffect,useRef,useState,useSyncExternalStore} from "react";
@@ -12,6 +13,7 @@ import {unavailable} from "../kernel/providerComparison";
 const methods=[...new Set(Object.values(capabilities).flat())].sort();
 export function CapabilityExplorer(){
   const {policy,inventory}=useSyncExternalStore(subscribeRuntime,runtimeSnapshot,runtimeSnapshot);
+  const [prior,remember]=useState<Awaited<ReturnType<typeof compareLanguage>>>();
   const [method,setMethod]=useState<Method>("differentiate"),[text,setText]=useState("x^3 - 3*x + 1");
   const [domain,setDomain]=useState<"real"|"positive">("real");
   const [provider,setProvider]=useState<Provider>("native");
@@ -65,6 +67,17 @@ export function CapabilityExplorer(){
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     } catch(error) { setResult(String(error)); }
   }
+  async function compare(id:string,replay=false){
+    job.current?.abort();
+    const c=new AbortController();job.current=c;setRecord(undefined);setResult("Comparing…");
+    try{
+      const study=await compareLanguage(id,policy,inventory,window.mathExecution,c.signal,replay?prior:undefined);
+      if(!c.signal.aborted){
+        setResult(JSON.stringify(replay?{original:prior,replay:study}:study,null,2));
+        if(!replay)remember(study);
+      }
+    }catch(e){if(job.current===c)setResult(String(e));}
+  }
   async function run(){
     if(!request)return;
     job.current?.abort();
@@ -79,6 +92,11 @@ export function CapabilityExplorer(){
   }
   return <section className="kernel-lab" aria-label="API and CLI explorer">
     <LanguageEvidence/>
+    <article className="lab-card"><h3>Independent language checks</h3>
+      <p>Real polynomial derivative, rational roots and determinant · Native, Sage and Wolfram under current engine policy.</p>
+      {comparisonIds.map(id=><button type="button" key={id} onClick={()=>void compare(id)}>Compare {id}</button>)}
+      {prior&&<button type="button" onClick={()=>void compare(prior.id,true)}>Replay pinned {prior.id}</button>}
+    </article>
     <article className="lab-card"><h3>Operation capabilities</h3>
       <button type="button" onClick={()=>void downloadInventory()}>Export operation coverage</button>
       <button type="button" disabled={!record} onClick={saveStudy}>Export kernel study</button>
