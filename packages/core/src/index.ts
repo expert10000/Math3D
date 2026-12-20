@@ -427,3 +427,4 @@ export * from "./nativeSymbolicCommands";
 export * from "./languageParser";
 export * from "./languageLowering";
 export * from "./languagePlan";
+export type { GeometryIntent, LanguageBox } from "./languageGeometry";

@@ -1,3 +1,4 @@
+import { checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {
   parseLanguage,
   LanguageError,
@@ -162,6 +163,21 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         (depth > 0 && directives.has(head))
       ) {
         /* structural node */
+      } else if (
+        head === "M3DBox" ||
+        (isSceneHead(head) && (head !== "M3DSceneAdd" || n.args[1]?.text === "M3DBox"))
+      ) {
+        const write = head !== "M3DBox";
+        effect = write ? "document" : "preview";
+        hold = true;
+        if (write && depth) issue("LANG009", "A write cannot be nested");
+        try {
+          checkGeometrySyntax(n);
+          if (write) stage("geometry", span);
+        } catch (e) {
+          if (!(e instanceof LanguageError)) throw e;
+          issue(e.code, e.message, e.span);
+        }
       } else if (head === "M3DSceneAdd") {
         effect = "document";
         hold = true;

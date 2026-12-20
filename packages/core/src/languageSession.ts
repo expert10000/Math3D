@@ -1,3 +1,4 @@
+import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
 import { LanguageError, parseLanguage, type SyntaxNode } from "./languageParser";
 import { planLanguage, type LanguagePolicy } from "./languagePlan";
 import { runStandaloneCommand } from "./nativeStandalone";
@@ -6,7 +7,11 @@ import { runGraphCommand, type NativeGraphPlot } from "./nativeGraphCommands";
 import { constant } from "./nativePlotSyntax";
 import type { NativeCommandContext } from "./nativeNumericCommands";
 
-type Value = ReturnType<typeof runStandaloneCommand> | { kind: "Rule"; display: string };
+type Value =
+  | LanguageBox
+  | undefined
+  | ReturnType<typeof runStandaloneCommand>
+  | { kind: "Rule"; display: string };
 type Binding = { name: string; display: string };
 type SessionPolicy = Pick<
   LanguagePolicy,
@@ -47,7 +52,9 @@ function render(n: SyntaxNode, resolve: (name: string) => string | undefined): s
 /** Each owner keeps a separate session. Only a successful program publishes
  * definitions. Receipts contain snapshots, never references to live bindings. */
 export function createLanguageSession() {
-  let definitions = new Map<string, string>();
+  return sessionFrom(new Map<string, string>());
+}
+function sessionFrom(definitions: Map<string, string>) {
   function run(source: string, policy: SessionPolicy = {}) {
     const plan = planLanguage(source, policy);
     const error = plan.diagnostics[0];
@@ -116,7 +123,16 @@ export function createLanguageSession() {
       }
       return graph;
     }
+    const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
+      if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
+        const command = lowerGeometryCommand(n, (arg) =>
+          constant(parseLanguage(render(arg, lookup)).tokens.map((t) => t.text)),
+        );
+        if (command.kind === "M3DBox") return command;
+        effects.push(command);
+        return;
+      }
       if (n.kind === "call" && n.text === "Plot") return plot(n);
       if (isRule(n)) {
         if (n.args[0].kind !== "symbol" || n.args[0].text !== "x") throw Error("Use x -> value");
@@ -157,7 +173,7 @@ export function createLanguageSession() {
       try {
         value = evaluate(n);
       } catch (e) {
-        if (e instanceof LanguageError && e.span === n.span) throw e;
+        if (e instanceof LanguageError && (n.text === "M3DBox" || isSceneHead(n.text))) throw e;
         throw new LanguageError(
           e instanceof LanguageError ? e.code : "LANG005",
           e instanceof Error ? e.message : String(e),
@@ -178,9 +194,9 @@ export function createLanguageSession() {
       Array.from(next, ([name, display]) => Object.freeze({ name, display })),
     );
     definitions = next;
-    return { value: suppressed ? undefined : value, bindings, suppressed };
+    return { value: suppressed ? undefined : value, bindings, suppressed, effects };
   }
-  return { run, clear: () => definitions.clear() };
+  return { run, clear: () => definitions.clear(), fork: () => sessionFrom(new Map(definitions)) };
 }
 
 export function runLanguageCommand(source: string, context?: NativeCommandContext) {
