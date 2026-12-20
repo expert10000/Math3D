@@ -7,7 +7,7 @@ import { boxProgram } from "../geometry/scripting/boxProgram";
 import type { GeometryObject } from "../geometry/proceduralObjects";
 import { validSceneId } from "@math3d/core";
 
-export type BarRequest = { source: string; origin: "typed" | "inspector"; message?: string };
+export type BarRequest = { source: string; origin: "typed" | "inspector" | "migration"; message?: string };
 export function BoxCommands({
   box,
   selected,

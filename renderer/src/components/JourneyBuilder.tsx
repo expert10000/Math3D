@@ -1,3 +1,4 @@
+import {MigrationPreview} from "./MigrationPreview";
 import {openPinnedJourney,pinJourney} from "../kernel/journeyPins";
 import {evidenceReport} from "../kernel/mathReport";
 import {journeyProject,readJourneyProject} from "../kernel/mathJourneyProject";
@@ -142,6 +143,7 @@ export function JourneyBuilder({onWorkbook,atlas,targets}:{targets?:Partial<Reco
         <button type="button" onClick={()=>edit(examples.algebra)}>Algebra example</button>
         <button type="button" onClick={()=>edit(examples.torus)}>Torus example</button>
         {atlas?.surfaceId==="torus"&&<button type="button" onClick={()=>edit(examples.torus.replace("3,1",atlas.parameters.R+","+atlas.parameters.r))}>Use linked Atlas torus</button>}
+        <MigrationPreview source={text} context={{kind:"journey",blocked:!!blocked,options:{revision,inventory,manifest:pin}}}/>
         <button type="button" onClick={reopen}>Reopen journey</button>
         <button type="button" disabled={!undo.length} onClick={()=>{setRedo([...redo,text]);edit(undo.at(-1)!,false);setUndo(undo.slice(0,-1));}}>Undo edit</button>
         <button type="button" disabled={!redo.length} onClick={()=>{setUndo([...undo,text]);edit(redo.at(-1)!,false);setRedo(redo.slice(0,-1));}}>Redo edit</button>

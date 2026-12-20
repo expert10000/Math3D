@@ -3,7 +3,7 @@ import type { GeometryObject } from "../proceduralObjects";
 import type { SceneOperationSource } from "../../scene/sceneOperations";
 import type { SceneOwner } from "./languageScene";
 
-export type CommandOrigin = "typed" | "inspector" | "notebook" | "cli" | "reopen";
+export type CommandOrigin = "migration" | "typed" | "inspector" | "notebook" | "cli" | "reopen";
 export type SceneState = { objects: GeometryObject[]; selectedObjectId: string | null };
 export type CommandTransaction = {
   operation: SceneOperationSource;

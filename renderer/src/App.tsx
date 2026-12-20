@@ -102381,6 +102381,9 @@ case "mobius":
                       <div style={{ fontSize: 12, fontWeight: 700 }}>Procedural scripting</div>
                       <GeometryScriptWorkspace
                         sessionId="procedural"
+                        migration={{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
+                          selectedObjectId:geometrySelectedObjectId,locked:geometryLockedObjectIds,dependencies:commandDependencies},
+                          open:source=>setBarRequest({source,origin:"migration",message:"Translated Scene Script. Run to review changes against the current scene."})}}
                         onClearFeedback={() => { setGeometryProceduralScriptError(null); setGeometryProceduralScriptStatus(null); }}
                         validate={source => parseProceduralSceneScript(source).diagnostics}
                         language="Procedural commands"
