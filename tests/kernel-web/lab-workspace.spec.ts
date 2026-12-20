@@ -417,10 +417,11 @@ test("GC-06 reviews the second layer as an editable parametric snapshot and GC-2
   await editor.getByRole("button",{name:"Create graph",exact:true}).click();
   await expect(page.getByRole("button",{name:"Select Lab circle",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Select Lab circle",exact:true}).click();
-  await page.getByText("Linked trace study",{exact:true}).click();
-  const action=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  const study = page.locator("summary:visible").filter({hasText:/^Linked trace study$/}).locator("..");
+  await study.getByText("Linked trace study",{exact:true}).click();
+  const action=(name:string)=>study.getByRole("button",{name,exact:true}).click();
   await action("Preview capture");
-  await expect(page.getByText(/Sampled length 6\.283/)).toBeVisible();
+  await expect(study.getByText(/Sampled length 6\.283/)).toBeVisible();
   await action("Keep study");
   await action("Preview freeze");
   await action("Keep study");
@@ -428,9 +429,9 @@ test("GC-06 reviews the second layer as an editable parametric snapshot and GC-2
   await action("Save history");
   const path=await (await download).path();
   await action("Undo study");
-  await expect(page.getByText(/capture · linked/)).toBeVisible();
-  await page.getByLabel("Reopen study").setInputFiles(path!);
-  await expect(page.getByText(/freeze · frozen/)).toBeVisible();
+  await expect(study.getByText(/capture · linked/)).toBeVisible();
+  await study.getByLabel("Reopen study").setInputFiles(path!);
+  await expect(study.getByText(/freeze · frozen/)).toBeVisible();
 });
 
 async function openSession(page:import("@playwright/test").Page){
