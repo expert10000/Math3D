@@ -43,7 +43,7 @@ export const createRepresentationTemplateWorkspace = (id: string, instanceKey: s
       parameters: { sourceGenerations: [generation], angle: Math.PI * 2, axis: "z", depth: 2, uSegments: 32, vSegments: 16 },
     });
     const revolution = construction("Profile revolution", "revolution"), extrusion = construction("Profile extrusion", "extrusion");
-    const chart = surface("Parameter chart", "parametric", { familyId: "literal", expressions: { x: "u", y: "v", z: "u+v" } });
+    const chart = surface("Parameter chart", "parametric", { familyId: "literal", expressions: { x: "u", y: "v", z: "u+v" } }, { units: { length: "unitless", angle: "rad" } });
     const trace = curve("Curve on chart", "curve-on-surface", { familyId: "chart", expressions: { u: "t", v: "t*t" },
       surfaceLink: { surfaceId: chart.identity.id, surfaceRevision: chart.identity.revision } });
     const relation = (parent: typeof profile | typeof chart, child: typeof revolution | typeof trace, operation: string) => createDocumentRelation({
