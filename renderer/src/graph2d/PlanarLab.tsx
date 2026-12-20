@@ -1,17 +1,23 @@
+import { readLab, useLabStorage } from "./graphLabStorage";
 import { useMemo, useState } from "react";
 import type { Graph2DAuthoringAction } from "@math3d/core";
 import { planarStudy, type XY } from "./planarStudy";
 const fmt = (x: number) => String(+x.toPrecision(5));
 export function PlanarLab({
   commit,
+  scope,
 }: {
+  scope: string;
   commit?: (a: Graph2DAuthoringAction) => void;
 }) {
-  const [p, P] = useState("-y"),
-    [q, Q] = useState("x"),
-    [seed, place] = useState<XY>([1, 0]),
-    [index, pick] = useState(0),
+  const key = scope + ".field";
+  const [init] = useState(() => readLab(key));
+  const [p, P] = useState<string>(init?.p ?? "-y"),
+    [q, Q] = useState<string>(init?.q ?? "x"),
+    [seed, place] = useState<XY>(init?.seed ?? [1, 0]),
+    [index, pick] = useState<number>(init?.index ?? 0),
     [message, tell] = useState("");
+  const status = useLabStorage(key, { kind: "field", p, q, seed, index });
   const data = useMemo(() => {
     try {
       return planarStudy(p, q, seed);
@@ -23,10 +29,12 @@ export function PlanarLab({
     tell("");
     pick(0);
   }
-  const selected = typeof data === "string" ? null : data.samples[index];
+  const selected =
+    typeof data === "string" ? null : (data.samples[index] ?? data.samples[0]);
   return (
     <>
       <h3>Planar field</h3>
+      <small>{status}</small>
       <p>
         Native XY · unitless · [−2, 2]². Select a seed on the plane, then follow
         the speed profile.
@@ -150,7 +158,11 @@ export function PlanarLab({
               </svg>
               <div>
                 <h4>Speed along streamline</h4>
-                <Speed samples={data.samples} index={index} pick={pick} />
+                <Speed
+                  samples={data.samples}
+                  index={Math.min(index, data.samples.length - 1)}
+                  pick={pick}
+                />
                 <label>
                   Streamline sample
                   <input

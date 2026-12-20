@@ -1,3 +1,4 @@
+import {SurfaceLab} from "./SurfaceLab";
 import {PlanarLab} from "./PlanarLab";
 import {useGraphSelection} from "./useGraphSelection";
 import {useGraphLayout,useParameterCardLayout} from "./useGraphLayout";
@@ -3771,13 +3772,29 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
+  const labScope=document.identity.id
   const [labMode,openLab]=useState<"Fields"|"3D Graph"|null>(null)
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).has("graphMode"))return
+    try{
+      const saved=localStorage.getItem("math3d.graph-mode.v1."+labScope)
+      openLab(saved==="Fields"||(!twoDimensionalOnly&&saved==="3D Graph")?saved:null)
+    }catch{openLab(null)}
+  },[labScope,twoDimensionalOnly])
+  const rememberLab=(mode:"Fields"|"3D Graph"|null)=>{
+    openLab(mode)
+    try{
+      const key="math3d.graph-mode.v1."+labScope
+      if(mode)localStorage.setItem(key,mode)
+      else localStorage.removeItem(key)
+    }catch{ /* Navigation also works without storage. */ }
+  }
   const {activeMode, routeMode}=graphRoutes({
-    labMode,openLab,explorerOpen:vectorField3DOpen,
+    labMode,openLab:rememberLab,explorerOpen:vectorField3DOpen,
     twoDimensionalOnly, scientificImportAvailable, fieldOpen:vectorField2DOpen||vectorField3DOpen,
     hasPlane:!!(vectorField2DDocument||savedVectorField2D), scienceLab,
     dataOpen:galleryOpen&&galleryStartCategory==="Piecewise and data",
-    close:()=>{openLab(null);finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
+    close:()=>{rememberLab(null);finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
     lab:id=>{if(scienceLab===id)setScienceLab(id);else toggleScienceLab(id)},
     plane:()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)},
     explorer:()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)},
@@ -4786,6 +4803,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
               sampling.retained ? "Retained samples" : "Ready"}</span>}
         </header>
         {labMode&&<section className="gux-lab" aria-label="Linked Graph lab" onKeyDown={e=>e.stopPropagation()}>
+          {labMode==="3D Graph"&&<SurfaceLab key={labScope} scope={labScope}/>}
           {labMode==="Fields"&&<>
             <div className="gux-controls">
               <button type="button" onClick={()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)}} disabled={!vectorField2DDocument&&!savedVectorField2D}>Open saved vector plane</button>
@@ -4793,7 +4811,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
               <button type="button" disabled={!scientificFieldDocument&&!selectedSavedField} onClick={()=>{setScientificFieldDocument(scientificFieldDocument??selectedSavedField??null);setScientificFieldOpen(true)}}>Saved scalar or complex field</button>
             </div>
             {!scientificImportAvailable&&<small>Verified datasets and Explorer require desktop services. Complex functions are available in Complex mode.</small>}
-            <PlanarLab commit={parameterPreviewActive?undefined:onAuthoringCommit}/>
+            <PlanarLab key={labScope} scope={labScope} commit={parameterPreviewActive?undefined:onAuthoringCommit}/>
           </>}
         </section>}
         <Graph2DSeriesLegend document={document} selectedId={document.selection.objectId}

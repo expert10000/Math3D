@@ -1,3 +1,4 @@
+import { panes, readLab, useLabStorage } from "./graphLabStorage";
 import { useMemo, useState } from "react";
 import {
   horizontalSection,
@@ -9,14 +10,28 @@ import {
 } from "./linkedSurface";
 const fmt = (x: number | null | undefined) =>
   x == null ? "—" : String(+x.toPrecision(5));
-export function SurfaceLab() {
-  const [source, edit] = useState<string>(plots[0]),
-    [yaw, rotate] = useState(35),
-    [index, pick] = useState(220);
-  const [layout, arrange] = useState(2),
-    [views, choose] = useState(["Surface", "Height", "Curvature", "Table"]);
-  const [height, level] = useState(1),
-    [arc, locate] = useState<number | null>(null);
+export function SurfaceLab({ scope }: { scope: string }) {
+  const key = scope + ".surface";
+  const [init] = useState(() => readLab(key));
+  const [source, edit] = useState<string>(init?.source ?? plots[0]),
+    [yaw, rotate] = useState<number>(init?.yaw ?? 35),
+    [index, pick] = useState<number>(init?.index ?? 220);
+  const [layout, arrange] = useState<number>(init?.layout ?? 2),
+    [views, choose] = useState<string[]>(
+      init?.views ?? ["Surface", "Height", "Curvature", "Table"],
+    );
+  const [height, level] = useState<number>(init?.height ?? 1),
+    [arc, locate] = useState<number | null>(init?.arc ?? null);
+  const status = useLabStorage(key, {
+    kind: "surface",
+    source,
+    index,
+    yaw,
+    layout,
+    views,
+    height,
+    arc,
+  });
   const model = useMemo(() => {
     try {
       return makeSurface(source);
@@ -39,6 +54,7 @@ export function SurfaceLab() {
   return (
     <>
       <h3>Graph 3D</h3>
+      <small>{status}</small>
       <div className="gux-controls">
         {plots.map((p, i) => (
           <button
@@ -295,14 +311,7 @@ function Scene({
     </svg>
   );
 }
-const panes = [
-  "Surface",
-  "Height",
-  "Curvature",
-  "Table",
-  "Derivative",
-  "Section",
-];
+
 function Profile({
   model,
   index,
