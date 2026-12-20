@@ -67,3 +67,20 @@ it("does not compute a loop area or traversal length when independent endpoint c
  const r=computeGraphReport(doc,parent.objectId,"parametric-singularity-loop",{...s,closureTolerance:1e-20});
  expect(r.status).toBe("unsupported");expect(r.rows[0]![2]).toBeNull();expect(r.rows[0]![4]).toBeNull();expect(r.rows[0]![7]).toBe("open");
 });
+it("GC-16 distinguishes disk area, swept area and repeated length in both directions",()=>{
+ const doc=scene("cos(t)","sin(t)",0,4*Math.PI),{s,r}=linked(doc,"retraced-segment",0,4*Math.PI,2);
+ expect(r.rows[0].slice(9)).toEqual([2,Math.PI]);
+ const back=computeGraphReport(doc,r.objectId,"parametric-singularity-loop",{...s,singularityLoop:{...s.singularityLoop!,reverse:true}});
+ expect(back.rows[0][2]).toBeCloseTo(-2*Math.PI);
+ expect(back.rows[0][4]).toBeCloseTo(4*Math.PI);
+ expect(back.id).not.toEqual(r.id);
+});
+it("GC-16 distinguishes both lobes at the seam of a figure eight",()=>{
+ const doc=scene("sin(t)","sin(2*t)",0,2*Math.PI),parent=scan(doc,0,2*Math.PI);
+ const events=graphReportSingularityEvents(doc,parent);
+ const values=events.flatMap(e=>graph2DSingularityLoopChoices(e,events).map(c=>{
+  const s=prepareGraphReportSingularityLoop(doc,parent,e.id,c,settings);
+  return computeGraphReport(doc,parent.objectId,"parametric-singularity-loop",s).rows[0][2];
+ }));
+ expect(values).toEqual(expect.arrayContaining([expect.closeTo(4/3,5),expect.closeTo(-4/3,5),expect.closeTo(0,5)]));
+});

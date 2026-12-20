@@ -133,8 +133,9 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     if (object.kind !== "parametric") return unsupported("Linked loop measurement requires an authored parametric curve.");
     const a=analyzeGraph2DSingularityLoop(document,objectId,s);
     result.id=a.resultId; result.method=a.method; result.status=a.status;
-    result.columns=["From t","To t","Signed area","Area error","Traversal length","Length error","Closure residual","Closure state","Parent classification"];
-    result.rows=[[a.interval.min,a.interval.max,a.area?.value??null,a.area?.errorEstimate??null,a.length?.value??null,a.length?.errorEstimate??null,a.area?.closureResidual??null,a.area?.closureState??"unavailable",a.event.kind]];
+    result.columns=["From t","To t","Signed area","Area error","Traversal length","Length error","Closure residual","Closure state","Parent classification","Multiplicity","Geometric union area"];
+    result.rows=[[a.traversal.entry,a.traversal.exit,a.signed,a.area?.errorEstimate??null,a.length?.value??null,a.length?.errorEstimate??null,a.area?.closureResidual??null,a.area?.closureState??"unavailable",a.event.kind,a.traversal.multiplicity,a.traversal.geometricArea]];
+    result.warnings.push(a.traversal.decomposition);
     result.targets=a.status==="complete"?[{label:"Linked closed traversal",objectId,interval:a.interval}]:[];
     publication(a);
   } else if (op === "parametric-area") {

@@ -84,15 +84,17 @@ function ParametricSingularityCoverage({ result }: { result: GraphReportResult }
     <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>{JSON.stringify(summary.events, null, 2)}</pre>
   </details></section>;
 }
-function SingularityLoopActions({ event, disabled, onMeasure }: { event: ParametricSingularityEvent; disabled: boolean; onMeasure: (choice: SingularityLoopChoice) => void }) {
-  const choices=graph2DSingularityLoopChoices(event), [index,setIndex]=useState(0);
+function SingularityLoopActions({ event, siblings, disabled, onMeasure }: { siblings:readonly ParametricSingularityEvent[]; event: ParametricSingularityEvent; disabled: boolean; onMeasure: (choice: SingularityLoopChoice) => void }) {
+  const [reverse,setReverse]=useState(false);
+  const choices=graph2DSingularityLoopChoices(event,siblings), [index,setIndex]=useState(0);
   const choice=choices[index]??choices[0];
   if (!choice) return null;
   return <div className="graph2d-linked-loop-actions">
     {choices.length>1 ? <label>Traversal interval<select aria-label="Choose linked traversal" value={String(index)} disabled={disabled} onClick={e=>e.stopPropagation()} onChange={e=>setIndex(Number(e.target.value))}>
       {choices.map((c,i)=><option key={i} value={i}>{c.label}: [{Number(c.min.toPrecision(8))}, {Number(c.max.toPrecision(8))}]</option>)}
     </select></label> : <small>t: [{Number(choice.min.toPrecision(8))}, {Number(choice.max.toPrecision(8))}]</small>}
-    <button disabled={disabled} onClick={e=>{e.stopPropagation();onMeasure(choice);}}>Measure signed area + traversal length</button>
+    <label onClick={e=>e.stopPropagation()}><input type="checkbox" checked={reverse} disabled={disabled} onChange={e=>setReverse(e.target.checked)}/> Reverse traversal</label>
+    <button disabled={disabled} onClick={e=>{e.stopPropagation();onMeasure({...choice,reverse});}}>Measure signed area + traversal length</button>
     <small>Closure rechecked; no closing chord.</small>
   </div>;
 }
@@ -359,7 +361,7 @@ export function Graph2DReport({ inspectorRange, open, document, selectionEpoch =
             {result.operation==="parametric-singularity-loop" && <p className="graph2d-report-attention">Linked event: {result.settings.singularityLoop?.eventId ?? "Unavailable"}. Signed area is not geometric union area; length counts repeated traversal.</p>}
             {result.columns.length > 0 && <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i} data-row-selected={focusedResult === result.id && focusedRow === i}
               onClick={() => { setFocusedResult(result.id); setFocusedRow(i); if (!algorithmWarning && result.targets[i]) onLocate?.(result, result.targets[i]!); }}>
-              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}{singularityEvents[i] && <SingularityLoopActions key={singularityEvents[i]!.id} event={singularityEvents[i]!} disabled={queue.busy || saving} onMeasure={choice=>runLinkedLoop(result,singularityEvents[i]!.id,choice)}/>}</td></tr>)}</tbody></table></div>}
+              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}{singularityEvents[i] && <SingularityLoopActions siblings={singularityEvents} key={singularityEvents[i]!.id} event={singularityEvents[i]!} disabled={queue.busy || saving} onMeasure={choice=>runLinkedLoop(result,singularityEvents[i]!.id,choice)}/>}</td></tr>)}</tbody></table></div>}
             {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
           </>}
         </article>;
