@@ -20,7 +20,7 @@ export type LabInput={text:string;method:keyof typeof recipes;domain:Request["do
 export type Snapshot={input:LabInput;run:Run};
 export const initial:LabInput={text:"x^3 - 3*x + 1",method:"differentiate",domain:"real"};
 
-function polynomial(row:string[]) {
+export function polynomial(row:string[]) {
   if(!Array.isArray(row)||!row.length||row.length>14||!row.every(x=>rational(x,256))) throw Error("Invalid polynomial");
   const terms:string[]=[];
   for(let i=row.length-1;i>=0;i--) {

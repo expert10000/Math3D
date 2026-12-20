@@ -108,6 +108,8 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DBox | M3DBox[{x,y,z},properties…] | geometry | — |  | program example |
 | native.v1.M3DSceneAdd | M3DSceneAdd[id,box] | geometry | — |  | program example |
 | native.v1.M3DSceneSet | M3DSceneSet[id,properties…] | geometry | — |  | program example |
+| native.v1.M3DSceneClear | M3DSceneClear[] | geometry | — |  | program example |
+| native.v1.M3DSceneDelete | M3DSceneDelete[id] | geometry | — |  | program example |
 | native.v1.M3DSceneShow | M3DSceneShow[id] | geometry | — |  | program example |
 | native.v1.M3DSceneHide | M3DSceneHide[id] | geometry | — |  | program example |
 | native.v1.M3DSelect | M3DSelect[id] | geometry | — |  | program example |
