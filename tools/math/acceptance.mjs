@@ -95,6 +95,8 @@ export function qualify(dir,sha){
     "A bound drag cancels or commits once and cold restore retains the pinned controller",
     "Recorded updates and measurements resolve stable IDs after a layout change",
     "Touch slider uses the same local update as keyboard input",
+    "Two private panels retain independent values and keyboard actions at narrow width",
+    "A second writer and a script override cannot change a bound box until detach",
     "Bilingual Geometry retains one box across both undo and redo steps",
     "Restoring both unfinished drafts merges a box by ID without running either source",
     "Scene Script only preserves anonymous IDs and capture without the command UI",

@@ -135,3 +135,54 @@ test.describe("Touch controls", () => {
     await expect(d.locator("output")).toHaveText("9");
   });
 });
+test("Two private panels retain independent values and keyboard actions at narrow width", async ({
+  page,
+}) => {
+  await open(page);
+  const d = tools(page);
+  const add = d.getByRole("button", { name: "Add local panel" });
+  await add.click();
+  await add.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const first = d.getByRole("article", { name: "Panel 1", exact: true });
+  const second = d.getByRole("article", { name: "Panel 2", exact: true });
+  await first.getByRole("slider").press("ArrowRight");
+  await expect(first.locator("output").first()).toHaveText("9");
+  await expect(second.locator("output").first()).toHaveText("4");
+  await first.getByRole("checkbox").press("Space");
+  await expect(first.locator("output").last()).toHaveText("false");
+  await expect(second.locator("output").last()).toHaveText("true");
+  const field = second.getByRole("spinbutton");
+  await field.fill("5");
+  await field.press("Enter");
+  await expect(second.locator("output").first()).toHaveText("25");
+  await first.getByRole("button", { name: "Reset a", exact: true }).press("Space");
+  await expect(first.locator("output").first()).toHaveText("4");
+  expect(await d.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await close(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await expect(second.locator("output").first()).toHaveText("25");
+});
+test("A second writer and a script override cannot change a bound box until detach", async ({ page }) => {
+  await run(page, "clear\nadd box as linked width=9");
+  await open(page);
+  const d = tools(page);
+  await d.getByRole("button", { name: "Add derivative slider" }).click();
+  await d.getByRole("button", { name: "Bind live" }).click();
+  await d.getByRole("button", { name: "Add derivative slider" }).click();
+  await d.getByRole("button", { name: "Bind live" }).click();
+  await expect(d.getByRole("alert")).toContainText("Competing writers");
+  await close(page);
+  const editor = await proceduralEditor(page);
+  await editor.fill("set linked width=5");
+  await editor.press("Control+Enter");
+  const scene = page.getByLabel("Current geometry scene script", { exact: true });
+  await expect(scene).toHaveValue(/as linked width=9\s/);
+  await expect(page.getByText(/Bound linked.*detach in Project tools/i).first()).toBeVisible();
+  await open(page);
+  await d.getByRole("button", { name: "Detach", exact: true }).click();
+  await close(page);
+  await editor.press("Control+Enter");
+  await expect(scene).toHaveValue(/as linked width=5\s/);
+});

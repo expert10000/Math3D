@@ -1,24 +1,142 @@
-.math-local-panel,.math-tool-dialog article,.math-local-panel .tool-Panel {
-  display:grid; gap:.65rem; padding:.8rem; border:1px solid #b8cbd7; border-radius:10px;
-  min-width:0; overflow-wrap:anywhere; background:var(--panel-bg,#f7fbff);color:#16334d
+.math-local-panel,
+.math-tool-dialog article,
+.math-local-panel .tool-Panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem;
+  border: 1px solid #b8cbd7;
+  border-radius: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--panel-bg, #f7fbff);
+  color: #16334d;
 }
-.math-local-panel label {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;font-weight:600}
-.math-local-panel input[type="range"]{flex:1 1 10rem;min-width:6rem;width:100%;accent-color:#096a83;touch-action:pan-y;height:1.75rem}
-.math-local-panel input[type="number"]{max-width:9rem}
-.math-local-panel output {font:600 1.1rem ui-monospace,monospace;color:#075e61}
-.math-local-panel .tool-Column,.math-local-panel .tool-Grid,.math-local-panel .tool-Notebook {display:grid;gap:.55rem;min-width:0}
-.math-local-panel .tool-Row,.math-tool-dialog .tool-Row {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.math-local-panel .tool-Grid>.tool-Row>*{flex:1;min-width:0}
-.math-local-panel :focus-visible,.math-tool-dialog :focus-visible{outline:3px solid #00778c;outline-offset:2px}
-.math-tool-dialog{width:min(38rem,94vw);max-height:88dvh;box-sizing:border-box;border:1px solid #8daabd;border-radius:16px;background:white;color:#16334d;font:14px/1.45 system-ui;padding:0 1.15rem 1.2rem;overflow-wrap:anywhere;box-shadow:0 20px 70px #11294044}
-.math-tool-dialog::backdrop{background:#102e475e}
-.math-tool-dialog header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid #d6e1ea}
-.math-tool-dialog h2{font-size:1.15rem}
-.math-tool-dialog button,.math-tool-dialog select,.math-tool-dialog input:not([type=range]){font:inherit;max-width:100%;border:1px solid #aebfce;background:white;color:#144566;border-radius:6px;padding:.4rem .6rem}
-.math-tool-dialog button:enabled{cursor:pointer}
-.math-tool-dialog button:hover:enabled,.math-tool-dialog button[aria-pressed=true]{background:#e2f5f2}
-.math-tool-dialog button:disabled{opacity:.52}
-.math-tool-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.math-tool-dialog [role=alert]{padding:.6rem;color:#912f17;background:#fff3e7}
-.math-tool-dialog article,.math-tool-dialog>.tool-Row {margin:.8rem 0}
-.math-tool-dialog .tool-preview svg{display:block;width:100%;max-width:300px}
+.math-local-panel label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.math-local-panel input[type="range"] {
+  flex: 1 1 10rem;
+  min-width: 6rem;
+  width: 100%;
+  accent-color: #096a83;
+  touch-action: pan-y;
+  height: 1.75rem;
+}
+.math-local-panel input[type="number"] {
+  max-width: 9rem;
+}
+.math-local-panel output {
+  font:
+    600 1.1rem ui-monospace,
+    monospace;
+  color: #075e61;
+}
+.math-local-panel .tool-Column,
+.math-local-panel .tool-Grid,
+.math-local-panel .tool-Notebook {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.math-local-panel .tool-Row,
+.math-tool-dialog .tool-Row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.math-local-panel .tool-Grid > .tool-Row > * {
+  flex: 1;
+  min-width: 0;
+}
+.math-local-panel :focus-visible,
+.math-tool-dialog :focus-visible {
+  outline: 3px solid #00778c;
+  outline-offset: 2px;
+}
+.math-tool-dialog {
+  width: min(38rem, 94vw);
+  max-height: 88dvh;
+  box-sizing: border-box;
+  border: 1px solid #8daabd;
+  border-radius: 16px;
+  background: white;
+  color: #16334d;
+  font: 14px/1.45 system-ui;
+  padding: 0 1.15rem 1.2rem;
+  overflow-wrap: anywhere;
+  box-shadow: 0 20px 70px #11294044;
+}
+.math-tool-dialog::backdrop {
+  background: #102e475e;
+}
+.math-tool-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+  border-bottom: 1px solid #d6e1ea;
+}
+.math-tool-dialog h2 {
+  font-size: 1.15rem;
+}
+.math-tool-dialog button,
+.math-tool-dialog select,
+.math-tool-dialog input:not([type="range"]) {
+  font: inherit;
+  max-width: 100%;
+  border: 1px solid #aebfce;
+  background: white;
+  color: #144566;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+.math-tool-dialog button:enabled {
+  cursor: pointer;
+}
+.math-tool-dialog button:hover:enabled,
+.math-tool-dialog button[aria-pressed="true"] {
+  background: #e2f5f2;
+}
+.math-tool-dialog button:disabled {
+  opacity: 0.52;
+}
+.math-tool-dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.math-tool-dialog [role="alert"] {
+  padding: 0.6rem;
+  color: #912f17;
+  background: #fff3e7;
+}
+.math-tool-dialog article,
+.math-tool-dialog > .tool-Row {
+  margin: 0.8rem 0;
+}
+.math-tool-dialog .tool-preview svg {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+}
+.math-tool-dialog
+  :is(article, .tool-Row, .tool-Column, label, input, select, button, code, .math-local-panel, .tool-Panel) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.math-tool-dialog :is(article, .math-local-panel, .tool-Panel, .tool-Column, .tool-Grid) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.math-tool-dialog .tool-Row > label {
+  display: grid;
+  gap: 0.3rem;
+  flex: 1 1 11rem;
+}
