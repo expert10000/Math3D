@@ -1,3 +1,4 @@
+import { assertAdmittedTree } from "./languagePlan";
 import { structuralHash } from "./documentIdentity";
 import { parseSessionProgram, type SyntaxNode } from "./languageParser";
 import { describePanel } from "./languagePanel";
@@ -78,6 +79,7 @@ export function runNotebook(
   let book = structuredClone(active),
     created = false;
   const { root } = parseSessionProgram(source);
+  assertAdmittedTree(root);
   for (const statement of root.args) {
     const assigned = statement.kind === "binary" && statement.text === "=";
     const node = assigned ? statement.args[1] : statement;

@@ -1,3 +1,4 @@
+import { assertAdmittedTree } from "./languagePlan";
 import { structuralHash } from "./documentIdentity";
 import { parseSessionProgram, type SyntaxNode } from "./languageParser";
 import { planLanguage } from "./languagePlan";
@@ -10,6 +11,7 @@ const admitted = new Set<string>(
 );
 export function portableProgram(original: string, placements: readonly string[] = []) {
   const parsed = parseSessionProgram(original);
+  assertAdmittedTree(parsed.root);
   const omissions: { head: string; reason: string; offset: number }[] = [];
   const references = new Set<string>(),
     created = new Set<string>(),

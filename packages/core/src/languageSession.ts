@@ -72,11 +72,18 @@ export function createLanguageSession() {
 }
 function sessionFrom(definitions: Map<string, string>, stored = new Map<string, FunctionDefinition>()) {
   function run(source: string, policy: SessionPolicy = {}) {
+    const started=Date.now();
     const plan = planLanguage(source, policy, stored.keys());
     const error = plan.diagnostics[0];
     if (error)
       throw new LanguageError(error.code, error.message.replace(/^LANG\d+ at \d+:\d+ · /, ""), error.span);
     const { root, suppressed } = parseSessionProgram(source);
+    function checkpoint(n:SyntaxNode){
+      if(policy.signal?.aborted||Date.now()-started>plan.limits.ms)
+        throw new LanguageError("LANG010","Cancelled or elapsed time limit",n.span);
+      if(policy.currentGeneration&&policy.currentGeneration()!==plan.generation)
+        throw new LanguageError("LANG008","Stale generation",n.span);
+    }
     const next = new Map(definitions);
     const functions = new Map(stored);
     const values = languageValues(next, functions, policy.signal, policy.limits?.work);
@@ -251,6 +258,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     else
       for (const n of root.args) {
         try {
+          checkpoint(n);
           value = evaluate(n);
         } catch (e) {
           if (e instanceof LanguageError && (n.text === "M3DBox" || isSceneHead(n.text))) throw e;
@@ -276,6 +284,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         ([name, display]) => Object.freeze({ name, display }),
       ),
     );
+    const bytes=JSON.stringify({value,bindings,effects},(_,v)=>typeof v==="bigint"?v.toString():v).length*2;
+    if(bytes>plan.limits.output||bytes+plan.usage.memory>plan.limits.memory)
+      throw new LanguageError("LANG010","Serialized output or memory limit",root.span);
+    checkpoint(root);
     stored = functions;
     definitions = next;
     const precision = typeof value === "number" || Array.isArray(value) ? ("binary64" as const) : undefined;

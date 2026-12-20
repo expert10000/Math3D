@@ -56,7 +56,7 @@ const forbidden = new Set([
   "ExternalEvaluate",
   "ToExpression",
   "SystemOpen",
-  "URLRead",
+  "URLRead", "URLExecute", "URLDownload", "SocketConnect", "GetEnvironment", "LibraryFunctionLoad", "ReadString", "FilePrint", "DeleteFile", "System", "OpenRead", "StartExternalSession",
   "NotebookEvaluate",
 ]);
 const controls = new Set(["Button", "Slider", "Dynamic", "DynamicModule", "InputField"]);
@@ -420,6 +420,8 @@ export function planLanguage(
     memory += 2 * source.length + parsed.tokens.length * 96;
     work += parsed.tokens.length;
     check();
+    // Check held expressions too, before specialized panel or notebook dispatch.
+    assertAdmittedTree(parsed.root);
     const last = parsed.root.args.at(-1)!;
     if (
       last.kind === "call" &&
@@ -497,4 +499,21 @@ export function planLanguage(
     staged: status === "ready" ? intended : [],
     payload: status === "ready" && selected !== "native" ? request : undefined,
   };
+}
+
+export function assertAdmittedTree(root:SyntaxNode){
+  function visit(n:SyntaxNode){
+    if(n.kind==="call"){
+      if(forbidden.has(n.text))throw new LanguageError("LANG009","External action blocked: "+n.text,n.span);
+      if(n.text==="IdentityMatrix"&&n.args[0]?.kind==="integer"&&Number(n.args[0].text)>16)
+        throw new LanguageError("LANG010","Matrix dimension exceeds 16",n.span);
+      if(["Inverse","Det","LinearSolve","Transpose","MatrixRank"].includes(n.text)){
+        const m=n.args[0];
+        if(m?.kind==="list"&&(m.args.length>16||m.args.some(r=>r.kind==="list"&&r.args.length>16)))
+          throw new LanguageError("LANG010","Matrix dimension exceeds 16",m.span);
+      }
+    }
+    n.args.forEach(visit);
+  }
+  visit(root);
 }
