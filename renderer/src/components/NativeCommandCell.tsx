@@ -15,6 +15,7 @@ import type { LabInput } from "../kernel/kernelLab";
 import { SymbolicInspector } from "./SymbolicInspector";
 import type { NativeSymbolicValue } from "@math3d/core";
 import { CommandExplorer } from "./CommandExplorer";
+import { CommandGallery } from "./CommandGallery";
 import { CommandPlan } from "./CommandPlan";
 import { useMemo, useRef, useState } from "react";
 import { SolidCommandView, type OpenSolids } from "./SolidCommandView";
@@ -256,6 +257,7 @@ export function NativeCommandCell({
           {!context && (
             <>
               <CommandExplorer insert={change} />
+              <CommandGallery insert={change} onOpen={onOpen} />
               <RuntimeInspector source={source} />
               <h4>Scientific commands</h4>
               <div className="native-examples">

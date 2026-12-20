@@ -3,7 +3,7 @@ import {createSurfaceDocument,prepareNativeSurface,type NativeSurfacePlot,type S
 import {recordStudy} from "../kernel/studyHistory";
 import "./SurfaceCommandView.css";
 
-export type OpenCommandSurface=(document:SurfaceDocument,point:SurfaceCommandPoint,target?:"surface"|"mesh"|"geometry")=>void;
+export type OpenCommandSurface=(document:SurfaceDocument,point:SurfaceCommandPoint,target?:"surface"|"mesh"|"geometry",origin?:"gallery"|"command")=>void;
 type Grid=ReturnType<ReturnType<typeof prepareNativeSurface>["sample"]>;
 type Probe=Grid["points"][number];
 const fmt=(x:number|null)=>x===null?"Unavailable":Math.abs(x)<1e-12?"0":Number(x.toPrecision(6)).toString();
