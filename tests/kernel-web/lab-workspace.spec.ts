@@ -439,6 +439,26 @@ test("MK-I70–73 plans, evaluates and replays private packages in the native wo
   await expect(result).toContainText("256/256");
 });
 
+test("GC-06 reviews the second layer as an editable parametric snapshot",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  await cell.getByRole("textbox",{name:"Native command",exact:true}).fill(
+    "Show[Plot[x^2,{x,0,1}],ParametricPlot[{Cos[q],Sin[q]},{q,0,2 Pi}]]");
+  await cell.getByRole("button",{name:"Run native command"}).click();
+  await cell.getByRole("combobox",{name:"Inspect layer"}).selectOption("1");
+  await cell.getByRole("button",{name:"Review curve in Graph"}).click();
+  await page.getByRole("button",{name:/Review Kernel Lab curve/}).click();
+  const editor=page.getByRole("dialog",{name:"Create graph"});
+  await expect(editor.getByLabel("Parametric x expression",{exact:true})).toHaveValue("cos(t)");
+  await expect(editor.getByLabel("Parametric y expression",{exact:true})).toHaveValue("sin(t)");
+  await expect(editor).toContainText("layer 2");
+  await editor.getByLabel("Parametric name",{exact:true}).fill("Lab circle");
+  await editor.getByRole("button",{name:"Preview",exact:true}).click();
+  await editor.getByRole("button",{name:"Create graph",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Select Lab circle",exact:true})).toBeVisible();
+});
+
 async function openSession(page:import("@playwright/test").Page){
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
@@ -714,4 +734,52 @@ test("Keyboard apply rejects an older Lab preview after a command bar edit",asyn
   await expect(cell).toContainText("Command history · 2");
   await run();
   await expect(cell.getByRole("region",{name:"Geometry changes"})).toContainText("width 3 → 9");
+});
+
+test("GC-10 rotates a helix and opens three editable coordinates",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  await lab.getByRole("button",{name:"3D helix",exact:true}).click();
+  await lab.getByRole("button",{name:"Run native command"}).click();
+  const view=lab.getByRole("region",{name:"Space curve"});
+  await expect(view).toContainText("1.5708");
+  await view.getByText("Speed, distance and Frenet frame").click();
+  await expect(view).toContainText("Curvature 0.500000 · Torsion 0.500000");
+  await expect(view).toContainText("Distance from start ≈ 2.22144");
+  const path=view.locator("path");
+  const before=await path.getAttribute("d");
+  await view.getByRole("slider",{name:"Rotate"}).press("ArrowRight");
+  await expect(path).not.toHaveAttribute("d",before!);
+  await view.getByRole("button",{name:"Open in Curves"}).click();
+  const pitch=page.getByLabel("Curve z expression",{exact:true});
+  await expect(pitch).toHaveValue("t");
+  await pitch.fill("2*t");
+  await expect(pitch).toHaveValue("2*t");
+});
+
+for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","contour","Implicit"]]){
+  test("GC-11 creates an editable "+kind+" graph",async({page})=>{
+    const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+    await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+    await lab.getByRole("button",{name:head,exact:true}).first().click();
+    await lab.getByRole("button",{name:"Run native command"}).click();
+    await lab.getByRole("button",{name:"Review in Graph",exact:true}).click();
+    await page.getByRole("button",{name:new RegExp("Review Kernel Lab "+kind)}).click();
+    const editor=page.getByRole("dialog",{name:"Create graph"});
+    await editor.getByLabel(label+" name",{exact:true}).fill("Lab "+kind);
+    await editor.getByRole("button",{name:"Preview",exact:true}).click();
+    await editor.getByRole("button",{name:"Create graph",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Select Lab "+kind,exact:true})).toBeVisible();
+  });
+}
+
+test("GC-12 distinguishes exact length from traversal estimates",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  for(const [command,text] of [["ArcLength","2 Pi"],["M3DTraversalLength","estimated tolerance"],["FrenetSerretSystem","{{1/2, 1/2}"]]){
+    await cell.getByRole("button",{name:command,exact:true}).first().click();
+    await cell.getByRole("button",{name:"Run native command"}).click();
+    await expect(cell.getByLabel("Command result")).toContainText(text);
+  }
 });
