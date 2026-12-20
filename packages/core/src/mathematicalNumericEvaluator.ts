@@ -56,14 +56,15 @@ const literal = (n: MathematicalLiteral): number =>
 const realFunctions: Readonly<Record<MathematicalFunction, (x: number) => number>> = Object.freeze({
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
   sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp,
+  floor: Math.floor, sinc: x => x === 0 ? 1 : Math.sin(x)/x, sign: Math.sign, asinh: Math.asinh, acosh: Math.acosh,
   ln: Math.log, log10: Math.log10, log2: Math.log2, ...nativeSpecialFunctions
 });
-const unsupportedComplex = new Set<MathematicalFunction>(["asin", "acos", "atan", ...NATIVE_SPECIAL_FUNCTIONS]);
+const unsupportedComplex = new Set<MathematicalFunction>(["asin", "acos", "atan", "floor", "sinc", "sign", "asinh", "acosh", ...NATIVE_SPECIAL_FUNCTIONS]);
 const zero = (z: cx.Complex) => z.re === 0 && z.im === 0;
 const canonicalComplex = (z: cx.Complex): cx.Complex => cx.C(z.re === 0 ? 0 : z.re, z.im === 0 ? 0 : z.im);
 function realCall(name: MathematicalFunction, x: number): number {
   if(isNativeSpecialFunction(name)&&!nativeSpecialFunctionInDomain(name,x))return fail("domain","Outside bounded real special-function domain: "+name+".");
-  if (name === "sqrt" && x < 0 || (name === "asin" || name === "acos") && Math.abs(x) > 1)
+  if (name === "acosh" && x < 1 || name === "sqrt" && x < 0 || (name === "asin" || name === "acos") && Math.abs(x) > 1)
     return fail("domain", "Argument is outside the real domain of " + name + ".");
   if (name === "ln" || name === "log10" || name === "log2") {
     if (x === 0) return fail("singularity", "Logarithm at zero.");

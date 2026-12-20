@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceDocumentIdentity, createGraph2DDocument, createMath3DProject, createMixedWorkspaceDocument,
+import { parseMath3DProject, serializeMath3DProject, projectOpenInActions, advanceDocumentIdentity, createGraph2DDocument, createMath3DProject, createMixedWorkspaceDocument,
   instantiateMath3DProjectTemplate, parseGraph2DExpression, promoteGraph2DToCurve, replaceCurveDocumentSource,
   viewerSourceFromDocument } from "@math3d/core";
 import { ScientificCursorBus } from "../components/scientificCursor";
@@ -31,7 +31,7 @@ describe("M3D20-03 Graph promotion cursor", () => {
     const changedCurve = replaceCurveDocumentSource(curve, { ...curve.source, definition: {
       ...curve.source.definition, expressions: { x: "x", y: "x^3" } } });
     const graphSource = { ...graph.source, variables: [{ name: "a", value: 2 }] };
-    const changedGraph = createGraph2DDocument({ source: graphSource,
+    const changedGraph = createGraph2DDocument({ stableKey: graph.identity.id, source: graphSource,
       identity: advanceDocumentIdentity(graph.identity, graphSource), title: graph.metadata.title });
     const withEntry = (document: typeof changedCurve | typeof changedGraph) => ({ ...project, workspace: {
       ...project.workspace, entries: project.workspace.entries.map(entry => entry.expected.id === document.identity.id ?
@@ -85,4 +85,26 @@ describe("M3D20-03 Graph promotion cursor", () => {
     expect(graphProbeCurveCursorDraft(study, sourceGraph.identity.id, promoted.document.identity.id,
       { objectId: "trace", x: 0.5, y: 0.3, parameter: 0.5 }, "graphs-probe").status).toBe("outside");
   });
+});
+
+it("GC-08 reopens a second-turn polar visit and refuses to guess the angle from its position",()=>{
+  const parsed=parseGraph2DExpression("1",["theta"]);
+  if(!parsed.ok)throw Error("Invalid polar expression");
+  const sourceGraph=createGraph2DDocument({stableKey:"polar",source:{variables:[],assumptions:[],objects:[{
+    id:"ring",kind:"polar",label:"Ring",rExpression:{source:"1",variable:"theta",ast:parsed.ast},
+    domain:{min:0,max:4*Math.PI,includeMin:true,includeMax:true}}]}});
+  const p=promoteGraph2DToCurve(sourceGraph,"ring");
+  const workspace=createMixedWorkspaceDocument({entries:[
+    {module:"graph2d",checkpoint:sourceGraph,expected:sourceGraph.identity,replay:null},
+    {module:"curve",checkpoint:p.document,expected:p.document.identity,replay:null}],
+    activeDocumentIds:[sourceGraph.identity.id],constructions:[],results:[],relations:[p.relation],artifacts:[],committedSelection:null});
+  const saved=parseMath3DProject(serializeMath3DProject(createMath3DProject(workspace,{stableKey:"ring"})));
+  const ids=[sourceGraph.identity.id,p.document.identity.id] as const;
+  expect(projectOpenInActions(saved,ids[0]).map(a=>a.id)).toEqual(["graph2d.promote-curve"]);
+  const probe={objectId:"ring",x:-1,y:0};
+  expect(graphProbeCurveCursorDraft(saved,...ids,probe,"graph").status).toBe("ambiguous");
+  const draft=graphProbeCurveCursorDraft(saved,...ids,{...probe,parameter:3*Math.PI},"graph");
+  if(draft.status!=="matched")throw Error(draft.reason);
+  const event=new ScientificCursorBus().publishProject(draft.value,draft.value.source);
+  expect(projectCurveParameterToGraph(event,saved,ids[0],"ring")).toMatchObject({status:"matched",value:{x:-1,parameter:3*Math.PI}});
 });

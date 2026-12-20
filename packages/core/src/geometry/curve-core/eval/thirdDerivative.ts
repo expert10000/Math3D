@@ -2,8 +2,8 @@ import type { Vec2, Vec3 } from "../../../math";
 import type { Curve2D } from "../model/Curve2D";
 import type { Curve3D } from "../model/Curve3D";
 import { clampToDomain } from "../utils/reparameterization";
-import { scalePoint, subPoint } from "../utils/vector";
-import { secondDerivative } from "./secondDerivative";
+import { curveContainsParameter } from "../model";
+import { finiteDifference } from "./finiteDifference";
 
 export type ThirdDerivativeOptions = { step?: number };
 
@@ -15,15 +15,11 @@ export function thirdDerivative(
   options: ThirdDerivativeOptions = {}
 ): Vec2 | Vec3 {
   const tc = clampToDomain(curve, t);
+  if (!curveContainsParameter(curve.domain,tc)) throw new RangeError("Point outside curve domain.");
   if (curve.thirdDerivative) return curve.thirdDerivative(tc);
-  const span = Math.max(1e-9, curve.domain.tMax - curve.domain.tMin);
-  const step = Math.max(1e-7, options.step ?? 8e-4 * span);
-  const t0 = clampToDomain(curve, tc - step);
-  const t1 = clampToDomain(curve, tc + step);
-  const h = t1 - t0;
-  if (Math.abs(h) <= 1e-12) return scalePoint(secondDerivative(curve as never, tc) as never, 0) as Vec2 | Vec3;
-  return scalePoint(
-    subPoint(secondDerivative(curve as never, t1) as never, secondDerivative(curve as never, t0) as never),
-    1 / h
-  ) as Vec2 | Vec3;
+  if (curve.secondDerivative) {
+    const source = { ...curve, eval: curve.secondDerivative };
+    return finiteDifference(source, tc, 1, options.step);
+  }
+  return finiteDifference(curve, tc, 3, options.step);
 }

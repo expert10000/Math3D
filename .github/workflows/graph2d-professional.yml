@@ -38,7 +38,7 @@ concurrency:
 jobs:
   desktop-worker-scope:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       electron_config_cache: ${{ github.workspace }}\.cache\electron
       PLAYWRIGHT_JSON_OUTPUT_NAME: scope-evidence/prj11.json
@@ -71,6 +71,10 @@ jobs:
         run: npm run typecheck:noemit && npm run build:core
       - name: Scoped PRJ11 Geometry restore and reopen
         run: npx playwright test tests/e2e/unified-projects.spec.ts --grep "PRJ11 restores Geometry" --workers=1 --retries=0 --reporter=list,json
+      - name: PS-12 desktop singularity, linked measurement, PDF and cold Project reopen
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: scope-evidence/parametric-singularities-desktop.json
+        run: npx playwright test tests/e2e/graph2d-parametric-singularities.spec.ts tests/e2e/graph2d-parametric-self-crossings.spec.ts --workers=1 --retries=0 --reporter=list,json
       - name: Scoped frozen worker build and smoke
         run: npm run test:worker:smoke
       - uses: actions/upload-artifact@v7
@@ -84,7 +88,7 @@ jobs:
 
   browser-scope:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       PLAYWRIGHT_JSON_OUTPUT_NAME: scope-evidence/browser.json
@@ -105,11 +109,18 @@ jobs:
             if [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep 20
           done
+      - name: PS-12 native and report regression fixtures
+        working-directory: renderer
+        run: npm test -- src/graph2d/graph2dParametric*.test.ts src/graph2d/graph2dSingularity*.test.ts src/graph2d/graph2dReport*.test.ts src/graph2d/GraphReportSingularityOverlay.test.tsx
       - run: npm run build:web
       - name: Record tested source
         run: mkdir -p scope-evidence && git rev-parse HEAD > scope-evidence/source.txt
       - name: Scoped Graph and Sage browser regressions in both locales
         run: npx playwright test --config playwright.graph2d.config.ts phase-portrait.spec.ts slope-field.spec.ts professional.spec.ts sagePolynomial.spec.ts sageInspectorCards.spec.ts --grep "GRA-11|Gallery opens a nonlinear|G2D39|Sage|sage" --retries=0 --reporter=list,json
+      - name: PS-12 browser worker, inspection, export and Project reopen in both locales
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: scope-evidence/parametric-singularities-browser.json
+        run: npx playwright test --config playwright.graph2d.config.ts parametric-singularities.spec.ts --retries=0 --reporter=list,json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
