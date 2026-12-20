@@ -126,9 +126,9 @@ export const projectOpenInActions = (project: Math3DProject, sourceDocumentId: s
   }
   const graph = entry.checkpoint;
   const objects = graph.source.objects.filter(object =>
-    object.kind === "explicit-cartesian" || object.kind === "parametric");
+    object.kind === "explicit-cartesian" || object.kind === "parametric" || object.kind === "polar");
   if (!objects.length) return [unavailable(source, "graph2d", "curve",
-    archived ? "Restore this archived source first." : "No explicit or parametric Graph object can be promoted.")];
+    archived ? "Restore this archived source first." : "Select a direct curve, or choose an implicit branch in Graph.")];
   return objects.flatMap(object => {
     let samplingReason: string | null = null;
     try { previewGraph2DRevolution(graph, object.id, { axis: "x", orientation: "positive" }); }
@@ -149,7 +149,7 @@ export const projectOpenInActions = (project: Math3DProject, sourceDocumentId: s
     { id: "graph2d.extrude-surface" as const, targetModule: "surface" as const,
       label: `Extrude “${object.label}” into Surfaces`,
       preview: "Extrudes the profile one unit along +z without caps, creating an editable Surface with exact expression lineage. Coordinates are unitless." },
-  ]).map(action => ({ schemaVersion: PROJECT_OPEN_IN_ACTION_SCHEMA_VERSION, ...action,
+  ]).filter(action => object.kind !== "polar" || action.id === "graph2d.promote-curve").map(action => ({ schemaVersion: PROJECT_OPEN_IN_ACTION_SCHEMA_VERSION, ...action,
     source, sourceModule: "graph2d" as const, sourceObjectId: object.id,
     enabled: !archived && (action.id === "graph2d.promote-curve" ||
       !(action.id === "graph2d.extrude-surface" ? extrusionReason : samplingReason)),
