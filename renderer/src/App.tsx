@@ -1,3 +1,4 @@
+import { optionalViewerFrame } from "./curveAnalysis/viewerFrame";
 import {solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
@@ -11286,7 +11287,7 @@ const normalizedCurveVec3 = (value: CurveViewerVec3 | null | undefined): CurveVi
   return { x: value.x / len, y: value.y / len, z: value.z / len };
 };
 
-const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | null => {
+const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | null => optionalViewerFrame<CurveFrameSample | null>(() => {
   const evalRow = curveEvaluate(curve as never, t);
   const point = toCurveViewerVec3(evalRow.point as { x: number; y: number; z?: number });
   if (!isFiniteCurveVec3(point)) return null;
@@ -11322,7 +11323,7 @@ const buildCurveFrameAt = (curve: CoreAnyCurve, t: number): CurveFrameSample | n
     curvature: curvatureValue ?? NaN,
     torsion: curvatureValue == null || curvatureValue === 0 ? NaN : 0,
   };
-};
+});
 
 type CurveMetricSummary = { min: number; max: number; avg: number };
 
