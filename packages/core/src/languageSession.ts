@@ -24,10 +24,17 @@ const isReplace = (n: SyntaxNode) =>
 const isRule = (n: SyntaxNode) =>
   (n.kind === "binary" && n.text === "->") || (n.kind === "call" && n.text === "Rule");
 
+const isCalculation = (n: SyntaxNode) => isReplace(n) || (n.kind === "call" && n.text === "D");
+
 // Only replace symbol leaves. Parentheses protect negative values, powers and
 // implicit products. A replacement's RHS is inserted once, never visited again.
-function render(n: SyntaxNode, resolve: (name: string) => string | undefined): string {
-  const part = (child: SyntaxNode) => render(child, resolve);
+function render(
+  n: SyntaxNode,
+  resolve: (name: string) => string | undefined,
+  evaluate?: (node: SyntaxNode) => NativeSymbolicValue,
+): string {
+  if (evaluate && isCalculation(n)) return "(" + evaluate(n).display + ")";
+  const part = (child: SyntaxNode) => render(child, resolve, evaluate);
   const [a, b] = n.args;
   switch (n.kind) {
     case "symbol": {
@@ -58,7 +65,8 @@ function sessionFrom(definitions: Map<string, string>) {
   function run(source: string, policy: SessionPolicy = {}) {
     const plan = planLanguage(source, policy);
     const error = plan.diagnostics[0];
-    if (error) throw new LanguageError(error.code, error.message, error.span);
+    if (error)
+      throw new LanguageError(error.code, error.message.replace(/^LANG\d+ at \d+:\d+ · /, ""), error.span);
     const { root, suppressed, tokens } = parseLanguage(source);
     if (source.length > 1024 || tokens.length > 256)
       throw new LanguageError("LANG010", "Use at most 1024 characters and 256 tokens", root.span);
@@ -85,19 +93,19 @@ function sessionFrom(definitions: Map<string, string>) {
         const body = scalar(a, true);
         return runSymbolicCommand("D[" + body.display + "," + render(b, () => undefined) + "]");
       }
-      const text = render(n, resolve);
+      const text = render(n, resolve, (child) => scalar(child, local));
       return exactCommandValue(text, "Expression", true);
+    }
+    function coordinate(arg: SyntaxNode) {
+      const text = render(arg, lookup, (child) => scalar(child));
+      return constant(parseLanguage(text).tokens.map((t) => t.text));
     }
     function plot(n: SyntaxNode): NativeGraphPlot {
       const [body, range, ...options] = n.args;
       if (range.kind !== "list" || range.args.length !== 3) throw Error("Use {variable,min,max}.");
       const [variable, min, max] = range.args;
       const resolve = (name: string) => (name === variable.text ? undefined : lookup(name));
-      const curve = (arg: SyntaxNode): string => {
-        if (arg.kind === "list") return "{" + arg.args.map(curve).join(",") + "}";
-        if (arg.kind === "call" && arg.text === "D") return scalar(arg, true).display;
-        return render(arg, resolve);
-      };
+      const curve = (arg: SyntaxNode) => render(arg, resolve, (child) => scalar(child, true));
       const expanded =
         "Plot[" +
         curve(body) +
@@ -114,9 +122,7 @@ function sessionFrom(definitions: Map<string, string>) {
         const [key, value] = option.args;
         if (key.text === "PlotPoints") graph.plotPoints = Number(value.text);
         else {
-          const [lo, hi] = value.args.map((arg) =>
-            constant(parseLanguage(render(arg, lookup)).tokens.map((t) => t.text)),
-          );
+          const [lo, hi] = value.args.map(coordinate);
           if (!(lo < hi && Number.isFinite(hi - lo))) throw Error("Use increasing finite PlotRange bounds.");
           graph.plotRange = [lo, hi];
         }
@@ -126,9 +132,7 @@ function sessionFrom(definitions: Map<string, string>) {
     const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
-        const command = lowerGeometryCommand(n, (arg) =>
-          constant(parseLanguage(render(arg, lookup)).tokens.map((t) => t.text)),
-        );
+        const command = lowerGeometryCommand(n, coordinate);
         if (command.kind === "M3DBox") return command;
         effects.push(command);
         return;
@@ -148,14 +152,18 @@ function sessionFrom(definitions: Map<string, string>) {
       }
       if (isReplace(n) || (n.kind === "call" && n.text === "D")) return scalar(n);
       const usesBinding = (node: SyntaxNode): boolean =>
-        (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
+        isCalculation(node) || (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
       if (!usesBinding(n)) return runStandaloneCommand(raw(n));
       if (n.kind === "call" && ["Expand", "Factor", "Integrate", "Simplify"].includes(n.text)) {
         const [body, other] = n.args;
         return runSymbolicCommand(
           n.text +
             "[" +
-            render(body, (name) => (name === "x" ? undefined : lookup(name))) +
+            render(
+              body,
+              (name) => (name === "x" ? undefined : lookup(name)),
+              (child) => scalar(child, true),
+            ) +
             (other ? "," + raw(other) : "") +
             "]",
         );

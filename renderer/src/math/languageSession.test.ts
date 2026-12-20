@@ -85,3 +85,28 @@ it("L08-B/D · preserves gaps, rejects invalid domains and cancels without chang
   expect(() => owner.run("a=2;Plot[x,{x,0,1}]", { signal: AbortSignal.abort() })).toThrow();
   expect(owner.run("a").value).toMatchObject({ display: "1" });
 });
+
+it("L07-E · compares exact derivative replacements against independent integer coefficients", () => {
+  for (const [a, b, c] of [
+    [-2, 3, 7],
+    [1, 0, -3],
+    [3, -5, 2],
+    [5, -1, -1],
+  ]) {
+    const session = createLanguageSession();
+    session.run("f=(" + a + ")*x^3+(" + b + ")*x^2+(" + c + ")*x+1;d=D[f,x];");
+    for (let x = -4; x <= 4; x++) {
+      const expected = 3 * a * x * x + 2 * b * x + c;
+      expect(session.run("d /. x->" + x).value).toMatchObject({ display: String(expected) });
+    }
+  }
+});
+
+it("composes replacements and derivatives inside arithmetic, plots and box properties", () => {
+  expect(runLanguageCommand("(x^2 /. x->3)+2")).toMatchObject({ display: "11" });
+  expect(runLanguageCommand("f=x^2; (D[f,x]+1) /. x->2")).toMatchObject({ display: "5" });
+  expect(chart("Plot[1+D[x^2,x],{x,-1,1}]").curve.probe(1).point).toEqual([1, 3]);
+  expect(runLanguageCommand('M3DBox[{1,2,3},"Width"->(D[x^2,x] /. x->2)]')).toMatchObject({
+    properties: { width: 4 },
+  });
+});

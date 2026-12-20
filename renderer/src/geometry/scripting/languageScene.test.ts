@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createLanguageSession } from "@math3d/core";
+import { commandRegistry, createLanguageSession } from "@math3d/core";
 import { createGeometryObject } from "../proceduralObjects";
 import { executeSceneScript } from "./sceneScriptExecutor";
 import { previewLanguageScene, type SceneOwner } from "./languageScene";
@@ -86,4 +86,22 @@ it("L09-E · selects by ID after a rename and validates a complete math-driven e
     }),
   );
   expect(owner.objects[1].params.width).toBe(1.6);
+});
+
+it("plans every session and scene example and applies the registry examples to one document", () => {
+  const owner = scene();
+  const session = createLanguageSession();
+  const entries = commandRegistry.filter((entry) => entry.program);
+  expect(entries).toHaveLength(9);
+  owner.apply = (result) => {
+    owner.objects = result.objects;
+    owner.selectedObjectId = result.selectedObjectId;
+  };
+  for (const { example } of entries) {
+    const receipt = session.run(example, revision);
+    if (receipt.effects.length) previewLanguageScene(example, receipt.effects, owner).apply(owner);
+  }
+  expect(owner.selectedObjectId).toBe("box1");
+  expect(owner.objects).toHaveLength(1);
+  expect(owner.objects[0].params.width).toBe(4);
 });
