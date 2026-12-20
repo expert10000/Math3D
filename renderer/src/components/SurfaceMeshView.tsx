@@ -26,7 +26,7 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
   const max = Math.max(...errors) || 1;
   const points = errors.map((e, k) => [35 + k * 115, 92 - (74 * e) / max]);
   const move = (x: number, y: number) => probe([x / (side - 1), y / (side - 1)]);
-  const g=level.gaussBonnet;
+  const g = level.gaussBonnet;
   const reference = report.reference;
   return (
     <section className="surface-mesh-study" aria-label="Surface mesh comparison">
@@ -135,16 +135,43 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
       </div>
       <details>
         <summary>Gauss–Bonnet · χ = {g.chi}</summary>
-        <p>V − E + F = {level.positions.length/3} − {g.edges} + {level.indices.length/3}<br/>
-        Interior defect {fmt(g.interior)} + boundary turning {fmt(g.turning)} rad<br/>
-        2πχ = {fmt(g.expected)} · residual {fmt(g.residual)} rad</p>
-        <small>Discrete identity on the indexed mesh · {g.boundaryVertices} boundary vertices.
-        Independent smooth ∫K dA ≈ {fmt(g.integral)} (midpoint rule, excludes boundary turning).</small>
+        <p>
+          V − E + F = {level.positions.length / 3} − {g.edges} + {level.indices.length / 3}
+          <br />
+          Interior defect {fmt(g.interior)} + boundary turning {fmt(g.turning)} rad
+          <br />
+          2πχ = {fmt(g.expected)} · residual {fmt(g.residual)} rad
+        </p>
+        <small>
+          Discrete identity on the indexed mesh · {g.boundaryVertices} boundary vertices. Independent smooth
+          ∫K dA ≈ {fmt(g.integral)} (midpoint rule, excludes boundary turning).
+        </small>
       </details>
       <SectionInspector jet={jet} level={level} />
       <h4>
         {metric} RMSE · {report.common} shared interior probes
       </h4>
+      <div style={{ overflowX: "auto" }}>
+        <table aria-label="Refinement evidence">
+          <thead>
+            <tr>
+              {["Side", "K RMSE", "p(K)", "H RMSE", "p(H)", "Δ area", "Δ volume"].map((t) => (
+                <th key={t}>{t}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {report.summary.map((r) => (
+              <tr key={r.side} style={{ fontWeight: side === r.side ? 700 : 400 }}>
+                {[r.side, r.rmseK, r.orderK, r.rmseH, r.orderH, r.areaError, r.volumeError].map((x, i) => (
+                  <td key={i}>{fmt(x)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <small>p = log₂(previous RMSE / current RMSE). Δ = mesh − exact. A dash means unavailable.</small>
+      </div>
       <svg className="sms-trend" role="img" aria-label="Curvature convergence" viewBox="0 0 300 115">
         <path d="M10 92 H290" stroke="currentColor" opacity=".35" />
         <polyline
