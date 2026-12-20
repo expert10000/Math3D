@@ -36,7 +36,7 @@ describe("Graph2D Curve promotion", () => {
     const promotion = promoteGraph2DToCurve(source, "parametric_1");
     expect(promotion.document.source).toMatchObject({ representation: "parametric", dimension: 2,
       definition: { expressions: { x: "cos(t)", y: "sin(t)" } } });
-    expect(() => promoteGraph2DToCurve(source, "missing")).toThrow(/explicit or parametric/);
+    expect(() => promoteGraph2DToCurve(source, "missing")).toThrow(/explicit, parametric or polar/);
   });
 });
 
