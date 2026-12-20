@@ -163,6 +163,8 @@ jobs:
           done
           docker compose -f services/sage-worker/docker-compose.yml logs
           exit 1
+      - name: GC-20 verify singular points and tangent cones in the running Sage container
+        run: docker compose -f services/sage-worker/docker-compose.yml exec -T sage-worker sage -python -m unittest service.test_graph_curve_evidence
       - name: Scoped real Docker computation, ideal singularities and cancellation
         run: npx playwright test --config playwright.sage-live-docker.config.ts --retries=0 --reporter=list,json
       - name: Preserve service logs
