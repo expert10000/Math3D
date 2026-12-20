@@ -80,11 +80,17 @@ export function probeSymbolic(value: NativeSymbolicValue, x: number) {
   return answer;
 }
 
-export function exactCommandValue(source: string, head = "Expression"): NativeSymbolicValue {
+export function exactCommandValue(source: string, head = "Expression", allowX = false): NativeSymbolicValue {
   const values = lowerLanguage(source);
   const v = values[0];
-  if (values.length !== 1 || v.kind !== "math" || v.shape.length || v.approximate || v.ast.symbols.length)
-    throw Error("Expected an exact scalar constant.");
+  if (
+    values.length !== 1 ||
+    v.kind !== "math" ||
+    v.shape.length ||
+    v.approximate ||
+    v.ast.symbols.some((s) => !allowX || s.id !== "x")
+  )
+    throw Error("Expected an exact scalar" + (allowX ? " in x." : " constant."));
   return {
     kind: "Symbolic",
     source,

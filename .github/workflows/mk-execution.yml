@@ -27,6 +27,11 @@ on:
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
       - "wolfram/reductions.wls"
+      - "wolfram/definitions.wls"
+      - "wolfram/sessionplots.wls"
+      - "packages/core/src/nativeStandalone.ts"
+      - "renderer/src/geometry/scripting/languageScene*.ts"
+      - "renderer/src/geometry/scripting/sceneScriptExecutor.ts"
       - "wolfram/rationals.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
@@ -126,6 +131,11 @@ on:
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
       - "wolfram/reductions.wls"
+      - "wolfram/definitions.wls"
+      - "wolfram/sessionplots.wls"
+      - "packages/core/src/nativeStandalone.ts"
+      - "renderer/src/geometry/scripting/languageScene*.ts"
+      - "renderer/src/geometry/scripting/sceneScriptExecutor.ts"
       - "wolfram/rationals.wls"
       - "packages/core/src/nativeSolid*.ts"
       - "renderer/src/components/SolidCommandView.*"
@@ -307,6 +317,7 @@ jobs:
           src/math/languageRegistry.test.ts src/math/languageDocument.test.ts
           src/math/languageParser.test.ts src/math/languageLowering.test.ts
           src/math/languagePlan.test.ts src/math/nativeExactLanguage.test.ts
+          src/math/languageSession.test.ts src/geometry/scripting
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts
           src/math/nativeGraphCommands.test.ts

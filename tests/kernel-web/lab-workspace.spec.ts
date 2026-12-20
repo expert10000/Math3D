@@ -417,3 +417,87 @@ test("GC-06 reviews the second layer as an editable parametric snapshot",async({
   await editor.getByRole("button",{name:"Create graph",exact:true}).click();
   await expect(page.getByRole("button",{name:"Select Lab circle",exact:true})).toBeVisible();
 });
+
+async function openSession(page:import("@playwright/test").Page){
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  const source=cell.getByRole("textbox",{name:"Native command",exact:true});
+  const button=(name:string)=>cell.getByRole("button",{name,exact:true});
+  const run=()=>button("Run native command").click();
+  return {cell,source,button,run};
+}
+
+test("Session definitions survive edits and reject a partial reassignment",async({page})=>{
+  const {cell,source,button,run}=await openSession(page);
+  await button("Evaluate derivative at 2").click();
+  await run();
+  await expect(cell.getByLabel("Command result")).toHaveText("9");
+  const defs=cell.getByRole("region",{name:"Session definitions"});
+  await expect(defs).toContainText("w = 9");
+  await source.fill("a=1/3;");
+  await run();
+  await expect(cell.getByLabel("Command result")).toHaveCount(0);
+  await source.fill("a=4;\nD[x,y]");
+  await run();
+  await expect(cell.getByRole("alert")).toContainText("2:5");
+  await source.fill("a+1/6");
+  await run();
+  await expect(cell.getByLabel("Command result")).toHaveText("1/2");
+  await button("Clear definitions").click();
+  await expect(defs).toHaveCount(0);
+});
+
+test("Session Plot keeps gaps and opens an editable derivative in Graph",async({page})=>{
+  const {cell,source,button,run}=await openSession(page);
+  await source.fill("Plot[1/x,{x,-1,1},PlotRange->{-4,4}]");
+  await run();
+  const chart=cell.getByRole("region",{name:"Graph preview"});
+  await expect(chart).toContainText("1 missing");
+  await expect(chart.locator("polyline")).toHaveCount(2);
+  await button("Plot derivative").click();
+  await run();
+  await expect(chart).toContainText("121 samples");
+  await expect(chart.getByLabel("Curve values")).toContainText("Point (0, -3)");
+  await expect(chart.locator("code")).toContainText("x^2");
+  await button("Review curve in Graph").click();
+  await expect(page.getByTestId("workspace-nav-graphs")).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:/Review Kernel Lab function/}).click();
+  const form=page.getByRole("form",{name:"New function",exact:true});
+  await expect(form.getByLabel("Function expression",{exact:true})).toHaveValue("((3*(x^2))-3)");
+  await expect(form.getByLabel("Domain minimum")).toHaveValue("-3");
+  await expect(form.getByLabel("Domain maximum")).toHaveValue("3");
+  await form.getByLabel("Function expression",{exact:true}).fill("x^2+1");
+  await expect(form.getByLabel("Function expression",{exact:true})).toHaveValue("x^2+1");
+});
+
+test("Geometry commands preview, discard and update a box by stable ID",async({page})=>{
+  const {cell,source,button,run}=await openSession(page);
+  const review=cell.getByRole("region",{name:"Geometry changes"});
+  await button("Create box1").click();
+  await button("Preview plan").click();
+  await expect(cell.getByRole("region",{name:"Command plan"})).toContainText("Plan ready");
+  await run();
+  await expect(review.getByRole("listitem")).toHaveCount(5);
+  await button("Discard preview").click();
+  await expect(review).toHaveCount(0);
+  await run();
+  await button("Apply to Geometry").click();
+  const geometry=page.getByTestId("workspace-nav-geometry");
+  await expect(geometry).toHaveAttribute("aria-pressed","true");
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  await button("Create box1").click();
+  await run();
+  await expect(cell.getByRole("alert")).toContainText("already exists");
+  await button("Update box1 and plot").click();
+  await run();
+  await expect(review).toContainText("w = 9");
+  await expect(cell.getByRole("region",{name:"Graph preview"})).toBeVisible();
+  await button("Apply to Geometry").click();
+  await expect(geometry).toHaveAttribute("aria-pressed","true");
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  await source.fill('M3DSelect["box1"]');
+  await run();
+  await review.locator("summary").click();
+  await expect(review.locator("pre")).toContainText("add box as box1 width=9");
+});

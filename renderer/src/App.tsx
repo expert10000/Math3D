@@ -90903,6 +90903,26 @@ case "mobius":
       </CollapsibleWorkspaceHeader>
       <KernelLabWorkspace active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+          geometry={{
+            objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
+            locked:geometryLockedObjectIds,
+            apply:result=>{
+              cancelGeometryPrimitivePlacement();
+              setGeometryExplorerOverlaySelection(null);
+              setGeometryObjects(result.objects);
+              for(const obj of result.objects){
+                if(result.changes.createdObjectIds.includes(obj.id))geometryJourneyCreatedRef.current(obj);
+              }
+              if(result.selectedObjectId)focusGeometryObjectMeshInfo(result.selectedObjectId);
+              else setMode("geometry");
+              setGeometryRightPanelTab("properties");
+              if(geometryPanelsAsDrawers)setGeometryDrawerPanel("right");
+              setGeometryCreateActionStatus("Applied "+result.commands.length+" commands from Kernel Lab.");
+              setAdditionalActiveId(null);
+              setActiveGraph2DTargetId(null);
+              setKernelHome(null);
+            }
+          }}
           onSolids={(scene,target)=>{
             if(target==="mesh"){
               const snapshot=solidMeshData(scene.objects);

@@ -14,7 +14,7 @@ export type NativePrimitive=Style&(
 );
 export type NativeGraphLayer=NativeCurveLayer|NativePrimitive;
 type Control=ReturnType<typeof interval>&{value:number};
-export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[];control?:Control};
+export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[];plotRange?:readonly [number,number];plotPoints?:number;control?:Control};
 export const graphExamples=[
   "Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]",
   "ParametricPlot[{Cos[t],Sin[2 t]},{t,0,2 Pi}]",

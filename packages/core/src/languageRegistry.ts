@@ -27,6 +27,7 @@ export type LanguageCommandDescriptor = Readonly<{
   syntax: string;
   profile: LanguageProfile;
   handler: Handler | null;
+  program?: "session" | "geometry";
   version: 1;
   operation: string | null;
   arity: readonly [number, number];
@@ -129,7 +130,23 @@ const examples: Record<string, string> = {
   M3DMeanCurvature: "M3DMeanCurvature[" + chart + ",{1/2,1/2}]",
 };
 
+// Program operations need a session or an owner. They cannot be invoked by
+// the stateless, single-command numeric dispatcher.
+const programs = new Map<string, [string, string, number, number]>([
+  ["Set", ["Set[name,expr]", "a=3", 2, 2]],
+  ["Rule", ["Rule[x,expr]", "x->2", 2, 2]],
+  ["ReplaceAll", ["ReplaceAll[expr,x->value]", "x^2 /. x->3", 2, 2]],
+  ["M3DBox", ["M3DBox[{x,y,z},properties…]", 'M3DBox[{1,2,3},"Color"->"#ff0000"]', 1, 6]],
+  ["M3DSceneAdd", ["M3DSceneAdd[id,box]", 'M3DSceneAdd["box1",M3DBox[{1,2,3}]]', 2, 2]],
+  ["M3DSceneSet", ["M3DSceneSet[id,properties…]", 'M3DSceneSet["box1","Width"->4]', 2, 6]],
+  ...["M3DSceneShow", "M3DSceneHide", "M3DSelect"].map((head): [string, [string, string, number, number]] => [
+    head,
+    [head + "[id]", head + '["box1"]', 1, 1],
+  ]),
+]);
+
 function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
+  const program = programs.get(head);
   const catalog = languageFixtures.filter((f) => f.head === head);
   const handler = spec?.[0] ?? null;
   const min = spec?.[1] ?? 0,
@@ -190,11 +207,35 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     options: {},
     fixtures: catalog.map((f) => f.id),
     example: examples[head] ?? catalog[0]?.input ?? "",
-    help: !handler
-      ? "Syntax only · execution unavailable"
-      : handler === "solid"
-        ? "3D coordinates only at top level"
-        : "Native " + handler + " subset",
+    ...(program
+      ? {
+          program: head.startsWith("M3D") ? ("geometry" as const) : ("session" as const),
+          arity: [program[2], program[3]] as const,
+          syntax: program[0],
+          example: program[1],
+          effect:
+            head === "M3DBox"
+              ? ("preview" as const)
+              : head.startsWith("M3D")
+                ? ("project" as const)
+                : head === "Set"
+                  ? ("session" as const)
+                  : ("pure" as const),
+          exactness: head.startsWith("M3D") ? "machine" : "exact",
+          domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
+        }
+      : {}),
+    help: program
+      ? head.startsWith("M3D")
+        ? "Position uses the procedural anchor. Review scene edits before applying."
+        : "Immediate definition or single rule in Commands"
+      : head === "Plot"
+        ? "Commands supports PlotPoints and vertical PlotRange"
+        : !handler
+          ? "Syntax only · execution unavailable"
+          : handler === "solid"
+            ? "3D coordinates only at top level"
+            : "Native " + handler + " subset",
   };
 }
 
@@ -230,9 +271,9 @@ export function validateCommandRegistry(entries: readonly LanguageCommandDescrip
   }
 }
 
-const descriptors = [...new Set<string>([...bindings.keys(), ...languageFixtures.map((f) => f.head)])].map(
-  (h) => descriptor(h, bindings.get(h)),
-);
+const descriptors = [
+  ...new Set<string>([...bindings.keys(), ...programs.keys(), ...languageFixtures.map((f) => f.head)]),
+].map((h) => descriptor(h, bindings.get(h)));
 validateCommandRegistry(descriptors);
 export const commandRegistry = Object.freeze(
   descriptors.map((entry) => {

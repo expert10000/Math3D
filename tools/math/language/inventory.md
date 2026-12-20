@@ -97,13 +97,19 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface | — |  | executable example |
+| native.v1.Set | Set[name,expr] | session | — | WL015 | program example |
+| native.v1.Rule | Rule[x,expr] | session | — | WL016 | program example |
+| native.v1.ReplaceAll | ReplaceAll[expr,x->value] | session | — | WL017 | program example |
+| native.v1.M3DBox | M3DBox[{x,y,z},properties…] | geometry | — |  | program example |
+| native.v1.M3DSceneAdd | M3DSceneAdd[id,box] | geometry | — |  | program example |
+| native.v1.M3DSceneSet | M3DSceneSet[id,properties…] | geometry | — |  | program example |
+| native.v1.M3DSceneShow | M3DSceneShow[id] | geometry | — |  | program example |
+| native.v1.M3DSceneHide | M3DSceneHide[id] | geometry | — |  | program example |
+| native.v1.M3DSelect | M3DSelect[id] | geometry | — |  | program example |
 | native.v1.Equal | Equal[a,b] | help only | — | WL011 | — |
 | native.v1.Greater | Greater[a,b] | help only | — | WL012 | — |
 | native.v1.List | List[a,b] | help only | — | WL013 | — |
 | native.v1.CompoundExpression | CompoundExpression[a,b] | help only | — | WL014 | — |
-| native.v1.Set | Set[s,e] | help only | — | WL015 | — |
-| native.v1.Rule | Rule[s,e] | help only | — | WL016 | — |
-| native.v1.ReplaceAll | ReplaceAll[e,r] | help only | — | WL017 | — |
 | native.v1.SetDelayed | SetDelayed[f[x_],e] | help only | — | WL018 | — |
 | native.v1.Pattern | Pattern[s,Blank[]] | help only | — | WL019 | — |
 | native.v1.Blank | Blank[] | help only | — | WL020 | — |

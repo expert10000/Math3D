@@ -10,6 +10,7 @@ import { parseSceneScript } from "./sceneScriptParser";
 import type {
   ExecuteSceneScriptInput,
   SceneScriptAssignment,
+  SceneScriptParseResult,
   SceneScriptDiagnostic,
   SceneScriptExecutionResult,
   SceneScriptExecutionStats,
@@ -165,13 +166,15 @@ const applyAssignment = (
   return null;
 };
 
-export const executeSceneScript = ({
-  script,
-  objects,
-  datasetObjectIds = [],
-  selectedObjectId = null,
-}: ExecuteSceneScriptInput): SceneScriptExecutionResult => {
-  const parsed = parseSceneScript(script);
+export const executeSceneScript = ({script,...scene}: ExecuteSceneScriptInput): SceneScriptExecutionResult =>
+  executeSceneCommands(parseSceneScript(script),scene);
+
+// Both front ends dispatch the same typed commands. The language bridge never
+// concatenates editor input into a second script.
+export const executeSceneCommands = (
+  parsed: SceneScriptParseResult,
+  {objects,datasetObjectIds=[],selectedObjectId=null}: Omit<ExecuteSceneScriptInput,"script">
+): SceneScriptExecutionResult => {
   const parseDiagnosticByLine = new Map(parsed.diagnostics.map((entry) => [entry.line, entry]));
   const commandsByLine = new Map(parsed.commands.map((command) => [command.line, command]));
   const datasetIds = new Set(datasetObjectIds);
@@ -196,9 +199,9 @@ export const executeSceneScript = ({
       if (!objectMap.has(candidate) && !datasetIds.has(candidate)) return candidate;
     }
   };
-  const lineCount = script.split(/\r?\n/).length;
+  const lines = new Set([...commandsByLine.keys(), ...parseDiagnosticByLine.keys()]);
 
-  for (let line = 1; line <= lineCount; line += 1) {
+  for (const line of [...lines].sort((a,b)=>a-b)) {
     const parseError = parseDiagnosticByLine.get(line);
     const command = commandsByLine.get(line);
     if (!command) {
