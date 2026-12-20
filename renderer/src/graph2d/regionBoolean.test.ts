@@ -21,3 +21,9 @@ it("GC-55 combines signs, encloses area and rejects altered operations", () => {
   expect(reopenRegion(raw).region.mask).toEqual(annulus.mask);
   expect(() => reopenRegion(raw.replace("difference", "union"))).toThrow();
 });
+import { labelCells } from "./regionTopology";
+it("GC-56 excludes exterior and refuses ambiguous holes", () => {
+  expect(labelCells(annulus)).toMatchObject({ holes: 1, chi: 0 });
+  expect(labelCells(integrateRegion(bounds("x*y"), "positive")).holes).toBeNull();
+  expect(labelCells(integrateRegion(bounds("x"), "positive")).holes).toBe(0);
+});
