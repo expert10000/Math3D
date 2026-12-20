@@ -15,6 +15,30 @@ export function PathInspector({document,point,angle}:{document:SurfaceDocument;p
  <button type="button" onClick={solve}>Trace geodesic</button></div>
  {error&&<p role="alert">{error}</p>}
  {run&&<section aria-label="Path result"><p>{run.fine.status} · {run.fine.reason} · {run.fine.trajectory.length} accepted points</p>
- </section>}
+ <PathView run={run}/></section>}
  </details>
+}
+function PathView({run}:{run:Run}){
+ const points=run.fine.trajectory
+ const [index,select]=useState(points.length-1)
+ const p=points[index]
+ if(!p)return null
+ const project=([x,y,z]:readonly number[])=>[(x-y)/Math.sqrt(2),(x+y-2*z)/Math.sqrt(6)]
+ const path=points.map(a=>project(a.position))
+ const x=path.map(a=>a[0]),y=path.map(a=>a[1])
+ const scale=Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y),1e-10)/140
+ const px=(i:number)=>110+(x[i]-(Math.min(...x)+Math.max(...x))/2)/scale
+ const py=(i:number)=>95+(y[i]-(Math.min(...y)+Math.max(...y))/2)/scale
+ const [dx,dy]=project(p.transport!.vector)
+ return <div className="sms-columns"><svg role="img" aria-label="Geodesic and transported vector" viewBox="0 0 220 190">
+ <polyline points={path.map((_,i)=>px(i)+","+py(i)).join(" ")} fill="none" stroke="#15969b" strokeWidth="2"/>
+ <circle cx={px(index)} cy={py(index)} r="4" fill="currentColor"/>
+ <path d={"M"+px(index)+" "+py(index)+"l"+20*dx+" "+20*dy} stroke="#dd762b" strokeWidth="2"/>
+ <circle cx={px(index)+20*dx} cy={py(index)+20*dy} r="2" fill="#dd762b"/>
+ </svg><div>
+ <label>Accepted sample<input type="range" min="0" max={points.length-1} value={index} onChange={e=>select(+e.target.value)}/></label>
+ <p>s = {fmt(p.time)} · UV ({p.parameters.map(fmt).join(", ")})<br/>XYZ ({p.position.map(fmt).join(", ")})</p>
+ <small>Isometric projection · orange vector is parallel transported. Vector scale is independent of path length.</small>
+ <p>‖W‖ = {fmt(p.transport!.norm)} · W · T = {fmt(p.transport!.dotVelocity)}</p>
+ </div></div>
 }
