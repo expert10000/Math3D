@@ -141,17 +141,19 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     memory += 160 + 2 * n.text.length;
     check();
     let hold = held;
-    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":="].includes(n.text))) {
+    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":=", "/."].includes(n.text))) {
       const head =
         n.kind === "call"
           ? n.text
           : n.kind === "binary" && n.text === "="
             ? "Set"
-            : n.kind === "binary" && n.text === ":="
-              ? "SetDelayed"
-              : n.kind === "list"
-                ? "List"
-                : "Expression";
+            : n.kind === "binary" && n.text === "/."
+              ? "ReplaceAll"
+              : n.kind === "binary" && n.text === ":="
+                ? "SetDelayed"
+                : n.kind === "list"
+                  ? "List"
+                  : "Expression";
       const entry = commandRegistry.find((e) => e.head === head);
       let effect: Effect = "pure";
       const binders: string[] = [];
@@ -185,7 +187,25 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       } else if (head === "Set" || head === "SetDelayed") {
         effect = "session";
         hold = true;
-        issue("LANG004", "Definitions are unavailable in this profile");
+        const name = n.args[0];
+        if (head === "SetDelayed") issue("LANG004", "Delayed definitions are unavailable");
+        else if (depth) issue("LANG009", "Definitions must be top-level");
+        else if (n.args.length !== 2) issue("LANG002", "Expected a name and a value");
+        else if (name.kind !== "symbol" || !/^[a-z][a-zA-Z0-9]{0,62}$/.test(name.text))
+          issue("LANG005", "Use a symbol starting with a lowercase letter", name.span);
+      } else if (head === "ReplaceAll" || head === "Rule") {
+        const rule = head === "Rule" ? n : n.args[1];
+        if (n.args.length !== 2) issue("LANG002", "Expected two arguments");
+        else if (
+          !(
+            (rule.kind === "binary" && rule.text === "->") ||
+            (rule.kind === "call" && rule.text === "Rule")
+          ) ||
+          rule.args.length !== 2 ||
+          rule.args[0].kind !== "symbol" ||
+          rule.args[0].text !== "x"
+        )
+          issue("LANG005", "Use a single x -> value rule", rule.span);
       } else if (!entry?.handler) {
         effect = "prohibited";
         issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
