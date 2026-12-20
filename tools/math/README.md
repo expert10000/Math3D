@@ -1033,3 +1033,65 @@ worker and a minimal SVG plot in headless Chromium. The script runs one cold and
 100 sequential warm radius edits. It records frame timings, sample counts, cached
 samples and requests. It excludes the full application shell. Run on the same
 hardware and load for comparisons. The measurements have no CI time threshold.
+
+### MK-L10–12 · Shared commands and grouped Geometry edits
+
+This developer preview links the **ƒx** button, **Kernel Lab → Commands** and **Notebook → Session command cells**. Each editor keeps its own draft and shares the current native definitions. Notebook cells run individually. Editing source marks the previous result stale. Command history keeps the last 24 receipts with the submitted source, origin, typed result and hashes.
+
+Choose **Derivative → box → plot** with a free `box1` ID. Review the plot and changes, then choose **Apply to Geometry**. In the editor, Ctrl or Cmd + Enter runs or previews. Add Shift to apply an existing preview. The same revision checks cover both shortcuts and buttons. A changed scene or session requires a fresh preview.
+
+```wolfram
+f=x^3-3*x+1; d=D[f,x]; w=d /. x->2;
+M3DSceneAdd["box1",M3DBox[{1,2,3}]];
+M3DSceneSet["box1","Width"->w]; M3DSelect["box1"];
+Plot[d,{x,-3,3}]
+```
+
+The position is (1, 2, 3) and the committed width is 9. Undo and redo act on the whole Geometry edit and restore selection. Historical receipts stay available and the session retains its definitions. A transaction cannot combine writes to different document owners. Existing Scene Script remains a separate input format.
+
+In Geometry, **Copy as commands** generates an add command for a free ID. **Edit as commands** targets the existing box. Copy includes the anchor, dimensions, color, opacity, visibility and selection when applicable. It omits rotation, scale, subdivisions, labels, groups and surface finish.
+
+**Local command project** saves one draft, receipts and referenced or selected procedural boxes on this device. Review before restoring. Matching boxes are updated by stable ID and unrelated objects remain in place. A locked ID or collision with a different object type blocks the restore. Reopen clears live definitions and evaluates no source. This focused project format limits snapshots to 128 boxes and two million JSON characters.
+
+#### Native CLI
+
+Build once with `npm run build:math`. The CLI emits JSON and exits nonzero for invalid or blocked input. Pass a quoted program or `-` for standard input. The following commands work without optional providers.
+
+```sh
+node output/math/languageCli.cjs --plan --example
+node output/math/languageCli.cjs --evaluate --example
+node output/math/languageCli.cjs --evaluate --example --apply --save study.json
+node output/math/languageCli.cjs --open study.json
+node --test tools/math/languageCli.test.mjs
+```
+
+Evaluation previews writes unless explicitly applied. Saving requires a new file. An open project can supply Geometry for a subsequent evaluation in the same invocation. The CLI uses the shared native registry and blocks frontend actions.
+
+#### Wolfram D-42 and D-43
+
+On a host with an activated Engine, run `npm run math:wolfram -- --allow-wolfram --boxmetrics --programplots`. Open **Architecture → Symbolic checks** and load the matching reference files.
+
+- D-42 compares volume, surface area and space diagonal for nine boxes of width 1 + 2x², height 2 and depth 3. The native side measures dimensions after a commit to an isolated scene.
+- D-43 differentiates x⁴/4 − x² + 5x. The nine tangent lines give 27 ordinates, slopes and intercepts. The final three values are the box dimensions (9, 2, 3).
+
+The native suite tests analytic expectations, altered values and incomplete input. A live comparison additionally requires fresh Engine output.
+
+### MK-L13–15 · Scene Script and Journey migration
+
+In **Geometry → Procedural → Scene Script** or **Architecture → Journey builder**, choose **Preview translation**. Both text areas are independent working copies. Choose a line in the report to locate its original text, or **Locate command** for the mapped command. Changing either copy invalidates the mapping. **Refresh translation** rebuilds the command copy. Cancel leaves the editor, history, selection and project unchanged.
+
+The scene adapter parses the existing grammar and checks the proposed program against the legacy result, including stable IDs and selection. It supports add, set, visibility, selection, delete and clear. Box dimensions, anchor at creation, color, opacity and visibility have command equivalents. The report lists omitted fields and unsupported shapes. Strict export requires matching scene hashes, no losses and an unchanged scene. The preview accepts up to 128 operations within its bounded snapshot budget.
+
+- `M3DSceneDelete["box1"]` and `M3DSceneClear[]` list the affected procedural IDs before commit. Locks and tracked dependent constructions block removal. Imported datasets stay attached. Apply and undo use the existing grouped history.
+- Scene Script `show a` changes visibility. Journey `out = show a` reports a value. Graphics `Show[…]` composes layers.
+- Journey v1 retains its original validator and 32-step ceiling. The migration plan preserves step IDs, output labels, dependencies, revision, policy and hashes. Local aliases such as `j1` avoid conflicts with the plot variable. **Check native plan** runs in isolation. Verification and rational roots remain typed plan steps. Strict plain-text export is disabled when it would drop evidence, intermediate outputs or unsupported operations. Use **Run journey** for the original workflow.
+
+After `npm run build:math`, inspect a file or pipe UTF-8 input to `-`. Preview writes no files. The explicit export flag requires an unused destination.
+
+```sh
+node output/math/languageCli.cjs --translate-scene input.txt
+node output/math/languageCli.cjs --translate-scene input.txt --export draft.m3dlang
+node output/math/languageCli.cjs --translate-journey journey.json --check
+```
+
+D-44 compares 54 lower and upper mesh coordinates for nine translated box scenes. D-45 compares 23 Journey values covering derivative samples, slopes, exact roots and coefficients. Run `npm run math:wolfram -- --allow-wolfram --scenebounds --journeyroots` on an activated host and import the receipts under **Architecture → Symbolic checks**. The fixed Wolfram programs receive no user source.
