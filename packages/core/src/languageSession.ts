@@ -147,6 +147,9 @@ function sessionFrom(definitions: Map<string, string>) {
         return result;
       }
       if (isReplace(n) || (n.kind === "call" && n.text === "D")) return scalar(n);
+      const usesBinding = (node: SyntaxNode): boolean =>
+        (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
+      if (!usesBinding(n)) return runStandaloneCommand(raw(n));
       if (n.kind === "call" && ["Expand", "Factor", "Integrate", "Simplify"].includes(n.text)) {
         const [body, other] = n.args;
         return runSymbolicCommand(
@@ -157,16 +160,12 @@ function sessionFrom(definitions: Map<string, string>) {
             "]",
         );
       }
-      const usesBinding = (node: SyntaxNode): boolean =>
-        (node.kind === "symbol" && next.has(node.text)) || node.args.some(usesBinding);
       if (
-        usesBinding(n) &&
-        !(
-          n.kind === "call" && ["Manipulate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
-        )
+        n.kind === "call" &&
+        ["Manipulate", "ParametricPlot", "Plot3D", "ParametricPlot3D"].includes(n.text)
       )
-        return scalar(n);
-      return runStandaloneCommand(raw(n));
+        return runStandaloneCommand(raw(n));
+      return scalar(n);
     }
     let value: Value | undefined;
     for (const n of root.args) {
