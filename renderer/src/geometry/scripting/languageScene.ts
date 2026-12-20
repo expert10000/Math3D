@@ -131,7 +131,7 @@ export function stageScene(
   };
 }
 
-export function sceneRevision(owner: SceneOwner) {
+export function sceneRevision(owner: Omit<SceneOwner, "apply">) {
   return structuralHash({
     objects: JSON.parse(JSON.stringify(owner.objects)),
     selectedObjectId: owner.selectedObjectId,
