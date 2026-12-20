@@ -19,6 +19,7 @@ const experiments={
     native:"Closed solid formulas in world coordinates",external:"Volume, SurfaceArea and RegionCentroid",lab:"Commands"},
   transforms3d:{title:"D-35 · Composition",input:"Scale, rotate and translate about different pivots",detail:"Five angles. Check eight cuboid corners, both cone endpoints and the centroid.",
     native:"Compose frames with Show and nested transforms",external:"Transformation functions applied to original points",lab:"Commands"},
+  curveinvariants:{title:"GC-19 · Curve invariants",input:"Circle, two helices, cusp, node and double traversal",detail:"Increasing t in radians, right-handed XYZ. Reference evaluated at 40 digits and compared numerically in binary64.",native:"Curve differential fields and Graph probes",external:"Exact derivatives and a speed integral",lab:"Commands"},
   graphplots:{title:"D-32 · Curve probes",input:"Sine, cosine, figure eight and log polynomial",detail:"Nine positions and derivatives per curve. Derivatives use the original variable.",
     native:"Held expressions and automatic derivatives",external:"Differentiate symbolically before sampling",lab:"Commands"},
   graphcontrols:{title:"D-33 · Controls and overlays",input:"Two curves, five settings and one static overlay",detail:"Both curves at 0, π/4 and 2π/3. Scatter points, circle and polygon follow drawing order.",
@@ -55,7 +56,7 @@ export function ArchitectureReferences({open,symbolic=false,surfaces=false,graph
   const [kind,choose]=useState<ReferenceKind>(symbolic?"derivatives":solids?"solids3d":graphs?"graphplots":surfaces?"surfaceplots":"spectral");
   return <section className="arch-ref" aria-label={symbolic?"Symbolic reference checks":solids?"Solid reference checks":graphs?"Graph reference checks":surfaces?"Surface reference checks":"Quantum reference checks"}>
     <div className="architecture-nav-actions">
-      {(symbolic?["derivatives","polynomials","reductions","rationals","definitions","sessionplots"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
+      {(symbolic?["derivatives","polynomials","reductions","rationals","definitions","sessionplots"] as const:solids?["solids3d","transforms3d"] as const:graphs?["graphplots","graphcontrols","curveinvariants"] as const:surfaces?["surfaceplots","surfaceatlas"] as const:["spectral","density","channels","bell","gates","teleportation"] as const).map(k=><button type="button" aria-pressed={kind===k} key={k}
         onClick={()=>choose(k)}>{experiments[k].title}</button>)}
     </div>
     <Experiment key={kind} kind={kind} open={open}/>

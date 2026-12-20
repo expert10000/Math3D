@@ -10,7 +10,7 @@ const filenames={
   reductions:"reductions.wls",
   derivatives:"derivatives.wls",polynomials:"polynomials.wls",
   solids3d:"solids3d.wls",transforms3d:"transforms3d.wls",
-  graphplots:"graphplots.wls",graphcontrols:"graphcontrols.wls",
+  curveinvariants:"curveinvariants.wls",graphplots:"graphplots.wls",graphcontrols:"graphcontrols.wls",
   surfaceplots:"surfaceplots.wls",surfaceatlas:"surfaceatlas.wls",
   gates:"gates.wls",teleportation:"teleportation.wls",
   channels:"channels.wls",bell:"bell.wls",

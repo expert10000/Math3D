@@ -48,6 +48,7 @@ if(process.argv.includes("--teleportation"))references.push("teleportation");
 if(process.argv.includes("--surfaceplots"))references.push("surfaceplots");
 if(process.argv.includes("--surfaceatlas"))references.push("surfaceatlas");
 if(process.argv.includes("--graphplots"))references.push("graphplots");
+if(process.argv.includes("--curveinvariants"))references.push("curveinvariants");
 if(process.argv.includes("--graphcontrols"))references.push("graphcontrols");
 if(process.argv.includes("--solids3d"))references.push("solids3d");
 if(process.argv.includes("--transforms3d"))references.push("transforms3d");
@@ -355,6 +356,7 @@ async function qualify() {
   }
   for(const kind of references)await check(kind,async()=>{
     const result=compareReference(kind,await geometryWire(script,root,permission,signal,kind));
+    if(kind==="curveinvariants")Object.assign(result,{kernelVersion:version,requestSha256:sha256(path.join(root,"wolfram","curveinvariants.wls")),assumptions:"real t, radians, increasing, XYZ right-handed",comparison:"numerical binary64 against 40 digit evaluation"});
     console.log("CHECK",kind,result.count,"entries · max error",result.maxError);
     if(!result.passes){
       writeFileSync(path.join(directory,kind+"-mismatch.json"),JSON.stringify({commit,runId,result},null,2),{flag:"wx"});
