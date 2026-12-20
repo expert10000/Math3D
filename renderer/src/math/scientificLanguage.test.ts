@@ -39,3 +39,26 @@ it("L26 · verifies exact real and complex roots, multiplicities and exclusions"
     evidence: { conditions: [expect.any(String), expect.any(String)] },
   });
 });
+it("L27 · separates exact primitives from finite estimates and preserves orientation", () => {
+  expect(run("Integrate[x^2,{x,0,1}]")).toMatchObject({ display: "1/3" });
+  expect(run("Integrate[x^2,x]")).toMatchObject({
+    kind: "Symbolic",
+    rules: ["polynomial primitive", "zero integration constant"],
+  });
+  expect(run("Limit[Sin[x]/x,x->0]")).toMatchObject({ display: "1" });
+  expect(run("Sum[i,{i,1,4}]")).toMatchObject({ display: "10" });
+  const gaussian = "NIntegrate[Exp[-x^2],{x,-1,1}]";
+  expect(run(gaussian)).toMatchObject({
+    precision: "binary64",
+    data: expect.closeTo(1.493648265624854, 9),
+    evidence: { status: "converged", errorEstimate: expect.any(Number) },
+  });
+  expect(run("NIntegrate[x^2,{x,1,0}]")).toMatchObject({
+    data: expect.closeTo(-1 / 3, 10),
+    evidence: { orientation: -1 },
+  });
+  for (const expr of ["NIntegrate[1/(x-1/3),{x,0,1}]", "Integrate[Exp[-x^2],x]", "Limit[1/x,x->0]"])
+    expect(() => run(expr)).toThrow();
+  expect(() => createLanguageSession().run(gaussian, { limits: { work: 64 } })).toThrow(/LANG010/);
+  expect(() => createLanguageSession().run(gaussian, { signal: AbortSignal.abort() })).toThrow(/LANG010/);
+});

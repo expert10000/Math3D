@@ -306,7 +306,7 @@ export function planLanguage(
                 issue("LANG005", "Use PlotRange -> {min,max} and PlotPoints -> 5 through 513", value.span);
             }
           }
-        } else if (option) issue("LANG003", "Unknown option", option.span);
+        } else if (option && head !== "Limit") issue("LANG003", "Unknown option", option.span);
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         for (const position of entry.binders) {
