@@ -90,3 +90,9 @@ it("GC-12 checks frame handedness and Frenet equations at nonuniform visits",()=
   expect(probe("t")).toMatchObject({curvature:0,torsion:null,normal:null,binormal:null});
   expect(probe("t^2")).toMatchObject({speed:0,curvature:null,torsion:null,tangent:null,normal:null,binormal:null});
 });
+
+it("GC-12 keeps repeated visits and detects a coarse grid aligned to a periodic velocity",()=>{
+  const path=runSpaceCurve("ParametricPlot3D[{Sin[16*t],0,0},{t,0,2 Pi}]");
+  const result=prepareNativeCurveStudy(path.document).distance(0,2*Math.PI,{maxEvaluations:65537,tolerance:1e-6});
+  expect(result.value).toBeCloseTo(64,5);
+});

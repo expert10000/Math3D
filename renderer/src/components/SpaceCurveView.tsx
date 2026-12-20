@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {prepareCurveDocumentDifferential,runLanguageCommand,type CurveDocument,type NativeSpaceCurve} from "@math3d/core";
+import {prepareNativeCurveStudy,prepareCurveDocumentDifferential,runLanguageCommand,type CurveDocument,type NativeSpaceCurve} from "@math3d/core";
 
 export type CurveTarget=(doc:CurveDocument)=>void;
 export function SpaceCurveView({plot,onOpen}:{plot:NativeSpaceCurve;onOpen?:CurveTarget}){
@@ -11,6 +11,13 @@ export function SpaceCurveView({plot,onOpen}:{plot:NativeSpaceCurve;onOpen?:Curv
     return Array.from({length:257},(_,i)=>r.plan.evaluate([min+(max-min)*i/256],{method:"automatic"}).position);
   },[plot]);
   const index=Math.round(256*fraction),point=samples[index];
+  const [inspect,setInspect]=useState(false);
+  const study=useMemo(()=>{
+    if(!inspect)return null;
+    try{return prepareNativeCurveStudy(plot.document).visit(min+(max-min)*fraction,{maxEvaluations:513});}
+    catch(e){return String(e);}
+  },[plot,inspect,min,max,fraction]);
+  const fmt=(value:number|null)=>value===null?"unavailable":value.toPrecision(6);
   const scale=100/Math.max(1e-10,...samples.map(p=>p?Math.hypot(...p):0));
   const project=([x,y,z]:readonly number[])=>[145+scale*(x*Math.cos(angle)-y*Math.sin(angle)),
     115-scale*(.8*z-.6*(x*Math.sin(angle)+y*Math.cos(angle)))];
@@ -22,6 +29,17 @@ export function SpaceCurveView({plot,onOpen}:{plot:NativeSpaceCurve;onOpen?:Curv
     <label>Rotate <input type="range" min="0" max={2*Math.PI} step=".01" value={angle} onChange={e=>rotate(+e.target.value)}/></label>
     <label>Visit <input type="range" min="0" max="1" step={1/256} value={fraction} onChange={e=>move(+e.target.value)}/></label>
     <output>t = {(min+(max-min)*fraction).toPrecision(6)} · {point?point.map(x=>+x.toPrecision(6)).join(", "):"undefined"}</output>
+    <details onToggle={event=>setInspect(event.currentTarget.open)}>
+      <summary>Speed, distance and Frenet frame</summary>
+      {typeof study==="string"?<p>{study}</p>:study&&<>
+        <p>Speed {fmt(study.speed)} · Curvature {fmt(study.curvature)} · Torsion {fmt(study.torsion)}</p>
+        <p>Distance from start {study.cumulative.status==="complete"?"≈ "+fmt(study.cumulative.value):"incomplete · "+study.cumulative.reason}
+          {" · "}tolerance {study.cumulative.tolerance} · {study.cumulative.evaluations} evaluations</p>
+        <p>{study.frameMethod}{study.torsionMethod&&" · torsion from "+study.torsionMethod}</p>
+        {[study.tangent,study.normal,study.binormal].map((v,i)=>
+          <div key={i}>{["T","N","B"][i]} = {v?[v.x,v.y,v.z].map(fmt).join(", "):"unavailable"}</div>)}
+      </>}
+    </details>
     {onOpen&&<button type="button" disabled={!samples.some(Boolean)} onClick={()=>onOpen(plot.document)}>Open in Curves</button>}
   </section>;
 }

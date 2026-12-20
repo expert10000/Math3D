@@ -27,7 +27,10 @@ export function prepareNativeCurveStudy(document:CurveDocument){
     if(!(lo>=axis.min&&hi<=axis.max))return finish("Outside the parameter interval");
     const cache=new Map<number,number>();
     let prior:number|undefined;
-    for(let n=8;n<=65536;n*=2){
+    // Cross-check on an independent grid before accepting nested-grid agreement.
+    // Repeated visits can otherwise alias on powers of two.
+    let independent=0;
+    for(let scale=8;scale<=65536;scale*=2)for(const n of [scale*3/4,scale]){
       let sum=0;
       for(let i=0;i<=n;i++){
         const f=i/n;
@@ -43,8 +46,9 @@ export function prepareNativeCurveStudy(document:CurveDocument){
       }
       const estimate=sum*(hi-lo)/(3*n);
       if(!Number.isFinite(estimate))return finish("Non-finite length");
+      if(n!==scale){independent=estimate;continue;}
       if(prior!==undefined){
-        const error=Math.abs(estimate-prior)/15;
+        const error=Math.max(Math.abs(estimate-prior)/15,Math.abs(estimate-independent));
         if(error<=tolerance)return finish("Estimated absolute tolerance met",estimate,error);
       }
       prior=estimate;

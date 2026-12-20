@@ -509,6 +509,9 @@ test("GC-10 rotates a helix and opens three editable coordinates",async({page})=
   await lab.getByRole("button",{name:"Run native command"}).click();
   const view=lab.getByRole("region",{name:"Space curve"});
   await expect(view).toContainText("1.5708");
+  await view.getByText("Speed, distance and Frenet frame").click();
+  await expect(view).toContainText("Curvature 0.500000 · Torsion 0.500000");
+  await expect(view).toContainText("Distance from start ≈ 2.22144");
   const path=view.locator("path");
   const before=await path.getAttribute("d");
   await view.getByRole("slider",{name:"Rotate"}).press("ArrowRight");
@@ -535,3 +538,14 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
     await expect(page.getByRole("button",{name:"Select Lab "+kind,exact:true})).toBeVisible();
   });
 }
+
+test("GC-12 distinguishes exact length from traversal estimates",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
+  for(const [command,text] of [["ArcLength","2 Pi"],["M3DTraversalLength","estimated tolerance"],["FrenetSerretSystem","{{1/2, 1/2}"]]){
+    await cell.getByRole("button",{name:command,exact:true}).first().click();
+    await cell.getByRole("button",{name:"Run native command"}).click();
+    await expect(cell.getByLabel("Command result")).toContainText(text);
+  }
+});
