@@ -1027,3 +1027,9 @@ The operation returns real algebraic points, tangent multiplicities and slopes o
 The whole-equation result does not certify membership in a particular sampled walk.
 No optional service is invoked by a slider or preview. Installed apps, physical touch,
 locale coverage, live providers and machine-specific interaction limits require separate runs.
+
+Use `node tools/math/curvePreview.cjs` to benchmark the Graph sampling hook, its
+worker and a minimal SVG plot in headless Chromium. The script runs one cold and
+100 sequential warm radius edits. It records frame timings, sample counts, cached
+samples and requests. It excludes the full application shell. Run on the same
+hardware and load for comparisons. The measurements have no CI time threshold.
