@@ -28,10 +28,10 @@ function ViewportOperationPanel({ title, testId, onClose, children }: {
   );
 }
 
-function ViewportPlaneFields<Plane extends SectionPlanePreset>({ plane, offset, custom, onPlane, onOffset }: {
+function ViewportPlaneFields<Plane extends SectionPlanePreset>({ plane, offset, customLabel, onPlane, onOffset }: {
   plane: Plane;
   offset: number;
-  custom?: boolean;
+  customLabel?: string;
   onPlane: (plane: Plane) => void;
   onOffset: (offset: number) => void;
 }) {
@@ -39,7 +39,7 @@ function ViewportPlaneFields<Plane extends SectionPlanePreset>({ plane, offset, 
     <div className="geometry-viewport-operation-fields">
       <label>Plane<select aria-label="Plane" value={plane} onChange={event => onPlane(event.currentTarget.value as Plane)}>
         <option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option>
-        {custom && <option value="custom">Custom</option>}
+        {customLabel && <option value="custom">{customLabel}</option>}
       </select></label>
       <label>Offset<input type="number" step="0.05" value={offset} onChange={event => {
         const value = event.currentTarget.valueAsNumber;
@@ -64,7 +64,7 @@ export function GeometryViewportSectionPanel({ source, plane, offset, area, inte
   return (
     <ViewportOperationPanel title="Section plane" testId="geometry-viewport-section-panel" onClose={onClose}>
       <p className="geometry-viewport-operation-source">{source} · Drag the purple handle to move the plane.</p>
-      <ViewportPlaneFields plane={plane} offset={offset} custom onPlane={onPlane} onOffset={onOffset} />
+      <ViewportPlaneFields plane={plane} offset={offset} customLabel="Custom" onPlane={onPlane} onOffset={onOffset} />
       {onView && <label>View<select value={view} onChange={event => onView(event.currentTarget.value as SectionView)}>
         <option value="whole">Whole object</option>
         <option value="positive">Positive side only</option>
@@ -86,6 +86,43 @@ function operandOptions(objects: readonly BooleanOperand[], excludedId?: string 
   return objects.map((object, index) => <option key={object.id} value={object.id} disabled={excludedId === object.id}>
     {objects.filter(other => other.name === object.name).length > 1 ? `${object.name} (${index + 1})` : object.name}
   </option>);
+}
+
+export function GeometryViewportMirrorPanel({ objects, source, plane, offset, pickedFace, showSource, error,
+  onSource, onPlane, onOffset, onShowSource, onApply, onClose }: {
+  objects: readonly BooleanOperand[];
+  source: string;
+  plane: SectionPlanePreset;
+  offset: number;
+  pickedFace: boolean;
+  showSource: boolean;
+  error?: string;
+  onSource: (id: string) => void;
+  onPlane: (plane: SectionPlanePreset) => void;
+  onOffset: (offset: number) => void;
+  onShowSource: (visible: boolean) => void;
+  onApply?: () => void;
+  onClose: () => void;
+}) {
+  const visible = objects.filter(object => object.visible);
+  return (
+    <ViewportOperationPanel title="Mirror body" testId="geometry-viewport-mirror-panel" onClose={onClose}>
+      <label>Body to mirror<select aria-label="Body to mirror" value={visible.some(object => object.id === source) ? source : ""}
+        onChange={event => onSource(event.currentTarget.value)}>
+        <option value="">Choose a body</option>{operandOptions(visible)}
+      </select></label>
+      <ViewportPlaneFields plane={plane} offset={offset} customLabel={pickedFace ? "Picked face" : undefined}
+        onPlane={onPlane} onOffset={onOffset} />
+      <p className="geometry-viewport-operation-source">Drag the purple handle to move the mirror plane.</p>
+      <label className="geometry-viewport-operation-checkbox">
+        <input type="checkbox" checked={showSource} onChange={event => onShowSource(event.currentTarget.checked)} /> Keep original visible
+      </label>
+      {error && <div role="alert">{error}</div>}
+      <div className="geometry-viewport-operation-actions">
+        <button type="button" data-primary="true" disabled={!onApply} onClick={onApply}>Apply mirror</button>
+      </div>
+    </ViewportOperationPanel>
+  );
 }
 
 export function GeometryViewportSplitPanel({ objects, objectA, objectB, method, plane, offset, previewActive,

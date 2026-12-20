@@ -37,7 +37,7 @@ async function giveGizmoRoom(page: Page, canvas: Locator) {
   await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
 }
 
-async function findPurplePlaneHandle(page: Page, canvas: Locator) {
+async function findPurplePlaneHandle(page: Page, canvas: Locator, radius = 4) {
   const bounds = await canvas.boundingBox();
   if (!bounds) return null;
   const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: bounds, scale: "css" }));
@@ -45,9 +45,9 @@ async function findPurplePlaneHandle(page: Page, canvas: Locator) {
     const i = (y * width + x) * 4;
     return data[i + 2] > data[i] + 35 && data[i] > data[i + 1] + 42;
   };
-  for (let y = 5; y < height - 5; y++) {
-    for (let x = 5; x < width - 5; x++) {
-      if (purple(x, y) && purple(x - 4, y) && purple(x + 4, y) && purple(x, y - 4) && purple(x, y + 4)) {
+  for (let y = radius + 1; y < height - radius - 1; y++) {
+    for (let x = radius + 1; x < width - radius - 1; x++) {
+      if (purple(x, y) && purple(x - radius, y) && purple(x + radius, y) && purple(x, y - radius) && purple(x, y + radius)) {
         return { x: bounds.x + x, y: bounds.y + y };
       }
     }
@@ -220,6 +220,56 @@ test("Geometry Body Split drags and applies a live plane cut in the viewport, wi
     await expect(provenance).toContainText("positive section side");
     const origin = (await provenance.innerText()).match(/Plane origin \(([^)]+)\)/)?.[1];
     expect(Number(origin?.split(",").at(-1))).toBeCloseTo(appliedOffset, 3);
+  } finally { await closeSurfaceApp(app); }
+});
+
+test("Geometry Mirror previews a draggable plane and applies a reflected copy in Draft mode", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as stock width=1.6 height=1.2 depth=1 x=0.4 z=1.5 rx=25 name=Stock\nselect stock");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    await setGeometryViewportQuality(page, "Draft");
+    await chooseGeometryOrientation(page, "xy");
+
+    const mirror = page.getByTestId("geometry-modify-command-body-mirror");
+    const panel = page.getByTestId("geometry-viewport-mirror-panel");
+    const viewer = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host");
+    const stats = page.getByTestId("geometry-scene-stats");
+    const offset = panel.getByLabel("Offset", { exact: true });
+    await mirror.click();
+    await expect(panel.getByLabel("Body to mirror").locator("option:checked")).toHaveText("Stock");
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
+    await expect(stats).toContainText("1 objects · 1 visible");
+    await panel.getByLabel("Keep original visible").uncheck();
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "1");
+    await panel.getByRole("button", { name: "Close Mirror body" }).click();
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "1");
+    await expect(stats).toContainText("1 objects · 1 visible");
+
+    await mirror.click();
+    const canvas = viewer.locator("canvas").first();
+    // Sample a region wider than the purple plane outline so the pointer lands on the handle.
+    await expect.poll(() => findPurplePlaneHandle(page, canvas, 12)).not.toBeNull();
+    const handle = (await findPurplePlaneHandle(page, canvas, 12))!;
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await page.mouse.move(handle.x, handle.y - 30, { steps: 6 });
+    await expect.poll(async () => Number(await offset.inputValue())).toBeGreaterThan(0.01);
+    await page.mouse.up();
+    const reflectedZ = 2 * Number(await offset.inputValue()) - 1.5;
+    await panel.getByRole("button", { name: "Apply mirror", exact: true }).click();
+    await expect(panel).toBeHidden();
+    await expect(stats).toContainText("2 objects · 2 visible");
+    await expect(page.getByTestId("geometry-viewport-selection-breadcrumb")).toContainText("Stock mirror copy");
+    await expect.poll(async () => Number(await page.getByTestId("geometry-transform-position-z").inputValue())).toBeCloseTo(reflectedZ, 4);
   } finally { await closeSurfaceApp(app); }
 });
 
