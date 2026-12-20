@@ -227,6 +227,7 @@ export function NativeCommandCell({
   return (
     <section className="native-cell" aria-label={title + " editor"}>
       <h3>Math3D Language · Native</h3>
+      {!context && <ScienceCommands insert={change} />}
       <p>
         Wolfram syntax ·{" "}
         {context
@@ -255,7 +256,6 @@ export function NativeCommandCell({
             <>
               <CommandExplorer insert={change} />
               <h4>Scientific commands</h4>
-              <ScienceCommands insert={change} />
               <div className="native-examples">
                 <button type="button" onClick={()=>change("a=2; f[x_]:=a*x; a=4; Map[f,Range[3]]")}>Delayed function</button>
                 <button type="button" onClick={()=>change("Solve[x^2==2,x,Reals]")}>Exact roots</button>

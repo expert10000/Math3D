@@ -107,7 +107,7 @@ test("Scientific studies expose channel source and downloadable sweep evidence",
   await bar.getByRole("button", { name: "Insert channel" }).click();
   await expect(editor).toHaveValue("M3DQubitChannel[M3DDensityMatrix[{0,1}],3,25/100,0]");
   await editor.press("Control+Enter");
-  await expect(result).toContainText("0.125");
+  await expect.poll(async () => JSON.parse((await result.textContent()) || "[]")?.[0]?.[0]?.[0]).toBeCloseTo(0.125, 12);
   await bar.getByRole("button", { name: "Ring torus", exact: true }).click();
   await editor.press("Control+Enter");
   await expect(result).toContainText("6 valid");
