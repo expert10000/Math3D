@@ -1,13 +1,13 @@
 import { canonicalJsonStringify, evaluateGraph2DExpression, matchesScientificSourceGeneration,
   promoteGraph2DToCurve, viewerSourceFromDocument,
-  type CurveDocument, type Graph2DDocument, type Graph2DExplicitObject, type Graph2DParametricObject,
+  type CurveDocument, type Graph2DDocument, type Graph2DExplicitObject, type Graph2DParametricObject, type Graph2DPolarObject,
   type Graph2DProbe, type Math3DProject } from "@math3d/core";
 import type { CursorProjection, ProjectCursorDraft, ProjectScientificCursor } from "../components/scientificCursor";
 import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { curveParameterFrame } from "../curveAnalysis/curveCursor";
 
 type Pair = Readonly<{ graph: Graph2DDocument; curve: CurveDocument;
-  object: Graph2DExplicitObject | Graph2DParametricObject }>;
+  object: Graph2DExplicitObject | Graph2DParametricObject | Graph2DPolarObject }>;
 const near = (a: number, b: number): boolean => Number.isFinite(a) && Number.isFinite(b) &&
   Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
@@ -25,7 +25,7 @@ export function currentGraphCurvePair(project: Math3DProject, graphId: string, c
     const objectId = (relation.parameters as { sourceObjectId?: unknown }).sourceObjectId;
     if (typeof objectId !== "string") continue;
     const object = graph.source.objects.find(item => item.id === objectId);
-    if (!object || object.kind !== "explicit-cartesian" && object.kind !== "parametric") continue;
+    if (!object || object.kind !== "explicit-cartesian" && object.kind !== "parametric" && object.kind !== "polar") continue;
     const regenerated = promoteGraph2DToCurve(graph, objectId);
     if (canonicalJsonStringify(regenerated.document.source) === canonicalJsonStringify(curve.source))
       return { graph, curve, object };
@@ -57,6 +57,12 @@ export function projectCurveParameterToGraph(cursor: ProjectScientificCursor, pr
       { status: "matched", value: { objectId, x: t, y: result.value } } :
       { status: "outside", reason: "Graph expression has no finite value at the Curve parameter." };
   }
+  if (pair.object.kind === "polar") {
+    const radius = evaluate(pair.object.rExpression.ast);
+    return radius.ok && Number.isFinite(radius.value) ?
+      { status: "matched", value: { objectId, x: radius.value*Math.cos(t), y: radius.value*Math.sin(t), parameter: t } } :
+      { status: "outside", reason: "Polar radius is undefined at this angle." };
+  }
   const x = evaluate(pair.object.xExpression.ast), y = evaluate(pair.object.yExpression.ast);
   return x.ok && y.ok && Number.isFinite(x.value) && Number.isFinite(y.value) ?
     { status: "matched", value: { objectId, x: x.value, y: y.value, parameter: t } } :
@@ -72,6 +78,7 @@ export function graphProbeCurveCursorDraft(project: Math3DProject, graphId: stri
   const parameter = pair.curve.source.domain.parameter;
   const t = pair.object.kind === "explicit-cartesian" ? probe.x :
     Number.isFinite(probe.parameter) ? probe.parameter! :
+    pair.object.kind === "polar" ? NaN :
     pair.object.xExpression.source.trim() === parameter ? probe.x :
     pair.object.yExpression.source.trim() === parameter ? probe.y : NaN;
   if (!Number.isFinite(t))

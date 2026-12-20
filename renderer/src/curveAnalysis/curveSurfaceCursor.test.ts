@@ -70,3 +70,16 @@ describe("M3D20-03 Curve-on-Surface cursor", () => {
     "chart-view").status).toBe("ambiguous");
   });
 });
+
+import {chartFrame} from "./chartFrame";
+it("GC-18 projects the equator onto both surface normal orientations",()=>{
+ const equator={...trace,source:{...trace.source,definition:{...trace.source.definition,expressions:{u:"t",v:"0"}}}};
+ const sphere={...chart,source:{...chart.source,definition:{...chart.source.definition,
+  expressions:{x:"cos(u)*cos(v)",y:"sin(u)*cos(v)",z:"sin(v)"}}}};
+ for(const reverse of [false,true]){
+   const f=chartFrame(equator,sphere,.5,reverse);
+   expect(f.row.normalCurvature).toBeCloseTo(reverse?1:-1);
+   expect(f.row.geodesicCurvature).toBeCloseTo(0);
+   expect(f.defect).toBeLessThan(1e-10);
+ }
+});

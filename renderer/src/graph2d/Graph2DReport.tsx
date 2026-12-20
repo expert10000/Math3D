@@ -1,6 +1,8 @@
+import {reconcileGraphContacts} from "@math3d/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graph2DPublicationCSVCell,
-  GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportAlgorithmWarning, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
+import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graphReportCsv,
+  GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportSingularityEvents, graph2DSingularityLoopChoices, prepareGraphReportSingularityLoop,
+  type ParametricSingularityEvent, type SingularityLoopChoice, graphReportAlgorithmWarning, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
   type Graph2DDocument, type Graph2DProbeContext, type Graph2DPublicationTable, type Math3DProject,
   type GraphReportResult, type GraphReportSettings, type GraphReportTarget, type GraphReportOperation,
   type ProjectGraphReport, type GraphReportLayout } from "@math3d/core";
@@ -25,7 +27,7 @@ const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema 
   "area-between": "Area between functions", sweep: "Parameter sweep",
   derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
   "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area",
-  "parametric-self-crossings": "Parametric self-crossings", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
+  "parametric-self-crossings": "Parametric self-crossings", "parametric-singularities": "Parametric singularities", "parametric-singularity-loop": "Linked loop measurements", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
   "sweep-metrics": "Measurement parameter sweep", convergence: "Convergence and uncertainty", "study-map": "Two-parameter measurement map", workspace: "Existing workspace evidence" };
 const family = (r: GraphReportResult) => {
   if (r.label.includes("pinned probe")) return "Probes";
@@ -34,7 +36,7 @@ const family = (r: GraphReportResult) => {
     /parametric|polar|differential/.test(key) ? "Curves" : "Calculus";
 };
 const compatible = (kind: string): GraphReportOperation[] => kind === "explicit-cartesian" ? ["critical", "derivatives", "intervals", "differential", "integral", "arc-length"] :
-  kind === "parametric" ? ["differential", "parametric-length"] : kind === "polar" ? ["differential", "integral", "arc-length"] : kind === "point-series" ? ["regression"] :
+  kind === "parametric" ? ["differential", "parametric-length", "parametric-singularities"] : kind === "polar" ? ["differential", "integral", "arc-length"] : kind === "point-series" ? ["regression"] :
     ["phase-portrait", "trajectory", "time-ode"].includes(kind) ? ["ode"] : [];
 const initialSettings = (document: Graph2DDocument): GraphReportSettings => {
   const parameter = document.source.variables.find(p => p.control);
@@ -69,7 +71,33 @@ function ScalarOdeCoverage({ result }: { result: GraphReportResult }) {
     {result.status === "unsupported" ? " Search unavailable for these time bounds." : result.status === "incomplete" ? " Search incomplete; inspect uncovered time, level contacts or event limits in the evidence." : " Finite sampled observations; absence between samples is not established."}</p></section>;
 }
 const rerunKinds = (results: readonly GraphReportResult[]) => [...new Set(results.filter(r => graphReportAlgorithmWarning(r))
-  .map(r => r.operation === "parametric-length" ? "traversal-length" : "signed-area"))];
+  .map(r => r.operation === "parametric-length" ? "traversal-length" : r.operation === "parametric-singularities" ? "singularity" : r.operation === "parametric-singularity-loop" ? "linked loop" : "signed-area"))];
+function ParametricSingularityCoverage({ result }: { result: GraphReportResult }) {
+  if (result.operation !== "parametric-singularities" || !result.publication || graphReportAlgorithmWarning(result)) return null;
+  const summary = result.publication.publication.summary;
+  return <section aria-label="Parametric singularity search coverage"><p className="graph2d-report-attention">
+    {result.rows.length} published observations · {result.status === "incomplete" ? "Partial or unresolved evidence" : "Finite scan finished"}.
+    No certified completeness; retraced intervals are candidates.
+  </p><details className="graph2d-report-provenance"><summary>Coverage and native jet / branch evidence</summary>
+    <p>Algorithm version: {result.publication.publication.provenance.operation.algorithmVersion}</p>
+    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto" }}>{JSON.stringify(summary.coverage, null, 2)}</pre>
+    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>{JSON.stringify(summary.events, null, 2)}</pre>
+  </details></section>;
+}
+function SingularityLoopActions({ event, siblings, disabled, onMeasure }: { siblings:readonly ParametricSingularityEvent[]; event: ParametricSingularityEvent; disabled: boolean; onMeasure: (choice: SingularityLoopChoice) => void }) {
+  const [reverse,setReverse]=useState(false);
+  const choices=graph2DSingularityLoopChoices(event,siblings), [index,setIndex]=useState(0);
+  const choice=choices[index]??choices[0];
+  if (!choice) return null;
+  return <div className="graph2d-linked-loop-actions">
+    {choices.length>1 ? <label>Traversal interval<select aria-label="Choose linked traversal" value={String(index)} disabled={disabled} onClick={e=>e.stopPropagation()} onChange={e=>setIndex(Number(e.target.value))}>
+      {choices.map((c,i)=><option key={i} value={i}>{c.label}: [{Number(c.min.toPrecision(8))}, {Number(c.max.toPrecision(8))}]</option>)}
+    </select></label> : <small>t: [{Number(choice.min.toPrecision(8))}, {Number(choice.max.toPrecision(8))}]</small>}
+    <label onClick={e=>e.stopPropagation()}><input type="checkbox" checked={reverse} disabled={disabled} onChange={e=>setReverse(e.target.checked)}/> Reverse traversal</label>
+    <button disabled={disabled} onClick={e=>{e.stopPropagation();onMeasure({...choice,reverse});}}>Measure signed area + traversal length</button>
+    <small>Closure rechecked; no closing chord.</small>
+  </div>;
+}
 function ParametricMeasurementValidation({ result }: { result: GraphReportResult }) {
   if (!result.publication || !["parametric-area", "parametric-length"].includes(result.operation) || graphReportAlgorithmWarning(result)) return null;
   const length = result.operation === "parametric-length", quantity = length ? "length" : "area";
@@ -79,9 +107,10 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
   return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
     {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
-export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, context, project, onSaveReport, onDeleteReport,
+export function Graph2DReport({ inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
-  open: boolean; document: Graph2DDocument; selectionEpoch?: number; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
+  inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string}|null;
+  open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
   onClose: () => void; onSelect: (id: string) => void; onAnalyze: () => void; onExport: () => void;
   onLocate?: (result: GraphReportResult, target: GraphReportTarget) => void;
@@ -156,6 +185,14 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     }
     setFocusedResult(result.id); setFocusedRow(row); setCategory("All evidence"); setQuery(""); setTab("Analysis");
   }, [open, plotSelection]);
+  useEffect(() => {
+    if (!open || !singularityFocus) return;
+    const result=current.find(r=>r.id===singularityFocus.resultId);
+    if (!result) return;
+    const row=graphReportSingularityEvents(document,result).findIndex(e=>e.id===singularityFocus.eventId);
+    if(row<0) return;
+    setFocusedResult(result.id);setFocusedRow(row);setCategory("All evidence");setQuery("");setTab("Analysis");
+  }, [open,singularityFocus?.resultId,singularityFocus?.eventId]);
   useEffect(() => { if (!focusedResult || tab !== "Analysis") return;
     const timer = setTimeout(() => { const card = ref.current?.querySelector(`[data-result-id="${CSS.escape(focusedResult)}"]`);
       (card?.querySelector('[data-row-selected="true"]') ?? card)?.scrollIntoView({ block: "nearest" }); }, 50);
@@ -185,8 +222,19 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
   const run = (requested = operations, compatibleOnly = false) => {
     setLoaded(null); setSelectedIds(null); setNotice("");
     const ids = scope === "scene" ? document.source.objects.map(o => o.id) : document.selection.objectId ? [document.selection.objectId] : [];
-    setPlan({ scope: scope as "selected" | "scene", objectIds: ids, operations: requested, compatibleOnly });
-    void queue.start(ids, requested, settings, compatibleOnly ? (id, operation) => compatible(document.source.objects.find(o => o.id === id)?.kind ?? "").includes(operation) : undefined);
+    const selectedOperations=requested.filter(o=>o!=="parametric-singularity-loop");
+    const {singularityLoop: _link, ...regularSettings}=settings;
+    setSettings(regularSettings);
+    setPlan({ scope: scope as "selected" | "scene", objectIds: ids, operations: selectedOperations, compatibleOnly });
+    void queue.start(ids, selectedOperations, regularSettings, compatibleOnly ? (id, operation) => compatible(document.source.objects.find(o => o.id === id)?.kind ?? "").includes(operation) : undefined);
+  };
+  const runLinkedLoop = (parent: GraphReportResult, eventId: string, choice: SingularityLoopChoice) => {
+    try {
+      const linked=prepareGraphReportSingularityLoop(document,parent,eventId,choice,settings);
+      setLoaded(null);setSelectedIds(null);setNotice("Replaying the selected source-linked singularity and checking numerical closure. The saved recipe will rerun this linked measurement.");
+      setSettings(linked);setPlan({scope:"selected",objectIds:[parent.objectId],operations:["parametric-singularity-loop"]});setOperations(["parametric-singularity-loop"]);setScope("selected");
+      void queue.start([parent.objectId],["parametric-singularity-loop"],linked);
+    } catch (e) {setNotice((e as Error).message);}
   };
   const runCompatible = () => {
     const sources = document.source.objects.filter(o => scope === "scene" || o.id === document.selection.objectId);
@@ -207,6 +255,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     try {
       if (!onSaveReport) throw new Error("Project persistence is unavailable in this host.");
       if (base.source.id !== document.identity.id || base.plan.objectIds.some(id => !document.source.objects.some(o => o.id === id))) throw new Error("Recipe sources are missing or belong to another document. Open the original Project; sources are never guessed.");
+      if (base.plan.operations.includes("parametric-singularity-loop") && !graphReportResultCurrent(document,base)) throw new Error("Linked measurement is historical. Recompute the source singularity scan and choose a new interval.");
       if (!base.plan.operations.length || base.plan.operations.every(op => op === "workspace")) throw new Error("This snapshot has no rerunnable operations. Compute a report and save its recipe first.");
       setSaving(true); setNotice(""); setTab("Analysis"); setLoaded(null); setSelectedIds(null);
       const source = document, captured = captureGraphReportFigure();
@@ -218,12 +267,16 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       const figure = await graphReportRaster(captured);
       if (!graphReportResultCurrent(latest.current, { source: source.identity })) throw new Error("Source changed during capture; revision withheld.");
       const revision = (base.recipe?.revision ?? 1) + 1;
+      // Linked recipes replay the selected measurement and validate its parent scan.
+      // Keep other recorded current-source observations in that saved publication.
+      const replayed = base.plan.operations.includes("parametric-singularity-loop") ?
+        [...new Map([...base.results,...run.results].map(r=>[r.id,r])).values()] : run.results;
       const snapshot = parseProjectGraphReport({ ...base, id: crypto.randomUUID(), createdAt: Date.now(), source: source.identity,
-        results: run.results, figure, units: { x: source.display.axes.axisLabels?.xUnit || "unspecified", y: source.display.axes.axisLabels?.yUnit || "unspecified" },
-        layout: { ...base.layout, resultIds: run.results.map(r => r.id) },
+        results: replayed, figure, units: { x: source.display.axes.axisLabels?.xUnit || "unspecified", y: source.display.axes.axisLabels?.yUnit || "unspecified" },
+        layout: { ...base.layout, resultIds: replayed.map(r => r.id) },
         recipe: { id: base.recipe?.id ?? base.id, revision, parentId: base.id, sourceDocument: source,
-          changes: [`Source r${base.source.revision} → r${source.identity.revision}; ${base.source.structuralHash === source.identity.structuralHash ? "source unchanged" : "source changed"}.`, ...graphReportRevisionChanges(base.results, run.results)] } });
-      onSaveReport(snapshot); setLoaded(snapshot); setName(snapshot.name); setLayout(snapshot.layout);
+          changes: [`Source r${base.source.revision} → r${source.identity.revision}; ${base.source.structuralHash === source.identity.structuralHash ? "source unchanged" : "source changed"}.`, ...graphReportRevisionChanges(base.results, replayed)] } });
+      onSaveReport(snapshot); queue.load(replayed); setLoaded(snapshot); setName(snapshot.name); setLayout(snapshot.layout);
       setNotice(`Recipe revision ${revision} saved in Project. Review changes in Saved. Incomplete results retain their status.`);
     } catch (e) { setNotice((e as Error).message); } finally { setSaving(false); }
   };
@@ -254,27 +307,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     <div className="graph2d-report-actions" id="graph-report-file-actions"><label>Report name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>
       <button disabled={saving || queue.busy} onClick={() => void save()}>{saving ? "Saving…" : "Save to Project"}</button>
       <button onClick={() => void buildSnapshot().then(s => download("graph-report.json", JSON.stringify(s, null, 2), "application/json")).catch(e => setNotice(e.message))}>JSON</button>
-      <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => {
-        const warning = graphReportAlgorithmWarning(r), status = warning ? "recorded; rerun required" : r.status;
-        r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")]));
-        if (["parametric-area", "parametric-length"].includes(r.operation)) rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
-        if (warning) rows.push([r.label, r.source.structuralHash, status, "algorithm validity", warning]);
-        else if (["parametric-area", "parametric-length"].includes(r.operation)) {
-          rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
-          r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-        if (r.operation === "parametric-self-crossings" && r.publication) {
-          rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
-          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-        if (r.operation === "area-between" && r.publication) {
-          rows.push([r.label, r.source.structuralHash, status, "area settings", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
-          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
-        }
-      });
-        const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
-        if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
-        download("graph-report.csv", csv, "text/csv"); }}>CSV</button>
+      <button onClick={() => { try { download("graph-report.csv", graphReportCsv(current), "text/csv"); } catch (e) { setNotice((e as Error).message); } }}>CSV</button>
       <button onClick={() => setTab("Publication")}>Publication preview</button><button onClick={onExport}>Graph image/data export</button></div>
     {notice && <p role="status">{notice}</p>}
     <div className="graph2d-report-summary"><span>{document.source.objects.length} scene objects</span><span>{current.length} current report results</span>
@@ -301,10 +334,16 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       <section className="graph2d-report-results"><h3>Analysis evidence <small>{visibleResults.length} cards · source r{document.identity.revision}</small></h3>
       {visibleResults.map(result => {
         const valid = graphReportResultCurrent(document, result), algorithmWarning = graphReportAlgorithmWarning(result);
+        const singularityEvents=valid&&!algorithmWarning?graphReportSingularityEvents(document,result):[];
+        const clusters=singularityEvents.length?reconcileGraphContacts(document,result,current):[];
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
           {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
-          {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          {clusters.length>0&&<details><summary>Visit and crossing evidence</summary>
+            {clusters.map(c=><p key={c.event.id}>{c.event.kind} · {c.event.evidence} · {c.visits.length} visits · {c.pairs.length} matched pairs
+              {c.pairs.flatMap(p=>p.evidence.map(o=><span key={o.id}> · {o.algorithm} t={o.tA}, {o.tB} · residual {o.residual}</span>))}</p>)}
+            <small>A bounded scan can miss contacts. Matches preserve the original evidence level.</small></details>}
+          {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><ParametricSingularityCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
             {result.operation === "area-between" && result.status === "incomplete" &&
@@ -319,15 +358,20 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
             {result.operation === "comparison" && result.status !== "unsupported" && <div className="graph2d-report-actions">
               <button onClick={() => onLocate?.(result, { label: result.label, objectId: result.objectId, interval: { min: result.settings.min, max: result.settings.max } })}>Show difference in plot</button>
               <button onClick={() => { try { onDifference?.(result); } catch (e) { setNotice((e as Error).message); } }}>Add difference curve to scene</button></div>}
+            {result.operation==="parametric-singularity-loop" && <p className="graph2d-report-attention">Linked event: {result.settings.singularityLoop?.eventId ?? "Unavailable"}. Signed area is not geometric union area; length counts repeated traversal.</p>}
             {result.columns.length > 0 && <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i} data-row-selected={focusedResult === result.id && focusedRow === i}
               onClick={() => { setFocusedResult(result.id); setFocusedRow(i); if (!algorithmWarning && result.targets[i]) onLocate?.(result, result.targets[i]!); }}>
-              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}</td></tr>)}</tbody></table></div>}
+              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}{singularityEvents[i] && <SingularityLoopActions siblings={singularityEvents} key={singularityEvents[i]!.id} event={singularityEvents[i]!} disabled={queue.busy || saving} onMeasure={choice=>runLinkedLoop(result,singularityEvents[i]!.id,choice)}/>}</td></tr>)}</tbody></table></div>}
             {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
           </>}
         </article>;
       })}
       {!visibleResults.length && <p>No matching evidence yet. Compute compatible analyses above, or select another family.</p>}</section>
       <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
+        {inspectorRange&&inspectorRange.objectId===document.selection.objectId&&!loaded&&<button type="button" disabled={queue.busy||saving} onClick={()=>{
+          setScope("selected");setOperations(inspectorRange.secondObjectId?["area-between"]:["integral"]);
+          setSettings(({singularityLoop,...rest})=>({...rest,...inspectorRange.interval,secondObjectId:inspectorRange.secondObjectId??""}));
+        }}>Use inspector bounds [{inspectorRange.interval.min}, {inspectorRange.interval.max}]</button>}
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
         {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed magnitude independently of the plot, counting retracing without cancellation. Candidate cells must pass nonuniform quadrature agreement. The shared budget counts all speed samples including validation (up to four expression evaluations each). Supported symbolic coordinate derivatives are required; finite zero speed is valid. Undefined cells, unresolved validation or an exhausted budget withhold the full length and error. Finite agreement is not certification.</p>}
@@ -339,12 +383,16 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         </>}
         {operations.includes("parametric-self-crossings") && <p>Self-crossings use t bounds and the numerical tolerance as a maximum coordinate residual. The search compares separate branches within the chosen interval and reports where the scan is incomplete.</p>}
         {operations.includes("area-between") && <p>Area between functions integrates the absolute vertical gap between the selected graph and the second function. The x bounds are trimmed to their shared domain. Choose included endpoints.</p>}
+        {operations.includes("parametric-singularities") && !operations.includes("parametric-area") && <label>Linked loop endpoint closure tolerance<input type="number" step="any" min="0" value={Number.isFinite(settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE) ? settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE : ""}
+            onChange={e=>setSettings(s=>({...s,closureTolerance:e.target.value.trim()?Number(e.target.value):NaN}))}/></label>}
+        {operations.includes("parametric-singularity-loop") && <p>The last recipe is a linked loop measurement. Select another singularity row to measure it, or use Saved → Rerun to replay the saved linked recipe.</p>}
+        {operations.includes("parametric-singularities") && <p>Singularities use t bounds and a shared raw-expression evaluation budget to search for crossings, tangencies, cusps, stationary parameters and repeated visits. Retraced intervals are candidates; a completed scan does not prove absence of other singularities.</p>}
         <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({
-          min: operations.includes("parametric-self-crossings") ? "From x / t / θ" : "From x / θ",
-          max: operations.includes("parametric-self-crossings") ? "To x / t / θ" : "To x / θ",
+          min: operations.some(o => o === "parametric-self-crossings" || o === "parametric-singularities") ? "From x / t / θ" : "From x / θ",
+          max: operations.some(o => o === "parametric-self-crossings" || o === "parametric-singularities") ? "To x / t / θ" : "To x / θ",
           tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
           <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>
-        <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
+        <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace" && o !== "parametric-singularity-loop").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
           onChange={e => setOperations(old => e.target.checked ? [...old, operation] : old.filter(o => o !== operation))} />{names[operation]}</label>)}</fieldset>
         <div className="graph2d-report-options"><label>Evaluation coordinate x / t / θ<input type="number" step="any" value={Number.isFinite(settings.fixedX) ? settings.fixedX : ""} onChange={e => setSettings(s => ({ ...s, fixedX: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
           {operations.includes("ode") && <label>Event horizontal level y<input type="number" step="any" value={settings.eventLevel ?? 0} onChange={e => setSettings(s => ({ ...s, eventLevel: e.target.valueAsNumber }))} /></label>}</div>

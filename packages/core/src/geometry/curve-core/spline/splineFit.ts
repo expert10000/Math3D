@@ -6,13 +6,13 @@ export const SPLINE_FIT_RESIDUAL_BASIS = "Euclidean distance at recorded sample 
 export const SPLINE_FIT_LIMITS = { samples: 100_001, controlPoints: 25_000, degree: 3 } as const;
 export type SplineFitOptions = {
   id: string; name: string; dimension: 2 | 3; degree?: number; controlPoints?: number;
-  tolerance: number; parameters?: readonly number[]; closed?: boolean;
+  spacing?:"chord-length"|"centripetal"; tolerance: number; parameters?: readonly number[]; closed?: boolean;
 };
 export type SplineFitProgress = { fraction: number; phase: string };
 export type SplineFitResult = {
   definition: CanonicalSplineDefinition; parameters: Float64Array; residuals: Float64Array; observations: Float64Array;
   maximumResidual: number; rmsResidual: number; tolerance: number; accepted: boolean;
-  parameterization: "provided" | "chord-length" | "uniform-degenerate";
+  parameterization: "provided" | "chord-length" | "centripetal" | "uniform-degenerate";
   method: typeof SPLINE_FIT_METHOD; residualBasis: typeof SPLINE_FIT_RESIDUAL_BASIS; warnings: string[];
 };
 const valueAt = (p: CurvePoint, axis: number) => axis === 0 ? p.x : axis === 1 ? p.y : "z" in p ? p.z : 0;
@@ -46,7 +46,7 @@ export function* fitSplineToPointsSteps(points: readonly CurvePoint[], options: 
   const coordinates = new Float64Array(n * dim);
   for (let i = 0; i < n; i++) for (let axis = 0; axis < dim; axis++) coordinates[i * dim + axis] = (observations[i * dim + axis] - center[axis]) / scale;
   const parameters = new Float64Array(n), us = new Float64Array(n);
-  let parameterization: SplineFitResult["parameterization"] = "chord-length";
+  let parameterization: SplineFitResult["parameterization"] = options.spacing ?? "chord-length";
   if (options.parameters) {
     if (options.parameters.length !== n || options.parameters.some((t, i) => !Number.isFinite(t) || i > 0 && t <= options.parameters![i - 1])) throw new Error("Spline fit parameters must be finite, strictly increasing, and match the samples.");
     parameters.set(options.parameters); parameterization = "provided";
@@ -57,7 +57,7 @@ export function* fitSplineToPointsSteps(points: readonly CurvePoint[], options: 
     for (let i = 1; i < n; i++) {
       let squared = 0;
       for (let axis = 0; axis < dim; axis++) squared += (coordinates[i * dim + axis] - coordinates[(i - 1) * dim + axis]) ** 2;
-      us[i] = us[i - 1] + Math.sqrt(squared);
+      us[i] = us[i - 1] + (options.spacing==="centripetal"?Math.sqrt(Math.sqrt(squared)):Math.sqrt(squared));
     }
     const total = us[n - 1];
     if (total === 0) parameterization = "uniform-degenerate";

@@ -46,16 +46,16 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Eigensystem | Eigensystem[H] | science | — |  | executable example |
 | native.v1.Eigenvectors | Eigenvectors[H] | science | — |  | executable example |
 | native.v1.MatrixExp | MatrixExp[H] | science | — |  | executable example |
-| native.v1.M3DMetricTensor | M3DMetricTensor[surface,{u,v}] | study | — |  | executable example |
-| native.v1.M3DFundamentalForms | M3DFundamentalForms[surface,{u,v}] | study | — |  | executable example |
-| native.v1.M3DPrincipalDirections | M3DPrincipalDirections[surface,{u,v}] | study | — |  | executable example |
-| native.v1.M3DPrincipalCurvatures | M3DPrincipalCurvatures[surface,{u,v}] | study | — |  | executable example |
-| native.v1.M3DGaussianCurvature | M3DGaussianCurvature[surface,{u,v}] | study | — |  | executable example |
-| native.v1.M3DGeodesic | M3DGeodesic[surface,{u,v},{du,dv},duration] | study | — |  | executable example |
-| native.v1.M3DMeshFrom | M3DMeshFrom[surface,side] | study | — |  | executable example |
-| native.v1.M3DRefine | M3DRefine[surface,side] | study | — |  | executable example |
-| native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | study | — |  | executable example |
-| native.v1.M3DReport | M3DReport[surface] | study | — |  | executable example |
+| native.v1.M3DMetricTensor | M3DMetricTensor[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DFundamentalForms | M3DFundamentalForms[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DPrincipalDirections | M3DPrincipalDirections[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DPrincipalCurvatures | M3DPrincipalCurvatures[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DGaussianCurvature | M3DGaussianCurvature[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DGeodesic | M3DGeodesic[surface,{u,v},{du,dv},duration] | surfaceStudy | — |  | executable example |
+| native.v1.M3DMeshFrom | M3DMeshFrom[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DRefine | M3DRefine[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DReport | M3DReport[surface] | surfaceStudy | — |  | executable example |
 | native.v1.Abs | Abs[x] | numeric | — | WL006 | executable example |
 | native.v1.Exp | Exp[x] | numeric | — | WL009 | executable example |
 | native.v1.Log | Log[x] | numeric | — | WL010 | executable example |
@@ -103,6 +103,11 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DCNOT | M3DCNOT[] | numeric | — |  | executable example |
 | native.v1.M3DCorrelation | M3DCorrelation[a1,a2,a3] | numeric | — |  | executable example |
 | native.v1.M3DCHSH | M3DCHSH[a1,a2,a3,a4,a5] | numeric | — |  | executable example |
+| native.v1.ArcLength | ArcLength[{Cos[t],Sin[t]},{t,0,2 Pi}] | study | — |  | executable example |
+| native.v1.FrenetSerretSystem | FrenetSerretSystem[{Cos[t],Sin[t],t},t] | study | — |  | executable example |
+| native.v1.M3DTraversalLength | M3DTraversalLength[{Cos[t],Sin[t]},{t,0,4 Pi}] | study | — |  | executable example |
+| native.v1.PolarPlot | PolarPlot[r,{q,min,max}] | region | — |  | executable example |
+| native.v1.ContourPlot | ContourPlot[f==level,{x,a,b},{y,c,d}] | region | — |  | executable example |
 | native.v1.Plot | Plot[e,{x,a,b}] or Plot[{e1,e2},{x,a,b}] | graph | — | WL053,WL054 | executable example |
 | native.v1.ParametricPlot | ParametricPlot[{x,y},{t,a,b}] | graph | — | WL063 | executable example |
 | native.v1.Graphics | Graphics[g] | graph | — | WL055 | executable example |
@@ -123,7 +128,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Scale | Scale[a1,a2,…] | solid | — |  | executable example |
 | native.v1.Tube | Tube[a1,…] | solid | — |  | executable example |
 | native.v1.Plot3D | Plot3D[e,{x,a,b},{y,c,d}] | surface | — | WL068 | executable example |
-| native.v1.ParametricPlot3D | ParametricPlot3D[{x,y,z},{u,a,b},{v,c,d}] | surface | — | WL069 | executable example |
+| native.v1.ParametricPlot3D | ParametricPlot3D[{x,y,z},{t,a,b}] or ParametricPlot3D[{x,y,z},{u,a,b},{v,c,d}] | surface | — | WL069 | executable example |
 | native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface | — |  | executable example |

@@ -1,3 +1,4 @@
+import {SpaceCurveCell,type CurveTarget} from "./SpaceCurveView";
 import {commandNotebookCell} from "../kernel/commandNotebook";
 import type {LabInput} from "../kernel/kernelLab";
 import {recordStudy} from "../kernel/studyHistory";
@@ -9,7 +10,7 @@ import {useEffect, useRef, useState} from "react";
 import {calculate, example, methods, type Cell, type Notebook, type Result} from "../kernel/mathNotebook";
 import {MathExpressionEditor} from "./MathExpressionEditor";
 
-export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?:LabInput}) {
+export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?:LabInput;onCurve?:CurveTarget}) {
   const [command,setCommand]=useState("D[x^3-3*x+1,x]");
   const [selected,setSelected]=useState(0);
   const [book,setBook]=useState<Notebook>(example);
@@ -97,6 +98,7 @@ export function MathNotebook(props:Parameters<typeof TypedNotebook>[0] & {draft?
   }
   return <section className="math-notebook" aria-label="Symbolic notebook">
     <TypedNotebook {...props}/>
+    <SpaceCurveCell onOpen={props.onCurve}/>
     <div className="architecture-nav-actions">
       <label>Notebook title <input maxLength={100} value={book.title} onChange={e=>edit({...book,title:e.target.value})}/></label>
       <button type="button" disabled={book.cells.length>=16} onClick={()=>append()}>Add cell</button>
