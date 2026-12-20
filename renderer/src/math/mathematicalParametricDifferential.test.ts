@@ -86,6 +86,15 @@ describe("MK-D01 shared parametric differential",()=>{
     assert.equal(serializeCurveDocument(d),before);
     assert.equal(prepareCurveDocumentDifferential({...d,source:{...d.source,representation:"bezier"}}).status,"unsupported");
   });
+  it("GC-02 keeps opposite open ends independent on both surface axes",()=>{
+    const d=createSurfaceDocument({source:{representation:"parametric",domain:{kind:"parameter",
+      u:{min:0,max:1,includeMin:false},v:{min:0,max:1,includeMax:false}},units:{length:"m",angle:"rad"},
+      orientation:{},definition:{familyId:"test",expressions:{x:"u",y:"v",z:"u*v"}},parameters:{},branchPolicy:null}});
+    const a=prepareSurfaceDocumentDifferential(d);
+    assert.ok(a.status==="ready");
+    for(const point of [[0,.5],[.5,1]])assert.equal(a.plan.evaluate(point,{method:"automatic"}).status,"invalid");
+    assert.equal(a.plan.evaluate([1,0],{method:"automatic"}).status,"value");
+  });
   it("preserves Surface identity and refuses unresolved formula parameters",()=>{
     const d=createSurfaceDocument({source:{representation:"parametric",domain:{kind:"parameter",u:{min:-1,max:1},v:{min:-1,max:1}},units:{length:"m",angle:"rad"},
       orientation:{},definition:{familyId:"test",expressions:{x:"u",y:"v",z:"u*v"}},parameters:{},branchPolicy:null}});

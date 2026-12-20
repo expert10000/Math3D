@@ -8,6 +8,16 @@ import { prepareNativeCurve, runGraphCommand } from "../../../packages/core/src/
 import { curvature2D } from "../../../packages/core/src/geometry/curve-core/eval/curvature";
 import { secondDerivative } from "../../../packages/core/src/geometry/curve-core/eval/secondDerivative";
 import { torsion } from "../../../packages/core/src/geometry/curve-core/eval/torsion";
+import { closestPointOnCurve, createDerivedCurveCollection } from "../../../packages/core/src/geometry/curve-core/derived/derivedOperations";
+import { sampleCurveRobust } from "../../../packages/core/src/geometry/curve-core/sampling/sampleRobust";
+import { evaluateCurve } from "../../../packages/core/src/geometry/curve-core/eval/evaluateCurve";
+import { arcLength } from "../../../packages/core/src/geometry/curve-core/eval/arcLength";
+import { createCurveDocument } from "../../../packages/core/src/curveDocument";
+import { sampleMathematicalParametricRegularity } from "../../../packages/core/src/mathematicalParametricDifferential";
+import { derivative } from "../../../packages/core/src/geometry/curve-core/eval/derivative";
+import { thirdDerivative } from "../../../packages/core/src/geometry/curve-core/eval/thirdDerivative";
+import { frenetFrame } from "../../../packages/core/src/geometry/curve-core/eval/frenetFrame";
+import { analyzeCurveDifferentialGeometry } from "../../../packages/core/src/geometry/curve-core/analysis/differentialGeometry";
 
 function atlasRows() {
   const rows: string[] = [];
@@ -74,12 +84,6 @@ it("GC-05 displays oscillations missed by a uniform grid", () => {
   expect(Math.min(...p.sample().segments.flat().map(point=>point[1]))).toBeLessThan(-.99);
 });
 
-import { createDerivedCurveCollection } from "../../../packages/core/src/geometry/curve-core/derived/derivedOperations";
-import { sampleCurveRobust } from "../../../packages/core/src/geometry/curve-core/sampling/sampleRobust";
-import { evaluateCurve } from "../../../packages/core/src/geometry/curve-core/eval/evaluateCurve";
-import { arcLength } from "../../../packages/core/src/geometry/curve-core/eval/arcLength";
-import { createCurveDocument } from "../../../packages/core/src/curveDocument";
-import { sampleMathematicalParametricRegularity } from "../../../packages/core/src/mathematicalParametricDifferential";
 
 it("GC-02 respects all four endpoint combinations in point and grid requests", () => {
   for (const includeMin of [true,false]) for (const includeMax of [true,false]) {
@@ -109,12 +113,14 @@ it("GC-02 does not evaluate an excluded endpoint on a reversed arc", () => {
   expect(()=>evaluateCurve(curve,0)).toThrow(/outside/);
   expect(()=>arcLength(curve)).toThrow(/included/);
   sampleCurveRobust(reversed);
+  expect(closestPointOnCurve(curve,{x:0,y:0}).parameter).toBeGreaterThan(0);
+  const split = createDerivedCurveCollection({id:"split",operation:"split",sources:[{curve,curveId:curve.id,revision:1}]});
+  expect(split.branches[0]!.domain).toMatchObject({includeMin:false,includeMax:true});
+  expect(split.branches[1]!.domain).toMatchObject({includeMin:true,includeMax:true});
   expect(calls.length).toBeGreaterThan(1);
   expect(calls).not.toContain(0);
 });
 
-import { derivative } from "../../../packages/core/src/geometry/curve-core/eval/derivative";
-import { thirdDerivative } from "../../../packages/core/src/geometry/curve-core/eval/thirdDerivative";
 it("GC-03 differentiates at both ends, just inside, and in the interior", () => {
   const cubic = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:t*t,z:t**3})};
   for (const t of [0,1e-8,.5,1-1e-8,1]) {
@@ -133,8 +139,6 @@ it("GC-03 differentiates at both ends, just inside, and in the interior", () => 
   expect(thirdDerivative(analytic,1).z).toBe(6);
 });
 
-import { frenetFrame } from "../../../packages/core/src/geometry/curve-core/eval/frenetFrame";
-import { analyzeCurveDifferentialGeometry } from "../../../packages/core/src/geometry/curve-core/analysis/differentialGeometry";
 it("GC-04 distinguishes stationary parametrization, regular line and planar circle across APIs", () => {
   const line = {...base,dimension:3 as const,eval:(t:number)=>({x:t,y:0,z:0}),
     derivative:()=>({x:1,y:0,z:0}),secondDerivative:()=>({x:0,y:0,z:0}),thirdDerivative:()=>({x:0,y:0,z:0})};
