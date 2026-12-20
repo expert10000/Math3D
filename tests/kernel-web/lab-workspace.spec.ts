@@ -501,3 +501,37 @@ test("Geometry commands preview, discard and update a box by stable ID",async({p
   await review.locator("summary").click();
   await expect(review.locator("pre")).toContainText("add box as box1 width=9");
 });
+
+test("GC-10 rotates a helix and opens three editable coordinates",async({page})=>{
+  const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+  await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+  await lab.getByRole("button",{name:"3D helix",exact:true}).click();
+  await lab.getByRole("button",{name:"Run native command"}).click();
+  const view=lab.getByRole("region",{name:"Space curve"});
+  await expect(view).toContainText("1.5708");
+  const path=view.locator("path");
+  const before=await path.getAttribute("d");
+  await view.getByRole("slider",{name:"Rotate"}).press("ArrowRight");
+  await expect(path).not.toHaveAttribute("d",before!);
+  await view.getByRole("button",{name:"Open in Curves"}).click();
+  const pitch=page.getByLabel("Curve z expression",{exact:true});
+  await expect(pitch).toHaveValue("t");
+  await pitch.fill("2*t");
+  await expect(pitch).toHaveValue("2*t");
+});
+
+for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","contour","Implicit"]]){
+  test("GC-11 creates an editable "+kind+" graph",async({page})=>{
+    const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+    await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
+    await lab.getByRole("button",{name:head,exact:true}).first().click();
+    await lab.getByRole("button",{name:"Run native command"}).click();
+    await lab.getByRole("button",{name:"Review in Graph",exact:true}).click();
+    await page.getByRole("button",{name:new RegExp("Review Kernel Lab "+kind)}).click();
+    const editor=page.getByRole("dialog",{name:"Create graph"});
+    await editor.getByLabel(label+" name",{exact:true}).fill("Lab "+kind);
+    await editor.getByRole("button",{name:"Preview",exact:true}).click();
+    await editor.getByRole("button",{name:"Create graph",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Select Lab "+kind,exact:true})).toBeVisible();
+  });
+}

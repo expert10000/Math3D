@@ -74,7 +74,8 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
         setSession(candidate);
         setBindings(receipt.bindings);
       }
-      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="GraphRegion")store({context,region:result});
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="CurveStudy")store({context,value:result.display});
+      else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="GraphRegion")store({context,region:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="SpaceCurve")store({context,curve:result});
       else if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Graphics3D"&&"document" in result)
         store({context,plot:result});
@@ -122,7 +123,7 @@ export function NativeCommandCell({context,onOpen,onCurve,onGraph,onSolids,onCel
       <h4>Graph commands</h4>
       <div className="native-examples">{graphExamples.map(s=>
         <button type="button" key={s} onClick={()=>change(s)}>{s.split("[")[0]}</button>)}</div>
-      <div className="native-examples">{commandRegistry.filter(e=>e.handler==="region").map(e=>
+      <div className="native-examples">{commandRegistry.filter(e=>e.handler==="region"||e.handler==="study").map(e=>
         <button type="button" key={e.head} onClick={()=>change(e.example)}>{e.head}</button>)}
         <button type="button" onClick={()=>change("ParametricPlot3D[{Cos[t],Sin[t],t},{t,0,2 Pi}]")}>3D helix</button></div>
       <h4>Surface commands</h4>

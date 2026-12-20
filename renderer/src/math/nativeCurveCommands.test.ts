@@ -51,3 +51,42 @@ it("GC-11 maps registry examples into editable Graph sources with the right leve
     expect(()=>runLanguageCommand(bad)).toThrow();
   }
 });
+
+import {prepareNativeCurveStudy,runSpaceCurve} from "@math3d/core";
+it("GC-12 distinguishes exact length, numerical visits and bounded integration",()=>{
+  for(const [coordinates,result] of [["Cos[q],Sin[q]","2 Pi"],["Cos[q],Sin[q],q","2 Pi Sqrt[2]"]]){
+    for(const bounds of ["0,2 Pi","2 Pi,0"]){
+      const command="ArcLength[{"+coordinates+"},{q,"+bounds+"}]";
+      expect(runLanguageCommand(command)).toMatchObject({kind:"CurveStudy",exact:true,result});
+    }
+  }
+  expect(runLanguageCommand("M3DTraversalLength[{Cos[t],Sin[t]},{t,4 Pi,0}]")).toMatchObject(
+    {exact:false,result:{value:expect.closeTo(4*Math.PI,8),status:"complete",tolerance:1e-8}});
+  expect(()=>runLanguageCommand("ArcLength[{t,t^2},{t,0,1}]")).toThrow(/M3DTraversalLength/);
+  const study=prepareNativeCurveStudy(runSpaceCurve(helix).document);
+  expect(study.distance(0,2*Math.PI,{maxEvaluations:4})).toMatchObject({status:"incomplete",evaluations:4,value:null});
+  expect(study.distance(2*Math.PI,0).value).toBeCloseTo(2*Math.PI*Math.SQRT2,8);
+});
+it("GC-12 checks frame handedness and Frenet equations at nonuniform visits",()=>{
+  const study=prepareNativeCurveStudy(runSpaceCurve(helix).document);
+  const frame=runLanguageCommand("FrenetSerretSystem[{Cos[q],Sin[q],q},q]");
+  expect(frame).toMatchObject({exact:true,result:[["1/2","1/2"],[["-Sin[q]/Sqrt[2]","Cos[q]/Sqrt[2]","1/Sqrt[2]"],
+    ["-Cos[q]","-Sin[q]","0"],["Sin[q]/Sqrt[2]","-Cos[q]/Sqrt[2]","1/Sqrt[2]"]]]});
+  for(const t of [.27,1.31,3.98,5.75]){
+    const h=1e-4,j=study.visit(t),l=study.visit(t-h),r=study.visit(t+h);
+    expect(j.cumulative.value).toBeCloseTo(t*Math.SQRT2,8);
+    expect(j.speed).toBeCloseTo(Math.SQRT2,9);
+    expect(j.curvature).toBeCloseTo(.5,8);expect(j.torsion).toBeCloseTo(.5,7);
+    const T=j.tangent!,N=j.normal!,B=j.binormal!;
+    for(const v of [T,N,B])expect(Math.hypot(v.x,v.y,v.z)).toBeCloseTo(1,9);
+    for(const [a,b,c] of [["x","y","z"],["y","z","x"],["z","x","y"]] as const){
+      expect(T[b]*N[c]-T[c]*N[b]).toBeCloseTo(B[a],9);
+      expect((r.tangent![a]-l.tangent![a])/(2*h*j.speed)).toBeCloseTo(.5*N[a],7);
+      expect((r.normal![a]-l.normal![a])/(2*h*j.speed)).toBeCloseTo(.5*(B[a]-T[a]),7);
+      expect((r.binormal![a]-l.binormal![a])/(2*h*j.speed)).toBeCloseTo(-.5*N[a],7);
+    }
+  }
+  const probe=(x:string)=>prepareNativeCurveStudy(runSpaceCurve("ParametricPlot3D[{"+x+",0,0},{t,-1,1}]").document).visit(0);
+  expect(probe("t")).toMatchObject({curvature:0,torsion:null,normal:null,binormal:null});
+  expect(probe("t^2")).toMatchObject({speed:0,curvature:null,torsion:null,tangent:null,normal:null,binormal:null});
+});

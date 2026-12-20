@@ -1,3 +1,4 @@
+import {runCurveStudyCommand} from "./nativeCurveStudy";
 import {runGraphRegion} from "./nativeGraphRegions";
 import { runSpaceCurve } from "./nativeSpaceCurve";
 import { runSymbolicCommand } from "./nativeSymbolicCommands";
@@ -16,6 +17,7 @@ export const commandHandlers = Object.freeze({
   graph: runGraphCommand,
   region: runGraphRegion,
   curve: runSpaceCurve,
+  study: runCurveStudyCommand,
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
@@ -74,6 +76,7 @@ bind("Eigenvalues", "numeric", 1, 2);
 bind("M3DCNOT", "numeric", 0);
 bind("M3DCorrelation", "numeric", 3);
 bind("M3DCHSH", "numeric", 5);
+bind("ArcLength FrenetSerretSystem M3DTraversalLength","study",2);
 bind("PolarPlot","region",2);
 bind("ContourPlot","region",3);
 bind("Plot ParametricPlot", "graph", 2);
@@ -96,6 +99,9 @@ const density = "DiagonalMatrix[{1,0,0,0}]";
 const message = "DiagonalMatrix[{1,0}]";
 const chart = "Plot3D[x*y,{x,0,1},{y,0,1}]";
 const examples: Record<string, string> = {
+  ArcLength:"ArcLength[{Cos[t],Sin[t]},{t,0,2 Pi}]",
+  FrenetSerretSystem:"FrenetSerretSystem[{Cos[t],Sin[t],t},t]",
+  M3DTraversalLength:"M3DTraversalLength[{Cos[t],Sin[t]},{t,0,4 Pi}]",
   PolarPlot:"PolarPlot[1+Cos[q],{q,0,2 Pi}]",
   ContourPlot:"ContourPlot[x^2+y^2==1,{x,-2,2},{y,-2,2}]",
   Plus: "Plus[2,3]",
@@ -166,7 +172,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
   const binders =
     head === "ContourPlot" || head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
-      : ["D", "Integrate", "Plot", "ParametricPlot", "PolarPlot", "Manipulate"].includes(head)
+      : ["D", "ArcLength", "FrenetSerretSystem", "M3DTraversalLength", "Integrate", "Plot", "ParametricPlot", "PolarPlot", "Manipulate"].includes(head)
         ? [2]
         : [];
   const profile = head.startsWith("M3D")
@@ -191,7 +197,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     handler,
     operation,
     arity: [min, max],
-    syntax: head==="PolarPlot"?"PolarPlot[r,{q,min,max}]":head==="ContourPlot"?"ContourPlot[f==level,{x,a,b},{y,c,d}]":head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
+    syntax: handler==="study"?examples[head]:head==="PolarPlot"?"PolarPlot[r,{q,min,max}]":head==="ContourPlot"?"ContourPlot[f==level,{x,a,b},{y,c,d}]":head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
     held: binders.length ? [1] : [],
     binders,
     effect: graphics
@@ -201,7 +207,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
         : ["Set", "SetDelayed", "Clear", "DynamicModule"].includes(head)
           ? "session"
           : "pure",
-    domain:
+    domain: handler==="study"?"Real bounded curves or exact unit helix":
       head === "Rational"
         ? "integer arguments, nonzero denominator"
         : !handler
@@ -211,7 +217,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
             : graphics
               ? "bounded real coordinates"
               : "finite scalars, real vectors or square matrices up to 16",
-    exactness: handler === "symbolic" ? "exact" : handler ? "machine" : "unavailable",
+    exactness: handler === "study"&&head!=="M3DTraversalLength" || handler === "symbolic" ? "exact" : handler ? "machine" : "unavailable",
     limits: { characters: 1024, tokens: 256 },
     options: {},
     fixtures: catalog.map((f) => f.id),
@@ -234,7 +240,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    help: handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
+    help: handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"
