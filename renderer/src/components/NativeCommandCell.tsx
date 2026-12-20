@@ -165,7 +165,7 @@ export function NativeCommandCell({
         store({ context, graph: result });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Symbolic")
         store({ context, symbolic: result });
-      else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
+      else if (result && typeof result === "object" && "kind" in result && (result.kind === "Rule" || result.kind==="Scientific"))
         store({ context, value: result.display });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "M3DBox")
         store({

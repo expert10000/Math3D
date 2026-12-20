@@ -134,6 +134,12 @@ const examples: Record<string, string> = {
 // Program operations need a session or an owner. They cannot be invoked by
 // the stateless, single-command numeric dispatcher.
 const programs = new Map<string, [string, string, number, number]>([
+  ...languageFixtures
+    .filter((f) => f.milestone === "MK-L25" && !bindings.has(f.head))
+    .map((f): [string, [string, string, number, number]] => {
+      const count = ["Hold", "Head", "Clear"].includes(f.head) ? 1 : 2;
+      return [f.head, [f.signature, f.input, f.head === "Blank" ? 0 : count, f.head === "Blank" ? 1 : count]];
+    }),
   ["Set", ["Set[name,expr]", "a=3", 2, 2]],
   ["Rule", ["Rule[x,expr]", "x->2", 2, 2]],
   ["ReplaceAll", ["ReplaceAll[expr,x->value]", "x^2 /. x->3", 2, 2]],
@@ -183,7 +189,11 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     operation,
     arity: [min, max],
     syntax,
-    held: binders.length ? [1] : [],
+    held: ["SetDelayed", "RuleDelayed", "Module"].includes(head)
+      ? [1, 2]
+      : binders.length || ["Set", "Clear", "Hold", "Table", "Pattern"].includes(head)
+        ? [1]
+        : [],
     binders,
     effect: graphics
       ? "preview"
@@ -218,11 +228,13 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
               ? ("preview" as const)
               : head.startsWith("M3D")
                 ? ("project" as const)
-                : head === "Set"
+                : ["Set", "SetDelayed", "Clear"].includes(head)
                   ? ("session" as const)
                   : ("pure" as const),
           exactness: head.startsWith("M3D") ? "machine" : "exact",
-          domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
+          domain: head.startsWith("M3D")
+            ? "procedural Geometry"
+            : "exact scalars, held expressions and bounded lists",
         }
       : {}),
     ...(panelHeads.includes(head)
@@ -243,7 +255,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
       : program
         ? head.startsWith("M3D")
           ? "Position uses the procedural anchor. Review scene edits before applying."
-          : "Immediate definition or single rule in Commands"
+          : "Bounded native session command"
         : head === "Plot"
           ? "Commands supports PlotPoints and vertical PlotRange"
           : !handler

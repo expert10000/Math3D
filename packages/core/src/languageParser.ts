@@ -80,7 +80,8 @@ export function parseLanguage(source: string) {
   }
   const tokens: Token[] = [],
     comments: LanguageSpan[] = [];
-  const lex = /[a-zA-Z][a-zA-Z0-9]*|\d+(?:\.\d+)?|\.\d+|\/\.(?!\d)|->|:>|:=|==|>=|<=|[.,;+\-*/^=<>()[\]{}]/y;
+  const lex =
+    /[a-zA-Z][a-zA-Z0-9]*|\d+(?:\.\d+)?|\.\d+|\/\.(?!\d)|->|:>|:=|==|>=|<=|_(?!_)|[.,;+\-*/^=<>()[\]{}]/y;
   while (offset < source.length) {
     const begin = mark();
     if (/\s/.test(source[offset])) {
@@ -175,7 +176,10 @@ export function parseLanguage(source: string) {
       const arg = expression(0, depth + 1);
       expect(")");
       left = node("group", "()", first, [arg]);
-    } else if (first.text === "{" || (first.kind === "symbol" && current().text === "[")) {
+    } else if (
+      first.text === "{" ||
+      (first.kind === "symbol" && current().text === "[" && tokens[pos + 1]?.text !== "[")
+    ) {
       const list = first.text === "{",
         end = list ? "}" : "]";
       if (!list) take();
@@ -189,13 +193,33 @@ export function parseLanguage(source: string) {
       }
       expect(end);
       left = node(list ? "list" : "call", list ? "List" : first.text, first, args);
+    } else if (first.text === "_" || (first.kind === "symbol" && current().text === "_")) {
+      const blank = first.text === "_" ? first : take();
+      const type = current();
+      const args =
+        type.kind === "symbol" && type.start === blank.end ? [node("symbol", take().text, type)] : [];
+      const pattern = node("call", "Blank", blank, args);
+      left =
+        first === blank
+          ? pattern
+          : node("call", "Pattern", first, [
+              { kind: "symbol", text: first.text, span: first, args: [] },
+              pattern,
+            ]);
     } else if (first.kind === "end" || first.kind === "operator")
       throw new LanguageError("LANG001", "Expected expression", first);
     else left = node(first.kind, first.text, first);
     while (true) {
       const next = current();
-      if (next.text === "[" && tokens[pos + 1]?.text === "[")
-        throw new LanguageError("LANG005", "Part index is unsupported", next);
+      if (next.text === "[" && tokens[pos + 1]?.text === "[") {
+        take();
+        take();
+        const index = expression(0, depth + 1);
+        expect("]");
+        expect("]");
+        left = node("call", "Part", left.span, [left, index]);
+        continue;
+      }
       const product = next.kind === "symbol" || next.text === "(" || next.text === "{";
       const op = product ? "*" : next.text;
       const p = Object.hasOwn(priority, op) ? priority[op] : -1;

@@ -1,3 +1,4 @@
+import { languageValues, type ScientificValue, type FunctionDefinition } from "./languageValues";
 import type { PanelDescription } from "./languagePanel";
 import { lowerGeometryCommand, isSceneHead, type GeometryIntent, type LanguageBox } from "./languageGeometry";
 import { LanguageError, parseLanguage, parseSessionProgram, type SyntaxNode } from "./languageParser";
@@ -9,6 +10,7 @@ import { constant } from "./nativePlotSyntax";
 import type { NativeCommandContext } from "./nativeNumericCommands";
 
 type Value =
+  | ScientificValue
   | PanelDescription
   | LanguageBox
   | undefined
@@ -17,7 +19,7 @@ type Value =
 type Binding = { name: string; display: string };
 type SessionPolicy = Pick<
   LanguagePolicy,
-  "signal" | "generation" | "currentGeneration" | "expectedRevision" | "currentRevision"
+  "limits" | "signal" | "generation" | "currentGeneration" | "expectedRevision" | "currentRevision"
 >;
 const isSet = (n: SyntaxNode) =>
   (n.kind === "binary" && n.text === "=") || (n.kind === "call" && n.text === "Set");
@@ -63,14 +65,16 @@ function render(
 export function createLanguageSession() {
   return sessionFrom(new Map<string, string>());
 }
-function sessionFrom(definitions: Map<string, string>) {
+function sessionFrom(definitions: Map<string, string>, stored = new Map<string, FunctionDefinition>()) {
   function run(source: string, policy: SessionPolicy = {}) {
-    const plan = planLanguage(source, policy);
+    const plan = planLanguage(source, policy, stored.keys());
     const error = plan.diagnostics[0];
     if (error)
       throw new LanguageError(error.code, error.message.replace(/^LANG\d+ at \d+:\d+ · /, ""), error.span);
     const { root, suppressed } = parseSessionProgram(source);
     const next = new Map(definitions);
+    const functions = new Map(stored);
+    const values = languageValues(next, functions, policy.signal, policy.limits?.work);
     const lookup = (name: string) => next.get(name);
     const raw = (n: SyntaxNode) => source.slice(n.span.start, n.span.end);
     function scalar(n: SyntaxNode, local = false): NativeSymbolicValue {
@@ -138,6 +142,12 @@ function sessionFrom(definitions: Map<string, string>) {
         return;
       }
       if (n.kind === "call" && n.text === "Plot") return plot(n);
+      if (
+        values.uses(n) ||
+        (isSet(n) && (n.args[0].kind === "call" || n.args[1].kind === "list")) ||
+        n.kind === "list"
+      )
+        return values.run(n);
       if (isRule(n)) {
         if (n.args[0].kind !== "symbol" || n.args[0].text !== "x") throw Error("Use x -> value");
         return { kind: "Rule", display: "x -> " + scalar(n.args[1]).display };
@@ -145,8 +155,7 @@ function sessionFrom(definitions: Map<string, string>) {
       if (isSet(n)) {
         const [name, rhs] = n.args;
         const result = scalar(rhs);
-        if (result.display.length > 1024 || (!next.has(name.text) && next.size >= 64))
-          throw new LanguageError("LANG010", "Definition limit exceeded", name.span);
+        values.reserve(name.text, result.display, name);
         next.set(name.text, result.display);
         return result;
       }
@@ -200,12 +209,23 @@ function sessionFrom(definitions: Map<string, string>) {
         root.span,
       );
     const bindings: readonly Binding[] = Object.freeze(
-      Array.from(next, ([name, display]) => Object.freeze({ name, display })),
+      Array.from(
+        new Map([...next, ...Array.from(functions, ([k, v]) => [k, v.display] as const)]),
+        ([name, display]) => Object.freeze({ name, display }),
+      ),
     );
+    stored = functions;
     definitions = next;
     return { value: suppressed ? undefined : value, bindings, suppressed, effects };
   }
-  return { run, clear: () => definitions.clear(), fork: () => sessionFrom(new Map(definitions)) };
+  return {
+    run,
+    clear: () => {
+      definitions.clear();
+      stored.clear();
+    },
+    fork: () => sessionFrom(new Map(definitions), new Map(stored)),
+  };
 }
 
 export function runLanguageCommand(source: string, context?: NativeCommandContext) {
