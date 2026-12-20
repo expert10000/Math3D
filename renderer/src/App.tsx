@@ -1,3 +1,4 @@
+import {restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
 import {solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
@@ -15308,6 +15309,8 @@ const App: React.FC = () => {
     geometryProceduralPick,
     geometrySelectedObjectId,
   ]);
+  const commandSceneRef = useRef<GeometryObject[] | null>(null);
+  const [programHistory,setProgramHistory]=useState<CommandTransaction[]>([]);
   const geometryHistoryFingerprintRef = useRef<Map<string, string>>(new Map());
   const geometryHistoryCaptureSuppressUntilRef = useRef(0);
   const suppressGeometryHistoryCapture = useCallback((durationMs = 1200) => {
@@ -15317,6 +15320,7 @@ const App: React.FC = () => {
     );
   }, []);
   useEffect(() => {
+    const grouped = commandSceneRef.current === geometryObjects;
     const nextFingerprint = new Map<string, string>();
     const allObjects: Array<GeometryObject | GeometryDatasetMeshObject> = [...geometryObjects, ...geometryDatasetMeshObjects];
     const changedObjectIds: string[] = [];
@@ -15380,7 +15384,9 @@ const App: React.FC = () => {
         const beforeTopology = countGeometrySnapshotTopology(previousSnapshot);
         const afterTopology = countGeometrySnapshotTopology(afterSnapshot);
         const step: GeometryObjectHistoryStep = {
-          id: makeId(),
+          // Keep the new baseline for subsequent mouse edits without creating
+          // an additional undo item for each object in the same program.
+          id: grouped ? "program-baseline:"+makeId() : makeId(),
           at: Date.now(),
           action: intent.action,
           label: intent.label,
@@ -15439,7 +15445,7 @@ const App: React.FC = () => {
   const geometryRecentSceneHistory = useMemo(
     () =>
       Object.values(geometryObjectHistoryById)
-        .flat()
+        .flat().filter(step=>!step.id.startsWith("program-baseline:"))
         .sort((a, b) => b.at - a.at),
     [geometryObjectHistoryById]
   );
@@ -63091,14 +63097,29 @@ case "mobius":
     }));
     setSurfaceMeshTopologyStatus(`Replayed ${replay.results.filter((item) => item.status === "applied").length} Mesh modifiers.`);
   }, [setMeshDataset, surfaceMeshData?.label, surfaceMeshTopologyHistory]);
+  const restoreCommand = useCallback((step:CommandTransaction,side:"before"|"after")=>{
+    try {
+      const state=restoreTransaction({objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
+        datasets:geometryDatasetMeshObjects,locked:geometryLockedObjectIds},step,side);
+      commandSceneRef.current=state.objects;
+      setGeometryObjects(state.objects);
+      setGeometrySelectedObjectId(state.selectedObjectId);
+      setGeometryCreateActionStatus(side==="before"?"Undid command program.":"Redid command program.");
+      return true;
+    } catch(error) {
+      setGeometryCreateActionStatus(String(error));
+      return false;
+    }
+  },[geometryObjects,geometrySelectedObjectId,geometryDatasetMeshObjects,geometryLockedObjectIds]);
   type SceneRedoEntry =
+    | { id:string; kind:"command"; step:CommandTransaction }
     | { id: string; kind: "mesh"; step: SurfaceMeshTopologyHistoryEntry }
     | { id: string; kind: "geometry-object"; step: GeometryObjectHistoryStep }
     | { id: string; kind: "geometry-construction"; step: GeometryConstructionHistoryEntry };
   const [sceneUndoneOperationIds, setSceneUndoneOperationIds] = useState<string[]>([]);
   const [sceneRedoStack, setSceneRedoStack] = useState<SceneRedoEntry[]>([]);
   const sceneOperations = useMemo(() => mergeSceneOperations(
-    geometryRecentActionHistory.map((entry) => ({
+    [...programHistory.map(step=>step.operation), ...geometryRecentActionHistory.map((entry) => ({
       id: entry.id,
       at: entry.at,
       objectId: entry.kind === "object" ? entry.step.sceneEntityId
@@ -63113,7 +63134,7 @@ case "mobius":
       revisionAfter: entry.kind === "object" ? geometryObjectRevisionById[entry.step.objectId] ?? null : null,
       beforeAvailable: true,
       afterAvailable: true,
-    })),
+    }))],
     surfaceMeshTopologyHistory.map((entry) => ({
       id: entry.id,
       at: entry.at,
@@ -63130,7 +63151,7 @@ case "mobius":
       beforeAvailable: true,
       afterAvailable: true,
     })),
-  ), [geometryObjectRevisionById, geometryRecentActionHistory, surfaceMeshTopologyHistory]);
+  ), [programHistory,geometryObjectRevisionById, geometryRecentActionHistory, surfaceMeshTopologyHistory]);
   const knownSceneOperationIdsRef = useRef(new Set(sceneOperations.map((operation) => operation.id)));
   useEffect(() => {
     const known = knownSceneOperationIdsRef.current;
@@ -63142,6 +63163,13 @@ case "mobius":
   const handleUndoSceneOperation = useCallback(() => {
     const operation = sceneUndoCandidate;
     if (!operation) return;
+    const group=programHistory.find(step=>"geometry:"+step.operation.id===operation.id);
+    if(group){
+      if(!restoreCommand(group,"before"))return;
+      setSceneRedoStack(stack=>[...stack,{id:operation.id,kind:"command",step:group}]);
+      setSceneUndoneOperationIds(ids=>[...ids,operation.id]);
+      return;
+    }
     if (operation.workspace === "Mesh") {
       const step = surfaceMeshTopologyHistory.find((entry) => `mesh:${entry.id}` === operation.id);
       if (!step || surfaceMeshTopologyHistory[0]?.id !== step.id) {
@@ -63184,12 +63212,14 @@ case "mobius":
       setSceneRedoStack((stack) => [...stack, { id: operation.id, kind: "geometry-object", step }]);
     }
     setSceneUndoneOperationIds((ids) => [...ids, operation.id]);
-  }, [geometryCreatePlacementModeActive, geometryLockedObjectIds, geometryObjectHistoryById, geometryRecentActionHistory, sceneUndoCandidate, stopGeometryPlacement, suppressGeometryHistoryCapture, surfaceMeshTopologyHistory, undoLatestSurfaceMeshTopologyEdit]);
+  }, [programHistory,restoreCommand,geometryCreatePlacementModeActive, geometryLockedObjectIds, geometryObjectHistoryById, geometryRecentActionHistory, sceneUndoCandidate, stopGeometryPlacement, suppressGeometryHistoryCapture, surfaceMeshTopologyHistory, undoLatestSurfaceMeshTopologyEdit]);
   const handleRedoSceneOperation = useCallback(() => {
     const redo = sceneRedoStack.at(-1);
     if (!redo) return;
     if (redo.kind !== "mesh" && geometryCreatePlacementModeActive) stopGeometryPlacement();
-    if (redo.kind === "mesh") {
+    if (redo.kind==="command"){
+      if(!restoreCommand(redo.step,"after"))return;
+    } else if (redo.kind === "mesh") {
       setMeshDataset(cloneSurfaceMeshData(redo.step.snapshot, redo.step.snapshot.label), "mesh-topology:scene-redo");
       setSurfaceMeshTopologyHistory((history) => [redo.step, ...history]);
       handleChangeViewerKind("mesh");
@@ -63209,7 +63239,8 @@ case "mobius":
     }
     setSceneRedoStack((stack) => stack.slice(0, -1));
     setSceneUndoneOperationIds((ids) => ids.filter((id) => id !== redo.id));
-  }, [geometryCreatePlacementModeActive, handleChangeViewerKind, sceneRedoStack, setMeshDataset, stopGeometryPlacement, suppressGeometryHistoryCapture]);
+  }, [restoreCommand,geometryCreatePlacementModeActive, handleChangeViewerKind, sceneRedoStack, setMeshDataset, stopGeometryPlacement, suppressGeometryHistoryCapture]);
+  const undoProgramFirst=sceneUndoCandidate?.id.startsWith("geometry:program:")??false;
   const handleOpenMeshContextHistory = useCallback(() => {
     const latest = surfaceMeshTopologyHistory[0] ?? null;
     if (latest) {
@@ -90906,7 +90937,11 @@ case "mobius":
           geometry={{
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
             locked:geometryLockedObjectIds,
+            canUndo:undoProgramFirst, canRedo:sceneRedoStack.at(-1)?.kind==="command",
+            undo:handleUndoSceneOperation, redo:handleRedoSceneOperation,
             apply:result=>{
+              commandSceneRef.current=result.objects;
+              setProgramHistory(history=>[result.transaction,...history].slice(0,32));
               cancelGeometryPrimitivePlacement();
               setGeometryExplorerOverlaySelection(null);
               setGeometryObjects(result.objects);
@@ -113230,8 +113265,8 @@ case "mobius":
                   confirmationTestId="geometry-context-confirmation"
                   lastCommandLabel={geometryActiveSelectionCardLastCommandLabel}
                   lastCommandTestId="geometry-context-last-command"
-                  canUndoLast={geometryCanUndoLatestAction}
-                  onUndoLast={handleUndoLatestGeometryHistoryStep}
+                  canUndoLast={undoProgramFirst||geometryCanUndoLatestAction}
+                  onUndoLast={undoProgramFirst?handleUndoSceneOperation:handleUndoLatestGeometryHistoryStep}
                   undoTestId="geometry-context-undo-last"
                   onOpenHistory={handleOpenGeometryContextHistory}
                   openHistoryTestId="geometry-context-open-history"
@@ -115024,8 +115059,8 @@ case "mobius":
                               confirmationTestId="geometry-active-selection-confirmation"
                               lastCommandLabel={geometryActiveSelectionCardLastCommandLabel}
                               lastCommandTestId="geometry-active-selection-last-command"
-                              canUndoLast={geometryCanUndoLatestAction}
-                              onUndoLast={handleUndoLatestGeometryHistoryStep}
+                              canUndoLast={undoProgramFirst||geometryCanUndoLatestAction}
+                              onUndoLast={undoProgramFirst?handleUndoSceneOperation:handleUndoLatestGeometryHistoryStep}
                               undoTestId="geometry-active-selection-undo-last"
                               onOpenHistory={handleOpenGeometryContextHistory}
                               openHistoryTestId="geometry-active-selection-open-history"
@@ -115443,8 +115478,8 @@ case "mobius":
                                   <button
                                     type="button"
                                     data-testid="geometry-actions-history-undo-last"
-                                    onClick={handleUndoLatestGeometryHistoryStep}
-                                    disabled={!geometryCanUndoLatestAction}
+                                    onClick={undoProgramFirst?handleUndoSceneOperation:handleUndoLatestGeometryHistoryStep}
+                                    disabled={!undoProgramFirst&&!geometryCanUndoLatestAction}
                                     style={{ ...geometryOperationButtonStyle, width: "auto", padding: "3px 8px", fontSize: 10.5 }}
                                   >
                                     Undo Last
