@@ -145,6 +145,19 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         return;
       }
       if (n.kind === "call" && n.text === "Plot") return plot(n);
+      if (n.kind === "call" && ["Circle", "Point", "Line", "Polygon"].includes(n.text)) {
+        if (
+          n.text === "Circle" ||
+          (n.args[0].args.length === 2 && n.args[0].args[0]?.kind !== "list") ||
+          n.args[0].args[0]?.args.length === 2
+        )
+          return { ...runGraphCommand("Graphics[" + raw(n) + "]"), source: raw(n) };
+      }
+      if (n.kind === "call" && ["RGBColor", "Opacity"].includes(n.text)) {
+        const data = n.args.map(coordinate);
+        if (data.some((c) => !(c >= 0 && c <= 1))) throw Error("Expected color and opacity in [0,1]");
+        return { kind: "Scientific", head: n.text, display: raw(n), data, precision: "binary64" };
+      }
       const inX = (arg: SyntaxNode) => render(arg, (name) => (name === "x" ? undefined : lookup(name)));
       const matrix = matrixCommand(n, (arg) => render(arg, lookup), policy.signal);
       if (matrix) return matrix;

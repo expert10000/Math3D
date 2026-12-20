@@ -431,3 +431,4 @@ export type { GeometryIntent, LanguageBox } from "./languageGeometry";
 export { validSceneId } from "./languageGeometry";
 export * from "./languagePanel";
 export * from "./languageSlider";
+export * from "./nativeSurfaceSnapshot";

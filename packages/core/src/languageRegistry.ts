@@ -140,6 +140,9 @@ const programs = new Map<string, [string, string, number, number]>([
       const count = ["Hold", "Head", "Clear"].includes(f.head) ? 1 : 2;
       return [f.head, [f.signature, f.input, f.head === "Blank" ? 0 : count, f.head === "Blank" ? 1 : count]];
     }),
+  ["Circle", ["Circle[center,radius]", "Circle[]", 0, 2]],
+  ["RGBColor", ["RGBColor[r,g,b]", "RGBColor[1,0,0]", 3, 3]],
+  ["Opacity", ["Opacity[a]", "Opacity[1/2]", 1, 1]],
   ["MatrixRank", ["MatrixRank[m]", "MatrixRank[{{1,2,3},{2,4,6}}]", 1, 1]],
   ["Limit", ["Limit[Sin[x]/x,x->0]", "Limit[Sin[x]/x,x->0]", 2, 2]],
   ["Sum", ["Sum[e,{i,m,n}]", "Sum[i,{i,1,4}]", 2, 2]],
@@ -245,7 +248,10 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
                 : ["Set", "SetDelayed", "Clear"].includes(head)
                   ? ("session" as const)
                   : ("pure" as const),
-          exactness: head.startsWith("M3D") ? "machine" : "exact",
+          exactness:
+            head.startsWith("M3D") || ["NIntegrate", "Circle", "RGBColor", "Opacity"].includes(head)
+              ? "binary64"
+              : "exact",
           domain: head.startsWith("M3D")
             ? "procedural Geometry"
             : "exact scalars, held expressions and bounded lists",

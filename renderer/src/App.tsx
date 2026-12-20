@@ -5,7 +5,7 @@ import {ConstructionReview} from "./components/ConstructionReview";
 import {removalImpact,removedBy,sceneDependencies,type Dependency} from "./geometry/scripting/removalImpact";
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
 import {transaction,restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
-import {solidGeometryBatch,solidMeshData} from "@math3d/core";
+import {surfaceSnapshot,solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
@@ -91069,9 +91069,32 @@ case "mobius":
             setActiveGraph2DTargetId(null);
             setKernelHome(null);
           }}
-          onCommandSurface={(document,point)=>{
-            surfaceEditorSeed(document);
-            showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+          onCommandSurface={(document,point,target)=>{
+            if(target==="geometry" || target==="mesh"){
+              const mesh=surfaceSnapshot(document);
+              if(target==="mesh"){
+                setGeometryMeshSemanticSelectionLink(null);
+                setMeshDataset(mesh,"native-surface-snapshot",{sourceHash:document.identity.structuralHash,studyHash:mesh.source.studyHash});
+                setDatasetKind("mesh");
+                setSurfaceViewerKind("mesh");
+                setSurfacesPanelState("work");
+                setSurfacesLeftTab("scene");
+                setMode("surfaces");
+              }else{
+                const id=makeId();
+                const object:GeometryDatasetMeshObject={id,mesh,name:mesh.label,material:{},visible:true,
+                  transform:{position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1}}};
+                cancelGeometryPrimitivePlacement();
+                setGeometryExplorerOverlaySelection(null);
+                setGeometryDatasetMeshObjects(previous=>[...previous,object]);
+                focusGeometryObjectMeshInfo(id);
+                setGeometryRightPanelTab("properties");
+                setGeometryCreateActionStatus("Added one open chart snapshot from Kernel Lab.");
+              }
+            }else{
+              surfaceEditorSeed(document);
+              showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+            }
             setAdditionalActiveId(null);
             setActiveGraph2DTargetId(null);
             setKernelHome(null);

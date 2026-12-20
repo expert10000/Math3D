@@ -82,3 +82,32 @@ it("L28 · computes exact rectangular products, inverses, rank and verified solu
   });
   expect(() => run("N[Pi,50]")).toThrow();
 });
+import { surfaceExamples, runSurfaceCommand } from "../../../packages/core/src/nativeSurfaceCommands";
+import { surfaceSnapshot } from "../../../packages/core/src/nativeSurfaceSnapshot";
+function chart(i: number) {
+  const result = runSurfaceCommand(surfaceExamples[i]);
+  if (typeof result === "number" || Array.isArray(result)) throw Error();
+  return result.document;
+}
+it("L29 · preserves chart endpoints, dimensions, source generation and typed graph layers", () => {
+  const doc = chart(0);
+  const owner = createLanguageSession();
+  for (let i = 0; i < 2; i++) expect(owner.run(surfaceExamples[0]).effects).toEqual([]);
+  const mesh = surfaceSnapshot(doc, 9);
+  expect(mesh.positions).toHaveLength(9 * 9 * 3);
+  expect(mesh.indices).toHaveLength(8 * 8 * 6);
+  expect(mesh.source).toMatchObject({
+    chartPolicy: "open-chart-no-welding",
+    sourceSurfaceId: doc.identity.id,
+  });
+  expect(mesh.positions[0]).toBeCloseTo(4);
+  expect(mesh.positions[8 * 9 * 3]).toBeCloseTo(4);
+  expect(new Set(mesh.indices).size).toBe(81);
+  expect(run("Point[{1,2}]")).toMatchObject({ layers: [{ points: [[1, 2]] }] });
+  expect(run("Show[Graphics[Circle[]],Graphics[Point[{0,0}]]]")).toMatchObject({
+    layers: [{ kind: "Circle" }, { kind: "Point" }],
+  });
+  expect(run("Graphics[{RGBColor[1,0,0],Opacity[1/2],Circle[]}]")).toMatchObject({
+    layers: [{ color: "#ff0000", opacity: 0.5 }],
+  });
+});

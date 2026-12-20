@@ -3,7 +3,7 @@ import {createSurfaceDocument,prepareNativeSurface,type NativeSurfacePlot,type S
 import {recordStudy} from "../kernel/studyHistory";
 import "./SurfaceCommandView.css";
 
-export type OpenCommandSurface=(document:SurfaceDocument,point:SurfaceCommandPoint)=>void;
+export type OpenCommandSurface=(document:SurfaceDocument,point:SurfaceCommandPoint,target?:"surface"|"mesh"|"geometry")=>void;
 type Grid=ReturnType<ReturnType<typeof prepareNativeSurface>["sample"]>;
 type Probe=Grid["points"][number];
 const fmt=(x:number|null)=>x===null?"Unavailable":Math.abs(x)<1e-12?"0":Number(x.toPrecision(6)).toString();
@@ -75,11 +75,11 @@ export function SurfaceCommandView({plot,onOpen}:{plot:NativeSurfacePlot;onOpen?
   const values=[["Gaussian K",sample.K],["Mean H",sample.H],["Principal k₁",sample.k1],
     ["Principal k₂",sample.k2],["Area element",sample.area]] as const;
   const drawable=grid.faces.length>0&&grid.points.some(p=>p.regularity==="regular");
-  function open(){
+  function open(target:"surface"|"mesh"|"geometry"){
     try{
       const {source,metadata}=plot.document;
       const copy=createSurfaceDocument({source,metadata,stableKey:{command:plot.source,instance:globalThis.crypto?.randomUUID?.()??String(Date.now())+"-"+String(Math.random())}});
-      onOpen?.(copy,sample.point);
+      onOpen?.(target==="surface"?copy:plot.document,sample.point,target);
     }catch(e){setError(String(e));}
   }
   return <section className="sc-chart" aria-label="Analytic Surface preview">
@@ -102,7 +102,12 @@ export function SurfaceCommandView({plot,onOpen}:{plot:NativeSurfacePlot;onOpen?
       </div>
     </div>
     <div className="native-examples">
-      {onOpen&&<button type="button" className="lab-run" disabled={!drawable||!sample.position} onClick={open}>Open editable Surface copy</button>}
+      {onOpen&&<button type="button" className="lab-run" disabled={!drawable||!sample.position} onClick={()=>open("surface")}>Open editable Surface copy</button>}
+      {onOpen&&<>
+        <button type="button" disabled={!drawable} onClick={()=>open("mesh")}>Open snapshot in Mesh</button>
+        <button type="button" disabled={!drawable} onClick={()=>open("geometry")}>Add snapshot to Geometry</button>
+        <small>Snapshots use a 17 × 17 open chart. Seam endpoints stay separate. Edit the formula in Surface.</small>
+      </>}
       <button type="button" onClick={()=>{
         recordStudy("Surface probe",{source:plot.source,document:plot.document,point:[u,v],side},sample);
         save(sample);
