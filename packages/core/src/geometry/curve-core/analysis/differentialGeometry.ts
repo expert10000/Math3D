@@ -246,10 +246,17 @@ export const analyzeCurveDifferentialGeometry = (
     };
   });
 
+  let interrupted=false;
   let previousTangent: Vec3 | null = null;
   let bishopNormal: Vec3 | null = null;
   const points: CurveDifferentialPoint[] = preliminary.map((row) => {
+    if (!row.tangent) {
+      previousTangent=null;
+      bishopNormal=null;
+      interrupted=true;
+    }
     if (row.tangent) {
+      if(interrupted&&!previousTangent)warnings.push("Bishop transport restarted after unavailable tangent at t="+row.t);
       bishopNormal = !previousTangent || !bishopNormal
         ? deterministicNormal(row.tangent)
         : transportNormal(bishopNormal, previousTangent, row.tangent);
@@ -261,7 +268,7 @@ export const analyzeCurveDifferentialGeometry = (
     if (options.surfaceContext && row.frenetNormal && row.curvature != null && row.tangent) {
       const surfaceNormalRaw = safeEvaluate(() => options.surfaceContext!.normalAt(row.t, row.position));
       const surfaceNormal = surfaceNormalRaw && finitePoint(surfaceNormalRaw) ? unit(vec3(surfaceNormalRaw)) : null;
-      if (surfaceNormal) {
+      if (surfaceNormal && Math.abs(dot(surfaceNormal,row.tangent))<1e-6) {
         const curvatureVector = scale(row.frenetNormal, row.curvature);
         normalCurvature = dot(curvatureVector, surfaceNormal);
         geodesicCurvature = dot(curvatureVector, cross(surfaceNormal, row.tangent));
@@ -334,10 +341,10 @@ export const analyzeCurveDifferentialGeometry = (
   }
 
   let bishopHolonomy: number | null = null;
-  if ((curve.domain.closed || curve.domain.periodic) && points.length > 2) {
+  if ((curve.domain.closed || curve.domain.periodic) && points.length > 2 && !interrupted && points[0].t===curve.domain.tMin && points.at(-1)?.t===curve.domain.tMax) {
     const first = points.find((point) => point.tangent && point.bishopNormal);
     const last = [...points].reverse().find((point) => point.tangent && point.bishopNormal);
-    if (first?.bishopNormal && first.tangent && last?.bishopNormal) {
+    if (first?.bishopNormal && first.tangent && last?.bishopNormal && last.tangent && dot(first.tangent,last.tangent)>1-1e-7 && Math.hypot(first.position.x-last.position.x,first.position.y-last.position.y,first.position.z-last.position.z)<1e-7) {
       bishopHolonomy = Math.atan2(dot(first.tangent, cross(last.bishopNormal, first.bishopNormal)), dot(last.bishopNormal, first.bishopNormal));
     }
   }

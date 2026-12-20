@@ -61,3 +61,11 @@ export function prepareSurfaceDefinitionDifferential(s:SurfaceDocumentSource,sou
 export function prepareSurfaceDocumentDifferential(document:SurfaceDocument):ParametricDocumentDifferential{
   return prepareSurfaceDefinitionDifferential(document.source,{kind:"surface-document",id:document.identity.id,revision:document.identity.revision,structuralHash:document.identity.structuralHash});
 }
+
+/** Prepare the two chart coordinates independently of the surface embedding. */
+export function prepareCurveChart(document:CurveDocument){
+  const s=document.source,a=axis(s.domain.parameter,s.domain),e=s.definition.expressions;
+  if(s.representation!=="curve-on-surface"||!a||s.units.angle!=="rad")return unsupported("No direct radian chart curve.");
+  return prepare([a],[e?.u,e?.v],{kind:"curve-document",id:document.identity.id,
+    revision:document.identity.revision,structuralHash:document.identity.structuralHash});
+}
