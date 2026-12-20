@@ -27,3 +27,22 @@ export function densityIntegral(r:Region,source:string){
  const f=polynomial(source),integrate=moments(r)
  return {integral:integrate(f),firstX:integrate(f,1,0),firstY:integrate(f,0,1)}
 }
+// Five-point Gauss-Legendre on each oriented horizontal or vertical wall.
+// This integrates the admitted degree-eight polynomials up to roundoff.
+const nodes=[[0,128/225],[-.5384693101056831,.47862867049936647],[.5384693101056831,.47862867049936647],[-.906179845938664,.23692688505618908],[.906179845938664,.23692688505618908]]
+function walls(r:Region,P:Terms,Q:Terms){
+ if(r.measures.pinch)throw Error("Corner contact makes the directed loops ambiguous")
+ const sample=(terms:Terms,x:number,y:number)=>terms.reduce((s,[a,b,c])=>s+c*x**a*y**b,0)
+ return traceLoops(r).map(loop=>{
+ let circulation=0
+ for(const id of loop.path){
+ const e=r.edges[id], [x,y]=r.world(e.a),[u,v]=r.world(e.b)
+ const dx=(u-x)/2,dy=(v-y)/2
+ for(const [t,w] of nodes){
+ const a=x+(1+t)*dx,b=y+(1+t)*dy,p=sample(P,a,b),q=sample(Q,a,b)
+ circulation+=w*(p*dx+q*dy)
+ }
+ }
+ return {component:loop.component,area:loop.signedArea,clipped:loop.clipped,circulation}
+ })
+}
