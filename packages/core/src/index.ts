@@ -437,3 +437,4 @@ export * from "./languageNotebook";
 export * from "./languageSweep";
 export * from "./languagePackages";
 export * from "./languageRuntime";
+export * from "./galleryCommands";
