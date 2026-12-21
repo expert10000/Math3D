@@ -1,3 +1,4 @@
+import {GreenPanel} from "./GreenPanel"
 import { labelCells, traceLoops } from "./regionTopology";
 import { regionOps, type Combination } from "./regionBoolean";
 import { useContext, useMemo, useRef, useState } from "react";
@@ -107,6 +108,7 @@ function RegionReview({
         Sampled topology · components {cells.components} · holes {cells.holes ?? "ambiguous"} · χ{" "}
         {cells.chi ?? "—"}
       </p>
+      <GreenPanel region={region} />
       {ring && part && (
         <>
           <label>

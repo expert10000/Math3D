@@ -147,7 +147,7 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
           ∫K dA ≈ {fmt(g.integral)} (midpoint rule, excludes boundary turning).
         </small>
       </details>
-      <SectionInspector jet={jet} level={level} />
+      <SectionInspector jet={jet} level={level} document={document} point={cell.point} />
       <h4>
         {metric} RMSE · {report.common} shared interior probes
       </h4>
