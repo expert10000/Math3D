@@ -1,3 +1,4 @@
+import type {ControlEdit} from "../../kernel/parameterTools";
 import { LanguageError, structuralHash, type GeometryIntent } from "@math3d/core";
 import type { GeometryObject } from "../proceduralObjects";
 import type { SceneOperationSource } from "../../scene/sceneOperations";
@@ -15,6 +16,7 @@ export type CommandOrigin =
   | "geometry";
 export type SceneState = { objects: GeometryObject[]; selectedObjectId: string | null };
 export type CommandTransaction = {
+  control?: ControlEdit;
   recording?: { source: string; commands: SceneScriptCommand[] };
   operation: SceneOperationSource;
   before: SceneState;

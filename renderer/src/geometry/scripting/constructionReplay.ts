@@ -32,7 +32,7 @@ function run(script: string, state: SceneState) {
 
 // Frozen values are already resolved by the original evaluator. Native source
 // stays inert, including definitions and variables from earlier sessions.
-function render(command: SceneScriptCommand) {
+export function renderRecordedCommand(command: SceneScriptCommand) {
   if (command.kind === "clear") return "clear";
   const { id } = command;
   if (!id || /[\s"'\\]/.test(id)) throw Error("Unsupported replay ID " + id);
@@ -87,7 +87,7 @@ export function exportHistory(scene: State, chronological: readonly CommandTrans
     return {
       origin: entry.origin,
       source: entry.recording.source,
-      script: entry.recording.commands.map(render).join("\n"),
+      script: entry.recording.commands.map(renderRecordedCommand).join("\n"),
       selection: entry.before.selectedObjectId,
       before: entry.beforeHash,
       after: entry.afterHash,

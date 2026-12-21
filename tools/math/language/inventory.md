@@ -84,7 +84,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.ListPlot | ListPlot[pts] | graph | — | WL062 | executable example |
 | native.v1.ListLinePlot | ListLinePlot[a1] | graph | — |  | executable example |
 | native.v1.Show | Show[g1,g2] | composite | — | WL070 | executable example |
-| native.v1.Manipulate | Manipulate[e,{a,min,max}] | composite | — | WL071,WL072 | executable example |
+| native.v1.Manipulate | Manipulate[e,{a,min,max}] or Manipulate[e,{{a,v},min,max,step}] | composite | — | WL071,WL072 | executable example |
 | native.v1.Graphics3D | Graphics3D[g] | solid | — | WL064 | executable example |
 | native.v1.Point | Point[p] | solid | — | WL056 | executable example |
 | native.v1.Line | Line[pts] | solid | — | WL057 | executable example |
@@ -136,18 +136,18 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Circle | Circle[] | help only | — | WL058 | — |
 | native.v1.RGBColor | RGBColor[r,g,b] | help only | — | WL060 | — |
 | native.v1.Opacity | Opacity[a] | help only | — | WL061 | — |
-| native.v1.Dynamic | Dynamic[e] | help only | — | WL073 | — |
-| native.v1.DynamicModule | DynamicModule[{x=v},e] | help only | — | WL074 | — |
-| native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | help only | — | WL075,WL076,WL077 | — |
-| native.v1.Button | Button[label,action] | help only | — | WL078 | — |
-| native.v1.Checkbox | Checkbox[Dynamic[x]] | help only | — | WL079 | — |
-| native.v1.InputField | InputField[Dynamic[x],Number] | help only | — | WL080 | — |
-| native.v1.Panel | Panel[e] | help only | — | WL081 | — |
-| native.v1.Grid | Grid[rows] | help only | — | WL082 | — |
-| native.v1.Row | Row[items] | help only | — | WL083 | — |
-| native.v1.Column | Column[items] | help only | — | WL084 | — |
-| native.v1.Cell | Cell[text,style] | help only | — | WL085 | — |
-| native.v1.Notebook | Notebook[cells] | help only | — | WL086 | — |
+| native.v1.Dynamic | Dynamic[e] | controls | — | WL073 | program example |
+| native.v1.DynamicModule | DynamicModule[{x=v},e] | controls | — | WL074 | program example |
+| native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | controls | — | WL075,WL076,WL077 | program example |
+| native.v1.Button | Button[label,action] | controls | — | WL078 | program example |
+| native.v1.Checkbox | Checkbox[Dynamic[x]] | controls | — | WL079 | program example |
+| native.v1.InputField | InputField[Dynamic[x],Number] | controls | — | WL080 | program example |
+| native.v1.Panel | Panel[e] | controls | — | WL081 | program example |
+| native.v1.Grid | Grid[rows] | controls | — | WL082 | program example |
+| native.v1.Row | Row[items] | controls | — | WL083 | program example |
+| native.v1.Column | Column[items] | controls | — | WL084 | program example |
+| native.v1.Cell | Cell[text,style] | controls | — | WL085 | program example |
+| native.v1.Notebook | Notebook[cells] | controls | — | WL086 | program example |
 | native.v1.NotebookPut | NotebookPut[nb] | help only | — | WL087 | — |
 | native.v1.CreateDocument | CreateDocument[cells] | help only | — | WL088 | — |
 | native.v1.NotebookWrite | NotebookWrite[obj,cell] | help only | — | WL089 | — |

@@ -1,3 +1,4 @@
+import { describePanel, panelHeads, type PanelDescription } from "./languagePanel";
 import { validSceneId, checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {curveStudySpec} from "./nativeCurveStudy";
 import {regionSpec} from "./nativeGraphRegions";
@@ -9,7 +10,7 @@ import {
   type LanguageSpan,
   type SyntaxNode,
 } from "./languageParser";
-import { commandRegistry } from "./languageRegistry";
+import { commandRegistry, isSolidComposite } from "./languageRegistry";
 import { validRequest, type Provider, type Request } from "./mathExecution";
 import { mathematicalPolynomialFromAst } from "./mathematicalPolynomial";
 import { lowerLanguage } from "./languageLowering";
@@ -109,6 +110,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     steps: Step[] = [];
   const limits = { ...planLimits, ...policy.limits };
   const start = Date.now();
+  let panel: PanelDescription | undefined;
   let work = 0,
     memory = 0,
     output = 0;
@@ -189,7 +191,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         else if (n.args.length !== 2) issue("LANG002", "Expected an alias and a solid");
         else if (
           alias.kind !== "string" ||
-          !validSceneId(alias.text.slice(1,-1)) ||
+          !validSceneId(alias.text.slice(1, -1)) ||
           shape.kind !== "call" ||
           !commandRegistry.some((e) => e.head === shape.text && e.handler === "solid")
         )
@@ -370,7 +372,29 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     memory += 2 * source.length + parsed.tokens.length * 96;
     work += parsed.tokens.length;
     check();
-    for (const n of parsed.root.args) walk(n, 0);
+    const last = parsed.root.args.at(-1)!;
+    if (
+      last.kind === "call" &&
+      (panelHeads.includes(last.text) ||
+        (last.text === "Manipulate" && parsed.root.args.length === 1 && !isSolidComposite(source)))
+    ) {
+      try {
+        panel = describePanel(source);
+      } catch (e) {
+        if (e instanceof LanguageError) throw e;
+        throw new LanguageError("LANG005", String(e), last.span);
+      }
+      steps.push({
+        head: last.text,
+        span: last.span,
+        effect: "frontend",
+        depth: 0,
+        binders: Object.keys(panel.initial),
+        result: "local view",
+      });
+      work += parsed.tokens.length;
+      memory += JSON.stringify(panel).length * 2;
+    } else for (const n of parsed.root.args) walk(n, 0);
     if (!diagnostics.length && parsed.root.args.length === 1 && steps.every((s) => s.effect === "pure"))
       request = providerRequest(parsed.root.args[0], source, policy.domain);
     for (const provider of providers) {
@@ -421,6 +445,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     routes,
     usage: { work, memory, output },
     limits,
+    panel: status === "ready" ? panel : undefined,
     staged: status === "ready" ? intended : [],
     payload: status === "ready" && selected !== "native" ? request : undefined,
   };

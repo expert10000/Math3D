@@ -23,6 +23,13 @@ on:
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
+      - "renderer/src/math/interactiveTools.test.ts"
+      - "renderer/src/kernel/*Tools*.ts"
+      - "renderer/src/components/ProjectTools.tsx"
+      - "renderer/src/components/LocalPanel.tsx"
+      - "renderer/src/components/useLatestPreview.ts"
+      - "renderer/src/components/interactiveTools.css"
+      - "renderer/src/components/GraphCommandView.tsx"
       - "renderer/src/math/nativeSymbolicCommands.test.ts"
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
@@ -156,6 +163,13 @@ on:
       - "renderer/src/components/SymbolicInspector.tsx"
       - "renderer/src/kernel/commandNotebook*.ts"
       - "renderer/src/math/language*.test.ts"
+      - "renderer/src/math/interactiveTools.test.ts"
+      - "renderer/src/kernel/*Tools*.ts"
+      - "renderer/src/components/ProjectTools.tsx"
+      - "renderer/src/components/LocalPanel.tsx"
+      - "renderer/src/components/useLatestPreview.ts"
+      - "renderer/src/components/interactiveTools.css"
+      - "renderer/src/components/GraphCommandView.tsx"
       - "renderer/src/math/nativeSymbolicCommands.test.ts"
       - "wolfram/derivatives.wls"
       - "wolfram/polynomials.wls"
@@ -380,6 +394,7 @@ jobs:
           src/geometry/geometryCommandBridge.test.ts src/geometry/geometryDocumentAdapter.test.ts
           src/geometry/scratchIdentity.test.ts
           src/kernel/commandProgram.test.ts src/kernel/commandProject.test.ts
+          src/math/interactiveTools.test.ts src/kernel/parameterTools.test.ts src/kernel/projectTools.test.ts
           src/kernel/mathJourney.test.ts src/kernel/journeyMigration.test.ts src/kernel/migrationReview.test.ts
           src/math/nativeSymbolicCommands.test.ts src/kernel/commandNotebook.test.ts
           src/math/nativeSolidCommands.test.ts

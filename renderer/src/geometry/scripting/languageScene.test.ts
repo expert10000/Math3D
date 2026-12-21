@@ -93,7 +93,9 @@ it("plans every session and scene example and applies the registry examples to o
   const owner = scene();
   const session = createLanguageSession();
   const entries = commandRegistry.filter((entry) => entry.program);
-  expect(entries).toHaveLength(11);
+  expect(entries.filter(entry=>entry.program==="session"||entry.program==="geometry")).toHaveLength(11);
+  expect(entries.filter(entry=>entry.program==="controls")).toHaveLength(12);
+  expect(entries).toHaveLength(23);
   owner.apply = (result) => {
     owner.objects = result.objects;
     owner.selectedObjectId = result.selectedObjectId;

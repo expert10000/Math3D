@@ -1,3 +1,4 @@
+import { panelHeads } from "./languagePanel";
 import {runCurveStudyCommand} from "./nativeCurveStudy";
 import {runGraphRegion} from "./nativeGraphRegions";
 import { runSpaceCurve } from "./nativeSpaceCurve";
@@ -11,6 +12,8 @@ import { runSolidCommand } from "./nativeSolidCommands";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { runNumericCommand } from "./nativeNumericCommands";
 
+export const isSolidComposite = (source: string) =>
+  /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
@@ -21,9 +24,7 @@ export const commandHandlers = Object.freeze({
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
-    /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source)
-      ? runSolidCommand(source)
-      : runGraphCommand(source),
+    isSolidComposite(source) ? runSolidCommand(source) : runGraphCommand(source),
 });
 type Handler = keyof typeof commandHandlers;
 export type LanguageCommandDescriptor = Readonly<{
@@ -33,7 +34,7 @@ export type LanguageCommandDescriptor = Readonly<{
   syntax: string;
   profile: LanguageProfile;
   handler: Handler | null;
-  program?: "session" | "geometry";
+  program?: "session" | "geometry" | "controls";
   version: 1;
   operation: string | null;
   arity: readonly [number, number];
@@ -181,10 +182,7 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     ? "M3D"
     : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
   const syntax =
-    catalog
-      .filter((f) => !handler || f.id !== "WL072")
-      .map((f) => f.signature)
-      .join(" or ") ||
+    catalog.map((f) => f.signature).join(" or ") ||
     head +
       "[" +
       Array.from({ length: min }, (_, i) => "a" + (i + 1)).join(",") +
@@ -242,7 +240,22 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
         }
       : {}),
-    help: handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
+    ...(panelHeads.includes(head)
+      ? {
+          program: "controls" as const,
+          effect: "preview" as const,
+          arity: [
+            ["DynamicModule", "Button", "InputField", "Cell"].includes(head) ? 2 : 1,
+            ["DynamicModule", "Button", "InputField", "Cell", "Slider"].includes(head) ? 2 : 1,
+          ] as const,
+          held: head === "Button" ? [2] : [1],
+          domain: "bounded private controls",
+          exactness: "machine",
+        }
+      : {}),
+    help: panelHeads.includes(head)
+      ? "Private panel values. Buttons run only on activation."
+      : handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"

@@ -157,6 +157,8 @@ export function CommandJournal({
           {restore && (
             <section aria-label="Saved command project">
               <pre>{restore.project.source}</pre>
+              {restore.project.issues.map((s,i)=><p key={i} role="alert">{s}</p>)}
+              <p>{restore.project.shelf.panels.length} panels · {restore.project.shelf.recordings.length} recorded tools · No automatic actions</p>
               {restore.project.scriptDraft !== undefined && (
                 <details>
                   <summary>Scene Script draft · opens without running</summary>
@@ -181,6 +183,7 @@ export function CommandJournal({
                   action(() => {
                     if (reviewed.current !== workspace.session) throw Error("Session changed. Review again.");
                     restore.preview.apply(owner);
+                    owner.tools?.restore(restore.project.shelf,restore.project.issues);
                     workspace.reset(restore.project.records);
                     edit(restore.project.source);
                     if (restore.project.scriptDraft !== undefined)

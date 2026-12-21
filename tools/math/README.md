@@ -1094,3 +1094,35 @@ On an activated machine, run `npm run math:wolfram -- --allow-wolfram --graphide
 
 - D-46 checks three midpoint coordinates and the half-length for nine segments after Scratch export and reimport.
 - D-47 checks width and volume after each of three edits and two undos at nine exact inputs. The final input gives widths 4, 9, 6, 9, 4.
+
+### MK-L19–24 · Interactive controls and reusable tools
+
+Open the **Math3D command bar** or **Kernel Lab → Commands**. Run each example separately with Ctrl+Enter. A command cell owns its local controls. Moving a plot slider leaves the project and shared definitions unchanged.
+
+```wolfram
+Manipulate[Plot[Sin[a*x],{x,-Pi,Pi}],{{a,2},1,5,1}]
+```
+
+```wolfram
+DynamicModule[{x=2,enabled=True},
+ Panel[Column[{Row[{"Input",InputField[Dynamic[x],Number]}],
+   Slider[Dynamic[x],{1,5,1}], Dynamic[x^2],
+   Button["Reset x",x=2],Checkbox[Dynamic[enabled]],Dynamic[enabled]}]]]
+```
+
+The native subset accepts a single bounded real parameter in a scalar expression or supported 2D plot. Use a step for discrete values. The control language also admits Row, Column, Grid, Panel, local numeric and Boolean values, and inert text Cell and Notebook descriptions. Numeric expressions support arithmetic, Pi, Sin, Cos, Tan, Abs, Sqrt, Log and Exp. Prefix assignments in a control program initialize private values. A button can assign a declared local only. The CLI returns the view description and never invokes an action.
+
+#### Bind an existing box
+
+1. In Geometry → Procedural → Scene Script, run `add box as linked width=9` with a free ID.
+2. Open **Project tools** and choose **Add derivative slider**. This inserts `Manipulate[3*a^2-3,{{a,2},1,5,1}]`, the derivative of `x^3-3*x+1` evaluated at `x=a`. You can also choose **Keep as project tool** after running your own scalar Manipulate.
+3. Choose `linked` and **effective width**. **Apply snapshot** copies the current result once. **Bind live** links the source, private parameter and stable box ID. Expand **Binding** to inspect the references.
+4. Drag from 2 to 3. The length preview changes from 9 to 24. Escape cancels the gesture. Release commits one scene operation. Undo restores 2 and 9, redo restores 3 and 24. At 1, the result is zero and the control rejects the invalid dimension.
+5. The existing raw width, height and depth bounds are 0.1–10. Effective width is local width multiplied by X scale, before rotation. Its binding changes X scale and reserves both inputs. With raw width 9, the scale is 8/3 at 24. Choose **Detach** before editing an owned input directly.
+6. **Pin to toolbar** places a shortcut. Save through **Local command project → Save command project**. Review and restore after a reload. Only explicitly kept tools and referenced or selected boxes are included. Unsupported tool versions and missing workspaces produce diagnostics while other content remains available.
+
+#### Record and replay
+
+Choose **Start recording**, then apply supported Geometry creation, parameter updates or selection commands. Reopen **Project tools** to add a selected target ID or an effective-width measurement. Choose a name and **Save recorded tool**. You can pin the recording. **Preview replay** runs on a separate scene and shows the changes and measurements. **Apply replay** checks the current revision and commits the group once. An add requires a free ID and an update requires an existing target.
+
+The source list links each line to its action ID and origin. Measurements are annotations in that source and run during tool replay. Hover, camera motion and intermediate slider positions are excluded. Reported unsupported steps block saving and strict replay. The recorder covers only the selected operations above. A command project holds up to 24 tools with up to 64 actions per recording.

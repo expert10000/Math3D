@@ -20,10 +20,22 @@ function main(args: string[]) {
   if (args[0] === "--open" && args[1]) {
     const project = readProject(readFileSync(args[1], "utf8"));
     owner.objects = project.boxes;
+    owner.scriptDraft = project.scriptDraft;
+    const unavailable = () => {
+      throw Error("Interactive tool editing requires a frontend.");
+    };
+    owner.tools = { shelf: project.shelf, save: unavailable, restore: unavailable };
+    owner.dependencies = project.shelf.panels.flatMap((t) =>
+      t.binding
+        ? [{ objectId: t.binding.objectId, target: t.binding.id, relation: "parameter binding" }]
+        : [],
+    );
     owner.selectedObjectId = project.selectedObjectId;
     records = project.records;
     args = args.slice(2);
     if (!args.length) return { status: "opened", ...project };
+    if (args.includes("--save") && project.issues.length)
+      throw Error("Resolve unavailable tools before saving a project copy.");
   }
   const [mode, input, ...options] = args;
   if (mode === "--translate-scene" || mode === "--translate-journey") {

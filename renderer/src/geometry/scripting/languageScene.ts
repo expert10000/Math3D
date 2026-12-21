@@ -1,3 +1,5 @@
+import type {ToolAccess} from "../../kernel/projectTools";
+import {guardBindings} from "../../kernel/parameterTools";
 import { removalImpact, removedBy, type Dependency } from "./removalImpact";
 import { transaction, type CommandOrigin, type CommandTransaction } from "./languageTransaction";
 import { structuralHash, LanguageError, type GeometryIntent } from "@math3d/core";
@@ -7,6 +9,7 @@ import type { SceneScriptCommand, SceneScriptExecutionSuccess } from "./sceneScr
 import type { GeometryObject } from "../proceduralObjects";
 
 export type SceneOwner = {
+  tools?: ToolAccess;
   scriptDraft?: string;
   rememberProgram?: (source: string) => void;
   restoreDrafts?: (script: string, program: string) => void;
@@ -87,6 +90,7 @@ export function stageScene(
   signal?: AbortSignal,
   source?: string,
 ) {
+  if(owner.tools && origin!=="reopen")guardBindings(owner.tools.shelf.panels,owner.objects,result.objects);
   const entry = transaction(
     owner,
     result,
@@ -147,6 +151,7 @@ export function sceneRevision(owner: Omit<SceneOwner, "apply">) {
     selectedObjectId: owner.selectedObjectId,
     datasets: owner.datasets.map((d) => d.id),
     locks: [...owner.locked].sort(),
+    tools: owner.tools?.shelf.panels.map(t=>[t.id,t.values,t.binding??null])??[],
     dependencies: owner.dependencies ?? [],
   });
 }

@@ -1,3 +1,4 @@
+import { readTools } from "./projectTools";
 import { structuralHash, validSceneId } from "@math3d/core";
 import {
   createGeometryObject,
@@ -54,13 +55,32 @@ export function saveProject(source: string, records: readonly CommandRecord[], o
   // A command project owns referenced boxes only. Other workspaces remain independent.
   const ids = new Set(records.flatMap((r) => r.scene?.ids ?? []));
   if (owner.selectedObjectId) ids.add(owner.selectedObjectId);
+  const shelf = owner.tools?.shelf;
+  const tools = shelf ? [...shelf.panels, ...shelf.recordings] : undefined;
+  for (const panel of shelf?.panels ?? []) if (panel.binding) ids.add(panel.binding.objectId);
+  for (const record of shelf?.recordings ?? [])
+    for (const action of record.actions)
+      if (
+        action.action !== "add" &&
+        !record.actions.some((a) => a.action === "add" && a.objectId === action.objectId)
+      )
+        ids.add(action.objectId);
   const boxes = owner.objects.filter((o) => ids.has(o.id) && o.type === "box");
   const selectedObjectId = boxes.some((b) => b.id === owner.selectedObjectId) ? owner.selectedObjectId : null;
   const body = JSON.parse(
-    JSON.stringify({ version: 1, source, scriptDraft: owner.scriptDraft, records, boxes, selectedObjectId }),
+    JSON.stringify({
+      version: 1,
+      source,
+      tools,
+      scriptDraft: owner.scriptDraft,
+      records,
+      boxes,
+      selectedObjectId,
+    }),
   );
   const raw = JSON.stringify({ ...body, hash: structuralHash(body) });
-  readProject(raw);
+  const { issues } = readProject(raw);
+  if (issues.length) throw Error(issues.join(" "));
   return raw;
 }
 export function readProject(raw: string) {
@@ -98,6 +118,7 @@ export function readProject(raw: string) {
   const ids = new Set(boxes.map((o) => o.id));
   if (ids.size !== boxes.length || (p.selectedObjectId !== null && !ids.has(p.selectedObjectId))) fail();
   return {
+    ...readTools(p.tools, boxes),
     source: p.source as string,
     scriptDraft: p.scriptDraft as string | undefined,
     records,
