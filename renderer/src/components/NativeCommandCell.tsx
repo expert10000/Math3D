@@ -1,3 +1,5 @@
+import { ScienceCommands, SweepTable } from "./ScienceCommands";
+import type { TorusSweep } from "@math3d/core";
 import {notebookProgram} from "@math3d/core";
 import {useNotebookDocuments} from "./NotebookDocuments";
 import {LanguageExchange} from "./LanguageExchange";
@@ -121,6 +123,7 @@ export function NativeCommandCell({
     graph?: NativeGraphPlot;
     plot?: NativeSurfacePlot;
     value?: string;
+    sweep?: TorusSweep;
     precision?: string;
     evidence?: Record<string,unknown>;
     error?: string;
@@ -183,7 +186,7 @@ export function NativeCommandCell({
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Symbolic")
         store({ context, symbolic: result });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Scientific")
-        store({context,value:result.display,precision:result.precision,evidence:result.evidence});
+        store({context,value:result.display,precision:result.precision,evidence:result.evidence,sweep:result.head==="M3DTorusSweep"?result.data as TorusSweep:undefined});
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
         store({ context, value: result.display });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "M3DBox")
@@ -234,6 +237,7 @@ export function NativeCommandCell({
   return (
     <section className="native-cell" aria-label={title + " editor"}>
       <h3>Math3D Language · Native</h3>
+      {!context && <ScienceCommands insert={change} />}
       <p>
         Wolfram syntax ·{" "}
         {context
@@ -595,6 +599,7 @@ export function NativeCommandCell({
           <div className="scientific-result">
             <output aria-label="Command result">{last.value}</output>
             {last.precision && <small> · {last.precision}</small>}
+            {last.sweep && <SweepTable table={last.sweep} evidence={last.evidence} />}
             {last.evidence && <>
               {last.evidence.status==="near-singular" && <p role="alert">Near-singular system. The solution may be sensitive to small changes.</p>}
               {Array.isArray(last.evidence.conditions) && last.evidence.conditions.length>0 && <p>Valid when {last.evidence.conditions.join(" and ")}</p>}

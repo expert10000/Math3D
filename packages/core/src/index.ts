@@ -438,6 +438,7 @@ export * from "./languageSlider";
 export * from "./nativeSurfaceSnapshot";
 export * from "./languageExchange";
 export * from "./languageNotebook";
+export * from "./languageSweep";
 export * from "./nativeSpaceCurve";
 export * from "./nativeGraphRegions";
 export * from "./nativeCurveStudy";
