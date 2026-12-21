@@ -59,9 +59,11 @@ export function profileAction(
   };
 }
 export function volumeCsv(r: Profile) {
+  const extra = "initial" in r ? r.rows : undefined;
   return (
     [
-      "slab,midpoint,upper,width,status,paths,holes,area,perimeter,contribution,cumulative",
+      "slab,midpoint,upper,width,status,paths,holes,area,perimeter,contribution,cumulative" +
+        (extra ? ",lower,seed,depth" : ""),
       ...cumulativeRows(r).map((p, i) =>
         [
           i + 1,
@@ -75,6 +77,7 @@ export function volumeCsv(r: Profile) {
           p.perimeter,
           p.contribution,
           p.cumulative,
+          ...(extra ? [extra[i].lower, extra[i].seed + 1, extra[i].depth] : []),
         ].join(","),
       ),
     ].join("\r\n") + "\r\n"
