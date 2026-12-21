@@ -1,3 +1,4 @@
+import { diagnoseMeshGeometry } from "./meshGeometry";
 import { closedMeshVolume } from "./closedMesh";
 import { adaptiveVolume } from "./adaptiveVolume";
 import { sectionProfile, sectionVolume } from "./sectionVolume";
@@ -7,6 +8,10 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  [
+    "M3DMeshGeometry",
+    ["positions,indices,budget", "{0,0,0,1,0,0,0,1,0,0.25,0.25,-1,0.25,0.25,1,0.25,0.8,0},{0,1,2,3,4,5},10000", 3, "Bounded nonadjacent indexed triangle geometric diagnostics"],
+  ],
   [
     "M3DClosedMeshVolume",
     ["positions,indices,normal,slabs", "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0,1},32", 4, "Oriented indexed shell and independent midpoint volume comparison"],
@@ -88,6 +93,13 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
+  if (n.text === "M3DMeshGeometry") {
+    if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 3) throw Error("Expected positions, indices and pair budget");
+    const number=(a:SyntaxNode)=>constant(tokens.filter(t=>t.start>=a.span.start&&t.end<=a.span.end).map(t=>t.text));
+    const list=(a:SyntaxNode)=>{if(a.kind!=="list")throw Error("Use flat numeric lists");return a.args.map(number);};
+    const [positions,indices,budget]=n.args;
+    return diagnoseMeshGeometry({positions:list(positions),indices:list(indices)},number(budget),signal);
+  }
   if (n.text === "M3DClosedMeshVolume") {
     if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 4)
       throw Error("Expected positions, indices, normal and slabs");

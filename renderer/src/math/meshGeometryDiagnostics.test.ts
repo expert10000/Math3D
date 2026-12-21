@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {classifyTrianglePair,diagnoseMeshGeometry,combineIndexedMeshes,exampleBox,type Triangle} from "@math3d/core";
+import {classifyTrianglePair,diagnoseMeshGeometry,combineIndexedMeshes,exampleBox,runLanguageCommand,type Triangle} from "@math3d/core";
 const a:Triangle=[[0,0,0],[1,0,0],[0,1,0]];
 const t=(p:number[][])=>p as Triangle;
 describe("MK-N155–158 bounded geometric triangle diagnostics",()=>{
@@ -51,3 +51,5 @@ describe("MK-N155–158 bounded geometric triangle diagnostics",()=>{
     expect(report.truncated).toBe(true);expect(report.issues).toHaveLength(1000);
   });
 });
+
+it("native command and typed result match direct bounded diagnostics",()=>{const b=exampleBox();const r=runLanguageCommand(`M3DMeshGeometry[{${b.positions}},{${b.indices}},10000]`);expect(r).toMatchObject({kind:"Scientific",data:diagnoseMeshGeometry(b,10000)});});
