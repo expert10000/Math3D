@@ -366,7 +366,7 @@ export function RegionStudyDialog() {
       >
         Region study
       </button>
-      {createPortal(
+      {typeof document !== "undefined" && createPortal(
         <dialog
           ref={ref}
           aria-label="Implicit region study"
