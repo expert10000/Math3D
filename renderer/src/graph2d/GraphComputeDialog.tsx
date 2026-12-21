@@ -1,4 +1,5 @@
-import {GraphReceipts} from "./GraphReceipts";
+import { projectLocus } from "./graphLocus";
+import { GraphReceipts } from "./GraphReceipts";
 import { graphPlot } from "../kernel/graphIntent";
 import { useEffect, useRef, useState } from "react";
 import type { Graph2DDocument, Graph2DAuthoringAction } from "@math3d/core";
@@ -101,23 +102,44 @@ export function GraphComputeDialog({
         source={source}
         scope={scope}
         onReport={onReport}
-        extra={(report,accept)=><GraphReceipts report={report} accept={accept}/>}
+        extra={(report, accept) => (
+          <GraphReceipts report={report} accept={accept} />
+        )}
         actions={
           commit
             ? (report, row) => (
-                <button
-                  type="button"
-                  onClick={() =>
-                    add(() => projectFunction(report, row, source))
-                  }
-                >
-                  Add editable{" "}
-                  {report.intent.request.method === "integrate"
-                    ? "primitive"
-                    : report.intent.request.method === "factor"
-                      ? "product"
-                      : "derivative"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      add(() => projectFunction(report, row, source))
+                    }
+                  >
+                    Add editable{" "}
+                    {report.intent.request.method === "integrate"
+                      ? "primitive"
+                      : report.intent.request.method === "factor"
+                        ? "product"
+                        : "derivative"}
+                  </button>
+                  {report.intent.request.method === "factor" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          add(() => projectLocus(report, row, source))
+                        }
+                      >
+                        Add zero locus
+                      </button>
+                      <small>
+                        Exact factors · numerical contour in y ∈ [−10, 10].
+                        Rational linear roots in the x domain are recorded with
+                        the command.
+                      </small>
+                    </>
+                  )}
+                </>
               )
             : undefined
         }
