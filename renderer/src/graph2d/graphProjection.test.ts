@@ -95,3 +95,34 @@ it("GC-71 binds imported results and rejects stale and malformed claims", async 
       importGraphReceipt(r, JSON.stringify({ ...good, ...changes }), source),
     ).toThrow();
 });
+
+it("GC-72 compares independent fixture jobs, verifies products and isolates wrong responses", async () => {
+  const intent = graphIntent(graphPlot("x^2-1", "-2", "2"), "factor");
+  const available = { available: true, version: "fixture" };
+  const inventory = { ...local, sage: available, wolfram: available };
+  const compare = (bad: boolean) =>
+    calculateGraph(
+      intent,
+      { source, current: () => source },
+      { ...defaults, offline: false },
+      inventory,
+      {
+        probe: async () => available,
+        cancel: async () => {},
+        run: async (p) =>
+          p === "sage"
+            ? [["1"], ["1", "1"], ["-1", "1"]]
+            : bad
+              ? [["1"], ["0", "1"]]
+              : [["-1"], ["1", "-1"], ["1", "1"]],
+      },
+      new AbortController().signal,
+      true,
+    );
+  const good = await compare(false);
+  expect(graphAgreement(good)).toContain("3 engines");
+  expect(good.rows.every((r) => r.check.status === "proven")).toBe(true);
+  const bad = await compare(true);
+  expect(bad.rows[2].result).toBeUndefined();
+  expect(() => projectFunction(bad, bad.rows[2], source)).toThrow();
+});
