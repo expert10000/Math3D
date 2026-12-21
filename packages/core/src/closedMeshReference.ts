@@ -53,3 +53,34 @@ export function nativeMeshConvergence(mesh:SliceMesh,normal:SectionVector,signal
     return {slabs,signedVolume:r.shell.volume,sliceVolume:r.volume,difference:r.difference,relativeDifference:r.relativeDifference};
   });
 }
+
+export type MeshComparisonQuantity = "signedVolume"|"sliceVolume"|"area"|"perimeter"|"contribution"|"cumulative";
+export type MeshComparisonCell = {native:number|null;reference:number|null;absoluteDelta:number|null;relativeDelta:number|null;limit:number|null;status:"agreement"|"disagreement"|"missing"};
+export type MeshComparisonTolerance = {absolute:number;relative:number};
+export const defaultMeshTolerance:MeshComparisonTolerance={absolute:1e-9,relative:1e-8};
+export function meshComparisonCell(native:number|null,reference:number|null,tolerance=defaultMeshTolerance):MeshComparisonCell {
+  if(![tolerance.absolute,tolerance.relative].every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw Error("Invalid comparison tolerance");
+  if(native===null||reference===null||!finite(native)||!finite(reference))
+    return {native,reference,absoluteDelta:null,relativeDelta:null,limit:null,status:"missing"};
+  const absoluteDelta=Math.abs(native-reference),scale=Math.max(Math.abs(native),Math.abs(reference)),limit=tolerance.absolute+tolerance.relative*scale;
+  return {native,reference,absoluteDelta,relativeDelta:scale===0?0:absoluteDelta/scale,limit,status:absoluteDelta<=limit?"agreement":"disagreement"};
+}
+function add(a:number|null,b:number|null) {return a===null||b===null||!finite(a+b)?null:a+b;}
+function product(a:number|null,b:number) {return a===null||!finite(a*b)?null:a*b;}
+export function compareMeshReference(report:ClosedMeshVolume,request:MeshReferenceRequest,receipt:unknown,tolerance=defaultMeshTolerance) {
+  const reference=validateMeshReference(receipt,request);
+  if(report.rows.length!==request.samples.length||report.rows.some((r,i)=>!sameSample(r,request.samples[i])))
+    throw Error("Native report sampling plan changed");
+  let nativeTotal:number|null=0,referenceTotal:number|null=0;
+  const rows=report.rows.map((r,i)=>{
+    const ext=reference.rows[i], contribution=product(ext.area,ext.width);
+    nativeTotal=add(nativeTotal,r.contribution);referenceTotal=add(referenceTotal,contribution);
+    return {...request.samples[i],area:meshComparisonCell(r.area,ext.area,tolerance),perimeter:meshComparisonCell(r.perimeter,ext.perimeter,tolerance),
+      contribution:meshComparisonCell(r.contribution,contribution,tolerance),cumulative:meshComparisonCell(nativeTotal,referenceTotal,tolerance)};
+  });
+  const signedVolume=meshComparisonCell(report.shell.volume,reference.signedVolume,tolerance),sliceVolume=meshComparisonCell(report.volume,referenceTotal,tolerance);
+  const cells=[signedVolume,sliceVolume,...rows.flatMap(r=>[r.area,r.perimeter,r.contribution,r.cumulative])];
+  const counts={agreement:0,disagreement:0,missing:0};cells.forEach(c=>counts[c.status]++);
+  return {reference,tolerance,signedVolume,sliceVolume,rows,counts};
+}
+export type MeshReferenceComparison=ReturnType<typeof compareMeshReference>;
