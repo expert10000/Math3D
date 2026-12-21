@@ -1,5 +1,5 @@
 import { sectionFrame, type SectionVector } from "./obliqueSection";
-import type { SectionSurface } from "./planeStudy";
+import { measurePlane, type SectionSurface } from "./planeStudy";
 
 /** Analytic support along the unit normal for the centered primitive. */
 export function sectionSupport(mesh: SectionSurface, normal: SectionVector) {
@@ -19,3 +19,40 @@ export function sectionSupport(mesh: SectionSurface, normal: SectionVector) {
     };
   throw Error("Volume requires a closed sphere or ring torus");
 }
+
+export function sectionProfile(
+  mesh: SectionSurface,
+  normal: SectionVector,
+  slabs: number,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  if (![8, 16, 32, 64].includes(slabs) || mesh.indices.length * slabs > 3200000)
+    throw Error("Choose 8, 16, 32 or 64 slabs within the triangle budget");
+  const support = sectionSupport(mesh, normal);
+  const width = (2 * support.extent) / slabs;
+  const rows = Array.from({ length: slabs }, (_, i) => {
+    const distance = (i + 0.5 - slabs / 2) * width;
+    const c = measurePlane(mesh, normal, distance, signal);
+    return {
+      distance,
+      status: c.status,
+      paths: c.contours.length,
+      holes: c.contours.filter((p) => p.depth !== null && p.depth % 2 === 1)
+        .length,
+      area: c.area,
+      perimeter: c.length,
+      contribution: c.area === null ? null : c.area * width,
+    };
+  });
+  return {
+    source: mesh.source,
+    grid: mesh.side,
+    normal: [...normal] as SectionVector,
+    slabs,
+    width,
+    ...support,
+    rows,
+  };
+}
+export type SectionProfile = ReturnType<typeof sectionProfile>;
