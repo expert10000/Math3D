@@ -1,4 +1,5 @@
 import {
+  validSection,
   allLinks,
   activate,
   restoreSection,
@@ -54,8 +55,15 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
   });
   const { steps, index, link } = history;
   const source = steps[index];
+  const drag = useRef<{
+    id: number;
+    original: History;
+    cancelled: boolean;
+  } | null>(null);
   function change(v: CutSource) {
-    update((t) => recordSection(t, v));
+    const pending = drag.current;
+    if (pending?.cancelled) return;
+    update((t) => recordSection(pending?.original ?? t, v));
   }
   function attach(v?: SectionLink) {
     update((t) => activate(t, v));
@@ -133,6 +141,33 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
         borderRadius: 14,
         border: "1px solid #8a9aab",
       }}
+      onPointerDownCapture={(e) => {
+        if (
+          e.target instanceof Element &&
+          e.target.closest('input[type="range"],.cut-pair svg')
+        ) {
+          drag.current = {
+            id: e.pointerId,
+            original: history,
+            cancelled: false,
+          };
+        }
+      }}
+      onPointerUpCapture={(e) => {
+        if (drag.current?.id === e.pointerId) drag.current = null;
+      }}
+      onPointerCancelCapture={() => {
+        if (drag.current) update(drag.current.original);
+        drag.current = null;
+      }}
+      onKeyDownCapture={(e) => {
+        if (e.key === "Escape" && drag.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          drag.current.cancelled = true;
+          update(drag.current.original);
+        }
+      }}
       onCancel={close}
     >
       <header
@@ -195,6 +230,48 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
           ))}
         </select>
       </label>
+      {source.kind === "ring" && (
+        <details>
+          <summary>Enter exact parameters</summary>
+          <form
+            key={JSON.stringify(source.cut)}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              perform(() => {
+                const [R, r, h, angle] = ["R", "r", "h", "angle"].map((k) =>
+                  Number(data.get(k)),
+                );
+                const v: CutSource = {
+                  kind: "ring",
+                  cut: { ...source.cut, R, r, h, angle },
+                };
+                if (!validSection(v))
+                  throw Error(
+                    "Require 0.1 ≤ r ≤ 4, r < R ≤ 10, |h| ≤ 1.4r and 0° to 360°.",
+                  );
+                change(v);
+              });
+            }}
+          >
+            <div className="cut-controls">
+              {(["R", "r", "h", "angle"] as const).map((k) => (
+                <label key={k}>
+                  Exact {k}
+                  <input
+                    required
+                    type="number"
+                    name={k}
+                    step="any"
+                    defaultValue={source.cut[k]}
+                  />
+                </label>
+              ))}
+            </div>
+            <button type="submit">Apply parameters</button>
+          </form>
+        </details>
+      )}
       <SectionEditor
         source={source}
         change={(v) => {
