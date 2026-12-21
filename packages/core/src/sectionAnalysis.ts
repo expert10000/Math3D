@@ -116,7 +116,19 @@ export function continueEquation(
     const d = plan.differentiate({ x, y }, ["x", "y"], { order: 1, signal });
     if (d.status !== "value") throw Error(d.diagnostic.message);
     const [a, b] = d.gradient;
-    return { x, y, a, b, residual: Math.abs(d.value), value: d.value };
+    const residual = Math.abs(d.value);
+    return {
+      x,
+      y,
+      a,
+      b,
+      residual,
+      value: d.value,
+      scaledResidual: residual / Math.max(1, Math.hypot(a, b)),
+      arc: 0,
+      step: 0,
+      corrections: 0,
+    };
   }
   type Point = ReturnType<typeof at>;
   const samples: Point[] = [],
@@ -125,6 +137,8 @@ export function continueEquation(
   let stop = "step limit",
     p = at(x, y);
   if (p.residual > 1e-10) throw Error("Start at a solution of F(x,y)=0");
+  const attempts: { index: number; step: number; reason: string }[] = [];
+  let ds = step;
   for (let i = 0; i <= n; i++) {
     samples.push(p);
     const l = Math.hypot(p.a, p.b);
@@ -136,36 +150,63 @@ export function continueEquation(
     if (i === n) break;
     const u = p.b / l,
       v = -p.a / l;
-    const X = p.x + step * u,
-      Y = p.y + step * v;
-    let delta = 0,
-      q = at(X, Y);
-    for (let k = 0; k < 12 && q.residual > 1e-10; k++) {
-      const den = q.a * v - q.b * u;
-      if (Math.abs(den) < 1e-14) break;
-      delta -= q.value / den;
-      if (Math.abs(delta) > Math.abs(step)) break;
-      q = at(X + delta * v, Y - delta * u);
+    let accepted: Point | undefined;
+    for (let retry = 0; retry <= 10; retry++, ds /= 2) {
+      signal?.throwIfAborted();
+      const X = p.x + ds * u,
+        Y = p.y + ds * v;
+      let delta = 0,
+        k = 0,
+        reason = "correction failed";
+      try {
+        let q = at(X, Y);
+        while (k < 12 && q.residual > 1e-10) {
+          const den = q.a * v - q.b * u;
+          if (Math.abs(den) < 1e-14) break;
+          delta -= q.value / den;
+          if (Math.abs(delta) > Math.abs(ds)) break;
+          q = at(X + delta * v, Y - delta * u);
+          k++;
+        }
+        const length = Math.hypot(q.x - p.x, q.y - p.y),
+          lq = Math.hypot(q.a, q.b);
+        if (q.residual <= 1e-10 && length > 0) {
+          if (lq > 1e-9 && (q.a * p.a + q.b * p.b) / (l * lq) < 0.8)
+            reason = "excess turn";
+          else if (Math.abs(delta) > Math.abs(ds) * 0.35)
+            reason = "large correction";
+          else {
+            accepted = { ...q, step: ds, arc: p.arc + length, corrections: k };
+            if (k < 4 && Math.abs(delta) < 0.15 * Math.abs(ds))
+              ds =
+                Math.sign(step) * Math.min(Math.abs(step), Math.abs(ds) * 1.5);
+            break;
+          }
+        }
+      } catch {
+        signal?.throwIfAborted();
+        reason = "outside domain";
+      }
+      attempts.push({ index: i, step: ds, reason });
+      if (Math.abs(ds) <= 1e-8) break;
     }
-    if (q.residual > 1e-10) {
-      stop = "correction failed";
+    if (!accepted) {
+      stop = "step refinement exhausted";
       break;
     }
-    if (q.a * p.a + q.b * p.b < 0) {
-      candidates.push(q);
-      stop = "gradient reversal";
-      break;
-    }
-    if (q.a * p.a < 0 || (q.a === 0 && p.a !== 0))
-      folds.push(Math.abs(q.a) < Math.abs(p.a) ? q : p);
-    p = q;
+    if (accepted.a * p.a < 0 || (accepted.a === 0 && p.a !== 0))
+      folds.push(Math.abs(accepted.a) < Math.abs(p.a) ? accepted : p);
+    p = accepted;
   }
   return {
     samples,
     folds,
     candidates,
     stop,
-    method: "pseudo-arclength / normal Newton correction",
+    attempts,
+    orientation: Math.sign(step),
+    acceptedSteps: samples.length - 1,
+    method: "adaptive pseudo-arclength / normal Newton correction",
     maxResidual: Math.max(...samples.map((q) => q.residual)),
   };
 }
