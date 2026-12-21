@@ -21,7 +21,7 @@ export function profilePair(
     secondary: boolean,
   ): Graph2DPointSeriesDraft {
     const rows = values.map((y, i) => ({
-      id: "sample-" + i,
+      id: "row_" + (i + 1),
       x: (2 * Math.PI * i) / (values.length - 1),
       y,
     }));

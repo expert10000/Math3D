@@ -12,13 +12,14 @@ import { promoteScientificIsosurfaceMesh } from "../projects/scientificIsosurfac
 // A separate scalar example. The rotation field's speed levels are cylinders.
 export function radialIsosurface(signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const axes = (["x", "y", "z"] as const).map((role) => ({
+  const axis = (role: "x" | "y" | "z") => ({
     role,
     label: role,
     unit: "m",
     min: -2,
     max: 2,
-  })) as VectorField3DSource["axes"];
+  });
+  const axes: VectorField3DSource["axes"] = [axis("x"), axis("y"), axis("z")];
   const field = createVectorField3DDocument(
     {
       axes,
