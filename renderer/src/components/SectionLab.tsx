@@ -162,7 +162,7 @@ export function SectionLab({
       <PointInspector />
       <BranchInspector />
       <PlaneInspector commit={planeCommit} />
-      <ClosedMeshPanel />
+      <ClosedMeshPanel commit={planeCommit} />
       <h3>Ring torus · horizontal section</h3>
       <code>
         M3DRingSection[{R},{r},{h}]

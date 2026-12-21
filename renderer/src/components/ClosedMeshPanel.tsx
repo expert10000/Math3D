@@ -1,3 +1,5 @@
+import { ClosedMeshChart } from "../graph2d/ClosedMeshChart";
+import type { ProfileMetric } from "../graph2d/profileMetrics";
 import { useEffect, useRef, useState } from "react";
 import { exampleBox, meshInput, type ClosedMeshVolume, type MeshInput, type SectionVector, type SliceMesh } from "@math3d/core";
 import { ClosedMeshDiagnostics, meshNumber } from "./ClosedMeshDiagnostics";
@@ -6,10 +8,11 @@ import "./ClosedMeshPanel.css";
 const box = exampleBox();
 const samples = { box, open: { ...box, indices: box.indices.slice(3) }, reversed: { ...box, indices: box.indices.map((_, i, a) => i % 3 === 0 ? a[i] : i % 3 === 1 ? a[i+1] : a[i-1]) } };
 const directions: Record<string, SectionVector> = { z:[0,0,1], x:[1,0,0], diagonal:[1,1,1] };
-export function ClosedMeshPanel({ mesh }: { mesh?: SliceMesh }) {
+export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void }) {
   const [fixture, setFixture] = useState<keyof typeof samples>("box");
   const [axis, setAxis] = useState("z"), [slabs, setSlabs] = useState(32);
   const [run, setRun] = useState<{ mesh: MeshInput; report: ClosedMeshVolume }>();
+  const [metric,setMetric]=useState<ProfileMetric>("area");
   const [index, setIndex] = useState(0), [busy, setBusy] = useState(false), [error,setError] = useState("");
   const task = useRef<Worker | null>(null);
   const stop = () => { task.current?.terminate(); task.current = null; setBusy(false); };
@@ -54,6 +57,7 @@ export function ClosedMeshPanel({ mesh }: { mesh?: SliceMesh }) {
         {row && <>
           <p>Plane offsets use origin ({r.origin.map(x=>meshNumber(x)).join(", ")}), direction ({r.direction.map(x=>meshNumber(x)).join(", ")}).</p>
           <label>Mesh slab {index + 1} of {r.rows.length}<input type="range" aria-label="Closed mesh selected slab" min="1" max={r.rows.length} step="1" value={index+1} onChange={e=>setIndex(+e.target.value-1)}/></label>
+          <ClosedMeshChart report={r} index={index} select={setIndex} metric={metric} setMetric={setMetric} commit={commit}/>
           <p data-testid="closed-mesh-selected">Offset {meshNumber(row.distance)} · {row.status} · area {meshNumber(row.area)} u² · perimeter {meshNumber(row.perimeter)} u · contribution {meshNumber(row.contribution)} u³</p>
         </>}
       </>}
