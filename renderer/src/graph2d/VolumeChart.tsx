@@ -104,6 +104,25 @@ export function VolumeChart({
           apply({ ...view, index: i });
         }}
       >
+        {"initial" in report &&
+          metric !== "cumulative" &&
+          report.pending.map((pair) =>
+            pair.reason === "area" ? null : (
+              <rect
+                key={pair.left}
+                data-testid="topology-bracket"
+                x={x(rows[pair.left].x)}
+                y="16"
+                width={Math.max(
+                  1,
+                  x(rows[pair.right].x) - x(rows[pair.left].x),
+                )}
+                height="100"
+                fill="#e69034"
+                opacity=".28"
+              />
+            ),
+          )}
         <g fill="currentColor" fontSize="10">
           <path
             d="M38 12 V116 H324"
@@ -181,6 +200,13 @@ export function VolumeChart({
           />
         )}
       </svg>
+      {"initial" in report && (
+        <p>
+          Local width {fmt(report.rows[index].width)}
+          {metric !== "cumulative" &&
+            " · Amber bands mark possible transitions or unresolved cuts."}
+        </p>
+      )}
       <p>
         {axis} {fmt(current.x)} · {profileMetrics[metric]}{" "}
         {current.y === null ? "unavailable" : fmt(current.y)}
