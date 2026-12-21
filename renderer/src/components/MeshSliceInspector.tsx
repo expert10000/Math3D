@@ -1,3 +1,5 @@
+import { ringSliceAt } from "@math3d/core";
+import { useMemo } from "react";
 import { useState } from "react";
 import { ringSliceStudy } from "@math3d/core";
 import type { Cut } from "./RingViews";
@@ -51,8 +53,59 @@ export function MeshSliceInspector({ R, r, h }: Cut) {
               : "Unresolved topology"}{" "}
             · reference area {fmt(row.referenceArea)}
           </p>
+          <Overlay row={row} />
         </section>
       )}
     </details>
+  );
+}
+function Overlay({ row }: { row: Study["rows"][number] }) {
+  const { R, r, h, n } = row;
+  const slice = useMemo(() => ringSliceAt(R, r, h, n), [R, r, h, n]);
+  const scale = 94 / (R + r);
+  return (
+    <div className="cut-pair">
+      <figure>
+        <figcaption>Mesh edges and dashed reference</figcaption>
+        <svg
+          role="img"
+          aria-label="Analytic circles and measured contours"
+          viewBox="-100 -100 200 200"
+        >
+          {slice.loops.map((loop, i) => (
+            <g key={i} fill="none">
+              {loop.rho !== null && (
+                <circle
+                  r={loop.rho * scale}
+                  stroke="currentColor"
+                  strokeDasharray="3 2"
+                />
+              )}
+              <polyline
+                stroke={i ? "#db7618" : "#159a94"}
+                strokeWidth="1.65"
+                points={[
+                  ...loop.vertices,
+                  ...(loop.closed ? [loop.vertices[0]] : []),
+                ]
+                  .map(([x, y]) => x * scale + "," + -y * scale)
+                  .join(" ")}
+              />
+            </g>
+          ))}
+        </svg>
+      </figure>
+      <div>
+        {row.loops.map((p, i) => (
+          <p key={i}>
+            <strong>{p.branch}</strong> · {p.samples} vertices
+            <br />
+            Length {fmt(p.length)} · max radial error{" "}
+            {p.radialError === null ? "—" : fmt(p.radialError)}
+          </p>
+        ))}
+        {!row.loops.length && <p>No sampled contour at this height.</p>}
+      </div>
+    </div>
   );
 }
