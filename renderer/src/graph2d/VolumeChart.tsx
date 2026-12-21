@@ -1,3 +1,5 @@
+import { planeDownload } from "./PlaneActions";
+import { volumeCsv } from "./volumeSeries";
 import { useState } from "react";
 import { profileAction } from "./volumeSeries";
 import { pointTableStore } from "./pointTableStore";
@@ -151,6 +153,18 @@ export function VolumeChart({
           Plot profile in Graph
         </button>
       )}
+      <button
+        type="button"
+        onClick={() =>
+          planeDownload(
+            "section-profile.csv",
+            volumeCsv(report),
+            "text/csv;charset=utf-8",
+          )
+        }
+      >
+        Export profile CSV
+      </button>
       {message && <p role="status">{message}</p>}
     </div>
   );

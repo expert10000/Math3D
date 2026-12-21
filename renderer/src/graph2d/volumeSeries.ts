@@ -51,3 +51,25 @@ export function profileAction(
     },
   };
 }
+export function volumeCsv(r: SectionVolume) {
+  return (
+    [
+      "slab,midpoint,upper,width,status,paths,holes,area,perimeter,contribution,cumulative",
+      ...cumulativeRows(r).map((p, i) =>
+        [
+          i + 1,
+          p.distance,
+          p.upper,
+          r.width,
+          p.status,
+          p.paths,
+          p.holes,
+          p.area,
+          p.perimeter,
+          p.contribution,
+          p.cumulative,
+        ].join(","),
+      ),
+    ].join("\r\n") + "\r\n"
+  );
+}
