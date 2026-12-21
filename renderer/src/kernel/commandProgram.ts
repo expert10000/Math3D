@@ -81,3 +81,17 @@ export function stageProgram(
 }
 export type Program = ReturnType<typeof stageProgram>;
 export type CommandRecord = ReturnType<Program["commit"]>["record"];
+
+/** Project authority belongs to the host. A JSON command cannot grant itself access. */
+export function commitProjectProgram(
+  program: Program,
+  session: Session,
+  owner: SceneOwner,
+  permission: { expectedRevision: string; allowCommit: boolean },
+) {
+  if (permission.allowCommit !== true)
+    throw new LanguageError("LANG009", "Explicit commit permission required", span);
+  if (permission.expectedRevision !== sceneRevision(owner))
+    throw new LanguageError("LANG008", "Project changed. Preview again.", span);
+  return program.commit(session, owner);
+}

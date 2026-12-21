@@ -26,6 +26,38 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Linked operation | Fixture IDs | Validation |
 | --- | --- | --- | --- | --- | --- |
+| native.v1.M3DTorusMeshStudy | M3DTorusMeshStudy[R,r,n] | science | — |  | executable example |
+| native.v1.M3DTorusSweep | M3DTorusSweep[minR,maxR,r,count] | science | — |  | executable example |
+| native.v1.Grad | Grad[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Div | Div[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Curl | Curl[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.Laplacian | Laplacian[field,{x,y,z}] | science | — |  | executable example |
+| native.v1.M3DHomology | M3DHomology[triangles] | science | — |  | executable example |
+| native.v1.M3DBettiNumbers | M3DBettiNumbers[triangles] | science | — |  | executable example |
+| native.v1.M3DEulerCharacteristic | M3DEulerCharacteristic[triangles] | science | — |  | executable example |
+| native.v1.GCD | GCD[a,b] | science | — |  | executable example |
+| native.v1.LCM | LCM[a,b] | science | — |  | executable example |
+| native.v1.M3DQubitTomography | M3DQubitTomography[rho,shots,seed] | science | — |  | executable example |
+| native.v1.M3DPairTomography | M3DPairTomography[rho,shots,seed] | science | — |  | executable example |
+| native.v1.M3DQubitChannel | M3DQubitChannel[rho,model,p,target] | science | — |  | executable example |
+| native.v1.M3DMeasure | M3DMeasure[rho,axis,target,shots,seed] | science | — |  | executable example |
+| native.v1.M3DDensityMatrix | M3DDensityMatrix[state] | science | — |  | executable example |
+| native.v1.M3DPartialTrace | M3DPartialTrace[rho,dA,keep] | science | — |  | executable example |
+| native.v1.M3DEvolveState | M3DEvolveState[H,state,time] | science | — |  | executable example |
+| native.v1.Eigensystem | Eigensystem[H] | science | — |  | executable example |
+| native.v1.Eigenvectors | Eigenvectors[H] | science | — |  | executable example |
+| native.v1.MatrixExp | MatrixExp[H] | science | — |  | executable example |
+| native.v1.M3DMetricTensor | M3DMetricTensor[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DFundamentalForms | M3DFundamentalForms[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DPrincipalDirections | M3DPrincipalDirections[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DPrincipalCurvatures | M3DPrincipalCurvatures[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DGaussianCurvature | M3DGaussianCurvature[surface,{u,v}] | surfaceStudy | — |  | executable example |
+| native.v1.M3DGeodesic | M3DGeodesic[surface,{u,v},{du,dv},duration] | surfaceStudy | — |  | executable example |
+| native.v1.M3DSurfaceMeshStudy | M3DSurfaceMeshStudy[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DMeshFrom | M3DMeshFrom[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DRefine | M3DRefine[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | surfaceStudy | — |  | executable example |
+| native.v1.M3DReport | M3DReport[surface] | surfaceStudy | — |  | executable example |
 | native.v1.Abs | Abs[x] | numeric | — | WL006 | executable example |
 | native.v1.Exp | Exp[x] | numeric | — | WL009 | executable example |
 | native.v1.Log | Log[x] | numeric | — | WL010 | executable example |
@@ -84,7 +116,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.ListPlot | ListPlot[pts] | graph | — | WL062 | executable example |
 | native.v1.ListLinePlot | ListLinePlot[a1] | graph | — |  | executable example |
 | native.v1.Show | Show[g1,g2] | composite | — | WL070 | executable example |
-| native.v1.Manipulate | Manipulate[e,{a,min,max}] | composite | — | WL071,WL072 | executable example |
+| native.v1.Manipulate | Manipulate[e,{a,min,max}] or Manipulate[e,{{a,v},min,max,step}] | composite | — | WL071,WL072 | executable example |
 | native.v1.Graphics3D | Graphics3D[g] | solid | — | WL064 | executable example |
 | native.v1.Point | Point[p] | solid | — | WL056 | executable example |
 | native.v1.Line | Line[pts] | solid | — | WL057 | executable example |
@@ -102,6 +134,28 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DSurfacePoint | M3DSurfacePoint[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DCurvature | M3DCurvature[a1,a2] | surface | — |  | executable example |
 | native.v1.M3DMeanCurvature | M3DMeanCurvature[a1,a2] | surface | — |  | executable example |
+| native.v1.SetDelayed | SetDelayed[f[x_],e] | session | — | WL018 | program example |
+| native.v1.Pattern | Pattern[s,Blank[]] | session | — | WL019 | program example |
+| native.v1.Blank | Blank[] | session | — | WL020 | program example |
+| native.v1.Hold | Hold[e] | session | — | WL021 | program example |
+| native.v1.RuleDelayed | RuleDelayed[p,e] | session | — | WL022 | program example |
+| native.v1.Clear | Clear[s] | session | — | WL023 | program example |
+| native.v1.Module | Module[{s=v},e] | session | — | WL024 | program example |
+| native.v1.Part | Part[a,i] | session | — | WL025 | program example |
+| native.v1.Head | Head[e] | session | — | WL027 | program example |
+| native.v1.Table | Table[e,{i,m,n}] | session | — | WL028 | program example |
+| native.v1.Map | Map[f,a] | session | — | WL029 | program example |
+| native.v1.Circle | Circle[center,radius] | session | — | WL058 | program example |
+| native.v1.RGBColor | RGBColor[r,g,b] | session | — | WL060 | program example |
+| native.v1.Opacity | Opacity[a] | session | — | WL061 | program example |
+| native.v1.MatrixRank | MatrixRank[m] | session | — |  | program example |
+| native.v1.Limit | Limit[Sin[x]/x,x->0] | session | — | WL044 | program example |
+| native.v1.Sum | Sum[e,{i,m,n}] | session | — | WL045 | program example |
+| native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | session | — | WL043 | program example |
+| native.v1.Solve | Solve[eq,x,domain] | session | — | WL039,WL040 | program example |
+| native.v1.FullSimplify | FullSimplify[e,assumptions] | session | — | WL038 | program example |
+| native.v1.Cancel | Cancel[p/q] | session | — |  | program example |
+| native.v1.Together | Together[p/q+r/s] | session | — |  | program example |
 | native.v1.Set | Set[name,expr] | session | — | WL015 | program example |
 | native.v1.Rule | Rule[x,expr] | session | — | WL016 | program example |
 | native.v1.ReplaceAll | ReplaceAll[expr,x->value] | session | — | WL017 | program example |
@@ -117,37 +171,18 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.Greater | Greater[a,b] | help only | — | WL012 | — |
 | native.v1.List | List[a,b] | help only | — | WL013 | — |
 | native.v1.CompoundExpression | CompoundExpression[a,b] | help only | — | WL014 | — |
-| native.v1.SetDelayed | SetDelayed[f[x_],e] | help only | — | WL018 | — |
-| native.v1.Pattern | Pattern[s,Blank[]] | help only | — | WL019 | — |
-| native.v1.Blank | Blank[] | help only | — | WL020 | — |
-| native.v1.Hold | Hold[e] | help only | — | WL021 | — |
-| native.v1.RuleDelayed | RuleDelayed[p,e] | help only | — | WL022 | — |
-| native.v1.Clear | Clear[s] | help only | — | WL023 | — |
-| native.v1.Module | Module[{s=v},e] | help only | — | WL024 | — |
-| native.v1.Part | Part[a,i] | help only | — | WL025 | — |
-| native.v1.Head | Head[e] | help only | — | WL027 | — |
-| native.v1.Table | Table[e,{i,m,n}] | help only | — | WL028 | — |
-| native.v1.Map | Map[f,a] | help only | — | WL029 | — |
-| native.v1.FullSimplify | FullSimplify[e] | help only | — | WL038 | — |
-| native.v1.Solve | Solve[eq,x] or Solve[eq,x,Reals] | help only | — | WL039,WL040 | — |
-| native.v1.NIntegrate | NIntegrate[e,{x,a,b}] | help only | — | WL043 | — |
-| native.v1.Limit | Limit[e,x->a] | help only | — | WL044 | — |
-| native.v1.Sum | Sum[e,{i,m,n}] | help only | — | WL045 | — |
-| native.v1.Circle | Circle[] | help only | — | WL058 | — |
-| native.v1.RGBColor | RGBColor[r,g,b] | help only | — | WL060 | — |
-| native.v1.Opacity | Opacity[a] | help only | — | WL061 | — |
-| native.v1.Dynamic | Dynamic[e] | help only | — | WL073 | — |
-| native.v1.DynamicModule | DynamicModule[{x=v},e] | help only | — | WL074 | — |
-| native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | help only | — | WL075,WL076,WL077 | — |
-| native.v1.Button | Button[label,action] | help only | — | WL078 | — |
-| native.v1.Checkbox | Checkbox[Dynamic[x]] | help only | — | WL079 | — |
-| native.v1.InputField | InputField[Dynamic[x],Number] | help only | — | WL080 | — |
-| native.v1.Panel | Panel[e] | help only | — | WL081 | — |
-| native.v1.Grid | Grid[rows] | help only | — | WL082 | — |
-| native.v1.Row | Row[items] | help only | — | WL083 | — |
-| native.v1.Column | Column[items] | help only | — | WL084 | — |
-| native.v1.Cell | Cell[text,style] | help only | — | WL085 | — |
-| native.v1.Notebook | Notebook[cells] | help only | — | WL086 | — |
+| native.v1.Dynamic | Dynamic[e] | controls | — | WL073 | program example |
+| native.v1.DynamicModule | DynamicModule[{x=v},e] | controls | — | WL074 | program example |
+| native.v1.Slider | Slider[Dynamic[x]] or Slider[Dynamic[x],{a,b}] or Slider[Dynamic[x],{a,b,h}] | controls | — | WL075,WL076,WL077 | program example |
+| native.v1.Button | Button[label,action] | controls | — | WL078 | program example |
+| native.v1.Checkbox | Checkbox[Dynamic[x]] | controls | — | WL079 | program example |
+| native.v1.InputField | InputField[Dynamic[x],Number] | controls | — | WL080 | program example |
+| native.v1.Panel | Panel[e] | controls | — | WL081 | program example |
+| native.v1.Grid | Grid[rows] | controls | — | WL082 | program example |
+| native.v1.Row | Row[items] | controls | — | WL083 | program example |
+| native.v1.Column | Column[items] | controls | — | WL084 | program example |
+| native.v1.Cell | Cell[text,style] | controls | — | WL085 | program example |
+| native.v1.Notebook | Notebook[cells] | controls | — | WL086 | program example |
 | native.v1.NotebookPut | NotebookPut[nb] | help only | — | WL087 | — |
 | native.v1.CreateDocument | CreateDocument[cells] | help only | — | WL088 | — |
 | native.v1.NotebookWrite | NotebookWrite[obj,cell] | help only | — | WL089 | — |

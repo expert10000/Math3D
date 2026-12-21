@@ -525,3 +525,17 @@
   .workspace-top-nav .workspace-module-nav {column-gap:1px!important}
   .workspace-top-nav .workspace-module-nav > button {padding-inline:3px!important}
 }
+
+/* The command and project actions share the module strip. Keep the extra
+   desktop gaps from forcing the entire strip below the history controls. */
+@media (min-width: 1500px) and (max-width: 1800px) and (pointer: fine) {
+  .workspace-top-nav .workspace-module-nav > button {
+    padding-inline: 2px !important;
+  }
+  .workspace-top-nav .workspace-navigation-main {
+    gap: 5px !important;
+  }
+  .workspace-top-nav {
+    column-gap: 8px !important;
+  }
+}
