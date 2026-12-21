@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {recordStudy} from "../kernel/studyHistory";
 import {prepareSurfaceDocumentDifferential,type SurfaceDocument} from "@math3d/core";
 import {nativeGeometryStudyCsv,nativeGeometryStudyJson,nativeStudyMeshMatches,runNativeGeometryStudy,
   type NativeGeometryStudy,type NativeGeometryLevel} from "../surfaceAnalysis/nativeGeometryStudy";
@@ -64,6 +65,9 @@ export function NativeGeometryStudyPanel({source,context,binding,onPromote,onOpe
       velocity:[span(0)*fractions[2]!/100,span(1)*fractions[3]!/100] as const,duration:Number(duration)}:undefined;
     setStudy(null);
     const result=runNativeGeometryStudy(source,binding?.options??(geodesic?{geodesic}:{}),{deadlineMs:Date.now()+4000});
+    const {operation,status,settings,levels,reason}=result.report;
+    recordStudy(operation,{context,source:source.identity,settings},
+      {reportHash:result.reportHash,reason,levels:levels.map(({side,meshChecksum,K,H})=>({side,meshChecksum,K,H}))},status);
     setStudy(result);setSide(result.artifacts.find(a=>a.side===(binding?.side??17))?.side??result.artifacts[0]?.side??9);
   });
   return <details data-testid="native-geometry-study" style={{padding:8,border:"1px solid var(--workspace-control-border)",borderRadius:7}}>
