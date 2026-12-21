@@ -1,7 +1,7 @@
 import { saveVolume } from "../graph2d/volumeArchive";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { VolumeChart } from "../graph2d/VolumeChart";
-import type { ProfileMetric } from "../graph2d/volumeSeries";
+import type { ProfileMetric } from "../graph2d/profileMetrics";
 import { useState, useRef, useEffect } from "react";
 import VolumeWorker from "../workers/sectionVolumeWorker.ts?worker&inline";
 import type { SectionVolume } from "@math3d/core";
@@ -15,12 +15,14 @@ export type VolumeView = {
   metric: ProfileMetric;
 };
 export function VolumePanel({
+  lockedSource,
   recipe,
   view,
   apply,
   commit,
 }: {
   commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
+  lockedSource?: string;
   recipe: PlaneRecipe;
   view?: VolumeView;
   apply: (v: VolumeView) => void;
@@ -41,7 +43,7 @@ export function VolumePanel({
     task.current = null;
     lock(false);
   }
-  function run() {
+  function run(file?: File) {
     tell("");
     try {
       const w = new VolumeWorker();
@@ -57,14 +59,17 @@ export function VolumePanel({
         if (task.current !== w) return;
         cancel();
         if (data.error) tell(data.error);
-        else
+        else if (data.restored) {
+          choose(data.restored.report.slabs);
+          apply(data.restored);
+        } else
           apply({
             metric: "area",
             report: data.report,
             index: Math.floor(slabs / 2),
           });
       };
-      w.postMessage({ ...recipe, slabs });
+      w.postMessage({ ...recipe, slabs, file, lockedSource });
     } catch (e) {
       cancel();
       tell((e as Error).message);
@@ -72,7 +77,7 @@ export function VolumePanel({
   }
   const r = view?.report;
   return (
-    <details>
+    <details open={view ? true : undefined}>
       <summary>Volume from parallel sections</summary>
       <p>
         Midpoint slabs across the full solid · mesh grid {recipe.side} ×{" "}
@@ -91,9 +96,22 @@ export function VolumePanel({
           ))}
         </select>
       </label>{" "}
-      <button type="button" onClick={busy ? cancel : run}>
+      <button type="button" onClick={busy ? cancel : () => run()}>
         {busy ? "Cancel calculation" : "Estimate volume"}
       </button>
+      <label>
+        Reopen volume profile{" "}
+        <input
+          type="file"
+          accept=".json,application/json"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) run(f);
+          }}
+        />
+      </label>
       {error && <p role="alert">{error}</p>}
       {r && (
         <section aria-label="Volume comparison">

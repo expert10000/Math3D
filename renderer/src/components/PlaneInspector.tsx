@@ -273,10 +273,19 @@ function Study({ source, mesh, commit }: Props) {
                 key={JSON.stringify([recipe.source, side, normal])}
                 recipe={recipe}
                 view={volume}
+                lockedSource={source}
                 commit={commit}
                 apply={(v) => {
+                  const { source, normal, grid, rows } = v.report;
+                  if (source !== recipe.source) remember([]);
                   showVolume(v);
-                  update({ distance: v.report.rows[v.index].distance });
+                  set({
+                    source,
+                    normal,
+                    side: grid,
+                    distance: rows[v.index].distance,
+                  });
+                  select(0);
                 }}
               />
             )}

@@ -1,12 +1,12 @@
+import { sectionSurface } from "../../../packages/core/src/planeStudy";
+import { sectionVolume } from "../../../packages/core/src/sectionVolume";
+import { profileMetrics } from "./profileMetrics";
 import type { VolumeView } from "../components/VolumePanel";
 const method = "math3d.section-midpoint/1";
 export function saveVolume(view: VolumeView) {
   const { report, index, metric } = view;
   return JSON.stringify({ method, report, index, metric });
 }
-import { sectionSurface } from "../../../packages/core/src/planeStudy";
-import { sectionVolume } from "../../../packages/core/src/sectionVolume";
-import { profileMetrics } from "./volumeSeries";
 export const maxProfileBytes = 100000;
 export function replayVolume(raw: string, lockedSource?: string): VolumeView {
   if (typeof raw !== "string" || raw.length > maxProfileBytes)

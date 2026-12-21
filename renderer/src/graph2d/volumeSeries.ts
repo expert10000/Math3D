@@ -1,11 +1,10 @@
+import {
+  graph2DPointDomain,
+  type Graph2DPointTableStore,
+  type Graph2DAuthoringAction,
+} from "@math3d/core";
 import type { SectionVolume } from "@math3d/core";
-export const profileMetrics = {
-  contribution: "Slab volume (u³)",
-  cumulative: "Cumulative volume (u³)",
-  area: "Area (u²)",
-  perimeter: "Perimeter (u)",
-};
-export type ProfileMetric = keyof typeof profileMetrics;
+import { profileMetrics, type ProfileMetric } from "./profileMetrics";
 export function cumulativeRows(r: SectionVolume) {
   let cumulative: number | null = 0;
   return r.rows.map((row) => {
@@ -20,11 +19,6 @@ export function profileSeries(r: SectionVolume, metric: ProfileMetric) {
     y: row[metric],
   }));
 }
-import {
-  graph2DPointDomain,
-  type Graph2DPointTableStore,
-  type Graph2DAuthoringAction,
-} from "@math3d/core";
 export function profileAction(
   r: SectionVolume,
   metric: ProfileMetric,

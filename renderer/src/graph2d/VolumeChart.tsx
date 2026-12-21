@@ -1,14 +1,13 @@
-import { largestSection } from "./volumeSeries";
-import { planeDownload } from "./PlaneActions";
-import { volumeCsv } from "./volumeSeries";
 import { useState } from "react";
-import { profileAction } from "./volumeSeries";
-import { pointTableStore } from "./pointTableStore";
 import type { VolumeView } from "../components/VolumePanel";
+import { pointTableStore } from "./pointTableStore";
+import { planeDownload } from "./PlaneActions";
+import { profileMetrics, type ProfileMetric } from "./profileMetrics";
 import {
+  profileAction,
   profileSeries,
-  profileMetrics,
-  type ProfileMetric,
+  largestSection,
+  volumeCsv,
 } from "./volumeSeries";
 const fmt = (x: number) => Number(x.toPrecision(5));
 export function VolumeChart({
