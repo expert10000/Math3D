@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AdaptiveVolume } from "@math3d/core";
 const fmt = (x: number) => Number(x.toPrecision(6));
 export function RefinementDetails({
@@ -10,12 +11,36 @@ export function RefinementDetails({
   jump: (i: number) => void;
 }) {
   const row = r.rows[index];
+  const [eventsOnly, filter] = useState(false);
+  const events = r.pending.filter((p) => p.reason !== "area");
+  const visible = eventsOnly ? events : r.pending;
+  const next = events.find((p) => p.left > index) ?? events[0];
+  const previous =
+    events
+      .slice()
+      .reverse()
+      .find((p) => p.left < index) ?? events.at(-1);
   return (
     <section aria-label="Refinement details">
       <p>
         Seed {row.seed + 1} of {r.initial.slabs} · depth {row.depth} · width{" "}
         {fmt(row.width)} · interval [{fmt(row.lower)}, {fmt(row.upper)}]
       </p>
+      <button
+        type="button"
+        disabled={!previous}
+        onClick={() => previous && jump(previous.left)}
+      >
+        Previous transition
+      </button>
+      <button
+        type="button"
+        disabled={!next}
+        onClick={() => next && jump(next.left)}
+      >
+        Next transition
+      </button>
+      <span> {events.length} unresolved transition intervals</span>
       <details>
         <summary>Split history ({r.splits.length})</summary>
         <ol style={{ maxHeight: 180, overflow: "auto" }}>
@@ -32,18 +57,28 @@ export function RefinementDetails({
           These are neighboring samples. The event location remains unresolved.
           Changes between samples can be missed.
         </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={eventsOnly}
+            onChange={(e) => filter(e.target.checked)}
+          />{" "}
+          Transitions only
+        </label>
         <ul
           aria-label="Remaining intervals"
           style={{ maxHeight: 200, overflow: "auto" }}
         >
-          {r.pending.map((p) => (
+          {visible.map((p) => (
             <li key={p.left}>
               {p.reason === "area"
                 ? "Area change"
                 : p.reason === "topology"
                   ? "Topology change"
                   : "Unresolved cut"}{" "}
-              · {fmt(100 * p.change)}% of peak{" "}
+              {p.reason !== "unresolved" && (
+                <> · {fmt(100 * p.change)}% of peak</>
+              )}{" "}
               {[p.left, p.right].map((i) => (
                 <button
                   key={i}
