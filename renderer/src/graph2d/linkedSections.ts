@@ -11,15 +11,31 @@ import type { Cut } from "../components/RingViews";
 
 export type CutSource =
   | { kind: "ring"; cut: Cut }
-  | { kind: "fields"; f: string; g: string; bound: number };
+  | {
+      kind: "fields";
+      f: string;
+      g: string;
+      bound: number;
+      driver?: {
+        min: number;
+        max: number;
+        includeMin: boolean;
+        includeMax: boolean;
+      };
+      probe?: [number, number, number];
+    };
 export type SectionLink = {
   doc: string;
   id: string;
   hash: string;
   source: CutSource;
+  visit?: WalkVisit;
 };
 export function recipe(source: CutSource) {
-  if (source.kind === "fields") return source;
+  if (source.kind === "fields") {
+    const { probe, ...model } = source;
+    return model;
+  }
   const { R, r, h, branch } = source.cut;
   return { R, r, h, branch };
 }
@@ -83,12 +99,22 @@ export function sectionDraft(source: CutSource): Graph2DAuthoringAction {
   if (!(bound > 0 && bound <= 1000) || !f.trim() || !g.trim())
     throw Error("Use two height fields and a finite positive half-width");
   const box = { ...domain, min: -bound, max: bound };
+  const d = source.driver;
+  const x = d
+    ? {
+        min: Math.max(d.min, -bound),
+        max: Math.min(d.max, bound),
+        includeMin: d.min < -bound || d.includeMin,
+        includeMax: d.max > bound || d.includeMax,
+      }
+    : box;
+  if (!(x.min < x.max)) throw Error("Driver range outside this view");
   return {
     type: "create-implicit",
     draft: {
       label: "Surface intersection",
       expression: "(" + f + ")-(" + g + ")",
-      domain: box,
+      domain: x,
       yDomain: box,
       style,
     },
@@ -179,4 +205,60 @@ export function readCircle(doc: Graph2DDocument, link: SectionLink): Cut {
     R = c.R + (Number(a[1]) - cutRadius(c));
   if (!(R > c.r && R <= 10)) throw Error("Circle exceeds ring controls");
   return { ...c, R };
+}
+
+export type WalkVisit = {
+  key: string;
+  point: readonly [number, number];
+  count: number;
+  closed: boolean;
+  clipped: boolean;
+  reverse: boolean;
+};
+type Walk = ReturnType<typeof graphImplicitComponents>["components"][number];
+export function regularWalks(doc: Graph2DDocument, link: SectionLink) {
+  const o = doc.source.objects.find((o) => o.id === link.id);
+  return o?.kind === "implicit" &&
+    linkStatus(doc, link, link.source) === "current"
+    ? graphImplicitComponents(doc, o).components
+    : [];
+}
+export function walkVisit(paths: Walk[], key: string, reverse = false) {
+  const path = paths.find((p) => p.key === key);
+  if (!path) throw Error("Select a current walk");
+  return {
+    key,
+    point: path.points[Math.floor(path.points.length / 2)],
+    count: paths.length,
+    closed: path.closed,
+    clipped: path.clipped,
+    reverse,
+  };
+}
+export function matchVisit(paths: Walk[], visit?: WalkVisit) {
+  if (!visit) return paths.length === 1 ? paths[0].key : undefined;
+  if (paths.length !== visit.count) return;
+  if (paths.some((p) => p.key === visit.key)) return visit.key;
+  const [x, y] = visit.point;
+  const hits = paths
+    .filter((p) => p.closed === visit.closed && p.clipped === visit.clipped)
+    .map((p) => {
+      let distance = Infinity;
+      for (const [u, v] of p.points)
+        distance = Math.min(distance, Math.hypot(x - u, y - v));
+      return {
+        distance,
+        key: p.key,
+        tolerance: Math.max(1e-7, (2 * p.length) / p.points.length),
+      };
+    })
+    .sort((a, b) => a.distance - b.distance);
+  const best = hits[0];
+  if (
+    !best ||
+    best.distance > best.tolerance ||
+    (hits[1] && hits[1].distance <= best.distance + best.tolerance)
+  )
+    return;
+  return best.key;
 }

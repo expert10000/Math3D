@@ -19,13 +19,24 @@ export function FieldSection({
   const { f, g, bound } = value;
   const result = useMemo(() => {
     try {
-      return traceSections(f, g, bound, 32);
+      return traceSections(f, g, bound, 32, undefined, value.driver);
     } catch (e) {
       return String(e);
     }
-  }, [f, g, bound]);
+  }, [f, g, bound, value.driver]);
   return (
     <section aria-label="Height field sections">
+      {value.driver && (
+        <p>
+          Envelope driver · {value.driver.min} ≤ x ≤ {value.driver.max}{" "}
+          <button
+            type="button"
+            onClick={() => change({ kind: "fields", f, g, bound })}
+          >
+            Remove driver bounds
+          </button>
+        </p>
+      )}
       <div className="cut-controls">
         <label>
           First height
@@ -73,7 +84,12 @@ export function FieldSection({
         <p role="alert">{result}</p>
       ) : (
         <>
-          <SectionPaths paths={result.paths} bound={bound} />
+          <SectionPaths
+            paths={result.paths}
+            bound={bound}
+            probe={value.probe}
+            onProbe={(probe) => change({ ...value, probe })}
+          />
           <p>
             {result.unresolved} unresolved observations ·{" "}
             {result.isolatedCandidates} isolated candidates

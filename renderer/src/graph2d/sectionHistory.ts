@@ -10,6 +10,17 @@ export function validSection(s: CutSource) {
   if (s.kind === "fields")
     return (
       [s.f, s.g].every((x) => typeof x === "string" && x.length <= 100) &&
+      (!("driver" in s) ||
+        (!!s.driver &&
+          Number.isFinite(s.driver.min) &&
+          Number.isFinite(s.driver.max) &&
+          s.driver.min < s.driver.max &&
+          typeof s.driver.includeMin === "boolean" &&
+          typeof s.driver.includeMax === "boolean")) &&
+      (!("probe" in s) ||
+        (Array.isArray(s.probe) &&
+          s.probe.length === 3 &&
+          s.probe.every(Number.isFinite))) &&
       Number.isFinite(s.bound) &&
       s.bound >= 0 &&
       s.bound <= 1000

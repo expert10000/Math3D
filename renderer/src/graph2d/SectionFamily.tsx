@@ -88,7 +88,13 @@ export function SectionFamily({ open }: { open: (s: Fields) => void }) {
         type="button"
         onClick={() => {
           play(false);
-          open({ kind: "fields", f: "y-x^2", g: "0", bound: 5 });
+          open({
+            kind: "fields",
+            f: "y-x^2",
+            g: "0",
+            bound: 5,
+            driver: { min: -2, max: 2, includeMin: true, includeMax: true },
+          });
         }}
       >
         Use envelope
