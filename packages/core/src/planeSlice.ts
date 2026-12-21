@@ -28,7 +28,7 @@ export function intersectPlane(
     contacts = 0;
   const point = (i: number): XY => [
     p[3 * i],
-    axis === "z" ? p[3 * i + 1] : -p[3 * i + 2],
+    axis === "z" ? p[3 * i + 1] : 0 - p[3 * i + 2],
   ];
   const dist = (i: number) => p[3 * i + (axis === "z" ? 2 : 1)] - h;
   for (let k = 0; k < f.length; k += 3) {

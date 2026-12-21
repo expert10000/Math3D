@@ -65,6 +65,7 @@ run("native", "renderer", [
     "src/graph2d/previewSampling.test.ts",
     "src/math/sectionAnalysis.test.ts",
     "src/math/adaptiveSections.test.ts",
+    "src/math/meshSection.test.ts",
     "src/graph2d/sectionProjects.test.ts",
     "src/graph2d/linkedSections.test.ts",
     "src/graph2d/sectionHistory.test.ts",

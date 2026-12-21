@@ -1,3 +1,4 @@
+import { ringSliceStudy } from "./ringSlices";
 import * as sections from "./sectionAnalysis";
 import * as journeys from "./journeyStudies";
 import { torusMeshStudy } from "./torusMeshStudy";
@@ -30,6 +31,7 @@ export const scienceCommands = new Map<string, [string, string, number, string]>
   ["M3DSurfaceIntersection", ["f,g,bound,n", "x^2+y^2,1,2,24", 4, "z=f and z=g in a symmetric square, 4 to 96 cells"]],
   ["M3DRingSection", ["R,r,h", "3,1,0.6", 3, "Horizontal plane through a ring torus"]],
   ["M3DConvergenceStudy", ["R,r,h", "3,1,0.6", 3, "Ring section errors at five polygon resolutions"]],
+  ["M3DMeshSection", ["R,r,h", "3,1,0.6", 3, "Ring mesh plane contours and annulus convergence for 8 to 64 segments per axis"]],
   // examples
   ["M3DCubicStudy", ["a,b,x,y", "-1,0,1,0", 4, "Exact bounded integers for a real plane cubic"]],
   ["M3DRotationStudy", ["radius,orientation,n", "2,1,64", 3, "Circle in the XY plane, F=(-y,x,0), orientation ±1"]],
@@ -163,6 +165,7 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
     case "M3DDirectionalDerivative": return result(sections.inspectXY(raw(0),num(1),num(2),num(3),num(4)));
     case "M3DRingSection": return result(sections.ringSection(num(0),num(1),num(2)));
     case "M3DConvergenceStudy": return result(sections.sectionConvergence(num(0),num(1),num(2),signal));
+    case "M3DMeshSection": return result(ringSliceStudy(num(0),num(1),num(2),signal));
     case "M3DSurfaceIntersection": {
       const data=sections.traceSections(raw(0),raw(1),num(2),num(3),signal);
       return {...result(data,{method:data.method}),display:data.segments.length+" segments · max endpoint residual "+data.maxResidual};
