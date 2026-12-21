@@ -1,3 +1,5 @@
+import { stageLabDraft } from "../kernel/labDraft";
+import { PlaneCurveEvidence } from "./PlaneCurveEvidencePanel";
 import { PlanarLab } from "./PlanarLab";
 import { radialIsosurface } from "./radialIsosurface";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -140,6 +142,38 @@ export function ExperimentDialog({
             </button>
           )}
         </div>
+        {data.kind === "cubic" && (
+          <div>
+            <p>
+              Real locus · y² = x³ + ({data.a})x + ({data.b}). The implicit
+              graph is clipped to its viewport.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                stageLabDraft("algebra", {
+                  formula: "x^3+(" + data.a + ")*x+(" + data.b + ")",
+                  jobId: run.hash,
+                });
+                tell(
+                  "Right-hand side staged. Choose Load Kernel Lab expression in Algebra.",
+                );
+              }}
+            >
+              Stage polynomial for Algebra
+            </button>
+            <details>
+              <summary>
+                Inspect implicit equation and optional Sage evidence
+              </summary>
+              <PlaneCurveEvidence
+                key={run.hash}
+                equation={"y^2-(x^3+(" + data.a + ")*x+(" + data.b + "))"}
+                revision={run.hash}
+              />
+            </details>
+          </div>
+        )}
         {data.kind === "rotation" && (
           <div>
             {data.r <= 2 ? (
