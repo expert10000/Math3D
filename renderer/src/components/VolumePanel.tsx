@@ -245,7 +245,13 @@ export function VolumePanel({
                   </button>
                 </>
               )}
-              {"initial" in r && <RefinementDetails r={r} index={view.index} />}
+              {"initial" in r && (
+                <RefinementDetails
+                  jump={(index) => apply({ ...view, index })}
+                  r={r}
+                  index={view.index}
+                />
+              )}
               <p aria-live="polite">
                 Slab {view.index + 1} of {r.slabs} · offset{" "}
                 {fmt(r.rows[view.index].distance)}

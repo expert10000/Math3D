@@ -3,9 +3,11 @@ const fmt = (x: number) => Number(x.toPrecision(6));
 export function RefinementDetails({
   r,
   index,
+  jump,
 }: {
   r: AdaptiveVolume;
   index: number;
+  jump: (i: number) => void;
 }) {
   const row = r.rows[index];
   return (
@@ -23,6 +25,39 @@ export function RefinementDetails({
             </li>
           ))}
         </ol>
+      </details>
+      <details>
+        <summary>Remaining intervals ({r.pending.length})</summary>
+        <p>
+          These are neighboring samples. The event location remains unresolved.
+          Changes between samples can be missed.
+        </p>
+        <ul
+          aria-label="Remaining intervals"
+          style={{ maxHeight: 200, overflow: "auto" }}
+        >
+          {r.pending.map((p) => (
+            <li key={p.left}>
+              {p.reason === "area"
+                ? "Area change"
+                : p.reason === "topology"
+                  ? "Topology change"
+                  : "Unresolved cut"}{" "}
+              · {fmt(100 * p.change)}% of peak{" "}
+              {[p.left, p.right].map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-pressed={i === index}
+                  onClick={() => jump(i)}
+                >
+                  {fmt(r.rows[i].distance)} · {r.rows[i].paths} paths ·{" "}
+                  {r.rows[i].holes} holes
+                </button>
+              ))}
+            </li>
+          ))}
+        </ul>
       </details>
     </section>
   );
