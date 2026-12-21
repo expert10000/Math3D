@@ -2,7 +2,7 @@
 
 **21 December 2026 · Graph, Curves, native mathematics and Kernel Lab**
 
-[Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
+[Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
 A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The next step uses a sequence of cuts to estimate volume and check how the estimate changes with resolution.
 
@@ -42,6 +42,10 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 
 ## Next batch
 
+**Available for review** · [Native commands #246](https://github.com/expert10000/Math3D/pull/246) → [Inspector #247](https://github.com/expert10000/Math3D/pull/247) → [Graph profiles #248](https://github.com/expert10000/Math3D/pull/248) → [Offline replay #249](https://github.com/expert10000/Math3D/pull/249). Use [the combined test guide](https://github.com/expert10000/Math3D/blob/7c7be9faac98c4b9761c283e9abae4fb66cece86/docs/section-volume.md) on the last branch.
+
+In **Arbitrary plane sections**, choose a sphere or ring torus, then **Volume from parallel sections → Estimate volume**. Use **Selected slab** to inspect a midpoint. Cumulative volume is plotted at each slab’s upper boundary. Use **Save volume profile** for a replayable measurement file. This is separate from the Surface and Curve project.
+
 Estimate volume by adding thin slabs across the full support of a sphere or ring torus. Each slab contributes its midpoint section area times its thickness. Keep the surface grid and the number of slabs independently visible. Compare the result against the smooth solid and repeat with half as many slabs on the same grid. The difference is a sensitivity check. It cannot certify the discretization error.
 
 ```text
@@ -49,7 +53,7 @@ M3DSectionProfile[Torus[3,1],{0,0,1},32]
 M3DSectionVolume[Sphere[3],{1,1,1},32]
 ```
 
-Each row defines a commit and an observable acceptance criterion. Review one PR per track, starting from #245 and continuing in table order.
+Each row defines a commit and an observable acceptance criterion. Review one PR per track, starting from #245 and continuing in table order. The combined source is on #249. Check its CI separately from local acceptance.
 
 | ID | Change | Acceptance |
 |---|---|---|
@@ -92,6 +96,10 @@ Record the commit, tree, dirty state, runtime, browser, grid, input, tolerance a
 
 **Baseline at [#245](https://github.com/expert10000/Math3D/pull/245)** · Local production build, command inventory, changed-file TypeScript, 411 curve tests, 740 kernel tests, six CLI tests and 16 Chromium cases passed. A separate live mesh export check used 33 × 33 and 17 × 17 grids. External engines, installed desktop and physical devices were outside that run. Test counts describe that revision only.
 
+**Volume batch at [#249](https://github.com/expert10000/Math3D/pull/249)** · Local checks passed the production build, command inventory, changed-file TypeScript, 425 curve tests, 740 kernel tests, six CLI tests and all 18 Chromium cases. Browser tests covered selecting a slab, invalidation, CSV and Graph transfer, reopening in an offline 412 × 846 client and refusal of altered measurements. Live engines and installed platforms remain unverified for this batch.
+
+The convergence test covers 54 combinations of two solids, three normals, three mesh grids and three slab counts. Maximum observed relative errors were 5.066% at grid 16, 1.266% at grid 32 and 0.356% at grid 64. These are fixture results. Increasing the number of slabs can expose more mesh error.
+
 ### Regression gates
 
 | Area | Exercise | Evidence to retain |
@@ -115,13 +123,36 @@ These are proposals. Assign IDs only after reviewing the preceding batch and any
 | MK-N147–150 · MK-I130–133 · GC-115–120 · GUX-61–66 | Can arbitrary closed meshes support volume checks? Compare oriented triangle volume with slice integration. | A known box passes under translation and rotation. An open shell, invalid winding or non-manifold edge blocks certification. Reopen from archived mesh bytes. |
 | MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
 
+## Kernel foundations
+
+These merged changes supply the operations used by the studies above. A merged implementation does not establish that every platform or optional provider has been qualified.
+
+| Milestones | What to keep working | Evidence |
+|---|---|---|
+| MK-A01–07 · MK-B01–07 | Preserve typed expressions, assumptions and exact values across Graph and Surface. Replay simplification, differentiation and exact linear algebra. | [#148](https://github.com/expert10000/Math3D/pull/148) · [#149](https://github.com/expert10000/Math3D/pull/149) |
+| MK-C01–06 · MK-D01–10 | Check numerical quadrature and linear algebra, differential geometry, intrinsic operators, Surface Atlas, Geometry and Mesh against reference data. | [#150](https://github.com/expert10000/Math3D/pull/150) · [#151](https://github.com/expert10000/Math3D/pull/151) · [#154](https://github.com/expert10000/Math3D/pull/154) · [#155](https://github.com/expert10000/Math3D/pull/155) · [#157](https://github.com/expert10000/Math3D/pull/157) |
+| MK-ARCH-01–20 · GEO-G01–03 | Inspect expressions, domains and execution decisions. Open matching Theory and Atlas examples. Reuse mathematical input in Graph. | [#156](https://github.com/expert10000/Math3D/pull/156) · [#158](https://github.com/expert10000/Math3D/pull/158) · [#159](https://github.com/expert10000/Math3D/pull/159) · [#165](https://github.com/expert10000/Math3D/pull/165) · [#166](https://github.com/expert10000/Math3D/pull/166) · [#167](https://github.com/expert10000/Math3D/pull/167) |
+| MK-E01–12 · MK-F · MK-G01–06 | Keep native execution available. Check routing, isolated providers, notebook dependencies, cycles, stale results and journey replay. | [#164](https://github.com/expert10000/Math3D/pull/164) · [#167](https://github.com/expert10000/Math3D/pull/167) |
+| MK-Q01–04 · MK-H01–08 · MK-N01–27 · MK-I01–15 · MK-UI01–12 | Open a native study from Kernel Lab and preserve source identity, original provider and portable verification results. | [#168](https://github.com/expert10000/Math3D/pull/168) · [#169](https://github.com/expert10000/Math3D/pull/169) |
+| MK-N28–45 · MK-I16–33 | Keep qubit channels, seeded measurements, one- and two-qubit reconstruction and uncertainty evidence reproducible. | [#170](https://github.com/expert10000/Math3D/pull/170) · [#171](https://github.com/expert10000/Math3D/pull/171) · [#172](https://github.com/expert10000/Math3D/pull/172) · [#173](https://github.com/expert10000/Math3D/pull/173) · [#174](https://github.com/expert10000/Math3D/pull/174) · [#175](https://github.com/expert10000/Math3D/pull/175) |
+| MK-N46–60 · MK-I34–48 | Compare correlation and teleportation fixtures. Open editable Graph, Surface and Geometry documents from native commands. | [#178](https://github.com/expert10000/Math3D/pull/178) · [#179](https://github.com/expert10000/Math3D/pull/179) · [#180](https://github.com/expert10000/Math3D/pull/180) · [#181](https://github.com/expert10000/Math3D/pull/181) · [#182](https://github.com/expert10000/Math3D/pull/182) |
+| MK-L01–15 · MK-N61–75 · MK-I49–63 | Plan and evaluate symbolic sessions from the command bar, notebook and CLI. Preview Scene Script and Journey migrations without overwriting the source. | [#183](https://github.com/expert10000/Math3D/pull/183) · [#186](https://github.com/expert10000/Math3D/pull/186) · [#187](https://github.com/expert10000/Math3D/pull/187) · [#188](https://github.com/expert10000/Math3D/pull/188) · [#189](https://github.com/expert10000/Math3D/pull/189) |
+| MK-L16–44 · MK-N76–86 · MK-I64–69 | Keep Geometry identity through edits and replay. Distinguish exact, simulated and floating-point values in the study datasets. | [#190](https://github.com/expert10000/Math3D/pull/190) · [#194](https://github.com/expert10000/Math3D/pull/194) · [#195](https://github.com/expert10000/Math3D/pull/195) · [#196](https://github.com/expert10000/Math3D/pull/196) · [#199](https://github.com/expert10000/Math3D/pull/199) |
+
+### Project and execution contracts
+
+- Keep the original command, source ID, branch or traversal, domain and units together. Mark dependent results historical after a source edit. Review changes before applying them as one undoable operation.
+- Keep the native kernel usable without an external engine. Record provider version, input, precision, supported quantity and residual for each comparison. Agreement on a scalar says nothing about an untested branch or mesh.
+- A disconnected reader must be able to inspect historical results without executing saved commands. Verify binary resources before accepting a project transfer. Preserve a clear route back to the source object.
+- [Document identity](kernel-document-identity.md) · [Command transactions](kernel-command-transactions.md) · [Dependency invalidation](kernel-derived-dependency-invalidation.md) · [Execution broker](kernel-scientific-execution-broker.md) · [Analysis results](kernel-analysis-results.md)
+
 ## PR ledger
 
 This table is a historical snapshot. A child PR includes its parent’s tree. Land the parent first, refresh the child and check the new head. Independent changes such as #218 and #219 require a combined regression run before release.
 
 | PR | Milestones | Delivered scope | At review |
 |---|---|---|---|
-| [#190](https://github.com/expert10000/Math3D/pull/190) | MK-L16–18 | Preserve Geometry identity across Scene Script, commands, inspector edits and replay | Merged |
+| [#190](https://github.com/expert10000/Math3D/pull/190) | MK-L16–18 / MK-N76–78 / MK-I64–66 | Preserve Geometry identity across Scene Script, commands, inspector edits and replay | Merged |
 | [#191](https://github.com/expert10000/Math3D/pull/191) | PS-01–12 | Recover parametric singularities, branch inspection and linked measurements on main | Merged |
 | [#192](https://github.com/expert10000/Math3D/pull/192) | GC-01–06 | Correct curve derivatives, endpoint handling and plot sampling, then open ParametricPlot in Graph | Merged |
 | [#193](https://github.com/expert10000/Math3D/pull/193) | GC-07–12 | Graph promotion, space curves and native curve studies | Merged |
@@ -130,7 +161,7 @@ This table is a historical snapshot. A child PR includes its parent’s tree. La
 | [#196](https://github.com/expert10000/Math3D/pull/196) | MK-L31–36 | Language evidence, portable source, notebook revisions and compatibility preview | Merged |
 | [#197](https://github.com/expert10000/Math3D/pull/197) | GC-13–18 | Inspect visits, compare intervals, measure loops and link spline and surface evidence | Merged |
 | [#198](https://github.com/expert10000/Math3D/pull/198) | GC-19–24 | Check curve evidence, replay linked traces and qualify interactive previews | Merged |
-| [#199](https://github.com/expert10000/Math3D/pull/199) | MK-L37–44 | Native scientific commands, quantum controls and study datasets | Merged |
+| [#199](https://github.com/expert10000/Math3D/pull/199) | MK-L37–44 / MK-N79–86 / MK-I67–69 | Native scientific commands, quantum controls and study datasets | Merged |
 | [#200](https://github.com/expert10000/Math3D/pull/200) | GC-25–30 | Inspect implicit curves at integer points and replay local evidence | Open on main |
 | [#201](https://github.com/expert10000/Math3D/pull/201) | MK-L45–48 / MK-N87–90 / MK-I70–73 | Native runtime, reusable packages and worker qualification | Merged |
 | [#202](https://github.com/expert10000/Math3D/pull/202) | GC-31–36 | Isolate and review line intersections of implicit curves | Open on #200 |
@@ -177,6 +208,10 @@ This table is a historical snapshot. A child PR includes its parent’s tree. La
 | [#243](https://github.com/expert10000/Math3D/pull/243) | MK-I118–121 | Inspect a cutting plane in linked spatial and planar views | Open on #242 |
 | [#244](https://github.com/expert10000/Math3D/pull/244) | GC-97–102 | Project plane paths, export 3D Curves and inspect topology changes | Open on #243 |
 | [#245](https://github.com/expert10000/Math3D/pull/245) | GUX-43–48 | Probe, pin, compare and replay arbitrary plane sections offline | Open on #244 |
+| [#246](https://github.com/expert10000/Math3D/pull/246) | MK-N139–142 | Estimate volume from parallel sections of spheres and ring tori | Open on #245 |
+| [#247](https://github.com/expert10000/Math3D/pull/247) | MK-I122–125 | Inspect volume estimates and select individual cutting planes | Open on #246 |
+| [#248](https://github.com/expert10000/Math3D/pull/248) | GC-103–108 | Plot area, perimeter and accumulated volume across a solid | Open on #247 |
+| [#249](https://github.com/expert10000/Math3D/pull/249) | GUX-49–54 | Navigate, save and verify section volume profiles offline | Open on #248 |
 
 ## Related plans
 
