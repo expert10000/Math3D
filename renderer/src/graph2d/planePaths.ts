@@ -1,3 +1,4 @@
+import { createCurveDocument } from "@math3d/core";
 import {
   graph2DPointDomain,
   type Graph2DAuthoringAction,
@@ -32,4 +33,46 @@ export function planeGraphAction(
       },
     },
   };
+}
+export function planeCurve(cut: ObliqueSection, id: number, source: string) {
+  const p = cut.contours[id];
+  if (!p || cut.status === "ambiguous")
+    throw Error("Choose an unambiguous path");
+  const points = p.closed ? [...p.world, p.world[0]] : p.world;
+  const { n, distance } = cut.frame;
+  return createCurveDocument({
+    stableKey: ["plane.path/1", source, n, distance, id],
+    metadata: { title: "Plane contour " + (id + 1) },
+    source: {
+      representation: "polyline",
+      dimension: 3,
+      domain: {
+        parameter: "sample",
+        min: 0,
+        max: points.length - 1,
+        closed: p.closed,
+        periodic: false,
+      },
+      units: { position: "unitless", parameter: "sample", angle: "rad" },
+      orientation: { direction: "forward" },
+      derivatives: null,
+      dependencies: [],
+      definition: {
+        familyId: "plane.section/1",
+        points,
+        pointCount: points.length,
+        settings: {
+          source,
+          offset: distance,
+          nx: n[0],
+          ny: n[1],
+          nz: n[2],
+          component: id,
+          length: p.length,
+          area: p.area,
+          depth: p.depth,
+        },
+      },
+    },
+  });
 }
