@@ -67,7 +67,8 @@ export function classifyTrianglePair(a:Triangle,b:Triangle,eps=geometryTolerance
   }
   const axis=mul(direction,1/length),ra=cutRange(a,ha,axis,eps),rb=cutRange(b,hb,axis,eps);
   if(!ra||!rb)return "unresolved";
-  const g=gap(ra,rb);
+  // Actual length of the common line interval, including containment.
+  const g=Math.max(ra[0],rb[0])-Math.min(ra[1],rb[1]);
   if(g>eps)return "separated";
   if(g>0)return "unresolved";
   if(g< -eps){
@@ -145,7 +146,7 @@ export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:Abort
   const frame=meshGeometryFrame(mesh),eps=geometryTolerance;
   const faces:Face[]=Array.from({length:mesh.indices.length/3},(_,id)=>{
     if(id%256===0)signal?.throwIfAborted();
-    const points=geometryTriangle(mesh,id).map(p=>mul(sub(p,frame.origin),1/frame.scale)) as Triangle;
+    const points=geometryTriangle(mesh,id).map(p=>sub(p,frame.origin).map(v=>v/frame.scale) as SectionVector) as Triangle;
     const lo=[0,1,2].map(k=>Math.min(...points.map(p=>p[k]))) as SectionVector,hi=[0,1,2].map(k=>Math.max(...points.map(p=>p[k]))) as SectionVector;
     return {id,vertices:mesh.indices.slice(3*id,3*id+3),points,lo,hi,degenerate:normal(points,eps)===null};
   });
