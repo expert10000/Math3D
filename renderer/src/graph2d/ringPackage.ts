@@ -1,3 +1,4 @@
+import { createProjectNote, upsertMath3DProjectNote } from "@math3d/core";
 import {
   structuralHash,
   evaluateGraph2DPromotionGeometry,
@@ -136,7 +137,20 @@ export function ringPackageBytes(
   const res = captureProjectResources(project, (item) =>
     item.id === ref.id ? adapter.resources.bytes(ref) : null,
   );
-  return exportProjectPackage(project, res);
+  const report = inspectRingPackage(exportProjectPackage(project, res));
+  const note = createProjectNote({
+    projectId: project.identity.id,
+    kind: "text",
+    title: "Mesh section measurements",
+    body: ringReport(report),
+    stableKey: ["ring-slice", ref.id],
+    createdAt: Date.now(),
+  });
+  const annotated = upsertMath3DProjectNote(project, note);
+  return exportProjectPackage(
+    annotated,
+    captureProjectResources(annotated, (item) => res.bytes(item)),
+  );
 }
 export function inspectRingPackage(raw: string) {
   const { project, resources } = parseProjectPackage(raw);
@@ -254,4 +268,25 @@ export function inspectRingPackage(raw: string) {
     meshBytes: bytes.length,
     triangles: indices.length / 3,
   };
+}
+export type RingReview = ReturnType<typeof inspectRingPackage>;
+export function ringReport(review: RingReview) {
+  const { rows, triangles } = review;
+  const format = (x: number | null) =>
+    x === null ? "unresolved" : Number(x.toPrecision(8)).toString();
+  return [
+    "Measured on " +
+      triangles +
+      " archived triangles. Unitless Y-axis revolution. Compare command Z with mesh Y and command Y with −Z.",
+    "Object / command / reference area / mesh area / absolute error",
+    ...rows.map((v) =>
+      [
+        v.id,
+        "M3DMeshSection[" + [v.R, v.r, v.h].join(",") + "]",
+        format(v.referenceArea),
+        format(v.area),
+        format(v.areaError),
+      ].join(" · "),
+    ),
+  ].join("\n");
 }
