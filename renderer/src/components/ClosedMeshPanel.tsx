@@ -4,6 +4,7 @@ import { ClosedMeshChart } from "../graph2d/ClosedMeshChart";
 import type { ProfileMetric } from "../graph2d/profileMetrics";
 import { useEffect, useRef, useState } from "react";
 import { exampleBox, meshInput, type ClosedMeshVolume, type MeshInput, type SectionVector, type SliceMesh } from "@math3d/core";
+import { MeshReferencePanel } from "./MeshReferencePanel";
 import { ClosedMeshDiagnostics, meshNumber } from "./ClosedMeshDiagnostics";
 import ClosedMeshWorker from "../workers/closedMeshWorker.ts?worker&inline";
 import "./ClosedMeshPanel.css";
@@ -71,6 +72,7 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       {error && <p role="alert">{error}</p>}
       {r && <>
         <ClosedMeshDiagnostics report={r}/>
+        {r.shell.volume!==null&&r.rows.length===r.slabs&&<MeshReferencePanel mesh={run!.mesh} report={r} index={index} select={setIndex} commit={commit}/>}
         <button type="button" disabled={busy} onClick={()=>planeDownload("closed-mesh-volume.json",saveClosedMesh({...run!,index,metric}))}>Save mesh volume archive</button>
         {row && <>
           <p>Plane offsets use origin ({r.origin.map(x=>meshNumber(x)).join(", ")}), direction ({r.direction.map(x=>meshNumber(x)).join(", ")}).</p>
