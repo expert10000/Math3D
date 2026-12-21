@@ -47,6 +47,18 @@ export function VolumeChart({
           ))}
         </select>
       </label>
+      <label>
+        Selected slab {index + 1} of {report.slabs}
+        <input
+          type="range"
+          min="1"
+          max={report.slabs}
+          step="1"
+          aria-label="Selected slab"
+          value={index + 1}
+          onChange={(e) => apply({ ...view, index: +e.target.value - 1 })}
+        />
+      </label>
       <svg
         role="img"
         aria-label="Section profile"
