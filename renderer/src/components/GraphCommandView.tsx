@@ -1,9 +1,9 @@
-import {GraphCalculation} from "./GraphCalculation";
 import {useId,useMemo,useState} from "react";
 import {stageLabDraft} from "../kernel/labDraft";
 import {graphReview} from "../kernel/graphReview";
 import {structuralHash,prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
+import {GraphCalculation} from "./GraphCalculation";
 import "./GraphCommandView.css";
 
 const colors=["#0369a1","#be365f","#047857","#7c3aed","#c05621","#334155"];
