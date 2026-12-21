@@ -1,3 +1,4 @@
+import { VolumePanel, type VolumeView } from "./VolumePanel";
 import { PlaneRestore } from "../graph2d/PlaneRestore";
 import { PlaneHistory, type PlaneVisit } from "./PlaneHistory";
 import { PlaneSweep } from "./PlaneSweep";
@@ -54,13 +55,17 @@ function Study({ source, mesh, commit }: Props) {
     side: 32,
   });
   const [visits, remember] = useState<PlaneVisit[]>([]);
+  const [volume, showVolume] = useState<VolumeView>();
   function restore(v: PlaneVisit) {
+    showVolume(undefined);
     set(v.recipe);
     select(v.active);
   }
   const [active, select] = useState(0);
   const { normal, distance, side } = recipe;
   function update(p: Partial<PlaneRecipe>) {
+    if (p.source !== undefined || p.side !== undefined || p.normal)
+      showVolume(undefined);
     if (p.source && p.source !== recipe.source) remember([]);
     set({ ...recipe, ...p });
     select(0);
@@ -261,6 +266,15 @@ function Study({ source, mesh, commit }: Props) {
             active={active}
             commit={commit}
           />
+          {sampled.model &&
+            (sampled.model.radius !== null || sampled.model.major !== null) && (
+              <VolumePanel
+                key={JSON.stringify([recipe.source, side, normal])}
+                recipe={recipe}
+                view={volume}
+                apply={(v) => showVolume(v)}
+              />
+            )}
           <PlaneSweep
             key={JSON.stringify([normal, recipe.source, side])}
             shape={sampled.shape}
