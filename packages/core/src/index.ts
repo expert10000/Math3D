@@ -460,3 +460,4 @@ export * from "./sectionAnalysis";
 export * from "./planeSlice";
 export * from "./ringSlices";
 export * from "./obliqueSection";
+export * from "./planeStudy";
