@@ -20,6 +20,11 @@ export function ObliquePlanePlot({
   select: (i: number) => void;
 }) {
   const [yaw, rotate] = useState(34);
+  const [fraction, scrub] = useState(0);
+  const path = cut.contours[active];
+  const index = path
+    ? Math.round((fraction * (path.world.length - 1)) / 100)
+    : 0;
   const scale = 84 / limit,
     angle = (yaw * Math.PI) / 180,
     c = Math.cos(angle),
@@ -108,6 +113,25 @@ export function ObliquePlanePlot({
                 </path>
               );
             })}
+            {path && (
+              <circle
+                data-testid={space ? "world-probe" : "plane-probe"}
+                r="3"
+                fill="#7956dc"
+                stroke="white"
+                strokeWidth=".8"
+                cx={
+                  space
+                    ? view(path.world[index])[0]
+                    : scale * path.vertices[index][0]
+                }
+                cy={
+                  space
+                    ? view(path.world[index])[1]
+                    : -scale * path.vertices[index][1]
+                }
+              />
+            )}
           </svg>
           {space && (
             <label>
@@ -123,6 +147,25 @@ export function ObliquePlanePlot({
           )}
         </figure>
       ))}
+      {path && (
+        <label style={{ gridColumn: "1/-1" }}>
+          Linked sample · {index + 1}/{path.world.length}
+          <input
+            type="range"
+            aria-label="Linked sample"
+            value={fraction}
+            onChange={(e) => scrub(+e.target.value)}
+          />
+          <output>
+            u, v (
+            {path.vertices[index]
+              .map((x) => Number(x.toPrecision(5)))
+              .join(", ")}
+            ) · x, y, z (
+            {path.world[index].map((x) => Number(x.toPrecision(5))).join(", ")})
+          </output>
+        </label>
+      )}
     </div>
   );
 }
