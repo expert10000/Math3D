@@ -1,3 +1,4 @@
+import { graphPlot } from "../kernel/graphIntent";
 import { useEffect, useRef, useState } from "react";
 import type { Graph2DDocument, Graph2DAuthoringAction } from "@math3d/core";
 import {
@@ -27,6 +28,27 @@ export function GraphComputeDialog({
     return () => el.close();
   }, []);
   const source = graphGeneration(doc);
+  const selected = doc.source.objects.find(
+    (o) => o.id === doc.selection.objectId,
+  );
+  const fn = selected?.kind === "explicit-cartesian" ? selected : null;
+  const closed = fn && fn.domain.includeMin && fn.domain.includeMax;
+  const initial = closed
+    ? graphPlot(
+        commandBody(fn.expression.source),
+        String(fn.domain.min),
+        String(fn.domain.max),
+      )
+    : "Plot[x^3-3*x+1,{x,-2,2}]";
+  function add(action: () => Graph2DAuthoringAction) {
+    if (!commit) return;
+    try {
+      commit(action());
+      close();
+    } catch (e) {
+      warn((e as Error).message);
+    }
+  }
   return (
     <dialog
       ref={dialog}
@@ -56,13 +78,49 @@ export function GraphComputeDialog({
           Close computation
         </button>
       </header>
+      <p>
+        {closed
+          ? "From " + fn.label + " · " + fn.id
+          : "Example · select a closed-domain explicit function to load its formula."}{" "}
+        Review the command before adding an editable copy.
+      </p>
       <GraphCalculation
-        initial="Plot[x^3-3*x+1,{x,-2,2}]"
+        initial={initial}
+        key={JSON.stringify(source)}
+        onPlot={
+          commit
+            ? (input) =>
+                add(() => ({
+                  type: "create",
+                  draft: { ...input.draft, label: "Plot" },
+                }))
+            : undefined
+        }
+        plotLabel="Add editable plot"
         source={source}
         scope={scope}
         onReport={onReport}
       />
       {error && <p role="alert">{error}</p>}
     </dialog>
+  );
+}
+
+// Convert the editor's unary call delimiters only. Plot still owns parsing.
+function commandBody(text: string) {
+  const ends: string[] = [];
+  return text.replace(
+    /\b(sin|cos|exp|tan|sqrt|abs|ln)\s*\(|[()]/g,
+    (t, name) => {
+      if (t === ")") return ends.pop() ?? t;
+      if (t === "(") {
+        ends.push(")");
+        return t;
+      }
+      ends.push("]");
+      return (
+        (name === "ln" ? "Log" : name[0].toUpperCase() + name.slice(1)) + "["
+      );
+    },
   );
 }

@@ -30,6 +30,7 @@ import { GraphEvidence } from "./GraphEvidence";
 import "./GraphCalculation.css";
 export type CalculationProps = {
   initial: string;
+  plotLabel?: string;
   source?: ScientificSourceGeneration;
   onPlot?: (input: ReturnType<typeof graphInput>) => void;
   onReport?: (report: GraphReport) => void;
@@ -39,6 +40,7 @@ export type CalculationProps = {
 };
 export function GraphCalculation({
   initial,
+  plotLabel = "Review plot",
   source,
   onPlot,
   onReport,
@@ -148,7 +150,7 @@ export function GraphCalculation({
       <PlotFields command={command} edit={edit} />
       {input && onPlot && (
         <button type="button" onClick={() => onPlot(input)}>
-          Review plot
+          {plotLabel}
         </button>
       )}
       <label>
