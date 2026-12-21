@@ -187,6 +187,36 @@ export function BranchInspector() {
                 />
               ))}
             </svg>
+            <details>
+              <summary>Events and refinement · {result.events.length}</summary>
+              <p>
+                {result.acceptedSteps} accepted steps · {result.attempts.length}{" "}
+                rejected trials
+              </p>
+              {result.events.map((e, i) => (
+                <div key={i}>
+                  <strong>{e.kind}</strong> · {e.reason} · ({fmt(e.point.x)},{" "}
+                  {fmt(e.point.y)}) · ∇F ({fmt(e.point.a)}, {fmt(e.point.b)}) ·
+                  |F| {fmt(e.point.residual)} · scaled determinant{" "}
+                  {fmt(e.condition)}
+                  <div>
+                    Bracket {e.from}–{e.to} · chord length{" "}
+                    {fmt(samples[e.to].arc - samples[e.from].arc)}
+                    <button type="button" onClick={() => pick(e.from)}>
+                      Before
+                    </button>
+                    <button type="button" onClick={() => pick(e.to)}>
+                      After
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {result.attempts.slice(0, 10).map((e, i) => (
+                <p key={i}>
+                  Trial at {e.index} · {fmt(e.step)} · {e.reason}
+                </p>
+              ))}
+            </details>
             <label>
               Branch sample
               <input
