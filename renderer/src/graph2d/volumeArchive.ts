@@ -1,3 +1,4 @@
+import type { SectionVector } from "../../../packages/core/src/obliqueSection";
 import { sectionSurface } from "../../../packages/core/src/planeStudy";
 import { sectionVolume } from "../../../packages/core/src/sectionVolume";
 import { profileMetrics } from "./profileMetrics";
@@ -31,7 +32,11 @@ export function replayVolume(raw: string, lockedSource?: string): VolumeView {
     !Object.hasOwn(profileMetrics, v.metric)
   )
     throw Error("Invalid profile recipe or selection");
-  const report = sectionVolume(sectionSurface(source, grid), normal, slabs);
+  const report = sectionVolume(
+    sectionSurface(source, grid),
+    normal as SectionVector,
+    slabs,
+  );
   if (JSON.stringify(report) !== JSON.stringify(v.report))
     throw Error("Saved measurements differ from replay");
   return { report, index: v.index, metric: v.metric };
