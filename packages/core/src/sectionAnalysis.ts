@@ -194,12 +194,96 @@ export function continueEquation(
       stop = "step refinement exhausted";
       break;
     }
-    if (accepted.a * p.a < 0 || (accepted.a === 0 && p.a !== 0))
-      folds.push(Math.abs(accepted.a) < Math.abs(p.a) ? accepted : p);
     p = accepted;
   }
+  const events: {
+    kind: "fold" | "stationary" | "unresolved" | "singular";
+    from: number;
+    to: number;
+    point: Point;
+    condition: number;
+    reason: string;
+  }[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const left = samples[i - 1],
+      right = samples[i];
+    if (!left.a || left.a * right.a > 0 || Math.hypot(right.a, right.b) <= 1e-9)
+      continue;
+    let q = Math.abs(left.a) < Math.abs(right.a) ? left : right;
+    const span = right.arc - left.arc;
+    let condition = 0,
+      reason = "refinement limit";
+    let kind: "fold" | "stationary" | "unresolved" = "unresolved";
+    for (let k = 0; k < 12; k++) {
+      signal?.throwIfAborted();
+      const d = plan.differentiate({ x: q.x, y: q.y }, ["x", "y"], {
+        order: 2,
+        signal,
+      });
+      if (d.status !== "value" || !d.hessian) {
+        reason = "second derivatives unavailable";
+        break;
+      }
+      const [xx, xy] = d.hessian[0],
+        det = q.a * xy - q.b * xx;
+      condition =
+        Math.abs(det) /
+        (Math.max(1, Math.hypot(q.a, q.b)) * Math.max(1, Math.hypot(xx, xy)));
+      if (condition < 1e-10) {
+        if (!right.a && left.a * (samples[i + 1]?.a ?? 0) > 0) {
+          kind = "stationary";
+          reason = "no tangent sign change";
+        } else reason = "degenerate fold test";
+        break;
+      }
+      if (Math.abs(q.a) < 1e-10 && q.residual <= 1e-10) {
+        kind = "fold";
+        reason = "regular zero of F and Fx";
+        folds.push(q);
+        break;
+      }
+      const x = q.x + (q.a * q.b - q.value * xy) / det,
+        y = q.y + (xx * q.value - q.a * q.a) / det;
+      if (
+        Math.max(
+          Math.hypot(x - left.x, y - left.y),
+          Math.hypot(x - right.x, y - right.y),
+        ) >
+        1.1 * span
+      ) {
+        reason = "outside sample bracket";
+        break;
+      }
+      try {
+        q = {
+          ...at(x, y),
+          arc: left.arc + Math.hypot(x - left.x, y - left.y),
+          step: right.step,
+          corrections: k + 1,
+        };
+      } catch {
+        signal?.throwIfAborted();
+        reason = "outside domain";
+        break;
+      }
+    }
+    events.push({ kind, from: i - 1, to: i, point: q, condition, reason });
+  }
+  for (const point of candidates) {
+    const i = samples.indexOf(point);
+    events.push({
+      kind: "singular",
+      point,
+      condition: 0,
+      from: i,
+      to: i,
+      reason: "small gradient, branch identity uncertain",
+    });
+  }
+  signal?.throwIfAborted();
   return {
     samples,
+    events,
     folds,
     candidates,
     stop,
