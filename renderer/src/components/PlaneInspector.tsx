@@ -1,3 +1,4 @@
+import { PlaneMetrics } from "./PlaneMetrics";
 import { useMemo, useState } from "react";
 import {
   sectionSurface,
@@ -191,6 +192,7 @@ function Study({ source, mesh }: Props) {
             {cut.status} · {cut.contours.length} contours · area{" "}
             {format(cut.area)} · length {format(cut.length)}
           </p>
+          <PlaneMetrics cut={cut} active={active} select={select} />
         </>
       ) : (
         <p role="alert">{measured.error}</p>
