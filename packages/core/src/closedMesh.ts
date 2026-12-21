@@ -63,3 +63,108 @@ export function meshEdges(indices: number[], signal?: AbortSignal) {
   }
   return { edges: edges.size, issues };
 }
+
+// A manifold vertex has one connected cycle of opposite edges. Counting
+// incident faces per edge alone misses two shells pinched at a vertex.
+function connected(graph: Map<number, number[]>) {
+  const queue = [graph.keys().next().value!],
+    seen = new Set(queue);
+  for (const v of queue)
+    for (const w of graph.get(v) ?? [])
+      if (!seen.has(w)) {
+        seen.add(w);
+        queue.push(w);
+      }
+  return seen.size === graph.size;
+}
+function link(g: Map<number, number[]>, a: number, b: number) {
+  const list = g.get(a) ?? [];
+  list.push(b);
+  g.set(a, list);
+}
+export function inspectShell(mesh: SliceMesh, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const { positions: p, indices: f } = meshInput(mesh),
+    incidence = meshEdges(f, signal);
+  const fans = new Map<number, Map<number, number[]>>(),
+    vertices = new Map<number, number[]>();
+  const badFaces: number[] = [],
+    seen = new Set<string>();
+  const point = (i: number): SectionVector => [
+    p[3 * i],
+    p[3 * i + 1],
+    p[3 * i + 2],
+  ];
+  const origin = point(f[0]);
+  const sub = (a: SectionVector, b: SectionVector): SectionVector => [
+    a[0] - b[0],
+    a[1] - b[1],
+    a[2] - b[2],
+  ];
+  // Sum signed tetrahedra about a mesh vertex to avoid large global offsets.
+  let sum = 0,
+    correction = 0,
+    scale = 0;
+  for (let k = 0; k < f.length; k += 3) {
+    if (k % 768 === 0) signal?.throwIfAborted();
+    const ids = f.slice(k, k + 3);
+    for (let j = 0; j < 3; j++) {
+      const a = ids[j],
+        b = ids[(j + 1) % 3],
+        c = ids[(j + 2) % 3],
+        fan = fans.get(a) ?? new Map<number, number[]>();
+      link(vertices, a, b);
+      link(vertices, a, c);
+      link(fan, b, c);
+      link(fan, c, b);
+      fans.set(a, fan);
+    }
+    const [a, b, c] = ids.map(point),
+      u = sub(b, a),
+      v = sub(c, a),
+      w = sub(a, origin);
+    const x = u[1] * v[2] - u[2] * v[1],
+      y = u[2] * v[0] - u[0] * v[2],
+      z = u[0] * v[1] - u[1] * v[0];
+    const face = ids.sort((l, r) => l - r).join("/");
+    if (
+      seen.has(face) ||
+      !(
+        Math.hypot(x, y, z) >
+        32 * Number.EPSILON * Math.hypot(...u) * Math.hypot(...v)
+      )
+    )
+      badFaces.push(k / 3);
+    seen.add(face);
+    const term = w[0] * x + w[1] * y + w[2] * z;
+    scale += Math.abs(term);
+    const adjusted = term - correction,
+      next = sum + adjusted;
+    correction = next - sum - adjusted;
+    sum = next;
+  }
+  const pinched = Array.from(fans)
+    .filter(([, fan]) => !connected(fan))
+    .map(([i]) => i);
+  const problems: string[] = [];
+  if (incidence.issues.length)
+    problems.push("Check boundary, non-manifold or winding edges");
+  if (badFaces.length) problems.push("Degenerate or duplicate triangles");
+  if (pinched.length) problems.push("Disconnected vertex fans");
+  if (!connected(vertices)) problems.push("Expected one connected shell");
+  if (!(Math.abs(sum) > 64 * Number.EPSILON * scale && Math.abs(sum / 6) > 0))
+    problems.push("Unresolved signed volume");
+  const signed = problems.length ? null : sum / 6;
+  if (signed !== null && signed < 0)
+    problems.push("Inward winding. Reverse all faces");
+  return {
+    ...incidence,
+    vertices: vertices.size,
+    triangles: f.length / 3,
+    badFaces,
+    pinched,
+    problems,
+    signed,
+    volume: problems.length ? null : signed,
+  };
+}
