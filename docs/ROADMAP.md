@@ -4,11 +4,11 @@
 
 [Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
-A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The review stack extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes.
+A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The review stack extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes and runs bounded nonadjacent geometric diagnostics.
 
-**Implementation through MK-N154, MK-I137, GC-126 and GUX-72** is available for review in [#261](https://github.com/expert10000/Math3D/pull/261), including its parent branches. The status table below records a 21 December snapshot against [main at 0770ad0c](https://github.com/expert10000/Math3D/commit/0770ad0cabe9f6ee5057b6a5727aeb4b3b6e61ba). The main branch does not yet include all of the review stack. Check [open PRs](https://github.com/expert10000/Math3D/pulls) and [Actions](https://github.com/expert10000/Math3D/actions) for live status.
+**Implementation through MK-N158, MK-I141, GC-132 and GUX-78** is available for review in [#265](https://github.com/expert10000/Math3D/pull/265), including its parent branches. The status table below records a 21 December snapshot against [main at 0770ad0c](https://github.com/expert10000/Math3D/commit/0770ad0cabe9f6ee5057b6a5727aeb4b3b6e61ba). The main branch does not yet include all of the review stack. Check [open PRs](https://github.com/expert10000/Math3D/pulls) and [Actions](https://github.com/expert10000/Math3D/actions) for live status.
 
-**Next batch:** MK-N155–158, MK-I138–141, GC-127–132 and GUX-73–78.
+**Next batch:** MK-N159–162, MK-I142–145, GC-133–138 and GUX-79–84.
 
 ## What to try
 
@@ -42,9 +42,34 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 
 ## Next batch
 
-**Proposed:** MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78. Move from topological shell checks to bounded geometric diagnostics: broad-phase triangle pairs, non-adjacent intersections and contacts, component-wise checks and explicit unresolved cases. Inspect offending faces and linked sections, export separate diagnostic Graph snapshots, preserve evidence and validate replay. Acceptance: valid box and disjoint components, knowingly intersecting triangles and touching shells, cancellation, refusal to certify budget-limited results, same selected issue after offline replay. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
+**Proposed:** MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84. Extend the bounded diagnostic toward adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
 
 ### Next batch acceptance breakdown (proposed)
+
+| ID | Change | Acceptance |
+|---|---|---|
+| MK-N159 | Adjacency-aware pair classification | Distinguish expected shared vertex/edge from intersection extending beyond the shared simplex; unresolved remains explicit. |
+| MK-N160 | Filtered orientation and plane predicates | Compare binary64 determinate decisions with exact rational fixtures; near-tolerance ambiguity cannot become an unsupported definitive result. |
+| MK-N161 | Hierarchical candidate acceleration | A deterministic BVH or equivalent bounded hierarchy produces equivalent evidenced pairs to the sweep on regression fixtures; retain visited/pruned/budget counts. |
+| MK-N162 | Component containment probes | Test disjoint, nested, touching and crossing shells; withhold inside/outside when shell validity or probe is ambiguous. |
+| MK-I142 | Compare sweep and accelerated diagnostic | Select strategy, inspect candidate counts, cancel and invalidate on source edits. |
+| MK-I143 | Inspect adjacency evidence | Show common vertex/edge and intersection evidence independently. |
+| MK-I144 | Link issue to live spatial face highlighting where supported | On a verified live mesh highlight source face IDs; explicitly withhold unsupported frame mappings. |
+| MK-I145 | Inspect component containment and missing prerequisites | Label candidate inside/outside/ambiguous with supporting probe and limitations. |
+| GC-133 | Compare candidate distributions | Show strategy, component, counts and unresolved status. |
+| GC-134 | Plot exact/filtered disagreement | Preserve the probe or face-pair identity. |
+| GC-135 | Plot component relation network | Use only evidenced relations; distinguish unknown. |
+| GC-136 | Select linked diagnostic pair or probe | Source IDs and Graph selection agree. |
+| GC-137 | Export relation and strategy CSV | Source checksum, method, tolerance, budget and status accompany every row. |
+| GC-138 | Regression tests for unsupported or incomplete relations | Refuse misleading complete Graph snapshots. |
+| GUX-79 | Version portable geometry evidence | Keep earlier archive replay and explicitly version new predicates. |
+| GUX-80 | Save strategy and containment settings | Exact mesh bytes, probe recipe and selected issue persist. |
+| GUX-81 | Recompute before accepting saved results | Refuse forged changes and unsupported versions. |
+| GUX-82 | Transfer fresh offline | Reopen the selected relation or pair on a loaded offline client. |
+| GUX-83 | Document separate external/device qualification | Preserve missing and unresolved states. |
+| GUX-84 | Add combined acceptance gate | Native, CLI, production browser, installed and independently reproduced evidence tracked separately. |
+
+### Recently delivered geometric-diagnostic acceptance breakdown (#262–265)
 
 | ID | Change | Acceptance |
 |---|---|---|
@@ -54,7 +79,7 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 | MK-N158 | Cancellation, scale and deterministic fixtures | Identical input yields stable issue order; cancellation or budget exhaustion cannot claim complete qualification. |
 | MK-I138 | Launch geometric diagnostics from closed shell inspector | The topology result remains separate; run and cancel the geometric check. |
 | MK-I139 | Inspect face pair and reason | Selecting an issue identifies both triangle indices and the evidence. |
-| MK-I140 | Link issue to supported spatial/section view | Highlight the selected pair or explicitly withhold a view when the source frame is unavailable. |
+| MK-I140 | Link issue to source-indexed local projection | Select the same pair in XY, XZ and YZ projections; live 3D viewport highlighting remains a follow-on. |
 | MK-I141 | Preserve invalidation and missing evidence | Source edits clear stale geometric findings; no automatic volume certification. |
 | GC-127 | Ordered issue table | Sort stable face pair IDs, component IDs and reason. |
 | GC-128 | Issue distribution by component | Counts preserve unknown or budget-limited status. |
@@ -70,6 +95,8 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 | GUX-78 | Combined acceptance gate | Include native, CLI, production browser, and separately verified installed-device results. |
 
 ### Recently delivered batches
+
+- MK-N155–158 / MK-I138–141 / GC-127–132 / GUX-73–78: [#262–265](https://github.com/expert10000/Math3D/pull/265) bounded nonadjacent crossing, coplanar overlap, contact and unresolved classifications; component edge and algebraic volume checks; `M3DMeshGeometry`; local projections, Graph point-pair snapshots, CSV and exact-byte archive replay. See [geometric diagnostics](https://github.com/expert10000/Math3D/blob/083132568342f1b520940d7ce1c997c2dc004234/docs/mesh-geometric-diagnostics.md). Local exact-integer SAT comparison on 2,000 deterministic triangles: 1,994 determinate decisions agree, 6 unresolved, zero contradictory decisions. Scope excludes shared-vertex pairs and containment; this is not geometric certification. Final local acceptance: 452 curve/Graph tests, 740 kernel tests, six CLI tests, actual headless native command, 29 production Chromium journeys, inventory and changed-file TypeScript passed. Real installed devices and optional compute engines remain unverified; browser worker diagnostics were unavailable and build workers were serialized locally.
 
 - MK-N151–154 / MK-I134–137 / GC-121–126 / GUX-67–72: [#258–261](https://github.com/expert10000/Math3D/pull/261) exact mesh and slab identity, independent Sage/Wolfram runners and Python control, per-quantity agreement/disagreement/missing, sampled native convergence, residual Graph snapshots and verified offline comparison archives. See [mesh provider comparison guide](https://github.com/expert10000/Math3D/blob/c0735de91fbf0c44bf67abcf3f4eed7c4f88d089/docs/closed-mesh-reference.md). 443 curve tests, 740 kernel tests, six CLI tests, 26 production Chromium journeys and changed-file TypeScript passed; actual Python control agreed on 66 axial box, 130 diagonal box, and 66 tetrahedron cells. Native and offline browser evidence only; optional worker diagnostics were unavailable. Live external engine and installed device evidence remain unverified.
 
@@ -151,14 +178,15 @@ The convergence test covers 54 combinations of two solids, three normals, three 
 
 ## Future batches
 
-The first three rows have implementations on review branches; live external and installed-device qualification remains outstanding. The last row is a proposal; review unresolved acceptance failures before advancing.
+The first four rows have implementations on review branches; live external and installed-device qualification remains outstanding. The last row is a proposal; review unresolved acceptance failures before advancing.
 
 | Proposed range | Scientific question | Acceptance before advancing |
 |---|---|---|
 | MK-N143–146 · MK-I126–129 · GC-109–114 · GUX-55–60 (review: #250–253) | Where should a profile be sampled more densely? Refine around large area changes and changes in contour count. | Retain the original grid, mark unresolved transitions, stop at the evaluation budget and reproduce the adaptive samples from the saved recipe. |
 | MK-N147–150 · MK-I130–133 · GC-115–120 · GUX-61–66 (review: #254–257) | Can arbitrary closed meshes support volume checks? Compare oriented triangle volume with slice integration. | A known box passes under translation and rotation. An open shell, invalid winding or non-manifold edge blocks certification. Reopen from archived mesh bytes. |
 | MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 (review: #258–261) | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
-| MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (proposed) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
+| MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (review: #262–265) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
+| MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (proposed) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
 
 ## Kernel foundations
 
@@ -232,7 +260,7 @@ This table is a historical snapshot. A child PR includes its parent’s tree. La
 | [#230](https://github.com/expert10000/Math3D/pull/230) | MK-I106–109 | Explore turning points and linked 2D and 3D cuts in Kernel Lab | Open on #229 |
 | [#231](https://github.com/expert10000/Math3D/pull/231) | GC-79–84 | Link and regenerate height sections and promote intersections to 3D Curve | Open on #230 |
 | [#232](https://github.com/expert10000/Math3D/pull/232) | GUX-25–30 | Explore linked sections, refresh Graph objects and reopen experiments | Open on #231 |
-| [#233](https://github.com/expert10000/Math3D/pull/233) | Roadmap | Graph, Curves and Kernel through GC-126 and GUX-72 | Open on main |
+| [#233](https://github.com/expert10000/Math3D/pull/233) | Roadmap | Graph, Curves and Kernel through GC-132 and GUX-78 | Open on main |
 | [#234](https://github.com/expert10000/Math3D/pull/234) | MK-N127–130 | Adapt continuation, refine folds and verify section quantities | Open on #232 |
 | [#235](https://github.com/expert10000/Math3D/pull/235) | MK-I110–113 | Follow numerical visits and export section evidence | Open on #234 |
 | [#236](https://github.com/expert10000/Math3D/pull/236) | GC-85–90 | Preserve bounded envelopes and save linked cuts as native projects | Open on #235 |
@@ -261,6 +289,10 @@ This table is a historical snapshot. A child PR includes its parent’s tree. La
 | [#259](https://github.com/expert10000/Math3D/pull/259) | MK-I134–137 | Import and inspect receipts; cancellable native convergence | Open on #258 |
 | [#260](https://github.com/expert10000/Math3D/pull/260) | GC-121–126 | Plot native, provider and residual profiles, retain missing samples | Open on #259 |
 | [#261](https://github.com/expert10000/Math3D/pull/261) | GUX-67–72 | Recompute portable comparison archives and restore selection offline | Open on #260 |
+| [#262](https://github.com/expert10000/Math3D/pull/262) | MK-N155–158 | Bounded nonadjacent geometric diagnostics and unified command | Open on #261 |
+| [#263](https://github.com/expert10000/Math3D/pull/263) | MK-I138–141 | Worker, component inspector and local pair projection | Open on #262 |
+| [#264](https://github.com/expert10000/Math3D/pull/264) | GC-127–132 | Filtered pair distributions, Graph snapshots and CSV | Open on #263 |
+| [#265](https://github.com/expert10000/Math3D/pull/265) | GUX-73–78 | Exact-byte geometric archive, replay and combined gates | Open on #264 |
 
 ## Related plans
 
