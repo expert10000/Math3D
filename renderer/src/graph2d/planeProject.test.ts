@@ -47,3 +47,31 @@ it("GC102 exports open paths without closing them across the boundary", () => {
     source: { domain: { closed: false } },
   });
 });
+import { archivePlanes, restorePlanes } from "./planeArchive";
+it("GUX47 restores pinned planes and rejects changed derivation recipes", () => {
+  const current = { recipe, active: 1 };
+  const visits = [{ recipe: { ...recipe, distance: 0.5 }, active: 0 }];
+  const saved = archivePlanes(current, visits, "history");
+  const raw = serializeMath3DProject(saved);
+  expect(restorePlanes(raw)).toEqual({ current, visits });
+  const bad = JSON.parse(raw);
+  bad.notes[0].body = JSON.stringify({
+    current: { ...current, recipe: { ...recipe, distance: 0.75 } },
+    visits,
+  });
+  expect(() => restorePlanes(JSON.stringify(bad))).toThrow();
+  expect(() =>
+    archivePlanes(current, Array(9).fill(current), "too-many"),
+  ).toThrow();
+});
+it("GUX48 reproduces sphere, chart and torus meshes at different resolutions", () => {
+  for (const [source, side] of [
+    ["Sphere[3]", 16],
+    ["Torus[3,1]", 64],
+    ["ParametricPlot3D[{u,v,u*v},{u,-1,1},{v,-1,1}]", 16],
+  ] as const) {
+    const current = { recipe: { ...recipe, source, side }, active: 0 };
+    const raw = serializeMath3DProject(archivePlanes(current, [], "roundtrip"));
+    expect(restorePlanes(raw).current).toEqual(current);
+  }
+});
