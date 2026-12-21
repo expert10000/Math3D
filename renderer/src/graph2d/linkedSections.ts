@@ -1,4 +1,6 @@
 import {
+  graphImplicitComponents,
+  promoteGraph2DToCurve,
   applyGraph2DAuthoring,
   structuralHash,
   ringSection,
@@ -91,4 +93,32 @@ export function sectionDraft(source: CutSource): Graph2DAuthoringAction {
       style,
     },
   };
+}
+
+export function sectionComponents(doc: Graph2DDocument, link: SectionLink) {
+  const o = doc.source.objects.find((p) => p.id === link.id);
+  if (
+    !o ||
+    o.kind !== "implicit" ||
+    linkStatus(doc, link, link.source) !== "current"
+  )
+    return [];
+  return graphImplicitComponents(doc, o).components.map((c) => c.key);
+}
+export function liftSection(
+  doc: Graph2DDocument,
+  link: SectionLink,
+  source: CutSource,
+  key?: string,
+) {
+  if (linkStatus(doc, link, source) !== "current")
+    throw Error("Recompute the linked section first");
+  if (source.kind === "fields" && !key)
+    throw Error("Choose a regular component");
+  return promoteGraph2DToCurve(
+    doc,
+    link.id,
+    key ? { key } : undefined,
+    source.kind === "ring" ? String(source.cut.h) : source.f,
+  );
 }
