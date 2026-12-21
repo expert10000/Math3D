@@ -36,6 +36,7 @@ export function ExperimentNotebook({
   const [busy, start] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
+    start(false);
     try {
       show(historyRows(localStorage.getItem(key) ?? "[]"));
     } catch {
@@ -50,7 +51,12 @@ export function ExperimentNotebook({
   try {
     parsed = studyInput(command);
   } catch {
-    /* Allow partial text edits. */
+    const partial =
+      /^(M3DRingProfile|M3DRotationStudy|M3DCubicStudy)\[([0-9.,+\- ]*)\]$/.exec(
+        command,
+      );
+    if (partial)
+      parsed = { head: partial[1], args: partial[2].split(","), command: "" };
   }
   const current =
     run && run.source === source && run.command === parsed?.command;
