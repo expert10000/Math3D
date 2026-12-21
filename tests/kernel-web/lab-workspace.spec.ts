@@ -6,6 +6,22 @@ test.beforeEach(async ({page}) => {
   await page.getByTestId("workspace-nav-kernel-lab").click();
 });
 
+test("MK-I98 strict job selection and exact comparison from Plot",async({page})=>{
+  const {cell,source,run}=await openSession(page);
+  await source.fill("Plot[x^2,{x,0,2}]");
+  await run();
+  await cell.getByText("Calculate and compare",{exact:true}).click();
+  const panel=cell.getByRole("region",{name:"Graph calculation"});
+  await panel.getByRole("combobox",{name:"Operation",exact:true}).selectOption("integrate");
+  await panel.getByRole("combobox",{name:"Job",exact:true}).selectOption("wolfram");
+  await panel.getByRole("button",{name:"Calculate",exact:true}).click();
+  await expect(panel.getByRole("alert")).toContainText("unavailable");
+  await panel.getByRole("combobox",{name:"Job",exact:true}).selectOption("native");
+  await panel.getByRole("button",{name:/Compare Native/}).click();
+  await expect(panel.getByTestId("graph-evidence")).toContainText("8/3");
+  await expect(panel.getByTestId("graph-evidence")).toContainText("unavailable");
+});
+
 test("primary navigation opens the independent Lab and retains an edited notebook", async ({page}) => {
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   const toolbar=lab.getByRole("toolbar",{name:"Kernel Lab tools"});
@@ -816,19 +832,3 @@ test("GC-60 inspect a Boolean hole and replay the extrusion in Mesh",async({page
   await dialog.getByText("Open extrusion in Mesh").click()
   await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true")
 })
-
-test("MK-I98 strict job selection and exact comparison from Plot",async({page})=>{
-  const {cell,source,run}=await openSession(page);
-  await source.fill("Plot[x^2,{x,0,2}]");
-  await run();
-  await cell.getByText("Calculate and compare",{exact:true}).click();
-  const panel=cell.getByRole("region",{name:"Graph calculation"});
-  await panel.getByLabel("Operation",{exact:true}).selectOption("integrate");
-  await panel.getByLabel("Job",{exact:true}).selectOption("wolfram");
-  await panel.getByRole("button",{name:"Calculate",exact:true}).click();
-  await expect(panel.getByRole("alert")).toContainText("unavailable");
-  await panel.getByLabel("Job",{exact:true}).selectOption("native");
-  await panel.getByRole("button",{name:/Compare Native/}).click();
-  await expect(panel.getByTestId("graph-evidence")).toContainText("8/3");
-  await expect(panel.getByTestId("graph-evidence")).toContainText("unavailable");
-});
