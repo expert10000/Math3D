@@ -454,3 +454,5 @@ export * from "./curveTrace";
 export * from "./linkedCurveStudy";
 export * from "./meshSection";
 export * from "./surfacePathStudy";
+
+export * from "./journeyStudies";
