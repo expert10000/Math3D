@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { sageExecutionRegistry, type SageOperationHandle } from "../services/sageOperationExecution";
 import { curveTerms } from "./planeCurveEvidence";
+import { ImplicitPointInspector } from "./ImplicitPointInspector";
 export function PlaneCurveEvidence({ equation, revision }: { equation: string; revision: string }) {
   const job = useRef<SageOperationHandle | null>(null),
     [busy, setBusy] = useState(false),
@@ -45,6 +46,8 @@ export function PlaneCurveEvidence({ equation, revision }: { equation: string; r
     }
   }
   return (
+    <>
+    <ImplicitPointInspector key={JSON.stringify([revision,equation])} source={equation} />
     <details>
       <summary>Exact plane curve · Sage</summary>
       <p>
@@ -71,5 +74,6 @@ export function PlaneCurveEvidence({ equation, revision }: { equation: string; r
         </>
       )}
     </details>
+    </>
   );
 }
