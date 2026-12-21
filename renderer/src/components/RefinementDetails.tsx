@@ -11,6 +11,11 @@ export function RefinementDetails({
   jump: (i: number) => void;
 }) {
   const row = r.rows[index];
+  const children = r.rows.filter((p) => p.seed === row.seed);
+  const old = r.initial.rows[row.seed].contribution;
+  const sum = children.some((p) => p.contribution === null)
+    ? null
+    : children.reduce((t, p) => t + p.contribution!, 0);
   const [eventsOnly, filter] = useState(false);
   const events = r.pending.filter((p) => p.reason !== "area");
   const visible = eventsOnly ? events : r.pending;
@@ -25,6 +30,12 @@ export function RefinementDetails({
       <p>
         Seed {row.seed + 1} of {r.initial.slabs} · depth {row.depth} · width{" "}
         {fmt(row.width)} · interval [{fmt(row.lower)}, {fmt(row.upper)}]
+      </p>
+      <p aria-label="Local comparison">
+        Seed contribution {old === null ? "unavailable" : fmt(old)} ·{" "}
+        {children.length} final slabs · combined{" "}
+        {sum === null ? "unavailable" : fmt(sum)}
+        {old !== null && sum !== null && <> · signed change {fmt(sum - old)}</>}
       </p>
       <button
         type="button"
