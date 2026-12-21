@@ -1,3 +1,4 @@
+import { SectionPaths } from "../components/SectionPaths";
 import { useMemo } from "react";
 import { traceSections } from "@math3d/core";
 import type { CutSource } from "./linkedSections";
@@ -72,48 +73,11 @@ export function FieldSection({
         <p role="alert">{result}</p>
       ) : (
         <>
-          <div className="cut-pair">
-            {[false, true].map((tilt) => {
-              const zmax = Math.max(
-                1,
-                ...result.segments.flat().map((p) => Math.abs(p[2])),
-              );
-              const project = ([x, y, z]: number[]) =>
-                [
-                  100 + (x * 88) / bound,
-                  100 -
-                    (tilt
-                      ? (y * 38) / bound + (z * 50) / zmax
-                      : (y * 88) / bound),
-                ].join(" ");
-              return (
-                <figure key={String(tilt)}>
-                  <figcaption>
-                    {tilt ? "XZ oblique · scaled z" : "XY contours"}
-                  </figcaption>
-                  <svg
-                    viewBox="0 0 200 200"
-                    aria-label={tilt ? "Lifted intersection" : "Level curves"}
-                  >
-                    <path
-                      d="M6 100H194 M100 6V194"
-                      stroke="#8392a6"
-                      strokeWidth=".6"
-                    />
-                    <path
-                      d={result.segments
-                        .map(([a, b]) => "M" + project(a) + " L" + project(b))
-                        .join(" ")}
-                      fill="none"
-                      stroke="#09887d"
-                      strokeLinecap="round"
-                      strokeWidth={1.8}
-                    />
-                  </svg>
-                </figure>
-              );
-            })}
-          </div>
+          <SectionPaths paths={result.paths} bound={bound} />
+          <p>
+            {result.unresolved} unresolved observations ·{" "}
+            {result.isolatedCandidates} isolated candidates
+          </p>
           <p>
             {result.segments.length} segments · {result.missing} missing
             triangles · {result.flat} coincident · {result.rejected} rejected
