@@ -1,4 +1,10 @@
 import {
+  structuralHash,
+  evaluateGraph2DPromotionGeometry,
+  weldGraph2DRevolutionStudySeams,
+} from "@math3d/core";
+import { liftSection, sectionDraft } from "./linkedSections";
+import {
   captureProjectResources,
   exportProjectPackage,
   parseProjectPackage,
@@ -147,6 +153,80 @@ export function inspectRingPackage(raw: string) {
   if (!bytes) throw Error("Missing mesh buffers");
   const { positions, indices } = decodeMeshBuffers(bytes);
   if (!indices) throw Error("Expected indexed saved mesh");
+  const { entries, relations, results } = project.workspace;
+  const surface = entries.find((e) => e.module === "surface")?.checkpoint,
+    mesh = entries.find((e) => e.module === "mesh")?.checkpoint;
+  if (
+    surface?.format !== "math3d.surface-document" ||
+    mesh?.format !== "math3d.mesh-document" ||
+    entries.length !== targets.length + 4 ||
+    results.length !== 1 ||
+    results[0].provenance.operation.type !== "mesh.saved.curvature"
+  )
+    throw Error("Missing linked surface, cuts or curvature");
+  const { definition, parameters } = surface.source;
+  const draft = profileAction(R, r).draft;
+  const edge = relations.find(
+    (e) =>
+      e.operation === "graph2d.revolve-surface" &&
+      e.sources[0]?.documentId === graph.identity.id &&
+      e.target.type === "document" &&
+      e.target.generation.documentId === surface.identity.id,
+  );
+  const profileId = (edge?.parameters as { sourceObjectId?: string })
+    ?.sourceObjectId;
+  const profile = graph.source.objects.find((o) => o.id === profileId);
+  if (
+    profile?.kind !== "parametric" ||
+    profile.xExpression.source !== draft.xExpression ||
+    profile.yExpression.source !== draft.yExpression ||
+    definition.expressions?.x !== draft.xExpression ||
+    definition.expressions?.y !== draft.yExpression ||
+    parameters.axis !== "y" ||
+    definition.settings?.orientation !== "negative" ||
+    !relations.some(
+      (e) =>
+        e.operation === "surface.tessellate-saved" &&
+        e.sources[0]?.documentId === surface.identity.id &&
+        e.target.type === "document" &&
+        e.target.generation.documentId === mesh.identity.id,
+    )
+  )
+    throw Error("Ring profile or axis differs from the saved mesh");
+  for (const link of allLinks(history)) {
+    const action = sectionDraft(link.source),
+      target = graph.source.objects.find((o) => o.id === link.id);
+    const lifted = liftSection(graph, link, link.source);
+    if (
+      target?.kind !== "parametric" ||
+      action.type !== "create-parametric" ||
+      target.xExpression.source !== action.draft.xExpression ||
+      target.yExpression.source !== action.draft.yExpression ||
+      !entries.some(
+        (e) =>
+          structuralHash(e.expected) ===
+          structuralHash(lifted.document.identity),
+      )
+    )
+      throw Error("Section does not reproduce its Curve");
+  }
+  // Compare the retained index order and Float32 coordinates with a fresh
+  // evaluation. Allow a few ulps across JS engines.
+  const expected = weldGraph2DRevolutionStudySeams(
+    surface,
+    evaluateGraph2DPromotionGeometry(surface),
+  );
+  if (
+    indices.length !== expected.indices.length ||
+    positions.length !== expected.positions.length ||
+    indices.some((x, i) => x !== expected.indices[i]) ||
+    positions.some(
+      (x, i) =>
+        !Number.isFinite(x) ||
+        Math.abs(x - expected.positions[i]) > 5e-7 * Math.max(1, Math.abs(x)),
+    )
+  )
+    throw Error("Mesh differs from the retained surface");
   const rows = targets.map(({ id, h, branch }) => {
     const { loops, ...result } = measureRingSlice(
       { positions, indices },
