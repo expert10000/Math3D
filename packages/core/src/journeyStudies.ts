@@ -32,6 +32,7 @@ export function ringProfile(
       t,
       K,
       meshK,
+      meshH: -curvature.H[j % n],
       H: -(1 / r + c / rho) / 2,
       error: Math.abs(meshK - K),
       first: [r * r, 0, rho * rho],

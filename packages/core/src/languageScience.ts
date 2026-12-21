@@ -1,3 +1,4 @@
+import * as sections from "./sectionAnalysis";
 import * as journeys from "./journeyStudies";
 import { torusMeshStudy } from "./torusMeshStudy";
 import { torusSweep } from "./languageSweep";
@@ -21,6 +22,14 @@ function invalidEntry(): never {
   throw Error("Non-scalar matrix entry");
 }
 export const scienceCommands = new Map<string, [string, string, number, string]>([
+  ["M3DJacobian", ["f,g,x0,y0", "x*y,x^2+y^2,2,1", 4, "Real XY map at a regular evaluation point"]],
+  ["M3DHessian", ["f,x0,y0", "x^2-y^2,0,0", 3, "XY gradient, Hessian, stationary test and tangent plane"]],
+  ["M3DDirectionalDerivative", ["f,x0,y0,dx,dy", "x*y,2,1,3,4", 5, "Derivative along a normalized XY direction"]],
+  ["M3DContinuation", ["F,x0,y0,step,n", "y-x^2,-1,1,0.05,60", 5, "F(x,y)=0, y parameter, 1 to 512 steps"]],
+  ["M3DRingContinuation", ["R,r,n", "3,1,64", 3, "Ring continuation through both height folds"]],
+  ["M3DSurfaceIntersection", ["f,g,bound,n", "x^2+y^2,1,2,24", 4, "z=f and z=g in a symmetric square, 4 to 96 cells"]],
+  ["M3DRingSection", ["R,r,h", "3,1,0.6", 3, "Horizontal plane through a ring torus"]],
+  ["M3DConvergenceStudy", ["R,r,h", "3,1,0.6", 3, "Ring section errors at five polygon resolutions"]],
   // examples
   ["M3DCubicStudy", ["a,b,x,y", "-1,0,1,0", 4, "Exact bounded integers for a real plane cubic"]],
   ["M3DRotationStudy", ["radius,orientation,n", "2,1,64", 3, "Circle in the XY plane, F=(-y,x,0), orientation ±1"]],
@@ -149,6 +158,20 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DJacobian": return result(sections.jacobianXY(raw(0),raw(1),num(2),num(3)));
+    case "M3DHessian": return result(sections.inspectXY(raw(0),num(1),num(2)));
+    case "M3DDirectionalDerivative": return result(sections.inspectXY(raw(0),num(1),num(2),num(3),num(4)));
+    case "M3DRingSection": return result(sections.ringSection(num(0),num(1),num(2)));
+    case "M3DConvergenceStudy": return result(sections.sectionConvergence(num(0),num(1),num(2),signal));
+    case "M3DSurfaceIntersection": {
+      const data=sections.traceSections(raw(0),raw(1),num(2),num(3),signal);
+      return {...result(data,{method:data.method}),display:data.segments.length+" segments · max endpoint residual "+data.maxResidual};
+    }
+    case "M3DContinuation":
+    case "M3DRingContinuation": {
+      const data=head==="M3DContinuation"?sections.continueEquation(raw(0),num(1),num(2),num(3),num(4),signal):sections.continueRing(num(0),num(1),num(2),signal);
+      return {...result(data,{method:data.method}),display:data.samples.length+" samples · "+data.folds.length+" folds · residual "+data.maxResidual};
+    }
     case "M3DCubicStudy": {
       const integer = (i:number) => { if(!/^[+-]?\d+$/.test(raw(i).trim())) throw Error("Expected integer literals"); return num(i); }; const data = journeys.cubicStudy(integer(0),integer(1),integer(2),integer(3)); return { ...result(data, {}, "exact"), display: data.classification + " · Δ = " + data.discriminant + " · residual = " + data.residual };
     }
