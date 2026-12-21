@@ -180,7 +180,7 @@ function Study({ source, mesh, commit }: Props) {
             type="range"
             min={-Math.ceil(limit * 1.25)}
             max={Math.ceil(limit * 1.25)}
-            step=".01"
+            step={volume ? "any" : ".01"}
             value={distance}
             onChange={(e) => update({ distance: +e.target.value })}
           />
@@ -272,7 +272,10 @@ function Study({ source, mesh, commit }: Props) {
                 key={JSON.stringify([recipe.source, side, normal])}
                 recipe={recipe}
                 view={volume}
-                apply={(v) => showVolume(v)}
+                apply={(v) => {
+                  showVolume(v);
+                  update({ distance: v.report.rows[v.index].distance });
+                }}
               />
             )}
           <PlaneSweep

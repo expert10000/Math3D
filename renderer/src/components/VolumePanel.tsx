@@ -117,6 +117,47 @@ export function VolumePanel({
             {"}"},{r.slabs}]
           </code>
           {r.grid !== 32 && <p>The command uses grid 32.</p>}
+          {view && (
+            <>
+              <p aria-live="polite">
+                Slab {view.index + 1} of {r.slabs} · offset{" "}
+                {fmt(r.rows[view.index].distance)}
+                {recipe.distance !== r.rows[view.index].distance &&
+                  " · plane moved independently"}
+              </p>
+              <div style={{ overflow: "auto", maxHeight: 190 }}>
+                <table aria-label="Volume slices">
+                  <thead>
+                    <tr>
+                      <th>Slab</th>
+                      <th>Offset</th>
+                      <th>Area</th>
+                      <th>Volume</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.rows.map((row, i) => (
+                      <tr key={i}>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            aria-label={"Inspect slab " + (i + 1)}
+                            aria-pressed={i === view.index}
+                            onClick={() => apply({ ...view, index: i })}
+                          >
+                            {i + 1}
+                          </button>
+                        </th>
+                        <td>{fmt(row.distance)}</td>
+                        <td>{fmt(row.area)}</td>
+                        <td>{fmt(row.contribution)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       )}
     </details>
