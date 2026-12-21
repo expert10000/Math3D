@@ -93,3 +93,88 @@ export function meshGeometryFrame(mesh:MeshInput){
 export function combineIndexedMeshes(a:MeshInput,b:MeshInput,shift:SectionVector):MeshInput{
   return meshInput({positions:[...a.positions,...b.positions.map((v,i)=>v+shift[i%3])],indices:[...a.indices,...b.indices.map(i=>i+a.positions.length/3)]});
 }
+type Face={id:number;vertices:number[];points:Triangle;lo:SectionVector;hi:SectionVector;degenerate:boolean};
+type EdgeUse={face:number;sign:number};
+export type GeometryIssue={id:string;faceA:number;faceB:number;componentA:number;componentB:number;classification:GeometryClass};
+export type GeometryComponent={id:number;firstFace:number;faceCount:number;boundaryEdges:number;nonManifoldEdges:number;windingEdges:number;degenerateFaces:number;signedVolume:number|null;orientation:"outward"|"inward"|"unresolved";counts:GeometryCounts};
+function components(faces:Face[],scale:number,signal?:AbortSignal){
+  const union=faces.map(f=>f.id),find=(i:number):number=>{while(union[i]!==i){union[i]=union[union[i]];i=union[i];}return i;};
+  const join=(a:number,b:number)=>{const x=find(a),y=find(b);if(x!==y)union[Math.max(x,y)]=Math.min(x,y);};
+  const incidence=new Map<string,EdgeUse[]>();
+  for(const f of faces){
+    if(f.id%256===0)signal?.throwIfAborted();
+    for(let i=0;i<3;i++){
+      const a=f.vertices[i],b=f.vertices[(i+1)%3],key=Math.min(a,b)+"/"+Math.max(a,b),uses=incidence.get(key)??[];
+      if(uses.length)join(f.id,uses[0].face);
+      uses.push({face:f.id,sign:a<b?1:-1});incidence.set(key,uses);
+    }
+  }
+  const roots=new Map<number,number>(),list:GeometryComponent[]=[],ids:number[]=[],origin:SectionVector[]=[],sums:number[]=[],compensations:number[]=[],magnitudes:number[]=[];
+  for(const f of faces){
+    if(f.id%256===0)signal?.throwIfAborted();
+    const root=find(f.id);
+    let id=roots.get(root);
+    if(id===undefined){
+      id=list.length;roots.set(root,id);
+      list.push({id,firstFace:f.id,faceCount:0,boundaryEdges:0,nonManifoldEdges:0,windingEdges:0,degenerateFaces:0,signedVolume:null,orientation:"unresolved",counts:zeroCounts()});
+      origin.push(f.points[0]);sums.push(0);compensations.push(0);magnitudes.push(0);
+    }
+    ids[f.id]=id;const c=list[id];c.faceCount++;if(f.degenerate)c.degenerateFaces++;
+    const [a,b,d]=f.points.map(p=>sub(p,origin[id]));
+    const term=dot(a,cross(b,d));magnitudes[id]+=Math.abs(term);
+    const y=term-compensations[id],next=sums[id]+y;compensations[id]=next-sums[id]-y;sums[id]=next;
+  }
+  for(const uses of incidence.values()){
+    const c=list[ids[uses[0].face]];
+    if(uses.length===1)c.boundaryEdges++;
+    else if(uses.length!==2)c.nonManifoldEdges++;
+    else if(uses[0].sign+uses[1].sign!==0)c.windingEdges++;
+  }
+  for(const c of list){
+    const value=sums[c.id]/6*scale**3;
+    if(!c.boundaryEdges&&!c.nonManifoldEdges&&!c.windingEdges&&!c.degenerateFaces&&Math.abs(sums[c.id])>64*Number.EPSILON*magnitudes[c.id]&&Number.isFinite(value)&&value!==0){
+      c.signedVolume=value;c.orientation=value>0?"outward":"inward";
+    }
+  }
+  return {list,ids};
+}
+export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:AbortSignal){
+  signal?.throwIfAborted();
+  const mesh=meshInput(input);
+  if(!Number.isSafeInteger(budget)||budget<1||budget>maxGeometryPairs)throw Error("Invalid geometric pair budget");
+  const frame=meshGeometryFrame(mesh),eps=geometryTolerance;
+  const faces:Face[]=Array.from({length:mesh.indices.length/3},(_,id)=>{
+    if(id%256===0)signal?.throwIfAborted();
+    const points=geometryTriangle(mesh,id).map(p=>mul(sub(p,frame.origin),1/frame.scale)) as Triangle;
+    const lo=[0,1,2].map(k=>Math.min(...points.map(p=>p[k]))) as SectionVector,hi=[0,1,2].map(k=>Math.max(...points.map(p=>p[k]))) as SectionVector;
+    return {id,vertices:mesh.indices.slice(3*id,3*id+3),points,lo,hi,degenerate:normal(points,eps)===null};
+  });
+  const {list,ids}=components(faces,frame.scale,signal);
+  const order=[...faces].sort((a,b)=>a.lo[0]-b.lo[0]||a.id-b.id),counts=zeroCounts(),issues:GeometryIssue[]=[];
+  let examined=0,pruned=0,excludedAdjacency=0,candidatePairs=0,separated=0,exhausted=false;
+  outer:for(let i=0;i<order.length;i++){
+    const a=order[i];
+    for(let j=i+1;j<order.length;j++){
+      if(examined%128===0)signal?.throwIfAborted();
+      if(examined===budget){exhausted=true;break outer;}
+      const b=order[j];examined++;
+      if(b.lo[0]>a.hi[0]+eps){pruned+=order.length-j;break;}
+      if([1,2].some(k=>a.hi[k]+eps<b.lo[k]||b.hi[k]+eps<a.lo[k])){pruned++;continue;}
+      // Intentionally exclude pairs sharing any vertex ID. This is a bounded
+      // *nonadjacent* diagnostic, not a proof of absence of self-intersection.
+      if(a.vertices.some(v=>b.vertices.includes(v))){excludedAdjacency++;continue;}
+      candidatePairs++;
+      const relation=classifyTrianglePair(a.points,b.points,eps);
+      if(relation==="separated"){separated++;continue;}
+      counts[relation]++;
+      const faceA=Math.min(a.id,b.id),faceB=Math.max(a.id,b.id),componentA=ids[faceA],componentB=ids[faceB];
+      list[componentA].counts[relation]++;if(componentB!==componentA)list[componentB].counts[relation]++;
+      if(issues.length<maxGeometryIssues)issues.push({id:faceA+"/"+faceB,faceA,faceB,componentA,componentB,classification:relation});
+    }
+  }
+  issues.sort((a,b)=>a.faceA-b.faceA||a.faceB-b.faceB);
+  const totalPairs=faces.length*(faces.length-1)/2,issueCount=Object.values(counts).reduce((a,b)=>a+b,0);
+  const degenerateFaces=faces.filter(f=>f.degenerate).map(f=>f.id);
+  return {method:geometryMethod,meshChecksum:sha256Checksum(closedMeshBytes(mesh)),frame,tolerance:eps,budget,faceCount:faces.length,totalPairs,examined,pruned,excludedAdjacency,candidatePairs,separated,unvisitedPairs:totalPairs-pruned-excludedAdjacency-candidatePairs,complete:!exhausted,degenerateFaces,counts,issueCount,issues,truncated:issues.length<issueCount,components:list};
+}
+export type MeshGeometryReport=ReturnType<typeof diagnoseMeshGeometry>;
