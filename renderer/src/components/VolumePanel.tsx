@@ -66,7 +66,11 @@ export function VolumePanel({
         cancel();
         if (data.error) tell(data.error);
         else if (data.restored) {
-          choose(data.restored.report.slabs);
+          const report = data.restored.report;
+          enable(!!report.initial);
+          choose(report.initial?.slabs ?? report.slabs);
+          limit(report.budget ?? 96);
+          setThreshold(report.threshold ?? 0.12);
           apply(data.restored);
         } else
           apply({
@@ -230,21 +234,14 @@ export function VolumePanel({
           {view && (
             <>
               <VolumeChart commit={commit} view={view} apply={apply} />
-              {!("initial" in r) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      planeDownload(
-                        "volume-profile.math3d.json",
-                        saveVolume(view),
-                      )
-                    }
-                  >
-                    Save volume profile
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() =>
+                  planeDownload("volume-profile.math3d.json", saveVolume(view))
+                }
+              >
+                Save volume profile
+              </button>
               {"initial" in r && (
                 <RefinementDetails
                   jump={(index) => apply({ ...view, index })}
