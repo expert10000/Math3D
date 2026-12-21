@@ -1,3 +1,5 @@
+import { PortableSections } from "./PortableSections";
+import { readSectionProject } from "./sectionProjects";
 import { previewUpdates, confirmUpdates } from "./sectionUpdates";
 import { applyGraph2DAuthoring } from "@math3d/core";
 import {
@@ -51,11 +53,20 @@ export function SectionDialog({
   close,
   promote,
   undo,
+  project,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const storage = "math3d.sections.v1." + doc.identity.id;
   const [history, update] = useState<History>(() => {
     try {
+      if (
+        project?.notes?.some((n) =>
+          n.title.startsWith("Linked sections · recipe "),
+        )
+      ) {
+        const data = readSectionProject(project);
+        if (data.graph.identity.id === doc.identity.id) return data.history;
+      }
       return restoreSection(
         localStorage.getItem(storage) ?? "",
         doc.identity.id,
@@ -303,7 +314,13 @@ export function SectionDialog({
           </form>
         </details>
       )}
+      <PortableSections
+        key={[doc.identity.revision, doc.selection.objectId].join("/")}
+        doc={doc}
+        history={history}
+      />
       <SectionEditor
+        onEvidence={(evidence) => update((t) => ({ ...t, evidence }))}
         source={source}
         change={(v) => {
           tell("");

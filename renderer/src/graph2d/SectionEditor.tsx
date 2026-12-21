@@ -8,8 +8,10 @@ export const startSection: CutSource = { kind: "ring", cut: initialCut };
 export function SectionEditor({
   source,
   change,
+  onEvidence,
 }: {
   source: CutSource;
+  onEvidence: (e: import("../components/SectionLab").SectionEvidence) => void;
   change: (s: CutSource) => void;
 }) {
   return (
@@ -31,6 +33,7 @@ export function SectionEditor({
       {source.kind === "ring" ? (
         <SectionLab
           value={source.cut}
+          onEvidence={onEvidence}
           onChange={(cut) => change({ kind: "ring", cut })}
         />
       ) : (
