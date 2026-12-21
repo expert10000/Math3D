@@ -1,3 +1,4 @@
+import * as journeys from "./journeyStudies";
 import { torusMeshStudy } from "./torusMeshStudy";
 import { torusSweep } from "./languageSweep";
 import { createMathematicalAssumptions } from "./mathematicalAssumptions";
@@ -21,6 +22,7 @@ function invalidEntry(): never {
 }
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DRingProfile", ["R,r,n", "3,1,32", 3, "Outward torus meridian, fundamental forms and matched discrete curvature"]],
   ["M3DTorusMeshStudy", ["R,r,n", "3,1,16", 3, "Atlas ring torus, R/r ≤ 100, n = 8, 16, 32 or 64 per axis"]],
   ["M3DTorusSweep", ["minR,maxR,r,count", "1,4,1,7", 4, "Linear major radii, 2–256 rows, length units"]],
   ...["Grad", "Div", "Curl", "Laplacian"].map((head): [string, [string, string, number, string]] => [
@@ -145,6 +147,9 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DRingProfile": {
+      const data = journeys.ringProfile(num(0), num(1), num(2), signal); return { ...result(data, { method: data.method }), display: "Ring · max |ΔK| ≈ " + data.maxError.toPrecision(5) };
+    }
     case "M3DTorusMeshStudy": {
       const study = torusMeshStudy(num(0), num(1), num(2), signal);
       const last = study.levels[study.levels.length - 1];
