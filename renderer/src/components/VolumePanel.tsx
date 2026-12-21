@@ -1,3 +1,5 @@
+import { VolumeChart } from "../graph2d/VolumeChart";
+import type { ProfileMetric } from "../graph2d/volumeSeries";
 import { useState, useRef, useEffect } from "react";
 import VolumeWorker from "../workers/sectionVolumeWorker.ts?worker&inline";
 import type { SectionVolume } from "@math3d/core";
@@ -5,7 +7,11 @@ import type { PlaneRecipe } from "./PlaneInspector";
 function fmt(n: number | null) {
   return n === null ? "unavailable" : Number(n.toPrecision(7)).toString();
 }
-export type VolumeView = { report: SectionVolume; index: number };
+export type VolumeView = {
+  report: SectionVolume;
+  index: number;
+  metric: ProfileMetric;
+};
 export function VolumePanel({
   recipe,
   view,
@@ -47,7 +53,12 @@ export function VolumePanel({
         if (task.current !== w) return;
         cancel();
         if (data.error) tell(data.error);
-        else apply({ report: data.report, index: Math.floor(slabs / 2) });
+        else
+          apply({
+            metric: "area",
+            report: data.report,
+            index: Math.floor(slabs / 2),
+          });
       };
       w.postMessage({ ...recipe, slabs });
     } catch (e) {
@@ -119,6 +130,7 @@ export function VolumePanel({
           {r.grid !== 32 && <p>The command uses grid 32.</p>}
           {view && (
             <>
+              <VolumeChart view={view} apply={apply} />
               <p aria-live="polite">
                 Slab {view.index + 1} of {r.slabs} · offset{" "}
                 {fmt(r.rows[view.index].distance)}
