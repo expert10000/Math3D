@@ -9,6 +9,12 @@ gradle.beforeSettings { settings ->
 // The included React Native plugin also resolves Kotlin/Gson/Guava as ordinary
 // project dependencies. Put the same mirror before its Maven Central repository.
 gradle.beforeProject { project ->
+  // Android resolves its Gradle and Kotlin plugins on a separate buildscript
+  // classpath, before the project's ordinary dependencies are resolved.
+  project.buildscript.repositories.maven {
+    name = "GoogleMavenCentralMirror"
+    url = "https://maven-central.storage-download.googleapis.com/maven2/"
+  }
   project.repositories.maven {
     name = "GoogleMavenCentralMirror"
     url = "https://maven-central.storage-download.googleapis.com/maven2/"
