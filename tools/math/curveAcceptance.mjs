@@ -67,6 +67,8 @@ run("native", "renderer", [
     "src/math/adaptiveSections.test.ts",
     "src/math/meshSection.test.ts",
     "src/graph2d/sectionProjects.test.ts",
+    "src/graph2d/ringPackage.test.ts",
+    "src/projects/graphRevolutionStudy.test.ts",
     "src/graph2d/linkedSections.test.ts",
     "src/graph2d/sectionHistory.test.ts",
     "src/kernel/curveReference.test.ts",
