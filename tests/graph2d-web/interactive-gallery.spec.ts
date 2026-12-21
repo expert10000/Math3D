@@ -44,7 +44,10 @@ test("GGL10 interactive gallery previews no source; sliders reset/apply once, re
   await page.keyboard.press("Control+y"); await expect(value).toHaveValue("1.9");
   await panel.getByLabel("Animation frames", { exact: true }).fill("3"); await panel.getByRole("button", { name: "Reset recommended animation", exact: true }).click();
   await expect(panel.getByLabel("Animation frames", { exact: true })).toHaveValue("15"); await expect(panel).toContainText("No active frame");
-  await panel.getByRole("button", { name: "Play animation", exact: true }).click(); await expect(panel).toContainText("Frame 15 / 15");
+  await panel.getByRole("button", { name: "Play animation", exact: true }).click();
+  // Sampling waits for each frame. Use the same completion window as the parameter cards.
+  await expect(panel).toContainText("Frame 15 / 15", { timeout: 20_000 });
+  await expect(panel.getByRole("button", { name: "Play animation", exact: true })).toBeEnabled();
   await expect(value).toHaveValue("3"); expect((await savedDocument(page)).source.variables[0].value).toBe(1.9);
   await panel.getByRole("button", { name: "Reset recommended animation", exact: true }).click(); await expect(value).toHaveValue("1.9");
   await panel.getByRole("button", { name: "Play animation", exact: true }).click(); await expect(panel).toContainText("Frame 1 / 15");
