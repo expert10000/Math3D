@@ -287,3 +287,56 @@ export function traceSections(
     method: "triangles / bracketed crossings only",
   };
 }
+
+export function sectionConvergence(
+  R: number,
+  r: number,
+  h: number,
+  signal?: AbortSignal,
+) {
+  const exact = ringSection(R, r, h);
+  const rows = [8, 16, 32, 64, 128].map((n) => {
+    signal?.throwIfAborted();
+    // Intersect the inscribed meridian polygon with |z|=|h| in the first quadrant.
+    if (!exact.radii.length)
+      return { n, radii: [], error: null, residual: null };
+    const z = Math.abs(h),
+      dt = (2 * Math.PI) / n;
+    const t = Math.min(n / 4 - 1, Math.floor(Math.asin(z / r) / dt)) * dt;
+    const m = (z - r * Math.sin(t)) / (r * (Math.sin(t + dt) - Math.sin(t)));
+    const d = z === r ? 0 : r * ((1 - m) * Math.cos(t) + m * Math.cos(t + dt));
+    const radii = z === r ? [R] : [R - d, R + d];
+    return {
+      n,
+      radii,
+      error: Math.max(...radii.map((v, i) => Math.abs(v - exact.radii[i]))),
+      residual: Math.abs(d * d + z * z - r * r),
+    };
+  });
+  return { exact, rows, method: "inscribed polygon vs analytic radii" };
+}
+
+// The determinant of [[r,h],[h,r]] determines the number and spacing of branches.
+// Encode finite decimal inputs over Q, never send user code to a provider.
+export function sectionCheck(r: number, h: number) {
+  const rational = (q: number) => {
+    const k = Math.round(q * 1e6);
+    if (!Number.isSafeInteger(k) || k / 1e6 !== q || Math.abs(q) > 1000)
+      throw Error(
+        "Comparison supports up to six decimal places and magnitude 1000",
+      );
+    let a = Math.abs(k),
+      b = 1e6;
+    while (b) [a, b] = [b, a % b];
+    return a === 1e6 ? String(k / a) : String(k / a) + "/" + String(1e6 / a);
+  };
+  const [a, b] = [r, h].map(rational);
+  return {
+    method: "determinant" as const,
+    rows: [
+      [a, b],
+      [b, a],
+    ],
+    domain: "real" as const,
+  };
+}

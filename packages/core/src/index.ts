@@ -456,3 +456,4 @@ export * from "./meshSection";
 export * from "./surfacePathStudy";
 
 export * from "./journeyStudies";
+export * from "./sectionAnalysis";
