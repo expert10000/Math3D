@@ -449,3 +449,4 @@ export * from "./graphVisit";
 export * from "./torusSweepStudy";
 export * from "./torusMeshStudy";
 export * from "./surfaceMeshStudy";
+export * from "./meshSection";
