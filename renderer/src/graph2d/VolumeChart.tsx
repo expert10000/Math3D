@@ -23,7 +23,9 @@ export function VolumeChart({
   const [message, tell] = useState("");
 
   const rows = profileSeries(report, metric);
-  const peak = Math.max(...rows.map((p) => p.y ?? 0)) || 1;
+  const [showSeed, toggleSeed] = useState(true);
+  const seed = "initial" in report ? profileSeries(report.initial, metric) : [];
+  const peak = Math.max(...[...rows, ...seed].map((p) => p.y ?? 0)) || 1;
   const x = (t: number) =>
     38 + (286 * (t + report.extent)) / (2 * report.extent);
   const y = (v: number) => 116 - (100 * v) / peak;
@@ -68,6 +70,16 @@ export function VolumeChart({
       >
         Largest sampled area
       </button>
+      {seed.length > 0 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={showSeed}
+            onChange={(e) => toggleSeed(e.target.checked)}
+          />{" "}
+          Show seed samples (hollow circles)
+        </label>
+      )}
       <svg
         role="img"
         aria-label="Section profile"
@@ -137,6 +149,20 @@ export function VolumeChart({
             </g>
           );
         })}
+        {showSeed &&
+          seed.map((p, i) =>
+            p.y === null ? null : (
+              <circle
+                data-testid="seed-sample"
+                key={i}
+                cx={x(p.x)}
+                cy={y(p.y)}
+                r="3.5"
+                stroke="currentColor"
+                fill="none"
+              />
+            ),
+          )}
         <line
           x1={x(current.x)}
           x2={x(current.x)}
