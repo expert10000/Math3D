@@ -9,9 +9,17 @@ export function GraphMode({ route, active }: { route: (m: Mode) => string; activ
   const latest = useRef(route);
   latest.current = route;
   const [message, tell] = useState("");
+  const lastModeParam = useRef<string | null>(null);
   useEffect(() => {
-    const restore = () => tell(latest.current(graphMode(location.search)));
-    if (new URLSearchParams(location.search).has("graphMode")) restore();
+    const restore = () => {
+      // In-page links such as Field Explorer's source controls also fire popstate.
+      // An imported field can be active without a graphMode in the URL.
+      const param = new URLSearchParams(location.search).get("graphMode");
+      if (param === lastModeParam.current) return;
+      lastModeParam.current = param;
+      tell(latest.current(graphMode(location.search)));
+    };
+    restore();
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
@@ -23,6 +31,7 @@ export function GraphMode({ route, active }: { route: (m: Mode) => string; activ
     if (m === "2D Graph") url.searchParams.delete("graphMode");
     else url.searchParams.set("graphMode", m);
     if (url.href !== location.href) history.pushState(history.state, "", url);
+    lastModeParam.current = url.searchParams.get("graphMode");
   }
   return (
     <div className="gux-mode">
