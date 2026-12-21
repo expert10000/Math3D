@@ -44,9 +44,34 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 
 **Proposed:** MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78. Move from topological shell checks to bounded geometric diagnostics: broad-phase triangle pairs, non-adjacent intersections and contacts, component-wise checks and explicit unresolved cases. Inspect offending faces and linked sections, export separate diagnostic Graph snapshots, preserve evidence and validate replay. Acceptance: valid box and disjoint components, knowingly intersecting triangles and touching shells, cancellation, refusal to certify budget-limited results, same selected issue after offline replay. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
 
+### Next batch acceptance breakdown (proposed)
+
+| ID | Change | Acceptance |
+|---|---|---|
+| MK-N155 | Bounded triangle broad phase | A separated pair is excluded and overlapping bounding boxes are counted; exhaustion is explicit. |
+| MK-N156 | Nonadjacent intersection/contact classification | Known crossing, coplanar overlap and clean separation fixtures distinguish confirmed, contact and unresolved cases. |
+| MK-N157 | Connected shell component diagnostics | Retain per-component orientation, face counts and cross-component contacts without inferring solid containment. |
+| MK-N158 | Cancellation, scale and deterministic fixtures | Identical input yields stable issue order; cancellation or budget exhaustion cannot claim complete qualification. |
+| MK-I138 | Launch geometric diagnostics from closed shell inspector | The topology result remains separate; run and cancel the geometric check. |
+| MK-I139 | Inspect face pair and reason | Selecting an issue identifies both triangle indices and the evidence. |
+| MK-I140 | Link issue to supported spatial/section view | Highlight the selected pair or explicitly withhold a view when the source frame is unavailable. |
+| MK-I141 | Preserve invalidation and missing evidence | Source edits clear stale geometric findings; no automatic volume certification. |
+| GC-127 | Ordered issue table | Sort stable face pair IDs, component IDs and reason. |
+| GC-128 | Issue distribution by component | Counts preserve unknown or budget-limited status. |
+| GC-129 | Create diagnostic Graph samples | Project only evidenced quantities with coordinate and unit labels. |
+| GC-130 | Inspect selected diagnostic sample | The selected Graph point and source issue agree. |
+| GC-131 | Export issue CSV | Include source checksum, face identifiers, classification and method. |
+| GC-132 | Regression tests for gaps and snapshots | Incomplete diagnostics do not become a complete connected series. |
+| GUX-73 | Save geometric evidence archive | Preserve exact mesh bytes, bounded search settings and selected issue. |
+| GUX-74 | Replay and compare | Recompute results before accepting archived measurements. |
+| GUX-75 | Reject tampered or foreign inputs | The previous valid study remains intact. |
+| GUX-76 | Fresh offline client replay | Selected issue and evidence are restored in portrait. |
+| GUX-77 | Evidence manifest | Platform and optional provider execution are independently marked. |
+| GUX-78 | Combined acceptance gate | Include native, CLI, production browser, and separately verified installed-device results. |
+
 ### Recently delivered batches
 
-- MK-N151–154 / MK-I134–137 / GC-121–126 / GUX-67–72: [#258–261](https://github.com/expert10000/Math3D/pull/261) exact mesh and slab identity, independent Sage/Wolfram runners and Python control, per-quantity agreement/disagreement/missing, sampled native convergence, residual Graph snapshots and verified offline comparison archives. See [mesh provider comparison guide](https://github.com/expert10000/Math3D/blob/c0735de91fbf0c44bf67abcf3f4eed7c4f88d089/docs/closed-mesh-reference.md). 443 curve tests, 740 kernel tests, six CLI tests and changed-file TypeScript passed; actual Python control agreed on 66 axial and 130 diagonal cells. Live external engine and installed device evidence remain unverified.
+- MK-N151–154 / MK-I134–137 / GC-121–126 / GUX-67–72: [#258–261](https://github.com/expert10000/Math3D/pull/261) exact mesh and slab identity, independent Sage/Wolfram runners and Python control, per-quantity agreement/disagreement/missing, sampled native convergence, residual Graph snapshots and verified offline comparison archives. See [mesh provider comparison guide](https://github.com/expert10000/Math3D/blob/c0735de91fbf0c44bf67abcf3f4eed7c4f88d089/docs/closed-mesh-reference.md). 443 curve tests, 740 kernel tests, six CLI tests, 26 production Chromium journeys and changed-file TypeScript passed; actual Python control agreed on 66 axial box, 130 diagonal box, and 66 tetrahedron cells. Native and offline browser evidence only; optional worker diagnostics were unavailable. Live external engine and installed device evidence remain unverified.
 
 - MK-N143–146 / MK-I126–129 / GC-109–114 / GUX-55–60: [#250–253](https://github.com/expert10000/Math3D/pull/253) adaptive sampling, split history, sampled topology brackets, separate seed/refined Graph profiles and offline replay. See [adaptive volume](https://github.com/expert10000/Math3D/blob/5988e9060bbd3a3b08ea9d0706bce25f17df2245/docs/adaptive-volume.md).
 - MK-N147–150 / MK-I130–133 / GC-115–120 / GUX-61–66: [#254–257](https://github.com/expert10000/Math3D/pull/257) oriented indexed shell validation, tetrahedral vs midpoint volume, cancellable inspector, Graph snapshot and CSV, exact binary mesh archive with checksum and remeasurement. See [closed mesh volume](https://github.com/expert10000/Math3D/blob/7a684daff2635300eab11d79674c19817064a31a/docs/closed-mesh-volume.md). Closed oriented topological prerequisites are checked; geometric self-intersections and rigorous error bounds are not certified. Local combined acceptance: 437 native curve tests, 740 kernel tests, six CLI tests, 23 Chromium production-build journeys and changed-file TypeScript passed; hosted CI and installed candidates remain separate gates.
@@ -126,13 +151,14 @@ The convergence test covers 54 combinations of two solids, three normals, three 
 
 ## Future batches
 
-The first two rows are implemented on review branches. The last row is a proposal; review unresolved acceptance failures before advancing.
+The first three rows have implementations on review branches; live external and installed-device qualification remains outstanding. The last row is a proposal; review unresolved acceptance failures before advancing.
 
 | Proposed range | Scientific question | Acceptance before advancing |
 |---|---|---|
 | MK-N143–146 · MK-I126–129 · GC-109–114 · GUX-55–60 (review: #250–253) | Where should a profile be sampled more densely? Refine around large area changes and changes in contour count. | Retain the original grid, mark unresolved transitions, stop at the evaluation budget and reproduce the adaptive samples from the saved recipe. |
 | MK-N147–150 · MK-I130–133 · GC-115–120 · GUX-61–66 (review: #254–257) | Can arbitrary closed meshes support volume checks? Compare oriented triangle volume with slice integration. | A known box passes under translation and rotation. An open shell, invalid winding or non-manifold edge blocks certification. Reopen from archived mesh bytes. |
-| MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
+| MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 (review: #258–261) | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
+| MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (proposed) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
 
 ## Kernel foundations
 
