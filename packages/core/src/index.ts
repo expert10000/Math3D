@@ -449,5 +449,8 @@ export * from "./graphVisit";
 export * from "./torusSweepStudy";
 export * from "./torusMeshStudy";
 export * from "./surfaceMeshStudy";
+
+export * from "./curveTrace";
+export * from "./linkedCurveStudy";
 export * from "./meshSection";
 export * from "./surfacePathStudy";
