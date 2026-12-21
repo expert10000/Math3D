@@ -24,6 +24,11 @@ export function meshReferenceRequest(mesh:SliceMesh, report:ClosedMeshVolume):Me
   const plan={meshChecksum,origin:report.origin,direction:report.direction,samples:report.rows.map(({distance,upper,width})=>({distance,upper,width}))};
   return {method:meshReferenceMethod,mesh:input,...plan,planId:structuralHash(plan)};
 }
+// JSON normally loses the IEEE-754 sign of zero. Preserve it for binary identity.
+export function serializeMeshReferenceRequest(request:MeshReferenceRequest):string {
+  const positions=request.mesh.positions.map(x=>Object.is(x,-0)?"-0.0":JSON.stringify(x)).join(",");
+  return JSON.stringify({...request,mesh:{...request.mesh,positions:[]}}).replace('"positions":[]', '"positions":['+positions+']');
+}
 function nonnegative(x:unknown):x is number|null {return x===null||(typeof x==="number"&&Number.isFinite(x)&&x>=0);}
 function finite(x:unknown):x is number {return typeof x==="number"&&Number.isFinite(x);}
 function sameSample(x:unknown,y:MeshSample):boolean {

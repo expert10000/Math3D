@@ -1,5 +1,5 @@
 import { useEffect,useMemo,useRef,useState } from "react";
-import { meshReferenceRequest,compareMeshReference,validateMeshReference,providerNames,defaultMeshTolerance,type MeshReferenceReceipt,type MeshReferenceProvider,type MeshComparisonCell,type ClosedMeshVolume,type MeshInput,type Graph2DAuthoringAction,type nativeMeshConvergence,type MeshReferenceRequest } from "@math3d/core";
+import { meshReferenceRequest,serializeMeshReferenceRequest,compareMeshReference,validateMeshReference,providerNames,defaultMeshTolerance,type MeshReferenceReceipt,type MeshReferenceProvider,type MeshComparisonCell,type ClosedMeshVolume,type MeshInput,type Graph2DAuthoringAction,type nativeMeshConvergence,type MeshReferenceRequest } from "@math3d/core";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { meshNumber } from "./ClosedMeshDiagnostics";
 import { profileMetrics,type ProfileMetric } from "../graph2d/profileMetrics";
@@ -19,7 +19,7 @@ function ReferenceStudy({mesh,report,request,index,select,commit,restored,native
   const [receipts,setReceipts]=useState<Partial<Record<MeshReferenceProvider,MeshReferenceReceipt>>>(restored?.receipts??{});
   const [provider,setProvider]=useState<MeshReferenceProvider>(restored?.provider??"sage");
   const [error,setError]=useState(""),[metric,setMetric]=useState<ProfileMetric>(restored?.metric??"area"),[mode,setMode]=useState<ReferenceMode>(restored?.mode??"reference");
-  const [convergence,setConvergence]=useState<ReturnType<typeof nativeMeshConvergence>>(restored?.convergence),[busy,setBusy]=useState(false);
+  const [convergence,setConvergence]=useState<ReturnType<typeof nativeMeshConvergence> | undefined>(restored?.convergence),[busy,setBusy]=useState(false);
   const reading=useRef(0),worker=useRef<Worker|null>(null);
   useEffect(()=>()=>{reading.current++;worker.current?.terminate();},[]);
   const receipt=receipts[provider],result=useMemo(()=>receipt?compareMeshReference(report,request,receipt):undefined,[report,request,receipt]);
@@ -46,7 +46,7 @@ function ReferenceStudy({mesh,report,request,index,select,commit,restored,native
     <summary>Mesh provider comparison</summary>
     <section aria-label="Mesh provider comparison">
       <p>Compare the exact indexed mesh and slab plan. Imported receipts are external claims, not proof of live engine execution.</p>
-      <button type="button" onClick={()=>planeDownload("closed-mesh-reference-request.json",JSON.stringify(request))}>Download mesh reference request</button>
+      <button type="button" onClick={()=>planeDownload("closed-mesh-reference-request.json",serializeMeshReferenceRequest(request))}>Download mesh reference request</button>
       <label>Import reference receipt <input aria-label="Import mesh reference receipt" type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value="";}}/></label>
       <dl>{providerNames.map(p=><div key={p}><dt>{p}</dt><dd>{receipts[p]?"Imported · "+receipts[p]?.version:"No receipt / not run"}</dd></div>)}</dl>
       <label>Reference provider <select aria-label="Mesh reference provider" value={provider} onChange={e=>setProvider(e.target.value as MeshReferenceProvider)}>{providerNames.map(p=><option key={p}>{p}</option>)}</select></label>
