@@ -29,7 +29,7 @@ export function previewUpdates(doc: Graph2DDocument, h: History) {
     if (
       l.source.kind !== "ring" ||
       (l.id !== active.id &&
-        (!shared || l.source.cut.R !== R || l.source.cut.r !== r))
+        (!shared || !active.family || active.family!==l.family || l.source.cut.R !== R || l.source.cut.r !== r))
     )
       continue;
     const source: CutSource =

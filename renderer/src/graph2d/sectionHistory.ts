@@ -70,7 +70,7 @@ export function restoreSection(raw: string, doc: string): History {
       !l ||
       l.doc !== doc ||
       typeof l.id !== "string" ||
-      typeof l.hash !== "string" ||
+      typeof l.hash !== "string" || (l.family!==undefined&&typeof l.family!=="string")||
       !validSection(l.source) ||
       (v !== undefined &&
         (!v ||

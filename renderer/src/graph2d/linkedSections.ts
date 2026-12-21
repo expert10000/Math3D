@@ -30,6 +30,7 @@ export type SectionLink = {
   hash: string;
   source: CutSource;
   visit?: WalkVisit;
+  family?: string;
 };
 export function recipe(source: CutSource) {
   if (source.kind === "fields") {
