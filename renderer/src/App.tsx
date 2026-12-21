@@ -1,8 +1,12 @@
-import {sceneDependencies} from "./geometry/scripting/removalImpact";
+import {ProjectTools,useProjectTools} from "./components/ProjectTools";
+import {fromObject,unsupported} from "./kernel/actionTools";
+import {guardBindings} from "./kernel/parameterTools";
+import {ConstructionReview} from "./components/ConstructionReview";
+import {removalImpact,removedBy,sceneDependencies,type Dependency} from "./geometry/scripting/removalImpact";
 import {BoxCommands,type BarRequest} from "./components/CommandBar";
-import {restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
+import {transaction,restoreTransaction,type CommandTransaction} from "./geometry/scripting/languageTransaction";
 import { optionalViewerFrame } from "./curveAnalysis/viewerFrame";
-import {solidGeometryBatch,solidMeshData} from "@math3d/core";
+import {surfaceSnapshot,solidGeometryBatch,solidMeshData} from "@math3d/core";
 import {SolidInspector} from "./components/SolidInspector";
 import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
@@ -83,6 +87,8 @@ import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { AtlasCataloguePanel } from "./components/AtlasCataloguePanel";
 import { atlasImplicitEditorSeed } from "@math3d/core";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
+import { SurfaceWorkflow } from "./components/SurfaceWorkflow";
+import { recordSurface } from "./kernel/surfaceWorkflow";
 import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
 import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
 import { createNativeGeometryStudyMesh, nativeGeometryMeshBinding } from "./projects/nativeGeometryStudyMesh";
@@ -15313,8 +15319,18 @@ const App: React.FC = () => {
     geometryProceduralPick,
     geometrySelectedObjectId,
   ]);
+  const projectTools=useProjectTools();
+  const toolBridge=projectTools.stable;
   const commandSceneRef = useRef<GeometryObject[] | null>(null);
+  const [scriptOnly,setScriptOnly]=useState(false);
+  const commandDraftRef=useRef("");
+  const dependencyRef=useRef<readonly Dependency[]>([]);
   const [programHistory,setProgramHistory]=useState<CommandTransaction[]>([]);
+  const recordSceneEdit=useCallback((entry:CommandTransaction,objects:GeometryObject[])=>{
+    toolBridge.onEdit(entry);
+    commandSceneRef.current=objects;
+    setProgramHistory(history=>[entry,...history].slice(0,32));
+  },[]);
   const geometryHistoryFingerprintRef = useRef<Map<string, string>>(new Map());
   const geometryHistoryCaptureSuppressUntilRef = useRef(0);
   const suppressGeometryHistoryCapture = useCallback((durationMs = 1200) => {
@@ -16364,6 +16380,7 @@ const App: React.FC = () => {
       next.material = { ...material, opacity: Math.min(Number(material.opacity ?? 1), 0.55) };
     }
     const placed = constrainSpherePlaneContact(next);
+    toolBridge.append(fromObject(placed));
     setGeometryObjects((prev) => [placed, ...prev]);
     geometryJourneyCreatedRef.current(placed);
     if (geometryAddSelectNewObject) {
@@ -16385,8 +16402,12 @@ const App: React.FC = () => {
     geometryNewObjectType,
   ]);
   const handleClearGeometryWorkspace = useCallback(() => {
+    const bound=toolBridge.panels.find(t=>t.binding)?.binding;
+    if(bound&&toolBridge.conflict(bound.objectId))return;
+    toolBridge.append(unsupported("Clear scene"));
     cancelGeometryPrimitivePlacement();
     suppressGeometryHistoryCapture();
+    setProgramHistory([]);
     setGeometryObjects([]);
     setGeometryDatasetMeshObjects([]);
     setGeometryLockedObjectIds(new Set());
@@ -16841,7 +16862,8 @@ const App: React.FC = () => {
   };
 
   const handleRemoveGeometryObject = useCallback((id: string) => {
-    if (geometryLockedObjectIds.has(id)) return;
+    if (geometryLockedObjectIds.has(id)||toolBridge.conflict(id)) return;
+    toolBridge.append(unsupported("Remove "+id));
     setGeometrySelectedObjectId((current) => (current === id ? null : current));
     setGeometryDerivedRelationConstraints((prev) => prev.filter((entry) => entry.objectId !== id));
     setGeometryObjects((prev) => prev.filter((o) => o.id !== id));
@@ -16969,6 +16991,18 @@ const App: React.FC = () => {
     if (!before) return;
     const changes = Object.entries(patch).filter(([key, value]) => before.params[key] !== value);
     if (!changes.length) return;
+    if(toolBridge.conflict(id,changes.map(([key])=>key)))return;
+    if(before.type==="box" && changes.every(([key,value])=>["width","height","depth"].includes(key)&&typeof value==="number"&&Number.isFinite(value))){
+      const assignments=changes.map(([key,value])=>({key,value:String(value)}));
+      const source="set "+id+" "+assignments.map(a=>a.key+"="+a.value).join(" ");
+      const objects=geometryObjects.map(o=>o.id===id?{...o,params:{...o.params,...patch}}:o);
+      recordSceneEdit(transaction({objects:geometryObjects,selectedObjectId:geometrySelectedObjectId},
+        {objects,selectedObjectId:geometrySelectedObjectId},[],"geometry",
+        {source,commands:[{kind:"set",line:1,raw:source,id,assignments}]}),objects);
+      setGeometryObjects(objects);
+      return;
+    }
+    toolBridge.append(unsupported("Parameter change "+id));
     queueGeometryHistoryIntent(id, {
       action: "params",
       label: changes.length === 1 ? "Updated procedural parameter" : "Updated procedural parameters",
@@ -16980,7 +17014,7 @@ const App: React.FC = () => {
     setGeometryObjects((prev) =>
       prev.map((o) => o.id === id ? constrainSpherePlaneContact({ ...o, params: { ...o.params, ...patch } }) : o)
     );
-  }, [geometryLockedObjectIds, geometryObjects, queueGeometryHistoryIntent]);
+  }, [geometryLockedObjectIds, geometryObjects, queueGeometryHistoryIntent,geometrySelectedObjectId,recordSceneEdit]);
   const handleUpdateGeometryParam = useCallback((id: string, key: string, value: number | boolean | string) => {
     handleUpdateGeometryParams(id, { [key]: value });
   }, [handleUpdateGeometryParams]);
@@ -17415,7 +17449,8 @@ const App: React.FC = () => {
 
   const handleUpdateGeometryTransform = useCallback(
     (id: string, patch: GeometryTransformPatch) => {
-      if (geometryLockedObjectIds.has(id)) return;
+      if (geometryLockedObjectIds.has(id)||patch.scale?.x!==undefined&&toolBridge.conflict(id,["sx"])) return;
+      toolBridge.append(unsupported("Transform "+id));
       const axes: string[] = [];
       if (patch.position) axes.push(...Object.keys(patch.position).map((axis) => `position.${axis}`));
       if (patch.rotation) axes.push(...Object.keys(patch.rotation).map((axis) => `rotation.${axis}`));
@@ -17509,6 +17544,21 @@ const App: React.FC = () => {
         return { ok: false, error: formatSceneScriptDiagnostic(result.error) };
       }
 
+      try{guardBindings(toolBridge.panels,geometryObjects,result.objects)}catch(e){
+        const error=String(e);setGeometryProceduralScriptStatus(null);setGeometryProceduralScriptError(error);return {ok:false,error};
+      }
+      const entry=transaction({objects:geometryObjects,selectedObjectId:geometrySelectedObjectId},
+        result,[],"scene-script",{source:script,commands:result.commands});
+      const impact=removalImpact(removedBy(result.commands,geometryObjects),{
+        dependencies:dependencyRef.current,locked:geometryLockedObjectIds});
+      const locked=entry.ids.find(id=>geometryLockedObjectIds.has(id));
+      if(locked || impact.blockers.length){
+        const error=locked?"Locked object "+locked:impact.blockers.join(", ");
+        setGeometryProceduralScriptStatus(null);
+        setGeometryProceduralScriptError(error);
+        return {ok:false,error};
+      }
+      recordSceneEdit(entry,result.objects);
       setGeometryObjects(result.objects);
       setGeometrySelectedObjectId(result.selectedObjectId);
       if (options?.script != null && !options.preserveDraft) setGeometryProceduralScriptText(options.script);
@@ -17521,7 +17571,7 @@ const App: React.FC = () => {
       return { ok: true, message: options?.successMessage ?? `Applied ${result.objects.length} objects (${result.stats.created} created, ${result.stats.updated} updated, ${result.stats.deleted} deleted).`,
         sceneSource: serializeSceneToScript(result.objects, { selectedObjectId: result.selectedObjectId }) };
     },
-    [geometryDatasetMeshObjects, geometryObjects, geometryProceduralScriptText, geometrySelectedObjectId]
+    [geometryDatasetMeshObjects, geometryObjects, geometryProceduralScriptText, geometrySelectedObjectId, geometryLockedObjectIds, recordSceneEdit]
   );
 
   const handleOpenPreparedGeometrySceneScript = useCallback((preset: PreparedGeometrySceneScript) => {
@@ -57588,6 +57638,8 @@ case "mobius":
         ...normalizedDatasetMeshObjects.map((entry) => entry.id),
       ]);
       const filteredHistoryById = filterGeometryRecordByObjectIds(restoredHistoryById, restoredObjectIds);
+      toolBridge.clear();
+      setProgramHistory([]);
       setGeometryObjects(normalized);
       setGeometryObjectRevisionById(restoredRevisions);
       const selectedSceneEntityId =
@@ -63101,11 +63153,16 @@ case "mobius":
     }));
     setSurfaceMeshTopologyStatus(`Replayed ${replay.results.filter((item) => item.status === "applied").length} Mesh modifiers.`);
   }, [setMeshDataset, surfaceMeshData?.label, surfaceMeshTopologyHistory]);
-  const commandDependencies = useMemo(()=>sceneDependencies(geometryDependencyGraph),[geometryDependencyGraph]);
+  const commandDependencies = useMemo(()=>[
+    ...sceneDependencies(geometryDependencyGraph),
+    ...projectTools.access.shelf.panels.flatMap(t=>t.binding?[{objectId:t.binding.objectId,target:t.binding.id,relation:"parameter binding"}]:[])
+  ],[geometryDependencyGraph,projectTools.access.shelf.panels]);
+  useEffect(()=>{dependencyRef.current=commandDependencies;},[commandDependencies]);
   const restoreCommand = useCallback((step:CommandTransaction,side:"before"|"after")=>{
     try {
       const state=restoreTransaction({dependencies:commandDependencies,objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
         datasets:geometryDatasetMeshObjects,locked:geometryLockedObjectIds},step,side);
+      toolBridge.undo(step,side,geometryObjects,state.objects);
       commandSceneRef.current=state.objects;
       setGeometryObjects(state.objects);
       setGeometrySelectedObjectId(state.selectedObjectId);
@@ -86068,16 +86125,21 @@ case "mobius":
     const instance = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + String(Math.random());
     const atlasDocument = createAtlasSurfaceDocument(reference, instance);
     showAtlasDocument(new SurfaceDocumentAdapter(atlasDocument), reference);
+    recordSurface(atlasDocument,"gallery");
     closeAtlasLaunch();
   };
   const updateAtlasReference = (reference: AtlasSurfaceReference) => {
     if (!editableNativeSurface) throw new TypeError("Open an editable Atlas Surface first.");
     const adapter = editableNativeSurface.adapter;
+    if(adapter.document().identity.revision!==editableNativeSurface.document.identity.revision)
+      throw new Error("Source changed. Refresh the inspector.");
     const updated = updateAtlasSurfaceDocument(adapter.document(), reference);
     // Validate editor compatibility before modifying the current command history.
     surfaceEditorSeed(updated);
-    adapter.commitSource(updated.source);
+    const previous = adapter.document();
+    const committed = adapter.commitSource(updated.source,previous.identity.structuralHash);
     showAtlasDocument(adapter, reference, false);
+    if(committed.identity.revision!==previous.identity.revision) recordSurface(committed,"inspector");
   };
   const nativeGeometryObjectRevision = geometrySelectedObject ? geometryObjectRevisionById[geometrySelectedObject.id] ?? 0 : 0;
   const geometryNativeStudyDocument = useMemo(() => {
@@ -86101,6 +86163,7 @@ case "mobius":
     if (!next.existing) restored.meshes.set(next.adapter.document().identity.id, next.adapter);
     setAdditionalVersion(value => value + 1);
     navigateRestoredDocument(next.adapter.document().identity.id, "mesh");
+    if(!next.existing) recordSurface(source,"mesh",study.report.levels.find(level=>level.side===side)?.meshChecksum??undefined);
   };
   const studyMeshDocument = savedMeshActive ? meshDocumentAdapterRef.current?.document() ?? null : null;
   const studyMeshBinding = studyMeshDocument && savedMeshParent?.document && restoredProjectRef.current
@@ -86135,6 +86198,9 @@ case "mobius":
                     activePresetId={activeSurfaceAnalysisPresetId}
                     layerPresetSection={layerPresetSection}
                     atlasSection={surfaceViewerKind === "mesh" ? renderNativeMeshStudy() : <>
+                      {editableNativeSurface && <SurfaceWorkflow
+                        key={JSON.stringify(["commands",editableNativeSurface.document.identity.id,editableNativeSurface.document.identity.revision])}
+                        adapter={editableNativeSurface.adapter} refresh={(adapter,isNew)=>showAtlasDocument(adapter,{},isNew)}/>}
                       <NativeSurfaceAtlasPanel
                         key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
                         current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
@@ -88875,9 +88941,18 @@ case "mobius":
                         </button>
                       );
                     })}
-                    <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
+                    {(!scriptOnly || mode!=="geometry") && <button type="button" data-testid="open-command-bar" aria-label="Open Math3D command bar"
                       title="Math3D command bar" style={topNavButtonStyle(!!barRequest)}
-                      onClick={()=>setBarRequest({source:"",origin:"typed"})}>ƒx</button>
+                      onClick={()=>setBarRequest({source:commandDraftRef.current,origin:"typed"})}>ƒx</button>}
+                    {(!scriptOnly || mode!=="geometry") && <ProjectTools host={projectTools}
+                      owner={{objects:geometryObjects,datasets:geometryDatasetMeshObjects,selectedObjectId:geometrySelectedObjectId,
+                       locked:geometryLockedObjectIds,dependencies:commandDependencies,undo:handleUndoSceneOperation,redo:handleRedoSceneOperation,
+                       canUndo:undoProgramFirst,canRedo:sceneRedoStack.at(-1)?.kind==="command"}}
+                      apply={(entry,state)=>{
+                        recordSceneEdit(entry,state.objects);
+                        setGeometryObjects(state.objects);
+                        setGeometrySelectedObjectId(state.selectedObjectId);
+                      }}/>}
                     <button type="button" data-testid="workspace-nav-kernel-lab" aria-controls="kernel-lab-workspace"
                       aria-pressed={kernelHome==="kernel-lab"} style={topNavButtonStyle(kernelHome==="kernel-lab")}
                       onClick={() => openKernelHome("kernel-lab")}>Kernel Lab</button>
@@ -90959,13 +91034,19 @@ case "mobius":
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
             locked:geometryLockedObjectIds,
             dependencies:commandDependencies,
+            tools:projectTools.access,
+            scriptDraft:geometryProceduralScriptText,
+            rememberProgram:source=>{commandDraftRef.current=source;},
+            restoreDrafts:(script,program)=>{
+              setGeometryProceduralScriptText(script);
+              commandDraftRef.current=program;
+            },
             canUndo:undoProgramFirst, canRedo:sceneRedoStack.at(-1)?.kind==="command",
             undo:handleUndoSceneOperation, redo:handleRedoSceneOperation,
             apply:result=>{
               setBarRequest(null);
               setGeometrySelectedObjectId(result.selectedObjectId);
-              commandSceneRef.current=result.objects;
-              setProgramHistory(history=>[result.transaction,...history].slice(0,32));
+              recordSceneEdit(result.transaction,result.objects);
               cancelGeometryPrimitivePlacement();
               setGeometryExplorerOverlaySelection(null);
               setGeometryObjects(result.objects);
@@ -91023,9 +91104,34 @@ case "mobius":
             setAdditionalActiveId(null); setActiveProjectDocumentId(null); setKernelHome(null);
             setCurveWorkspaceTab("definition"); setMode("curves");
           }}
-          onCommandSurface={(document,point)=>{
-            surfaceEditorSeed(document);
-            showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+          onCommandSurface={(document,point,target,origin)=>{
+            if(target==="geometry" || target==="mesh"){
+              const mesh=surfaceSnapshot(document);
+              if(target==="mesh"){
+                setGeometryMeshSemanticSelectionLink(null);
+                setMeshDataset(mesh,"native-surface-snapshot",{sourceHash:document.identity.structuralHash,studyHash:mesh.source.studyHash});
+                setDatasetKind("mesh");
+                setSurfaceViewerKind("mesh");
+                setSurfacesPanelState("work");
+                setSurfacesLeftTab("scene");
+                setMode("surfaces");
+              }else{
+                const id=makeId();
+                const object:GeometryDatasetMeshObject={id,mesh,name:mesh.label,material:{},visible:true,
+                  transform:{position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1}}};
+                cancelGeometryPrimitivePlacement();
+                setGeometryExplorerOverlaySelection(null);
+                setGeometryDatasetMeshObjects(previous=>[...previous,object]);
+                focusGeometryObjectMeshInfo(id);
+                setGeometryRightPanelTab("properties");
+                setGeometryCreateActionStatus("Added one open chart snapshot from Kernel Lab.");
+              }
+              recordSurface(document,"mesh",mesh.source.studyMeshChecksum);
+            }else{
+              surfaceEditorSeed(document);
+              showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+              recordSurface(document,origin??"command");
+            }
             setAdditionalActiveId(null);
             setActiveGraph2DTargetId(null);
             setKernelHome(null);
@@ -102405,7 +102511,15 @@ case "mobius":
                       <div style={{ fontSize: 12, fontWeight: 700 }}>Procedural scripting</div>
                       <GeometryScriptWorkspace
                         sessionId="procedural"
-                        migration={{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
+                        constructionTools={<>
+                          <button type="button" aria-pressed={scriptOnly} onClick={()=>setScriptOnly(v=>!v)}>Scene Script only</button>
+                          {!scriptOnly&&<ConstructionReview history={programHistory} undone={sceneUndoneOperationIds}
+                            owner={{objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,datasets:geometryDatasetMeshObjects,
+                              locked:geometryLockedObjectIds,dependencies:commandDependencies}}/>}
+                          {undoProgramFirst&&<button type="button" onClick={handleUndoSceneOperation}>Undo scene edit</button>}
+                          {sceneRedoStack.at(-1)?.kind==="command"&&<button type="button" onClick={handleRedoSceneOperation}>Redo scene edit</button>}
+                        </>}
+                        migration={scriptOnly?undefined:{kind:"scene",owner:{objects:geometryObjects,datasets:geometryDatasetMeshObjects,
                           selectedObjectId:geometrySelectedObjectId,locked:geometryLockedObjectIds,dependencies:commandDependencies},
                           open:source=>setBarRequest({source,origin:"migration",message:"Translated Scene Script. Run to review changes against the current scene."})}}
                         onClearFeedback={() => { setGeometryProceduralScriptError(null); setGeometryProceduralScriptStatus(null); }}
@@ -115022,7 +115136,7 @@ case "mobius":
                               accentGeometryMeshInfo(geometryInspectedObject.id);
                               if (geometryPanelsAsDrawers) setGeometryDrawerPanel("left");
                             }}>Object Details</button>} />
-                        {geometryInspectedPrimitive && <BoxCommands box={geometryInspectedPrimitive}
+                        {!scriptOnly && geometryInspectedPrimitive && <BoxCommands box={geometryInspectedPrimitive}
                           selected={geometryInspectedPrimitive.id===geometrySelectedObjectId} open={setBarRequest}/>}
                         {geometryInspectedPrimitive && <SolidInspector object={geometryInspectedPrimitive}
                           locked={Boolean(geometryInspectedEntry?.locked)||geometryLockedObjectIds.has(geometryInspectedPrimitive.id)}

@@ -43,10 +43,14 @@ export function prepareNativeSurface(document:SurfaceDocument){
   const orientation=document.source.orientation;
   const sign=orientation&&typeof orientation==="object"&&"sign" in orientation&&orientation.sign===-1?-1:1;
   const plan=prepared.plan;
-  function probe(point:SurfaceCommandPoint){
+  function differential(point:SurfaceCommandPoint){
     const diff=plan.evaluate(point,{method:"automatic"});
     const metric=computeMathematicalSurfaceMetric(diff,sign);
     const curvature=computeMathematicalSurfaceCurvature(metric);
+    return {diff,metric,curvature};
+  }
+  function probe(point:SurfaceCommandPoint){
+    const {diff,metric,curvature}=differential(point);
     return {point,position:diff.position,regularity:diff.regularity,normal:metric.normal,
       area:metric.areaElement,K:curvature.K,H:curvature.H,k1:curvature.k1,k2:curvature.k2,
       reason:diff.status!=="value"?diff.reason:curvature.reason};
@@ -62,7 +66,7 @@ export function prepareNativeSurface(document:SurfaceDocument){
     }
     return {side,points,faces,missing:points.filter(p=>!p.position).length};
   }
-  return {axes:plan.axes,probe,sample};
+  return {axes:plan.axes,probe,sample,differential};
 }
 
 /** Atlas radii use the exact same admission policy as Surface gallery controls. */
