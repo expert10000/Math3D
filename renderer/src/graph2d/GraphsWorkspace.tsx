@@ -1,3 +1,6 @@
+import {GraphComputeDialog} from "./GraphComputeDialog";
+import type {Choice} from "../components/GraphRoute";
+import type {GraphReport as CalculationReport} from "../kernel/graphExecution";
 import {SurfaceLab} from "./SurfaceLab";
 import {PlanarLab} from "./PlanarLab";
 import {useGraphSelection} from "./useGraphSelection";
@@ -2487,6 +2490,9 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     <p>Project result {selectedPoincare.resultId} · {selectedPoincare.crossingCount}
       {" "}crossings · {selectedPoincare.axisUnit} → {selectedPoincare.valueUnit}</p>
   </section>;
+  const [computing,showCompute]=useState(false);
+  const [computeEngine,setComputeEngine]=useState<Choice>("");
+  const [calculation,setCalculation]=useState<CalculationReport>();
   const selectedSageExpression = selectedObject?.kind === "explicit-cartesian"
     ? selectedObject.expression.source : undefined;
   const selectedSageSource = selectedObject?.kind === "explicit-cartesian"
@@ -4789,6 +4795,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
             {group:"Transform",label:"Promote",run:()=>jumpGraph("graph2d-promotions"),reason:!onPromotionCreate?"Open full Math3D.":!selectedObject?"Select an object.":null},
             {group:"Explore",label:selectedObject?.kind==="slope-field"?"Dynamics":"Linked views",run:()=>{if(selectedObject?.kind==="slope-field")routeMode("Dynamics");else setLinkedViewsOpen(v=>!v)}},
             {group:"View",label:"Fit all",run:()=>{finishWheel();fitVisible()},reason:!sampling.ready||parameterPreviewActive?"Wait for current samples.":null},
+            {group:"Calculate",label:"Compare engines",run:()=>showCompute(true),reason:parameterPreviewActive?"Finish the preview first.":null},
             {group:"Compute",label:"Services",run:()=>setLeftSection("services")},
             {group:"Project",label:"Report",run:()=>setReportOpen(true)}
           ]}/>
@@ -5798,6 +5805,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
+      {computing&&<GraphComputeDialog doc={document} close={()=>showCompute(false)} scope={{value:computeEngine,set:setComputeEngine}} onReport={setCalculation} commit={onAuthoringCommit}/>}
       <Graph2DReport inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
         singularityFocus={reportLocation?.singularity && graphReportResultCurrent(document,reportLocation) ? {resultId:reportLocation.singularity.result.id,eventId:reportLocation.singularity.inspection.event.id}:undefined} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
