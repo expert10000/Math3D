@@ -5,7 +5,7 @@ import {
   GraphCalculation,
   type CalculationProps,
 } from "../components/GraphCalculation";
-import { graphGeneration } from "./graphProjection";
+import { graphGeneration, projectFunction } from "./graphProjection";
 
 export function GraphComputeDialog({
   doc,
@@ -100,6 +100,25 @@ export function GraphComputeDialog({
         source={source}
         scope={scope}
         onReport={onReport}
+        actions={
+          commit
+            ? (report, row) => (
+                <button
+                  type="button"
+                  onClick={() =>
+                    add(() => projectFunction(report, row, source))
+                  }
+                >
+                  Add editable{" "}
+                  {report.intent.request.method === "integrate"
+                    ? "primitive"
+                    : report.intent.request.method === "factor"
+                      ? "product"
+                      : "derivative"}
+                </button>
+              )
+            : undefined
+        }
       />
       {error && <p role="alert">{error}</p>}
     </dialog>
