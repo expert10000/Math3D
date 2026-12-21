@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 async function open(page: Page) {
   await page.addInitScript(() =>
@@ -74,6 +75,30 @@ test("GUX-37–42 transfer two cuts into a clean project library and recheck sav
     expect(await restored.getByLabel("Saved mesh areas").innerText()).toEqual(
       measurements,
     );
+
+    // Drop only this snapshot's archive in the isolated import context.
+    // Neither the open Graph nor its last measurement can stand in for bytes.
+    const { project } = JSON.parse(await readFile(path, "utf8"));
+    await other.evaluate((id: string) => {
+      return new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("math3d.project-resources.v1");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("projects", "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          tx.objectStore("projects").delete(id);
+          db.close();
+        };
+      });
+    }, project.identity.id);
+    await restored.getByText("Recheck stored mesh").click();
+    await expect(restored).toContainText(
+      "Required source sidecars are missing or unverified",
+    );
+    await expect(restored.getByLabel("Mesh package review")).toHaveCount(0);
+    await expect(restored.getByLabel("Saved mesh areas")).toHaveCount(0);
     expect(requests).toEqual([]);
   } finally {
     await other.close();
