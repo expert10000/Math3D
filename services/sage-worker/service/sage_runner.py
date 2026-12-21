@@ -168,7 +168,57 @@ def _symbolic_solve(operation, params):
     )
 
 
+def _plane_curve(operation, params):
+    terms = params["curveTerms"]
+    if set(params) != {"variables", "curveTerms"} or params["variables"] != ["x", "y"] or \
+            not isinstance(terms, list) or not 1 <= len(terms) <= 45:
+        raise SageRequestError("Expected bounded plane polynomial.")
+    previous = (-1, -1)
+    for term in terms:
+        if not isinstance(term, list) or len(term) != 3 or any(type(v) is not int for v in term):
+            raise SageRequestError("Expected integer triples.")
+        i, j, c = term
+        if min(i, j) < 0 or i+j > 8 or not 1 <= abs(c) <= 1000000 or (i, j) <= previous:
+            raise SageRequestError("Invalid exponent order, degree or coefficient.")
+        previous = i, j
+    ring = PolynomialRing(QQ, ["x", "y"])
+    x, y = ring.gens()
+    f = ring(sum(c*x**i*y**j for i, j, c in terms))
+    ideal = ring.ideal([f, f.derivative(x), f.derivative(y)])
+    dimension = ideal.dimension()
+    if dimension > 0:
+        raise SageRequestError("Positive-dimensional singular locus.")
+    points = [] if dimension < 0 else ideal.variety(AA)
+    if len(points) > 64:
+        raise SageRequestError("Too many singular points.")
+    local = PolynomialRing(AA, ["u", "v"])
+    u, v = local.gens()
+    slopes = PolynomialRing(AA, "m")
+    m = slopes.gen()
+
+    def exact(value):
+        return {"value": str(value), "minimalPolynomial": str(AA(value).minpoly())}
+
+    rows = []
+    for point in points:
+        a, b = point[x], point[y]
+        shifted = local(sum(c*(u+a)**i*(v+b)**j for i, j, c in terms))
+        order = min(sum(e) for e in shifted.dict())
+        if order < 2:
+            raise SageRequestError("Invalid singularity certificate.")
+        cone = [(i, j, c) for (i, j), c in shifted.dict().items() if i+j == order]
+        poly = slopes(sum(c*m**j for i, j, c in cone))
+        rows.append({"x": exact(a), "y": exact(b), "multiplicity": int(order),
+                     "tangentCone": [[int(i), int(j), exact(c)] for i, j, c in cone],
+                     "realSlopes": [[exact(r), int(k)] for r, k in poly.roots(AA)],
+                     "verticalMultiplicity": int(order - poly.degree())})
+    return _success(operation, {"field": "QQ", "solutionField": "AA", "terms": terms,
+                                "criterion": "F=Fx=Fy=0", "points": rows})
+
+
 def _surface_calculus(operation, params):
+    if operation == "sage.symbolic.singularities" and "curveTerms" in params:
+        return _plane_curve(operation, params)
     if operation == "sage.symbolic.singularities" and "equations" in params:
         if set(params) != {"equations", "variables"}:
             raise SageRequestError("Ideal singularities require exact equations and variables fields.")
