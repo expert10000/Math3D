@@ -1,0 +1,57 @@
+import {
+  applyGraph2DAuthoring,
+  structuralHash,
+  ringSection,
+  type Graph2DDocument,
+  type Graph2DAuthoringAction,
+} from "@math3d/core";
+import type { Cut } from "../components/RingViews";
+
+export type CutSource =
+  | { kind: "ring"; cut: Cut }
+  | { kind: "fields"; f: string; g: string; bound: number };
+export type SectionLink = {
+  doc: string;
+  id: string;
+  hash: string;
+  source: CutSource;
+};
+export function recipe(source: CutSource) {
+  if (source.kind === "fields") return source;
+  const { R, r, h, branch } = source.cut;
+  return { R, r, h, branch };
+}
+export function linkStatus(
+  doc: Graph2DDocument,
+  link: SectionLink,
+  source: CutSource,
+) {
+  const target = doc.source.objects.find((o) => o.id === link.id);
+  if (doc.identity.id !== link.doc || !target) return "missing";
+  if (structuralHash(target) !== link.hash) return "edited";
+  return structuralHash(recipe(source)) === structuralHash(recipe(link.source))
+    ? "current"
+    : "stale";
+}
+export function predictLink(
+  doc: Graph2DDocument,
+  source: CutSource,
+  action: Graph2DAuthoringAction,
+): SectionLink {
+  const scene = applyGraph2DAuthoring(doc, action);
+  const object = scene.source.objects.find(
+    (o) => o.id === scene.selection.objectId,
+  );
+  if (!object) throw Error("No section created");
+  return {
+    doc: doc.identity.id,
+    id: object.id,
+    hash: structuralHash(object),
+    source,
+  };
+}
+export function cutRadius(c: Cut) {
+  const { radii } = ringSection(c.R, c.r, c.h);
+  if (!radii.length) throw Error("Plane misses the ring");
+  return radii[c.branch] ?? radii[0];
+}
