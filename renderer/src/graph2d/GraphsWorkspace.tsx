@@ -1,3 +1,6 @@
+import {GraphEvidence} from "../components/GraphEvidence";
+import {isCurrent} from "../kernel/graphExecution";
+import {graphGeneration} from "./graphProjection";
 import {GraphComputeDialog} from "./GraphComputeDialog";
 import type {Choice} from "../components/GraphRoute";
 import type {GraphReport as CalculationReport} from "../kernel/graphExecution";
@@ -3806,10 +3809,12 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     explorer:()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)},
     data:()=>{setGalleryStartCategory("Piecewise and data");setGalleryError(null);setGalleryOpen(true)}
   })
+  const computationEvidence=calculation ? <GraphEvidence report={calculation} stale={!isCurrent(calculation.source,graphGeneration(document)) || parameterPreviewActive}/> : null;
   const inspector = inspected ? <div className="graph2d-inspector">
     <InspectorNavigation key={JSON.stringify([document.identity,document.selection.objectId])}
       doc={document} preview={parameterPreviewActive} jump={jumpGraph}
       parameters={()=>routeTool("slider")} report={()=>setReportOpen(true)} services={()=>setLeftSection("services")}/>
+    {computationEvidence}
     <header data-testid="gux-properties" className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
       <strong>{inspected.label}</strong>
       <span>{inspected.probe ? `Probe (${inspected.probe.x.toPrecision(5)}, ${inspected.probe.y.toPrecision(5)})` :
@@ -5806,7 +5811,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
       {computing&&<GraphComputeDialog doc={document} close={()=>showCompute(false)} scope={{value:computeEngine,set:setComputeEngine}} onReport={setCalculation} commit={onAuthoringCommit}/>}
-      <Graph2DReport inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
+      <Graph2DReport computationEvidence={computationEvidence} inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
         singularityFocus={reportLocation?.singularity && graphReportResultCurrent(document,reportLocation) ? {resultId:reportLocation.singularity.result.id,eventId:reportLocation.singularity.inspection.event.id}:undefined} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
         onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);

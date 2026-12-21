@@ -107,8 +107,9 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
   return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
     {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
-export function Graph2DReport({ inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
+export function Graph2DReport({ computationEvidence, inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
+  computationEvidence?:import("react").ReactNode;
   inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string}|null;
   open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
@@ -321,6 +322,7 @@ export function Graph2DReport({ inspectorRange, open, document, selectionEpoch =
     }}>{["Analysis", "Compare", "Publication", "Lineage", "Registry", "Saved"].map(name =>
       <button key={name} role="tab" aria-selected={tab === name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
     <div className="graph2d-report-content">
+    {computationEvidence && <section><h3>Session calculation</h3>{computationEvidence}</section>}
     <div className="graph2d-report-filters"><label>Compute scope<select value={scope} onChange={e => setScope(e.target.value)}><option value="selected">Selected graph</option><option value="scene">Whole scene</option></select></label>
       <label>Find in report<input value={query} onChange={e => setQuery(e.target.value)} /></label></div>
     {(tab === "Analysis" || tab === "Compare") && <>

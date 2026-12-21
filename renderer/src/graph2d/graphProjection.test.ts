@@ -15,7 +15,7 @@ import { local, defaults } from "../kernel/mathRuntime";
 import { projectFunction, graphGeneration } from "./graphProjection";
 import { projectLocus } from "./graphLocus";
 import { graphReceipt, importGraphReceipt } from "./graphReceipt";
-import { graphAgreement } from "./graphAgreement";
+import { graphAgreement, projectionComparison } from "./graphAgreement";
 
 const make = () =>
   new Graph2DCommandAdapter(createEmptyGraph2DDocument("calc"));
@@ -121,8 +121,38 @@ it("GC-72 compares independent fixture jobs, verifies products and isolates wron
     );
   const good = await compare(false);
   expect(graphAgreement(good)).toContain("3 engines");
+  expect(projectionComparison(good)).toContain("Numerical agreement · 17/17");
   expect(good.rows.every((r) => r.check.status === "proven")).toBe(true);
   const bad = await compare(true);
   expect(bad.rows[2].result).toBeUndefined();
   expect(() => projectFunction(bad, bad.rows[2], source)).toThrow();
+});
+
+it("GUX-18 keeps a wrong derivative separate from missing engines and verified samples", async () => {
+  const intent = graphIntent(
+    graphPlot("x^3-3*x+1", "-2", "2"),
+    "differentiate",
+  );
+  const available = { available: true, version: "fixture" };
+  const response = await calculateGraph(
+    intent,
+    { source, current: () => source },
+    { ...defaults, offline: false },
+    { ...local, sage: available, wolfram: available },
+    {
+      probe: async () => available,
+      cancel: async () => {},
+      run: async (p) => (p === "sage" ? ["-6/2", "0", "3"] : ["-3", "0", "4"]),
+    },
+    new AbortController().signal,
+    true,
+  );
+  expect(response.rows.map((r) => r.check.status)).toEqual([
+    "proven",
+    "proven",
+    "discrepant",
+  ]);
+  expect(graphAgreement(response)).toMatch(/Discrepancy/);
+  expect(response.rows[2].result).toBeUndefined();
+  expect(projectionComparison(response)).toContain("17/17");
 });

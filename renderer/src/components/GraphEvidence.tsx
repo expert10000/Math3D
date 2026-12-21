@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+import {
+  graphAgreement,
+  projectionComparison,
+} from "../graph2d/graphAgreement";
+import { useMemo, type ReactNode } from "react";
 import type { GraphReport, GraphRow } from "../kernel/graphExecution";
 export function GraphEvidence({
   report,
@@ -10,6 +14,10 @@ export function GraphEvidence({
   actions?: (row: GraphRow) => ReactNode;
 }) {
   const { intent, source, rows } = report;
+  const sample = useMemo(
+    () => (stale ? null : projectionComparison(report)),
+    [report, stale],
+  );
   return (
     <div className="calc-evidence" data-testid="graph-evidence">
       <strong>
@@ -20,6 +28,15 @@ export function GraphEvidence({
         Real x ∈ [{intent.input.lo}, {intent.input.hi}] · revision{" "}
         {source.revision}
       </div>
+      {!stale && rows.length > 1 && (
+        <p>
+          {graphAgreement(report)} ·{" "}
+          {rows.filter((r) => r.result && !r.imported).length}/
+          {rows.filter((r) => !r.imported).length} live checks proven
+          <br />
+          {sample}
+        </p>
+      )}
       <div style={{ overflowX: "auto" }}>
         <table>
           <thead>
