@@ -30,3 +30,17 @@ test("MK-I130–133 compare a box and reject an open shell", async ({page}) => {
   await expect(panel.getByTestId("closed-slice-volume")).toHaveText("Unavailable");
   await expect(panel.getByLabel("Closed mesh selected slab")).toHaveCount(0);
 });
+test("GC-115–120 plot a separate closed mesh cumulative snapshot in Graph", async ({page})=>{
+  const panel=await openClosedMesh(page,true);
+  await panel.getByLabel("Closed mesh slab count").selectOption("16");
+  await panel.getByRole("button",{name:"Check closed mesh"}).click();
+  await panel.getByLabel("Closed mesh profile quantity").selectOption("cumulative");
+  await expect(panel.getByTestId("closed-mesh-sample")).toHaveCount(16);
+  await panel.getByLabel("Closed mesh selected slab").fill("16");
+  await expect(panel.getByRole("region",{name:"Closed mesh profile"})).toContainText("24 · Cumulative volume");
+  await panel.getByRole("button",{name:"Plot closed mesh profile in Graph"}).click();
+  await expect(panel).toContainText("Closed mesh profile added to Graph");
+  const d=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Download mesh profile CSV"}).click();
+  expect((await d).suggestedFilename()).toBe("closed-mesh-profile.csv");
+});
