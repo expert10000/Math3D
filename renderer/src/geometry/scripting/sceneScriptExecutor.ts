@@ -199,6 +199,8 @@ export const executeSceneCommands = (
       if (!objectMap.has(candidate) && !datasetIds.has(candidate)) return candidate;
     }
   };
+  // Resolve anonymous adds for recorded replay without modifying the parser's source.
+  const generated = new Map<number, string>();
   const lines = new Set([...commandsByLine.keys(), ...parseDiagnosticByLine.keys()]);
 
   for (const line of [...lines].sort((a,b)=>a-b)) {
@@ -222,6 +224,7 @@ export const executeSceneCommands = (
         return fail(createSceneScriptDiagnostic(command.line, "unknown-object-type", `unknown object type '${command.objectType}'`));
       }
       const id = command.id || nextGeneratedId();
+      if (!command.id) generated.set(line, id);
       if (objectMap.has(id) || datasetIds.has(id)) {
         return fail(createSceneScriptDiagnostic(command.line, "duplicate-object-id", `id '${id}' already exists`));
       }
@@ -279,7 +282,9 @@ export const executeSceneCommands = (
   const nextObjects = Array.from(objectMap.values(), constrainSpherePlaneContact);
   return {
     ok: true,
-    commands: parsed.commands,
+    commands: generated.size ? parsed.commands.map(c =>
+      c.kind === "add" && generated.has(c.line) ? { ...c, id: generated.get(c.line)! } : c
+    ) : parsed.commands,
     diagnostics: [],
     objects: nextObjects,
     selectedObjectId: selectedId ?? nextObjects[0]?.id ?? null,

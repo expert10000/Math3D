@@ -1,6 +1,6 @@
 import {chsh,measurePair,optimalCHSH,pairEntanglement,type BellSettings} from "./bellCorrelations";
 import {pairMoments} from "./pairTomography";
-import {inspectDensity} from "./quantumDensity";
+import {densityFromState,inspectDensity} from "./quantumDensity";
 import {hermitianSpectrum,type SpectralScalar as Z} from "./spectralDynamics";
 import {type Matrix,conj,mul,pauli,sum,identity} from "./qubitTools";
 
@@ -111,6 +111,7 @@ function power(x:Value,n:number){
   return result;
 }
 function call(name:string,args:Value[]):Value{
+  if(name==="M3DDensityMatrix"&&args.length===1)return {matrix:densityFromState(vector(args[0])).matrix};
   const [x,y]=args;
   if(name==="M3DCNOT"&&!args.length)return {matrix:qubitGateMatrix(2,{gate:"CNOT",control:0,target:1})};
   if(args.length===2)switch(name){

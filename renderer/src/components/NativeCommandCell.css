@@ -41,3 +41,8 @@
 .command-help {font-size:13px;margin:6px 0 12px}
 .command-help > div {margin-block:5px}
 .native-cell details pre {max-height:240px;overflow:auto;white-space:pre-wrap}
+
+.scientific-result { min-width: 0; overflow-wrap: anywhere; }
+.scientific-result dl { max-height: 18rem; overflow: auto; }
+.scientific-result dt { font-weight: 600; }
+.scientific-result dd { margin: 0 0 .45rem; font-variant-numeric: tabular-nums; }
