@@ -1,0 +1,8 @@
+.construction-review .construction-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin:12px 0}
+.construction-review article {padding:14px;background:light-dark(#e4eef6,#223b50);border-radius:8px}
+.construction-review h3 {margin:0;font-size:16px}
+.construction-review table {width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0 16px}
+.construction-review th,.construction-review td {text-align:left;padding:6px;border-bottom:1px solid #879aad66;vertical-align:top}
+.construction-review summary {cursor:pointer;font-weight:600}
+.construction-review pre {margin:4px 0;white-space:pre-wrap}
+.construction-review input {max-width:100%}

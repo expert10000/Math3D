@@ -1,0 +1,44 @@
+.surface-mesh-study {
+  max-width: 580px;
+  padding: 10px;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.surface-mesh-study .sms-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px;
+}
+.surface-mesh-study .sms-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 16px;
+}
+.surface-mesh-study svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+.surface-mesh-study label {
+  display: grid;
+  gap: 3px;
+}
+.surface-mesh-study i {
+  display: inline-block;
+  width: 50px;
+  height: 8px;
+  background: linear-gradient(90deg, #ac4514, #f6f7fa, #1585a4);
+}
+.surface-mesh-study .sms-trend {
+  max-width: 380px;
+  cursor: pointer;
+}
+.surface-mesh-study text {
+  font-size: 10px;
+  fill: currentColor;
+  text-anchor: middle;
+}
+.surface-mesh-study button[aria-pressed="true"] {
+  outline: 2px solid #219ca5;
+}
