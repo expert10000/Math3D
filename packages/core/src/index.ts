@@ -466,3 +466,5 @@ export * from "./adaptiveVolume";
 export * from "./closedMesh";
 
 export * from "./closedMesh";
+
+export * from "./closedMeshReference";

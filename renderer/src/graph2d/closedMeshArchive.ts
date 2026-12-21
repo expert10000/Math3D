@@ -6,14 +6,8 @@ import { profileMetrics, type ProfileMetric } from "./profileMetrics";
 export const maxClosedArchiveBytes = 2500000;
 const method = "math3d.closed-mesh-volume/1";
 export type ClosedMeshView = { mesh:MeshInput; report:ClosedMeshVolume; index:number; metric:ProfileMetric };
-// Fixed little-endian numeric bytes: two counts, Float64 coordinates, Uint32 indices.
-export function closedMeshBytes(mesh:SliceMesh) {
-  const {positions:p,indices:f}=meshInput(mesh), bytes=new Uint8Array(8+8*p.length+4*f.length), view=new DataView(bytes.buffer);
-  view.setUint32(0,p.length,true); view.setUint32(4,f.length,true);
-  p.forEach((v,i)=>view.setFloat64(8+8*i,v,true));
-  f.forEach((v,i)=>view.setUint32(8+8*p.length+4*i,v,true));
-  return bytes;
-}
+export { closedMeshBytes } from "../../../packages/core/src/closedMeshReference";
+import { closedMeshBytes } from "../../../packages/core/src/closedMeshReference";
 export function readClosedMeshBytes(bytes:Uint8Array) {
   if(bytes.length<8 || bytes.length>360008) throw Error("Invalid mesh byte length");
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength), p=v.getUint32(0,true), f=v.getUint32(4,true);
