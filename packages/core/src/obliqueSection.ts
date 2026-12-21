@@ -78,8 +78,9 @@ export function obliqueSection(
   signal?: AbortSignal,
 ) {
   const frame = sectionFrame(normal, distance);
+  const projected = projectSectionMesh(mesh, frame, signal);
   const { paths, branched, coplanar, isolated } = sliceContours(
-    projectSectionMesh(mesh, frame, signal),
+    projected,
     0,
     "z",
     signal,
@@ -90,6 +91,16 @@ export function obliqueSection(
     paths.reduce((n, p) => n + p.vertices.length, 0) > 50000
   )
     throw Error("Section exceeds contour budget");
+  // A supporting plane can touch a closed mesh along a ring of edges.
+  // There is no material inside that ring. Boundary edges of an open
+  // cylinder have only one incident face and retain their enclosed areas.
+  const contact =
+    closed.length > 0 &&
+    closed.length === paths.length &&
+    !coplanar &&
+    !branched &&
+    !isolated &&
+    supportingEdges(projected);
   const contours = paths.map((p, i) => {
     signal?.throwIfAborted();
     const depth = p.closed
@@ -98,6 +109,7 @@ export function obliqueSection(
       : null;
     return {
       ...p,
+      area: contact ? 0 : p.area,
       id: i,
       depth,
       world: p.vertices.map((v) => sectionWorld(frame, v)),
@@ -110,9 +122,11 @@ export function obliqueSection(
         ? "empty"
         : paths.length !== closed.length
           ? "open"
-          : "closed";
+          : contact
+            ? "contact"
+            : "closed";
   const area =
-    status === "empty"
+    status === "empty" || status === "contact"
       ? 0
       : status === "closed"
         ? contours.reduce((a, p) => a + (p.depth! % 2 ? -1 : 1) * p.area!, 0)
@@ -131,3 +145,25 @@ export function obliqueSection(
   };
 }
 export type ObliqueSection = ReturnType<typeof obliqueSection>;
+
+function supportingEdges({ positions, indices }: SliceMesh) {
+  let sign = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const z = positions[3 * indices[i] + 2];
+    if (!z) continue;
+    if (sign !== 0 && Math.sign(z) !== sign) return false;
+    sign = Math.sign(z);
+  }
+  const uses = new Map<number, number>();
+  const stride = positions.length / 3;
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = indices[i + j],
+        b = indices[i + ((j + 1) % 3)];
+      if (positions[3 * a + 2] || positions[3 * b + 2]) continue;
+      const k = Math.min(a, b) * stride + Math.max(a, b);
+      uses.set(k, (uses.get(k) ?? 0) + 1);
+    }
+  }
+  return uses.size > 0 && [...uses.values()].every((n) => n === 2);
+}
