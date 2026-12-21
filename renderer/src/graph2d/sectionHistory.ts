@@ -4,6 +4,8 @@ export type History = {
   steps: CutSource[];
   index: number;
   link?: SectionLink;
+  links?: SectionLink[];
+  evidence?: import("../components/SectionLab").SectionEvidence;
 };
 export function validSection(s: CutSource) {
   if (!s) return false;
@@ -52,19 +54,59 @@ export function restoreSection(raw: string, doc: string): History {
     !t.steps[t.index]
   )
     throw Error("Invalid section history");
-  const l = t.link;
   if (
-    l !== undefined &&
-    (!l ||
+    t.links !== undefined &&
+    (!Array.isArray(t.links) ||
+      t.links.length > 12 ||
+      new Set(t.links.map((l) => l.id)).size !== t.links.length)
+  )
+    throw Error("Invalid section set");
+  for (const l of [
+    ...(t.links ?? []),
+    ...(t.link === undefined ? [] : [t.link]),
+  ]) {
+    const v = l?.visit;
+    if (
+      !l ||
       l.doc !== doc ||
       typeof l.id !== "string" ||
       typeof l.hash !== "string" ||
-      !validSection(l.source))
+      !validSection(l.source) ||
+      (v !== undefined &&
+        (!v ||
+          typeof v.key !== "string" ||
+          !Number.isInteger(v.count) ||
+          v.count < 1 ||
+          !Array.isArray(v.point) ||
+          v.point.length !== 2 ||
+          !v.point.every(Number.isFinite) ||
+          ![v.closed, v.clipped, v.reverse].every(
+            (b) => typeof b === "boolean",
+          )))
+    )
+      throw Error("Invalid Graph link");
+  }
+  if (
+    t.evidence &&
+    (!Array.isArray(t.evidence.rows) ||
+      typeof t.evidence.source !== "string" ||
+      typeof t.evidence.recordedAt !== "string")
   )
-    throw Error("Invalid Graph link");
+    throw Error("Invalid evidence");
   return t;
 }
 export function recordSection(t: History, next: CutSource): History {
   const steps = [...t.steps.slice(0, t.index + 1), next].slice(-60);
   return { ...t, steps, index: steps.length - 1 };
+}
+
+export function allLinks(h: History) {
+  const rest = h.links ?? [];
+  return h.link ? [...rest.filter((l) => l.id !== h.link!.id), h.link] : rest;
+}
+export function activate(h: History, link: SectionLink | undefined): History {
+  const links = allLinks(h).filter((l) => l.id !== (link ?? h.link)?.id);
+  if (links.length >= 12 && link)
+    throw Error("A study supports up to twelve sections");
+  return { ...h, links, link };
 }
