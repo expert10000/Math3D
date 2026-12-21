@@ -1,3 +1,4 @@
+import { MAX_PROJECT_PACKAGE_BYTES } from "../projects/projectResources";
 import { commitProjectResources } from "../projects/projectResourceArchive";
 import {
   projectPayloadKey,
@@ -48,6 +49,32 @@ export function MeshTransfer({
       lock(false);
     }
   }
+  async function review(file: File) {
+    lock(true);
+    set(undefined);
+    tell("");
+    try {
+      if (file.size > MAX_PROJECT_PACKAGE_BYTES)
+        throw Error("Package exceeds the project size limit");
+      const raw = await file.text();
+      set({ raw, data: inspectRingPackage(raw) });
+      tell("Review complete. Save explicitly to add this project.");
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
+  function download(raw: string) {
+    const url = URL.createObjectURL(
+      new Blob([raw], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ring-section.math3d.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
   function prepare() {
     set(undefined);
     try {
@@ -70,7 +97,20 @@ export function MeshTransfer({
       <button type="button" disabled={busy} onClick={prepare}>
         Prepare mesh package
       </button>
-      {data && (
+      <label>
+        Review mesh package
+        <input
+          type="file"
+          disabled={busy}
+          accept=".json,application/json"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void review(f);
+          }}
+        />
+      </label>
+      {data && preview && (
         <section aria-label="Mesh package review">
           <h4>{data.project.metadata.title}</h4>
           <p>
@@ -78,6 +118,9 @@ export function MeshTransfer({
             triangles · {data.meshBytes} bytes of mesh data
           </p>
           <MeasuredCuts data={data} />
+          <button type="button" onClick={() => download(preview.raw)}>
+            Export mesh package
+          </button>
           <button type="button" disabled={busy} onClick={() => void save(data)}>
             Save package in Projects
           </button>
