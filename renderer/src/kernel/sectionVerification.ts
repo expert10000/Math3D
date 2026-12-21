@@ -25,6 +25,31 @@ export function radiusComparison(
         : "mismatch",
   }));
 }
+
+type SectionVerificationRow = {
+  provider: "sage" | "wolfram";
+  version: string;
+  quantity: "discriminant";
+  precision: "exact rational";
+  domain: "real";
+  radii: ReturnType<typeof radiusComparison>;
+} & (
+  | {
+      status: "match" | "mismatch";
+      value: string;
+      job: string;
+      radiusJob?: string;
+      reason?: string;
+    }
+  | {
+      status: "unverified";
+      reason: string;
+      value?: never;
+      job?: never;
+      radiusJob?: never;
+    }
+);
+
 export async function verifySection(
   r: number,
   h: number,
@@ -53,7 +78,7 @@ export async function verifySection(
     ],
   };
   const rows = await Promise.all(
-    (["sage", "wolfram"] as const).map(async (provider) => {
+    (["sage", "wolfram"] as const).map(async (provider): Promise<SectionVerificationRow> => {
       const pinned = { ...policy, provider, verify: false, fallback: false };
       const unavailable = radiusComparison(
         R ?? 0,
@@ -66,7 +91,7 @@ export async function verifySection(
         quantity: "discriminant",
         precision: "exact rational",
         domain: "real",
-      };
+      } as const;
       try {
         const { primary } = await executeMath(
           request,
@@ -83,7 +108,7 @@ export async function verifySection(
           value,
           status: value === reference ? "match" : "mismatch",
           job: primary.jobId,
-        };
+        } as const;
         if (!check || !check.exact.radii.length)
           return { ...result, radii: [] };
         try {
