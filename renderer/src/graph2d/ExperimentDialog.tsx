@@ -1,3 +1,5 @@
+import { PlanarLab } from "./PlanarLab";
+import { radialIsosurface } from "./radialIsosurface";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   type Graph2DDocument,
@@ -138,6 +140,49 @@ export function ExperimentDialog({
             </button>
           )}
         </div>
+        {data.kind === "rotation" && (
+          <div>
+            {data.r <= 2 ? (
+              <details className="gux-lab">
+                <summary>Explore XY field and streamline</summary>
+                <p>
+                  Seeded at ({data.r}, 0). This editable, unitless view follows
+                  the field forward. Reversing the integration direction leaves
+                  the field unchanged.
+                </p>
+                <PlanarLab
+                  key={run.hash}
+                  initialSeed={[data.r, 0]}
+                  scope={"rotation." + run.hash}
+                  commit={commit}
+                />
+              </details>
+            ) : (
+              <p>Use a radius up to 2 for the planar field view.</p>
+            )}
+            <p>
+              Separate scalar example · speed of (x,y,z) at 1 m/s. The
+              rotational field has cylindrical speed levels.
+            </p>
+            {openMesh ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void perform(() => {
+                    const promoted = radialIsosurface();
+                    openMesh(promoted.adapter.mesh());
+                    close();
+                  })
+                }
+              >
+                Open verified sphere mesh
+              </button>
+            ) : (
+              <small>Mesh requires the full workspace.</small>
+            )}
+          </div>
+        )}
         {data.kind === "ring" && (
           <small>
             Revolve around Y. Select the matching Graph profile and rerun before

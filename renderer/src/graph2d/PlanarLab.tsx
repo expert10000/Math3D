@@ -7,7 +7,9 @@ const fmt = (x: number) => String(+x.toPrecision(5));
 export function PlanarLab({
   commit,
   scope,
+  initialSeed,
 }: {
+  initialSeed?: XY;
   scope: string;
   commit?: (a: Graph2DAuthoringAction) => void;
 }) {
@@ -15,7 +17,7 @@ export function PlanarLab({
   const [init] = useState(() => readLab(key));
   const [p, P] = useState<string>(init?.p ?? "-y"),
     [q, Q] = useState<string>(init?.q ?? "x"),
-    [seed, place] = useState<XY>(init?.seed ?? [1, 0]),
+    [seed, place] = useState<XY>(init?.seed ?? initialSeed ?? [1, 0]),
     [index, pick] = useState<number>(init?.index ?? 0),
     [message, tell] = useState("");
   const { status, raw } = useLabStorage(key, {
