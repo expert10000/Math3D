@@ -463,3 +463,4 @@ export * from "./obliqueSection";
 export * from "./planeStudy";
 export * from "./sectionVolume";
 export * from "./adaptiveVolume";
+export * from "./closedMesh";
