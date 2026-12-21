@@ -21,3 +21,17 @@ Each final area is multiplied by its own width. Missing final areas withhold the
 ## Acceptance
 
 Run `node tools/math/curveAcceptance.mjs` and the production browser cases in `tests/kernel-web/adaptive-slab.spec.ts`. Preserve the command inventory, uniform midpoint tests and earlier transfer tests. Record the tree and runtime alongside measurements. Offline browser replay requires a client that has already loaded.
+
+### Which volume is the reference?
+
+The built-in sphere and ring fixtures have consistently oriented triangles. The regression test sums signed tetrahedron volumes over those triangles as an independent mesh reference. It also compares the estimates with the smooth formulas. The mesh reference assumes a closed, consistently wound primitive. It does not validate imported meshes.
+
+The local experiment used Sphere[3] and Torus[3,1], axial, transverse and (1,1,1) normals, grids 16, 32 and 64, 16 seed slabs and a 12% threshold. For each of the 18 inputs the test compared budgets 48 and 128 with the seed estimate.
+
+| Comparison | Observation over 36 runs |
+|---|---|
+| Mean absolute relative error against the triangulation | 0.360% before refinement and 0.111% after |
+| Closer to the mesh volume | 33 runs |
+| Closer to the smooth volume | 5 runs |
+
+Coarse midpoint sampling can partly cancel the error of a polygonal approximation. When the smooth solid is the target, increase the mesh resolution as well. These observations apply only to the fixture matrix.

@@ -58,3 +58,56 @@ it("N146 exposes adaptive volume with bounded input", () => {
       runLanguageCommand(command.replace("16,48,0.12", invalid)),
     ).toThrow();
 });
+
+// Independent reference for the two closed, consistently oriented fixture meshes.
+// This signed tetrahedron sum assumes that winding and closure are already known.
+function fixtureVolume({
+  indices: f,
+  positions: p,
+}: ReturnType<typeof sectionSurface>) {
+  let signed = 0;
+  for (let j = 0; j < f.length; j += 3) {
+    const a = 3 * f[j],
+      b = 3 * f[j + 1],
+      c = 3 * f[j + 2];
+    signed +=
+      p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) +
+      p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) +
+      p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  return Math.abs(signed) / 6;
+}
+it("GUX60 measures refinement against the actual triangulation as well as the smooth reference", () => {
+  let initial = 0,
+    refined = 0,
+    comparisons = 0;
+  for (const source of ["Sphere[3]", "Torus[3,1]"]) {
+    const exact = source === "Sphere[3]" ? 36 * Math.PI : 6 * Math.PI ** 2;
+    for (const grid of [16, 32, 64]) {
+      const mesh = sectionSurface(source, grid),
+        poly = fixtureVolume(mesh);
+      expect(Math.abs(poly / exact - 1)).toBeLessThan(0.06);
+      for (const direction of [
+        [0, 0, 1],
+        [1, 0, 0],
+        [1, 1, 1],
+      ] as const) {
+        for (const budget of [48, 128]) {
+          const v = adaptiveVolume(mesh, [...direction], 16, budget, 0.12);
+          expect(v.evaluations).toBeLessThanOrEqual(budget);
+          expect(v.rows.reduce((sum, r) => sum + r.width, 0)).toBeCloseTo(
+            2 * v.extent,
+            10,
+          );
+          expect(v.absoluteError).toBeCloseTo(Math.abs(v.volume! - exact), 9);
+          initial += Math.abs(v.coarse! / poly - 1);
+          refined += Math.abs(v.volume! / poly - 1);
+          comparisons++;
+        }
+      }
+    }
+  }
+  expect(comparisons).toBe(36);
+  expect(refined / comparisons).toBeLessThan(0.002);
+  expect(refined).toBeLessThan(initial);
+}, 60000);
