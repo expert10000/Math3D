@@ -148,7 +148,7 @@ export function planLanguage(
   }
   const functions = new Set(sessionFunctions);
   const localSets = new Set<SyntaxNode>();
-  function walk(n: SyntaxNode, depth: number, held = false) {
+  function walk(n: SyntaxNode, depth: number, held = false, parent?: SyntaxNode) {
     span = n.span;
     work += 1 + n.args.length;
     memory += 160 + 2 * n.text.length;
@@ -286,6 +286,10 @@ export function planLanguage(
           rule.args[0].text !== "x"
         )
           issue("LANG005", "Use a single x -> value rule", rule.span);
+      } else if (head === "M3DSaddle" && parent?.kind === "call" &&
+          parent.text === "M3DSurfaceMeshStudy" && parent.args[0] === n) {
+        // A chart descriptor only. Its argument still goes through the normal tree checks.
+        if (n.args.length !== 1) issue("LANG002", "Expected one saddle coefficient");
       } else if (!entry?.handler && entry?.program !== "session") {
         effect = "prohibited";
         issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
@@ -429,7 +433,7 @@ export function planLanguage(
       output += 160 + head.length * 2;
       check();
     }
-    for (const arg of n.args) walk(arg, depth + 1, hold);
+    for (const arg of n.args) walk(arg, depth + 1, hold, n);
   }
   try {
     for (const k of Object.keys(planLimits) as (keyof typeof planLimits)[])

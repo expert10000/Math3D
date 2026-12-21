@@ -53,6 +53,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DPrincipalCurvatures | M3DPrincipalCurvatures[surface,{u,v}] | surfaceStudy | — |  | executable example |
 | native.v1.M3DGaussianCurvature | M3DGaussianCurvature[surface,{u,v}] | surfaceStudy | — |  | executable example |
 | native.v1.M3DGeodesic | M3DGeodesic[surface,{u,v},{du,dv},duration] | surfaceStudy | — |  | executable example |
+| native.v1.M3DSurfaceMeshStudy | M3DSurfaceMeshStudy[surface,side] | surfaceStudy | — |  | executable example |
 | native.v1.M3DMeshFrom | M3DMeshFrom[surface,side] | surfaceStudy | — |  | executable example |
 | native.v1.M3DRefine | M3DRefine[surface,side] | surfaceStudy | — |  | executable example |
 | native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | surfaceStudy | — |  | executable example |

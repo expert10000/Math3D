@@ -1,3 +1,4 @@
+import { surfaceMeshStudy, surfaceMeshExamples } from "./surfaceMeshStudy";
 import { parseSessionProgram, LanguageError, type SyntaxNode } from "./languageParser";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { constant } from "./nativePlotSyntax";
@@ -25,6 +26,7 @@ export const studyCommands = new Map<string, [string, string, number]>([
     "M3DGeodesic",
     ["M3DGeodesic[surface,{u,v},{du,dv},duration]", "M3DGeodesic[" + chart + ",{1/2,1/2},{1/10,0},1]", 4],
   ],
+  ["M3DSurfaceMeshStudy", ["M3DSurfaceMeshStudy[surface,side]", surfaceMeshExamples[0], 2]],
   ["M3DMeshFrom", ["M3DMeshFrom[surface,side]", "M3DMeshFrom[" + chart + ",9]", 2]],
   ["M3DRefine", ["M3DRefine[surface,side]", "M3DRefine[" + chart + ",17]", 2]],
   ["M3DMeshQuality", ["M3DMeshQuality[surface,side]", "M3DMeshQuality[" + chart + ",17]", 2]],
@@ -35,6 +37,14 @@ export function surfaceStudy(source: string, signal?: AbortSignal): ScientificVa
   const parsed = parseSessionProgram(source);
   const n = parsed.root.args[0],
     head = n.text;
+  if (head === "M3DSurfaceMeshStudy") {
+    const { report, document } = surfaceMeshStudy(source, signal);
+    const last = report.summary[report.summary.length - 1];
+    return { kind: "Scientific", head, precision: "binary64", data: report,
+      evidence: { identity: document.identity, alignment: "same-parameter-vertex", mesh: "float32" },
+      display: report.source + " · " + last.faces + " triangles · K RMSE " + last.rmseK.toPrecision(4) +
+        " · H RMSE " + last.rmseH.toPrecision(4) + " · " + report.common + " common probes" };
+  }
   const [body, arg, velocity, duration] = n.args;
   if (
     parsed.root.args.length !== 1 ||
