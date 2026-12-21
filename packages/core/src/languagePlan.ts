@@ -286,6 +286,9 @@ export function planLanguage(
           rule.args[0].text !== "x"
         )
           issue("LANG005", "Use a single x -> value rule", rule.span);
+      } else if (head === "Torus" && parent?.kind === "call" &&
+          ["M3DPlaneSection","M3DSectionSweep"].includes(parent.text) && parent.args[0] === n) {
+        if (n.args.length !== 2) issue("LANG002", "Expected a major and a tube radius");
       } else if (head === "M3DSaddle" && parent?.kind === "call" &&
           parent.text === "M3DSurfaceMeshStudy" && parent.args[0] === n) {
         // A chart descriptor only. Its argument still goes through the normal tree checks.

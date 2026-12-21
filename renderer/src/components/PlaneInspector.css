@@ -1,0 +1,51 @@
+.plane-study {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 0.5rem;
+}
+.plane-study summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plane-views,
+.plane-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 0.6rem;
+  margin: 0.5rem 0;
+}
+.plane-views figure {
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid #8396a655;
+  border-radius: 0.6rem;
+  text-align: center;
+}
+.plane-views svg {
+  width: 100%;
+  display: block;
+  max-height: 285px;
+}
+.plane-study input,
+.plane-study select {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.plane-study input[type="range"] {
+  display: block;
+  width: 100%;
+}
+.plane-study th,
+.plane-study td {
+  text-align: right;
+  padding: 0.25rem 0.5rem;
+}
+.plane-study button[aria-pressed="true"] {
+  border-color: #df791c;
+  box-shadow: inset 0 -2px #df791c;
+}
+.plane-study code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

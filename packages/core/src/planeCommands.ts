@@ -1,0 +1,107 @@
+import { parseLanguage, type SyntaxNode } from "./languageParser";
+import { constant } from "./nativePlotSyntax";
+import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
+import type { SectionVector } from "./obliqueSection";
+
+export const planeCommands = new Map<string, [string, string, number, string]>([
+  [
+    "M3DPlaneSection",
+    [
+      "surface,normal,distance",
+      "Sphere[3],{1,1,1},2",
+      3,
+      "Mesh contours in the plane with signed unit-normal offset",
+    ],
+  ],
+  [
+    "M3DSectionArea",
+    [
+      "section",
+      "M3DPlaneSection[Torus[3,1],{0,0,1},0]",
+      1,
+      "Even-odd area for simple closed contours",
+    ],
+  ],
+  [
+    "M3DSectionLength",
+    [
+      "section",
+      "M3DPlaneSection[Sphere[2],{1,0,0},0]",
+      1,
+      "Total polygonal length",
+    ],
+  ],
+  [
+    "M3DSectionContours",
+    [
+      "section",
+      "M3DPlaneSection[Torus[3,1],{1,0,0},0]",
+      1,
+      "World-space contour vertices",
+    ],
+  ],
+  [
+    "M3DSectionSweep",
+    [
+      "surface,normal,{min,max,step}",
+      "Sphere[2],{0,0,1},{-3,3,0.1}",
+      3,
+      "At most 129 offsets on a 32 by 32 mesh",
+    ],
+  ],
+]);
+export function planeCommand(source: string, signal?: AbortSignal) {
+  const { tokens, root } = parseLanguage(source),
+    n = root.args[0];
+  const node = n.args.length === 1 ? n.args[0] : n;
+  if (
+    node.kind !== "call" ||
+    node.args.length !== 3 ||
+    node.text !==
+      (n.text === "M3DSectionSweep" ? "M3DSectionSweep" : "M3DPlaneSection")
+  )
+    throw Error("Expected a plane section expression");
+  const [surface, direction, h] = node.args;
+  const num = (a: SyntaxNode) =>
+    constant(
+      tokens
+        .filter((t) => t.start >= a.span.start && t.end <= a.span.end)
+        .map((t) => t.text),
+    );
+  const vector = (a: SyntaxNode) => {
+    if (a.kind !== "list" || a.args.length !== 3)
+      throw Error("Use a vector with three entries");
+    return a.args.map(num) as SectionVector;
+  };
+  const normal = vector(direction),
+    mesh = sectionSurface(
+      source.slice(surface.span.start, surface.span.end),
+      32,
+      signal,
+    );
+  if (n.text === "M3DSectionSweep")
+    return sectionSweep(mesh, normal, vector(h), signal);
+  const cut = measurePlane(mesh, normal, num(h), signal);
+  if (n.text === "M3DSectionArea" || n.text === "M3DSectionLength") {
+    const x = n.text === "M3DSectionArea" ? cut.area : cut.length;
+    if (x === null)
+      throw Error("Measurement undefined for " + cut.status + " section");
+    return x;
+  }
+  if (n.text === "M3DSectionContours")
+    return cut.contours.map(({ id, closed, world }) => ({ id, closed, world }));
+  const { contours, ...summary } = cut;
+  return {
+    ...summary,
+    source: mesh.source,
+    side: mesh.side,
+    contours: contours.map(({ id, length, area, closed, depth, vertices }) => ({
+      id,
+      length,
+      area,
+      closed,
+      depth,
+      samples: vertices.length,
+    })),
+  };
+}

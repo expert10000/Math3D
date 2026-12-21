@@ -34,6 +34,12 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DSurfaceIntersection | M3DSurfaceIntersection[f,g,bound,n] | science | — |  | executable example |
 | native.v1.M3DRingSection | M3DRingSection[R,r,h] | science | — |  | executable example |
 | native.v1.M3DConvergenceStudy | M3DConvergenceStudy[R,r,h] | science | — |  | executable example |
+| native.v1.M3DMeshSection | M3DMeshSection[R,r,h] | science | — |  | executable example |
+| native.v1.M3DPlaneSection | M3DPlaneSection[surface,normal,distance] | science | — |  | executable example |
+| native.v1.M3DSectionArea | M3DSectionArea[section] | science | — |  | executable example |
+| native.v1.M3DSectionLength | M3DSectionLength[section] | science | — |  | executable example |
+| native.v1.M3DSectionContours | M3DSectionContours[section] | science | — |  | executable example |
+| native.v1.M3DSectionSweep | M3DSectionSweep[surface,normal,{min,max,step}] | science | — |  | executable example |
 | native.v1.M3DCubicStudy | M3DCubicStudy[a,b,x,y] | science | — |  | executable example |
 | native.v1.M3DRotationStudy | M3DRotationStudy[radius,orientation,n] | science | — |  | executable example |
 | native.v1.M3DRingProfile | M3DRingProfile[R,r,n] | science | — |  | executable example |
