@@ -1,3 +1,4 @@
+import { torusMeshStudy } from "./torusMeshStudy";
 import { torusSweep } from "./languageSweep";
 import { createMathematicalAssumptions } from "./mathematicalAssumptions";
 import { parseMathematicalExpression, formatMathematicalExpression } from "./mathematicalParser";
@@ -20,6 +21,7 @@ function invalidEntry(): never {
 }
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DTorusMeshStudy", ["R,r,n", "3,1,16", 3, "Atlas ring torus, R/r ≤ 100, n = 8, 16, 32 or 64 per axis"]],
   ["M3DTorusSweep", ["minR,maxR,r,count", "1,4,1,7", 4, "Linear major radii, 2–256 rows, length units"]],
   ...["Grad", "Div", "Curl", "Laplacian"].map((head): [string, [string, string, number, string]] => [
     head,
@@ -143,6 +145,19 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DTorusMeshStudy": {
+      const study = torusMeshStudy(num(0), num(1), num(2), signal);
+      const last = study.levels[study.levels.length - 1];
+      return {
+        ...result(study, {
+          method: "periodic triangles / barycentric area / oriented volume / angle defect",
+          coordinates: "binary32",
+          units: { area: "u^2", volume: "u^3", curvature: "u^-2" },
+        }),
+        display: last.faces + " triangles · χ = " + last.chi + " · area ≈ " + last.area.toPrecision(7) +
+          " · volume ≈ " + last.volume.toPrecision(7),
+      };
+    }
     case "M3DTorusSweep": {
       const data = torusSweep(num(0), num(1), num(2), num(3), signal);
       return {

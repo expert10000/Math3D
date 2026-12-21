@@ -26,6 +26,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Linked operation | Fixture IDs | Validation |
 | --- | --- | --- | --- | --- | --- |
+| native.v1.M3DTorusMeshStudy | M3DTorusMeshStudy[R,r,n] | science | — |  | executable example |
 | native.v1.M3DTorusSweep | M3DTorusSweep[minR,maxR,r,count] | science | — |  | executable example |
 | native.v1.Grad | Grad[field,{x,y,z}] | science | — |  | executable example |
 | native.v1.Div | Div[field,{x,y,z}] | science | — |  | executable example |
