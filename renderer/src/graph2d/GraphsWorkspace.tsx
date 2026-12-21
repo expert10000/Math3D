@@ -5820,7 +5820,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
-      {sectionOpen&&<SectionDialog key={document.identity.id} doc={document} commit={onAuthoringCommit} select={onSelectionCommit} promote={onPromotionCreate} close={()=>setSectionOpen(false)}/>}
+      {sectionOpen&&<SectionDialog project={project} undo={onUndo} key={document.identity.id} doc={document} commit={onAuthoringCommit} select={onSelectionCommit} promote={onPromotionCreate} close={()=>setSectionOpen(false)}/>}
       {experiments&&<ExperimentDialog doc={document} initial={latestExperiment?.command} commit={onAuthoringCommit} promote={onPromotionCreate} save={onRevolutionSave} close={()=>showExperiments(false)} onResult={setExperiment}/>}
       {computing&&<GraphComputeDialog doc={document} close={()=>showCompute(false)} scope={{value:computeEngine,set:setComputeEngine}} onReport={setCalculation} commit={onAuthoringCommit}/>}
       <Graph2DReport computationEvidence={latestExperiment?<>{computationEvidence}<ExperimentEvidence run={latestExperiment} stale={latestExperiment.source!==experimentSource(document)||parameterPreviewActive}/></>:computationEvidence} inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}

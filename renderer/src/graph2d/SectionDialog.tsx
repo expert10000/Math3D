@@ -1,3 +1,5 @@
+import { previewUpdates, confirmUpdates } from "./sectionUpdates";
+import { applyGraph2DAuthoring } from "@math3d/core";
 import {
   validSection,
   allLinks,
@@ -34,13 +36,22 @@ import {
 } from "./linkedSections";
 
 type Props = {
+  undo?: () => void;
+  project?: import("@math3d/core").Math3DProject | null;
   doc: Graph2DDocument;
   commit?: (a: Graph2DAuthoringAction) => void;
   promote?: (p: Graph2DAnyPromotion) => void;
   select?: (s: Graph2DSelection) => void;
   close: () => void;
 };
-export function SectionDialog({ doc, commit, select, close, promote }: Props) {
+export function SectionDialog({
+  doc,
+  commit,
+  select,
+  close,
+  promote,
+  undo,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const storage = "math3d.sections.v1." + doc.identity.id;
   const [history, update] = useState<History>(() => {
@@ -111,7 +122,26 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
       tell((e as Error).message);
     }
   }
-  function publish(action: Graph2DAuthoringAction) {
+  const [preview, setPreview] = useState<ReturnType<typeof previewUpdates>>();
+  const [previous, remember] = useState<{
+    history: History;
+    after: string;
+    revision: number;
+  }>();
+  const canBatch =
+    link?.source.kind === "ring" &&
+    source.kind === "ring" &&
+    status === "stale";
+  const shared =
+    canBatch &&
+    link.source.kind === "ring" &&
+    source.kind === "ring" &&
+    (source.cut.R !== link.source.cut.R ||
+      source.cut.r !== link.source.cut.r) &&
+    allLinks(history).some(
+      (l) => l.id !== link.id && l.family && l.family === link.family,
+    );
+  function publish(action: Graph2DAuthoringAction, fork = false) {
     if (!commit) return;
     const next = predictLink(doc, source, action);
     if (source.kind === "ring") {
@@ -119,9 +149,10 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
         link?.source.kind === "ring" &&
         link.source.cut.R === source.cut.R &&
         link.source.cut.r === source.cut.r;
-      next.family = same && link?.family ? link.family : crypto.randomUUID();
+      next.family =
+        !fork && same && link?.family ? link.family : crypto.randomUUID();
     }
-    const saved = activate(history, next);
+    const saved = activate(fork ? activate(history, undefined) : history, next);
     commit(action);
     update(saved);
   }
@@ -361,7 +392,103 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
       )}
       {link && (
         <>
-          {status === "stale" && (
+          {canBatch && (
+            <button
+              type="button"
+              onClick={() =>
+                perform(() => setPreview(previewUpdates(doc, history)))
+              }
+            >
+              Preview regeneration
+            </button>
+          )}
+          {link && (
+            <button
+              type="button"
+              disabled={!commit}
+              onClick={() => perform(() => publish(sectionDraft(source), true))}
+            >
+              Fork as new object
+            </button>
+          )}
+          {preview && (
+            <div className="section-bar">
+              <strong>
+                {preview.changes.length} changes · {preview.conflicts.length}{" "}
+                conflicts
+              </strong>
+              {preview.changes.map((c) => (
+                <p key={c.link.id}>
+                  {c.link.id} →{" "}
+                  <code>
+                    {c.source.kind === "ring" &&
+                      "M3DRingSection[" +
+                        [c.source.cut.R, c.source.cut.r, c.source.cut.h].join(
+                          ",",
+                        ) +
+                        "]"}
+                  </code>
+                </p>
+              ))}
+              {preview.conflicts.map((c) => (
+                <p key={c}>{c}</p>
+              ))}
+              <p>
+                Existing saved curves and reports retain their original
+                revision.
+              </p>
+              <button
+                type="button"
+                disabled={
+                  !commit ||
+                  !canBatch ||
+                  !!preview.conflicts.length ||
+                  !preview.changes.length
+                }
+                onClick={() =>
+                  perform(() => {
+                    const op = confirmUpdates(
+                      doc,
+                      history,
+                      structuralHash(preview),
+                    );
+                    const after = structuralHash(
+                      applyGraph2DAuthoring(doc, op.action).source,
+                    );
+                    commit!(op.action);
+                    remember({
+                      history,
+                      after,
+                      revision: doc.identity.revision + 1,
+                    });
+                    update(op.history);
+                    setPreview(undefined);
+                  })
+                }
+              >
+                Apply regeneration
+              </button>
+              <button type="button" onClick={() => setPreview(undefined)}>
+                Cancel preview
+              </button>
+            </div>
+          )}
+          {previous &&
+            undo &&
+            previous.revision === doc.identity.revision &&
+            previous.after === structuralHash(doc.source) && (
+              <button
+                type="button"
+                onClick={() => {
+                  undo();
+                  update(previous.history);
+                  remember(undefined);
+                }}
+              >
+                Undo regeneration
+              </button>
+            )}
+          {status === "stale" && !shared && (
             <button
               type="button"
               disabled={!commit}
