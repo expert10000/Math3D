@@ -56,3 +56,42 @@ export function sectionProfile(
   };
 }
 export type SectionProfile = ReturnType<typeof sectionProfile>;
+
+/** Incomplete cuts invalidate the sum. A coarse grid can miss an entire thin solid. */
+export function slabTotal(rows: SectionProfile["rows"]) {
+  let total = 0;
+  for (const row of rows) {
+    if (
+      row.contribution === null ||
+      !Number.isFinite(row.contribution) ||
+      row.contribution < 0
+    )
+      return null;
+    total += row.contribution;
+  }
+  return total > 0 ? total : null;
+}
+export function sectionVolume(
+  mesh: SectionSurface,
+  normal: SectionVector,
+  slabs: number,
+  signal?: AbortSignal,
+) {
+  if (![16, 32, 64].includes(slabs))
+    throw Error("Volume uses 16, 32 or 64 slabs");
+  const profile = sectionProfile(mesh, normal, slabs, signal);
+  const volume = slabTotal(profile.rows);
+  const coarse = slabTotal(
+    sectionProfile(mesh, normal, slabs / 2, signal).rows,
+  );
+  return {
+    ...profile,
+    volume,
+    coarse,
+    difference:
+      volume === null || coarse === null ? null : Math.abs(volume - coarse),
+    absoluteError:
+      volume === null ? null : Math.abs(volume - profile.reference),
+  };
+}
+export type SectionVolume = ReturnType<typeof sectionVolume>;
