@@ -1,3 +1,4 @@
+import { adaptiveVolume } from "../../../packages/core/src/adaptiveVolume";
 import { replayVolume, maxProfileBytes } from "../graph2d/volumeArchive";
 import { sectionSurface } from "../../../packages/core/src/planeStudy";
 import { sectionVolume } from "../../../packages/core/src/sectionVolume";
@@ -10,6 +11,7 @@ self.onmessage = async ({
     side: number;
     normal: SectionVector;
     slabs: number;
+    refine?: { budget: number; threshold: number };
     file?: File;
     lockedSource?: string;
   };
@@ -23,8 +25,17 @@ self.onmessage = async ({
       return;
     }
     const { source, side, normal, slabs } = data;
+    const mesh = sectionSurface(source, side);
     self.postMessage({
-      report: sectionVolume(sectionSurface(source, side), normal, slabs),
+      report: data.refine
+        ? adaptiveVolume(
+            mesh,
+            normal,
+            slabs,
+            data.refine.budget,
+            data.refine.threshold,
+          )
+        : sectionVolume(mesh, normal, slabs),
     });
   } catch (e) {
     self.postMessage({ error: (e as Error).message });
