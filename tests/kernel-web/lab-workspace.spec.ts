@@ -786,6 +786,21 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
     await editor.getByRole("button",{name:"Preview",exact:true}).click();
     await editor.getByRole("button",{name:"Create graph",exact:true}).click();
     await expect(page.getByRole("button",{name:"Select Lab "+kind,exact:true})).toBeVisible();
+    if(kind==="contour"){
+      await page.getByRole("button",{name:"Select Lab contour",exact:true}).click();
+      const local=page.locator("summary:visible").filter({hasText:"Local curve geometry"}).locator("..");
+      await local.locator("summary").click();
+      await expect(local).toContainText("Off curve");
+      await local.getByLabel("Point x",{exact:true}).fill("1");
+      await expect(local).toContainText("Osculating center (0, 0)");
+      const file=page.waitForEvent("download");
+      await local.getByText("Save point evidence").click();
+      const path=await (await file).path();
+      await local.getByLabel("Point x",{exact:true}).fill("0");
+      await local.getByLabel("Replay point evidence").setInputFiles(path!);
+      await expect(local).toContainText("Point verified");
+      await expect(local.getByLabel("Point x",{exact:true})).toHaveValue("1");
+    }
   });
 }
 
