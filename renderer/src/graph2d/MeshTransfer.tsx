@@ -1,3 +1,4 @@
+import { fmt } from "../components/SectionInspectors";
 import { useState } from "react";
 import type { Graph2DDocument } from "@math3d/core";
 import {
@@ -44,6 +45,7 @@ export function MeshTransfer({
             {data.project.workspace.entries.length} documents · {data.triangles}{" "}
             triangles · {data.meshBytes} bytes of mesh data
           </p>
+          <MeasuredCuts data={data} />
           <button
             type="button"
             onClick={() => {
@@ -57,5 +59,53 @@ export function MeshTransfer({
       )}
       <p role="status">{message}</p>
     </details>
+  );
+}
+function MeasuredCuts({ data }: { data: RingReview }) {
+  return (
+    <>
+      <p>
+        Mesh Y corresponds to section Z. Areas in squared model units exclude
+        the inner disk.
+      </p>
+      <div style={{ overflowX: "auto" }}>
+        <table aria-label="Saved mesh areas">
+          <thead>
+            <tr>
+              <th>Cut</th>
+              <th>Height</th>
+              <th>Reference</th>
+              <th>Measured</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((row) => (
+              <tr key={row.id}>
+                <th>
+                  {row.id} ·{" "}
+                  {row.kind === "tangent"
+                    ? "tangent"
+                    : row.branch
+                      ? "outer"
+                      : "inner"}
+                </th>
+                {[row.h, row.referenceArea, row.area, row.areaError].map(
+                  (x, i) => (
+                    <td key={i}>{x === null ? "unresolved" : fmt(x)}</td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.rows.some((r) => !r.matched) && (
+        <p role="alert">
+          A sampled contour could not be matched. Inspect the plane near
+          tangency.
+        </p>
+      )}
+    </>
   );
 }
