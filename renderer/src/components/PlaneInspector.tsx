@@ -273,6 +273,7 @@ function Study({ source, mesh, commit }: Props) {
                 key={JSON.stringify([recipe.source, side, normal])}
                 recipe={recipe}
                 view={volume}
+                commit={commit}
                 apply={(v) => {
                   showVolume(v);
                   update({ distance: v.report.rows[v.index].distance });

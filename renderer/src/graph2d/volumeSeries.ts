@@ -20,3 +20,34 @@ export function profileSeries(r: SectionVolume, metric: ProfileMetric) {
     y: row[metric],
   }));
 }
+import {
+  graph2DPointDomain,
+  type Graph2DPointTableStore,
+  type Graph2DAuthoringAction,
+} from "@math3d/core";
+export function profileAction(
+  r: SectionVolume,
+  metric: ProfileMetric,
+  store: Graph2DPointTableStore,
+): Graph2DAuthoringAction {
+  const rows = profileSeries(r, metric).map((p, i) => {
+    if (p.y === null || !Number.isFinite(p.y))
+      throw Error("Cannot connect an incomplete profile");
+    return { ...p, id: "row_" + (i + 1) };
+  });
+  return {
+    type: "create-point-series",
+    draft: {
+      label: profileMetrics[metric] + " · " + r.slabs + " slabs",
+      table: store.publish(rows),
+      mode: "line",
+      domain: graph2DPointDomain(rows),
+      style: {
+        visible: true,
+        color: "#148675",
+        lineWidth: 2,
+        lineStyle: "solid",
+      },
+    },
+  };
+}

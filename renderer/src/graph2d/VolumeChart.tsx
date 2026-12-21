@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { profileAction } from "./volumeSeries";
+import { pointTableStore } from "./pointTableStore";
 import type { VolumeView } from "../components/VolumePanel";
 import {
   profileSeries,
@@ -8,11 +11,14 @@ const fmt = (x: number) => Number(x.toPrecision(5));
 export function VolumeChart({
   view,
   apply,
+  commit,
 }: {
+  commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
   view: VolumeView;
   apply: (v: VolumeView) => void;
 }) {
   const { report, index, metric } = view;
+  const [message, tell] = useState("");
   const rows = profileSeries(report, metric);
   const peak = Math.max(...rows.map((p) => p.y ?? 0)) || 1;
   const x = (t: number) =>
@@ -130,6 +136,22 @@ export function VolumeChart({
         {axis} {fmt(current.x)} · {profileMetrics[metric]}{" "}
         {current.y === null ? "unavailable" : fmt(current.y)}
       </p>
+      {commit && (
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              commit(profileAction(report, metric, pointTableStore));
+              tell(profileMetrics[metric] + " added to Graph as a snapshot.");
+            } catch (e) {
+              tell((e as Error).message);
+            }
+          }}
+        >
+          Plot profile in Graph
+        </button>
+      )}
+      {message && <p role="status">{message}</p>}
     </div>
   );
 }

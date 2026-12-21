@@ -16,7 +16,9 @@ export function VolumePanel({
   recipe,
   view,
   apply,
+  commit,
 }: {
+  commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
   recipe: PlaneRecipe;
   view?: VolumeView;
   apply: (v: VolumeView) => void;
@@ -130,7 +132,7 @@ export function VolumePanel({
           {r.grid !== 32 && <p>The command uses grid 32.</p>}
           {view && (
             <>
-              <VolumeChart view={view} apply={apply} />
+              <VolumeChart commit={commit} view={view} apply={apply} />
               <p aria-live="polite">
                 Slab {view.index + 1} of {r.slabs} · offset{" "}
                 {fmt(r.rows[view.index].distance)}
