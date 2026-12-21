@@ -1,4 +1,15 @@
 import {
+  createMixedWorkspaceDocument,
+  replaceMath3DProjectWorkspace,
+  updateMath3DProjectMetadata,
+} from "@math3d/core";
+import {
+  buildGraphRevolutionStudy,
+  GRAPH_REVOLUTION_STUDY,
+} from "../projects/graphRevolutionStudy";
+import { buildSectionProject } from "./sectionProjects";
+import { revolution } from "./experimentLinks";
+import {
   applyGraph2DAuthoring,
   type Graph2DDocument,
   type Graph2DAuthoringAction,
@@ -60,4 +71,43 @@ export function snapshotProfile(doc: Graph2DDocument, state: History) {
     action.type,
   );
   return { graph, history, profile: graph.selection.objectId! };
+}
+export function ringWorkspace(
+  doc: Graph2DDocument,
+  state: History,
+  stableKey: string,
+) {
+  const { graph, history, profile } = snapshotProfile(doc, state);
+  const cuts = buildSectionProject(graph, history, stableKey);
+  const graphEntry = cuts.workspace.entries.find(
+    (e) => e.module === "graph2d",
+  )!;
+  const run = buildGraphRevolutionStudy({
+    graph,
+    objectId: profile,
+    graphEntry,
+    options: revolution,
+    stableKey,
+  });
+  if (run.unchanged) throw Error("Expected new mesh");
+  const base = run.project.workspace;
+  const workspace = createMixedWorkspaceDocument({
+    ...base,
+    activeDocumentIds: [graph.identity.id],
+    entries: [
+      ...base.entries,
+      ...cuts.workspace.entries.filter((e) => e.module === "curve"),
+    ],
+    relations: [...base.relations, ...cuts.workspace.relations],
+  });
+  const project = updateMath3DProjectMetadata(
+    replaceMath3DProjectWorkspace(cuts, workspace),
+    {
+      title: "Section mesh · " + allLinks(history).length + " cuts",
+      tags: [GRAPH_REVOLUTION_STUDY, "ring-sections"],
+      description:
+        "Section curves use Z up. Rotate (x,y,z) to (x,z,−y) for the Y-axis revolution and its stored mesh. Model lengths are unitless.",
+    },
+  );
+  return { project, adapter: run.adapter };
 }
