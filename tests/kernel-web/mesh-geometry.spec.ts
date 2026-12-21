@@ -50,7 +50,7 @@ test("GC-127–132 filter geometric pair points, select a source issue and publi
   const table=view.getByRole("table",{name:"Geometric issue table"});
   const pair=table.getByRole("button").first(),label=await pair.innerText();
   await pair.click();
-  await expect(view.getByLabel("Geometric face pair")).toHaveValue(label.replace(" / ","/"));
+  await expect(view.getByLabel("Geometric face pair",{exact:true})).toHaveValue(label.replace(" / ","/"));
   await expect(view.getByTestId("geometry-issue-point").first()).toBeVisible();
   await view.getByRole("button",{name:"Plot geometric issues in Graph"}).click();
   await expect(view).toContainText("Geometric issue snapshot added to Graph");
@@ -68,7 +68,7 @@ test("GUX-73–78 cold restore selected geometric evidence offline and preserve 
   await view.getByLabel("Geometric component filter").selectOption("1");
   await view.getByRole("table",{name:"Geometric issue table"}).getByRole("button").last().click();
   await view.getByLabel("Geometric projection").selectOption("xz");
-  const pair=await view.getByLabel("Geometric face pair").inputValue(),d=page.waitForEvent("download");
+  const pair=await view.getByLabel("Geometric face pair",{exact:true}).inputValue(),d=page.waitForEvent("download");
   await view.getByRole("button",{name:"Save geometric diagnostic archive"}).click();
   const raw=await readFile(await (await d).path(),"utf8");
   const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
@@ -77,13 +77,13 @@ test("GUX-73–78 cold restore selected geometric evidence offline and preserve 
     const send=(content:string)=>target.getByLabel("Reopen geometric diagnostic archive").setInputFiles({name:"geometry.json",mimeType:"application/json",buffer:Buffer.from(content)});
     await send(raw);
     const restored=target.getByRole("region",{name:"Geometric mesh diagnostics"});
-    await expect(restored.getByLabel("Geometric face pair")).toHaveValue(pair);
+    await expect(restored.getByLabel("Geometric face pair",{exact:true})).toHaveValue(pair);
     await expect(restored.getByLabel("Geometric projection")).toHaveValue("xz");
     await expect(restored.getByLabel("Geometric issue classification")).toHaveValue("crossing");
     await expect(restored.getByLabel("Geometric component filter")).toHaveValue("1");
     const bad=JSON.parse(raw);bad.payload.geometry.report.counts.crossing=999999;
     await send(JSON.stringify(bad));
     await expect(target.getByRole("alert")).toContainText("checksum");
-    await expect(restored.getByLabel("Geometric face pair")).toHaveValue(pair);
+    await expect(restored.getByLabel("Geometric face pair",{exact:true})).toHaveValue(pair);
   }finally{await fresh.close();}
 });
