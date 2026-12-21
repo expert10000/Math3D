@@ -71,6 +71,7 @@ run("native", "renderer", [
     "src/graph2d/sectionProjects.test.ts",
     "src/graph2d/ringPackage.test.ts",
     "src/graph2d/planeProject.test.ts",
+    "src/graph2d/volumeSeries.test.ts",
     "src/projects/graphRevolutionStudy.test.ts",
     "src/graph2d/linkedSections.test.ts",
     "src/graph2d/sectionHistory.test.ts",
