@@ -46,3 +46,54 @@ export function splitSlab(
     };
   });
 }
+export type RefinementReason = "topology" | "unresolved" | "area";
+export function refinementPairs(rows: RefinedSlab[], threshold: number) {
+  const peak = rows.reduce((m, p) => Math.max(m, p.area ?? 0), 0);
+  const pairs: {
+    left: number;
+    right: number;
+    reason: RefinementReason;
+    change: number;
+  }[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1],
+      b = rows[i];
+    const change =
+      peak && a.area !== null && b.area !== null
+        ? Math.abs(b.area - a.area) / peak
+        : 0;
+    const reason =
+      a.area === null || b.area === null
+        ? "unresolved"
+        : a.paths !== b.paths || a.holes !== b.holes || a.status !== b.status
+          ? "topology"
+          : change >= threshold
+            ? "area"
+            : null;
+    if (reason) pairs.push({ left: i - 1, right: i, reason, change });
+  }
+  return pairs;
+}
+// A topological difference only brackets a possible event. Never infer its exact position.
+function candidate(rows: RefinedSlab[], threshold: number) {
+  let best = 0,
+    choice: { index: number; reason: RefinementReason } | undefined;
+  for (const pair of refinementPairs(rows, threshold)) {
+    for (const index of [pair.left, pair.right]) {
+      const p = rows[index];
+      if (p.depth >= 6) continue;
+      const weight =
+        pair.reason === "area"
+          ? pair.change
+          : pair.reason === "unresolved" && p.area === null
+            ? 3
+            : 2;
+      const score = p.width * weight;
+      if (score > best) {
+        best = score;
+        choice = { index, reason: pair.reason };
+      }
+    }
+  }
+  return choice;
+}
