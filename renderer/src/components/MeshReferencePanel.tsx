@@ -3,6 +3,7 @@ import { meshReferenceRequest,compareMeshReference,validateMeshReference,provide
 import { planeDownload } from "../graph2d/PlaneActions";
 import { meshNumber } from "./ClosedMeshDiagnostics";
 import { profileMetrics,type ProfileMetric } from "../graph2d/profileMetrics";
+import { MeshReferenceChart } from "../graph2d/MeshReferenceChart";
 import ReferenceWorker from "../workers/meshReferenceWorker.ts?worker&inline";
 type Props={mesh:MeshInput;report:ClosedMeshVolume;index:number;select:(n:number)=>void;commit?:(a:Graph2DAuthoringAction)=>void};
 export function MeshReferencePanel(props:Props){
@@ -12,7 +13,7 @@ export function MeshReferencePanel(props:Props){
 function Cell({name,cell}:{name:string;cell:MeshComparisonCell}){
   return <tr><th scope="row">{name}</th><td>{meshNumber(cell.native)}</td><td>{meshNumber(cell.reference)}</td><td>{meshNumber(cell.absoluteDelta)}</td><td>{cell.relativeDelta===null?"Unavailable":meshNumber(100*cell.relativeDelta)+"%"}</td><td>{cell.status}</td></tr>;
 }
-function ReferenceStudy({mesh,report,request,index,select}:Props&{request:MeshReferenceRequest}){
+function ReferenceStudy({mesh,report,request,index,select,commit}:Props&{request:MeshReferenceRequest}){
   const [receipts,setReceipts]=useState<Partial<Record<MeshReferenceProvider,MeshReferenceReceipt>>>({});
   const [provider,setProvider]=useState<MeshReferenceProvider>("sage");
   const [error,setError]=useState(""),[metric,setMetric]=useState<ProfileMetric>("area");
@@ -57,6 +58,7 @@ function ReferenceStudy({mesh,report,request,index,select}:Props&{request:MeshRe
         <div style={{overflowX:"auto"}}><table aria-label="Mesh comparison values"><thead><tr><th>Quantity</th><th>Native</th><th>Reference</th><th>|Δ|</th><th>Relative</th><th>State</th></tr></thead><tbody>
           <Cell name="Signed volume (u³)" cell={result.signedVolume}/><Cell name="Slice volume (u³)" cell={result.sliceVolume}/><Cell name={profileMetrics[metric]} cell={result.rows[index][metric]}/>
         </tbody></table></div>
+        <MeshReferenceChart comparison={result} metric={metric} index={index} select={select} commit={commit}/>
       </>}
       <button type="button" disabled={busy} onClick={converge}>Run 16/32/64 native convergence</button>{" "}{busy&&<button type="button" onClick={stop}>Cancel convergence</button>}
       {busy&&<p role="status">Computing native convergence…</p>}

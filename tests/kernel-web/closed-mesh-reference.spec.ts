@@ -45,3 +45,17 @@ test("MK-I134–137 import comparison, refuse foreign plan and clear on recipe c
   await panel.getByText("Mesh provider comparison",{exact:true}).click();
   await expect(view.getByTestId("mesh-reference-counts")).toHaveCount(0);
 });
+test("GC-121–126 profile residuals, Graph snapshot and CSV retain disagreement",async({page})=>{
+  const {view,receipt,send}=await setup(page,true);
+  receipt.rows[0].area=7;
+  await send(receipt);
+  await view.getByLabel("Reference profile series").selectOption("residual");
+  await expect(view.getByTestId("reference-profile-selected")).toHaveText("Native − reference: -1");
+  await view.getByRole("button",{name:"Plot mesh comparison in Graph"}).click();
+  await expect(view).toContainText("Mesh comparison added to Graph");
+  const d=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Download comparison CSV"}).click();
+  const csv=await readFile(await (await d).path(),"utf8");
+  expect(csv).toContain("disagreement,python");
+  expect(csv).toContain(receipt.planId);
+});
