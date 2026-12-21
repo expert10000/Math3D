@@ -1,11 +1,46 @@
 import { reviewMigration, type MigrationContext } from "../../renderer/src/kernel/migrationReview";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createLanguageSession, planLanguage } from "@math3d/core";
+import { createLanguageSession, planLanguage, createNativeRuntime } from "@math3d/core";
 import { sceneRevision, type SceneOwner } from "../../renderer/src/geometry/scripting/languageScene";
-import { stageProgram, completeProgram, type CommandRecord } from "../../renderer/src/kernel/commandProgram";
+import {
+  stageProgram,
+  completeProgram,
+  commitProjectProgram,
+  type CommandRecord,
+} from "../../renderer/src/kernel/commandProgram";
 import { readProject, saveProject } from "../../renderer/src/kernel/commandProject";
 
 function main(args: string[]) {
+  if (args[0] === "--api") {
+    const invalid = {
+      version: 1,
+      profile: "native/1",
+      status: "error",
+      code: "LANG001",
+      message: "Expected --api JSON|- with optional --cancel",
+    };
+    try {
+      if (args.length !== 2 && !(args.length === 3 && args[2] === "--cancel")) throw Error();
+      const text = args[1] === "-" ? readFileSync(0, "utf8") : args[1];
+      if (text.length > 16384) throw Error();
+      const reply = createNativeRuntime().execute(
+        JSON.parse(text),
+        args[2] ? AbortSignal.abort() : undefined,
+      );
+      process.exitCode =
+        reply.status === "cancelled"
+          ? 130
+          : reply.status === "partial"
+            ? 3
+            : ["unsupported", "error", "mismatch"].includes(reply.status)
+              ? 1
+              : 0;
+      return reply;
+    } catch {
+      process.exitCode = 1;
+      return invalid;
+    }
+  }
   const owner: SceneOwner = {
     objects: [],
     datasets: [],
@@ -106,7 +141,9 @@ function main(args: string[]) {
       mutationHash,
     };
   }
-  const { record } = program.commit(session, owner);
+  const { record } = program.preview
+    ? commitProjectProgram(program, session, owner, { expectedRevision: revision, allowCommit: apply })
+    : program.commit(session, owner);
   if (file)
     writeFileSync(file, saveProject(source, [record, ...records].slice(0, 24), owner), { flag: "wx" });
   return { status: record.scene ? "applied" : "evaluated", record, selectedObjectId: owner.selectedObjectId };
