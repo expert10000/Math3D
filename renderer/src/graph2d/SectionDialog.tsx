@@ -1,3 +1,10 @@
+import { useMemo } from "react";
+import {
+  linkStatus,
+  cutRadius,
+  sectionComponents,
+  liftSection,
+} from "./linkedSections";
 import { useState, useRef, useEffect } from "react";
 import type {
   Graph2DDocument,
@@ -21,10 +28,17 @@ type Props = {
   select?: (s: Graph2DSelection) => void;
   close: () => void;
 };
-export function SectionDialog({ doc, commit, select, close }: Props) {
+export function SectionDialog({ doc, commit, select, close, promote }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [source, change] = useState<CutSource>(startSection);
   const [link, attach] = useState<SectionLink>();
+  const status = link && linkStatus(doc, link, source);
+  const [component, choose] = useState("");
+  const keys = useMemo(
+    () => (link && status === "current" ? sectionComponents(doc, link) : []),
+    [doc, link, status],
+  );
+  const key = keys.includes(component) ? component : keys[0];
   const [message, tell] = useState("");
   useEffect(() => {
     const d = dialog.current!;
@@ -89,6 +103,62 @@ export function SectionDialog({ doc, commit, select, close }: Props) {
       >
         Add to Graph
       </button>
+      {link && status === "current" && (
+        <>
+          {source.kind === "ring" && select && (
+            <button
+              type="button"
+              onClick={() =>
+                perform(() => {
+                  const t = (source.cut.angle * Math.PI) / 180,
+                    q = cutRadius(source.cut);
+                  select({
+                    objectId: link.id,
+                    probe: {
+                      objectId: link.id,
+                      parameter: t,
+                      x: q * Math.cos(t),
+                      y: q * Math.sin(t),
+                    },
+                  });
+                  tell("Probe selected in Graph");
+                })
+              }
+            >
+              Select probe in Graph
+            </button>
+          )}
+          {source.kind === "fields" &&
+            (keys.length ? (
+              <label>
+                Regular component
+                <select value={key} onChange={(e) => choose(e.target.value)}>
+                  {keys.map((k, i) => (
+                    <option key={k} value={k}>
+                      {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>No regular component resolved in the Graph viewport.</p>
+            ))}
+          {promote && (
+            <button
+              type="button"
+              disabled={source.kind === "fields" && !key}
+              onClick={() =>
+                perform(() => {
+                  promote(liftSection(doc, link, source, key));
+                  close();
+                })
+              }
+            >
+              Open 3D Curve
+            </button>
+          )}
+        </>
+      )}
       <p role="status">{message}</p>
     </dialog>
   );
