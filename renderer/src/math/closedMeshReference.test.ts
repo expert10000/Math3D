@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { closedMeshVolume,exampleBox,meshReferenceRequest,compareMeshReference,nativeMeshConvergence,validateMeshReference,meshReferenceMethod,type MeshReferenceReceipt } from "@math3d/core";
+import { closedMeshVolume,exampleBox,meshReferenceRequest,serializeMeshReferenceRequest,closedMeshBytes,sha256Checksum,compareMeshReference,nativeMeshConvergence,validateMeshReference,meshReferenceMethod,type MeshReferenceReceipt } from "@math3d/core";
 const mesh=exampleBox(),report=closedMeshVolume(mesh,[0,0,1],16),request=meshReferenceRequest(mesh,report);
 function fixture():MeshReferenceReceipt{return {method:meshReferenceMethod,provider:"sage",version:"TEST FIXTURE (not a live provider)",algorithm:"oriented-edge-integral/1",meshChecksum:request.meshChecksum,planId:request.planId,signedVolume:24,rows:request.samples.map(r=>({...r,area:6,perimeter:10}))};}
 describe("closed mesh provider comparison",()=>{
@@ -34,3 +34,5 @@ describe("closed mesh provider comparison",()=>{
     expect(()=>nativeMeshConvergence(mesh,[0,0,1],AbortSignal.abort())).toThrow();
   });
 });
+
+it("keeps negative zero in exported coordinates for independent checksum verification",()=>{const m=exampleBox();m.positions[0]=-0;const r=meshReferenceRequest(m,closedMeshVolume(m,[0,0,1],16));const reopened=JSON.parse(serializeMeshReferenceRequest(r));expect(Object.is(reopened.mesh.positions[0],-0)).toBe(true);expect(sha256Checksum(closedMeshBytes(reopened.mesh))).toBe(r.meshChecksum);});

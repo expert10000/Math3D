@@ -162,7 +162,7 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   if (planeCommands.has(head)) {
     const data = planeCommand(source, signal);
-    return { ...result(data, head === "M3DClosedMeshVolume" ? { convention: "unit normal, offset relative to mesh origin; zero-based indices; self-intersections not checked" } : { segments: 32, convention: "unit normal, signed distance" }),
+    return { ...result(data, head === "M3DMeshGeometry" ? { convention: "zero-based faces; bounded nonadjacent numerical search; no solid certification" } : head === "M3DClosedMeshVolume" ? { convention: "unit normal, offset relative to mesh origin; zero-based indices; self-intersections not checked" } : { segments: 32, convention: "unit normal, signed distance" }),
       ...(Array.isArray(data) ? { display: data.length + (head==="M3DSectionSweep" ? " plane samples" : " contour paths") } : {}) };
   }
   switch (head) {

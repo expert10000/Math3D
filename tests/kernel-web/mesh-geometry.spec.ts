@@ -1,0 +1,89 @@
+import {test,expect,type Page} from "@playwright/test";
+import {readFile} from "node:fs/promises";
+async function open(page:Page,graph=false){
+  await page.addInitScript(()=>localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1"));
+  await page.goto("/");
+  if(graph){
+    await page.getByTestId("workspace-nav-graphs").click();
+    const g=page.getByTestId("graphs-workspace");
+    await g.getByLabel("Graph toolstrip").selectOption("Panel");
+    await g.getByRole("button",{name:"Study · Sections"}).click();
+  }else{
+    await page.getByTestId("workspace-nav-kernel-lab").click();
+    const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
+    await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Notebook",exact:true}).click();
+    await lab.getByText("Sections and continuation",{exact:true}).click();
+  }
+  await page.getByText("Closed mesh volume check",{exact:true}).click();
+  return page.getByRole("region",{name:"Closed mesh volume study"});
+}
+async function run(page:Page,graph=false,fixture="overlapping"){
+  const panel=await open(page,graph);
+  await panel.getByLabel("Closed mesh fixture").selectOption(fixture);
+  await panel.getByRole("button",{name:"Check closed mesh"}).click();
+  await panel.getByText("Geometric mesh diagnostics",{exact:true}).click();
+  const view=panel.getByRole("region",{name:"Geometric mesh diagnostics"});
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByTestId("geometry-search-state")).toContainText("Search completed within scope");
+  return {panel,view};
+}
+test("MK-I138–141 inspect overlapping shell pairs, local projection and partial search",async({page})=>{
+  const {panel,view}=await run(page);
+  await expect(view.getByRole("table",{name:"Geometric components"}).getByRole("row")).toHaveCount(3);
+  expect(Number(await view.getByTestId("geometry-count-crossing").textContent())).toBeGreaterThan(0);
+  await view.getByLabel("Geometric projection").selectOption("yz");
+  await expect(view.getByRole("img",{name:"Selected triangle pair projected in local coordinates"})).toBeVisible();
+  await view.getByLabel("Geometric pair budget").selectOption("1");
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByTestId("geometry-search-state")).toContainText("Search incomplete");
+  await panel.getByLabel("Closed mesh fixture").selectOption("box");
+  await panel.getByRole("button",{name:"Check closed mesh"}).click();
+  await panel.getByText("Geometric mesh diagnostics",{exact:true}).click();
+  await expect(view.getByTestId("geometry-search-state")).toHaveCount(0);
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByTestId("geometry-search-state")).toContainText("0 reported pair issues");
+});
+test("GC-127–132 filter geometric pair points, select a source issue and publish Graph/CSV",async({page})=>{
+  const {view}=await run(page,true);
+  await view.getByLabel("Geometric issue classification").selectOption("crossing");
+  await view.getByLabel("Geometric component filter").selectOption("1");
+  const table=view.getByRole("table",{name:"Geometric issue table"});
+  const pair=table.getByRole("button").first(),label=await pair.innerText();
+  await pair.click();
+  await expect(view.getByLabel("Geometric face pair",{exact:true})).toHaveValue(label.replace(" / ","/"));
+  await expect(view.getByTestId("geometry-issue-point").first()).toBeVisible();
+  await view.getByRole("button",{name:"Plot geometric issues in Graph"}).click();
+  await expect(view).toContainText("Geometric issue snapshot added to Graph");
+  const d=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Download geometric issue CSV"}).click();
+  const csv=await readFile(await (await d).path(),"utf8");
+  expect(csv).toContain("mesh_checksum");expect(csv).toContain("crossing");
+  await view.getByLabel("Geometric pair budget").selectOption("1");
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByRole("button",{name:"Plot geometric issues in Graph"})).toBeDisabled();
+});
+test("GUX-73–78 cold restore selected geometric evidence offline and preserve previous state after rejection",async({page,browser})=>{
+  const {view}=await run(page,true);
+  await view.getByLabel("Geometric issue classification").selectOption("crossing");
+  await view.getByLabel("Geometric component filter").selectOption("1");
+  await view.getByRole("table",{name:"Geometric issue table"}).getByRole("button").last().click();
+  await view.getByLabel("Geometric projection").selectOption("xz");
+  const pair=await view.getByLabel("Geometric face pair",{exact:true}).inputValue(),d=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Save geometric diagnostic archive"}).click();
+  const raw=await readFile(await (await d).path(),"utf8");
+  const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+  try {
+    const target=await open(fresh,true);await fresh.context().setOffline(true);
+    const send=(content:string)=>target.getByLabel("Reopen geometric diagnostic archive").setInputFiles({name:"geometry.json",mimeType:"application/json",buffer:Buffer.from(content)});
+    await send(raw);
+    const restored=target.getByRole("region",{name:"Geometric mesh diagnostics"});
+    await expect(restored.getByLabel("Geometric face pair",{exact:true})).toHaveValue(pair);
+    await expect(restored.getByLabel("Geometric projection")).toHaveValue("xz");
+    await expect(restored.getByLabel("Geometric issue classification")).toHaveValue("crossing");
+    await expect(restored.getByLabel("Geometric component filter")).toHaveValue("1");
+    const bad=JSON.parse(raw);bad.payload.geometry.report.counts.crossing=999999;
+    await send(JSON.stringify(bad));
+    await expect(target.getByRole("alert")).toContainText("checksum");
+    await expect(restored.getByLabel("Geometric face pair",{exact:true})).toHaveValue(pair);
+  }finally{await fresh.close();}
+});

@@ -10,7 +10,18 @@ If[!VectorQ[p, (NumberQ[#] && Im[#] == 0 && Abs[#] <= 10^9)&] || !VectorQ[f, Int
    Min[f]<0 || Max[f]>=Length[p]/3 || !MemberQ[{16,32,64}, Length[samples]], Exit[2]];
 origin=N[req["origin"]]; n=N[req["direction"]];
 If[Length[origin]!=3 || Length[n]!=3 || !VectorQ[Join[origin,n],NumberQ] || Abs[Norm[n]-1.]>10^-12, Exit[2]];
-(* The mesh ID is echoed from the request; the consumer checks against its exact binary mesh and sampling plan. *)
+(* Check the same little-endian resource representation before measurement.
+   If a runtime changes a binary coordinate (e.g. negative zero), refuse the request. *)
+tmp=CreateTemporary[];
+stream=OpenWrite[tmp,BinaryFormat->True];
+If[stream===$Failed,DeleteFile[tmp];Exit[2]];
+BinaryWrite[stream,{Length[p],Length[f]},"UnsignedInteger32",ByteOrdering->-1];
+BinaryWrite[stream,N[p],"Real64",ByteOrdering->-1];
+BinaryWrite[stream,f,"UnsignedInteger32",ByteOrdering->-1];
+Close[stream];
+actualChecksum="sha256:"<>IntegerString[FileHash[tmp,"SHA256"],16,64];
+DeleteFile[tmp];
+If[actualChecksum!=req["meshChecksum"],Exit[2]];
 pts=(N[#]-origin)& /@ Partition[p,3];
 tris=(pts[[#+1]])& /@ Partition[f,3];
 signed=Total[Det /@ tris]/6.;
@@ -25,6 +36,6 @@ measure[s_] := Module[{d=N[s["distance"]],area=0.,length=0.,bad=False,t,h,eps,e,
    {a,b}=e;If[(b-a).tan<0,{a,b}={b,a}];
    area+=n.Cross[a,b]/2.;length+=Norm[b-a],{item,prepared}];
  Join[s,<|"area"->If[bad||area<0,Null,area],"perimeter"->If[bad,Null,length]|>]];
-result=<|"method"->req["method"],"provider"->"wolfram","version"->$Version,"algorithm"->"oriented-edge-integral/1",
+result=<|"method"->req["method"],"provider"->"wolfram","version"->StringTake[$Version,UpTo[100]],"algorithm"->"oriented-edge-integral/1",
  "meshChecksum"->req["meshChecksum"],"planId"->req["planId"],"signedVolume"->signed,"rows"->(measure /@ samples)|>;
 If[Export[args[[2]],result,"RawJSON"]===$Failed,Exit[3]];
