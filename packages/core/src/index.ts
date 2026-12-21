@@ -446,3 +446,4 @@ export * from "./nativeSpaceCurve";
 export * from "./nativeGraphRegions";
 export * from "./nativeCurveStudy";
 export * from "./graphVisit";
+export * from "./torusSweepStudy";
