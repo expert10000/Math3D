@@ -4,9 +4,15 @@ import { sectionVolume } from "../../../packages/core/src/sectionVolume";
 import { profileMetrics } from "./profileMetrics";
 import type { VolumeView } from "../components/VolumePanel";
 const method = "math3d.section-midpoint/1";
+const adaptiveMethod = "math3d.adaptive-midpoint/1";
 export function saveVolume(view: VolumeView) {
   const { report, index, metric } = view;
-  return JSON.stringify({ method, report, index, metric });
+  return JSON.stringify({
+    method: "initial" in report ? adaptiveMethod : method,
+    report,
+    index,
+    metric,
+  });
 }
 export const maxProfileBytes = 100000;
 export function replayVolume(raw: string, lockedSource?: string): VolumeView {
