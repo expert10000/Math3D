@@ -603,7 +603,7 @@ export function NativeCommandCell({
           <div className="scientific-result">
             <output aria-label="Command result">{last.value}</output>
             {last.precision && <small> · {last.precision}</small>}
-            {last.sweep && <SweepTable table={last.sweep} evidence={last.evidence} />}
+            {last.sweep && <SweepTable insert={change} table={last.sweep} evidence={last.evidence} />}
             {last.evidence && <>
               {last.evidence.status==="near-singular" && <p role="alert">Near-singular system. The solution may be sensitive to small changes.</p>}
               {Array.isArray(last.evidence.conditions) && last.evidence.conditions.length>0 && <p>Valid when {last.evidence.conditions.join(" and ")}</p>}

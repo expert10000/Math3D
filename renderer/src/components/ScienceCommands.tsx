@@ -1,3 +1,4 @@
+import { ComparisonReplay, TorusComparison } from "./TorusComparison";
 import { useState } from "react";
 import { commandRegistry, sweepCSV, type TorusSweep } from "@math3d/core";
 
@@ -73,10 +74,11 @@ export function ScienceCommands({ insert }: { insert: (source: string) => void }
           Insert channel
         </button>
       </fieldset>
+      <ComparisonReplay insert={insert} />
     </details>
   );
 }
-export function SweepTable({ table, evidence }: { table: TorusSweep; evidence: unknown }) {
+export function SweepTable({ table, evidence, insert }: { table: TorusSweep; evidence: unknown; insert: (source: string) => void }) {
   const file = (s: string) => "data:text/plain;charset=utf-8," + encodeURIComponent(s);
   return (
     <section aria-label="Ring torus dataset">
@@ -111,6 +113,7 @@ export function SweepTable({ table, evidence }: { table: TorusSweep; evidence: u
           </tbody>
         </table>
       </div>
+      <TorusComparison key={JSON.stringify([table.domain, table.total, table.rows.length, table.rows[0]?.r])} table={table} insert={insert} />
     </section>
   );
 }

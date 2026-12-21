@@ -39,3 +39,14 @@ Study history distinguishes projection, comparison, numeric study status and art
 - After building the web app, run `npx playwright test --config playwright.kernel.config.ts --grep "MK-L56|MK-I77|Grouped command|Geometry inspector|Surface commands|Keyboard apply"`.
 - The box fixture starts in Scene Script, derives width 9 at x = 2 and changes the effective width to 24 by binding scale. It checks undo, redo, stable ID, both source buffers and cold project restore.
 - Local web results cover Chromium only. Installed Windows, Android, external engines, integrated main and distribution qualification require independent evidence. This batch does not grant release approval.
+
+## Compare two samples and recover the comparison
+
+MK-I78–81 builds on the MK-N95–98 study functions. Open **Scientific studies → Ring torus**, then run `M3DTorusSweep[1,4,1,7]`.
+
+1. Choose sample 5 as the reference and sample 7 as the selected radius. The first sample remains visible in the table but is excluded because R = r. The volume change is 2π². Inner Gaussian curvature changes by +1/6.
+2. Expand **Profile convergence**. Each polygon is inscribed in the generating circle. Revolving its perimeter and interior gives two estimates via the centroid theorem. The displayed errors are relative to the analytic area and volume. This comparison measures meridian refinement only.
+3. **Save comparison** captures the sweep and selection in a versioned JSON file. Use **Replay torus comparison** under Scientific studies to recompute the data for review, even after running a different command. The reader accepts the original canonical export up to 128 KiB. It checks consistency without authenticating authorship. Imported files never run commands.
+4. **Edit selected surface command** places a fresh open chart in the editor. Run it explicitly to inspect the surface. The Atlas has stricter radius limits than the numeric sweep. A rejected chart leaves the numeric comparison available.
+
+Run the kernel browser tests matching `MK-I78|Scientific studies` to check the original table, selection, file round trip, draft replacement and rejection of an invalid comparison.

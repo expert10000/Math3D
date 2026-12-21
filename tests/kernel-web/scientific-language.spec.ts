@@ -116,3 +116,30 @@ test("Scientific studies expose channel source and downloadable sweep evidence",
   await expect(data.getByText("Requires R > r")).toBeVisible();
   await expect(data.getByRole("link", { name: "Download CSV" })).toHaveAttribute("download", "torus.csv");
 });
+
+test("MK-I78–81 compare valid rings, replay evidence and stage the selected chart", async ({page})=>{
+  const {bar,editor,submit}=await commands(page);
+  await submit("M3DTorusSweep[1,4,1,7]");
+  const panel=bar.getByRole("region",{name:"Ring torus dataset"});
+  await expect(panel.getByLabel("Selected radius").locator("option")).toHaveCount(6);
+  await panel.getByLabel("Reference radius").selectOption("4");
+  await panel.getByText("Profile convergence").click();
+  await expect(panel.getByRole("img",{name:"Relative errors by profile sides"})).toBeVisible();
+  await expect(panel.getByText("256 sides",{exact:false})).toBeVisible();
+  const file=page.waitForEvent("download");
+  await panel.getByText("Save comparison").click();
+  const path=await (await file).path();
+  await submit("1+2");
+  await bar.getByText("Scientific studies",{exact:true}).click();
+  const replay=bar.getByRole("region",{name:"Saved torus comparison"});
+  const input=replay.getByLabel("Replay torus comparison");
+  await input.setInputFiles(path!);
+  await expect(replay).toContainText("Verified against a recomputed sweep");
+  await expect(replay.getByLabel("Reference radius")).toHaveValue("4");
+  await expect(editor).toHaveValue("1+2");
+  await replay.getByRole("button",{name:"Edit selected surface command"}).click();
+  await expect(editor).toHaveValue(/^ParametricPlot3D\[\{\(4\+1 Cos/);
+  await input.setInputFiles({name:"broken.json",mimeType:"application/json",buffer:Buffer.from("{}")});
+  await expect(replay).toContainText("Invalid torus comparison");
+  await expect(replay.getByLabel("Selected radius")).toHaveCount(0);
+});
