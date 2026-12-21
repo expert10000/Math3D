@@ -20,12 +20,22 @@ export function GraphMode({
   route: (m: Mode) => string;
   active: Mode;
 }) {
+  const lastUrlMode = useRef<Mode>("2D Graph");
   const latest = useRef(route);
   latest.current = route;
   const [message, tell] = useState("");
   useEffect(() => {
-    const restore = () => tell(latest.current(graphMode(location.search)));
-    if (new URLSearchParams(location.search).has("graphMode")) restore();
+    lastUrlMode.current = graphMode(location.search);
+    if (new URLSearchParams(location.search).has("graphMode"))
+      tell(latest.current(lastUrlMode.current));
+    const restore = () => {
+      // Explorer anchors also fire popstate. Only a mode transition should
+      // replace a panel opened directly via the toolbar.
+      const next = graphMode(location.search);
+      if (next === lastUrlMode.current) return;
+      lastUrlMode.current = next;
+      tell(latest.current(next));
+    };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
@@ -37,6 +47,7 @@ export function GraphMode({
     if (m === "2D Graph") url.searchParams.delete("graphMode");
     else url.searchParams.set("graphMode", m);
     if (url.href !== location.href) history.pushState(history.state, "", url);
+    lastUrlMode.current = m;
   }
   return (
     <div className="gux-mode">
