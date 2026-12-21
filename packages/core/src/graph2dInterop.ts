@@ -66,7 +66,7 @@ export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string,
     curve={...curve,dimension:3,definition:{...def,expressions:{...def.expressions,z:height},
       ...(def.points?{points:def.points.map(([x,y])=>[x,y,at(x,y)])}:{})}};
   }
-  const lift=height===undefined?{}:{height};
+  const lift:Record<string,string>=height===undefined?{}:{height};
   const document = createCurveDocument({ source:curve,
     stableKey: { operation: "graph2d.promote-curve", sourceDocumentId: source.identity.id, sourceObjectId: object.id, ...lift, ...(selection?{selection}:{}) },
     metadata: { title: object.label } });
