@@ -188,6 +188,7 @@ function Study({ source, mesh, commit }: Props) {
       {cut && sampled.shape ? (
         <>
           <ObliquePlanePlot
+            move={(distance) => update({ distance })}
             mesh={sampled.shape}
             cut={cut}
             limit={limit}

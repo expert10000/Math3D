@@ -4,21 +4,28 @@ import {
   type SliceMesh,
   type ObliqueSection,
 } from "@math3d/core";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 
 export function ObliquePlanePlot({
   mesh,
+  move,
   cut,
   limit,
   active,
   select,
 }: {
   mesh: SliceMesh;
+  move: (distance: number) => void;
   cut: ObliqueSection;
   limit: number;
   active: number;
   select: (i: number) => void;
 }) {
+  const drag = useRef<{ y: number; offset: number; id: number } | null>(null);
+  function cancel() {
+    if (drag.current) move(drag.current.offset);
+    drag.current = null;
+  }
   const [yaw, rotate] = useState(34);
   const [fraction, scrub] = useState(0);
   const path = cut.contours[active];
@@ -60,11 +67,67 @@ export function ObliquePlanePlot({
       {[true, false].map((space) => (
         <figure key={String(space)}>
           <figcaption>
-            {space ? "Spatial view" : "Plane coordinates · u, v"}
+            {space
+              ? "Spatial view · drag vertically to move the plane"
+              : "Plane coordinates · u, v"}
           </figcaption>
           <svg
             viewBox="-105 -105 210 210"
             role="img"
+            style={
+              space ? { touchAction: "none", cursor: "ns-resize" } : undefined
+            }
+            tabIndex={space ? 0 : undefined}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && drag.current) {
+                e.preventDefault();
+                e.stopPropagation();
+                cancel();
+              }
+            }}
+            onPointerDown={(e) => {
+              if (
+                (e.target as Element).hasAttribute("data-contour") ||
+                !space ||
+                !e.isPrimary ||
+                e.button !== 0
+              )
+                return;
+              e.currentTarget.focus();
+              drag.current = {
+                id: e.pointerId,
+                y: e.clientY,
+                offset: cut.frame.distance,
+              };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const start = drag.current;
+              if (!start || start.id !== e.pointerId) return;
+              const dy = start.y - e.clientY;
+              if (Math.abs(dy) < 2) return;
+              const max = Math.ceil(limit * 1.25);
+              move(
+                Math.round(
+                  Math.min(
+                    max,
+                    Math.max(
+                      -max,
+                      start.offset +
+                        (dy * 2 * limit) /
+                          e.currentTarget.getBoundingClientRect().height,
+                    ),
+                  ) * 100,
+                ) / 100,
+              );
+            }}
+            onPointerCancel={cancel}
+            onLostPointerCapture={() => {
+              drag.current = null;
+            }}
+            onPointerUp={() => {
+              drag.current = null;
+            }}
             aria-label={
               space ? "Surface and cutting plane" : "Projected plane contours"
             }
@@ -101,6 +164,7 @@ export function ObliquePlanePlot({
               return (
                 <path
                   key={p.id}
+                  data-contour={p.id}
                   d={"M" + xy.join("L") + (p.closed ? "Z" : "")}
                   stroke={active === p.id ? "#df791c" : "#159e9a"}
                   strokeWidth={active === p.id ? 2.6 : 1.6}
