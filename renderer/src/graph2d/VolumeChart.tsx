@@ -1,3 +1,4 @@
+import { largestSection } from "./volumeSeries";
 import { planeDownload } from "./PlaneActions";
 import { volumeCsv } from "./volumeSeries";
 import { useState } from "react";
@@ -27,6 +28,7 @@ export function VolumeChart({
     38 + (286 * (t + report.extent)) / (2 * report.extent);
   const y = (v: number) => 116 - (100 * v) / peak;
   const current = rows[index];
+  const largest = largestSection(report);
   const axis =
     metric === "cumulative" ? "Upper slab boundary" : "Midpoint offset";
   return (
@@ -59,6 +61,13 @@ export function VolumeChart({
           onChange={(e) => apply({ ...view, index: +e.target.value - 1 })}
         />
       </label>
+      <button
+        type="button"
+        disabled={largest < 0}
+        onClick={() => apply({ ...view, index: largest, metric: "area" })}
+      >
+        Largest sampled area
+      </button>
       <svg
         role="img"
         aria-label="Section profile"

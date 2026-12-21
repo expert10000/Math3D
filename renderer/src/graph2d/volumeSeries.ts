@@ -73,3 +73,10 @@ export function volumeCsv(r: SectionVolume) {
     ].join("\r\n") + "\r\n"
   );
 }
+export function largestSection(r: SectionVolume) {
+  return r.rows.reduce(
+    (best, p, i) =>
+      p.area !== null && (best < 0 || p.area > r.rows[best].area!) ? i : best,
+    -1,
+  );
+}
