@@ -46,7 +46,7 @@ const curveSource = (object: DirectCurve, graph: Graph2DDocument): CurveDocument
 };
 
 /** Creates a normal Curve document while preserving exact source expressions and endpoint intent. */
-export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string, selection?:GraphComponentSelection, height?:string): Graph2DCurvePromotion => {
+export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string, selection?:GraphComponentSelection, height?:string, interval?:{min:number;max:number;reverse:boolean}): Graph2DCurvePromotion => {
   const object = source.source.objects.find((entry): entry is DirectCurve | import("./graph2dDocument").Graph2DImplicitObject =>
     entry.id === objectId && (entry.kind === "explicit-cartesian" || entry.kind === "parametric" || entry.kind === "polar" || entry.kind === "implicit"));
   if (!object) throw new TypeError("Select an explicit, parametric or polar Graph2D curve.");
@@ -74,7 +74,16 @@ export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string,
     } else curve={...curve,definition:{...def,expressions:{...def.expressions,z:height}}};
     curve={...curve,dimension:3};
   }
-  const lift:Record<string,string>=height===undefined?{}:{height};
+  const lift:Record<string,CanonicalJsonValue>=height===undefined?{}:{height};
+  if(interval){
+    const {min,max,reverse}=interval;
+    if(object.kind!=="parametric"||typeof reverse!=="boolean"||!(min<max&&min>=object.domain.min&&max<=object.domain.max)||
+      (min===object.domain.min&&!object.domain.includeMin)||(max===object.domain.max&&!object.domain.includeMax))
+      throw Error("The visit interval is outside the current path.");
+    lift.interval={min,max,reverse};
+    curve={...curve,domain:{...curve.domain,min,max},orientation:{direction:reverse?"reverse":"forward"},
+      definition:{...curve.definition,settings:{...curve.definition.settings,includeMin:true,includeMax:true}}};
+  }
   const document = createCurveDocument({ source:curve,
     stableKey: { operation: "graph2d.promote-curve", sourceDocumentId: source.identity.id, sourceObjectId: object.id, ...lift, ...(selection?{selection}:{}) },
     metadata: { title: object.label } });
@@ -269,7 +278,7 @@ export const regenerateGraph2DPromotion = (promotion: Graph2DAnyPromotion, curre
     throw new TypeError("The selected Graph2D document is not the promotion source.");
   const parameters = promotion.relation.parameters as Record<string, unknown>;
   let generated: Graph2DAnyPromotion;
-  if (promotion.trace.operation === "graph2d.promote-curve") generated = promoteGraph2DToCurve(currentSource, promotion.trace.sourceObjectId, parameters.selection as GraphComponentSelection|undefined, parameters.height as string|undefined);
+  if (promotion.trace.operation === "graph2d.promote-curve") generated = promoteGraph2DToCurve(currentSource, promotion.trace.sourceObjectId, parameters.selection as GraphComponentSelection|undefined, parameters.height as string|undefined, parameters.interval as {min:number;max:number;reverse:boolean}|undefined);
   else if (promotion.trace.operation === "graph2d.revolve-surface") generated = revolveGraph2DProfile(currentSource,
     promotion.trace.sourceObjectId, { axis: parameters.axis as "x" | "y",
       orientation: parameters.orientation as "positive" | "negative",
