@@ -1,3 +1,4 @@
+import { restoreSection, recordSection, type History } from "./sectionHistory";
 import { structuralHash } from "@math3d/core";
 import { readCircle, regenerateCut } from "./linkedSections";
 import { useMemo } from "react";
@@ -32,8 +33,31 @@ type Props = {
 };
 export function SectionDialog({ doc, commit, select, close, promote }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [source, change] = useState<CutSource>(startSection);
-  const [link, attach] = useState<SectionLink>();
+  const storage = "math3d.sections.v1." + doc.identity.id;
+  const [history, update] = useState<History>(() => {
+    try {
+      return restoreSection(
+        localStorage.getItem(storage) ?? "",
+        doc.identity.id,
+      );
+    } catch {
+      return { v: 1, steps: [startSection], index: 0 };
+    }
+  });
+  const { steps, index, link } = history;
+  const source = steps[index];
+  function change(v: CutSource) {
+    update((t) => recordSection(t, v));
+  }
+  function attach(v?: SectionLink) {
+    update((t) => ({ ...t, link: v }));
+  }
+  function save() {
+    const raw = JSON.stringify(history);
+    restoreSection(raw, doc.identity.id);
+    localStorage.setItem(storage, raw);
+    tell("Section saved in this browser. Save the Graph document separately.");
+  }
   const status = link && linkStatus(doc, link, source);
   const [component, choose] = useState("");
   const keys = useMemo(
@@ -91,6 +115,35 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
         </button>
       </header>
       <SectionObjects doc={doc} link={link} source={source} select={select} />
+      <button
+        type="button"
+        disabled={index === 0}
+        onClick={() => {
+          tell("");
+          update({ ...history, index: index - 1 });
+        }}
+      >
+        Undo parameters
+      </button>
+      <button
+        type="button"
+        disabled={index + 1 === steps.length}
+        onClick={() => {
+          tell("");
+          update({ ...history, index: index + 1 });
+        }}
+      >
+        Redo parameters
+      </button>
+      <button type="button" onClick={() => perform(save)}>
+        Save section
+      </button>
+      {status === "missing" && (
+        <p>
+          Saved target missing. Add the section to this Graph again or reopen
+          the source document.
+        </p>
+      )}
       <SectionEditor
         source={source}
         change={(v) => {
