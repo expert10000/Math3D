@@ -113,7 +113,7 @@ if (process.argv.includes("--web")) {
     "--config",
     "playwright.kernel.config.ts",
     "--grep",
-    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30|MK-I110|GUX-31|GUX-35|GUX-36|MK-I114|GUX-37|MK-I118|GUX-43",
+    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30|MK-I110|GUX-31|GUX-35|GUX-36|MK-I114|GUX-37|MK-I118|GUX-43|MK-I122",
     "--reporter=list",
   ]);
   manifest.web.status = manifest.runs.at(-1).status;

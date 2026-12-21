@@ -204,6 +204,7 @@ function Study({ source, mesh, commit }: Props) {
             {" "}
             Grid{" "}
             <select
+              aria-label="Grid"
               value={side}
               onChange={(e) => update({ side: +e.target.value })}
             >
