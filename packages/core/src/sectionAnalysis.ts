@@ -169,3 +169,121 @@ export function continueEquation(
     maxResidual: Math.max(...samples.map((q) => q.residual)),
   };
 }
+
+export function ringSection(R: number, r: number, h: number) {
+  ring(R, r);
+  if (!Number.isFinite(h)) throw Error("Non-finite plane");
+  const a = Math.abs(h);
+  const d = Math.sqrt(Math.max(0, (r - a) * (r + a)));
+  const radii = a > r ? [] : a === r ? [R] : [R - d, R + d];
+  return {
+    R,
+    r,
+    h,
+    radii,
+    kind: a > r ? "empty" : a === r ? "tangent" : "two circles",
+    residual: Math.max(
+      0,
+      ...radii.map((q) => Math.abs((q - R) ** 2 + h * h - r * r)),
+    ),
+  };
+}
+
+export type SectionPoint = [number, number, number];
+/** Piecewise linear zero set of f-g on a bounded triangulation. No joining across missing data. */
+export function traceSections(
+  f: string,
+  g: string,
+  bound: number,
+  n: number,
+  signal?: AbortSignal,
+) {
+  if (!(bound > 0 && bound <= 1000 && Number.isInteger(n) && n >= 4 && n <= 96))
+    throw Error("Use a positive half-width ≤ 1000 and 4–96 cells");
+  if (f.length + g.length > 512) throw Error("Expression too long");
+  const [a, b] = [f, g].map(sectionFormula);
+  let missing = 0,
+    flat = 0,
+    rejected = 0,
+    maxResidual = 0;
+  function sample(x: number, y: number) {
+    const z = a.evaluate({ x, y }),
+      w = b.evaluate({ x, y });
+    if (
+      z.status === "value" &&
+      w.status === "value" &&
+      typeof z.value === "number" &&
+      typeof w.value === "number" &&
+      Number.isFinite(z.value - w.value)
+    )
+      return { x, y, z: z.value, d: z.value - w.value };
+  }
+  type P = NonNullable<ReturnType<typeof sample>>;
+  const segments: [SectionPoint, SectionPoint][] = [];
+  const seen = new Set<string>();
+  function edge(u: P, v: P): SectionPoint | undefined {
+    if (!u.d) return [u.x, u.y, u.z];
+    if (!v.d) return [v.x, v.y, v.z];
+    if (Math.sign(u.d) === Math.sign(v.d)) return;
+    if (u.d > 0) [u, v] = [v, u];
+    for (let i = 0; i < 34; i++) {
+      const t = i === 0 ? -u.d / (v.d - u.d) : 0.5;
+      const p = sample(u.x + (v.x - u.x) * t, u.y + (v.y - u.y) * t);
+      if (!p) break;
+      if (Math.abs(p.d) <= 1e-8) {
+        maxResidual = Math.max(maxResidual, Math.abs(p.d));
+        return [p.x, p.y, p.z];
+      }
+      if (p.d < 0) u = p;
+      else v = p;
+    }
+    rejected++;
+  }
+  function triangle(u?: P, v?: P, w?: P) {
+    if (!u || !v || !w) {
+      missing++;
+      return;
+    }
+    if (!u.d && !v.d && !w.d) {
+      flat++;
+      return;
+    }
+    const points = [edge(u, v), edge(v, w), edge(w, u)].filter(
+      (p): p is SectionPoint => !!p,
+    );
+    const [first, last] = Array.from(
+      new Map(points.map((p) => [p.join(), p])).values(),
+    );
+    if (!last) return;
+    const key = [first.join(), last.join()].sort().join(";");
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (segments.length >= 4096)
+      throw Error("Too many segments. Reduce the grid.");
+    segments.push([first, last]);
+  }
+  const coord = (i: number) => bound * ((2 * i) / n - 1);
+  const row = (j: number) =>
+    Array.from({ length: n + 1 }, (_, i) => sample(coord(i), coord(j)));
+  signal?.throwIfAborted();
+  let prev = row(0);
+  for (let j = 1; j <= n; j++) {
+    signal?.throwIfAborted();
+    const next = row(j);
+    for (let i = 0; i < n; i++) {
+      triangle(prev[i], prev[i + 1], next[i + 1]);
+      triangle(prev[i], next[i + 1], next[i]);
+    }
+    prev = next;
+  }
+  return {
+    segments,
+    missing,
+    flat,
+    rejected,
+    maxResidual,
+    bound,
+    n,
+    method: "triangles / bracketed crossings only",
+  };
+}
