@@ -1,3 +1,4 @@
+import { adaptiveVolume } from "./adaptiveVolume";
 import { sectionProfile, sectionVolume } from "./sectionVolume";
 import { parseLanguage, type SyntaxNode } from "./languageParser";
 import { constant } from "./nativePlotSyntax";
@@ -5,6 +6,15 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  [
+    "M3DAdaptiveVolume",
+    [
+      "surface,normal,{initial,budget,threshold}",
+      "Torus[3,1],{1,0,0},{16,48,0.12}",
+      3,
+      "Refine parallel slabs around large relative area changes and sampled topology transitions",
+    ],
+  ],
   [
     "M3DSectionProfile",
     [
@@ -98,6 +108,10 @@ export function planeCommand(source: string, signal?: AbortSignal) {
       32,
       signal,
     );
+  if (n.text === "M3DAdaptiveVolume") {
+    const [initial, budget, threshold] = vector(h);
+    return adaptiveVolume(mesh, normal, initial, budget, threshold, signal);
+  }
   if (n.text === "M3DSectionProfile")
     return sectionProfile(mesh, normal, num(h), signal);
   if (n.text === "M3DSectionVolume") {

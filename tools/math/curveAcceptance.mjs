@@ -68,6 +68,7 @@ run("native", "renderer", [
     "src/math/meshSection.test.ts",
     "src/math/obliqueSection.test.ts",
     "src/math/sectionVolume.test.ts",
+    "src/math/adaptiveVolume.test.ts",
     "src/math/volumeConvergence.test.ts",
     "src/graph2d/sectionProjects.test.ts",
     "src/graph2d/ringPackage.test.ts",

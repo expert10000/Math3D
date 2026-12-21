@@ -462,3 +462,4 @@ export * from "./ringSlices";
 export * from "./obliqueSection";
 export * from "./planeStudy";
 export * from "./sectionVolume";
+export * from "./adaptiveVolume";
