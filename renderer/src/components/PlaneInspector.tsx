@@ -103,6 +103,12 @@ function Study({ source, mesh, commit }: Props) {
   }, [sampled, normal, distance]);
   const cut = measured.cut,
     limit = sampled.limit ?? 1;
+  const pinned = visits[0]?.recipe;
+  const overlay = useMemo(() => {
+    if (!pinned || !sampled.shape) return;
+    const model = mesh ?? sectionSurface(pinned.source, pinned.side);
+    return obliqueSection(model, pinned.normal, pinned.distance);
+  }, [mesh, pinned, sampled.shape]);
   const command =
     "M3DPlaneSection[" +
     recipe.source +
@@ -196,7 +202,16 @@ function Study({ source, mesh, commit }: Props) {
       )}
       {cut && sampled.shape ? (
         <>
+          {overlay && (
+            <p>
+              Dashed · latest pin in space
+              {cut.area !== null && overlay.area !== null
+                ? " · area change " + format(cut.area - overlay.area)
+                : " · area comparison unavailable"}
+            </p>
+          )}
           <ObliquePlanePlot
+            overlay={overlay}
             move={(distance) => update({ distance })}
             mesh={sampled.shape}
             cut={cut}

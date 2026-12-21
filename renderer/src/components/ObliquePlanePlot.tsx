@@ -8,6 +8,7 @@ import { useMemo, useState, useRef } from "react";
 
 export function ObliquePlanePlot({
   mesh,
+  overlay,
   move,
   cut,
   limit,
@@ -15,6 +16,7 @@ export function ObliquePlanePlot({
   select,
 }: {
   mesh: SliceMesh;
+  overlay?: ObliqueSection;
   move: (distance: number) => void;
   cut: ObliqueSection;
   limit: number;
@@ -157,6 +159,19 @@ export function ObliquePlanePlot({
                 strokeWidth=".5"
               />
             )}
+            {space &&
+              overlay?.contours.map((p) => (
+                <path
+                  data-testid="pinned-plane-path"
+                  key={"pin" + p.id}
+                  d={"M" + p.world.map(view).join("L") + (p.closed ? "Z" : "")}
+                  pointerEvents="none"
+                  fill="none"
+                  stroke="#9470d6"
+                  strokeDasharray="3 2"
+                  strokeWidth="1.5"
+                />
+              ))}
             {cut.contours.map((p) => {
               const xy = space
                 ? p.world.map(view)
