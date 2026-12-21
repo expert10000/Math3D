@@ -30,7 +30,7 @@ export type NativeSymbolicValue = {
   rules: readonly string[];
   work: number;
 };
-function print(node: MathematicalNode, outer = 0): string {
+export function print(node: MathematicalNode, outer = 0): string {
   const wrap = (s: string, p: number) => (outer > p ? "(" + s + ")" : s);
   switch (node.kind) {
     case "integer":
