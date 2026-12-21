@@ -1,5 +1,5 @@
 import type { SliceMesh } from "./planeSlice";
-import type { SectionVector } from "./obliqueSection";
+import { obliqueSection, sectionFrame, type SectionVector } from "./obliqueSection";
 
 export type MeshInput = { positions: number[]; indices: number[] };
 export function exampleBox(): MeshInput {
@@ -168,3 +168,40 @@ export function inspectShell(mesh: SliceMesh, signal?: AbortSignal) {
     volume: problems.length ? null : signed,
   };
 }
+
+// Compare an oriented triangular shell with a midpoint integral of its cuts.
+// All slicing is relative to an actual mesh vertex, avoiding translation
+// cancellation in plane projections and polygon areas.
+export function closedMeshVolume(mesh: SliceMesh, normal: SectionVector, slabs: number, signal?: AbortSignal) {
+  const shape = meshInput(mesh);
+  if (![16, 32, 64].includes(slabs) || shape.indices.length * slabs > 1920000)
+    throw Error("Use 16, 32 or 64 slabs within the triangle budget");
+  const shell = inspectShell(shape, signal);
+  const { n } = sectionFrame(normal, 0);
+  const origin = shape.positions.slice(3 * shape.indices[0], 3 * shape.indices[0] + 3) as SectionVector;
+  const centered = { indices: shape.indices, positions: shape.positions.map((v, i) => v - origin[i % 3]) };
+  let min = Infinity, max = -Infinity;
+  for (const i of new Set(centered.indices)) {
+    const d = n.reduce((sum, a, k) => sum + a * centered.positions[i * 3 + k], 0);
+    min = Math.min(min, d);
+    max = Math.max(max, d);
+  }
+  const width = (max - min) / slabs;
+  const rows = shell.volume === null || !(width > 0) ? [] : Array.from({length: slabs}, (_, i) => {
+    signal?.throwIfAborted();
+    const lower = min + i * width, upper = i === slabs - 1 ? max : min + (i + 1) * width;
+    const distance = lower + (upper - lower) / 2;
+    const c = obliqueSection(centered, n, distance, signal);
+    const area = c.area;
+    return { lower, upper, distance, width: upper - lower, status: c.status, paths: c.contours.length,
+      holes: c.contours.filter(p => p.depth !== null && p.depth % 2 === 1).length,
+      area, perimeter: c.length, contribution: area === null ? null : area * (upper-lower) };
+  });
+  const volume = !rows.length || rows.some(r => r.contribution === null || !Number.isFinite(r.contribution) || r.contribution < 0)
+    ? null : rows.reduce((a, r) => a + r.contribution!, 0);
+  return { method: "oriented-shell-midpoint/1" as const, shell, origin, direction: n, normal: [...normal] as SectionVector,
+    min, max, width, slabs, rows, volume,
+    difference: volume === null || shell.volume === null ? null : Math.abs(volume-shell.volume),
+    relativeDifference: volume === null || shell.volume === null ? null : Math.abs(volume-shell.volume)/shell.volume };
+}
+export type ClosedMeshVolume = ReturnType<typeof closedMeshVolume>;
