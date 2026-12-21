@@ -1,7 +1,8 @@
+import {GraphCalculation} from "./GraphCalculation";
 import {useId,useMemo,useState} from "react";
 import {stageLabDraft} from "../kernel/labDraft";
 import {graphReview} from "../kernel/graphReview";
-import {prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
+import {structuralHash,prepareNativeCurve,runGraphCommand,type GraphCommandPoint,type NativeGraphPlot,type NativeGraphLayer} from "@math3d/core";
 import {recordStudy} from "../kernel/studyHistory";
 import "./GraphCommandView.css";
 
@@ -99,6 +100,12 @@ export function GraphCommandView({plot,onGraph}:{plot:NativeGraphPlot;onGraph?:(
         <input aria-label="Curve probe" type="range" min="0" max="1" step=".005" value={fraction} onChange={e=>move(Number(e.target.value))}/></label>
       <output aria-label="Curve values">Point {pair(probe.point)} · Tangent {pair(probe.tangent)}</output>
       <button type="button" onClick={()=>recordStudy("Graph probe",{source:plot.source,control,selected,t},probe)}>Save graph probe</button>
+      {layer.kind==="Plot" && current.layers.length===1 && !slider && <details><summary>Calculate and compare</summary>
+        <GraphCalculation key={plot.source} initial={plot.source} onPlot={onGraph?input=>{
+          stageLabDraft("graph",{formula:input.draft.expression,jobId:structuralHash(input.draft.labOrigin!),review:{kind:"explicit",draft:input.draft}});
+          onGraph();
+        }:undefined}/>
+      </details>}
       {onGraph&&review.value&&<p>Graph receives an editable copy of this formula and domain. Session definitions and preview settings stay here.</p>}
       {onGraph&&(review.value?<button type="button" onClick={()=>{
         stageLabDraft("graph",review.value);
