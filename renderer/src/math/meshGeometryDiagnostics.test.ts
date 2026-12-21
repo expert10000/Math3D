@@ -8,6 +8,7 @@ describe("MK-N155–158 bounded geometric triangle diagnostics",()=>{
     expect(classifyTrianglePair(a,t([[.1,.1,0],[.8,.1,0],[.1,.8,0]]))).toBe("coplanar-overlap");
     expect(classifyTrianglePair(a,t([[1,0,0],[2,0,0],[1,1,0]]))).toBe("contact");
     expect(classifyTrianglePair(a,t([[2,0,0],[3,0,0],[2,1,0]]))).toBe("separated");
+    expect(classifyTrianglePair(a,t([[.25,.25,1.1e-10],[.25,0,-1],[.25,.5,-1]]))).toBe("unresolved");
     expect(classifyTrianglePair(a,t([[0,0,1e-12],[1,0,1e-12],[0,1,1e-12]]))).toBe("unresolved");
     expect(classifyTrianglePair(a,t([[0,0,0],[0,0,0],[1,0,0]]))).toBe("unresolved");
   });
@@ -53,3 +54,5 @@ describe("MK-N155–158 bounded geometric triangle diagnostics",()=>{
 });
 
 it("native command and typed result match direct bounded diagnostics",()=>{const b=exampleBox();const r=runLanguageCommand(`M3DMeshGeometry[{${b.positions}},{${b.indices}},10000]`);expect(r).toMatchObject({kind:"Scientific",data:diagnoseMeshGeometry(b,10000)});});
+
+it("preserves finite normalization at subnormal mesh scale",()=>{const s=Number.MIN_VALUE,report=diagnoseMeshGeometry({positions:[0,0,0,s,0,0,0,s,0],indices:[0,1,2]});expect(report.complete).toBe(true);expect(report.degenerateFaces).toEqual([]);expect(report.components[0].orientation).toBe("unresolved");});
