@@ -1,3 +1,4 @@
+import { PlaneInspector } from "./PlaneInspector";
 import { MeshSliceInspector } from "./MeshSliceInspector";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { ringProfile, sectionConvergence } from "@math3d/core";
@@ -157,6 +158,7 @@ export function SectionLab({
     <section className="cut-lab" aria-label="Section laboratory">
       <PointInspector />
       <BranchInspector />
+      <PlaneInspector />
       <h3>Ring torus · horizontal section</h3>
       <code>
         M3DRingSection[{R},{r},{h}]

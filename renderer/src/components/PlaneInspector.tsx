@@ -1,0 +1,200 @@
+import { useMemo, useState } from "react";
+import {
+  sectionSurface,
+  measurePlane,
+  obliqueSection,
+  type SectionVector,
+  type SliceMesh,
+} from "@math3d/core";
+import { PlanePlot } from "./PlanePlot";
+import "./PlaneInspector.css";
+export type PlaneRecipe = {
+  source: string;
+  normal: SectionVector;
+  distance: number;
+  side: number;
+};
+type Props = { source?: string; mesh?: SliceMesh };
+export function PlaneInspector(props: Props) {
+  const [open, toggle] = useState(false);
+  return (
+    <details
+      className="plane-study"
+      onToggle={(e) => toggle(e.currentTarget.open)}
+    >
+      <summary>Arbitrary plane sections</summary>
+      {open && <Study {...props} />}
+    </details>
+  );
+}
+const presets = [
+  "Torus[3,1]",
+  "Sphere[3]",
+  "Cylinder[2]",
+  "ParametricPlot3D[{u,v,u*v},{u,-1,1},{v,-1,1}]",
+];
+const format = (v: number | null) =>
+  v === null ? "—" : Number(v.toPrecision(6)).toString();
+function Study({ source, mesh }: Props) {
+  const [recipe, set] = useState<PlaneRecipe>({
+    source: source ?? presets[0],
+    normal: [1, 0, 1],
+    distance: 0,
+    side: 32,
+  });
+  const [active, select] = useState(0);
+  const { normal, distance, side } = recipe;
+  function update(p: Partial<PlaneRecipe>) {
+    set({ ...recipe, ...p });
+    select(0);
+  }
+  const sampled = useMemo(() => {
+    try {
+      if (mesh && mesh.indices.length > 150000)
+        throw Error("Interactive limit is 50,000 indexed triangles.");
+      const model = mesh ? null : sectionSurface(recipe.source, side);
+      const shape = mesh ?? model!;
+      let limit = 0.001;
+      for (let i = 0; i < shape.positions.length; i += 3)
+        limit = Math.max(
+          limit,
+          Math.hypot(
+            shape.positions[i],
+            shape.positions[i + 1],
+            shape.positions[i + 2],
+          ),
+        );
+      if (!Number.isFinite(limit)) throw Error("Invalid surface coordinates");
+      return { shape, limit, model };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }, [mesh, recipe.source, side]);
+  const measured = useMemo(() => {
+    if (!sampled.shape) return { error: sampled.error };
+    try {
+      return {
+        cut: sampled.model
+          ? measurePlane(sampled.model, normal, distance)
+          : {
+              ...obliqueSection(sampled.shape, normal, distance),
+              reference: null,
+            },
+      };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  }, [sampled, normal, distance]);
+  const cut = measured.cut,
+    limit = sampled.limit ?? 1;
+  const command =
+    "M3DPlaneSection[" +
+    recipe.source +
+    ",{" +
+    normal.join(",") +
+    "}," +
+    distance +
+    "]";
+  return (
+    <section aria-label="Plane study">
+      {mesh ? (
+        <p>Indexed mesh · local coordinates</p>
+      ) : source ? (
+        <p>Object definition · local coordinates</p>
+      ) : (
+        <label>
+          Surface recipe{" "}
+          <select
+            value={recipe.source}
+            onChange={(e) => update({ source: e.target.value, distance: 0 })}
+          >
+            {presets.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="plane-controls">
+        {normal.map((x, i) => (
+          <label key={i}>
+            Normal {"xyz"[i]} · {x}
+            <input
+              aria-label={"Normal " + "xyz"[i]}
+              type="range"
+              min="-1"
+              max="1"
+              step=".01"
+              value={x}
+              onChange={(e) => {
+                const v: SectionVector = [...normal];
+                v[i] = +e.target.value;
+                update({ normal: v });
+              }}
+            />
+          </label>
+        ))}
+        <label>
+          Signed distance · {format(distance)}
+          <input
+            aria-label="Plane distance"
+            type="range"
+            min={-Math.ceil(limit * 1.25)}
+            max={Math.ceil(limit * 1.25)}
+            step=".01"
+            value={distance}
+            onChange={(e) => update({ distance: +e.target.value })}
+          />
+        </label>
+      </div>
+      <button
+        type="button"
+        onClick={() => update({ normal: [0, 0, 1], distance: 0 })}
+      >
+        Equator
+      </button>{" "}
+      <button
+        type="button"
+        onClick={() => update({ normal: [1, 0, 0], distance: 0 })}
+      >
+        Vertical cut
+      </button>
+      {!mesh && (
+        <>
+          <label>
+            {" "}
+            Grid{" "}
+            <select
+              value={side}
+              onChange={(e) => update({ side: +e.target.value })}
+            >
+              {[16, 32, 64].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <p>
+            <code>{command}</code>
+            {side !== 32 && " · command uses grid 32"}
+          </p>
+        </>
+      )}
+      {cut && sampled.shape ? (
+        <>
+          <PlanePlot
+            mesh={sampled.shape}
+            cut={cut}
+            limit={limit}
+            active={active}
+            select={select}
+          />
+          <p role="status">
+            {cut.status} · {cut.contours.length} contours · area{" "}
+            {format(cut.area)} · length {format(cut.length)}
+          </p>
+        </>
+      ) : (
+        <p role="alert">{measured.error}</p>
+      )}
+    </section>
+  );
+}
