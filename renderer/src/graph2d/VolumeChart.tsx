@@ -21,6 +21,7 @@ export function VolumeChart({
 }) {
   const { report, index, metric } = view;
   const [message, tell] = useState("");
+  if ("initial" in report) return null;
   const rows = profileSeries(report, metric);
   const peak = Math.max(...rows.map((p) => p.y ?? 0)) || 1;
   const x = (t: number) =>

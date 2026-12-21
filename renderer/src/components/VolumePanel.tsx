@@ -1,3 +1,4 @@
+import { RefinementDetails } from "./RefinementDetails";
 import { saveVolume } from "../graph2d/volumeArchive";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { VolumeChart } from "../graph2d/VolumeChart";
@@ -244,6 +245,7 @@ export function VolumePanel({
                   </button>
                 </>
               )}
+              {"initial" in r && <RefinementDetails r={r} index={view.index} />}
               <p aria-live="polite">
                 Slab {view.index + 1} of {r.slabs} · offset{" "}
                 {fmt(r.rows[view.index].distance)}
