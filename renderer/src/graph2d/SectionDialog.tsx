@@ -1,3 +1,5 @@
+import { structuralHash } from "@math3d/core";
+import { readCircle, regenerateCut } from "./linkedSections";
 import { useMemo } from "react";
 import {
   linkStatus,
@@ -157,6 +159,53 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
               Open 3D Curve
             </button>
           )}
+        </>
+      )}
+      {link && (
+        <>
+          {status === "stale" && (
+            <button
+              type="button"
+              disabled={!commit}
+              onClick={() =>
+                perform(() => publish(regenerateCut(doc, link, source)))
+              }
+            >
+              Recompute linked object
+            </button>
+          )}
+          {status === "edited" && (
+            <>
+              <p>Target edited. Add a new object to preserve it.</p>
+              {link.source.kind === "ring" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    perform(() => {
+                      const next: CutSource = {
+                        kind: "ring",
+                        cut: readCircle(doc, link),
+                      };
+                      const o = doc.source.objects.find(
+                        (o) => o.id === link.id,
+                      )!;
+                      change(next);
+                      attach({
+                        ...link,
+                        hash: structuralHash(o),
+                        source: next,
+                      });
+                    })
+                  }
+                >
+                  Read radius from Graph
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" onClick={() => attach(undefined)}>
+            Detach
+          </button>
         </>
       )}
       <p role="status">{message}</p>
