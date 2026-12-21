@@ -133,6 +133,32 @@ const checkedOutRevision = (): string => {
   } catch { return ""; }
 };
 
+// Each worker has its own Rollup module graph. Limit simultaneous Pages
+// bundles as well as file operations within each one to bound peak memory.
+let activePagesWorkers = 0;
+const pendingPagesWorkers: Array<() => void> = [];
+function pagesWorkerSlot(): import("vite").Plugin {
+  let acquired = false;
+  return {
+    name: "math3d-pages-worker-slot",
+    async configResolved(config) {
+      // Vite 7 tracks nested workers in bundleChain. A child must be able to
+      // finish while its parent holds a slot, so only queue top-level entries.
+      if (!("bundleChain" in config) || !Array.isArray(config.bundleChain) || config.bundleChain.length !== 1) return;
+      if (activePagesWorkers < 2) activePagesWorkers++;
+      else await new Promise<void>((resume) => pendingPagesWorkers.push(resume));
+      acquired = true;
+    },
+    closeBundle() {
+      if (!acquired) return;
+      acquired = false;
+      const resume = pendingPagesWorkers.shift();
+      if (resume) resume();
+      else activePagesWorkers--;
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: { "import.meta.env.VITE_MATH3D_BUILD_REVISION": JSON.stringify(checkedOutRevision()) },
@@ -148,7 +174,10 @@ export default defineConfig({
   test: { exclude: [...configDefaults.exclude, "**/tests/atlas-browser/**"] },
   // Many worker bundles concurrently traverse Core. Bound each Rollup queue so
   // Windows can open the renderer and worker modules without exhausting file handles.
-  worker: { rollupOptions: { maxParallelFileOps: 16 } },
+  worker: {
+    plugins: () => process.env.npm_lifecycle_event === "build:web:pages" ? [pagesWorkerSlot()] : [],
+    rollupOptions: { maxParallelFileOps: 16 },
+  },
   build: {
     chunkSizeWarningLimit: 2400,
     rollupOptions: {
@@ -160,6 +189,11 @@ export default defineConfig({
           // Surface controls load when their docks are used, outside the application entry.
           if (mod.endsWith("/src/surfacePanels.tsx")) return "surface-panels";
           if (mod.endsWith("/src/surfacePanelShared.tsx")) return "surface-panel-shared";
+
+          // Both Mesh and Services register providers at startup. The registry
+          // must be initialized before either feature executes its module body.
+          if (mod.endsWith("/src/features/computeCenter/scientificJobTelemetry.ts")) return "shared-telemetry";
+          if (mod.endsWith("/src/mesh/StudyMeshContext.ts")) return "study-mesh-context";
 
           // Shared document definitions must initialize before feature singletons.
           // Resource transfer makes Graph and Mesh depend on the same core types;

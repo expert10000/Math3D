@@ -1,3 +1,14 @@
+import { SurfaceMeshView } from "./SurfaceMeshView";
+import { surfaceMeshExamples, type SurfaceMeshReport } from "@math3d/core";
+import { TorusMeshView } from "./TorusMeshView";
+import { ScienceCommands, SweepTable } from "./ScienceCommands";
+import { RuntimeInspector } from "./RuntimeInspector";
+import type { TorusSweep, TorusMeshStudy } from "@math3d/core";
+import {notebookProgram} from "@math3d/core";
+import {useNotebookDocuments} from "./NotebookDocuments";
+import {LanguageExchange} from "./LanguageExchange";
+import { LocalPanel, derivativePanel, counterPanel } from "./LocalPanel";
+import type {PanelDescription} from "@math3d/core";
 import {RegionCommandView} from "./RegionCommandView";
 import {commandRegistry,type NativeGraphRegion,type NativeSpaceCurve} from "@math3d/core";
 import {SpaceCurveView, type CurveTarget} from "./SpaceCurveView";
@@ -10,6 +21,7 @@ import type { LabInput } from "../kernel/kernelLab";
 import { SymbolicInspector } from "./SymbolicInspector";
 import type { NativeSymbolicValue } from "@math3d/core";
 import { CommandExplorer } from "./CommandExplorer";
+import { CommandGallery } from "./CommandGallery";
 import { CommandPlan } from "./CommandPlan";
 import { useMemo, useRef, useState } from "react";
 import { SolidCommandView, type OpenSolids } from "./SolidCommandView";
@@ -86,6 +98,7 @@ export function NativeCommandCell({
   const title = compact ?? (pair ? "Bell command" : protocol ? "Teleportation command" : "Native command");
   const editor = useRef<HTMLTextAreaElement>(null);
   const local = useCommandWorkspace();
+  const documents=useNotebookDocuments();
   const shared = workspace ?? local;
   const { session, bindings } = shared;
   const [pending, stage] = useState<Program>();
@@ -107,6 +120,7 @@ export function NativeCommandCell({
   const [radii, setRadii] = useState<number[]>();
   const [last, store] = useState<{
     context?: NativeCommandContext;
+    panel?: PanelDescription;
     symbolic?: NativeSymbolicValue;
     scene?: NativeSolidScene;
     region?: NativeGraphRegion;
@@ -114,6 +128,11 @@ export function NativeCommandCell({
     graph?: NativeGraphPlot;
     plot?: NativeSurfacePlot;
     value?: string;
+    sweep?: TorusSweep;
+    surfaceMesh?: SurfaceMeshReport;
+    ringMesh?: TorusMeshStudy;
+    precision?: string;
+    evidence?: Record<string,unknown>;
     error?: string;
   }>();
   const current =
@@ -130,6 +149,7 @@ export function NativeCommandCell({
         last.context.resource === context.resource &&
         last.context.message === context.message));
   function change(s: string) {
+    if (compact === "Command bar") geometry?.rememberProgram?.(s);
     edit(s);
     stage(undefined);
     store(undefined);
@@ -146,9 +166,14 @@ export function NativeCommandCell({
     const source = sourceText;
     try {
       stage(undefined);
+      if(!context&&notebookProgram(source)){const book=documents.run(source);store({value:"NotebookObject "+book.name+" · revision "+book.revision});return;}
       const program = context ? undefined : stageProgram(session, source, geometry, origin);
       const receipt = program?.receipt;
       const result = receipt ? receipt.value : runLanguageCommand(source, context);
+      if(result&&typeof result==="object"&&"kind" in result&&result.kind==="Controls"){
+        store({context,panel:result});
+        return;
+      }
       if (program?.preview) stage(program);
       else if (program) setPublished(shared.commit(program, geometry));
       if(result&&typeof result==="object"&&"kind" in result&&result.kind==="CurveStudy")store({context,value:result.display});
@@ -167,6 +192,13 @@ export function NativeCommandCell({
         store({ context, graph: result });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Symbolic")
         store({ context, symbolic: result });
+      else if (result && typeof result === "object" && "kind" in result && result.kind === "Scientific")
+        store({
+          context, value:result.display, precision:result.precision, evidence:result.evidence,
+          sweep:result.head==="M3DTorusSweep"?result.data as TorusSweep:undefined,
+          surfaceMesh:result.head==="M3DSurfaceMeshStudy"?result.data as SurfaceMeshReport:undefined,
+          ringMesh:result.head==="M3DTorusMeshStudy"?result.data as TorusMeshStudy:undefined,
+        });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "Rule")
         store({ context, value: result.display });
       else if (result && typeof result === "object" && "kind" in result && result.kind === "M3DBox")
@@ -180,7 +212,7 @@ export function NativeCommandCell({
             " · Preview only",
         });
       else if (result === undefined) store(undefined);
-      else store({ context, value: printValue(result) });
+      else store({ context, value: printValue(result), precision: "binary64" });
       if (
         receipt?.effects.length ||
         (result && typeof result === "object" && "kind" in result && result.kind === "Graphics")
@@ -217,6 +249,7 @@ export function NativeCommandCell({
   return (
     <section className="native-cell" aria-label={title + " editor"}>
       <h3>Math3D Language · Native</h3>
+      {!context && <ScienceCommands insert={change} />}
       <p>
         Wolfram syntax ·{" "}
         {context
@@ -244,6 +277,26 @@ export function NativeCommandCell({
           {!context && (
             <>
               <CommandExplorer insert={change} />
+              <CommandGallery insert={change} onOpen={onOpen} />
+              <RuntimeInspector source={source} />
+              <h4>Scientific commands</h4>
+              <div className="native-examples">
+                <button type="button" onClick={()=>change("a=2; f[x_]:=a*x; a=4; Map[f,Range[3]]")}>Delayed function</button>
+                <button type="button" onClick={()=>change("Solve[x^2==2,x,Reals]")}>Exact roots</button>
+                <button type="button" onClick={()=>change("NIntegrate[Exp[-x^2],{x,-1,1}]")}>Gaussian integral</button>
+                <button type="button" onClick={()=>change("M3DReport["+surfaceExamples[1]+"]")}>Catenoid report</button>
+              </div>
+              <h4>Surface mesh studies</h4>
+              <div className="native-examples">
+                {surfaceMeshExamples.map((s,i)=><button type="button" key={s} onClick={()=>change(s)}>
+                  {["Sphere mesh","Cylinder mesh","Saddle mesh","Parametric mesh"][i]}
+                </button>)}
+              </div>
+              <h4>Interactive tools</h4>
+              <div className="native-examples">
+                <button type="button" onClick={()=>change(derivativePanel)}>Derivative slider</button>
+                <button type="button" onClick={()=>change(counterPanel)}>Local controls</button>
+              </div>
               <h4>3D geometry commands</h4>
               <div className="native-examples">
                 {solidExamples.map((s, i) => (
@@ -424,6 +477,8 @@ export function NativeCommandCell({
           )}
         </>
       )}
+      {!context&&documents.view(change)}
+      {!context&&<LanguageExchange source={source} ids={geometry?.objects.map(o=>o.id)??[]} edit={change}/>}
       <textarea
         ref={editor}
         aria-label={title}
@@ -470,6 +525,7 @@ export function NativeCommandCell({
         <CommandPlan
           key={source + revision}
           revision={revision}
+          functions={session.functionNames()}
           source={source}
           locate={(s) => {
             const area = editor.current;
@@ -542,7 +598,7 @@ export function NativeCommandCell({
         />
       )}
       {current &&
-        (last.region?<RegionCommandView result={last.region} onGraph={onGraph}/>:last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic ? (
+        (last.panel ? <LocalPanel key={last.panel.source} panel={last.panel} save={geometry?.tools?values=>geometry.tools!.save(last.panel!.source,values):undefined}/> : last.region?<RegionCommandView result={last.region} onGraph={onGraph}/>:last.curve?<SpaceCurveView key={last.curve.source} plot={last.curve} onOpen={onCurve}/>:last.symbolic ? (
           <SymbolicInspector
             onCell={onCell}
             result={last.symbolic}
@@ -554,13 +610,29 @@ export function NativeCommandCell({
         ) : last.scene ? (
           <SolidCommandView key={last.scene.source} initial={last.scene} open={onSolids} />
         ) : last.graph ? (
-          <GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph} />
+          <GraphCommandView key={JSON.stringify(last.graph)} plot={last.graph} onGraph={onGraph} keep={geometry?.tools?.save} />
         ) : last.plot ? (
           <SurfaceCommandView plot={last.plot} onOpen={onOpen} />
         ) : last.error ? (
           <p role="alert">{last.error}</p>
         ) : (
-          <output aria-label="Command result">{last.value}</output>
+          <div className="scientific-result">
+            <output aria-label="Command result">{last.value}</output>
+            {last.precision && <small> · {last.precision}</small>}
+            {last.surfaceMesh && <SurfaceMeshView key={last.surfaceMesh.command} command={last.surfaceMesh.command} onOpen={onOpen} />}
+            {last.ringMesh && <TorusMeshView key={last.ringMesh.command} study={last.ringMesh} />}
+            {last.sweep && <SweepTable insert={change} table={last.sweep} evidence={last.evidence} />}
+            {last.evidence && <>
+              {last.evidence.status==="near-singular" && <p role="alert">Near-singular system. The solution may be sensitive to small changes.</p>}
+              {Array.isArray(last.evidence.conditions) && last.evidence.conditions.length>0 && <p>Valid when {last.evidence.conditions.join(" and ")}</p>}
+              <details>
+                <summary>Calculation evidence</summary>
+                <dl>{Object.entries(last.evidence).map(([field,v])=><div key={field}>
+                  <dt>{field}</dt><dd>{typeof v==="string"?v:JSON.stringify(v)}</dd>
+                </div>)}</dl>
+              </details>
+            </>}
+          </div>
         ))}
     </section>
   );
