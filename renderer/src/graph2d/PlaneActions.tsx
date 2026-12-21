@@ -10,9 +10,13 @@ import { pointTableStore } from "./pointTableStore";
 import { archivePlanes } from "./planeArchive";
 import type { PlaneVisit } from "../components/PlaneHistory";
 import type { PlaneRecipe } from "../components/PlaneInspector";
-export function planeDownload(name: string, raw: string) {
+export function planeDownload(
+  name: string,
+  raw: string,
+  type = "application/json",
+) {
   const a = document.createElement("a"),
-    url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+    url = URL.createObjectURL(new Blob([raw], { type }));
   a.download = name;
   a.href = url;
   a.click();

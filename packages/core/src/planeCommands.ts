@@ -1,9 +1,38 @@
+import { adaptiveVolume } from "./adaptiveVolume";
+import { sectionProfile, sectionVolume } from "./sectionVolume";
 import { parseLanguage, type SyntaxNode } from "./languageParser";
 import { constant } from "./nativePlotSyntax";
 import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  [
+    "M3DAdaptiveVolume",
+    [
+      "surface,normal,{initial,budget,threshold}",
+      "Torus[3,1],{1,0,0},{16,48,0.12}",
+      3,
+      "Refine parallel slabs around large relative area changes and sampled topology transitions",
+    ],
+  ],
+  [
+    "M3DSectionProfile",
+    [
+      "surface,normal,slabs",
+      "Torus[3,1],{0,0,1},32",
+      3,
+      "Midpoint sections of a sphere or ring torus at 8, 16, 32 or 64 slabs",
+    ],
+  ],
+  [
+    "M3DSectionVolume",
+    [
+      "surface,normal,slabs",
+      "Sphere[3],{1,1,1},32",
+      3,
+      "Midpoint volume and refinement difference at 16, 32 or 64 slabs",
+    ],
+  ],
   [
     "M3DPlaneSection",
     [
@@ -58,7 +87,7 @@ export function planeCommand(source: string, signal?: AbortSignal) {
     node.kind !== "call" ||
     node.args.length !== 3 ||
     node.text !==
-      (n.text === "M3DSectionSweep" ? "M3DSectionSweep" : "M3DPlaneSection")
+      (planeCommands.get(n.text)?.[2] === 3 ? n.text : "M3DPlaneSection")
   )
     throw Error("Expected a plane section expression");
   const [surface, direction, h] = node.args;
@@ -79,6 +108,19 @@ export function planeCommand(source: string, signal?: AbortSignal) {
       32,
       signal,
     );
+  if (n.text === "M3DAdaptiveVolume") {
+    const [initial, budget, threshold] = vector(h);
+    return adaptiveVolume(mesh, normal, initial, budget, threshold, signal);
+  }
+  if (n.text === "M3DSectionProfile")
+    return sectionProfile(mesh, normal, num(h), signal);
+  if (n.text === "M3DSectionVolume") {
+    const { rows, ...summary } = sectionVolume(mesh, normal, num(h), signal);
+    return {
+      ...summary,
+      unresolved: rows.filter((r) => r.area === null).length,
+    };
+  }
   if (n.text === "M3DSectionSweep")
     return sectionSweep(mesh, normal, vector(h), signal);
   const cut = measurePlane(mesh, normal, num(h), signal);
