@@ -12,11 +12,10 @@ import { profileMetrics, type ProfileMetric } from "./profileMetrics";
 type Profile = SectionVolume | AdaptiveVolume | SectionProfile;
 export function cumulativeRows(r: Profile) {
   let cumulative: number | null = 0;
-  return r.rows.map((row) => {
+  return r.rows.map((row, i) => {
     if (row.contribution === null || cumulative === null) cumulative = null;
     else cumulative += row.contribution;
-    const width =
-      "width" in row ? row.width : "width" in r ? r.width : r.rows[0].width;
+    const width = "width" in r ? r.width : r.rows[i].width;
     const upper = "upper" in row ? row.upper : row.distance + width / 2;
     return { ...row, width, upper, cumulative };
   });
