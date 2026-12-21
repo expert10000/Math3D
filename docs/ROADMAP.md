@@ -4,7 +4,7 @@
 
 [Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
-A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The next step uses a sequence of cuts to estimate volume and check how the estimate changes with resolution.
+A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The review stack extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes.
 
 **Implementation through MK-N150, MK-I133, GC-120 and GUX-66** is available for review in [#257](https://github.com/expert10000/Math3D/pull/257), including its parent branches. The status table below records a 21 December snapshot against [main at 0770ad0c](https://github.com/expert10000/Math3D/commit/0770ad0cabe9f6ee5057b6a5727aeb4b3b6e61ba). The main branch does not yet include all of the review stack. Check [open PRs](https://github.com/expert10000/Math3D/pulls) and [Actions](https://github.com/expert10000/Math3D/actions) for live status.
 
@@ -47,7 +47,7 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 ### Recently delivered batches
 
 - MK-N143–146 / MK-I126–129 / GC-109–114 / GUX-55–60: [#250–253](https://github.com/expert10000/Math3D/pull/253) adaptive sampling, split history, sampled topology brackets, separate seed/refined Graph profiles and offline replay. See [adaptive volume](https://github.com/expert10000/Math3D/blob/5988e9060bbd3a3b08ea9d0706bce25f17df2245/docs/adaptive-volume.md).
-- MK-N147–150 / MK-I130–133 / GC-115–120 / GUX-61–66: [#254–257](https://github.com/expert10000/Math3D/pull/257) oriented indexed shell validation, tetrahedral vs midpoint volume, cancellable inspector, Graph snapshot and CSV, exact binary mesh archive with checksum and remeasurement. See [closed mesh volume](https://github.com/expert10000/Math3D/blob/7a684daff2635300eab11d79674c19817064a31a/docs/closed-mesh-volume.md). Closed oriented topological prerequisites are checked; geometric self-intersections and rigorous error bounds are not certified.
+- MK-N147–150 / MK-I130–133 / GC-115–120 / GUX-61–66: [#254–257](https://github.com/expert10000/Math3D/pull/257) oriented indexed shell validation, tetrahedral vs midpoint volume, cancellable inspector, Graph snapshot and CSV, exact binary mesh archive with checksum and remeasurement. See [closed mesh volume](https://github.com/expert10000/Math3D/blob/7a684daff2635300eab11d79674c19817064a31a/docs/closed-mesh-volume.md). Closed oriented topological prerequisites are checked; geometric self-intersections and rigorous error bounds are not certified. Local combined acceptance: 437 native curve tests, 740 kernel tests, six CLI tests, 23 Chromium production-build journeys and changed-file TypeScript passed; hosted CI and installed candidates remain separate gates.
 
 ### Uniform volume batch (retained acceptance criteria)
 
@@ -221,7 +221,6 @@ This table is a historical snapshot. A child PR includes its parent’s tree. La
 | [#247](https://github.com/expert10000/Math3D/pull/247) | MK-I122–125 | Inspect volume estimates and select individual cutting planes | Open on #246 |
 | [#248](https://github.com/expert10000/Math3D/pull/248) | GC-103–108 | Plot area, perimeter and accumulated volume across a solid | Open on #247 |
 | [#249](https://github.com/expert10000/Math3D/pull/249) | GUX-49–54 | Navigate, save and verify section volume profiles offline | Open on #248 |
-
 | [#250](https://github.com/expert10000/Math3D/pull/250) | MK-N143–146 | Refine midpoint slabs at area and topology changes | Open on #249 |
 | [#251](https://github.com/expert10000/Math3D/pull/251) | MK-I126–129 | Inspect adaptive samples and unresolved transitions | Open on #250 |
 | [#252](https://github.com/expert10000/Math3D/pull/252) | GC-109–114 | Plot nonuniform sections and compare the original seed grid | Open on #251 |
