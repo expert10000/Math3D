@@ -1,3 +1,4 @@
+import { validTerms } from "../graph2d/planeCurveEvidence";
 import {
   createScientificJobRequest,
   createStableDocumentId,
@@ -237,6 +238,8 @@ const validateSageJob = (request: SageRunRequest & { operation: BrokeredSageOper
         params.polynomials.length > 0 && params.polynomials.length <= 12 &&
         params.polynomials.every((item) => typeof item === "string" && item.trim().length > 0) &&
         stringVariables && Array.isArray(variables) && variables.length > 0 && variables.length <= 8
+    : request.operation === "sage.symbolic.singularities" && params.curveTerms !== undefined
+      ? request.backend === "docker" && JSON.stringify(variables) === JSON.stringify(["x","y"]) && validTerms(params.curveTerms) && Object.keys(params).length === 2
     : request.operation === "sage.symbolic.singularities" && params.equations !== undefined
       ? request.backend === "docker" && Array.isArray(params.equations) &&
         params.equations.length === 2 &&
