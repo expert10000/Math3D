@@ -1,3 +1,4 @@
+import { PlaneInspector } from "./PlaneInspector";
 import { SectionInspector } from "./SectionInspector";
 import { useContext, useMemo, useState } from "react";
 import { surfaceMeshStudy } from "@math3d/core";
@@ -30,6 +31,7 @@ export function SurfaceMeshView({ command, onOpen }: { command: string; onOpen?:
   const reference = report.reference;
   return (
     <section className="surface-mesh-study" aria-label="Surface mesh comparison">
+      <PlaneInspector key={command + ":" + side} mesh={level} />
       <h4>Curvature · {report.kind}</h4>
       <div className="sms-row">
         <label>
