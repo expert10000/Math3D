@@ -32,3 +32,30 @@ it("GUX52–53 rejects incompatible data and edited measurements", () => {
   expect(() => replayVolume(JSON.stringify(changed))).toThrow(/differ/);
   expect(() => replayVolume(" ".repeat(100001))).toThrow(/Oversized/);
 });
+import { adaptiveVolume } from "@math3d/core";
+it("GUX57–60 verifies the entire adaptive trace before returning the selection", () => {
+  const report = adaptiveVolume(
+    sectionSurface("Torus[3,1]", 16),
+    [1, 0, 0],
+    16,
+    48,
+    0.12,
+  );
+  const state = { report, index: 2, metric: "area" as const };
+  const raw = saveVolume(state);
+  expect(replayVolume(raw)).toEqual(state);
+  for (const alter of [
+    { budget: 129 },
+    { threshold: -1 },
+    { splits: [] },
+    { pending: [] },
+    { initial: { ...report.initial, slabs: 32 } },
+  ]) {
+    const bad = JSON.parse(raw);
+    Object.assign(bad.report, alter);
+    expect(() => replayVolume(JSON.stringify(bad))).toThrow();
+  }
+  const mixed = JSON.parse(raw);
+  mixed.method = "math3d.section-midpoint/1";
+  expect(() => replayVolume(JSON.stringify(mixed))).toThrow();
+});
