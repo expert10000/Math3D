@@ -1,5 +1,7 @@
 # Mathematical execution
 
+[Math3D Language 1 preview and compatibility results](language/README.md)
+
 After root and renderer npm ci, run `npm run build:math` and `npm run math:bench -- 100` on an idle host. Archive mk-benchmark.json and mk-benchmark.csv alongside the Git SHA. Repeat in fresh processes for independent first-call observations. CI uses five warm trials per fixture.
 
 Schema math3d.benchmark/1 records a fixed corpus (seed 0, no random sampling), analytic references, absolute tolerances, backend version, input bytes, host process peak RSS and per-fixture wall time in ms. firstMs includes first invocation in this process, excludes Node startup and can share earlier initialization. Warm trials include routing and validation for F08 operations. Median uses midpoint, p95 uses nearest rank. Failures withhold timing summaries. Negative tests time expected rejection. Geometry and topology call Native directly. The benchmark API accepts an explicitly selected provider, inventory and bridge for external experiments. Worker launch is included per call and worker RSS is excluded. Shared normalization means agreement alone cannot establish independence.
@@ -1095,3 +1097,138 @@ node output/math/languageCli.cjs --translate-journey journey.json --check
 ```
 
 D-44 compares 54 lower and upper mesh coordinates for nine translated box scenes. D-45 compares 23 Journey values covering derivative samples, slopes, exact roots and coefficients. Run `npm run math:wolfram -- --allow-wolfram --scenebounds --journeyroots` on an activated host and import the receipts under **Architecture → Symbolic checks**. The fixed Wolfram programs receive no user source.
+
+### MK-L16–18 · Construction identity and replay
+
+In **Geometry → Procedural → Scene Script**, choose **Construction exports**. Check the selected ID, dimensions and visibility before downloading either file.
+
+| File | Reproduces | Limitations |
+| --- | --- | --- |
+| `scene.snapshot.json` | Current representable objects, stable IDs and selection | Frozen state only. It cannot recover the order of earlier actions. |
+| `scene.history.json` | A baseline and up to 32 retained edit groups, including the original sources and resolved Scene Script operations | Includes applied edits since the latest restore. Undo excludes a group and redo restores it. Unrecorded state changes block export. |
+
+Use **Check exported file in isolation** to reconstruct either file in a temporary scene. The reader checks the version, digest, selection and per-step scene hashes. It uses resolved procedural operations. Saved native source and provider requests stay inert. Both files report omitted datasets, locks and tracked dependencies. Check the original sources in history before sharing.
+
+In **Scratch**, open **Inspect construction graph** in the script editor. Scene paths identify nodes by ID while labels can change. Diagnostics identify missing references, duplicate names, cycles and unsupported nodes. The export checks a graph round trip through the existing single `scratch_scene` object.
+
+#### Acceptance exercise
+
+1. Run `clear` and `add box as linked width=4` on separate lines in Scene Script.
+2. Open the command bar. Preview `M3DSceneSet["linked","Width"->9]` with Ctrl+Enter and apply with Ctrl+Shift+Enter.
+3. Run `set linked width=6` in Scene Script. Undo twice to recover 9 and 4. Redo twice to recover 9 and 6. The active object stays `linked`.
+4. In **Local command project**, save both drafts and the referenced or selected boxes. Review and restore after a reload. Matching IDs update in place. Restoring executes neither draft. Older command projects remain readable.
+5. Turn on **Scene Script only** in the procedural editor to hide the Geometry command shortcuts and translation controls for this session. The legacy script editor, capture and execution remain available.
+
+In the browser, open the object inspector and set the width of `linked` to 8. Check that the recorded edits include `set linked width=8`. Undo restores width 6 and the selection.
+
+The shared browser and Electron test compares canonical object state and fits the camera before each frame. The selected box must cover over 4% of the WebGL frame, with less than 2% relative variation between the two renderings. The desktop suite also runs against the installed candidate when its job is enabled.
+
+#### Wolfram D-46 and D-47
+
+On an activated machine, run `npm run math:wolfram -- --allow-wolfram --graphidentity --editreplay`. Check the receipts in **Architecture → Symbolic checks**.
+
+- D-46 checks three midpoint coordinates and the half-length for nine segments after Scratch export and reimport.
+- D-47 checks width and volume after each of three edits and two undos at nine exact inputs. The final input gives widths 4, 9, 6, 9, 4.
+
+### MK-L19–24 · Interactive controls and reusable tools
+
+Open the **Math3D command bar** or **Kernel Lab → Commands**. Run each example separately with Ctrl+Enter. A command cell owns its local controls. Moving a plot slider leaves the project and shared definitions unchanged.
+
+```wolfram
+Manipulate[Plot[Sin[a*x],{x,-Pi,Pi}],{{a,2},1,5,1}]
+```
+
+```wolfram
+DynamicModule[{x=2,enabled=True},
+ Panel[Column[{Row[{"Input",InputField[Dynamic[x],Number]}],
+   Slider[Dynamic[x],{1,5,1}], Dynamic[x^2],
+   Button["Reset x",x=2],Checkbox[Dynamic[enabled]],Dynamic[enabled]}]]]
+```
+
+The native subset accepts a single bounded real parameter in a scalar expression or supported 2D plot. Use a step for discrete values. The control language also admits Row, Column, Grid, Panel, local numeric and Boolean values, and inert text Cell and Notebook descriptions. Numeric expressions support arithmetic, Pi, Sin, Cos, Tan, Abs, Sqrt, Log and Exp. Prefix assignments in a control program initialize private values. A button can assign a declared local only. The CLI returns the view description and never invokes an action.
+
+#### Bind an existing box
+
+1. In Geometry → Procedural → Scene Script, run `add box as linked width=9` with a free ID.
+2. Open **Project tools** and choose **Add derivative slider**. This inserts `Manipulate[3*a^2-3,{{a,2},1,5,1}]`, the derivative of `x^3-3*x+1` evaluated at `x=a`. You can also choose **Keep as project tool** after running your own scalar Manipulate.
+3. Choose `linked` and **effective width**. **Apply snapshot** copies the current result once. **Bind live** links the source, private parameter and stable box ID. Expand **Binding** to inspect the references.
+4. Drag from 2 to 3. The length preview changes from 9 to 24. Escape cancels the gesture. Release commits one scene operation. Undo restores 2 and 9, redo restores 3 and 24. At 1, the result is zero and the control rejects the invalid dimension.
+5. The existing raw width, height and depth bounds are 0.1–10. Effective width is local width multiplied by X scale, before rotation. Its binding changes X scale and reserves both inputs. With raw width 9, the scale is 8/3 at 24. Choose **Detach** before editing an owned input directly.
+6. **Pin to toolbar** places a shortcut. Save through **Local command project → Save command project**. Review and restore after a reload. Only explicitly kept tools and referenced or selected boxes are included. Unsupported tool versions and missing workspaces produce diagnostics while other content remains available.
+
+#### Record and replay
+
+Choose **Start recording**, then apply supported Geometry creation, parameter updates or selection commands. Reopen **Project tools** to add a selected target ID or an effective-width measurement. Choose a name and **Save recorded tool**. You can pin the recording. **Preview replay** runs on a separate scene and shows the changes and measurements. **Apply replay** checks the current revision and commits the group once. An add requires a free ID and an update requires an existing target.
+
+The source list links each line to its action ID and origin. Measurements are annotations in that source and run during tool replay. Hover, camera motion and intermediate slider positions are excluded. Reported unsupported steps block saving and strict replay. The recorder covers only the selected operations above. A command project holds up to 24 tools with up to 64 actions per recording.
+
+## Scientific commands (MK-L25–30)
+
+Run the following examples in Kernel Lab → Commands, a notebook command cell, the shared command bar, or the native language CLI. The original Scene Script remains available in Geometry. These commands implement a bounded Wolfram-style subset.
+
+```text
+a=2; f[x_]:=a*x; g[x_]=a*x; a=4; {f[3],g[3]}
+Map[f,Range[3]]
+Module[{a=3},Table[a*i,{i,1,3}]]
+{1,2} /. x_Integer :> x+1
+Hold[2+3]
+```
+
+The first command returns `{12,6}`. The delayed body reads the current value of `a` on each call. The immediate definition captured 2. Run the second line in the same session, or include the definition in the same CLI invocation. A failed program discards every definition and pending edit in the group. Use `Clear[f]` to remove a definition.
+
+- One named argument per function. Blank types include Integer, Rational, Symbol and List. Sequence patterns and arbitrary held actions are rejected.
+- Use one-based `Part[list,index]` or `list[[index]]`. Map accepts Abs or a defined function. Table and Sum use one unit-step integer iterator. Range, Table and Sum admit up to 128 elements per iterator, subject to the shared work and output bounds.
+- Definitions are session-local. A saved receipt contains the submitted program and result. Opening the history does not execute saved definitions.
+
+### Exact results and numerical estimates
+
+| Example | Supported result |
+| --- | --- |
+| `Solve[x^2==2,x,Reals]` | Exact rules with multiplicity and substitution checks. Degree at most two in x over rational coefficients. The default domain includes complex roots. |
+| `FullSimplify[Sqrt[x^2],x>0]` | Uses the same guarded real rules as Simplify. Without the sign assumption the answer is Abs[x]. |
+| `Cancel[(x^2-1)/(x-1)]` | Reduced quotient and the original nonzero-denominator condition. Together combines sums of polynomial quotients. |
+| `Integrate[x^2,{x,0,1}]` | Exact rational result. Unsupported symbolic integrands remain errors. |
+| `NIntegrate[Exp[-x^2],{x,-1,1}]` | Adaptive Simpson estimate on a finite interval, with evaluation count, estimated error and orientation. The estimator assumes a smooth real integrand. |
+| `Limit[Sin[x]/x,x->0]` | The two-sided real sine limit. General symbolic limits are outside this profile. |
+| `LinearSolve[{{2,1},{1,2}},{1,0}]` | Exact rational solution with residual. Decimal systems use binary64 LU with a reciprocal condition estimate and a warning for near-singularity. |
+| `Inverse[{{2,1},{1,2}}].{{2,1},{1,2}}` | Exact identity. Dot, Transpose and MatrixRank also accept rectangular rational matrices where defined. |
+
+Select **Calculation evidence** for the method and diagnostics. `N[expr]` requests binary64. Arbitrary precision is unavailable. The context-specific quantum evaluator and the existing machine-number API keep their previous semantics.
+
+### Chart and mesh studies
+
+```text
+M3DMetricTensor[Plot3D[x*y,{x,0,1},{y,0,1}],{1/2,1/2}]
+M3DGeodesic[Plot3D[x*y,{x,0,1},{y,0,1}],{1/2,1/2},{1/10,0},1]
+M3DReport[ParametricPlot3D[{Cosh[v] Cos[u],Cosh[v] Sin[u],v},{u,0,2 Pi},{v,-1.25,1.25}]]
+```
+
+Use the same surface and parameter pair with M3DFundamentalForms, M3DPrincipalDirections, M3DPrincipalCurvatures and M3DGaussianCurvature. At an umbilic, individual principal directions are unavailable. Geodesics stop at chart boundaries or singularities.
+
+M3DMeshFrom and M3DMeshQuality take an analytic plot and a side length of 9, 17 or 33. M3DRefine takes 17 or 33 and returns the refined mesh with comparison data from the coarser levels. M3DReport compares all three levels at the same qualified interior parameter pairs. Curvatures use automatic differentiation and binary64 arithmetic. The independent mesh estimate uses float32 positions and the triangle estimator shared with Mesh. Every level records its source and buffer checksum.
+
+A pure preview leaves the document unchanged. **Open editable Surface copy** preserves the analytic definition. The separate Geometry and Mesh actions create a frozen 17 × 17 open chart, with source identity and revision. Endpoints remain separate even if their positions coincide. A snapshot cannot follow later source edits. Missing, stale, changed or degenerate samples block transfer.
+
+## Scientific studies · MK-L37–44, MK-N79–86 and MK-I67–69
+
+Open **Scientific studies** in the native editor or command bar. Each control inserts
+source. Run explicitly to calculate. Command Explorer lists the exact accepted arities.
+The Language 1 preview fixture set remains unchanged.
+
+| Area | Example | Admitted scope |
+| --- | --- | --- |
+| Spectrum | `Eigensystem[{{2,1},{1,2}}]` | Hermitian, descending absolute eigenvalue, vectors in rows with complex pairs |
+| Density | `M3DPartialTrace[M3DDensityMatrix[{1/Sqrt[2],0,0,1/Sqrt[2]}],2,1]` | Keep A (1) or B (2) in computational order A then B |
+| Channel | `M3DQubitChannel[M3DDensityMatrix[{1,0}],3,1/2,0]` | Relaxation (1), dephasing (2), depolarization (3), target 0 first |
+| Measurement | `M3DMeasure[M3DDensityMatrix[{1,0}],1,0,100,42]` | X, Y, Z indexed 1–3. Simulated counts separate from Born probabilities |
+| Tomography | `M3DPairTomography[M3DDensityMatrix[{1,0,0,0}],256,42]` | Nine settings, 15 raw and fitted moments, 95% confidence |
+| Arithmetic | `LCM[84,30]` | Signed integer literals up to 64 digits. No extension-field operations |
+| Topology | `M3DBettiNumbers[{{0,1,2},{0,1,3},{0,2,3},{1,2,3}}]` | Closed triangle lists, two incidences per edge over Z/2Z. No integer torsion claim |
+| Cartesian fields | `Curl[{-y,x,0},{x,y,z}]` | Real Cartesian integer polynomials with explicit x, y, z order |
+| Dataset | `M3DTorusSweep[1,4,1,7]` | Uniform inclusive major radii, fixed tube radius, validity mask for R > r |
+
+The bounded sweep uses analytic ring-torus area and Gaussian curvature at the
+inner and outer equators. Save CSV for values and study JSON for settings and
+evidence. The editor runs at most 256 rows synchronously. The core API also
+accepts a progress callback and an abort signal. Persistent project jobs,
+full algebra object exchange and live external comparisons remain separate.

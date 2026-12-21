@@ -75,6 +75,7 @@ describe("GK05 Geometry command bridge", () => {
 
   it("round-trips the advertised Scratch construction subset without losing IDs or constraints", () => {
     const first = scratchGraphToSceneScript(graph);
+    expect(first.diagnostics).toEqual([]);
     const restored = sceneScriptToScratchGraph(first.script);
     expect(restored.ok).toBe(true);
     if (!restored.ok) return;

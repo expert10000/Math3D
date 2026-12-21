@@ -327,7 +327,7 @@ test("Exact commands share the inspector and editable notebook",async({page})=>{
   const cell=lab.getByRole("region",{name:"Native command editor",exact:true});
   await cell.locator("summary").filter({hasText:"Command Explorer"}).click();
   await cell.getByRole("searchbox").fill("NotebookPut");
-  await expect(cell.getByText(/execution unavailable/)).toBeVisible();
+  await expect(cell.getByText(/Command editor front end · Title and Text string cells only/)).toBeVisible();
   const source=cell.getByRole("textbox",{name:"Native command",exact:true});
   await source.fill("D[x^4,x]");
   await cell.getByRole("button",{name:"Run native command"}).click();
@@ -398,6 +398,47 @@ test("Notebook preserves the selected Factor operation",async({page})=>{
   await expect(lab.getByText("Verified all cells",{exact:true})).toBeVisible();
 });
 
+test("MK-I70–73 plans, evaluates and replays private packages in the native worker",async({page})=>{
+  const {cell,source,button}=await openSession(page);
+  const result=cell.getByRole("region",{name:"Runtime evidence"});
+  await cell.getByText("Native runtime · isolated session",{exact:true}).click();
+  await button("Find signatures").click();
+  await expect(result).toContainText("GCD");
+  await source.fill("1/3+1/6");
+  await button("Plan in isolation").click();
+  await expect(result).toContainText("ready");
+  await button("Evaluate in isolation").click();
+  await expect(result).toContainText('"display": "1/2"');
+  await cell.getByText("Local command packages",{exact:true}).click();
+  await button("Activate packages").click();
+  await cell.getByRole("slider",{name:"height"}).press("ArrowRight");
+  await expect(result).toContainText('"display": "10"');
+  await button("Replay last result").click();
+  await expect(result).toContainText("curves@1.0.0");
+  await source.fill("M3DTorusSweep[1,10,1,256]");
+  await button("Unload packages").click();
+  // Hold worker startup until cancellation, even on a fast cached machine.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const workerUrl = /languageRuntimeWorker[^/]*\.(js|ts)(\?.*)?$/;
+  await page.route(workerUrl, async route => {
+    await gate;
+    await route.continue().catch(() => undefined);
+  }, { times: 1 });
+  try {
+    const loading = page.waitForRequest(workerUrl, { timeout: 10000 });
+    await button("Evaluate in isolation").click();
+    await loading;
+    await button("Cancel calculation").click();
+  } finally {
+    release();
+  }
+  await expect(cell.getByText("Cancelled",{exact:true})).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await button("Evaluate in isolation").click();
+  await expect(result).toContainText("256/256");
+});
+
 test("GC-06 reviews the second layer as an editable parametric snapshot and GC-24 replays the study",async({page})=>{
   const lab=page.getByRole("region",{name:"Kernel Lab workspace"});
   await lab.getByRole("toolbar",{name:"Kernel Lab tools"}).getByRole("button",{name:"Commands",exact:true}).click();
@@ -443,6 +484,71 @@ async function openSession(page:import("@playwright/test").Page){
   const run=()=>button("Run native command").click();
   return {cell,source,button,run};
 }
+
+test("MK-L56 gallery and inspector share a torus, restore an exported history and reject invalid edits",async({page})=>{
+  await page.setViewportSize({width:1440,height:1100});
+  const {cell,source,button}=await openSession(page);
+  await cell.getByText("Command gallery",{exact:true}).press("Enter");
+  await button("Edit gallery snapshot").click();
+  await expect(source).toHaveValue(/3\+1 Cos/);
+  await button("Open gallery surface").click();
+  const panel=page.getByRole("region",{name:"Surface commands",exact:true});
+  const action=(name:string)=>panel.getByRole("button",{name,exact:true}).click();
+  const draft=panel.getByLabel("Surface command draft");
+  const show=async(R:number)=>{
+    await action("Show surface command");
+    await expect(draft).toHaveValue(new RegExp(R+"\\+1 Cos"));
+  };
+  await show(3);
+  const original=await draft.inputValue();
+  const atlas=page.getByTestId("native-surface-atlas");
+  await atlas.locator("summary").click();
+  const major=atlas.getByLabel("Atlas parameter R",{exact:true});
+  await major.fill("4");
+  await atlas.getByRole("button",{name:"Apply parameters to current Surface"}).click();
+  await show(4);
+  await action("Compare committed chart with command");
+  await expect(panel.getByText("Four landmarks · matched")).toBeVisible();
+  await draft.fill(original.replaceAll("3+","1+"));
+  await action("Preview radius edit");
+  await expect(panel.getByRole("status")).toContainText("Ring torus");
+  await expect(panel.getByText("Apply to this surface")).toHaveCount(0);
+  await draft.fill(original);
+  await action("Preview radius edit");
+  await action("Apply to this surface");
+  await show(3);
+  await action("Undo surface edit");
+  await show(4);
+  const ready=page.waitForEvent("download");
+  await action("Export history");
+  const path=await (await ready).path();
+  await page.reload();
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const fresh=await openSession(page);
+  await fresh.cell.getByText("Command gallery",{exact:true}).click();
+  await fresh.button("Open gallery surface").click();
+  await show(3);
+  await panel.getByLabel("Review surface file").setInputFiles(path);
+  await action("Open verified history");
+  await show(4);
+  await action("Redo surface edit");
+  await show(3);
+  await atlas.locator("summary").click();
+  await expect(major).toHaveValue("3");
+});
+
+test("MK-I77 gallery snapshots are keyboard accessible at phone width without executing",async({page})=>{
+  const {cell,source}=await openSession(page);
+  await page.setViewportSize({width:390,height:850});
+  await cell.getByText("Command gallery",{exact:true}).press("Enter");
+  const selector=cell.getByLabel("Gallery example");
+  await selector.selectOption({label:"Graph · samples"});
+  await expect(cell.getByText(/Points only\. No analytic/)).toBeVisible();
+  await cell.getByRole("button",{name:"Edit gallery snapshot"}).press("Enter");
+  await expect(source).toHaveValue(/^ListPlot/);
+  await expect(cell.getByRole("button",{name:"Open gallery surface"})).toHaveCount(0);
+  await expect(cell.getByRole("alert")).toHaveCount(0);
+});
 
 test("Session definitions survive edits and reject a partial reassignment",async({page})=>{
   const {cell,source,button,run}=await openSession(page);
