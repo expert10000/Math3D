@@ -141,10 +141,11 @@ export function liftSection(
     throw Error("Recompute the linked section first");
   if (source.kind === "fields" && !key)
     throw Error("Choose a regular component");
-  return promoteGraph2DToCurve(
+ if(source.kind==="fields"&&link.visit&&matchVisit(regularWalks(doc,link),link.visit)!==key)throw Error("Select the branch again after a split or ambiguous match");
+ return promoteGraph2DToCurve(
     doc,
     link.id,
-    key ? { key } : undefined,
+    key ? { key,reverse:link.visit?.reverse??false } : undefined,
     source.kind === "ring" ? String(source.cut.h) : source.f,
   );
 }

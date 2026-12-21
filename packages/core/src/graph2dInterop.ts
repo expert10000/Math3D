@@ -63,8 +63,16 @@ export const promoteGraph2DToCurve = (source: Graph2DDocument, objectId: string,
     };
     const def=curve.definition;
     if (!def.points && !Number.isFinite(Number(height))) throw Error("Parametric cuts require a constant height");
-    curve={...curve,dimension:3,definition:{...def,expressions:{...def.expressions,z:height},
-      ...(def.points?{points:def.points.map(([x,y])=>[x,y,at(x,y)])}:{})}};
+    const points = def.points?.map(([x,y])=>[x,y,at(x,y)]);
+    if (points && object.kind==="implicit") {
+      const {min,max,includeMin,includeMax}=object.domain;
+      if(points.some(([x])=>x<min||x>max||x===min&&!includeMin||x===max&&!includeMax))
+        throw Error("Select a portion inside the allowed driver interval.");
+      const length=points.slice(1).reduce((s,[x,y,z],i)=>s+Math.hypot(x-points[i][0],y-points[i][1],z-points[i][2]),0);
+      curve={...curve,definition:{...def,expressions:{...def.expressions,z:height},points,
+        settings:{...def.settings,sourceMin:min,sourceMax:max,includeMin,includeMax,length3D:length}}};
+    } else curve={...curve,definition:{...def,expressions:{...def.expressions,z:height}}};
+    curve={...curve,dimension:3};
   }
   const lift:Record<string,string>=height===undefined?{}:{height};
   const document = createCurveDocument({ source:curve,
