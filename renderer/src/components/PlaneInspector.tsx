@@ -1,3 +1,4 @@
+import { PlaneSweep } from "./PlaneSweep";
 import { PlaneActions } from "../graph2d/PlaneActions";
 import { PlaneMetrics } from "./PlaneMetrics";
 import { useMemo, useState } from "react";
@@ -203,6 +204,13 @@ function Study({ source, mesh, commit }: Props) {
             cut={cut}
             active={active}
             commit={commit}
+          />
+          <PlaneSweep
+            key={JSON.stringify([normal, recipe.source, side])}
+            shape={sampled.shape}
+            limit={limit}
+            normal={normal}
+            jump={(distance) => update({ distance })}
           />
           <PlaneMetrics cut={cut} active={active} select={select} />
         </>
