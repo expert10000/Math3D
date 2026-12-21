@@ -217,3 +217,23 @@ test("MK-I86–89 admit saddle and cylinder studies through the command bar", as
     await expect(panel.getByLabel("Linked curvature probe")).toContainText("compared");
   }
 });
+
+test("MK-I90–93 rotate a section, inspect topology and switch refinement", async ({page})=>{
+  const {bar,submit}=await commands(page)
+  await submit("M3DSurfaceMeshStudy[Cylinder[1],33]")
+  const panel=bar.getByRole("region",{name:"Surface mesh comparison"})
+  await panel.getByText("Align κ1").click()
+  const cut=panel.getByLabel("Normal section",{exact:true})
+  const first=await cut.innerText()
+  await panel.getByText("Align κ2").click()
+  await expect(cut).not.toHaveText(first)
+  await expect(cut.getByRole("img")).toBeVisible()
+  await panel.getByText("Gauss–Bonnet · χ = 0").click()
+  await expect(panel).toContainText("64 boundary vertices")
+  await panel.getByText("17 × 17",{exact:true}).click()
+  await expect(panel).toContainText("32 boundary vertices")
+  await expect(panel.getByRole("table",{name:"Refinement evidence"}).getByRole("row")).toHaveCount(4)
+  await submit("M3DSurfaceMeshStudy[Sphere[2],17]")
+  await expect(panel).toContainText("Umbilic")
+  await expect(panel.getByText("Align κ1")).toHaveCount(0)
+})
