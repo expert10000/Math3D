@@ -71,6 +71,9 @@ run("native", "renderer", [
     "src/math/adaptiveVolume.test.ts",
     "src/math/closedMesh.test.ts",
     "src/math/closedMeshReference.test.ts",
+    "src/math/meshGeometryDiagnostics.test.ts",
+    "src/graph2d/meshGeometrySeries.test.ts",
+    "src/graph2d/meshGeometryArchive.test.ts",
     "src/graph2d/meshReferenceSeries.test.ts",
     "src/graph2d/meshReferenceArchive.test.ts",
     "src/graph2d/closedMeshSeries.test.ts",
@@ -123,7 +126,7 @@ if (process.argv.includes("--web")) {
     "--config",
     "playwright.kernel.config.ts",
     "--grep",
-    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30|MK-I110|GUX-31|GUX-35|GUX-36|MK-I114|GUX-37|MK-I118|GUX-43|MK-I122|GUX-49|MK-I126|GUX-55|MK-I130|GC-115|GUX-61|MK-I134|GC-121|GUX-67",
+    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30|MK-I110|GUX-31|GUX-35|GUX-36|MK-I114|GUX-37|MK-I118|GUX-43|MK-I122|GUX-49|MK-I126|GUX-55|MK-I130|GC-115|GUX-61|MK-I134|GC-121|GUX-67|MK-I138|GC-127|GUX-73",
     "--reporter=list",
   ]);
   manifest.web.status = manifest.runs.at(-1).status;
