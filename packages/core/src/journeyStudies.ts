@@ -107,3 +107,25 @@ export function rotationStudy(
     unit: "m²/s",
   };
 }
+// A real plane cubic with an integer witness. Exact membership never rounds a cursor probe.
+export function cubicStudy(a: number, b: number, x: number, y: number) {
+  if (
+    ![a, b, x, y].every((v) => Number.isSafeInteger(v) && Math.abs(v) <= 1000)
+  )
+    throw Error("Use integers from −1000 to 1000.");
+  const discriminant = -16 * (4 * a ** 3 + 27 * b ** 2);
+  const residual = y * y - (x ** 3 + a * x + b);
+  return {
+    kind: "cubic" as const,
+    a,
+    b,
+    x,
+    y,
+    discriminant,
+    classification: discriminant === 0 ? "singular" : "nonsingular",
+    member: residual === 0,
+    residual,
+    method: "Integer substitution in y² = x³ + ax + b",
+    unit: "dimensionless",
+  };
+}

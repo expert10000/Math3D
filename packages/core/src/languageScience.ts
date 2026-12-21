@@ -22,6 +22,7 @@ function invalidEntry(): never {
 }
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DCubicStudy", ["a,b,x,y", "-1,0,1,0", 4, "Exact bounded integers for a real plane cubic"]],
   ["M3DRotationStudy", ["radius,orientation,n", "2,1,64", 3, "Circle in the XY plane, F=(-y,x,0), orientation ±1"]],
   ["M3DRingProfile", ["R,r,n", "3,1,32", 3, "Outward torus meridian, fundamental forms and matched discrete curvature"]],
   ["M3DTorusMeshStudy", ["R,r,n", "3,1,16", 3, "Atlas ring torus, R/r ≤ 100, n = 8, 16, 32 or 64 per axis"]],
@@ -148,6 +149,9 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DCubicStudy": {
+      const integer = (i:number) => { if(!/^[+-]?\d+$/.test(raw(i).trim())) throw Error("Expected integer literals"); return num(i); }; const data = journeys.cubicStudy(integer(0),integer(1),integer(2),integer(3)); return { ...result(data, {}, "exact"), display: data.classification + " · Δ = " + data.discriminant + " · residual = " + data.residual };
+    }
     case "M3DRotationStudy": {
       const data = journeys.rotationStudy(num(0), num(1), num(2), signal); return { ...result(data, { method: data.method }), display: "Div = 0 · Curl = {0,0,2} · circulation ≈ " + data.circulation.toPrecision(7) };
     }
