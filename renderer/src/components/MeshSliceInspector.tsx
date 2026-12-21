@@ -54,6 +54,40 @@ export function MeshSliceInspector({ R, r, h }: Cut) {
             · reference area {fmt(row.referenceArea)}
           </p>
           <Overlay row={row} />
+          <div style={{ overflowX: "auto" }}>
+            <table aria-label="Area convergence">
+              <thead>
+                <tr>
+                  <th>Grid</th>
+                  <th>Mesh area</th>
+                  <th>Absolute error</th>
+                  <th>Order</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((v) => (
+                  <tr key={v.n}>
+                    <th>
+                      <button
+                        type="button"
+                        aria-pressed={n === v.n}
+                        onClick={() => select(v.n)}
+                      >
+                        {v.n}²
+                      </button>
+                    </th>
+                    {[v.area, v.areaError, v.observedOrder].map((q, i) => (
+                      <td key={i}>{q === null ? "—" : fmt(q)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <small>
+            Order compares successive area errors. A dash means the ratio is
+            undefined or the contours did not match.
+          </small>
         </section>
       )}
     </details>
