@@ -64,6 +64,8 @@ run("native", "renderer", [
   ...[
     "src/graph2d/previewSampling.test.ts",
     "src/math/sectionAnalysis.test.ts",
+    "src/math/adaptiveSections.test.ts",
+    "src/graph2d/sectionProjects.test.ts",
     "src/graph2d/linkedSections.test.ts",
     "src/graph2d/sectionHistory.test.ts",
     "src/kernel/curveReference.test.ts",
@@ -105,7 +107,7 @@ if (process.argv.includes("--web")) {
     "--config",
     "playwright.kernel.config.ts",
     "--grep",
-    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30",
+    "GC-06|GC-10|GC-11|GC-12|GC-24|MK-I106|GUX-25|GUX-30|MK-I110|GUX-31|GUX-35|GUX-36",
     "--reporter=list",
   ]);
   manifest.web.status = manifest.runs.at(-1).status;
