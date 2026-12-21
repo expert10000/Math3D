@@ -3,24 +3,32 @@ import {
   type Graph2DPointTableStore,
   type Graph2DAuthoringAction,
 } from "@math3d/core";
-import type { SectionVolume } from "@math3d/core";
+import type {
+  SectionVolume,
+  AdaptiveVolume,
+  SectionProfile,
+} from "@math3d/core";
 import { profileMetrics, type ProfileMetric } from "./profileMetrics";
-export function cumulativeRows(r: SectionVolume) {
+type Profile = SectionVolume | AdaptiveVolume | SectionProfile;
+export function cumulativeRows(r: Profile) {
   let cumulative: number | null = 0;
   return r.rows.map((row) => {
     if (row.contribution === null || cumulative === null) cumulative = null;
     else cumulative += row.contribution;
-    return { ...row, upper: row.distance + r.width / 2, cumulative };
+    const width =
+      "width" in row ? row.width : "width" in r ? r.width : r.rows[0].width;
+    const upper = "upper" in row ? row.upper : row.distance + width / 2;
+    return { ...row, width, upper, cumulative };
   });
 }
-export function profileSeries(r: SectionVolume, metric: ProfileMetric) {
+export function profileSeries(r: Profile, metric: ProfileMetric) {
   return cumulativeRows(r).map((row) => ({
     x: metric === "cumulative" ? row.upper : row.distance,
     y: row[metric],
   }));
 }
 export function profileAction(
-  r: SectionVolume,
+  r: Profile,
   metric: ProfileMetric,
   store: Graph2DPointTableStore,
 ): Graph2DAuthoringAction {
@@ -45,7 +53,7 @@ export function profileAction(
     },
   };
 }
-export function volumeCsv(r: SectionVolume) {
+export function volumeCsv(r: Profile) {
   return (
     [
       "slab,midpoint,upper,width,status,paths,holes,area,perimeter,contribution,cumulative",
@@ -54,7 +62,7 @@ export function volumeCsv(r: SectionVolume) {
           i + 1,
           p.distance,
           p.upper,
-          r.width,
+          p.width,
           p.status,
           p.paths,
           p.holes,
@@ -67,7 +75,7 @@ export function volumeCsv(r: SectionVolume) {
     ].join("\r\n") + "\r\n"
   );
 }
-export function largestSection(r: SectionVolume) {
+export function largestSection(r: Profile) {
   return r.rows.reduce(
     (best, p, i) =>
       p.area !== null && (best < 0 || p.area > r.rows[best].area!) ? i : best,

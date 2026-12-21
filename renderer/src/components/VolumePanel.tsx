@@ -229,9 +229,9 @@ export function VolumePanel({
           {r.grid !== 32 && <p>The command uses grid 32.</p>}
           {view && (
             <>
+              <VolumeChart commit={commit} view={view} apply={apply} />
               {!("initial" in r) && (
                 <>
-                  <VolumeChart commit={commit} view={view} apply={apply} />
                   <button
                     type="button"
                     onClick={() =>
