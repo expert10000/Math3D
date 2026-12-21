@@ -7,7 +7,8 @@ import {
 } from "@math3d/core";
 import { planeCurve, planeGraphAction } from "./planePaths";
 import { pointTableStore } from "./pointTableStore";
-import { planeProject } from "./planeProject";
+import { archivePlanes } from "./planeArchive";
+import type { PlaneVisit } from "../components/PlaneHistory";
 import type { PlaneRecipe } from "../components/PlaneInspector";
 export function planeDownload(name: string, raw: string) {
   const a = document.createElement("a"),
@@ -19,11 +20,13 @@ export function planeDownload(name: string, raw: string) {
 }
 export function PlaneActions({
   recipe,
+  visits,
   cut,
   active,
   commit,
 }: {
   recipe?: PlaneRecipe;
+  visits: PlaneVisit[];
   cut: ObliqueSection;
   active: number;
   commit?: (a: Graph2DAuthoringAction) => void;
@@ -80,7 +83,11 @@ export function PlaneActions({
               planeDownload(
                 "plane-paths.math3d.json",
                 serializeMath3DProject(
-                  planeProject(recipe, active, crypto.randomUUID()),
+                  archivePlanes(
+                    { recipe, active },
+                    visits,
+                    crypto.randomUUID(),
+                  ),
                 ),
               ),
             )

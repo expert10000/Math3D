@@ -1,3 +1,4 @@
+import { PlaneRestore } from "../graph2d/PlaneRestore";
 import { PlaneHistory, type PlaneVisit } from "./PlaneHistory";
 import { PlaneSweep } from "./PlaneSweep";
 import { PlaneActions } from "../graph2d/PlaneActions";
@@ -130,11 +131,23 @@ function Study({ source, mesh, commit }: Props) {
             value={recipe.source}
             onChange={(e) => update({ source: e.target.value, distance: 0 })}
           >
-            {presets.map((p) => (
+            {(presets.includes(recipe.source)
+              ? presets
+              : [...presets, recipe.source]
+            ).map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         </label>
+      )}
+      {!mesh && (
+        <PlaneRestore
+          source={source}
+          restore={(v, history) => {
+            restore(v);
+            remember(history);
+          }}
+        />
       )}
       <div className="plane-controls">
         {normal.map((x, i) => (
@@ -241,6 +254,7 @@ function Study({ source, mesh, commit }: Props) {
             cut={cut}
           />
           <PlaneActions
+            visits={visits}
             key={JSON.stringify([recipe, active])}
             recipe={mesh ? undefined : recipe}
             cut={cut}
