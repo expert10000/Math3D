@@ -497,6 +497,7 @@ import {
 } from "./geometry/demoScene";
 import { parseDemoSceneSource, serializeDemoSceneSource } from "./geometry/demoSceneSource";
 import { GeometryScriptWorkspace } from "./components/GeometryScriptWorkspace";
+import { StudyMeshContext } from "./mesh/StudyMeshContext";
 import { GeometryWorkspaceLink } from "./components/GeometryWorkspaceLink";
 import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type GeometryScriptFeedback } from "./components/GeometryScriptPlacement";
 import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
@@ -88435,6 +88436,18 @@ case "mobius":
     </>
   );
   return (
+    <StudyMeshContext.Provider value={mesh => {
+      setGeometryMeshSemanticSelectionLink(null);
+      setMeshDataset(mesh, "native-study", { study: mesh.label });
+      setDatasetKind("mesh");
+      setSurfaceViewerKind("mesh");
+      setSurfacesPanelState("work");
+      setSurfacesLeftTab("scene");
+      setMode("surfaces");
+      setAdditionalActiveId(null);
+      setActiveGraph2DTargetId(null);
+      setKernelHome(null);
+    }}>
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-geometry-focus={(!kernelLabOpen && geometrySceneFocusActive) || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       {atlasLaunch&&<NativeSurfaceAtlasLaunchDialog reference={atlasLaunch.reference} error={atlasLaunch.error} onClose={closeAtlasLaunch} onOpen={openAtlasReference}/> }
@@ -120421,6 +120434,7 @@ case "mobius":
       )}
     </div>
     </GeometryScriptPlacementContext.Provider></GeometryWorkspaceLink>
+    </StudyMeshContext.Provider>
   );
 };
 
