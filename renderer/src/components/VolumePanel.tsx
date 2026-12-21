@@ -2,6 +2,9 @@ import { useState, useRef, useEffect } from "react";
 import VolumeWorker from "../workers/sectionVolumeWorker.ts?worker&inline";
 import type { SectionVolume } from "@math3d/core";
 import type { PlaneRecipe } from "./PlaneInspector";
+function fmt(n: number | null) {
+  return n === null ? "unavailable" : Number(n.toPrecision(7)).toString();
+}
 export type VolumeView = { report: SectionVolume; index: number };
 export function VolumePanel({
   recipe,
@@ -77,7 +80,45 @@ export function VolumePanel({
         {busy ? "Cancel calculation" : "Estimate volume"}
       </button>
       {error && <p role="alert">{error}</p>}
-      {r && <p>Volume · {r.volume ?? "unavailable"}</p>}
+      {r && (
+        <section aria-label="Volume comparison">
+          <h4>
+            Measured run · {r.slabs} slabs · grid {r.grid}
+          </h4>
+          <p>Width {fmt(r.width)} · volume in cubic units</p>
+          <table>
+            <tbody>
+              {(
+                [
+                  ["Estimate", r.volume],
+                  ["Smooth reference", r.reference],
+                  ["Absolute error", r.absoluteError],
+                  ["Coarse (" + r.slabs / 2 + " slabs)", r.coarse],
+                  ["Refinement difference", r.difference],
+                ] as const
+              ).map(([label, value]) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>{fmt(value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>
+            Both estimates use the same mesh. Their difference measures
+            sensitivity to the slab count. Mesh error remains.
+          </p>
+          {r.volume === null && (
+            <p>Missing or unresolved sections prevent a volume estimate.</p>
+          )}
+          <code>
+            M3DSectionVolume[{recipe.source},{"{"}
+            {recipe.normal.join(",")}
+            {"}"},{r.slabs}]
+          </code>
+          {r.grid !== 32 && <p>The command uses grid 32.</p>}
+        </section>
+      )}
     </details>
   );
 }
