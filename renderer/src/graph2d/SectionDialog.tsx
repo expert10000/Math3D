@@ -322,6 +322,7 @@ export function SectionDialog({
       />
       <MeshTransfer project={project} key={structuralHash([doc.identity,JSON.stringify(history),project?.identity.id??null])} doc={doc} history={history} />
       <SectionEditor
+        planeCommit={commit}
         onEvidence={(evidence) => update((t) => ({ ...t, evidence }))}
         source={source}
         change={(v) => {

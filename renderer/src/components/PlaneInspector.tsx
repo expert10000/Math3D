@@ -1,3 +1,4 @@
+import { PlaneActions } from "../graph2d/PlaneActions";
 import { PlaneMetrics } from "./PlaneMetrics";
 import { useMemo, useState } from "react";
 import {
@@ -15,7 +16,11 @@ export type PlaneRecipe = {
   distance: number;
   side: number;
 };
-type Props = { source?: string; mesh?: SliceMesh };
+type Props = {
+  commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
+  source?: string;
+  mesh?: SliceMesh;
+};
 export function PlaneInspector(props: Props) {
   const [open, toggle] = useState(false);
   return (
@@ -36,7 +41,7 @@ const presets = [
 ];
 const format = (v: number | null) =>
   v === null ? "—" : Number(v.toPrecision(6)).toString();
-function Study({ source, mesh }: Props) {
+function Study({ source, mesh, commit }: Props) {
   const [recipe, set] = useState<PlaneRecipe>({
     source: source ?? presets[0],
     normal: [1, 0, 1],
@@ -192,6 +197,13 @@ function Study({ source, mesh }: Props) {
             {cut.status} · {cut.contours.length} contours · area{" "}
             {format(cut.area)} · length {format(cut.length)}
           </p>
+          <PlaneActions
+            key={JSON.stringify([recipe, active])}
+            recipe={mesh ? undefined : recipe}
+            cut={cut}
+            active={active}
+            commit={commit}
+          />
           <PlaneMetrics cut={cut} active={active} select={select} />
         </>
       ) : (
