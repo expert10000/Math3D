@@ -1,5 +1,5 @@
 import { continueEquation } from "@math3d/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { inspectXY, jacobianXY } from "@math3d/core";
 
 export const fmt = (v: number) => Number(v.toPrecision(6)).toString();
@@ -83,29 +83,60 @@ export function BranchInspector() {
     steps: "60",
   });
   const [idx, pick] = useState(0);
+  const [input, apply] = useState(p);
+  const [message, tell] = useState("");
+  const result = useMemo(
+    () =>
+      continueEquation(
+        input.F,
+        number(input.x0),
+        number(input.y0),
+        number(input.step),
+        number(input.steps),
+      ),
+    [input],
+  );
+  const stale = JSON.stringify(input) !== JSON.stringify(p);
+  function run() {
+    try {
+      continueEquation(
+        p.F,
+        number(p.x0),
+        number(p.y0),
+        number(p.step),
+        number(p.steps),
+      );
+      apply(p);
+      pick(0);
+      tell("");
+    } catch (e) {
+      tell((e as Error).message);
+    }
+  }
   return (
     <details>
       <summary>Continue F(x,y) = 0</summary>
       <p>
         Follow x as parameter y varies. Use a signed step to reverse direction.
       </p>
-      <Inputs
-        fields={p}
-        edit={(k, v) => {
-          set({ ...p, [k]: v });
-          pick(0);
+      <Inputs fields={p} edit={(k, v) => set({ ...p, [k]: v })} />
+      <button type="button" onClick={run}>
+        Trace branch
+      </button>
+      <button
+        type="button"
+        disabled={!stale}
+        onClick={() => {
+          set(input);
+          tell("");
         }}
-      />
+      >
+        Cancel edits
+      </button>
+      {message && <p role="alert">{message}</p>}
+      {stale && <p>Historical branch · {input.F} = 0</p>}
       {show(() => {
-        const { samples, folds, candidates, stop } = continueEquation(
-          p.F,
-          ...([p.x0, p.y0, p.step, p.steps].map(number) as [
-            number,
-            number,
-            number,
-            number,
-          ]),
-        );
+        const { samples, folds, candidates, stop } = result;
         const project = (key: "x" | "y") => {
           const values = samples.map((p) => p[key]),
             min = Math.min(...values),
@@ -121,6 +152,22 @@ export function BranchInspector() {
               viewBox="0 0 340 146"
               style={{ maxHeight: 200, width: "100%" }}
               aria-label="Solution branch"
+              onClick={(e) => {
+                const t = e.currentTarget.getScreenCTM();
+                if (!t) return;
+                const { x, y } = new DOMPoint(
+                  e.clientX,
+                  e.clientY,
+                ).matrixTransform(t.inverse());
+                const distance = samples.map((v) =>
+                  Math.hypot(x - 12 - 316 * X(v), y - 134 + 122 * Y(v)),
+                );
+                const best = Math.min(...distance);
+                const hits = distance.flatMap((d, i) =>
+                  d <= best + 0.25 ? [i] : [],
+                );
+                pick(hits[(hits.indexOf(idx) + 1) % hits.length]);
+              }}
             >
               <polyline
                 fill="none"
@@ -150,6 +197,61 @@ export function BranchInspector() {
                 onChange={(e) => pick(+e.target.value)}
               />
             </label>
+            <p>
+              Arc length ≈ {fmt(q.arc)} ·{" "}
+              {Math.hypot(q.a, q.b) <= 1e-9
+                ? "tangent unavailable · gradient rotation"
+                : "tangent"}{" "}
+              ({fmt(q.b / (Math.hypot(q.a, q.b) || 1))},{" "}
+              {fmt(-q.a / (Math.hypot(q.a, q.b) || 1))}) × {result.orientation}
+            </p>
+            <div style={{ overflowX: "auto" }}>
+              <table aria-label="Branch samples">
+                <thead>
+                  <tr>
+                    {[
+                      "Visit",
+                      "x",
+                      "y",
+                      "Arc",
+                      "Step",
+                      "Corrections",
+                      "Scaled |F|",
+                    ].map((v) => (
+                      <th key={v}>{v}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {samples.slice(Math.max(0, idx - 2), idx + 3).map((row) => {
+                    const i = samples.indexOf(row);
+                    return (
+                      <tr key={i} aria-selected={idx === i}>
+                        <td>
+                          <button
+                            type="button"
+                            aria-pressed={i === idx}
+                            onClick={() => pick(i)}
+                          >
+                            {i}
+                          </button>
+                        </td>
+                        {[
+                          row.x,
+                          row.y,
+                          row.arc,
+                          row.step,
+                          row.corrections,
+                          row.scaledResidual,
+                        ].map((v, j) => (
+                          <td key={j}>{fmt(v)}</td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
             <p>
               x = {fmt(q.x)} · y = {fmt(q.y)} · |F| = {fmt(q.residual)}
             </p>
