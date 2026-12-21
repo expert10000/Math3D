@@ -143,3 +143,35 @@ test("MK-I78–81 compare valid rings, replay evidence and stage the selected ch
   await expect(replay).toContainText("Invalid torus comparison");
   await expect(replay.getByLabel("Selected radius")).toHaveCount(0);
 });
+
+test("MK-I82–85 stage a ring mesh, inspect a coarser grid and export that geometry", async ({page})=>{
+  const {bar,editor,submit,result}=await commands(page);
+  await submit("M3DTorusSweep[1,4,1,7]");
+  const panel=bar.getByRole("region",{name:"Ring torus dataset"});
+  await panel.getByLabel("Selected radius").selectOption("4");
+  await panel.getByLabel("Segments per axis").selectOption("32");
+  await panel.getByRole("button",{name:"Edit mesh study command"}).click();
+  await expect(editor).toHaveValue("M3DTorusMeshStudy[3,1,32]");
+  await expect(result).toHaveCount(0);
+  await editor.press("Control+Enter");
+  await expect(result).toContainText("2048 triangles");
+  const mesh=bar.getByRole("region",{name:"Ring mesh comparison"});
+  await mesh.getByLabel("Mesh refinement").selectOption("0");
+  await expect(mesh).toContainText("64 vertices · 192 edges · 128 faces · χ = 0");
+  const path=mesh.getByRole("img").locator("path");
+  const before=await path.getAttribute("d");
+  await mesh.getByRole("slider",{name:/Mesh tilt/}).press("ArrowRight");
+  await expect(path).not.toHaveAttribute("d",before!);
+  for(const [name,file] of [["Download selected OBJ","ring-8.obj"],["Download mesh study","ring-study.json"]]){
+    const event=page.waitForEvent("download");
+    await mesh.getByRole("button",{name}).click();
+    const download=await event;
+    expect(download.suggestedFilename()).toBe(file);
+    const raw=await (await import("node:fs/promises")).readFile((await download.path())!,"utf8");
+    if(file.endsWith(".obj"))expect(raw.match(/^f /gm)).toHaveLength(128);
+    else expect(JSON.parse(raw)).toMatchObject({selectedSegments:8,study:{n:32,R:3,r:1}});
+  }
+  await submit("M3DTorusMeshStudy[1,1,32]");
+  await expect(mesh).toHaveCount(0);
+  await expect(bar.getByRole("alert")).toBeVisible();
+});

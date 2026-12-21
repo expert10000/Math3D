@@ -1,3 +1,4 @@
+import { MeshStudyDraft } from "./TorusMeshView";
 import { useRef, useState } from "react";
 import { archiveTorusSweep, replayTorusSweep, studyTorusSweep, type TorusSweep } from "@math3d/core";
 
@@ -143,6 +144,7 @@ export function TorusComparison({
           ))}
         </ol>
       </details>
+      <MeshStudyDraft R={current.R} r={current.r} insert={insert} />
       {command ? (
         <button type="button" onClick={() => insert(command)}>
           Edit selected surface command

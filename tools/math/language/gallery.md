@@ -50,3 +50,15 @@ MK-I78–81 builds on the MK-N95–98 study functions. Open **Scientific studies
 4. **Edit selected surface command** places a fresh open chart in the editor. Run it explicitly to inspect the surface. The Atlas has stricter radius limits than the numeric sweep. A rejected chart leaves the numeric comparison available.
 
 Run the kernel browser tests matching `MK-I78|Scientific studies` to check the original table, selection, file round trip, draft replacement and rejection of an invalid comparison.
+
+## Measure a closed triangle mesh
+
+MK-N99–102 and MK-I82–85 extend the ring comparison with a periodic triangular grid.
+
+1. Choose **Scientific studies → Ring mesh** or run `M3DTorusMeshStudy[3,1,16]`. From a sweep comparison, choose **Segments per axis** and **Edit mesh study command** to prepare the same operation for the selected radii. Run it explicitly.
+2. **Mesh refinement** selects a measured level up to the requested maximum. Every axis wraps, so n = 16 gives 256 vertices, 768 edges and 512 triangles. Use **Mesh tilt** to inspect the transparent wireframe. Both front and back edges are drawn.
+3. Compare triangle area and oriented volume with the smooth values 12π² and 6π² for this example. The profile comparison above approximates only the generating circle. Here both directions are discretized. The measured volume divided by smooth volume should agree with (sin(2π/n)/(2π/n))² up to coordinate rounding.
+4. The curvature values are angle defects divided by barycentric areas. The integrated value is withheld for incomplete coverage. A small Gauss–Bonnet residual checks the global sum and does not guarantee local accuracy.
+5. **Download selected OBJ** writes the displayed level, with outward triangles and one-based indices. **Download mesh study** records all computed levels, the source command, references and selected resolution. It does not import a document or modify the project.
+
+The grid uses Float32 coordinates with numeric accumulation in binary64. The Atlas radius limits, maximum ratio R/r = 100 and n ∈ {8,16,32,64} bound this preview. Run the kernel Playwright test matching `MK-I82` for the sweep-to-command path, coarse export and invalid input handling.

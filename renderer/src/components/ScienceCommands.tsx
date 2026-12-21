@@ -11,6 +11,7 @@ const families = [
   ["Sphere homology", "M3DHomology"],
   ["Cartesian curl", "Curl"],
   ["Ring torus", "M3DTorusSweep"],
+  ["Ring mesh", "M3DTorusMeshStudy"],
 ];
 export function ScienceCommands({ insert }: { insert: (source: string) => void }) {
   const [state, setState] = useState("0"),
