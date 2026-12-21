@@ -1,3 +1,5 @@
+import { saveVolume } from "../graph2d/volumeArchive";
+import { planeDownload } from "../graph2d/PlaneActions";
 import { VolumeChart } from "../graph2d/VolumeChart";
 import type { ProfileMetric } from "../graph2d/volumeSeries";
 import { useState, useRef, useEffect } from "react";
@@ -133,6 +135,14 @@ export function VolumePanel({
           {view && (
             <>
               <VolumeChart commit={commit} view={view} apply={apply} />
+              <button
+                type="button"
+                onClick={() =>
+                  planeDownload("volume-profile.math3d.json", saveVolume(view))
+                }
+              >
+                Save volume profile
+              </button>
               <p aria-live="polite">
                 Slab {view.index + 1} of {r.slabs} · offset{" "}
                 {fmt(r.rows[view.index].distance)}
