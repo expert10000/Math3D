@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {AtlasCommandPreview} from "./SurfaceWorkflow";
 import {ATLAS_SURFACES,ATLAS_METRICS,MATHEMATICAL_SURFACE_ATLAS_URL,MATHEMATICAL_SURFACE_HANDBOOK_URL,atlasReferenceUrl,createAtlasReference,
   createAtlasSurfaceDocument,matchAtlasSurfaceDocument,sampleMathematicalSurfaceAtlas,evaluateMathematicalAtlasPoint,prepareSurfaceDocumentDifferential,
   type AtlasSurfaceId,type AtlasSurfaceReference,type AtlasMetric,type AtlasPoint,type AtlasSurfaceGrid,type AtlasSurfaceSample,type SurfaceDocument} from "@math3d/core";
@@ -75,6 +76,7 @@ export function NativeSurfaceAtlasPanel({initial,current,onOpen,onUpdate,onCaptu
         onChange={e=>{setParams(old=>({...old,[k]:e.target.value}));setPoint(["",""]);clear();}}/></label>)}</div>
       <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{["u","v"].map((k,i)=><label key={k}>Probe {k} <input aria-label={"Atlas probe "+k} type="number" step="any" value={point[i]} style={{width:85}}
         onChange={e=>{setPoint(old=>old.map((x,j)=>j===i?e.target.value:x));setSample(null);setSelected(null);}}/></label>)}</div>
+      <AtlasCommandPreview reference={reference}/>
       <small>Leave both probe coordinates blank to open at the chart midpoint. Native maps use open parameter charts; periodic identifications are recorded, not welded.</small>
       <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
         <label>Map A <select aria-label="Map A" value={first} onChange={e=>setFirst(e.target.value as MapField)}>{fields.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>

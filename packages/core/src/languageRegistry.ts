@@ -1,3 +1,6 @@
+import { scienceCommand, scienceCommands } from "./languageScience";
+import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
+import { panelHeads } from "./languagePanel";
 import {runCurveStudyCommand} from "./nativeCurveStudy";
 import {runGraphRegion} from "./nativeGraphRegions";
 import { runSpaceCurve } from "./nativeSpaceCurve";
@@ -11,7 +14,11 @@ import { runSolidCommand } from "./nativeSolidCommands";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { runNumericCommand } from "./nativeNumericCommands";
 
+export const isSolidComposite = (source: string) =>
+  /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
+  science: scienceCommand,
+  surfaceStudy,
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
@@ -21,9 +28,7 @@ export const commandHandlers = Object.freeze({
   solid: runSolidCommand,
   surface: runSurfaceCommand,
   composite: (source: string) =>
-    /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source)
-      ? runSolidCommand(source)
-      : runGraphCommand(source),
+    isSolidComposite(source) ? runSolidCommand(source) : runGraphCommand(source),
 });
 type Handler = keyof typeof commandHandlers;
 export type LanguageCommandDescriptor = Readonly<{
@@ -33,7 +38,7 @@ export type LanguageCommandDescriptor = Readonly<{
   syntax: string;
   profile: LanguageProfile;
   handler: Handler | null;
-  program?: "session" | "geometry";
+  program?: "session" | "geometry" | "controls";
   version: 1;
   operation: string | null;
   arity: readonly [number, number];
@@ -57,6 +62,8 @@ function bind(names: string, ...spec: Spec) {
     bindings.set(name, spec);
   }
 }
+for (const [head, [, , arity]] of scienceCommands) bind(head, "science", arity);
+for (const [head, [, , arity]] of studyCommands) bind(head, "surfaceStudy", arity);
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
 bind("Rational", "symbolic", 2);
@@ -148,6 +155,23 @@ const examples: Record<string, string> = {
 // Program operations need a session or an owner. They cannot be invoked by
 // the stateless, single-command numeric dispatcher.
 const programs = new Map<string, [string, string, number, number]>([
+  ...languageFixtures
+    .filter((f) => f.milestone === "MK-L25" && !bindings.has(f.head))
+    .map((f): [string, [string, string, number, number]] => {
+      const count = ["Hold", "Head", "Clear"].includes(f.head) ? 1 : 2;
+      return [f.head, [f.signature, f.input, f.head === "Blank" ? 0 : count, f.head === "Blank" ? 1 : count]];
+    }),
+  ["Circle", ["Circle[center,radius]", "Circle[]", 0, 2]],
+  ["RGBColor", ["RGBColor[r,g,b]", "RGBColor[1,0,0]", 3, 3]],
+  ["Opacity", ["Opacity[a]", "Opacity[1/2]", 1, 1]],
+  ["MatrixRank", ["MatrixRank[m]", "MatrixRank[{{1,2,3},{2,4,6}}]", 1, 1]],
+  ["Limit", ["Limit[Sin[x]/x,x->0]", "Limit[Sin[x]/x,x->0]", 2, 2]],
+  ["Sum", ["Sum[e,{i,m,n}]", "Sum[i,{i,1,4}]", 2, 2]],
+  ["NIntegrate", ["NIntegrate[e,{x,a,b}]", "NIntegrate[Exp[-x^2],{x,-1,1}]", 2, 2]],
+  ["Solve", ["Solve[eq,x,domain]", "Solve[x^2==2,x]", 2, 3]],
+  ["FullSimplify", ["FullSimplify[e,assumptions]", "FullSimplify[Sqrt[x^2],x>0]", 1, 2]],
+  ["Cancel", ["Cancel[p/q]", "Cancel[(x^2-1)/(x-1)]", 1, 1]],
+  ["Together", ["Together[p/q+r/s]", "Together[1/x+1/(x+1)]", 1, 1]],
   ["Set", ["Set[name,expr]", "a=3", 2, 2]],
   ["Rule", ["Rule[x,expr]", "x->2", 2, 2]],
   ["ReplaceAll", ["ReplaceAll[expr,x->value]", "x^2 /. x->3", 2, 2]],
@@ -174,17 +198,24 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
   const binders =
     head === "ContourPlot" || head === "ParametricPlot3D" || head === "Plot3D"
       ? [2, 3]
-      : ["D", "ArcLength", "FrenetSerretSystem", "M3DTraversalLength", "Integrate", "Plot", "ParametricPlot", "PolarPlot", "Manipulate"].includes(head)
+      : [
+            "D", "ArcLength", "FrenetSerretSystem", "M3DTraversalLength", "PolarPlot",
+            "Solve",
+            "Sum",
+            "Table",
+            "NIntegrate",
+            "Integrate",
+            "Plot",
+            "ParametricPlot",
+            "Manipulate",
+          ].includes(head)
         ? [2]
         : [];
   const profile = head.startsWith("M3D")
     ? "M3D"
     : (catalog[0]?.profile ?? (graphics ? "WL-Graphics" : "WL-Core"));
   const syntax =
-    catalog
-      .filter((f) => !handler || f.id !== "WL072")
-      .map((f) => f.signature)
-      .join(" or ") ||
+    catalog.map((f) => f.signature).join(" or ") ||
     head +
       "[" +
       Array.from({ length: min }, (_, i) => "a" + (i + 1)).join(",") +
@@ -200,7 +231,11 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
     operation,
     arity: [min, max],
     syntax: handler==="study"?examples[head]:head==="PolarPlot"?"PolarPlot[r,{q,min,max}]":head==="ContourPlot"?"ContourPlot[f==level,{x,a,b},{y,c,d}]":head==="ParametricPlot3D" ? "ParametricPlot3D[{x,y,z},{t,a,b}] or "+syntax : syntax,
-    held: binders.length ? [1] : [],
+    held: ["SetDelayed", "RuleDelayed", "Module"].includes(head)
+      ? [1, 2]
+      : binders.length || ["Set", "Clear", "Hold", "Table", "Pattern"].includes(head)
+        ? [1]
+        : [],
     binders,
     effect: graphics
       ? "preview"
@@ -219,11 +254,31 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
             : graphics
               ? "bounded real coordinates"
               : "finite scalars, real vectors or square matrices up to 16",
-    exactness: handler === "study"&&head!=="M3DTraversalLength" || handler === "symbolic" ? "exact" : handler ? "machine" : "unavailable",
+    exactness: ["Det", "Inverse", "Transpose", "Dot", "IdentityMatrix", "LinearSolve"].includes(head)
+      ? "exact rational or binary64"
+      : (handler === "study" && head !== "M3DTraversalLength") || handler === "symbolic"
+        ? "exact"
+        : handler
+          ? "machine"
+          : "unavailable",
     limits: { characters: 1024, tokens: 256 },
     options: {},
     fixtures: catalog.map((f) => f.id),
     example: examples[head] ?? catalog[0]?.input ?? "",
+    ...(scienceCommands.has(head) ? {
+      syntax: head+"["+scienceCommands.get(head)![0]+"]",
+      example: head+"["+scienceCommands.get(head)![1]+"]",
+      domain: scienceCommands.get(head)![3],
+      exactness: scienceCommands.get(head)![3].startsWith("Exact") ? "exact" : "binary64",
+    } : {}),
+    ...(studyCommands.has(head)
+      ? {
+          syntax: studyCommands.get(head)![0],
+          example: studyCommands.get(head)![1],
+          domain: "analytic open chart, 9/17/33 samples per axis",
+          exactness: "binary64, float32 mesh positions",
+        }
+      : {}),
     ...(program
       ? {
           program: head.startsWith("M3D") ? ("geometry" as const) : ("session" as const),
@@ -235,14 +290,36 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
               ? ("preview" as const)
               : head.startsWith("M3D")
                 ? ("project" as const)
-                : head === "Set"
+                : ["Set", "SetDelayed", "Clear"].includes(head)
                   ? ("session" as const)
                   : ("pure" as const),
-          exactness: head.startsWith("M3D") ? "machine" : "exact",
-          domain: head.startsWith("M3D") ? "procedural Geometry" : "exact scalars in x",
+          exactness:
+            head.startsWith("M3D") || ["NIntegrate", "Circle", "RGBColor", "Opacity"].includes(head)
+              ? "binary64"
+              : "exact",
+          domain: head.startsWith("M3D")
+            ? "procedural Geometry"
+            : "exact scalars, held expressions and bounded lists",
         }
       : {}),
-    help: handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
+    ...(panelHeads.includes(head)
+      ? {
+          program: "controls" as const,
+          effect: "preview" as const,
+          arity: [
+            ["DynamicModule", "Button", "InputField", "Cell"].includes(head) ? 2 : 1,
+            ["DynamicModule", "Button", "InputField", "Cell", "Slider"].includes(head) ? 2 : 1,
+          ] as const,
+          held: head === "Button" ? [2] : [1],
+          domain: "bounded private controls",
+          exactness: "machine",
+        }
+      : {}),
+    ...(["Equal","Greater"].includes(head)?{domain:"Two nonnegative integer literals in infix form",exactness:"exact"}:{}),
+    help: ["Equal","Greater"].includes(head)?"Session infix comparison of unsigned integer literals":
+      ["NotebookPut","NotebookWrite","CreateDocument"].includes(head)?"Command editor front end · Title and Text string cells only":panelHeads.includes(head)
+      ? "Private panel values. Buttons run only on activation."
+      : handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
         ? "Position uses the procedural anchor. Review scene edits before applying."
         : "Immediate definition or single rule in Commands"

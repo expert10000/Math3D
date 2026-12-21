@@ -3,16 +3,18 @@ import { planLanguage, parseLanguage, type LanguageSpan } from "@math3d/core";
 
 export function CommandPlan({
   source,
+  functions,
   locate,
   revision,
 }: {
+  functions?: readonly string[];
   revision?: string;
   source: string;
   locate: (s: LanguageSpan) => void;
 }) {
   const [plan, show] = useState<ReturnType<typeof planLanguage>>();
   function preview() {
-    show(planLanguage(source, { frontend: true, expectedRevision: revision, currentRevision: revision }));
+    show(planLanguage(source, { frontend: true, expectedRevision: revision, currentRevision: revision },functions));
   }
   return (
     <>
