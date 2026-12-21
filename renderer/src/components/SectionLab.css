@@ -58,3 +58,12 @@
 .cut-lab button[aria-pressed="true"] {
   box-shadow: inset 0 -3px #09887d;
 }
+dialog.cut-lab[data-layout="3D"] .cut-pair figure:has(svg[aria-label="XY cut"],svg[aria-label="Level curves"]),
+dialog.cut-lab[data-layout="XY"] .cut-pair figure:has(svg[aria-label="Torus plane"],svg[aria-label="Lifted intersection"]){display:none}
+dialog.cut-lab input,dialog.cut-lab select{max-width:100%;min-width:0;box-sizing:border-box}
+dialog.cut-lab button{white-space:normal;overflow-wrap:anywhere}
+dialog.cut-lab details{min-width:0}
+dialog.cut-lab summary{cursor:pointer}
+dialog.cut-lab ul{padding-left:1.2rem}
+dialog.cut-lab .section-bar{margin:.75rem 0;padding:.6rem;border:1px solid #8797aa66;border-radius:10px}
+@media(max-width:540px){dialog.cut-lab button{min-height:42px}dialog.cut-lab .cut-pair{grid-template-columns:1fr}}

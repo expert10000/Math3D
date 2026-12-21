@@ -5,13 +5,15 @@ import {
   recordSection,
   type History,
 } from "./sectionHistory";
-import { structuralHash } from "@math3d/core";
+import { structuralHash, sectionFormula } from "@math3d/core";
 import { readCircle, regenerateCut } from "./linkedSections";
 import { useMemo } from "react";
 import {
   linkStatus,
   cutRadius,
-  sectionComponents,
+  regularWalks,
+  matchVisit,
+  walkVisit,
   liftSection,
 } from "./linkedSections";
 import { useState, useRef, useEffect } from "react";
@@ -65,12 +67,28 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
     tell("Section saved in this browser. Save the Graph document separately.");
   }
   const status = link && linkStatus(doc, link, source);
-  const [component, choose] = useState("");
-  const keys = useMemo(
-    () => (link && status === "current" ? sectionComponents(doc, link) : []),
-    [doc, link, status],
+  const paths = useMemo(
+    () =>
+      link && status === "current" && source.kind === "fields"
+        ? regularWalks(doc, link)
+        : [],
+    [doc, link, status, source.kind],
   );
-  const key = keys.includes(component) ? component : keys[0];
+  const keys = paths.map((p) => p.key);
+  const key = matchVisit(paths, link?.visit);
+  const [layout, layoutChange] = useState("Both");
+  function choose(k: string, reverse = false) {
+    if (!link) return;
+    const visit = walkVisit(paths, k, reverse);
+    attach({ ...link, visit });
+    if (source.kind === "fields") {
+      const [x, y] = visit.point;
+      const z = sectionFormula(source.f).evaluate({ x, y });
+      if (z.status === "value" && typeof z.value === "number")
+        change({ ...source, probe: [x, y, z.value] });
+      select?.({ objectId: link.id, probe: { objectId: link.id, x, y } });
+    }
+  }
   const [message, tell] = useState("");
   useEffect(() => {
     const d = dialog.current!;
@@ -103,6 +121,7 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
     <dialog
       ref={dialog}
       className="cut-lab"
+      data-layout={layout}
       aria-label="Linked sections"
       style={{
         width: "min(90vw,800px)",
@@ -168,6 +187,14 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
           the source document.
         </p>
       )}
+      <label>
+        Section layout{" "}
+        <select value={layout} onChange={(e) => layoutChange(e.target.value)}>
+          {["Both", "XY", "3D"].map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+      </label>
       <SectionEditor
         source={source}
         change={(v) => {
@@ -211,7 +238,15 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
             (keys.length ? (
               <label>
                 Regular component
-                <select value={key} onChange={(e) => choose(e.target.value)}>
+                <select
+                  value={key ?? ""}
+                  onChange={(e) => choose(e.target.value)}
+                >
+                  {!key && (
+                    <option value="" disabled>
+                      Choose a current walk
+                    </option>
+                  )}
                   {keys.map((k, i) => (
                     <option key={k} value={k}>
                       {i + 1}
@@ -222,6 +257,15 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
             ) : (
               <p>No regular component resolved in the Graph viewport.</p>
             ))}
+          {source.kind === "fields" && key && (
+            <button
+              type="button"
+              aria-pressed={!!link.visit?.reverse}
+              onClick={() => choose(key, !link.visit?.reverse)}
+            >
+              Reverse walk
+            </button>
+          )}
           {promote && (
             <button
               type="button"
