@@ -320,7 +320,7 @@ export function SectionDialog({
         doc={doc}
         history={history}
       />
-      <MeshTransfer key={structuralHash([doc.identity,history])} doc={doc} history={history} />
+      <MeshTransfer project={project} key={structuralHash([doc.identity,JSON.stringify(history),project?.identity.id??null])} doc={doc} history={history} />
       <SectionEditor
         onEvidence={(evidence) => update((t) => ({ ...t, evidence }))}
         source={source}

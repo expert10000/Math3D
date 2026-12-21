@@ -1,3 +1,6 @@
+import { loadProjectResources } from "../projects/projectResourceArchive";
+import { exportProjectPackage } from "../projects/projectResources";
+import type { Math3DProject } from "@math3d/core";
 import { MAX_PROJECT_PACKAGE_BYTES } from "../projects/projectResources";
 import { commitProjectResources } from "../projects/projectResourceArchive";
 import {
@@ -18,9 +21,11 @@ import type { History } from "./sectionHistory";
 export function MeshTransfer({
   doc,
   history,
+  project,
 }: {
   doc: Graph2DDocument;
   history: History;
+  project?: Math3DProject | null;
 }) {
   const [preview, set] = useState<{ data: RingReview; raw: string }>();
   const [message, tell] = useState("");
@@ -43,6 +48,28 @@ export function MeshTransfer({
         });
       });
       tell("Mesh package saved in Projects Gallery. Open its Graph to resume.");
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
+  async function reread(saved: Math3DProject) {
+    lock(true);
+    set(undefined);
+    tell("");
+    try {
+      const raw = exportProjectPackage(
+        saved,
+        await loadProjectResources(saved, { primaryOnly: true }),
+      );
+      const read = inspectRingPackage(raw);
+      set({ raw, data: read });
+      tell(
+        read.graph.identity.structuralHash === doc.identity.structuralHash
+          ? "Rechecked stored mesh buffers."
+          : "Historical mesh. This Graph has changed.",
+      );
     } catch (e) {
       tell((e as Error).message);
     } finally {
@@ -97,6 +124,15 @@ export function MeshTransfer({
       <button type="button" disabled={busy} onClick={prepare}>
         Prepare mesh package
       </button>
+      {project?.metadata.tags?.includes("ring-sections") && (
+        <button
+          disabled={busy}
+          type="button"
+          onClick={() => void reread(project)}
+        >
+          Recheck stored mesh
+        </button>
+      )}
       <label>
         Review mesh package
         <input
