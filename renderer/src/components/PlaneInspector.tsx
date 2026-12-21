@@ -1,3 +1,4 @@
+import { PlaneHistory, type PlaneVisit } from "./PlaneHistory";
 import { PlaneSweep } from "./PlaneSweep";
 import { PlaneActions } from "../graph2d/PlaneActions";
 import { PlaneMetrics } from "./PlaneMetrics";
@@ -27,7 +28,9 @@ export function PlaneInspector(props: Props) {
   return (
     <details
       className="plane-study"
-      onToggle={(e) => toggle(e.currentTarget.open)}
+      onToggle={(e) => {
+        if (e.currentTarget.open) toggle(true);
+      }}
     >
       <summary>Arbitrary plane sections</summary>
       {open && <Study {...props} />}
@@ -49,9 +52,15 @@ function Study({ source, mesh, commit }: Props) {
     distance: 0,
     side: 32,
   });
+  const [visits, remember] = useState<PlaneVisit[]>([]);
+  function restore(v: PlaneVisit) {
+    set(v.recipe);
+    select(v.active);
+  }
   const [active, select] = useState(0);
   const { normal, distance, side } = recipe;
   function update(p: Partial<PlaneRecipe>) {
+    if (p.source && p.source !== recipe.source) remember([]);
     set({ ...recipe, ...p });
     select(0);
   }
@@ -199,6 +208,23 @@ function Study({ source, mesh, commit }: Props) {
             {cut.status} · {cut.contours.length} contours · area{" "}
             {format(cut.area)} · length {format(cut.length)}
           </p>
+          <PlaneHistory
+            visits={visits}
+            pin={() =>
+              remember((old) =>
+                [
+                  { recipe, active },
+                  ...old.filter(
+                    (v) =>
+                      JSON.stringify(v) !== JSON.stringify({ recipe, active }),
+                  ),
+                ].slice(0, 8),
+              )
+            }
+            restore={restore}
+            remove={(i) => remember((old) => old.filter((_, k) => k !== i))}
+            cut={cut}
+          />
           <PlaneActions
             key={JSON.stringify([recipe, active])}
             recipe={mesh ? undefined : recipe}
