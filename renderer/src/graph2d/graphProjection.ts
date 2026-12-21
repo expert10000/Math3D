@@ -17,7 +17,7 @@ export function graphGeneration(
   doc: Graph2DDocument,
 ): ScientificSourceGeneration {
   const { id, revision, structuralHash } = doc.identity;
-  return { documentId: id, revision, structuralHash, generation: revision + 1 };
+  return { documentId: id, revision, structuralHash, generation: revision };
 }
 
 export function checkedGraphResult(
