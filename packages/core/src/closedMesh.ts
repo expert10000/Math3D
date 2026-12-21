@@ -33,6 +33,9 @@ export function meshInput(mesh: SliceMesh): MeshInput {
   return { positions, indices };
 }
 type Edge = { a: number; b: number; count: number; balance: number };
+type EdgeIssue = Pick<Edge, "a" | "b" | "count"> & {
+  reason: "boundary" | "non-manifold" | "winding";
+};
 export function meshEdges(indices: number[], signal?: AbortSignal) {
   const edges = new Map<string, Edge>();
   for (let k = 0; k < indices.length; k += 3) {
@@ -49,7 +52,7 @@ export function meshEdges(indices: number[], signal?: AbortSignal) {
       edges.set(key, edge);
     }
   }
-  const issues = [];
+  const issues: EdgeIssue[] = [];
   for (const { a, b, count, balance } of edges.values()) {
     const reason =
       count === 1
