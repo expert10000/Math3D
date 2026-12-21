@@ -1,3 +1,5 @@
+import type {ToolAccess} from "../../kernel/projectTools";
+import {guardBindings} from "../../kernel/parameterTools";
 import { removalImpact, removedBy, type Dependency } from "./removalImpact";
 import { transaction, type CommandOrigin, type CommandTransaction } from "./languageTransaction";
 import { structuralHash, LanguageError, type GeometryIntent } from "@math3d/core";
@@ -7,6 +9,10 @@ import type { SceneScriptCommand, SceneScriptExecutionSuccess } from "./sceneScr
 import type { GeometryObject } from "../proceduralObjects";
 
 export type SceneOwner = {
+  tools?: ToolAccess;
+  scriptDraft?: string;
+  rememberProgram?: (source: string) => void;
+  restoreDrafts?: (script: string, program: string) => void;
   dependencies?: readonly Dependency[];
   objects: GeometryObject[];
   datasets: readonly { id: string }[];
@@ -72,7 +78,7 @@ export function previewLanguageScene(
   );
   if (!result.ok)
     throw new LanguageError("LANG005", result.error.message, effects[result.error.line - 1].span);
-  return stageScene(result, owner, origin, effects, revision, signal);
+  return stageScene(result, owner, origin, effects, revision, signal, source);
 }
 
 export function stageScene(
@@ -82,8 +88,16 @@ export function stageScene(
   effects: readonly GeometryIntent[],
   revision = sceneRevision(owner),
   signal?: AbortSignal,
+  source?: string,
 ) {
-  const entry = transaction(owner, result, effects, origin);
+  if(owner.tools && origin!=="reopen")guardBindings(owner.tools.shelf.panels,owner.objects,result.objects);
+  const entry = transaction(
+    owner,
+    result,
+    effects,
+    origin,
+    source === undefined ? undefined : { source, commands: result.commands },
+  );
   const removedIds = removedBy(result.commands, owner.objects);
   const { blockers } = removalImpact(removedIds, owner);
   if (entry.ids.some((id) => owner.locked.has(id) && !removedIds.includes(id)))
@@ -137,6 +151,7 @@ export function sceneRevision(owner: Omit<SceneOwner, "apply">) {
     selectedObjectId: owner.selectedObjectId,
     datasets: owner.datasets.map((d) => d.id),
     locks: [...owner.locked].sort(),
+    tools: owner.tools?.shelf.panels.map(t=>[t.id,t.values,t.binding??null])??[],
     dependencies: owner.dependencies ?? [],
   });
 }

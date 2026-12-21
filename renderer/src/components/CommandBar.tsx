@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { StudyMeshContext } from "../mesh/StudyMeshContext";
+import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NativeCommandCell } from "./NativeCommandCell";
 import type { Workspace } from "./CommandWorkspace";
@@ -60,15 +61,18 @@ export function BoxCommands({
 
 export function CommandBar({
   request,
+  onOpen,
   close,
   geometry,
   workspace,
 }: {
   request: BarRequest;
+  onOpen?: import("./SurfaceCommandView").OpenCommandSurface;
   close: () => void;
   geometry?: SceneOwner;
   workspace: Workspace;
 }) {
+  const openMesh = useContext(StudyMeshContext);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -96,13 +100,16 @@ export function CommandBar({
       </header>
       <p>Ctrl + Enter runs or previews. Ctrl + Shift + Enter applies a reviewed edit. Escape closes.</p>
       {request.message && <p>{request.message}</p>}
+      <StudyMeshContext.Provider value={openMesh ? mesh => { openMesh(mesh); close(); } : null}>
       <NativeCommandCell
         compact="Command bar"
+        onOpen={onOpen ? (...args)=>{onOpen(...args);close();}:undefined}
         initial={request.source}
         origin={request.origin}
         geometry={geometry}
         workspace={workspace}
       />
+      </StudyMeshContext.Provider>
     </dialog>,
     document.body,
   );
