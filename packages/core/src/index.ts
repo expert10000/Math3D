@@ -459,3 +459,4 @@ export * from "./journeyStudies";
 export * from "./sectionAnalysis";
 export * from "./planeSlice";
 export * from "./ringSlices";
+export * from "./obliqueSection";

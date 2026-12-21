@@ -1,3 +1,4 @@
+import { sliceContours } from "./planeSlice";
 import { type SliceMesh } from "./planeSlice";
 export type SectionVector = [number, number, number];
 const dot = (a: SectionVector, b: SectionVector) =>
@@ -60,3 +61,73 @@ export function projectSectionMesh(
   }
   return { positions, indices: mesh.indices };
 }
+type XY = [number, number];
+function inside([x, y]: XY, polygon: XY[]) {
+  let odd = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [a, b] = polygon[i],
+      [c, d] = polygon[j];
+    if (b > y !== d > y && x < a + ((y - b) * (c - a)) / (d - b)) odd = !odd;
+  }
+  return odd;
+}
+export function obliqueSection(
+  mesh: SliceMesh,
+  normal: SectionVector,
+  distance: number,
+  signal?: AbortSignal,
+) {
+  const frame = sectionFrame(normal, distance);
+  const { paths, branched, coplanar, isolated } = sliceContours(
+    projectSectionMesh(mesh, frame, signal),
+    0,
+    "z",
+    signal,
+  );
+  const closed = paths.filter((p) => p.closed);
+  if (
+    paths.length > 512 ||
+    paths.reduce((n, p) => n + p.vertices.length, 0) > 50000
+  )
+    throw Error("Section exceeds contour budget");
+  const contours = paths.map((p, i) => {
+    signal?.throwIfAborted();
+    const depth = p.closed
+      ? closed.filter((q) => q !== p && inside(p.vertices[0], q.vertices))
+          .length
+      : null;
+    return {
+      ...p,
+      id: i,
+      depth,
+      world: p.vertices.map((v) => sectionWorld(frame, v)),
+    };
+  });
+  const status =
+    branched || coplanar || isolated || closed.some((p) => !p.area)
+      ? "ambiguous"
+      : paths.length === 0
+        ? "empty"
+        : paths.length !== closed.length
+          ? "open"
+          : "closed";
+  const area =
+    status === "empty"
+      ? 0
+      : status === "closed"
+        ? contours.reduce((a, p) => a + (p.depth! % 2 ? -1 : 1) * p.area!, 0)
+        : null;
+  const length =
+    branched || coplanar ? null : paths.reduce((a, p) => a + p.length, 0);
+  return {
+    frame,
+    contours,
+    status,
+    area,
+    length,
+    branched,
+    coplanar,
+    isolated,
+  };
+}
+export type ObliqueSection = ReturnType<typeof obliqueSection>;
