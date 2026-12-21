@@ -1,17 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { ringProfile, sectionConvergence } from "@math3d/core";
 import { runtimeSnapshot } from "../kernel/mathPreferences";
 import { verifySection } from "../kernel/sectionVerification";
 import { PointInspector, BranchInspector, fmt } from "./SectionInspectors";
 import { initialCut, RingViews, type Cut } from "./RingViews";
 import "./SectionLab.css";
-function Compare({ r, h }: Cut) {
+export type SectionEvidence = Awaited<ReturnType<typeof verifySection>>;
+function Compare({
+  R,
+  r,
+  h,
+  onEvidence,
+}: Cut & { onEvidence?: (e: SectionEvidence) => void }) {
   const [rows, set] = useState<Awaited<ReturnType<typeof verifySection>>>();
   const [status, note] = useState("");
-  const [controller] = useState(() => new AbortController());
-  useEffect(() => () => controller.abort(), [controller]);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), [controller]);
   async function run() {
     const { policy, inventory } = runtimeSnapshot();
+    controller.current?.abort();
+    const job = (controller.current = new AbortController());
     note("Checking…");
     set(undefined);
     try {
@@ -21,12 +29,15 @@ function Compare({ r, h }: Cut) {
         policy,
         inventory,
         window.mathExecution,
-        controller.signal,
+        job.signal,
+        R,
       );
+      job.signal.throwIfAborted();
       set(result);
+      onEvidence?.(result);
       note("");
     } catch (e) {
-      note(String(e));
+      if (!job.signal.aborted) note(String(e));
     }
   }
   return (
@@ -38,12 +49,70 @@ function Compare({ r, h }: Cut) {
       {rows && (
         <>
           <p>Native exact r² − h² = {rows.reference}</p>
-          {rows.rows.map((p) => (
-            <p key={p.provider}>
-              {p.provider} {p.version} · {p.status} {p.value ?? p.reason}{" "}
-              <small>{p.job}</small>
-            </p>
+          <div style={{ overflowX: "auto" }}>
+            <table aria-label="Section evidence">
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>Quantity</th>
+                  <th>Result</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.check?.exact.radii.map((v, i) => (
+                  <tr key={i}>
+                    <td>Native</td>
+                    <td>radius {i + 1}</td>
+                    <td>{fmt(v)}</td>
+                    <td>analytic</td>
+                  </tr>
+                ))}
+                {rows.check?.rows.at(-1)?.radii.map((v, i) => (
+                  <tr key={"n" + i}>
+                    <td>128 edges</td>
+                    <td>radius {i + 1}</td>
+                    <td>{fmt(v)}</td>
+                    <td>Δ {fmt(Math.abs(v - rows.check!.exact.radii[i]))}</td>
+                  </tr>
+                ))}
+                {rows.rows.flatMap((p) => [
+                  <tr key={p.provider}>
+                    <td>
+                      {p.provider} {p.version}
+                    </td>
+                    <td>discriminant</td>
+                    <td>{"value" in p ? p.value : "—"}</td>
+                    <td>{p.status}</td>
+                  </tr>,
+                  ...p.radii.map((r) => (
+                    <tr key={p.provider + r.quantity}>
+                      <td>{p.provider}</td>
+                      <td>{r.quantity}</td>
+                      <td>{r.observed ?? "—"}</td>
+                      <td>{r.status}</td>
+                    </tr>
+                  )),
+                ])}
+              </tbody>
+            </table>
+          </div>
+          <p>Radius tolerance {rows.radiusTolerance} · rational offsets only</p>
+          {rows.rows.map((row) => (
+            <small style={{ display: "block" }} key={row.provider}>
+              {row.provider} · {"reason" in row && row.reason}{" "}
+              {"job" in row && row.job} {"radiusJob" in row && row.radiusJob}
+            </small>
           ))}
+          <a
+            download="section-evidence.json"
+            href={
+              "data:application/json;charset=utf-8," +
+              encodeURIComponent(JSON.stringify(rows))
+            }
+          >
+            Export evidence
+          </a>
         </>
       )}
     </>
@@ -73,8 +142,10 @@ function MeshCheck({ R, r, h, branch }: Cut) {
 export function SectionLab({
   value,
   onChange,
+  onEvidence,
 }: {
   value?: Cut;
+  onEvidence?: (e: SectionEvidence) => void;
   onChange?: (c: Cut) => void;
 }) {
   const [local, change] = useState(initialCut),
@@ -113,10 +184,10 @@ export function SectionLab({
         </table>
         <MeshCheck {...cut} />
         <p>
-          Independent check of the branch discriminant r² − h². Requires
-          configured engines.
+          Independent checks of rational offsets and the branch discriminant r²
+          − h². Requires configured engines.
         </p>
-        <Compare key={[R, r, h].join("/")} {...cut} />
+        <Compare onEvidence={onEvidence} key={[R, r, h].join("/")} {...cut} />
       </details>
     </section>
   );
