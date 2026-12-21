@@ -77,3 +77,11 @@ test("headless controls are inert data and a hidden write is rejected", () => {
   assert.equal(view.record.scene, null);
   assert.equal(cli(["--evaluate", 'a=1; Button["Run",a=Run["cmd"]]'], 1).status, "blocked");
 });
+test("scientific programs and reports use typed native receipts without a frontend",()=>{
+ const value=source=>cli(["--evaluate",source]).record.result.value;
+ assert.equal(value("a=2;f[x_]:=a*x;a=3;Map[f,Range[3]]").display,"{3,6,9}");
+ assert.equal(value("Solve[x^2==4,x]").display,"{{x->-2},{x->2}}");
+ assert.equal(value("NIntegrate[x^2,{x,0,1}]").evidence.status,"converged");
+ assert.equal(value("LinearSolve[{{2,1},{1,2}},{1,0}]").precision,"exact");
+ assert.equal(value("M3DReport[Plot3D[x*y,{x,0,1},{y,0,1}]]").evidence.commonSamples,49);
+});

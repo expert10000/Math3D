@@ -1126,3 +1126,50 @@ The native subset accepts a single bounded real parameter in a scalar expression
 Choose **Start recording**, then apply supported Geometry creation, parameter updates or selection commands. Reopen **Project tools** to add a selected target ID or an effective-width measurement. Choose a name and **Save recorded tool**. You can pin the recording. **Preview replay** runs on a separate scene and shows the changes and measurements. **Apply replay** checks the current revision and commits the group once. An add requires a free ID and an update requires an existing target.
 
 The source list links each line to its action ID and origin. Measurements are annotations in that source and run during tool replay. Hover, camera motion and intermediate slider positions are excluded. Reported unsupported steps block saving and strict replay. The recorder covers only the selected operations above. A command project holds up to 24 tools with up to 64 actions per recording.
+
+## Scientific commands (MK-L25–30)
+
+Run the following examples in Kernel Lab → Commands, a notebook command cell, the shared command bar, or the native language CLI. The original Scene Script remains available in Geometry. These commands implement a bounded Wolfram-style subset.
+
+```text
+a=2; f[x_]:=a*x; g[x_]=a*x; a=4; {f[3],g[3]}
+Map[f,Range[3]]
+Module[{a=3},Table[a*i,{i,1,3}]]
+{1,2} /. x_Integer :> x+1
+Hold[2+3]
+```
+
+The first command returns `{12,6}`. The delayed body reads the current value of `a` on each call. The immediate definition captured 2. Run the second line in the same session, or include the definition in the same CLI invocation. A failed program discards every definition and pending edit in the group. Use `Clear[f]` to remove a definition.
+
+- One named argument per function. Blank types include Integer, Rational, Symbol and List. Sequence patterns and arbitrary held actions are rejected.
+- Use one-based `Part[list,index]` or `list[[index]]`. Map accepts Abs or a defined function. Table and Sum use one unit-step integer iterator. Range, Table and Sum admit up to 128 elements per iterator, subject to the shared work and output bounds.
+- Definitions are session-local. A saved receipt contains the submitted program and result. Opening the history does not execute saved definitions.
+
+### Exact results and numerical estimates
+
+| Example | Supported result |
+| --- | --- |
+| `Solve[x^2==2,x,Reals]` | Exact rules with multiplicity and substitution checks. Degree at most two in x over rational coefficients. The default domain includes complex roots. |
+| `FullSimplify[Sqrt[x^2],x>0]` | Uses the same guarded real rules as Simplify. Without the sign assumption the answer is Abs[x]. |
+| `Cancel[(x^2-1)/(x-1)]` | Reduced quotient and the original nonzero-denominator condition. Together combines sums of polynomial quotients. |
+| `Integrate[x^2,{x,0,1}]` | Exact rational result. Unsupported symbolic integrands remain errors. |
+| `NIntegrate[Exp[-x^2],{x,-1,1}]` | Adaptive Simpson estimate on a finite interval, with evaluation count, estimated error and orientation. The estimator assumes a smooth real integrand. |
+| `Limit[Sin[x]/x,x->0]` | The two-sided real sine limit. General symbolic limits are outside this profile. |
+| `LinearSolve[{{2,1},{1,2}},{1,0}]` | Exact rational solution with residual. Decimal systems use binary64 LU with a reciprocal condition estimate and a warning for near-singularity. |
+| `Inverse[{{2,1},{1,2}}].{{2,1},{1,2}}` | Exact identity. Dot, Transpose and MatrixRank also accept rectangular rational matrices where defined. |
+
+Select **Calculation evidence** for the method and diagnostics. `N[expr]` requests binary64. Arbitrary precision is unavailable. The context-specific quantum evaluator and the existing machine-number API keep their previous semantics.
+
+### Chart and mesh studies
+
+```text
+M3DMetricTensor[Plot3D[x*y,{x,0,1},{y,0,1}],{1/2,1/2}]
+M3DGeodesic[Plot3D[x*y,{x,0,1},{y,0,1}],{1/2,1/2},{1/10,0},1]
+M3DReport[ParametricPlot3D[{Cosh[v] Cos[u],Cosh[v] Sin[u],v},{u,0,2 Pi},{v,-1.25,1.25}]]
+```
+
+Use the same surface and parameter pair with M3DFundamentalForms, M3DPrincipalDirections, M3DPrincipalCurvatures and M3DGaussianCurvature. At an umbilic, individual principal directions are unavailable. Geodesics stop at chart boundaries or singularities.
+
+M3DMeshFrom and M3DMeshQuality take an analytic plot and a side length of 9, 17 or 33. M3DRefine takes 17 or 33 and returns the refined mesh with comparison data from the coarser levels. M3DReport compares all three levels at the same qualified interior parameter pairs. Curvatures use automatic differentiation and binary64 arithmetic. The independent mesh estimate uses float32 positions and the triangle estimator shared with Mesh. Every level records its source and buffer checksum.
+
+A pure preview leaves the document unchanged. **Open editable Surface copy** preserves the analytic definition. The separate Geometry and Mesh actions create a frozen 17 × 17 open chart, with source identity and revision. Endpoints remain separate even if their positions coincide. A snapshot cannot follow later source edits. Missing, stale, changed or degenerate samples block transfer.

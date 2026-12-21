@@ -1,0 +1,62 @@
+import { test, expect, type Page } from "@playwright/test";
+async function commands(page: Page) {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("open-command-bar").click();
+  const bar = page.getByRole("dialog", { name: "Math3D command bar" });
+  const editor = bar.getByRole("textbox", { name: "Command bar" });
+  const submit = async (source: string) => {
+    await editor.fill(source);
+    await editor.press("Control+Enter");
+  };
+  return { bar, editor, submit, result: bar.getByLabel("Command result") };
+}
+test("Scientific commands keep delayed definitions across previews and show numerical evidence", async ({
+  page,
+}) => {
+  const { bar, editor, submit, result } = await commands(page);
+  await submit("a=2; f[x_]:=a*x; g[x_]=a*x");
+  await editor.fill("a=4; {f[3],g[3]}");
+  await bar.getByRole("button", { name: "Preview plan" }).click();
+  await expect(bar.getByRole("region", { name: "Command plan" })).toContainText("Plan ready");
+  await editor.press("Control+Enter");
+  await expect(result).toHaveText("{12,6}");
+  await submit("f[x_]:=f[x]; f[1]");
+  await expect(bar.getByRole("alert")).toContainText("LANG010");
+  await submit("Map[f,Range[3]]");
+  await expect(result).toHaveText("{4,8,12}");
+  await submit("Cancel[(x^2-1)/(x-1)]");
+  await expect(bar.locator(".scientific-result")).toContainText("!= 0");
+  await submit("LinearSolve[{{1,0},{0,0.00000000000001}},{1,1}]");
+  await expect(bar.getByRole("alert")).toContainText("Near-singular");
+  await submit("NIntegrate[Exp[-x^2],{x,-1,1}]");
+  await expect(result).toContainText("1.49364826");
+  await bar.getByText("Calculation evidence", { exact: true }).click();
+  await expect(bar.locator(".scientific-result")).toContainText("adaptive-simpson");
+});
+test("Scientific commands report catenoid convergence and explicitly open a Mesh snapshot", async ({
+  page,
+}) => {
+  const { bar, submit, result } = await commands(page);
+  const c = "ParametricPlot3D[{Cosh[v] Cos[u],Cosh[v] Sin[u],v},{u,0,2 Pi},{v,-1.25,1.25}]";
+  await submit("M3DReport[" + c + "]");
+  await expect(result).toContainText("49 common interior samples");
+  await submit(c);
+  await bar.getByRole("button", { name: "Open snapshot in Mesh" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed", "true");
+});
+test("Scientific commands add one open chart snapshot to Geometry on request", async ({ page }) => {
+  const { bar, submit } = await commands(page);
+  await submit("Plot3D[x*y,{x,0,1},{y,0,1}]");
+  await bar.getByRole("button", { name: "Add snapshot to Geometry" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "Plot3D · Native · 17 × 17 · open chart In scene", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    "Plot3D · Native · 17 × 17 · open chart",
+  );
+  await expect(page.getByText(/After: mesh V289 F512/)).toBeVisible();
+});

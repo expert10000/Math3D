@@ -1,3 +1,4 @@
+import { readPattern, localName } from "./languagePatterns";
 import { describePanel, panelHeads, type PanelDescription } from "./languagePanel";
 import { validSceneId, checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {curveStudySpec} from "./nativeCurveStudy";
@@ -104,7 +105,11 @@ function providerRequest(
   }
 }
 /** Inspect held syntax only. No handler dispatch, service probes, undo history or project references. */
-export function planLanguage(source: string, policy: LanguagePolicy = {}) {
+export function planLanguage(
+  source: string,
+  policy: LanguagePolicy = {},
+  sessionFunctions: Iterable<string> = [],
+) {
   const generation = policy.generation ?? 0;
   const diagnostics: Diagnostic[] = [],
     steps: Step[] = [];
@@ -141,13 +146,19 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       issue("LANG008", "Expected current revision for " + target, at);
     else intended.push({ target, expectedRevision: policy.expectedRevision, span: at });
   }
+  const functions = new Set(sessionFunctions);
+  const localSets = new Set<SyntaxNode>();
   function walk(n: SyntaxNode, depth: number, held = false) {
     span = n.span;
     work += 1 + n.args.length;
     memory += 160 + 2 * n.text.length;
     check();
     let hold = held;
-    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":=", "/."].includes(n.text))) {
+    if (
+      n.kind === "call" ||
+      depth === 0 ||
+      (n.kind === "binary" && ["=", ":=", "/.", ":>"].includes(n.text))
+    ) {
       const head =
         n.kind === "call"
           ? n.text
@@ -155,11 +166,13 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
             ? "Set"
             : n.kind === "binary" && n.text === "/."
               ? "ReplaceAll"
-              : n.kind === "binary" && n.text === ":="
-                ? "SetDelayed"
-                : n.kind === "list"
-                  ? "List"
-                  : "Expression";
+              : n.kind === "binary" && n.text === ":>"
+                ? "RuleDelayed"
+                : n.kind === "binary" && n.text === ":="
+                  ? "SetDelayed"
+                  : n.kind === "list"
+                    ? "List"
+                    : "Expression";
       const entry = commandRegistry.find((e) => e.head === head);
       let effect: Effect = "pure";
       const binders: string[] = [];
@@ -205,15 +218,61 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         hold = true;
         if (!policy.frontend) issue("LANG007", "Front end required for " + head);
         else issue("LANG004", "Interaction unavailable in preview: " + head);
+      } else if (head === "Clear") {
+        effect = "session";
+        hold = true;
+        if (depth) issue("LANG009", "Clear must be top-level");
+        else if (n.args.length !== 1 || !localName(n.args[0])) issue("LANG005", "Expected a local symbol");
+        else functions.delete(n.args[0].text);
       } else if (head === "Set" || head === "SetDelayed") {
         effect = "session";
         hold = true;
         const name = n.args[0];
-        if (head === "SetDelayed") issue("LANG004", "Delayed definitions are unavailable");
+        if (localSets.has(n)) effect = "pure";
         else if (depth) issue("LANG009", "Definitions must be top-level");
         else if (n.args.length !== 2) issue("LANG002", "Expected a name and a value");
+        else if (
+          name.kind === "call" &&
+          localName(name, true) &&
+          name.args.length === 1 &&
+          readPattern(name.args[0])?.name
+        ) {
+          functions.add(name.text);
+          binders.push(readPattern(name.args[0])!.name!);
+        } else if (head === "SetDelayed") issue("LANG004", "Use f[x_] := expression", name.span);
         else if (name.kind !== "symbol" || !/^[a-z][a-zA-Z0-9]{0,62}$/.test(name.text))
           issue("LANG005", "Use a symbol starting with a lowercase letter", name.span);
+      } else if (functions.has(head) && localName(n, true)) {
+        if (n.args.length !== 1) issue("LANG002", "Expected one argument");
+      } else if (head === "Module") {
+        hold = true;
+        const locals = n.args[0];
+        if (n.args.length !== 2 || locals.kind !== "list" || !locals.args.length)
+          issue("LANG005", "Use Module[{a=value},expression]");
+        else
+          for (const arg of locals.args) {
+            if (
+              arg.kind !== "binary" ||
+              arg.text !== "=" ||
+              !localName(arg.args[0]) ||
+              binders.includes(arg.args[0].text)
+            )
+              issue("LANG005", "Use distinct initialized locals", arg.span);
+            else {
+              localSets.add(arg);
+              binders.push(arg.args[0].text);
+            }
+          }
+      } else if (
+        head === "RuleDelayed" ||
+        (head === "ReplaceAll" && [":>", "RuleDelayed"].includes(n.args[1]?.text))
+      ) {
+        hold = true;
+        const rule = head === "RuleDelayed" ? n : n.args[1];
+        const pat = readPattern(rule.args[0]);
+        if (n.args.length !== 2 || rule.args.length !== 2 || !pat)
+          issue("LANG004", "Use a single blank pattern");
+        else if (pat.name) binders.push(pat.name);
       } else if (head === "ReplaceAll" || head === "Rule") {
         const rule = head === "Rule" ? n : n.args[1];
         if (n.args.length !== 2) issue("LANG002", "Expected two arguments");
@@ -227,7 +286,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           rule.args[0].text !== "x"
         )
           issue("LANG005", "Use a single x -> value rule", rule.span);
-      } else if (!entry?.handler) {
+      } else if (!entry?.handler && entry?.program !== "session") {
         effect = "prohibited";
         issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
       } else {
@@ -256,7 +315,8 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
                 issue("LANG005", "Use PlotRange -> {min,max} and PlotPoints -> 5 through 513", value.span);
             }
           }
-        } else if (option) issue("LANG003", "Unknown option", option.span);
+        } else if (option && head !== "Limit") issue("LANG003", "Unknown option", option.span);
+        else if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         else if(entry.handler==="study"){
@@ -283,6 +343,14 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           if (variable?.kind === "symbol") binders.push(variable.text);
           else if (b) issue("LANG005", "Expected local variable", b.span);
         }
+        if (
+          head === "Part" &&
+          n.args[0]?.kind === "list" &&
+          n.args[1]?.kind === "integer" &&
+          !(Number(n.args[1].text) >= 1 && Number(n.args[1].text) <= n.args[0].args.length)
+        )
+          issue("LANG005", "Part index out of bounds");
+        if (["Pattern", "Blank"].includes(head) && !readPattern(n)) issue("LANG004", "Unsupported pattern");
         if (head === "D" && n.args.length === 2) {
           const arg = n.args[1];
           if (
@@ -293,7 +361,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         }
         if ((head === "D" || head === "Integrate") && binders.length && binders[0] !== "x")
           issue("LANG004", "The native symbolic profile currently binds x", n.args[1].span);
-        if (head === "Simplify" && n.args.length === 2) {
+        if (["Simplify", "FullSimplify"].includes(head) && n.args.length === 2) {
           const a = n.args[1];
           if (
             a.kind !== "binary" ||
@@ -304,6 +372,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           )
             issue("LANG005", "Use x>0 or x>=0", a.span);
         }
+
         if (head === "LinearSolve") {
           const [matrix, rhs] = n.args;
           if (matrix?.kind === "list" && rhs?.kind === "list") {
