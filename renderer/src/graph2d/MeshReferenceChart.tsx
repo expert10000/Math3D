@@ -5,8 +5,8 @@ import { meshReferenceSeries,meshReferenceAction,meshReferenceCsv,referenceModes
 import { planeDownload } from "./PlaneActions";
 import { pointTableStore } from "./pointTableStore";
 import { meshNumber } from "../components/ClosedMeshDiagnostics";
-export function MeshReferenceChart({comparison,metric,index,select,commit}:{comparison:MeshReferenceComparison;metric:ProfileMetric;index:number;select:(n:number)=>void;commit?:(a:Graph2DAuthoringAction)=>void}){
-  const [mode,setMode]=useState<ReferenceMode>("reference"),[message,setMessage]=useState("");
+export function MeshReferenceChart({comparison,metric,index,select,commit,mode,setMode}:{mode:ReferenceMode;setMode:(m:ReferenceMode)=>void;comparison:MeshReferenceComparison;metric:ProfileMetric;index:number;select:(n:number)=>void;commit?:(a:Graph2DAuthoringAction)=>void}){
+  const [message,setMessage]=useState("");
   const native=meshReferenceSeries(comparison,metric,"native"),ref=meshReferenceSeries(comparison,metric,"reference"),residual=meshReferenceSeries(comparison,metric,"residual");
   const series=mode==="residual"?[{points:residual,color:"#d97706",label:"Native − reference"}]:[{points:native,color:"#148675",label:"Native"},{points:ref,color:"#6959c7",label:"Reference"}];
   const values=series.flatMap(s=>s.points.flatMap(p=>p.y===null?[]:[p.y])),lo=Math.min(0,...values),hi=Math.max(0,...values),span=hi-lo||1;

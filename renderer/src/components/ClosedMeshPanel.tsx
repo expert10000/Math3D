@@ -4,6 +4,7 @@ import { ClosedMeshChart } from "../graph2d/ClosedMeshChart";
 import type { ProfileMetric } from "../graph2d/profileMetrics";
 import { useEffect, useRef, useState } from "react";
 import { exampleBox, meshInput, type ClosedMeshVolume, type MeshInput, type SectionVector, type SliceMesh } from "@math3d/core";
+import type {ReferenceState} from "../graph2d/meshReferenceArchive";
 import { MeshReferencePanel } from "./MeshReferencePanel";
 import { ClosedMeshDiagnostics, meshNumber } from "./ClosedMeshDiagnostics";
 import ClosedMeshWorker from "../workers/closedMeshWorker.ts?worker&inline";
@@ -17,14 +18,15 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
   const [custom,setCustom]=useState<SectionVector>([1,0,1]);
   const [uploaded,setUploaded]=useState<MeshInput>();
   const [run, setRun] = useState<{ mesh: MeshInput; report: ClosedMeshVolume }>();
+  const [restored,setRestored]=useState<ReferenceState>(),[revision,setRevision]=useState(0);
   const [metric,setMetric]=useState<ProfileMetric>("area");
   const [index, setIndex] = useState(0), [busy, setBusy] = useState(false), [error,setError] = useState("");
   const task = useRef<Worker | null>(null);
   const stop = () => { task.current?.terminate(); task.current = null; setBusy(false); };
   useEffect(() => () => { task.current?.terminate(); task.current = null; }, []);
-  useEffect(() => { stop(); setRun(undefined); setError(""); }, [mesh?.positions, mesh?.indices]);
-  function reset() { stop(); setRun(undefined); setError(""); }
-  function measure(file?:File, replay=false) {
+  useEffect(() => { stop(); setRun(undefined); setRestored(undefined); setError(""); }, [mesh?.positions, mesh?.indices]);
+  function reset() { stop(); setRun(undefined); setRestored(undefined); setError(""); }
+  function measure(file?:File, replay=false,comparison=false) {
     stop(); setError("");
     try {
       const input = mesh ? meshInput(mesh) : file ? undefined : meshInput(fixture === "uploaded" ? uploaded! : samples[fixture]);
@@ -38,16 +40,16 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
         else if(data.restored) {
           const v=data.restored;
           if(!mesh) {setUploaded(v.mesh);setFixture("uploaded");}
-          setRun({mesh:v.mesh,report:v.report}); setIndex(v.index);setMetric(v.metric);
+          setRun({mesh:v.mesh,report:v.report});setRestored(v.reference);setRevision(n=>n+1); setIndex(v.index);setMetric(v.metric);
           setSlabs(v.report.slabs);
           const match=Object.keys(directions).find(k=>directions[k].every((x,i)=>x===v.report.normal[i]));
           setAxis(match??"custom");setCustom(v.report.normal);
         } else {
           if(file&&!mesh) {setUploaded(data.mesh);setFixture("uploaded");}
-          setRun({mesh:data.mesh,report:data.report}); setIndex(0);
+          setRun({mesh:data.mesh,report:data.report});setRestored(undefined);setRevision(n=>n+1); setIndex(0);
         }
       };
-      w.postMessage({ mesh:input, normal:axis==="custom"?custom:directions[axis], slabs, file, replay, locked:mesh?input:undefined });
+      w.postMessage({ mesh:input, normal:axis==="custom"?custom:directions[axis], slabs, file, replay, comparison, locked:mesh?input:undefined });
     } catch (e) { setError((e as Error).message); }
   }
   const r = run?.report, row = r?.rows[index];
@@ -68,11 +70,12 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       <p><button type="button" disabled={busy} onClick={()=>measure()}>Check closed mesh</button>{" "}{busy && <button type="button" onClick={stop}>Cancel mesh check</button>}</p>
       {!mesh&&<label>Import mesh JSON <input aria-label="Import indexed mesh" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f);e.target.value="";}}/></label>}
       <label>Reopen mesh volume archive <input aria-label="Reopen mesh volume archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,true);e.target.value="";}}/></label>
+      <label>Reopen mesh comparison archive <input aria-label="Reopen mesh comparison archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,false,true);e.target.value="";}}/></label>
       {busy && <p role="status">Measuring oriented shell and parallel sections…</p>}
       {error && <p role="alert">{error}</p>}
       {r && <>
         <ClosedMeshDiagnostics report={r}/>
-        {r.shell.volume!==null&&r.rows.length===r.slabs&&<MeshReferencePanel mesh={run!.mesh} report={r} index={index} select={setIndex} commit={commit}/>}
+        {r.shell.volume!==null&&r.rows.length===r.slabs&&<MeshReferencePanel restored={restored} revision={revision} nativeMetric={metric} mesh={run!.mesh} report={r} index={index} select={setIndex} commit={commit}/>}
         <button type="button" disabled={busy} onClick={()=>planeDownload("closed-mesh-volume.json",saveClosedMesh({...run!,index,metric}))}>Save mesh volume archive</button>
         {row && <>
           <p>Plane offsets use origin ({r.origin.map(x=>meshNumber(x)).join(", ")}), direction ({r.direction.map(x=>meshNumber(x)).join(", ")}).</p>

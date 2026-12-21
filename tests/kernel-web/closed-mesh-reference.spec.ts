@@ -59,3 +59,32 @@ test("GC-121–126 profile residuals, Graph snapshot and CSV retain disagreement
   expect(csv).toContain("disagreement,python");
   expect(csv).toContain(receipt.planId);
 });
+test("GUX-67–72 restore portable comparison in a fresh offline portrait client",async({page,browser})=>{
+  const {panel,view,receipt,send}=await setup(page,true);
+  await send(receipt);
+  await view.getByLabel("Mesh comparison quantity").selectOption("perimeter");
+  await view.getByLabel("Reference profile series").selectOption("residual");
+  await view.getByLabel("Reference selected slab").fill("8");
+  await view.getByRole("button",{name:"Run 16/32/64 native convergence"}).click();
+  await expect(view.getByRole("table",{name:"Native convergence"})).toBeVisible();
+  const d=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Save mesh comparison archive"}).click();
+  const raw=await readFile(await (await d).path(),"utf8");
+  await expect(panel.getByLabel("Closed mesh selected slab")).toHaveValue("8");
+  const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+  try{
+    const target=await open(fresh,true);await fresh.context().setOffline(true);
+    const reopen=(content:string)=>target.getByLabel("Reopen mesh comparison archive").setInputFiles({name:"comparison.json",mimeType:"application/json",buffer:Buffer.from(content)});
+    await reopen(raw);
+    const v=target.getByRole("region",{name:"Mesh provider comparison"});
+    await expect(v.getByTestId("mesh-reference-counts")).toHaveText("66 agreement · 0 disagreement · 0 missing");
+    await expect(v.getByLabel("Mesh comparison quantity")).toHaveValue("perimeter");
+    await expect(v.getByLabel("Reference profile series")).toHaveValue("residual");
+    await expect(v.getByLabel("Reference selected slab")).toHaveValue("8");
+    await expect(v.getByRole("table",{name:"Native convergence"})).toBeVisible();
+    const bad=JSON.parse(raw);bad.payload.summaries.python.counts.missing=42;
+    await reopen(JSON.stringify(bad));
+    await expect(target.getByRole("alert")).toContainText("checksum");
+    await expect(v.getByTestId("mesh-reference-counts")).toHaveText("66 agreement · 0 disagreement · 0 missing");
+  }finally{await fresh.close();}
+});
