@@ -83,3 +83,72 @@ export function intersectPlane(
   }
   return { points, adj, coplanar, contacts };
 }
+
+export function sliceContours(
+  mesh: SliceMesh,
+  h: number,
+  axis: "z" | "y" = "z",
+  signal?: AbortSignal,
+) {
+  const { points, adj, coplanar } = intersectPlane(mesh, h, axis, signal);
+  const seen = new Set<string>();
+  const paths: {
+    closed: boolean;
+    vertices: XY[];
+    length: number;
+    area: number | null;
+    minRadius: number;
+    maxRadius: number;
+  }[] = [];
+  let branched = 0;
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    signal?.throwIfAborted();
+    const component = [start];
+    seen.add(start);
+    for (const key of component)
+      for (const child of adj.get(key)!)
+        if (!seen.has(child)) {
+          seen.add(child);
+          component.push(child);
+        }
+    if (component.some((k) => adj.get(k)!.size > 2)) {
+      branched++;
+      continue;
+    }
+    const end = component.find((k) => adj.get(k)!.size === 1);
+    let current = end ?? start,
+      prev = "",
+      length = 0,
+      twiceArea = 0,
+      minRadius = Infinity,
+      maxRadius = 0;
+    const vertices: XY[] = [];
+    for (let j = 0; j < component.length; j++) {
+      const a = points.get(current)!;
+      vertices.push(a);
+      const radius = Math.hypot(...a);
+      minRadius = Math.min(minRadius, radius);
+      maxRadius = Math.max(maxRadius, radius);
+      const next = [...adj.get(current)!].find((k) => k !== prev);
+      if (!next) break;
+      const b = points.get(next)!;
+      length += Math.hypot(a[0] - b[0], a[1] - b[1]);
+      twiceArea += a[0] * b[1] - a[1] * b[0];
+      prev = current;
+      current = next;
+    }
+    if (!Number.isFinite(length) || !Number.isFinite(twiceArea))
+      throw Error("Section exceeds numeric range");
+    paths.push({
+      vertices,
+      closed: !end,
+      length,
+      area: end ? null : Math.abs(twiceArea) / 2,
+      minRadius,
+      maxRadius,
+    });
+  }
+  const isolated = [...points.keys()].filter((k) => !adj.has(k)).length;
+  return { paths, branched, coplanar, isolated };
+}
