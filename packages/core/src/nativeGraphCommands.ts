@@ -1,3 +1,4 @@
+import {checkSlider,readSlider,type SliderSpec} from "./languageSlider";
 import {parseMathematicalExpression} from "./mathematicalParser";
 import {compileMathematicalNumericExpression} from "./mathematicalNumericEvaluator";
 import {heads,starts,constant,formula,items} from "./nativePlotSyntax";
@@ -13,7 +14,7 @@ export type NativePrimitive=Style&(
   | {kind:"Circle";center:GraphCommandPoint;radius:number}
 );
 export type NativeGraphLayer=NativeCurveLayer|NativePrimitive;
-type Control=ReturnType<typeof interval>&{value:number};
+type Control=SliderSpec&{value:number};
 export type NativeGraphPlot={kind:"Graphics";source:string;layers:NativeGraphLayer[];plotRange?:readonly [number,number];plotPoints?:number;control?:Control};
 export const graphExamples=[
   "Plot[{Sin[x],Cos[x]},{x,0,2 Pi}]",
@@ -112,10 +113,8 @@ export function runGraphCommand(source:string,value?:number):NativeGraphPlot{
   let body:string[]=tokens,control:Control|undefined;
   if(tokens[0]==="Manipulate"){
     const [expression,slider]=items(tokens.slice(1),"[",2);
-    const limits=interval(slider);
-    control={...limits,value:value??limits.min};
-    if(!Number.isFinite(control.value)||control.value<limits.min||control.value>limits.max)
-      throw Error("Control outside its range.");
+    const limits=readSlider(slider);
+    control={...limits,value:checkSlider(limits,value??limits.initial)};
     if(!expression.includes(limits.variable))throw Error("Use the control in a curve formula.");
     body=expression;
   }else if(value!==undefined)throw Error("Expected a Manipulate command.");

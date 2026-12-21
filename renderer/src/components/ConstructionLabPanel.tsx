@@ -1,3 +1,5 @@
+import {ScratchReview} from "./ConstructionReview";
+import {checkReferencedIds} from "../geometry/scratchIdentity";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DiagramVertexMove } from "../geometry/diagramVertexDrag";
 import type { OverlayLabelSet } from "./SurfaceViewer";
@@ -335,16 +337,6 @@ const uniqueId = (base: string, existingIds: Set<string>) => {
     i += 1;
   }
   return id;
-};
-
-const checkReferencedIds = (check: ProblemCheckDef): string[] => {
-  if (check.type === "pointOnCircle") return [check.point, check.circle];
-  if (check.type === "collinear" || check.type === "concyclic") return [...check.points];
-  if (check.type === "perpendicular" || check.type === "parallel") return [...check.lines];
-  if (check.type === "equalLength") return [...check.segments[0], ...check.segments[1]];
-  if (check.type === "equalAngle") return [...check.angles[0], ...check.angles[1]];
-  if (check.type === "samePower") return [check.point, ...check.circles];
-  return [];
 };
 
 export const buildScriptFromState = (
@@ -3742,7 +3734,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               Command palette (Ctrl/Cmd+K)
             </button>
           </div>
-          <GeometryScriptWorkspace language="Construction commands" draft={scriptText} sceneSource={currentSceneScript}
+          <GeometryScriptWorkspace constructionTools={<ScratchReview graph={{nodes,checkDefs,constraints,selectedNodeId:selectedNodeId||null,scriptText} as unknown as ScratchConstructionGraph}/>} language="Construction commands" draft={scriptText} sceneSource={currentSceneScript}
             onClearFeedback={() => setScriptError(null)}
             workflow={<>
               {scriptPlacement.placement === "docked" ? olympiadPath && <details className="geometry-script-task"><summary>{currentProblem?.title ?? "Olympiad problem"}</summary>{olympiadPath}</details>
