@@ -3,14 +3,15 @@ import { planeDownload } from "../graph2d/PlaneActions";
 import { ClosedMeshChart } from "../graph2d/ClosedMeshChart";
 import type { ProfileMetric } from "../graph2d/profileMetrics";
 import { useEffect, useRef, useState } from "react";
-import { exampleBox, meshInput, type ClosedMeshVolume, type MeshInput, type SectionVector, type SliceMesh } from "@math3d/core";
+import { exampleBox, combineIndexedMeshes, meshInput, type ClosedMeshVolume, type MeshInput, type SectionVector, type SliceMesh } from "@math3d/core";
 import type {ReferenceState} from "../graph2d/meshReferenceArchive";
+import { MeshGeometryPanel } from "./MeshGeometryPanel";
 import { MeshReferencePanel } from "./MeshReferencePanel";
 import { ClosedMeshDiagnostics, meshNumber } from "./ClosedMeshDiagnostics";
 import ClosedMeshWorker from "../workers/closedMeshWorker.ts?worker&inline";
 import "./ClosedMeshPanel.css";
 const box = exampleBox();
-const samples = { box, open: { ...box, indices: box.indices.slice(3) }, reversed: { ...box, indices: box.indices.map((_, i, a) => i % 3 === 0 ? a[i] : i % 3 === 1 ? a[i+1] : a[i-1]) } };
+const samples = { box, overlapping:combineIndexedMeshes(box,box,[1,.5,1]), touching:combineIndexedMeshes(box,box,[2,0,0]), disjoint:combineIndexedMeshes(box,box,[4,0,0]), open: { ...box, indices: box.indices.slice(3) }, reversed: { ...box, indices: box.indices.map((_, i, a) => i % 3 === 0 ? a[i] : i % 3 === 1 ? a[i+1] : a[i-1]) } };
 const directions: Record<string, SectionVector> = { z:[0,0,1], x:[1,0,0], diagonal:[1,1,1] };
 export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void }) {
   const [fixture, setFixture] = useState<keyof typeof samples | "uploaded">("box");
@@ -56,9 +57,9 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
   return <details className="closed-mesh-study">
     <summary>Closed mesh volume check</summary>
     <section aria-label="Closed mesh volume study">
-      <p>{mesh ? "Live indexed triangles · local coordinates" : fixture==="uploaded" ? "Imported indexed mesh · local coordinates" : "Reference indexed mesh · 2 × 3 × 4 box (24 u³)"}</p>
+      <p>{mesh ? "Live indexed triangles · local coordinates" : fixture==="uploaded" ? "Imported indexed mesh · local coordinates" : fixture==="box"?"Reference indexed mesh · 2 × 3 × 4 box (24 u³)":"Reference fixture · "+fixture}</p>
       {!mesh && <label>Mesh fixture <select aria-label="Closed mesh fixture" value={fixture} disabled={busy} onChange={e => { reset(); setFixture(e.target.value as keyof typeof samples | "uploaded"); }}>
-        <option value="box">Closed box</option><option value="open">Open box</option><option value="reversed">Inward box</option>{uploaded&&<option value="uploaded">Imported mesh</option>}
+        <option value="box">Closed box</option><option value="open">Open box</option><option value="reversed">Inward box</option><option value="overlapping">Overlapping boxes</option><option value="touching">Touching boxes</option><option value="disjoint">Disjoint boxes</option>{uploaded&&<option value="uploaded">Imported mesh</option>}
       </select></label>}
       <label>Slice normal <select aria-label="Closed mesh normal" value={axis} disabled={busy} onChange={e=>{reset();setAxis(e.target.value);}}>
         <option value="z">Z</option><option value="x">X</option><option value="diagonal">(1, 1, 1)</option><option value="custom">Custom</option>
@@ -75,6 +76,7 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       {error && <p role="alert">{error}</p>}
       {r && <>
         <ClosedMeshDiagnostics report={r}/>
+        <MeshGeometryPanel key={revision} mesh={run!.mesh} commit={commit}/>
         {r.shell.volume!==null&&r.rows.length===r.slabs&&<MeshReferencePanel restored={restored} revision={revision} nativeMetric={metric} mesh={run!.mesh} report={r} index={index} select={setIndex} commit={commit}/>}
         <button type="button" disabled={busy} onClick={()=>planeDownload("closed-mesh-volume.json",saveClosedMesh({...run!,index,metric}))}>Save mesh volume archive</button>
         {row && <>
