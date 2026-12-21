@@ -24,7 +24,7 @@ type Binding = { name: string; display: string };
 type SessionPolicy = Pick<
   LanguagePolicy,
   "limits" | "signal" | "generation" | "currentGeneration" | "expectedRevision" | "currentRevision"
->;
+> & {onDispatch?:(handler:string)=>void};
 const isSet = (n: SyntaxNode) =>
   (n.kind === "binary" && n.text === "=") || (n.kind === "call" && n.text === "Set");
 const isReplace = (n: SyntaxNode) =>
@@ -72,11 +72,18 @@ export function createLanguageSession() {
 }
 function sessionFrom(definitions: Map<string, string>, stored = new Map<string, FunctionDefinition>()) {
   function run(source: string, policy: SessionPolicy = {}) {
+    const started=Date.now();
     const plan = planLanguage(source, policy, stored.keys());
     const error = plan.diagnostics[0];
     if (error)
       throw new LanguageError(error.code, error.message.replace(/^LANG\d+ at \d+:\d+ · /, ""), error.span);
     const { root, suppressed } = parseSessionProgram(source);
+    function checkpoint(n:SyntaxNode){
+      if(policy.signal?.aborted||Date.now()-started>plan.limits.ms)
+        throw new LanguageError("LANG010","Cancelled or elapsed time limit",n.span);
+      if(policy.currentGeneration&&policy.currentGeneration()!==plan.generation)
+        throw new LanguageError("LANG008","Stale generation",n.span);
+    }
     const next = new Map(definitions);
     const functions = new Map(stored);
     const values = languageValues(next, functions, policy.signal, policy.limits?.work);
@@ -104,6 +111,7 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       if (n.kind === "call" && n.text === "D") {
         const body = scalar(a, true);
+        policy.onDispatch?.("runSymbolicCommand.D");
         return runSymbolicCommand("D[" + body.display + "," + render(b, () => undefined) + "]");
       }
       if (n.kind === "call" && ["Integrate", "Expand", "Factor"].includes(n.text)) {
@@ -151,6 +159,12 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
     let studyCount = 0;
     const effects: GeometryIntent[] = [];
     function evaluate(n: SyntaxNode): Value {
+      policy.onDispatch?.("languageSession.evaluate");
+      if(n.kind==="binary"&&(n.text==="=="||n.text===">")&&n.args.every(a=>a.kind==="integer")){
+        const [a,b]=n.args.map(arg=>BigInt(arg.text));
+        const data=n.text==="=="?a===b:a>b;
+        return {kind:"Scientific",head:"Boolean",display:data?"True":"False",data,precision:"exact"};
+      }
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
         const command = lowerGeometryCommand(n, coordinate);
         if (command.kind === "M3DBox") return command;
@@ -244,10 +258,12 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       return scalar(n);
     }
     let value: Value | undefined;
+    if (plan.panel) policy.onDispatch?.("describePanel");
     if (plan.panel) value = plan.panel.root.kind === "plot" ? runGraphCommand(source) : plan.panel;
     else
       for (const n of root.args) {
         try {
+          checkpoint(n);
           value = evaluate(n);
         } catch (e) {
           if (e instanceof LanguageError && (n.text === "M3DBox" || isSceneHead(n.text))) throw e;
@@ -273,6 +289,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         ([name, display]) => Object.freeze({ name, display }),
       ),
     );
+    const bytes=JSON.stringify({value,bindings,effects},(_,v)=>typeof v==="bigint"?v.toString():v).length*2;
+    if(bytes>plan.limits.output||bytes+plan.usage.memory>plan.limits.memory)
+      throw new LanguageError("LANG010","Serialized output or memory limit",root.span);
+    checkpoint(root);
     stored = functions;
     definitions = next;
     const precision = typeof value === "number" || Array.isArray(value) ? ("binary64" as const) : undefined;

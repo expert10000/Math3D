@@ -436,6 +436,8 @@ export { validSceneId } from "./languageGeometry";
 export * from "./languagePanel";
 export * from "./languageSlider";
 export * from "./nativeSurfaceSnapshot";
+export * from "./languageExchange";
+export * from "./languageNotebook";
 export * from "./nativeSpaceCurve";
 export * from "./nativeGraphRegions";
 export * from "./nativeCurveStudy";

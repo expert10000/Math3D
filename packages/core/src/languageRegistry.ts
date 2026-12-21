@@ -306,7 +306,9 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
           exactness: "machine",
         }
       : {}),
-    help: panelHeads.includes(head)
+    ...(["Equal","Greater"].includes(head)?{domain:"Two nonnegative integer literals in infix form",exactness:"exact"}:{}),
+    help: ["Equal","Greater"].includes(head)?"Session infix comparison of unsigned integer literals":
+      ["NotebookPut","NotebookWrite","CreateDocument"].includes(head)?"Command editor front end · Title and Text string cells only":panelHeads.includes(head)
       ? "Private panel values. Buttons run only on activation."
       : handler==="study"?head==="M3DTraversalLength"?"Numerical distance counts repeated visits, estimated tolerance 1e-8.":head==="ArcLength"?"Unit circle or unit helix from 0 to 2 Pi or reversed.":"Exact unit helix only. Returns invariants and tangent, normal, binormal.":handler==="region"?"One radius or one equality with a constant level. Finite increasing ranges, no options.":head==="ParametricPlot3D" ? "One iterator opens Curves. Two iterators open Surfaces." : program
       ? head.startsWith("M3D")
