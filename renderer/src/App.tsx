@@ -87,6 +87,8 @@ import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { AtlasCataloguePanel } from "./components/AtlasCataloguePanel";
 import { atlasImplicitEditorSeed } from "@math3d/core";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
+import { SurfaceWorkflow } from "./components/SurfaceWorkflow";
+import { recordSurface } from "./kernel/surfaceWorkflow";
 import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
 import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
 import { createNativeGeometryStudyMesh, nativeGeometryMeshBinding } from "./projects/nativeGeometryStudyMesh";
@@ -86122,16 +86124,21 @@ case "mobius":
     const instance = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + String(Math.random());
     const atlasDocument = createAtlasSurfaceDocument(reference, instance);
     showAtlasDocument(new SurfaceDocumentAdapter(atlasDocument), reference);
+    recordSurface(atlasDocument,"gallery");
     closeAtlasLaunch();
   };
   const updateAtlasReference = (reference: AtlasSurfaceReference) => {
     if (!editableNativeSurface) throw new TypeError("Open an editable Atlas Surface first.");
     const adapter = editableNativeSurface.adapter;
+    if(adapter.document().identity.revision!==editableNativeSurface.document.identity.revision)
+      throw new Error("Source changed. Refresh the inspector.");
     const updated = updateAtlasSurfaceDocument(adapter.document(), reference);
     // Validate editor compatibility before modifying the current command history.
     surfaceEditorSeed(updated);
-    adapter.commitSource(updated.source);
+    const previous = adapter.document();
+    const committed = adapter.commitSource(updated.source,previous.identity.structuralHash);
     showAtlasDocument(adapter, reference, false);
+    if(committed.identity.revision!==previous.identity.revision) recordSurface(committed,"inspector");
   };
   const nativeGeometryObjectRevision = geometrySelectedObject ? geometryObjectRevisionById[geometrySelectedObject.id] ?? 0 : 0;
   const geometryNativeStudyDocument = useMemo(() => {
@@ -86155,6 +86162,7 @@ case "mobius":
     if (!next.existing) restored.meshes.set(next.adapter.document().identity.id, next.adapter);
     setAdditionalVersion(value => value + 1);
     navigateRestoredDocument(next.adapter.document().identity.id, "mesh");
+    if(!next.existing) recordSurface(source,"mesh",study.report.levels.find(level=>level.side===side)?.meshChecksum??undefined);
   };
   const studyMeshDocument = savedMeshActive ? meshDocumentAdapterRef.current?.document() ?? null : null;
   const studyMeshBinding = studyMeshDocument && savedMeshParent?.document && restoredProjectRef.current
@@ -86189,6 +86197,9 @@ case "mobius":
                     activePresetId={activeSurfaceAnalysisPresetId}
                     layerPresetSection={layerPresetSection}
                     atlasSection={surfaceViewerKind === "mesh" ? renderNativeMeshStudy() : <>
+                      {editableNativeSurface && <SurfaceWorkflow
+                        key={JSON.stringify(["commands",editableNativeSurface.document.identity.id,editableNativeSurface.document.identity.revision])}
+                        adapter={editableNativeSurface.adapter} refresh={(adapter,isNew)=>showAtlasDocument(adapter,{},isNew)}/>}
                       <NativeSurfaceAtlasPanel
                         key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
                         current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
@@ -91080,7 +91091,7 @@ case "mobius":
             setAdditionalActiveId(null); setActiveProjectDocumentId(null); setKernelHome(null);
             setCurveWorkspaceTab("definition"); setMode("curves");
           }}
-          onCommandSurface={(document,point,target)=>{
+          onCommandSurface={(document,point,target,origin)=>{
             if(target==="geometry" || target==="mesh"){
               const mesh=surfaceSnapshot(document);
               if(target==="mesh"){
@@ -91102,9 +91113,11 @@ case "mobius":
                 setGeometryRightPanelTab("properties");
                 setGeometryCreateActionStatus("Added one open chart snapshot from Kernel Lab.");
               }
+              recordSurface(document,"mesh",mesh.source.studyMeshChecksum);
             }else{
               surfaceEditorSeed(document);
               showAtlasDocument(new SurfaceDocumentAdapter(document),{point,metric:"K"});
+              recordSurface(document,origin??"command");
             }
             setAdditionalActiveId(null);
             setActiveGraph2DTargetId(null);

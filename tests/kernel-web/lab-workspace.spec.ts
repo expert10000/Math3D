@@ -469,6 +469,71 @@ async function openSession(page:import("@playwright/test").Page){
   return {cell,source,button,run};
 }
 
+test("MK-L56 gallery and inspector share a torus, restore an exported history and reject invalid edits",async({page})=>{
+  await page.setViewportSize({width:1440,height:1100});
+  const {cell,source,button}=await openSession(page);
+  await cell.getByText("Command gallery",{exact:true}).press("Enter");
+  await button("Edit gallery snapshot").click();
+  await expect(source).toHaveValue(/3\+1 Cos/);
+  await button("Open gallery surface").click();
+  const panel=page.getByRole("region",{name:"Surface commands",exact:true});
+  const action=(name:string)=>panel.getByRole("button",{name,exact:true}).click();
+  const draft=panel.getByLabel("Surface command draft");
+  const show=async(R:number)=>{
+    await action("Show surface command");
+    await expect(draft).toHaveValue(new RegExp(R+"\\+1 Cos"));
+  };
+  await show(3);
+  const original=await draft.inputValue();
+  const atlas=page.getByTestId("native-surface-atlas");
+  await atlas.locator("summary").click();
+  const major=atlas.getByLabel("Atlas parameter R",{exact:true});
+  await major.fill("4");
+  await atlas.getByRole("button",{name:"Apply parameters to current Surface"}).click();
+  await show(4);
+  await action("Compare committed chart with command");
+  await expect(panel.getByText("Four landmarks · matched")).toBeVisible();
+  await draft.fill(original.replaceAll("3+","1+"));
+  await action("Preview radius edit");
+  await expect(panel.getByRole("status")).toContainText("Ring torus");
+  await expect(panel.getByText("Apply to this surface")).toHaveCount(0);
+  await draft.fill(original);
+  await action("Preview radius edit");
+  await action("Apply to this surface");
+  await show(3);
+  await action("Undo surface edit");
+  await show(4);
+  const ready=page.waitForEvent("download");
+  await action("Export history");
+  const path=await (await ready).path();
+  await page.reload();
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const fresh=await openSession(page);
+  await fresh.cell.getByText("Command gallery",{exact:true}).click();
+  await fresh.button("Open gallery surface").click();
+  await show(3);
+  await panel.getByLabel("Review surface file").setInputFiles(path);
+  await action("Open verified history");
+  await show(4);
+  await action("Redo surface edit");
+  await show(3);
+  await atlas.locator("summary").click();
+  await expect(major).toHaveValue("3");
+});
+
+test("MK-I77 gallery snapshots are keyboard accessible at phone width without executing",async({page})=>{
+  const {cell,source}=await openSession(page);
+  await page.setViewportSize({width:390,height:850});
+  await cell.getByText("Command gallery",{exact:true}).press("Enter");
+  const selector=cell.getByLabel("Gallery example");
+  await selector.selectOption({label:"Graph · samples"});
+  await expect(cell.getByText(/Points only\. No analytic/)).toBeVisible();
+  await cell.getByRole("button",{name:"Edit gallery snapshot"}).press("Enter");
+  await expect(source).toHaveValue(/^ListPlot/);
+  await expect(cell.getByRole("button",{name:"Open gallery surface"})).toHaveCount(0);
+  await expect(cell.getByRole("alert")).toHaveCount(0);
+});
+
 test("Session definitions survive edits and reject a partial reassignment",async({page})=>{
   const {cell,source,button,run}=await openSession(page);
   await button("Evaluate derivative at 2").click();
