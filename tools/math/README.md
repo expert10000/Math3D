@@ -1062,3 +1062,35 @@ node output/math/languageCli.cjs --translate-journey journey.json --check
 ```
 
 D-44 compares 54 lower and upper mesh coordinates for nine translated box scenes. D-45 compares 23 Journey values covering derivative samples, slopes, exact roots and coefficients. Run `npm run math:wolfram -- --allow-wolfram --scenebounds --journeyroots` on an activated host and import the receipts under **Architecture → Symbolic checks**. The fixed Wolfram programs receive no user source.
+
+### MK-L16–18 · Construction identity and replay
+
+In **Geometry → Procedural → Scene Script**, choose **Construction exports**. Check the selected ID, dimensions and visibility before downloading either file.
+
+| File | Reproduces | Limitations |
+| --- | --- | --- |
+| `scene.snapshot.json` | Current representable objects, stable IDs and selection | Frozen state only. It cannot recover the order of earlier actions. |
+| `scene.history.json` | A baseline and up to 32 retained edit groups, including the original sources and resolved Scene Script operations | Includes applied edits since the latest restore. Undo excludes a group and redo restores it. Unrecorded state changes block export. |
+
+Use **Check exported file in isolation** to reconstruct either file in a temporary scene. The reader checks the version, digest, selection and per-step scene hashes. It uses resolved procedural operations. Saved native source and provider requests stay inert. Both files report omitted datasets, locks and tracked dependencies. Check the original sources in history before sharing.
+
+In **Scratch**, open **Inspect construction graph** in the script editor. Scene paths identify nodes by ID while labels can change. Diagnostics identify missing references, duplicate names, cycles and unsupported nodes. The export checks a graph round trip through the existing single `scratch_scene` object.
+
+#### Acceptance exercise
+
+1. Run `clear` and `add box as linked width=4` on separate lines in Scene Script.
+2. Open the command bar. Preview `M3DSceneSet["linked","Width"->9]` with Ctrl+Enter and apply with Ctrl+Shift+Enter.
+3. Run `set linked width=6` in Scene Script. Undo twice to recover 9 and 4. Redo twice to recover 9 and 6. The active object stays `linked`.
+4. In **Local command project**, save both drafts and the referenced or selected boxes. Review and restore after a reload. Matching IDs update in place. Restoring executes neither draft. Older command projects remain readable.
+5. Turn on **Scene Script only** in the procedural editor to hide the Geometry command shortcuts and translation controls for this session. The legacy script editor, capture and execution remain available.
+
+In the browser, open the object inspector and set the width of `linked` to 8. Check that the recorded edits include `set linked width=8`. Undo restores width 6 and the selection.
+
+The shared browser and Electron test compares canonical object state and fits the camera before each frame. The selected box must cover over 4% of the WebGL frame, with less than 2% relative variation between the two renderings. The desktop suite also runs against the installed candidate when its job is enabled.
+
+#### Wolfram D-46 and D-47
+
+On an activated machine, run `npm run math:wolfram -- --allow-wolfram --graphidentity --editreplay`. Check the receipts in **Architecture → Symbolic checks**.
+
+- D-46 checks three midpoint coordinates and the half-length for nine segments after Scratch export and reimport.
+- D-47 checks width and volume after each of three edits and two undos at nine exact inputs. The final input gives widths 4, 9, 6, 9, 4.

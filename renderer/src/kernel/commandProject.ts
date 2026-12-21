@@ -56,7 +56,9 @@ export function saveProject(source: string, records: readonly CommandRecord[], o
   if (owner.selectedObjectId) ids.add(owner.selectedObjectId);
   const boxes = owner.objects.filter((o) => ids.has(o.id) && o.type === "box");
   const selectedObjectId = boxes.some((b) => b.id === owner.selectedObjectId) ? owner.selectedObjectId : null;
-  const body = JSON.parse(JSON.stringify({ version: 1, source, records, boxes, selectedObjectId }));
+  const body = JSON.parse(
+    JSON.stringify({ version: 1, source, scriptDraft: owner.scriptDraft, records, boxes, selectedObjectId }),
+  );
   const raw = JSON.stringify({ ...body, hash: structuralHash(body) });
   readProject(raw);
   return raw;
@@ -66,6 +68,7 @@ export function readProject(raw: string) {
   const { hash, ...p } = JSON.parse(raw);
   if (
     p.version !== 1 ||
+    (p.scriptDraft !== undefined && (typeof p.scriptDraft !== "string" || p.scriptDraft.length > 80000)) ||
     typeof p.source !== "string" ||
     p.source.length > 1024 ||
     !Array.isArray(p.boxes) ||
@@ -96,6 +99,7 @@ export function readProject(raw: string) {
   if (ids.size !== boxes.length || (p.selectedObjectId !== null && !ids.has(p.selectedObjectId))) fail();
   return {
     source: p.source as string,
+    scriptDraft: p.scriptDraft as string | undefined,
     records,
     boxes,
     selectedObjectId: p.selectedObjectId as string | null,

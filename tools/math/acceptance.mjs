@@ -5,6 +5,7 @@ import {pathToFileURL} from "node:url";
 import assert from "node:assert/strict";
 
 export const desktop=[
+  "Bilingual Geometry retains one box across both undo and redo steps",
   "symbolic notebook reopens the verified project after cold restart",
   "Kernel Lab verifies, plots, reopens and transfers a mathematical snapshot",
   "theorem links and saved journeys retain checked results across restart",
@@ -90,6 +91,10 @@ export function qualify(dir,sha){
     "Scene migration exports only an equivalent preview and stages removals without applying them",
     "Journey migration keeps output labels and checks evidence without running the original builder",
     "Migration checks expose native bounds and Journey values pending external comparison",
+    "Bilingual Geometry retains one box across both undo and redo steps",
+    "Restoring both unfinished drafts merges a box by ID without running either source",
+    "Scene Script only preserves anonymous IDs and capture without the command UI",
+    "Scene Script and translated commands agree on object state and rendered area",
     "Typed removal reports the original IDs and undo restores them together",
     "Session Plot keeps gaps and opens an editable derivative in Graph",
     "Geometry commands preview, discard and update a box by stable ID",

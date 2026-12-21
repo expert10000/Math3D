@@ -29,3 +29,27 @@ it("reopens the saved width, selection and immutable receipt without evaluating 
   expect(() => readProject(raw.replace("Unfinished", "changed"))).toThrow();
   expect(() => reopenProject(raw, { ...fresh, locked: new Set(["box1"]) })).toThrow();
 });
+it("preserves both inert sources and updates a matching box once across repeated restores", () => {
+  const owner: SceneOwner = {
+    objects: [],
+    datasets: [],
+    selectedObjectId: null,
+    locked: new Set(),
+    scriptDraft: "clear\nadd sphere as unrelated",
+    apply: (r) => {
+      owner.objects = r.objects;
+      owner.selectedObjectId = r.selectedObjectId;
+    },
+  };
+  const session = createLanguageSession();
+  const { record } = stageProgram(session, completeProgram, owner).commit(session, owner);
+  const raw = saveProject("M3DSceneClear[]", [record], owner);
+  for (let i = 0; i < 2; i++) {
+    const { preview, project } = reopenProject(raw, owner);
+    expect(project.scriptDraft).toBe(owner.scriptDraft);
+    expect(project.source).toBe("M3DSceneClear[]");
+    preview.apply(owner);
+    expect(owner.objects.map((o) => o.id)).toEqual(["box1"]);
+    expect(owner.objects[0].params.width).toBe(9);
+  }
+});

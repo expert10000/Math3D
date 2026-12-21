@@ -1,11 +1,21 @@
 import { LanguageError, structuralHash, type GeometryIntent } from "@math3d/core";
 import type { GeometryObject } from "../proceduralObjects";
 import type { SceneOperationSource } from "../../scene/sceneOperations";
+import type { SceneScriptCommand } from "./sceneScriptTypes";
 import type { SceneOwner } from "./languageScene";
 
-export type CommandOrigin = "migration" | "typed" | "inspector" | "notebook" | "cli" | "reopen";
+export type CommandOrigin =
+  | "migration"
+  | "typed"
+  | "inspector"
+  | "notebook"
+  | "cli"
+  | "reopen"
+  | "scene-script"
+  | "geometry";
 export type SceneState = { objects: GeometryObject[]; selectedObjectId: string | null };
 export type CommandTransaction = {
+  recording?: { source: string; commands: SceneScriptCommand[] };
   operation: SceneOperationSource;
   before: SceneState;
   after: SceneState;
@@ -28,6 +38,7 @@ export function transaction(
   after: SceneState,
   effects: readonly GeometryIntent[],
   origin: CommandOrigin,
+  recording?: CommandTransaction["recording"],
 ): CommandTransaction {
   const left = new Map(before.objects.map((o) => [o.id, o]));
   const right = new Map(after.objects.map((o) => [o.id, o]));
@@ -58,7 +69,9 @@ export function transaction(
     );
   const beforeHash = sceneHash(before),
     afterHash = sceneHash(after);
-  const mutationHash = structuralHash(effects.map(({ span, ...intent }) => intent));
+  const mutationHash = structuralHash(
+    effects.length ? effects.map(({ span, ...intent }) => intent) : (recording?.commands ?? []),
+  );
   const first = ids[0] ?? after.selectedObjectId ?? "scene";
   const operation: SceneOperationSource = {
     id: "program:" + crypto.randomUUID(),
@@ -66,9 +79,21 @@ export function transaction(
     objectId: "geometry:" + first,
     objectLabel: ids.join(", ") || first,
     componentLabel: null,
-    action: origin === "reopen" ? "Open command project" : "Apply command program",
+    action:
+      origin === "reopen"
+        ? "Open command project"
+        : origin === "scene-script"
+          ? "Apply Scene Script"
+          : origin === "geometry"
+            ? "Edit Geometry"
+            : "Apply command program",
     parameters: diff.join(" · ") || "No net change",
-    sourceRepresentation: "Math3D Language",
+    sourceRepresentation:
+      origin === "scene-script"
+        ? "Scene Script"
+        : origin === "geometry"
+          ? "Geometry inspector"
+          : "Math3D Language",
     outputRepresentation: "Procedural Geometry",
     revisionBefore: null,
     revisionAfter: null,
@@ -78,6 +103,7 @@ export function transaction(
   const snapshot = (s: SceneState) =>
     structuredClone({ objects: s.objects, selectedObjectId: s.selectedObjectId });
   return {
+    recording: recording && structuredClone(recording),
     operation,
     before: snapshot(before),
     after: snapshot(after),
