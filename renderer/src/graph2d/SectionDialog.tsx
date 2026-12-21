@@ -1,4 +1,10 @@
-import { restoreSection, recordSection, type History } from "./sectionHistory";
+import {
+  allLinks,
+  activate,
+  restoreSection,
+  recordSection,
+  type History,
+} from "./sectionHistory";
 import { structuralHash } from "@math3d/core";
 import { readCircle, regenerateCut } from "./linkedSections";
 import { useMemo } from "react";
@@ -50,7 +56,7 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
     update((t) => recordSection(t, v));
   }
   function attach(v?: SectionLink) {
-    update((t) => ({ ...t, link: v }));
+    update((t) => activate(t, v));
   }
   function save() {
     const raw = JSON.stringify(history);
@@ -82,8 +88,16 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
   function publish(action: Graph2DAuthoringAction) {
     if (!commit) return;
     const next = predictLink(doc, source, action);
+    if (source.kind === "ring") {
+      const same =
+        link?.source.kind === "ring" &&
+        link.source.cut.R === source.cut.R &&
+        link.source.cut.r === source.cut.r;
+      next.family = same && link?.family ? link.family : crypto.randomUUID();
+    }
+    const saved = activate(history, next);
     commit(action);
-    attach(next);
+    update(saved);
   }
   return (
     <dialog
@@ -114,7 +128,17 @@ export function SectionDialog({ doc, commit, select, close, promote }: Props) {
           Close
         </button>
       </header>
-      <SectionObjects doc={doc} link={link} source={source} select={select} />
+      <SectionObjects
+        links={allLinks(history)}
+        pick={(l) => {
+          update(activate(recordSection(history, l.source), l));
+          tell("");
+        }}
+        doc={doc}
+        link={link}
+        source={source}
+        select={select}
+      />
       <button
         type="button"
         disabled={index === 0}

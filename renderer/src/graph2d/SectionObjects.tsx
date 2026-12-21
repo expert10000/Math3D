@@ -5,7 +5,11 @@ export function SectionObjects({
   link,
   source,
   select,
+  links,
+  pick,
 }: {
+  links: SectionLink[];
+  pick: (l: SectionLink) => void;
   doc: Graph2DDocument;
   link?: SectionLink;
   source: CutSource;
@@ -21,6 +25,43 @@ export function SectionObjects({
           : "Heights → intersection"}{" "}
         → {link?.id ?? "Graph"} · <strong>{status}</strong>
       </p>
+      {links.length > 0 && (
+        <details open>
+          <summary>Study dependencies · {links.length}</summary>
+          <ul>
+            {links.map((l) => {
+              const o = doc.source.objects.find((o) => o.id === l.id),
+                state =
+                  l.id === link?.id ? status : linkStatus(doc, l, l.source);
+              return (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    aria-pressed={l.id === link?.id}
+                    onClick={() => {
+                      pick(l);
+                      if (o) select?.({ objectId: l.id, probe: null });
+                    }}
+                  >
+                    {l.source.kind === "ring"
+                      ? "Ring " +
+                        l.source.cut.R +
+                        " / " +
+                        l.source.cut.r +
+                        " · h = " +
+                        l.source.cut.h
+                      : l.source.f + " = " + l.source.g}{" "}
+                    → {l.id}
+                  </button>
+                  <strong>{state}</strong> ·{" "}
+                  {l.visit?.reverse ? "reverse" : "forward"} → 3D Curve{" "}
+                  {state === "current" ? "available" : "needs review"}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       <div style={{ maxHeight: 110, overflow: "auto" }}>
         {doc.source.objects.map((o) => (
           <button
