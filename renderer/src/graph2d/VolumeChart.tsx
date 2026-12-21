@@ -211,6 +211,21 @@ export function VolumeChart({
         {axis} {fmt(current.x)} · {profileMetrics[metric]}{" "}
         {current.y === null ? "unavailable" : fmt(current.y)}
       </p>
+      {commit && "initial" in report && (
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              commit(profileAction(report.initial, metric, pointTableStore));
+              tell("Seed profile added to Graph as a snapshot.");
+            } catch (e) {
+              tell((e as Error).message);
+            }
+          }}
+        >
+          Plot seed in Graph
+        </button>
+      )}
       {commit && (
         <button
           type="button"

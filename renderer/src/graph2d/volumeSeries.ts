@@ -40,7 +40,12 @@ export function profileAction(
   return {
     type: "create-point-series",
     draft: {
-      label: profileMetrics[metric] + " · " + r.slabs + " slabs",
+      label:
+        ("initial" in r ? "Refined " : "volume" in r ? "" : "Seed ") +
+        profileMetrics[metric] +
+        " · " +
+        r.slabs +
+        " slabs",
       table: store.publish(rows),
       mode: "line",
       domain: graph2DPointDomain(rows),
