@@ -51,3 +51,59 @@ export function ringProfile(
     unit: "u^-2",
   };
 }
+export function rotationStudy(
+  r: number,
+  orientation: number,
+  n: number,
+  signal?: AbortSignal,
+) {
+  radius(r);
+  if (
+    ![1, -1].includes(orientation) ||
+    !Number.isSafeInteger(n) ||
+    n < 8 ||
+    n > 512
+  )
+    throw Error("Use orientation ±1 and 8–512 segments.");
+  const point = (i: number) => {
+    const t = (orientation * 2 * Math.PI * i) / n;
+    return { x: r * Math.cos(t), y: r * Math.sin(t) };
+  };
+  let circulation = 0;
+  const samples = Array.from({ length: n + 1 }, (_, i) => {
+    signal?.throwIfAborted();
+    const { x, y } = point(i);
+    if (i > 0) {
+      const a = point(i - 1);
+      // Midpoint quadrature is exact on each polygon edge for the linear field.
+      circulation += -(a.y + y) * 0.5 * (x - a.x) + (a.x + x) * 0.5 * (y - a.y);
+    }
+    return {
+      x,
+      y,
+      t: (2 * Math.PI * i) / n,
+      integral: circulation,
+      reference: (orientation * 2 * Math.PI * r * r * i) / n,
+    };
+  });
+  const exact = orientation * 2 * Math.PI * r * r;
+  const error = Math.abs(circulation - exact);
+  const bound =
+    (Math.abs(exact) * ((2 * Math.PI) / n) ** 2) / 6 + Math.abs(exact) * 1e-12;
+  return {
+    kind: "rotation" as const,
+    r,
+    n,
+    orientation,
+    divergence: 0,
+    curl: [0, 0, 2],
+    exact,
+    error,
+    bound,
+    circulation,
+    samples,
+    method:
+      "F = (−y,x,0) · midpoint along chords · polygon error bound from sin(t)",
+    unit: "m²/s",
+  };
+}

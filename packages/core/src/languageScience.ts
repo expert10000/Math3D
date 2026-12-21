@@ -22,6 +22,7 @@ function invalidEntry(): never {
 }
 export const scienceCommands = new Map<string, [string, string, number, string]>([
   // examples
+  ["M3DRotationStudy", ["radius,orientation,n", "2,1,64", 3, "Circle in the XY plane, F=(-y,x,0), orientation ±1"]],
   ["M3DRingProfile", ["R,r,n", "3,1,32", 3, "Outward torus meridian, fundamental forms and matched discrete curvature"]],
   ["M3DTorusMeshStudy", ["R,r,n", "3,1,16", 3, "Atlas ring torus, R/r ≤ 100, n = 8, 16, 32 or 64 per axis"]],
   ["M3DTorusSweep", ["minR,maxR,r,count", "1,4,1,7", 4, "Linear major radii, 2–256 rows, length units"]],
@@ -147,6 +148,9 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   switch (head) {
     // handlers
+    case "M3DRotationStudy": {
+      const data = journeys.rotationStudy(num(0), num(1), num(2), signal); return { ...result(data, { method: data.method }), display: "Div = 0 · Curl = {0,0,2} · circulation ≈ " + data.circulation.toPrecision(7) };
+    }
     case "M3DRingProfile": {
       const data = journeys.ringProfile(num(0), num(1), num(2), signal); return { ...result(data, { method: data.method }), display: "Ring · max |ΔK| ≈ " + data.maxError.toPrecision(5) };
     }
