@@ -88,6 +88,23 @@ export function MeshSliceInspector({ R, r, h }: Cut) {
             Order compares successive area errors. A dash means the ratio is
             undefined or the contours did not match.
           </small>
+          <p>
+            <a
+              download="mesh-slice.json"
+              href={
+                "data:application/json;charset=utf-8," +
+                encodeURIComponent(
+                  JSON.stringify({
+                    format: "math3d.mesh-slice/1",
+                    selected: n,
+                    ...result,
+                  }),
+                )
+              }
+            >
+              Export measured run
+            </a>
+          </p>
         </section>
       )}
     </details>
