@@ -1,3 +1,4 @@
+import { slabTotal } from "./sectionVolume";
 import { measurePlane, type SectionSurface } from "./planeStudy";
 import { sectionProfile, type SectionProfile } from "./sectionVolume";
 import type { SectionVector } from "./obliqueSection";
@@ -97,3 +98,76 @@ function candidate(rows: RefinedSlab[], threshold: number) {
   }
   return choice;
 }
+export function adaptiveVolume(
+  mesh: SectionSurface,
+  normal: SectionVector,
+  slabs: number,
+  budget: number,
+  threshold: number,
+  signal?: AbortSignal,
+) {
+  if (
+    ![8, 16, 32, 64].includes(slabs) ||
+    !Number.isInteger(budget) ||
+    budget < slabs ||
+    budget > 128 ||
+    mesh.indices.length * budget > 3200000 ||
+    !Number.isFinite(threshold) ||
+    threshold < 0.01 ||
+    threshold > 1
+  )
+    throw Error(
+      "Use 8, 16, 32 or 64 initial slabs, a budget from the slab count to 128, and a threshold from 0.01 to 1",
+    );
+  const initial = sectionProfile(mesh, normal, slabs, signal);
+  const rows = seedSlabs(initial);
+  const splits: {
+    distance: number;
+    reason: RefinementReason;
+    depth: number;
+  }[] = [];
+  let evaluations = slabs;
+  let stop: "threshold" | "depth" | "budget";
+  while (true) {
+    signal?.throwIfAborted();
+    const next = candidate(rows, threshold);
+    if (!next) {
+      stop = refinementPairs(rows, threshold).length ? "depth" : "threshold";
+      break;
+    }
+    if (evaluations + 2 > budget) {
+      stop = "budget";
+      break;
+    }
+    const p = rows[next.index];
+    rows.splice(next.index, 1, ...splitSlab(mesh, normal, p, signal));
+    evaluations += 2;
+    splits.push({ distance: p.distance, reason: next.reason, depth: p.depth });
+  }
+  const coarse = slabTotal(initial.rows),
+    volume = slabTotal(rows);
+  const { source, grid, extent, direction, reference } = initial;
+  return {
+    source,
+    grid,
+    extent,
+    direction,
+    reference,
+    normal: initial.normal,
+    slabs: rows.length,
+    initial,
+    threshold,
+    budget,
+    evaluations,
+    stop,
+    splits,
+    rows,
+    pending: refinementPairs(rows, threshold),
+    volume,
+    coarse,
+    difference:
+      coarse === null || volume === null ? null : Math.abs(volume - coarse),
+    absoluteError: volume === null ? null : Math.abs(volume - reference),
+  };
+}
+export type AdaptiveVolume = ReturnType<typeof adaptiveVolume>;
