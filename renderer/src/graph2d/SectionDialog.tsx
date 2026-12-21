@@ -1,3 +1,4 @@
+import { MeshTransfer } from "./MeshTransfer";
 import { PortableSections } from "./PortableSections";
 import { readSectionProject } from "./sectionProjects";
 import { previewUpdates, confirmUpdates } from "./sectionUpdates";
@@ -319,6 +320,7 @@ export function SectionDialog({
         doc={doc}
         history={history}
       />
+      <MeshTransfer key={structuralHash([doc.identity,history])} doc={doc} history={history} />
       <SectionEditor
         onEvidence={(evidence) => update((t) => ({ ...t, evidence }))}
         source={source}
