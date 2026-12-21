@@ -1,4 +1,13 @@
 import {
+  captureProjectResources,
+  exportProjectPackage,
+  parseProjectPackage,
+  projectResourceInventory,
+} from "../projects/projectResources";
+import { inspectProjectCompatibility } from "../projects/projectTransfer";
+import { readSectionProject } from "./sectionProjects";
+import { decodeMeshBuffers, measureRingSlice } from "@math3d/core";
+import {
   createMixedWorkspaceDocument,
   replaceMath3DProjectWorkspace,
   updateMath3DProjectMetadata,
@@ -110,4 +119,59 @@ export function ringWorkspace(
     },
   );
   return { project, adapter: run.adapter };
+}
+export function ringPackageBytes(
+  doc: Graph2DDocument,
+  state: History,
+  stableKey: string,
+) {
+  const { project, adapter } = ringWorkspace(doc, state, stableKey);
+  const ref = adapter.document().source.resource;
+  const res = captureProjectResources(project, (item) =>
+    item.id === ref.id ? adapter.resources.bytes(ref) : null,
+  );
+  return exportProjectPackage(project, res);
+}
+export function inspectRingPackage(raw: string) {
+  const { project, resources } = parseProjectPackage(raw);
+  const { history, graph } = readSectionProject(project);
+  const { R, r, targets } = ringTargets(graph, history);
+  const compatibility = inspectProjectCompatibility(project, { resources });
+  if (!compatibility.canOpenWorkspace)
+    throw Error(compatibility.reasons.join(" "));
+  const refs = projectResourceInventory(project).filter(
+    (x) => x.kind === "mesh-buffers",
+  );
+  if (refs.length !== 1) throw Error("Expected a single saved ring mesh");
+  const bytes = resources.bytes(refs[0]);
+  if (!bytes) throw Error("Missing mesh buffers");
+  const { positions, indices } = decodeMeshBuffers(bytes);
+  if (!indices) throw Error("Expected indexed saved mesh");
+  const rows = targets.map(({ id, h, branch }) => {
+    const { loops, ...result } = measureRingSlice(
+      { positions, indices },
+      R,
+      r,
+      h,
+      "y",
+    );
+    return {
+      ...result,
+      id,
+      branch,
+      loops: loops.map(({ vertices, ...metrics }) => ({
+        ...metrics,
+        samples: vertices.length,
+      })),
+    };
+  });
+  return {
+    project,
+    resources,
+    history,
+    graph,
+    rows,
+    meshBytes: bytes.length,
+    triangles: indices.length / 3,
+  };
 }
