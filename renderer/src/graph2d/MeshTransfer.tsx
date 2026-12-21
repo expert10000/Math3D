@@ -1,3 +1,10 @@
+import { commitProjectResources } from "../projects/projectResourceArchive";
+import {
+  projectPayloadKey,
+  saveLibraryProject,
+  PROJECT_STORAGE_KEY,
+} from "../projects/projectLibrary";
+import { parseMath3DProject } from "@math3d/core";
 import { fmt } from "../components/SectionInspectors";
 import { useState } from "react";
 import type { Graph2DDocument } from "@math3d/core";
@@ -16,6 +23,31 @@ export function MeshTransfer({
 }) {
   const [preview, set] = useState<{ data: RingReview; raw: string }>();
   const [message, tell] = useState("");
+  const [busy, lock] = useState(false);
+  async function save(data: RingReview) {
+    lock(true);
+    try {
+      const { project, resources } = data;
+      await commitProjectResources(project, resources, () => {
+        const active = localStorage.getItem(PROJECT_STORAGE_KEY);
+        if (
+          localStorage.getItem(projectPayloadKey(project.identity.id)) !==
+            null ||
+          (active &&
+            parseMath3DProject(active).identity.id === project.identity.id)
+        )
+          throw Error("This project already exists. Open the saved copy.");
+        saveLibraryProject(localStorage, project, Date.now(), undefined, {
+          activate: false,
+        });
+      });
+      tell("Mesh package saved in Projects Gallery. Open its Graph to resume.");
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
   function prepare() {
     set(undefined);
     try {
@@ -35,7 +67,7 @@ export function MeshTransfer({
         triangle buffers and curvature. Use current sections of one ring. Use
         the portable study above for height fields and loop reports.
       </p>
-      <button type="button" onClick={prepare}>
+      <button type="button" disabled={busy} onClick={prepare}>
         Prepare mesh package
       </button>
       {data && (
@@ -46,8 +78,12 @@ export function MeshTransfer({
             triangles · {data.meshBytes} bytes of mesh data
           </p>
           <MeasuredCuts data={data} />
+          <button type="button" disabled={busy} onClick={() => void save(data)}>
+            Save package in Projects
+          </button>
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
               set(undefined);
               tell("");
