@@ -1,3 +1,4 @@
+import { orderedSections } from "./sectionPaths";
 import { parseMathematicalExpression } from "./mathematicalParser";
 import { compileMathematicalNumericExpression } from "./mathematicalNumericEvaluator";
 
@@ -322,11 +323,22 @@ export function traceSections(
   bound: number,
   n: number,
   signal?: AbortSignal,
+  limits?: {
+    min: number;
+    max: number;
+    includeMin: boolean;
+    includeMax: boolean;
+  },
 ) {
   if (!(bound > 0 && bound <= 1000 && Number.isInteger(n) && n >= 4 && n <= 96))
     throw Error("Use a positive half-width ≤ 1000 and 4–96 cells");
   if (f.length + g.length > 512) throw Error("Expression too long");
+  const min = Math.max(-bound, limits?.min ?? -bound),
+    max = Math.min(bound, limits?.max ?? bound);
+  if (!(min < max)) throw Error("Section has no visible domain");
   const [a, b] = [f, g].map(sectionFormula);
+  const isolated = new Set<string>();
+  let unresolved = 0;
   let missing = 0,
     flat = 0,
     rejected = 0,
@@ -379,7 +391,10 @@ export function traceSections(
     const [first, last] = Array.from(
       new Map(points.map((p) => [p.join(), p])).values(),
     );
-    if (!last) return;
+    if (!last) {
+      if (first) isolated.add(first.join());
+      return;
+    }
     const key = [first.join(), last.join()].sort().join(";");
     if (seen.has(key)) return;
     seen.add(key);
@@ -389,7 +404,9 @@ export function traceSections(
   }
   const coord = (i: number) => bound * ((2 * i) / n - 1);
   const row = (j: number) =>
-    Array.from({ length: n + 1 }, (_, i) => sample(coord(i), coord(j)));
+    Array.from({ length: n + 1 }, (_, i) =>
+      sample(i === n ? max : min + (max - min) * (i / n), coord(j)),
+    );
   signal?.throwIfAborted();
   let prev = row(0);
   for (let j = 1; j <= n; j++) {
@@ -401,7 +418,44 @@ export function traceSections(
     }
     prev = next;
   }
+  for (const pair of segments) for (const p of pair) isolated.delete(p.join());
+  function refine(p: SectionPoint, q: SectionPoint): SectionPoint | undefined {
+    signal?.throwIfAborted();
+    const x = (p[0] + q[0]) / 2,
+      y = (p[1] + q[1]) / 2,
+      dx = q[0] - p[0],
+      dy = q[1] - p[1];
+    const width = Math.hypot(dx, dy);
+    const middle = sample(x, y);
+    if (!middle || !width) {
+      unresolved++;
+      return;
+    }
+    if (Math.abs(middle.d) <= 1e-8) return;
+    const l = sample(x - dy * 0.35, y + dx * 0.35),
+      r = sample(x + dy * 0.35, y - dx * 0.35);
+    if (!l || !r) {
+      unresolved++;
+      return;
+    }
+    const m = edge(l, r);
+    if (m && m[0] >= min && m[0] <= max && Math.abs(m[1]) <= bound) return m;
+    unresolved++;
+  }
+  const paths = orderedSections(
+    segments,
+    [min, max, bound],
+    refine,
+    ([x, y, z]) => {
+      const p = sample(x, y);
+      if (!p) throw Error("Lost section sample");
+      return [Math.abs(z - p.z), Math.abs(z - p.z + p.d)];
+    },
+  );
   return {
+    paths,
+    unresolved: unresolved + isolated.size + missing + flat + rejected,
+    isolatedCandidates: isolated.size,
     segments,
     missing,
     flat,
