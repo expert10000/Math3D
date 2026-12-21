@@ -49,7 +49,7 @@ export function experiment(
   signal?.throwIfAborted();
   const start = performance.now();
   const value = runLanguageCommand(command);
-  if (value.kind !== "Scientific") throw Error("Expected scientific evidence.");
+  if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "Scientific") throw Error("Expected scientific evidence.");
   const data = value.data as Study;
   signal?.throwIfAborted();
   return {
@@ -82,7 +82,7 @@ export function historyRows(raw: string): Saved[] {
   }
   return rows;
 }
-export function saveExperiment(store: Storage, key: string, study: Experiment) {
+export function saveExperiment(store: Pick<Storage, "getItem" | "setItem">, key: string, study: Experiment) {
   const { command, source, summary, hash } = study;
   const rows = historyRows(store.getItem(key) ?? "[]");
   const next = [
