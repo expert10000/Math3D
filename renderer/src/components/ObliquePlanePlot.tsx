@@ -1,0 +1,128 @@
+import {
+  sectionWorld,
+  type SectionVector,
+  type SliceMesh,
+  type ObliqueSection,
+} from "@math3d/core";
+import { useMemo, useState } from "react";
+
+export function ObliquePlanePlot({
+  mesh,
+  cut,
+  limit,
+  active,
+  select,
+}: {
+  mesh: SliceMesh;
+  cut: ObliqueSection;
+  limit: number;
+  active: number;
+  select: (i: number) => void;
+}) {
+  const [yaw, rotate] = useState(34);
+  const scale = 84 / limit,
+    angle = (yaw * Math.PI) / 180,
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  function view([x, y, z]: SectionVector) {
+    return [
+      scale * (x * c - y * s),
+      scale * (0.45 * (x * s + y * c) - 0.893 * z),
+    ];
+  }
+  const wire = useMemo(() => {
+    const { positions: p, indices: t } = mesh;
+    const at = (k: number) =>
+      view([p[3 * k], p[3 * k + 1], p[3 * k + 2]])
+        .map((x) => x.toFixed(2))
+        .join(",");
+    let line = "";
+    const stride = 3 * Math.ceil(t.length / 12000);
+    for (let k = 0; k < t.length; k += stride)
+      line += "M" + at(t[k]) + "L" + at(t[k + 1]) + " " + at(t[k + 2]) + "Z";
+    return line;
+  }, [mesh, yaw, limit]);
+  const square = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ]
+    .map(([x, y]) => view(sectionWorld(cut.frame, [x * limit, y * limit])))
+    .join(" ");
+  return (
+    <div className="plane-views">
+      {[true, false].map((space) => (
+        <figure key={String(space)}>
+          <figcaption>
+            {space ? "Spatial view" : "Plane coordinates · u, v"}
+          </figcaption>
+          <svg
+            viewBox="-105 -105 210 210"
+            role="img"
+            aria-label={
+              space ? "Surface and cutting plane" : "Projected plane contours"
+            }
+          >
+            {space ? (
+              <>
+                <path
+                  d={wire}
+                  stroke="currentColor"
+                  opacity=".14"
+                  fill="none"
+                  strokeWidth=".35"
+                />
+                <polygon
+                  points={square}
+                  fill="#429ede"
+                  fillOpacity=".18"
+                  stroke="#4d92c7"
+                  strokeWidth=".7"
+                />
+              </>
+            ) : (
+              <path
+                d="M-96 0H96 M0 -96V96"
+                stroke="currentColor"
+                opacity=".4"
+                strokeWidth=".5"
+              />
+            )}
+            {cut.contours.map((p) => {
+              const xy = space
+                ? p.world.map(view)
+                : p.vertices.map(([x, y]) => [scale * x, -scale * y]);
+              return (
+                <path
+                  key={p.id}
+                  d={"M" + xy.join("L") + (p.closed ? "Z" : "")}
+                  stroke={active === p.id ? "#df791c" : "#159e9a"}
+                  strokeWidth={active === p.id ? 2.6 : 1.6}
+                  strokeLinejoin="round"
+                  fill="none"
+                  style={{ cursor: "pointer" }}
+                  onClick={() => select(p.id)}
+                >
+                  <title>Contour {p.id + 1}</title>
+                </path>
+              );
+            })}
+          </svg>
+          {space && (
+            <label>
+              View angle{" "}
+              <input
+                type="range"
+                min="-180"
+                max="180"
+                value={yaw}
+                onChange={(e) => rotate(+e.target.value)}
+              />
+            </label>
+          )}
+        </figure>
+      ))}
+    </div>
+  );
+}

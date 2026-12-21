@@ -77,3 +77,21 @@ it("N138 runs nested commands, charts and session references", () => {
     ),
   ).toThrow();
 });
+it("N136 measures supporting torus rings as contacts and keeps free cylinder boundaries", () => {
+  const m = sectionSurface("Torus[3,1]");
+  for (const h of [1, -1]) {
+    const cut = measurePlane(m, [0, 0, 4], h);
+    expect(cut.status).toBe("contact");
+    expect(cut.area).toBe(0);
+    expect(cut.contours[0].area).toBe(0);
+    expect(cut.length).toBeCloseTo(6 * Math.PI, 1);
+  }
+  expect(sectionSweep(m, [0, 0, 1], [-1, 1, 1]).map((x) => x.area)).toEqual([
+    0,
+    expect.any(Number),
+    0,
+  ]);
+  expect(
+    measurePlane(sectionSurface("Cylinder[2]"), [0, 0, 1], 1.25).area,
+  ).toBeGreaterThan(12);
+});

@@ -7,7 +7,7 @@ import {
   type SectionVector,
   type SliceMesh,
 } from "@math3d/core";
-import { PlanePlot } from "./PlanePlot";
+import { ObliquePlanePlot } from "./ObliquePlanePlot";
 import "./PlaneInspector.css";
 export type PlaneRecipe = {
   source: string;
@@ -181,7 +181,7 @@ function Study({ source, mesh }: Props) {
       )}
       {cut && sampled.shape ? (
         <>
-          <PlanePlot
+          <ObliquePlanePlot
             mesh={sampled.shape}
             cut={cut}
             limit={limit}
