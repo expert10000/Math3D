@@ -1,3 +1,4 @@
+import { MeshSliceInspector } from "./MeshSliceInspector";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { ringProfile, sectionConvergence } from "@math3d/core";
 import { runtimeSnapshot } from "../kernel/mathPreferences";
@@ -161,6 +162,7 @@ export function SectionLab({
         M3DRingSection[{R},{r},{h}]
       </code>
       <RingViews cut={cut} change={onChange ?? change} />
+      <MeshSliceInspector {...cut} />
       <details>
         <summary>Numerical and provider evidence</summary>
         <p>Inscribed polygon compared with analytic radii</p>
