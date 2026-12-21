@@ -55,3 +55,40 @@ export function cutRadius(c: Cut) {
   if (!radii.length) throw Error("Plane misses the ring");
   return radii[c.branch] ?? radii[0];
 }
+
+const style = {
+  color: "#09887d",
+  lineWidth: 2,
+  lineStyle: "solid" as const,
+  visible: true,
+};
+const domain = { min: 0, max: 2 * Math.PI, includeMin: true, includeMax: true };
+export function sectionDraft(source: CutSource): Graph2DAuthoringAction {
+  if (source.kind === "ring") {
+    const rho = cutRadius(source.cut);
+    return {
+      type: "create-parametric",
+      draft: {
+        label: "Ring section",
+        domain,
+        style,
+        xExpression: rho + "*cos(t)",
+        yExpression: rho + "*sin(t)",
+      },
+    };
+  }
+  const { f, g, bound } = source;
+  if (!(bound > 0 && bound <= 1000) || !f.trim() || !g.trim())
+    throw Error("Use two height fields and a finite positive half-width");
+  const box = { ...domain, min: -bound, max: bound };
+  return {
+    type: "create-implicit",
+    draft: {
+      label: "Surface intersection",
+      expression: "(" + f + ")-(" + g + ")",
+      domain: box,
+      yDomain: box,
+      style,
+    },
+  };
+}
