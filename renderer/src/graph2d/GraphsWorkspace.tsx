@@ -1,3 +1,5 @@
+import {ExperimentEvidence} from "../components/ExperimentEvidence";
+import {sourceKey as experimentSource} from "./experimentProjection";
 import {ExperimentDialog} from "./ExperimentDialog";
 import type {Experiment} from "../kernel/experiment";
 import {GraphEvidence} from "../components/GraphEvidence";
@@ -5817,7 +5819,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           catch (error) { setGalleryError((error as Error).message); } }} />}
       {experiments&&<ExperimentDialog doc={document} initial={latestExperiment?.command} commit={onAuthoringCommit} promote={onPromotionCreate} save={onRevolutionSave} close={()=>showExperiments(false)} onResult={setExperiment}/>}
       {computing&&<GraphComputeDialog doc={document} close={()=>showCompute(false)} scope={{value:computeEngine,set:setComputeEngine}} onReport={setCalculation} commit={onAuthoringCommit}/>}
-      <Graph2DReport computationEvidence={computationEvidence} inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
+      <Graph2DReport computationEvidence={latestExperiment?<>{computationEvidence}<ExperimentEvidence run={latestExperiment} stale={latestExperiment.source!==experimentSource(document)||parameterPreviewActive}/></>:computationEvidence} inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
         singularityFocus={reportLocation?.singularity && graphReportResultCurrent(document,reportLocation) ? {resultId:reportLocation.singularity.result.id,eventId:reportLocation.singularity.inspection.event.id}:undefined} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
         onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);
