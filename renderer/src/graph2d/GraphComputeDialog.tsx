@@ -1,3 +1,4 @@
+import {GraphReceipts} from "./GraphReceipts";
 import { graphPlot } from "../kernel/graphIntent";
 import { useEffect, useRef, useState } from "react";
 import type { Graph2DDocument, Graph2DAuthoringAction } from "@math3d/core";
@@ -100,6 +101,7 @@ export function GraphComputeDialog({
         source={source}
         scope={scope}
         onReport={onReport}
+        extra={(report,accept)=><GraphReceipts report={report} accept={accept}/>}
         actions={
           commit
             ? (report, row) => (
