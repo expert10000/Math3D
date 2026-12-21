@@ -1,3 +1,5 @@
+import { readPattern, localName } from "./languagePatterns";
+import { describePanel, panelHeads, type PanelDescription } from "./languagePanel";
 import { validSceneId, checkGeometrySyntax, isSceneHead } from "./languageGeometry";
 import {curveStudySpec} from "./nativeCurveStudy";
 import {regionSpec} from "./nativeGraphRegions";
@@ -9,7 +11,7 @@ import {
   type LanguageSpan,
   type SyntaxNode,
 } from "./languageParser";
-import { commandRegistry } from "./languageRegistry";
+import { commandRegistry, isSolidComposite } from "./languageRegistry";
 import { validRequest, type Provider, type Request } from "./mathExecution";
 import { mathematicalPolynomialFromAst } from "./mathematicalPolynomial";
 import { lowerLanguage } from "./languageLowering";
@@ -57,7 +59,7 @@ const forbidden = new Set([
   "ExternalEvaluate",
   "ToExpression",
   "SystemOpen",
-  "URLRead",
+  "URLRead", "URLExecute", "URLDownload", "SocketConnect", "GetEnvironment", "LibraryFunctionLoad", "ReadString", "FilePrint", "DeleteFile", "System", "OpenRead", "StartExternalSession",
   "NotebookEvaluate",
 ]);
 const controls = new Set(["Button", "Slider", "Dynamic", "DynamicModule", "InputField"]);
@@ -103,12 +105,17 @@ function providerRequest(
   }
 }
 /** Inspect held syntax only. No handler dispatch, service probes, undo history or project references. */
-export function planLanguage(source: string, policy: LanguagePolicy = {}) {
+export function planLanguage(
+  source: string,
+  policy: LanguagePolicy = {},
+  sessionFunctions: Iterable<string> = [],
+) {
   const generation = policy.generation ?? 0;
   const diagnostics: Diagnostic[] = [],
     steps: Step[] = [];
   const limits = { ...planLimits, ...policy.limits };
   const start = Date.now();
+  let panel: PanelDescription | undefined;
   let work = 0,
     memory = 0,
     output = 0;
@@ -139,13 +146,19 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       issue("LANG008", "Expected current revision for " + target, at);
     else intended.push({ target, expectedRevision: policy.expectedRevision, span: at });
   }
-  function walk(n: SyntaxNode, depth: number, held = false) {
+  const functions = new Set(sessionFunctions);
+  const localSets = new Set<SyntaxNode>();
+  function walk(n: SyntaxNode, depth: number, held = false, parent?: SyntaxNode) {
     span = n.span;
     work += 1 + n.args.length;
     memory += 160 + 2 * n.text.length;
     check();
     let hold = held;
-    if (n.kind === "call" || depth === 0 || (n.kind === "binary" && ["=", ":=", "/."].includes(n.text))) {
+    if (
+      n.kind === "call" ||
+      depth === 0 ||
+      (n.kind === "binary" && ["=", ":=", "/.", ":>"].includes(n.text))
+    ) {
       const head =
         n.kind === "call"
           ? n.text
@@ -153,11 +166,13 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
             ? "Set"
             : n.kind === "binary" && n.text === "/."
               ? "ReplaceAll"
-              : n.kind === "binary" && n.text === ":="
-                ? "SetDelayed"
-                : n.kind === "list"
-                  ? "List"
-                  : "Expression";
+              : n.kind === "binary" && n.text === ":>"
+                ? "RuleDelayed"
+                : n.kind === "binary" && n.text === ":="
+                  ? "SetDelayed"
+                  : n.kind === "list"
+                    ? "List"
+                    : "Expression";
       const entry = commandRegistry.find((e) => e.head === head);
       let effect: Effect = "pure";
       const binders: string[] = [];
@@ -189,7 +204,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         else if (n.args.length !== 2) issue("LANG002", "Expected an alias and a solid");
         else if (
           alias.kind !== "string" ||
-          !validSceneId(alias.text.slice(1,-1)) ||
+          !validSceneId(alias.text.slice(1, -1)) ||
           shape.kind !== "call" ||
           !commandRegistry.some((e) => e.head === shape.text && e.handler === "solid")
         )
@@ -198,20 +213,66 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       } else if (forbidden.has(head)) {
         effect = "prohibited";
         issue("LANG009", "External action blocked: " + head);
-      } else if (controls.has(head) || head === "NotebookPut" || head === "NotebookWrite") {
+      } else if (controls.has(head) || head === "NotebookPut" || head === "NotebookWrite" || head === "CreateDocument") {
         effect = "frontend";
         hold = true;
         if (!policy.frontend) issue("LANG007", "Front end required for " + head);
         else issue("LANG004", "Interaction unavailable in preview: " + head);
+      } else if (head === "Clear") {
+        effect = "session";
+        hold = true;
+        if (depth) issue("LANG009", "Clear must be top-level");
+        else if (n.args.length !== 1 || !localName(n.args[0])) issue("LANG005", "Expected a local symbol");
+        else functions.delete(n.args[0].text);
       } else if (head === "Set" || head === "SetDelayed") {
         effect = "session";
         hold = true;
         const name = n.args[0];
-        if (head === "SetDelayed") issue("LANG004", "Delayed definitions are unavailable");
+        if (localSets.has(n)) effect = "pure";
         else if (depth) issue("LANG009", "Definitions must be top-level");
         else if (n.args.length !== 2) issue("LANG002", "Expected a name and a value");
+        else if (
+          name.kind === "call" &&
+          localName(name, true) &&
+          name.args.length === 1 &&
+          readPattern(name.args[0])?.name
+        ) {
+          functions.add(name.text);
+          binders.push(readPattern(name.args[0])!.name!);
+        } else if (head === "SetDelayed") issue("LANG004", "Use f[x_] := expression", name.span);
         else if (name.kind !== "symbol" || !/^[a-z][a-zA-Z0-9]{0,62}$/.test(name.text))
           issue("LANG005", "Use a symbol starting with a lowercase letter", name.span);
+      } else if (functions.has(head) && localName(n, true)) {
+        if (n.args.length !== 1) issue("LANG002", "Expected one argument");
+      } else if (head === "Module") {
+        hold = true;
+        const locals = n.args[0];
+        if (n.args.length !== 2 || locals.kind !== "list" || !locals.args.length)
+          issue("LANG005", "Use Module[{a=value},expression]");
+        else
+          for (const arg of locals.args) {
+            if (
+              arg.kind !== "binary" ||
+              arg.text !== "=" ||
+              !localName(arg.args[0]) ||
+              binders.includes(arg.args[0].text)
+            )
+              issue("LANG005", "Use distinct initialized locals", arg.span);
+            else {
+              localSets.add(arg);
+              binders.push(arg.args[0].text);
+            }
+          }
+      } else if (
+        head === "RuleDelayed" ||
+        (head === "ReplaceAll" && [":>", "RuleDelayed"].includes(n.args[1]?.text))
+      ) {
+        hold = true;
+        const rule = head === "RuleDelayed" ? n : n.args[1];
+        const pat = readPattern(rule.args[0]);
+        if (n.args.length !== 2 || rule.args.length !== 2 || !pat)
+          issue("LANG004", "Use a single blank pattern");
+        else if (pat.name) binders.push(pat.name);
       } else if (head === "ReplaceAll" || head === "Rule") {
         const rule = head === "Rule" ? n : n.args[1];
         if (n.args.length !== 2) issue("LANG002", "Expected two arguments");
@@ -225,7 +286,11 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           rule.args[0].text !== "x"
         )
           issue("LANG005", "Use a single x -> value rule", rule.span);
-      } else if (!entry?.handler) {
+      } else if (head === "M3DSaddle" && parent?.kind === "call" &&
+          parent.text === "M3DSurfaceMeshStudy" && parent.args[0] === n) {
+        // A chart descriptor only. Its argument still goes through the normal tree checks.
+        if (n.args.length !== 1) issue("LANG002", "Expected one saddle coefficient");
+      } else if (!entry?.handler && entry?.program !== "session") {
         effect = "prohibited";
         issue(held ? "LANG009" : "LANG004", "Unsupported " + (held ? "held " : "") + "command " + head);
       } else {
@@ -254,7 +319,8 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
                 issue("LANG005", "Use PlotRange -> {min,max} and PlotPoints -> 5 through 513", value.span);
             }
           }
-        } else if (option) issue("LANG003", "Unknown option", option.span);
+        } else if (option && head !== "Limit") issue("LANG003", "Unknown option", option.span);
+        else if (head === "N" && n.args.length > 1) issue("LANG004", "Only binary64 precision is available");
         else if (n.args.length < entry.arity[0] || n.args.length > entry.arity[1])
           issue("LANG002", "Wrong argument count for " + head);
         else if(entry.handler==="study"){
@@ -281,6 +347,14 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           if (variable?.kind === "symbol") binders.push(variable.text);
           else if (b) issue("LANG005", "Expected local variable", b.span);
         }
+        if (
+          head === "Part" &&
+          n.args[0]?.kind === "list" &&
+          n.args[1]?.kind === "integer" &&
+          !(Number(n.args[1].text) >= 1 && Number(n.args[1].text) <= n.args[0].args.length)
+        )
+          issue("LANG005", "Part index out of bounds");
+        if (["Pattern", "Blank"].includes(head) && !readPattern(n)) issue("LANG004", "Unsupported pattern");
         if (head === "D" && n.args.length === 2) {
           const arg = n.args[1];
           if (
@@ -291,7 +365,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
         }
         if ((head === "D" || head === "Integrate") && binders.length && binders[0] !== "x")
           issue("LANG004", "The native symbolic profile currently binds x", n.args[1].span);
-        if (head === "Simplify" && n.args.length === 2) {
+        if (["Simplify", "FullSimplify"].includes(head) && n.args.length === 2) {
           const a = n.args[1];
           if (
             a.kind !== "binary" ||
@@ -302,6 +376,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
           )
             issue("LANG005", "Use x>0 or x>=0", a.span);
         }
+
         if (head === "LinearSolve") {
           const [matrix, rhs] = n.args;
           if (matrix?.kind === "list" && rhs?.kind === "list") {
@@ -358,7 +433,7 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
       output += 160 + head.length * 2;
       check();
     }
-    for (const arg of n.args) walk(arg, depth + 1, hold);
+    for (const arg of n.args) walk(arg, depth + 1, hold, n);
   }
   try {
     for (const k of Object.keys(planLimits) as (keyof typeof planLimits)[])
@@ -370,7 +445,31 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     memory += 2 * source.length + parsed.tokens.length * 96;
     work += parsed.tokens.length;
     check();
-    for (const n of parsed.root.args) walk(n, 0);
+    // Check held expressions too, before specialized panel or notebook dispatch.
+    assertAdmittedTree(parsed.root);
+    const last = parsed.root.args.at(-1)!;
+    if (
+      last.kind === "call" &&
+      (panelHeads.includes(last.text) ||
+        (last.text === "Manipulate" && parsed.root.args.length === 1 && !isSolidComposite(source)))
+    ) {
+      try {
+        panel = describePanel(source);
+      } catch (e) {
+        if (e instanceof LanguageError) throw e;
+        throw new LanguageError("LANG005", String(e), last.span);
+      }
+      steps.push({
+        head: last.text,
+        span: last.span,
+        effect: "frontend",
+        depth: 0,
+        binders: Object.keys(panel.initial),
+        result: "local view",
+      });
+      work += parsed.tokens.length;
+      memory += JSON.stringify(panel).length * 2;
+    } else for (const n of parsed.root.args) walk(n, 0);
     if (!diagnostics.length && parsed.root.args.length === 1 && steps.every((s) => s.effect === "pure"))
       request = providerRequest(parsed.root.args[0], source, policy.domain);
     for (const provider of providers) {
@@ -421,7 +520,25 @@ export function planLanguage(source: string, policy: LanguagePolicy = {}) {
     routes,
     usage: { work, memory, output },
     limits,
+    panel: status === "ready" ? panel : undefined,
     staged: status === "ready" ? intended : [],
     payload: status === "ready" && selected !== "native" ? request : undefined,
   };
+}
+
+export function assertAdmittedTree(root:SyntaxNode){
+  function visit(n:SyntaxNode){
+    if(n.kind==="call"){
+      if(forbidden.has(n.text))throw new LanguageError("LANG009","External action blocked: "+n.text,n.span);
+      if(n.text==="IdentityMatrix"&&n.args[0]?.kind==="integer"&&Number(n.args[0].text)>16)
+        throw new LanguageError("LANG010","Matrix dimension exceeds 16",n.span);
+      if(["Inverse","Det","LinearSolve","Transpose","MatrixRank"].includes(n.text)){
+        const m=n.args[0];
+        if(m?.kind==="list"&&(m.args.length>16||m.args.some(r=>r.kind==="list"&&r.args.length>16)))
+          throw new LanguageError("LANG010","Matrix dimension exceeds 16",m.span);
+      }
+    }
+    n.args.forEach(visit);
+  }
+  visit(root);
 }
