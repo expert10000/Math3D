@@ -10,7 +10,7 @@ export function geometryIssueAction(report:MeshGeometryReport,filter:GeometryFil
   if(!report.complete||report.truncated)throw Error("Cannot export an incomplete or capped issue map as complete Graph evidence");
   const points=geometryIssueSeries(report,filter,component);
   if(!points.length)throw Error("No measured face pairs to plot");
-  const rows=points.map(p=>({x:p.x,y:p.y,id:"face_"+p.x+"_"+p.y}));
+  const rows=points.map((p,i)=>({x:p.x,y:p.y,id:"row_"+(i+1)}));
   return {type:"create-point-series",draft:{label:"Geometric face pairs · "+filter+(component===null?"":" · component "+component)+" · "+report.meshChecksum.slice(-8),table:store.publish(rows),mode:"points",domain:graph2DPointDomain(rows),style:{visible:true,color:"#7c3aed",lineWidth:2,lineStyle:"solid"}}};
 }
 export function geometryIssueCsv(report:MeshGeometryReport){
