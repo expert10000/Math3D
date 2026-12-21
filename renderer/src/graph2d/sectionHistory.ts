@@ -57,7 +57,8 @@ export function restoreSection(raw: string, doc: string): History {
   if (
     t.links !== undefined &&
     (!Array.isArray(t.links) ||
-      t.links.length > 12 ||
+      t.links.length + (t.link ? 1 : 0) > 12 ||
+      (t.link !== undefined && t.links.some(l => l?.id === t.link?.id)) ||
       new Set(t.links.map((l) => l.id)).size !== t.links.length)
   )
     throw Error("Invalid section set");
