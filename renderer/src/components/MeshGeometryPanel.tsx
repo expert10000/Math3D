@@ -4,11 +4,14 @@ import GeometryWorker from "../workers/meshGeometryWorker.ts?worker&inline";
 import {GeometryPairPreview,type GeometryPlane} from "./GeometryPairPreview";
 import {GeometryIssuePlot} from "../graph2d/GeometryIssuePlot";
 import type {GeometryFilter} from "../graph2d/meshGeometrySeries";
+import {saveMeshGeometryArchive,type GeometryState} from "../graph2d/meshGeometryArchive";
+import type {ClosedMeshView} from "../graph2d/closedMeshArchive";
+import {planeDownload} from "../graph2d/PlaneActions";
 import {meshNumber} from "./ClosedMeshDiagnostics";
-type Props={mesh:MeshInput;commit?:(a:Graph2DAuthoringAction)=>void};
-export function MeshGeometryPanel({mesh,commit}:Props){
-  const [budget,setBudget]=useState(100000),[report,setReport]=useState<MeshGeometryReport>(),[selected,setSelected]=useState(""),[plane,setPlane]=useState<GeometryPlane>("xy");
-  const [filter,setFilter]=useState<GeometryFilter>("all"),[component,setComponent]=useState<number|null>(null);
+type Props={mesh:MeshInput;view:ClosedMeshView;restored?:GeometryState;commit?:(a:Graph2DAuthoringAction)=>void};
+export function MeshGeometryPanel({mesh,commit,view,restored}:Props){
+  const [budget,setBudget]=useState(restored?.report.budget??100000),[report,setReport]=useState<MeshGeometryReport|undefined>(restored?.report),[selected,setSelected]=useState(restored?.selected??""),[plane,setPlane]=useState<GeometryPlane>(restored?.plane??"xy");
+  const [filter,setFilter]=useState<GeometryFilter>(restored?.filter??"all"),[component,setComponent]=useState<number|null>(restored?.component??null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const worker=useRef<Worker|null>(null);
   useEffect(()=>()=>{worker.current?.terminate();worker.current=null;},[]);
@@ -23,7 +26,7 @@ export function MeshGeometryPanel({mesh,commit}:Props){
     }catch(e){stop();setError((e as Error).message);}
   }
   const issue=report?.issues.find(i=>i.id===selected);
-  return <details>
+  return <details open={restored?true:undefined}>
     <summary>Geometric mesh diagnostics</summary>
     <section aria-label="Geometric mesh diagnostics">
       <p>Bounded numerical search of nonadjacent indexed triangles. Shared-vertex pairs are excluded; containment and solid certification are not checked. This result is independent of the oriented-shell volume check.</p>
@@ -42,6 +45,8 @@ export function MeshGeometryPanel({mesh,commit}:Props){
         <GeometryIssuePlot key={report.meshChecksum+":"+report.budget} report={report} selected={selected} select={setSelected} commit={commit} filter={filter} setFilter={setFilter} component={component} setComponent={setComponent}/>
         {report.issues.length>0&&<label>Face pair <select aria-label="Geometric face pair" value={selected} onChange={e=>setSelected(e.target.value)}>{report.issues.map(i=><option key={i.id} value={i.id}>{i.faceA} / {i.faceB} · {i.classification}</option>)}</select></label>}
         {issue&&<GeometryPairPreview mesh={mesh} issue={issue} plane={plane} setPlane={setPlane}/>}
+        <p>Installed Windows / Android and external engine qualification: unverified.</p>
+        <button type="button" onClick={()=>{try{planeDownload("mesh-geometric-diagnostics.json",saveMeshGeometryArchive(view,{report,selected,plane,filter,component}));}catch(e){setError((e as Error).message);}}}>Save geometric diagnostic archive</button>
       </>}
     </section>
   </details>;
