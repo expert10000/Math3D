@@ -1,3 +1,4 @@
+import {SectionDialog} from "./SectionDialog";
 import {ExperimentEvidence} from "../components/ExperimentEvidence";
 import {sourceKey as experimentSource} from "./experimentProjection";
 import {ExperimentDialog} from "./ExperimentDialog";
@@ -2497,6 +2498,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     <p>Project result {selectedPoincare.resultId} · {selectedPoincare.crossingCount}
       {" "}crossings · {selectedPoincare.axisUnit} → {selectedPoincare.valueUnit}</p>
   </section>;
+  const [sectionOpen,setSectionOpen]=useState(false);
   const [experiments,showExperiments]=useState(false);
   const [latestExperiment,setExperiment]=useState<Experiment>();
   const [computing,showCompute]=useState(false);
@@ -4806,6 +4808,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
             {group:"Transform",label:"Promote",run:()=>jumpGraph("graph2d-promotions"),reason:!onPromotionCreate?"Open full Math3D.":!selectedObject?"Select an object.":null},
             {group:"Explore",label:selectedObject?.kind==="slope-field"?"Dynamics":"Linked views",run:()=>{if(selectedObject?.kind==="slope-field")routeMode("Dynamics");else setLinkedViewsOpen(v=>!v)}},
             {group:"View",label:"Fit all",run:()=>{finishWheel();fitVisible()},reason:!sampling.ready||parameterPreviewActive?"Wait for current samples.":null},
+            {group:"Study",label:"Sections",run:()=>setSectionOpen(true),reason:parameterPreviewActive?"Finish the preview first.":null},
             {group:"Study",label:"Experiments",run:()=>showExperiments(true),reason:parameterPreviewActive?"Finish the preview first.":null},
             {group:"Calculate",label:"Compare engines",run:()=>showCompute(true),reason:parameterPreviewActive?"Finish the preview first.":null},
             {group:"Compute",label:"Services",run:()=>setLeftSection("services")},
@@ -5817,6 +5820,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
+      {sectionOpen&&<SectionDialog key={document.identity.id} doc={document} commit={onAuthoringCommit} select={onSelectionCommit} promote={onPromotionCreate} close={()=>setSectionOpen(false)}/>}
       {experiments&&<ExperimentDialog doc={document} initial={latestExperiment?.command} commit={onAuthoringCommit} promote={onPromotionCreate} save={onRevolutionSave} close={()=>showExperiments(false)} onResult={setExperiment}/>}
       {computing&&<GraphComputeDialog doc={document} close={()=>showCompute(false)} scope={{value:computeEngine,set:setComputeEngine}} onReport={setCalculation} commit={onAuthoringCommit}/>}
       <Graph2DReport computationEvidence={latestExperiment?<>{computationEvidence}<ExperimentEvidence run={latestExperiment} stale={latestExperiment.source!==experimentSource(document)||parameterPreviewActive}/></>:computationEvidence} inspectorRange={functionInspector.shared} open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch}
