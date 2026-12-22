@@ -63,6 +63,11 @@ run("native", "renderer", [
   "--testTimeout=60000",
   ...[
     "src/graph2d/previewSampling.test.ts",
+    "src/math/sectionAnalysis.test.ts",
+    "src/math/adaptiveSections.test.ts",
+    "src/graph2d/sectionProjects.test.ts",
+    "src/graph2d/linkedSections.test.ts",
+    "src/graph2d/sectionHistory.test.ts",
     "src/kernel/curveReference.test.ts",
     "src/kernel/wolframSpectral.test.ts",
     "src/graph2d/planeCurveEvidence.test.ts",
