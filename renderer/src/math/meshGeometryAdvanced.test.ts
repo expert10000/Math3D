@@ -148,3 +148,28 @@ describe("MK-N162 component probes", () => {
     });
   });
 });
+
+it("MK-N159 matches the independent common-ray criterion at a single indexed vertex", () => {
+  // A common ray exists iff the null vector of [a b -c -d] has one sign.
+  // Nonzero minors exclude boundary cases. Integer minors < 6*15^3 are exact.
+  type Vector = [number,number,number];
+  let seed = 731;
+  const coordinate = () => {
+    seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
+    return seed % 31 - 15;
+  };
+  const vector = (): Vector => [coordinate(),coordinate(),coordinate()];
+  const det = ([a,b,c]:Vector,[d,e,f]:Vector,[g,h,i]:Vector) =>
+    a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g);
+  let checked = 0;
+  for (let k=0; k<512; k++) {
+    const [a,b,c,d] = [vector(),vector(),vector(),vector()];
+    const minors = [det(b,c,d), -det(a,c,d), -det(a,b,d), det(a,b,c)];
+    if (minors.includes(0)) continue;
+    const crossing = minors.every(x=>x>0) || minors.every(x=>x<0);
+    const r = run({positions:[0,0,0,...a,...b,...c,...d],indices:[0,1,2,0,3,4]});
+    expect(r.pairs[0].classification).toBe(crossing ? "crossing" : "expected");
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(490);
+});
