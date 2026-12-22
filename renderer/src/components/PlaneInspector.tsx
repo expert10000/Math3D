@@ -1,3 +1,4 @@
+import { ClosedMeshPanel } from "./ClosedMeshPanel";
 import { VolumePanel, type VolumeView } from "./VolumePanel";
 import { PlaneRestore } from "../graph2d/PlaneRestore";
 import { PlaneHistory, type PlaneVisit } from "./PlaneHistory";
@@ -126,7 +127,7 @@ function Study({ source, mesh, commit }: Props) {
   return (
     <section aria-label="Plane study">
       {mesh ? (
-        <p>Indexed mesh · local coordinates</p>
+        <><p>Indexed mesh · local coordinates</p><ClosedMeshPanel mesh={mesh}/></>
       ) : source ? (
         <p>Object definition · local coordinates</p>
       ) : (
