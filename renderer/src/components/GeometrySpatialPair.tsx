@@ -12,8 +12,8 @@ export function GeometrySpatialPair({
 }: {
   mesh: MeshInput;
   live?: SliceMesh;
-  report: DiagnosticReport;
-  faces: [number, number];
+  report: Pick<DiagnosticReport, "frame" | "faceCount" | "meshChecksum">;
+  faces: [number] | [number, number];
 }) {
   const [yaw, rotate] = useState(35);
   const [pitch, tilt] = useState(25);
@@ -82,7 +82,7 @@ export function GeometrySpatialPair({
         {pitch}°
       </label>
       <small>
-        Faces {faces.join(" and ")} are visible through the wireframe. World-space mapping is unavailable.
+        {faces.length === 1 ? "Face " + faces[0] + " is" : "Faces " + faces.join(" and ") + " are"} visible through the wireframe. World-space mapping is unavailable.
       </small>
     </section>
   );

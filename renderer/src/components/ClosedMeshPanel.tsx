@@ -1,3 +1,4 @@
+import { BooleanStudyPanel } from "./BooleanStudyPanel";
 import { SolidStudyPanel } from "./SolidStudyPanel";
 import { saveClosedMesh } from "../graph2d/closedMeshArchive";
 import { planeDownload } from "../graph2d/PlaneActions";
@@ -75,6 +76,7 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       <p><button type="button" disabled={busy} onClick={()=>measure()}>Check closed mesh</button>{" "}{busy && <button type="button" onClick={stop}>Cancel mesh check</button>}</p>
       {!mesh&&<label>Import mesh JSON <input aria-label="Import indexed mesh" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f);e.target.value="";}}/></label>}
       {source && <SolidStudyPanel source={source} locked={!!mesh} commit={commit}/>}
+      {source && <BooleanStudyPanel source={source} locked={!!mesh} commit={commit}/>}
       <label>Reopen mesh volume archive <input aria-label="Reopen mesh volume archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,true);e.target.value="";}}/></label>
       <label>Reopen mesh comparison archive <input aria-label="Reopen mesh comparison archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,false,true);e.target.value="";}}/></label>
       <label>Reopen geometric diagnostic archive <input aria-label="Reopen geometric diagnostic archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,false,false,true);e.target.value="";}}/></label>
