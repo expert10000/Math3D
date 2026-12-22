@@ -4,15 +4,15 @@
 
 [Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
-A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The review stack extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes and runs bounded nonadjacent geometric diagnostics.
+A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The integrated baseline extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes and runs bounded nonadjacent geometric diagnostics.
 
-**Implementation through MK-N158, MK-I141, GC-132 and GUX-78** is available for review in [#265](https://github.com/expert10000/Math3D/pull/265), including its parent branches. The status table below records a 21 December snapshot against [main at 0770ad0c](https://github.com/expert10000/Math3D/commit/0770ad0cabe9f6ee5057b6a5727aeb4b3b6e61ba). The main branch does not yet include all of the review stack. Check [open PRs](https://github.com/expert10000/Math3D/pulls) and [Actions](https://github.com/expert10000/Math3D/actions) for live status.
+**Integrated baseline** · [B01–B07, ending at #273](https://github.com/expert10000/Math3D/pull/273) brought all 54 source heads through MK-N158, MK-I141, GC-132 and GUX-78 into main at `634ddf43`. The PR ledger below preserves the earlier review snapshot. Check [Actions](https://github.com/expert10000/Math3D/actions) for qualification of a particular commit.
 
-**Next batch:** MK-N159–162, MK-I142–145, GC-133–138 and GUX-79–84.
+**B08 candidate** · MK-N159–162, MK-I142–145, GC-133–138 and GUX-79–84 share [one mesh diagnostic study](mesh-geometric-diagnostics.md#b08-adjacency-and-containment). One integration PR carries the four tracks. Run focused tests during development, then the combined acceptance suite on the candidate. Keep one integration PR active, prepare the next defined work locally while CI runs and avoid per-track pushes. Verify the current head, reviews, deployments and predecessor checks before merging. Track documented macOS runner acquisition failures separately from iOS test failures. An unexecuted job cannot qualify a release.
 
 ## What to try
 
-1. Open **Graph → Study → Sections** or **Kernel Lab → Notebook → Sections and continuation**. Expand **Arbitrary plane sections** on the combined review branch.
+1. Open **Graph → Study → Sections** or **Kernel Lab → Notebook → Sections and continuation**. Expand **Arbitrary plane sections** on the candidate branch.
 2. Select `Torus[3,1]` and **Vertical cut**. Choose Path 2. Move the linked sample and check the same vertex in both projections. Pin the plane and move it.
 3. Choose **Equator**. The two paths now surround an annulus. Its exact area is 12π. At height 1 the plane touches one ring of length 6π and encloses zero area. Mesh lengths approximate these values.
 4. Scan the offsets. Jump to a change in path count. Export the selected 3D Curve or save the Surface with every Curve. Reopen in another loaded browser with networking disabled. Recall a pin and check which path is selected.
@@ -42,9 +42,9 @@ The plane satisfies unit(normal) · position = signed distance. Reversing both s
 
 ## Next batch
 
-**Proposed:** MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84. Extend the bounded diagnostic toward adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
+**B08 candidate** · MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84. Extend the bounded diagnostic toward adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
 
-### Next batch acceptance breakdown (proposed)
+### B08 acceptance breakdown
 
 | ID | Change | Acceptance |
 |---|---|---|
@@ -178,7 +178,7 @@ The convergence test covers 54 combinations of two solids, three normals, three 
 
 ## Future batches
 
-The first four rows have implementations on review branches; live external and installed-device qualification remains outstanding. The last row is a proposal; review unresolved acceptance failures before advancing.
+The first four rows landed in B05–B07. B08 is the combined candidate. Live external engines and installed devices require separate qualification.
 
 | Proposed range | Scientific question | Acceptance before advancing |
 |---|---|---|
@@ -186,7 +186,7 @@ The first four rows have implementations on review branches; live external and i
 | MK-N147–150 · MK-I130–133 · GC-115–120 · GUX-61–66 (review: #254–257) | Can arbitrary closed meshes support volume checks? Compare oriented triangle volume with slice integration. | A known box passes under translation and rotation. An open shell, invalid winding or non-manifold edge blocks certification. Reopen from archived mesh bytes. |
 | MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 (review: #258–261) | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
 | MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (review: #262–265) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
-| MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (proposed) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
+| MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (B08 candidate) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
 
 ## Kernel foundations
 

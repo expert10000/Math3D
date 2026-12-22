@@ -87,3 +87,48 @@ test("GUX-73–78 cold restore selected geometric evidence offline and preserve 
     await expect(restored.getByLabel("Geometric face pair",{exact:true})).toHaveValue(pair);
   }finally{await fresh.close();}
 });
+
+test("MK-I142–145 and GC-133–138 compare strategies, select live source IDs and inspect nested probes",async({page})=>{
+  const {view}=await run(page,true,"nested");
+  await expect(view.getByLabel("Geometry strategy")).toHaveValue("bvh");
+  await view.getByLabel("Diagnostic candidate pair").selectOption("0/1");
+  await expect(view.getByTestId("adjacency-evidence")).toContainText("edge");
+  await expect(view.getByTestId("adjacency-evidence")).toContainText("expected");
+  const highlight=view.getByRole("img",{name:"Highlighted source faces"});
+  await expect(highlight.locator("[data-face-id]")).toHaveCount(2);
+  await expect(highlight.locator("[data-face-id='1']")).toHaveCount(1);
+  await view.getByLabel("Geometry strategy").selectOption("sweep");
+  await expect(highlight).toHaveCount(0);
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByRole("table",{name:"Strategy comparison"}).getByRole("row")).toHaveCount(3);
+  await view.getByLabel("Component relation",{exact:true}).selectOption("1>0");
+  await expect(view.getByTestId("containment-evidence")).toContainText("inside");
+  await view.getByRole("button",{name:"Plot inside relations in Graph"}).click();
+  await expect(view).toContainText("Inside relations added to Graph");
+  const download=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Download strategy and relation CSV"}).click();
+  expect(await readFile(await (await download).path(),"utf8")).toContain("1>0,1,0,inside");
+  await view.getByLabel("Geometric pair budget").selectOption("1");
+  await view.getByRole("button",{name:"Run geometric diagnostics"}).click();
+  await expect(view.getByRole("button",{name:"Plot inside relations in Graph"})).toBeDisabled();
+  await expect(view.getByTestId("containment-evidence")).toContainText("ambiguous");
+});
+
+test("GUX-79–84 restore a selected component relation and candidate in a fresh offline client",async({page,browser})=>{
+  const {view}=await run(page,true,"nested");
+  await view.getByLabel("Component relation",{exact:true}).selectOption("1>0");
+  await view.getByLabel("Diagnostic candidate pair").selectOption({index:2});
+  const pair=await view.getByLabel("Diagnostic candidate pair").inputValue();
+  const download=page.waitForEvent("download");
+  await view.getByRole("button",{name:"Save geometric diagnostic archive"}).click();
+  const buffer=await readFile(await (await download).path());
+  const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+  try {
+    const target=await open(fresh,true);
+    await fresh.context().setOffline(true);
+    await target.getByLabel("Reopen geometric diagnostic archive").setInputFiles({name:"study.json",mimeType:"application/json",buffer});
+    await expect(target.getByLabel("Diagnostic candidate pair")).toHaveValue(pair);
+    await expect(target.getByLabel("Component relation",{exact:true})).toHaveValue("1>0");
+    await expect(target.getByTestId("containment-evidence")).toContainText("inside");
+  } finally { await fresh.close(); }
+});
