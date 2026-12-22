@@ -2,6 +2,7 @@ import {KernelLabWeb,webLabTarget} from "./components/KernelLabWeb";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { GraphWebHost } from "./graph2d/GraphWebHost";
 import "./index.css";
 import { installWebWorkerProxyBridge } from "./services/webWorkerProxyBridge";
 import { readBrowserThemePreference, resolveTheme, systemPrefersDark } from "./themePreference";
@@ -39,6 +40,6 @@ installWebWorkerProxyBridge();
 const labTarget=webLabTarget();
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {labTarget?<KernelLabWeb target={labTarget}/>:<App />}
+    {labTarget?<KernelLabWeb target={labTarget}><GraphWebHost /></KernelLabWeb>:<App />}
   </React.StrictMode>
 );

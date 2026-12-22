@@ -1,3 +1,12 @@
+import {SurfaceLab} from "./SurfaceLab";
+import {PlanarLab} from "./PlanarLab";
+import {useGraphSelection} from "./useGraphSelection";
+import {useGraphLayout,useParameterCardLayout} from "./useGraphLayout";
+import {InspectorNavigation} from "./InspectorNavigation";
+import {GraphActions} from "./GraphActions";
+import {GraphMode,graphRoutes} from "./GraphMode";
+import "./graphNavigation.css";
+import { RegionStudyDialog } from "./RegionStudyPanel";
 import {TraceInspector} from "./TraceInspector";
 import {PlaneCurveEvidence} from "./PlaneCurveEvidencePanel";
 import {dragBounds} from "./inspectorIntervals";
@@ -91,9 +100,8 @@ import {
   poincareReturnGraphRows,
   type VerifiedTemporalTransfers, type TemporalSpectrumRecipe,
   graph2DParameterStudyStatus,
-  matchesScientificSourceGeneration, viewerSourceFromDocument,
 } from "@math3d/core";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { resolveWorkbookSageFreshness } from "@math3d/workbook";
 import type { WorkspaceDockLayout } from "../workspaceDocks";
@@ -110,8 +118,8 @@ import "./graph2dCurveViews.css";
 import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 import { scientificCursorBus, type ProjectScientificCursor } from "../components/scientificCursor";
 import { NativeProjectCursorInspector } from "../components/NativeProjectCursorInspector";
-import { graphAnalyticRowCursorDraft, projectFieldCursorToAnalyticLine } from "./fieldGraphCursor";
-import { currentGraphCurvePair, graphProbeCurveCursorDraft, projectCurveParameterToGraph } from "./graphCurveCursor";
+import { graphAnalyticRowCursorDraft } from "./fieldGraphCursor";
+import { graphProbeCurveCursorDraft } from "./graphCurveCursor";
 import { ScientificFieldPlane } from "./ScientificFieldPlane";
 import { ScientificFieldVectorPlane } from "./ScientificFieldVectorPlane";
 import { ScientificFieldVolume } from "./ScientificFieldVolume";
@@ -265,6 +273,7 @@ function readGraph2DLeftPalette(): Graph2DLeftPalette {
 }
 
 type Props = {
+  twoDimensionalOnly?: boolean;
   dockLayout: WorkspaceDockLayout;
   document: Graph2DDocument;
   project?: Math3DProject | null;
@@ -382,7 +391,7 @@ type Props = {
 };
 
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
-export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
+export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
   onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onRevolutionSave, onRevolutionDemo, existingRevolutionStudy,
   onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
@@ -726,7 +735,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [leftSection, setLeftSection] = useState<"objects" | "services">("objects");
   const [sageRecord, setSageRecord] = useState<SymbolicResultRecord | null>(null);
-  const [galleryStartCategory, setGalleryStartCategory] = useState<"All" | "Differential equations">("All");
+  const [galleryStartCategory, setGalleryStartCategory] = useState<"All" | "Differential equations" | "Piecewise and data">("All");
   const [quickPresets, setQuickPresets] = useState<readonly Graph2DPreset[]>([]);
   const canOpenPreset = Boolean(onOpenPreset);
   useEffect(() => {
@@ -920,7 +929,14 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       (saved.workspace?.probe ? { point: saved.workspace.probe,
         units: saved.source.axes.map(axis => axis.unit) as [string, string, string] } : null));
   }, [savedVectorField3D?.identity.id]);
-  const [vectorField3DOpen, setVectorField3DOpen] = useState(() => readFieldExplorerSession() !== null);
+  const [vectorField3DOpen, showFieldExplorer] = useState(() => !twoDimensionalOnly && readFieldExplorerSession() !== null);
+  function setVectorField3DOpen(open: boolean) {
+    if (open && twoDimensionalOnly) {
+      setToolHint("The 3D Field Explorer requires WebGL 2. Continue with 2D Graph.");
+      return;
+    }
+    showFieldExplorer(open);
+  }
   const [vectorField2DDocument, setVectorField2DDocument] = useState<VectorField2DDocument | null>(null);
   const [vectorField2DOpen, setVectorField2DOpen] = useState(false);
   const [scientificFieldDocument, setScientificFieldDocument] = useState<ScientificFieldDocument | null>(null);
@@ -943,13 +959,13 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   }, [openVectorField3DRequest?.token]);
   const labField=useLabDraft("graph")?.field;
   useEffect(()=>{
-    if(!labField)return;
+    if(!labField||twoDimensionalOnly)return;
     setVectorField3DDocument(labField);
     setLinkedExplorerProbe(null);
     setVectorField3DOpen(true);
     stageLabDraft("graph");
   },[labField]);
-  const scientificImportAvailable = typeof window !== "undefined" && !!window.scientificScenes?.openGraphDataset;
+  const scientificImportAvailable = !twoDimensionalOnly && typeof window !== "undefined" && !!window.scientificScenes?.openGraphDataset;
   const scientificSelected = scientificImport?.datasets.find(item => `${item.datasetId}:${item.component}` === scientificDatasetId);
   const scientificManifest = useMemo(() => scientificImport ? parseScientificSceneManifest(scientificImport.manifestJson) : null,
     [scientificImport]);
@@ -1618,20 +1634,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   }); };
   const viewerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const openInspector = () => {
-    setCalculusOpen(false);
-    requestAnimationFrame(() => {
-      const workspace = viewerRef.current?.closest(".graph2d-workspace");
-      const compact = workspace?.querySelector<HTMLDetailsElement>(".graph2d-compact-panels > details:last-child");
-      if (compact && window.matchMedia("(max-width: 1320px)").matches) {
-        compact.open = true;
-        (compact.querySelector<HTMLElement>(".graph2d-inspector-current") ?? compact.querySelector<HTMLElement>("summary"))?.focus();
-      } else {
-        workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
-      }
-    });
-  };
-  const [size, setSize] = useState({ width: 800, height: 600 });
+  const {size,openInspector,jumpGraph}=useGraphLayout(viewerRef,toolbarRef,setCalculusOpen,setToolHint)
   const [viewportPreview, setViewportPreview] = useState<Graph2DViewportPreview | null>(null);
   const previewRef = useRef<Graph2DViewport | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; viewport: Graph2DViewport; moved: boolean } | null>(null);
@@ -1731,62 +1734,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     element.addEventListener("wheel", wheel, { passive: false });
     return () => element.removeEventListener("wheel", wheel);
   }, []);
-  useEffect(() => {
-    const element = viewerRef.current;
-    if (!element) return;
-    const update = () => {
-      const width = Math.max(1, Math.round(element.clientWidth));
-      const height = Math.max(1, Math.round(element.clientHeight));
-      setSize((previous) => previous.width === width && previous.height === height ? previous : { width, height });
-    };
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(element);
-    if (!observer) window.addEventListener("resize", update);
-    return () => { observer?.disconnect(); if (!observer) window.removeEventListener("resize", update); };
-  }, []);
-  useEffect(() => {
-    const viewer = viewerRef.current, toolbar = toolbarRef.current;
-    if (!viewer || !toolbar) return;
-    const update = () => viewer.style.setProperty("--graph2d-toolbar-bottom", `${Math.max(8,
-      toolbar.getBoundingClientRect().bottom - viewer.getBoundingClientRect().top + 8)}px`);
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(toolbar);
-    if (!observer) window.addEventListener("resize", update);
-    return () => { observer?.disconnect(); if (!observer) window.removeEventListener("resize", update); };
-  }, []);
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
   const showRight = !presentation && !calculusOpen && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
-  // Dock preferences are not the actual plot bounds at responsive breakpoints.
-  // Keep the panel mounted across compact/full changes so an active preview survives expansion.
-  useLayoutEffect(() => {
-    if (!parameterCards || parametersOpen) return;
-    const plot = viewerRef.current, workspace = plot?.closest<HTMLElement>(".graph2d-workspace");
-    if (!plot || !workspace) return;
-    const update = () => {
-      const view = plot.getBoundingClientRect(), outer = workspace.getBoundingClientRect();
-      const inset = 12;
-      const right = outer.left + workspace.clientLeft + workspace.clientWidth - view.right + inset;
-      const top = view.top - outer.top - workspace.clientTop + inset;
-      workspace.style.setProperty("--graph2d-cards-right", `${right}px`);
-      workspace.style.setProperty("--graph2d-cards-top", `${top}px`);
-      workspace.style.setProperty("--graph2d-cards-width", `${Math.max(0, view.width - 2 * inset)}px`);
-      workspace.style.setProperty("--graph2d-cards-height", `${Math.max(0, view.height - 2 * inset)}px`);
-    };
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(plot);
-    observer?.observe(workspace);
-    window.addEventListener("resize", update);
-    workspace.addEventListener("scroll", update, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-      workspace.removeEventListener("scroll", update, true);
-      for (const property of ["right", "top", "width", "height"]) workspace.style.removeProperty(`--graph2d-cards-${property}`);
-    };
-  }, [parameterCards, parametersOpen, showLeft, showRight, toolsOpen, calculusOpen, parameterSpaceOpen, scienceLab]);
+  useParameterCardLayout(viewerRef, parameterCards, parametersOpen,
+    [showLeft, showRight, toolsOpen, calculusOpen, parameterSpaceOpen, scienceLab].join(":"));
   const guided = getGraph2DGuidedDocumentGuidance(document);
   const viewport = viewportPreview?.viewport ?? document.display.viewport;
   const hasBufferedCurves = useMemo(() => graph2DVisibleCurveDomains(document).length > 0, [document]);
@@ -2344,42 +2295,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (key === "f") { event.preventDefault(); fitVisible(); }
   };
   const selectedSeries = series.find((item) => item.objectId === document.selection.objectId);
-  const selectedObject = document.source.objects.find((item) => item.id === document.selection.objectId);
-  const fieldCursorProjection = useMemo(() => fieldCursor && selectedObject?.kind === "point-series" &&
-    selectedObject.analyticOrigin ? projectFieldCursorToAnalyticLine(fieldCursor,
-      selectedObject.analyticOrigin, selectedObject.id, pointTableStore.resolve(selectedObject.table),
-      readFieldExplorerSession() ?? vectorField3DDocument ?? savedVectorField3D ?? null) : null,
-  [fieldCursor, selectedObject, vectorField3DDocument, savedVectorField3D]);
-  const curveCursorProjection = useMemo(() => {
-    if (!curveCursor || !project || !selectedObject || !project.workspace.relations.some(item =>
-        item.operation === "graph2d.promote-curve" && item.sources[0]?.documentId === document.identity.id &&
-        item.target.type === "document" && item.target.generation.documentId === curveCursor.source.documentId)) return null;
-    const pair = currentGraphCurvePair(project, document.identity.id, curveCursor.source.documentId);
-    if (!pair || !matchesScientificSourceGeneration(viewerSourceFromDocument(document), viewerSourceFromDocument(pair.graph)))
-      return { status: "incompatible-source" as const, reason: "The active Graph source differs from the saved promotion." };
-    return projectCurveParameterToGraph(curveCursor, project, document.identity.id, selectedObject.id);
-  }, [curveCursor, project, document, selectedObject]);
-  const selectedGraphCurve = useMemo(() => {
-    if (!project || !selectedObject) return null;
-    for (const entry of project.workspace.entries) {
-      if (entry.module !== "curve") continue;
-      const pair = currentGraphCurvePair(project, document.identity.id, entry.expected.id);
-      if (pair?.object.id === selectedObject.id &&
-          matchesScientificSourceGeneration(viewerSourceFromDocument(document), viewerSourceFromDocument(pair.graph)))
-        return pair;
-    }
-    return null;
-  }, [project, document, selectedObject]);
-  const selectedProjectProfile = selectedObject?.kind === "point-series" ?
-    selectedObject.projectProfileOrigin : undefined;
-  const selectedComparisonProfile = selectedObject?.kind === "point-series" ?
-    selectedObject.comparisonProfileOrigin : undefined;
-  const selectedSpectrum = selectedObject?.kind === "point-series" ?
-    selectedObject.temporalSpectrumOrigin : undefined;
-  const selectedFtle = selectedObject?.kind === "point-series" ?
-    selectedObject.temporalFtleOrigin : undefined;
-  const selectedPoincare = selectedObject?.kind === "point-series" ?
-    selectedObject.poincareOrigin : undefined;
+  const {selectedObject, fieldCursorProjection, curveCursorProjection, selectedGraphCurve, selectedProjectProfile,
+    selectedComparisonProfile, selectedSpectrum, selectedFtle, selectedPoincare} =
+    useGraphSelection(document, project, fieldCursor, curveCursor, vectorField3DDocument, savedVectorField3D);
   const selectedProjectProfileState = selectedProjectProfile && selectedObject ?
     projectProfileStates[selectedObject.id] : null;
   const selectedProjectProfileRowsReady = selectedProjectProfile && selectedObject?.kind === "point-series" ?
@@ -3854,8 +3772,39 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       setToolHint("Saved point and tangent as dependent constructions. The line recomputes from source and is approximate.");
     } catch (caught) { setToolHint((caught as Error).message); } }}>
     Save tangent as construction</button>;
+  const labScope=document.identity.id
+  const [labMode,openLab]=useState<"Fields"|"3D Graph"|null>(null)
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).has("graphMode"))return
+    try{
+      const saved=localStorage.getItem("math3d.graph-mode.v1."+labScope)
+      openLab(saved==="Fields"||(!twoDimensionalOnly&&saved==="3D Graph")?saved:null)
+    }catch{openLab(null)}
+  },[labScope,twoDimensionalOnly])
+  const rememberLab=(mode:"Fields"|"3D Graph"|null)=>{
+    openLab(mode)
+    try{
+      const key="math3d.graph-mode.v1."+labScope
+      if(mode)localStorage.setItem(key,mode)
+      else localStorage.removeItem(key)
+    }catch{ /* Navigation also works without storage. */ }
+  }
+  const {activeMode, routeMode}=graphRoutes({
+    labMode,openLab:rememberLab,explorerOpen:vectorField3DOpen,
+    twoDimensionalOnly, scientificImportAvailable, fieldOpen:vectorField2DOpen||vectorField3DOpen,
+    hasPlane:!!(vectorField2DDocument||savedVectorField2D), scienceLab,
+    dataOpen:galleryOpen&&galleryStartCategory==="Piecewise and data",
+    close:()=>{rememberLab(null);finishWheel();setGalleryOpen(false);setVectorField2DOpen(false);setVectorField3DOpen(false);setScienceLab(null)},
+    lab:id=>{if(scienceLab===id)setScienceLab(id);else toggleScienceLab(id)},
+    plane:()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)},
+    explorer:()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)},
+    data:()=>{setGalleryStartCategory("Piecewise and data");setGalleryError(null);setGalleryOpen(true)}
+  })
   const inspector = inspected ? <div className="graph2d-inspector">
-    <header className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
+    <InspectorNavigation key={JSON.stringify([document.identity,document.selection.objectId])}
+      doc={document} preview={parameterPreviewActive} jump={jumpGraph}
+      parameters={()=>routeTool("slider")} report={()=>setReportOpen(true)} services={()=>setLeftSection("services")}/>
+    <header data-testid="gux-properties" className="graph2d-inspector-current" aria-label="Selected graph result" tabIndex={-1}>
       <strong>{inspected.label}</strong>
       <span>{inspected.probe ? `Probe (${inspected.probe.x.toPrecision(5)}, ${inspected.probe.y.toPrecision(5)})` :
         "Select a point or run an analysis below."}</span>
@@ -3915,12 +3864,12 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     </header>
     {functionInspector.enabled && selectedObject && (selectedObject.kind==="polar" || selectedObject.kind==="parametric" || selectedObject.kind==="implicit") &&
       <>
-      <GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
+      <div data-testid="gux-visit"><GraphVisitInspector key={JSON.stringify([document.identity,selectedObject.id])} document={document}
         kind={selectedObject.kind} objectId={selectedObject.id}
         initial={selectedObject.kind==="implicit"?0:document.selection.probe?.parameter??selectedObject.domain.min}
         select={probe=>onSelectionCommit?.({objectId:probe.objectId,probe})}/>
       {selectedObject.kind==="parametric" && <TraceInspector doc={document} id={selectedObject.id}/>}
-      {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</>}
+      {selectedObject.kind==="implicit" && <PlaneCurveEvidence equation={selectedObject.expression.source} revision={JSON.stringify([document.identity,selectedObject.id])}/>}</div></>}
     {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
       functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
       overlaysAvailable={!graph2DHasLogScale(document.display.viewport)}
@@ -4829,6 +4778,20 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
+          <GraphMode route={routeMode} active={activeMode}/>
+          <GraphActions actions={[
+            {group:"Create",label:"Input",run:()=>viewerRef.current?.closest(".graph2d-workspace")?.querySelector<HTMLElement>('[data-testid="graph2d-math-input"]')?.focus(),reason:onMathInputCommit?null:"Input is unavailable in this host."},
+            {group:"Construct",label:"Dependencies",run:()=>jumpGraph("graph2d-constructions"),reason:onConstructionCommit?null:"Requires editable constructions."},
+            {group:"Measure",label:"Probe",run:()=>routeTool("probe"),reason:graph2DToolUnavailable(document,"probe",toolRowsAvailable)},
+            selectedObject?.kind==="point-series"?
+            {group:"Analyze",label:"Regression",run:()=>routeTool("regression"),reason:graph2DToolUnavailable(document,"regression",toolRowsAvailable)}:
+            {group:"Analyze",label:selectedObject?.kind==="explicit-cartesian"?"Roots":"Inspect",run:()=>selectedObject?.kind==="explicit-cartesian"?routeTool("roots"):openInspector(),reason:!selectedObject?"Select an object.":parameterPreviewActive?"Finish the preview first.":null},
+            {group:"Transform",label:"Promote",run:()=>jumpGraph("graph2d-promotions"),reason:!onPromotionCreate?"Open full Math3D.":!selectedObject?"Select an object.":null},
+            {group:"Explore",label:selectedObject?.kind==="slope-field"?"Dynamics":"Linked views",run:()=>{if(selectedObject?.kind==="slope-field")routeMode("Dynamics");else setLinkedViewsOpen(v=>!v)}},
+            {group:"View",label:"Fit all",run:()=>{finishWheel();fitVisible()},reason:!sampling.ready||parameterPreviewActive?"Wait for current samples.":null},
+            {group:"Compute",label:"Services",run:()=>setLeftSection("services")},
+            {group:"Project",label:"Report",run:()=>setReportOpen(true)}
+          ]}/>
           {sampling.ready && !sampling.retained && !parameterPreviewActive && incompletePaths.length > 0 ?
             <details className="graph2d-path-sampling-warning" data-testid="graph2d-path-sampling-warning" aria-label="Curve sampling diagnostics">
               <summary className="graph2d-chart-state"><span role="status" data-testid="graph2d-sampling-status">Sampling incomplete</span></summary>
@@ -4839,6 +4802,18 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             !sampling.ready ? sampling.error ? "Sampling error" : "Updating" :
               sampling.retained ? "Retained samples" : "Ready"}</span>}
         </header>
+        {labMode&&<section className="gux-lab" aria-label="Linked Graph lab" onKeyDown={e=>e.stopPropagation()}>
+          {labMode==="3D Graph"&&<SurfaceLab key={labScope} scope={labScope}/>}
+          {labMode==="Fields"&&<>
+            <div className="gux-controls">
+              <button type="button" onClick={()=>{setVectorField2DDocument(vectorField2DDocument??savedVectorField2D??null);setVectorField2DOpen(true)}} disabled={!vectorField2DDocument&&!savedVectorField2D}>Open saved vector plane</button>
+              <button type="button" disabled={!scientificImportAvailable} onClick={()=>{setVectorField3DDocument(current=>current??savedVectorField3D??null);setVectorField3DOpen(true)}}>Open Scientific Field Explorer</button>
+              <button type="button" disabled={!scientificFieldDocument&&!selectedSavedField} onClick={()=>{setScientificFieldDocument(scientificFieldDocument??selectedSavedField??null);setScientificFieldOpen(true)}}>Saved scalar or complex field</button>
+            </div>
+            {!scientificImportAvailable&&<small>Verified datasets and Explorer require desktop services. Complex functions are available in Complex mode.</small>}
+            <PlanarLab key={labScope} scope={labScope} commit={parameterPreviewActive?undefined:onAuthoringCommit}/>
+          </>}
+        </section>}
         <Graph2DSeriesLegend document={document} selectedId={document.selection.objectId}
           onSelect={objectId => onSelectionCommit?.(keepIntersectionForSelection(
             parameterPreviewActive || !sampling.ready ? { objectId, probe: null } :
@@ -4914,6 +4889,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             <details className="graph2d-toolbar-menu"><summary>More</summary><div className="graph2d-toolbar-menu-content">
               {!presentation && <div className="graph2d-toolbar-group" role="group" aria-label="Scientific labs">
                 <span>Scientific labs</span>
+                <RegionStudyDialog />
                 {GRAPH2D_SCIENCE_LABS.map(({ id, label, panelId }) =>
                   <button type="button" key={id} aria-expanded={scienceLab === id} data-testid={`graph2d-${id}-lab-open`}
                     aria-controls={scienceLab === id ? panelId : undefined}
@@ -5004,7 +4980,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         </div>}
         {scientificImportBusy && <p className="graph2d-tool-hint" role="status">Verifying scientific dataset…</p>}
         {scientificImportError && !scientificImport && <p className="graph2d-tool-hint" role="alert">{scientificImportError}</p>}
-        {vectorField3DOpen && <VectorField3DPanel key={`${vectorField3DDocument?.identity.id ?? "new"}:${
+        {!twoDimensionalOnly && vectorField3DOpen && <VectorField3DPanel key={`${vectorField3DDocument?.identity.id ?? "new"}:${
           linkedRegionFocus?.token ?? 0}`}
           mount={viewerRef.current?.closest<HTMLElement>(".graph2d-workspace") ?? undefined}
           initialDocument={vectorField3DDocument ?? undefined} savedDocument={savedVectorField3D}

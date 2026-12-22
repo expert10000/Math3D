@@ -803,10 +803,22 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
       const line=local.getByRole("region",{name:"Line intersections"});
       await line.getByText("Find intersections").click();
       await expect(line).toContainText("2 distinct intersections");
+      await line.getByText("Sign intervals and lengths").click();
+      await expect(line).toContainText("F < 0 · length ≈ 2");
+      await expect(line.getByRole("img",{name:"Polynomial signs along the line"})).toBeVisible();
+      const signDownload=page.waitForEvent("download");
+      await line.getByText("Save sign evidence").click();
+      const signs=await (await signDownload).path();
+      await line.getByLabel("Verify sign evidence").setInputFiles(signs!);
+      await expect(line).toContainText("Sign intervals verified for this line.");
       await line.getByLabel("Direction x").fill("0");
       await line.getByLabel("Direction y").fill("1");
       await line.getByText("Find intersections").click();
       await expect(line).toContainText("Order 2 · same sign");
+      await line.getByText("Sign intervals and lengths").click();
+      await expect(line).toContainText("F < 0 · length ≈ 0");
+      await line.getByLabel("Verify sign evidence").setInputFiles(signs!);
+      await expect(line).toContainText("Sign evidence differs");
       const evidence=page.waitForEvent("download");
       await line.getByText("Save line evidence").click();
       const saved=await (await evidence).path();
@@ -814,6 +826,31 @@ for(const [head,kind,label] of [["PolarPlot","polar","Polar"],["ContourPlot","co
       await expect(line.getByRole("img")).toHaveCount(0);
       await line.getByLabel("Replay line evidence").setInputFiles(saved!);
       await expect(line).toContainText("Line section verified");
+      const area=page.locator("summary:visible").filter({hasText:"Implicit region area"}).locator("..");
+      await area.locator("summary").click();
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      const bounds=area.getByRole("region",{name:"Area bounds"});
+      await expect(bounds.getByRole("img",{name:"Polynomial sign cells"})).toBeVisible();
+      await expect(bounds).toContainText("Centroid (0, 0)");
+      await bounds.getByRole("button",{name:"Extrude region"}).click();
+      await expect(bounds).toContainText("Analytical volume 6.283185");
+      await expect(bounds.getByText("Open extrusion in Mesh")).toBeVisible();
+      const areaDownload=page.waitForEvent("download");
+      await bounds.getByText("Save area evidence").click();
+      const areaPath=await (await areaDownload).path();
+      const summary=JSON.parse(await (await import("node:fs/promises")).readFile(areaPath!,"utf8"));
+      expect(summary.negative.min).toBeLessThan(Math.PI);
+      expect(summary.negative.max).toBeGreaterThan(Math.PI);
+      await bounds.getByLabel("Verify area evidence").setInputFiles(areaPath!);
+      await expect(bounds).toContainText("Area bounds verified for this window.");
+      await area.getByLabel("Subdivision depth").selectOption("7");
+      await expect(bounds).toHaveCount(0);
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      await bounds.getByLabel("Verify area evidence").setInputFiles(areaPath!);
+      await expect(bounds).toContainText("Area evidence differs");
+      await area.getByLabel("Minimum x").fill("3");
+      await area.getByRole("button",{name:"Bound region area"}).click();
+      await expect(area.getByRole("alert")).toContainText("increasing integer bounds");
     }
   });
 }
@@ -828,3 +865,79 @@ test("GC-12 distinguishes exact length from traversal estimates",async({page})=>
     await expect(cell.getByLabel("Command result")).toContainText(text);
   }
 });
+
+test("GC-54 saves a Graph region, opens its mesh and reconstructs it after a cold reload",async({page})=>{
+  async function openStudy(){
+    await page.getByTestId("workspace-nav-graphs").click();
+    const menu=page.locator(".graph2d-toolbar-menu:visible");
+    await menu.locator("summary").first().click();
+    await menu.getByRole("button",{name:"Region study",exact:true}).click();
+    return page.getByRole("dialog",{name:"Implicit region study"});
+  }
+  const dialog=await openStudy();
+  await dialog.getByLabel("Polynomial F(x,y)").fill("4*(x-1)^2+y^2-1");
+  await dialog.getByText("Measure region",{exact:true}).click();
+  await expect(dialog).toContainText("Centroid (1, 0)");
+  await dialog.getByLabel("Boundary edge").press("ArrowRight");
+  await dialog.getByLabel("Extrusion height").fill("3");
+  await dialog.getByText("Extrude region",{exact:true}).click();
+  await expect(dialog).toContainText("Analytical volume 4.712389");
+  const download=page.waitForEvent("download");
+  await dialog.getByText("Save region study").click();
+  const path=await (await download).path();
+  const before=await dialog.getByRole("region",{name:"Region measurements"}).innerText();
+  await dialog.getByText("Open extrusion in Mesh").click();
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
+  await page.reload();
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const reopened=await openStudy();
+  await reopened.getByLabel("Open region study").setInputFiles(path!);
+  await expect(reopened).toContainText("Verified study and rebuilt extrusion");
+  expect(await reopened.getByRole("region",{name:"Region measurements"}).innerText()).toBe(before);
+  await expect(reopened.getByLabel("Boundary edge")).toHaveValue("1");
+  await expect(reopened.getByLabel("Extrusion height")).toHaveValue("3");
+  await reopened.getByText("Open extrusion in Mesh").click();
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true");
+});
+
+test("GC-60 inspect a Boolean hole and replay the extrusion in Mesh",async({page})=>{
+  await page.getByTestId("workspace-nav-graphs").click()
+  const menu=page.locator(".graph2d-toolbar-menu:visible")
+  await menu.locator("summary").first().click()
+  await menu.getByRole("button",{name:"Region study",exact:true}).click()
+  const dialog=page.getByRole("dialog",{name:"Implicit region study"})
+  await dialog.getByText("Measure region",{exact:true}).click()
+  await dialog.getByLabel("Set operation").selectOption("difference")
+  await expect(dialog).toContainText("components 1 · holes 1 · χ 0")
+  await dialog.getByLabel("Boundary loop").selectOption("1")
+  await expect(dialog).toContainText("Signed area -")
+  await dialog.getByText("Extrude region",{exact:true}).click()
+  const save=page.waitForEvent("download")
+  await dialog.getByText("Save region study").click()
+  const path=await (await save).path()
+  await dialog.getByLabel("Polynomial G(x,y)").fill("x")
+  await expect(dialog.getByText("Open extrusion in Mesh")).toHaveCount(0)
+  await dialog.getByLabel("Open region study").setInputFiles(path!)
+  await expect(dialog.getByLabel("Boundary loop")).toHaveValue("1")
+  await dialog.getByText("Open extrusion in Mesh").click()
+  await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed","true")
+})
+
+test("GC-66 verify Green identities for a hole and clear stale evidence",async({page})=>{
+  await page.getByTestId("workspace-nav-graphs").click()
+  const menu=page.locator(".graph2d-toolbar-menu:visible")
+  await menu.locator("summary").first().click()
+  await menu.getByRole("button",{name:"Region study",exact:true}).click()
+  const d=page.getByRole("dialog",{name:"Implicit region study"})
+  await d.getByText("Measure region",{exact:true}).click()
+  await d.getByLabel("Set operation").selectOption("difference")
+  await d.getByText("Green’s theorem and density").click()
+  await d.getByText("Integrate field").click()
+  const evidence=d.getByLabel("Green comparison")
+  await expect(evidence).toContainText("hole · circulation -")
+  await d.getByLabel("Field P",{exact:true}).fill("x")
+  await expect(evidence).toHaveCount(0)
+  await d.getByText("Verify field recipe").click()
+  await expect(evidence).toContainText("hole · circulation -")
+  await expect(d.getByLabel("Field P",{exact:true})).toHaveValue("-y")
+})
