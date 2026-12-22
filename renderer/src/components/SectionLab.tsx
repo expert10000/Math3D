@@ -1,3 +1,4 @@
+import { ClosedMeshPanel } from "./ClosedMeshPanel";
 import { PlaneInspector } from "./PlaneInspector";
 import { MeshSliceInspector } from "./MeshSliceInspector";
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -161,6 +162,7 @@ export function SectionLab({
       <PointInspector />
       <BranchInspector />
       <PlaneInspector commit={planeCommit} />
+      <ClosedMeshPanel commit={planeCommit} />
       <h3>Ring torus · horizontal section</h3>
       <code>
         M3DRingSection[{R},{r},{h}]
