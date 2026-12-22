@@ -186,3 +186,40 @@ test("GUX-09–12 inspect a surface, link a section and reopen the saved layout"
   await expect(lab.getByLabel("Rotatable surface")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("GUX-13–18 compare, check a receipt and project a verified derivative",async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-graphs").click();
+  const graph=page.getByTestId("graphs-workspace");
+  const input=graph.getByTestId("graph2d-math-input");
+  await input.fill("f(x) = x^3-3*x+1");
+  await input.press("Enter");
+  await expect(graph.getByTestId("graph2d-plot").locator("[data-graph2d-path]").first()).toBeVisible();
+  const open=async(name:string)=>{
+    await graph.getByLabel("Graph toolstrip").selectOption("Panel");
+    await graph.getByRole("button",{name,exact:true}).click();
+  };
+  await open("Calculate · Compare engines");
+  const calc=page.getByRole("dialog",{name:"Scientific computation"});
+  await calc.getByLabel("Plot command").fill("Plot[x^3-3*x+1,{x,-2,2}]");
+  await calc.getByRole("button",{name:/Compare Native/}).click();
+  const evidence=calc.getByTestId("graph-evidence");
+  await expect(evidence).toContainText("3*x^2-3");
+  await expect(evidence).toContainText("1/3 live checks proven");
+  await calc.getByText(/Portable evidence/).click();
+  await calc.getByText("Show native receipt").click();
+  await calc.getByText("Check receipt",{exact:true}).click();
+  await expect(evidence).toContainText("(imported)");
+  await calc.getByText("Close computation").click();
+  await open("Project · Report");
+  const report=page.getByTestId("graph2d-report");
+  await expect(report.getByTestId("graph-evidence")).toContainText("3*x^2-3");
+  await report.getByText("Close Graph Report").click();
+  await open("Calculate · Compare engines");
+  await calc.getByLabel("Plot command").fill("Plot[x^3-3*x+1,{x,-2,2}]");
+  await calc.getByRole("button",{name:"Calculate",exact:true}).click();
+  await calc.getByRole("button",{name:"Add editable derivative"}).click();
+  await expect(calc).toHaveCount(0);
+  await expect(graph.getByLabel("Graph inspector",{exact:true}).getByTestId("graph-evidence")).toContainText("Stale");
+});
