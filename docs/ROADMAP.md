@@ -21,6 +21,17 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 | GC-139–144 | Draw signed shell bars around zero, select by source ID, label units and cavity sign, export CSV, publish a point series and disable publication for invalid or unresolved results. |
 | GUX-85–90 | Version the study, encode exact source bytes, retain the budget and selection, recompute on import, reject altered or mismatched live data and restore a cavity offline. |
 
+### B10 · Mesh Boolean operations
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N167–170 | Check both operands, partition triangle boundaries using rational cuts, construct union/intersection/A minus B and recheck the rounded indexed output. Verify the 40.5, 7.5 and 16.5 volume identities, oblique tetrahedra and coincident, nested, touching and disjoint cases. |
+| MK-I150–153 | Choose a local second mesh or import JSON, select operation and budget, distinguish empty and withheld results, and inspect the selected output triangle and source face in the local view. |
+| GC-145–150 | Compare A, B and result volume, publish Graph points, link output faces to input IDs, export CSV and indexed mesh, block incomplete publication and retain a true empty volume of zero. |
+| GUX-91–96 | Archive both operands, operation and budget, preserve the selected output face, recompute rounded output and provenance, reject changed studies without replacing prior results, and replay offline on a fresh narrow client. |
+
+See the [solid study and Boolean exercises](mesh-geometric-diagnostics.md#b09--exact-shell-study). Both studies use the native command layer and record installed and independent qualification separately.
+
 ## What to try
 
 1. Open **Graph → Study → Sections** or **Kernel Lab → Notebook → Sections and continuation**. Expand **Arbitrary plane sections** on the candidate branch.
@@ -198,6 +209,8 @@ The first four rows landed in B05–B07. B08 is the combined candidate. Live ext
 | MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 (review: #258–261) | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
 | MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (review: #262–265) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
 | MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (B08 candidate) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
+| MK-N163–166 · MK-I146–149 · GC-139–144 · GUX-85–90 (B09) | Can a bounded exact search check shell orientation and cavity nesting? | Preserve exact determinant signs, withhold incomplete volumes and replay the selected shell. |
+| MK-N167–170 · MK-I150–153 · GC-145–150 · GUX-91–96 (B10) | Can the checked shells produce reusable Boolean meshes? | Recheck rounded output, preserve face provenance, and distinguish zero volume from unavailable evidence. |
 
 ## Kernel foundations
 

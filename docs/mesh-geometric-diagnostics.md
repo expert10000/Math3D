@@ -51,3 +51,25 @@ M3DSolidValidity[{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},10000]
 ```
 
 All input coordinates use their exact binary64 values. The reported exact volume is numerator × 2^exponent / 6. Decimal displays and Graph points are rounded. The BVH uses unexpanded coordinate boxes. Shell parity ignores grazing rays and requires two agreeing strict rays from a choice of five. More than 32 shells, exhausted budgets (including 500,000 ray tests), ambiguous nesting and out-of-range volume prevent a valid result. A valid result describes the supplied mesh under these checks. Independent reproduction and installed-device qualification remain separate.
+
+## B10 · Mesh Boolean operations
+
+In **Closed mesh volume check**, choose **Closed box** and expand **Mesh Boolean operations**. The first mesh is A. Keep **Offset box** as B or import a second indexed JSON mesh in the same local frame. Both operands must pass the B09 checks. The reference B is translated by (1, 0.5, 1).
+
+| Operation | Reference volume (u³) |
+|---|---:|
+| Union | 40.5 |
+| Intersection | 7.5 |
+| Difference A − B | 16.5 |
+
+Select a result triangle, inspect the highlighted face and read its source operand and triangle ID. Export the indexed mesh for reuse through **Import mesh JSON**. The CSV records checksums, units by convention (u³), volumes and face lineage. Graph points 0, 1 and 2 represent A, B and result. Save the study and reopen it in a fresh loaded client with networking disabled. Replay uses both archived operands and rechecks the output checksum, measurements and mapping. A live A must match. A new run uses the current controls.
+
+Use the following command to intersect a tetrahedron with itself. Operation codes are 0 for union, 1 for intersection and 2 for A minus B. The last number is the pair budget per validity check.
+
+```text
+M3DSolidBoolean[{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{1,10000}]
+```
+
+These operations use material interiors. A face-only intersection has no material volume and returns **empty** with zero volume. A union joined only at an edge fails the manifold boundary check and returns **withheld** with no volume. Clipping and shared edge cuts use exact integer homogeneous coordinates. Output coordinates are rounded to binary64 and the resulting indexed boundary is checked again. The rounded output is a numerical representation. A validity check does not independently prove equivalence to the ideal set operation.
+
+Limits include 512 input triangles per operand, partition depth 192, 250,000 polygon classifications, 12,000 splits, two million edge reconciliation tests, and 10,000 output vertices or triangles. A limit or ambiguous check withholds publication. All local browser evidence is separate from installed-device checks.
