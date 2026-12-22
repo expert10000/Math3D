@@ -1,7 +1,7 @@
-import {geometryTriangle,type MeshInput,type GeometryIssue} from "@math3d/core";
+import {geometryTriangle,type MeshInput,type GeometryIssue,type AdvancedGeometryPair} from "@math3d/core";
 export const geometryPlanes=["xy","xz","yz"] as const;
 export type GeometryPlane=typeof geometryPlanes[number];
-export function GeometryPairPreview({mesh,issue,plane,setPlane}:{mesh:MeshInput;issue:GeometryIssue;plane:GeometryPlane;setPlane:(p:GeometryPlane)=>void}){
+export function GeometryPairPreview({mesh,issue,plane,setPlane}:{mesh:MeshInput;issue:GeometryIssue|AdvancedGeometryPair;plane:GeometryPlane;setPlane:(p:GeometryPlane)=>void}){
   const axes=plane.split("").map(c=>"xyz".indexOf(c));
   const triangles=[geometryTriangle(mesh,issue.faceA),geometryTriangle(mesh,issue.faceB)];
   const all=triangles.flat(),minX=Math.min(...all.map(p=>p[axes[0]])),maxX=Math.max(...all.map(p=>p[axes[0]])),minY=Math.min(...all.map(p=>p[axes[1]])),maxY=Math.max(...all.map(p=>p[axes[1]]));
