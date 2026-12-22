@@ -167,7 +167,7 @@ test("MK-I150–153 GC-145–150 GUX-91–96 link a Boolean face, export the mes
   await panel.getByText("Mesh Boolean operations",{exact:true}).click();
   const ui=panel.getByRole("region",{name:"Boolean mesh study"});
   const execute=ui.getByRole("button",{name:"Run Boolean operation"});
-  await ui.getByLabel("Boolean operation",{exact:true}).selectOption("intersection");
+  await ui.getByRole("combobox",{name:"Boolean operation",exact:true}).selectOption("intersection");
   await execute.click();
   await expect(ui.getByTestId("boolean-result")).toContainText("intersection · valid · 7.5");
   await ui.getByLabel("Output face").selectOption("2");
@@ -184,7 +184,7 @@ test("MK-I150–153 GC-145–150 GUX-91–96 link a Boolean face, export the mes
   expect(mesh.indices.length).toBeGreaterThan(0);
   expect((await download("Download Boolean CSV")).toString()).toContain("24,24,7.5,");
   const buffer=await download("Save Boolean study");
-  await ui.getByLabel("Operand B",{exact:true}).selectOption("Disjoint box");
+  await ui.getByRole("combobox",{name:"Operand B",exact:true}).selectOption("Disjoint box");
   await expect(ui.getByTestId("boolean-result")).toHaveCount(0);
   await execute.click();
   await expect(ui.getByTestId("boolean-result")).toContainText("empty · 0");
