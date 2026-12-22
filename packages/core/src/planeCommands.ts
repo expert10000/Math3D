@@ -1,3 +1,4 @@
+import { checkSolid } from "./solidValidity";
 import { diagnoseMeshGeometry, diagnoseMeshGeometryAdvanced } from "./meshGeometry";
 import { closedMeshVolume } from "./closedMesh";
 import { adaptiveVolume } from "./adaptiveVolume";
@@ -8,6 +9,8 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  ["M3DSolidValidity", ["positions,indices,budget", "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},10000", 3,
+    "Bounded exact binary64 mesh predicates, shell hierarchy, signed volume and solid validity."]],
   [
     "M3DMeshDiagnostics",
     ["positions,indices,{budget,bvh,containment}", "{0,0,0,1,0,0,0,1,0,1,1,0},{0,1,2,1,3,2},{10000,1,1}", 3,
@@ -98,12 +101,13 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
-  if (n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {
+  if (n.text === "M3DSolidValidity" || n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {
     if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 3) throw Error("Expected positions, indices and pair budget");
     const number=(a:SyntaxNode)=>constant(tokens.filter(t=>t.start>=a.span.start&&t.end<=a.span.end).map(t=>t.text));
     const list=(a:SyntaxNode)=>{if(a.kind!=="list")throw Error("Use flat numeric lists");return a.args.map(number);};
     const [positions,indices,budget]=n.args;
     const input = { positions: list(positions), indices: list(indices) };
+    if (n.text === "M3DSolidValidity") return checkSolid(input,number(budget),signal);
     if (n.text === "M3DMeshGeometry") return diagnoseMeshGeometry(input,number(budget),signal);
     const settings = list(budget);
     const [limit, bvh, containment] = settings;

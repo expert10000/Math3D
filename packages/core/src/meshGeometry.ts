@@ -145,7 +145,7 @@ function components(faces:Face[],scale:number,signal?:AbortSignal){
   }
   return {list,ids};
 }
-function prepareGeometry(mesh:MeshInput,signal?:AbortSignal){
+export function prepareGeometry(mesh:MeshInput,signal?:AbortSignal){
   const frame=meshGeometryFrame(mesh),eps=geometryTolerance;
   const faces:Face[]=Array.from({length:mesh.indices.length/3},(_,id)=>{
     if(id%256===0)signal?.throwIfAborted();
