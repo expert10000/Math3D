@@ -104,6 +104,7 @@ export type Graph2DPiecewiseDraft = Readonly<{
   style: Pick<Graph2DObjectDisplay, "color" | "lineWidth" | "lineStyle" | "visible">;
 }>;
 export type Graph2DAuthoringAction =
+  | Readonly<{type:"section-batch";before:string;edits:readonly Readonly<{objectId:string;draft:Graph2DParametricDraft}>[]}>
   | Graph2DParameterAction
   | Readonly<{ type: "create-parameter-study" | "update-parameter-study"; study: Graph2DParameterStudy }>
   | Readonly<{ type: "delete-parameter-study"; studyId: string }>
@@ -328,6 +329,17 @@ export const validateGraph2DPiecewiseDraft = (draft: Graph2DPiecewiseDraft,
 };
 
 export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2DAuthoringAction): Graph2DScene => {
+  if (action.type === "section-batch") {
+    if (action.before !== document.identity.structuralHash || !action.edits.length || action.edits.length > 12 ||
+        new Set(action.edits.map(e => e.objectId)).size !== action.edits.length)
+      throw Error("Stale or invalid section update");
+    let current = document;
+    for (const edit of action.edits) {
+      const scene = applyGraph2DAuthoring(current, {type:"edit-parametric",objectId:edit.objectId,draft:edit.draft});
+      current = {...current,...scene};
+    }
+    return {source:current.source,display:current.display,selection:current.selection};
+  }
   if (isGraph2DParameterAction(action)) return applyGraph2DParameterAction(document, action);
   if (action.type === "create-parameter-study" || action.type === "update-parameter-study") {
     if (!isGraph2DParameterStudy(action.study)) throw new TypeError("Invalid parameter study recipe.");

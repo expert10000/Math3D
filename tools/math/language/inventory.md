@@ -26,6 +26,14 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 
 | Key | Syntax | Adapter | Linked operation | Fixture IDs | Validation |
 | --- | --- | --- | --- | --- | --- |
+| native.v1.M3DJacobian | M3DJacobian[f,g,x0,y0] | science | — |  | executable example |
+| native.v1.M3DHessian | M3DHessian[f,x0,y0] | science | — |  | executable example |
+| native.v1.M3DDirectionalDerivative | M3DDirectionalDerivative[f,x0,y0,dx,dy] | science | — |  | executable example |
+| native.v1.M3DContinuation | M3DContinuation[F,x0,y0,step,n] | science | — |  | executable example |
+| native.v1.M3DRingContinuation | M3DRingContinuation[R,r,n] | science | — |  | executable example |
+| native.v1.M3DSurfaceIntersection | M3DSurfaceIntersection[f,g,bound,n] | science | — |  | executable example |
+| native.v1.M3DRingSection | M3DRingSection[R,r,h] | science | — |  | executable example |
+| native.v1.M3DConvergenceStudy | M3DConvergenceStudy[R,r,h] | science | — |  | executable example |
 | native.v1.M3DCubicStudy | M3DCubicStudy[a,b,x,y] | science | — |  | executable example |
 | native.v1.M3DRotationStudy | M3DRotationStudy[radius,orientation,n] | science | — |  | executable example |
 | native.v1.M3DRingProfile | M3DRingProfile[R,r,n] | science | — |  | executable example |

@@ -1,3 +1,4 @@
+import {SectionLab} from "./SectionLab";
 import {ExperimentNotebook} from "./ExperimentNotebook";
 import {CommandBar,NotebookPrograms,type BarRequest} from "./CommandBar";
 import {useCommandWorkspace} from "./CommandWorkspace";
@@ -88,7 +89,7 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
     <div hidden={view!=="Commands"}><NativeCommandCell onCurve={onCommandCurve} workspace={workspace} geometry={geometry} onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
-    {notebook && <div hidden={view!=="Notebook"}><details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
+    {notebook && <div hidden={view!=="Notebook"}><details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
   </>;
