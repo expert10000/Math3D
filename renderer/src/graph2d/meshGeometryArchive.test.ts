@@ -1,0 +1,22 @@
+import {it,expect} from "vitest";
+import {closedMeshVolume,combineIndexedMeshes,exampleBox,diagnoseMeshGeometry,sha256Checksum} from "@math3d/core";
+import {saveMeshGeometryArchive,replayMeshGeometryArchive,type GeometryState} from "./meshGeometryArchive";
+it("GUX-73–78 replays exact bytes, geometric findings and selected issue; refuses forgery and stale live mesh",()=>{
+  const mesh=combineIndexedMeshes(exampleBox(),exampleBox(),[1,.5,1]);mesh.positions[0]=-0;
+  const report=diagnoseMeshGeometry(mesh),view={mesh,report:closedMeshVolume(mesh,[0,0,1],16),index:0,metric:"area" as const};
+  const state:GeometryState={report,selected:report.issues[0].id,plane:"xz",filter:"crossing",component:1};
+  const raw=saveMeshGeometryArchive(view,state),restored=replayMeshGeometryArchive(raw);
+  expect(Object.is(restored.mesh.positions[0],-0)).toBe(true);
+  expect(restored.geometry).toEqual(state);expect(saveMeshGeometryArchive(restored,restored.geometry)).toBe(raw);
+  expect(()=>replayMeshGeometryArchive(raw,exampleBox())).toThrow("live mesh");
+  const tampered=JSON.parse(raw);tampered.payload.geometry.report.counts.crossing=123;
+  expect(()=>replayMeshGeometryArchive(JSON.stringify(tampered))).toThrow("checksum");
+  tampered.checksum=sha256Checksum(new TextEncoder().encode(JSON.stringify(tampered.payload)));
+  expect(()=>replayMeshGeometryArchive(JSON.stringify(tampered))).toThrow("recomputed");
+  const invalid=JSON.parse(raw);invalid.payload.geometry.selected="foreign";invalid.checksum=sha256Checksum(new TextEncoder().encode(JSON.stringify(invalid.payload)));
+  expect(()=>replayMeshGeometryArchive(JSON.stringify(invalid))).toThrow("selection");
+  const platform=JSON.parse(raw);platform.payload.evidence.windowsInstalled="passed";platform.checksum=sha256Checksum(new TextEncoder().encode(JSON.stringify(platform.payload)));
+  expect(()=>replayMeshGeometryArchive(JSON.stringify(platform))).toThrow("provenance");
+  const partial=diagnoseMeshGeometry(mesh,1);
+  expect(replayMeshGeometryArchive(saveMeshGeometryArchive(view,{...state,report:partial,selected:""})).geometry.report.complete).toBe(false);
+});
