@@ -1,3 +1,4 @@
+import { SolidStudyPanel } from "./SolidStudyPanel";
 import { saveClosedMesh } from "../graph2d/closedMeshArchive";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { ClosedMeshChart } from "../graph2d/ClosedMeshChart";
@@ -12,7 +13,7 @@ import { ClosedMeshDiagnostics, meshNumber } from "./ClosedMeshDiagnostics";
 import ClosedMeshWorker from "../workers/closedMeshWorker.ts?worker&inline";
 import "./ClosedMeshPanel.css";
 const box = exampleBox();
-const samples = { box, nested:combineIndexedMeshes(box,{...box,positions:box.positions.map(x=>x/2)},[.5,.75,1]), overlapping:combineIndexedMeshes(box,box,[1,.5,1]), touching:combineIndexedMeshes(box,box,[2,0,0]), disjoint:combineIndexedMeshes(box,box,[4,0,0]), open: { ...box, indices: box.indices.slice(3) }, reversed: { ...box, indices: box.indices.map((_, i, a) => i % 3 === 0 ? a[i] : i % 3 === 1 ? a[i+1] : a[i-1]) } };
+const samples = { box, cavity:combineIndexedMeshes(box,{indices:[...box.indices].reverse(),positions:box.positions.map(x=>x/2)},[.5,.75,1]), nested:combineIndexedMeshes(box,{...box,positions:box.positions.map(x=>x/2)},[.5,.75,1]), overlapping:combineIndexedMeshes(box,box,[1,.5,1]), touching:combineIndexedMeshes(box,box,[2,0,0]), disjoint:combineIndexedMeshes(box,box,[4,0,0]), open: { ...box, indices: box.indices.slice(3) }, reversed: { ...box, indices: box.indices.map((_, i, a) => i % 3 === 0 ? a[i] : i % 3 === 1 ? a[i+1] : a[i-1]) } };
 const directions: Record<string, SectionVector> = { z:[0,0,1], x:[1,0,0], diagonal:[1,1,1] };
 export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void }) {
   const [fixture, setFixture] = useState<keyof typeof samples | "uploaded">("box");
@@ -55,13 +56,14 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       w.postMessage({ mesh:input, normal:axis==="custom"?custom:directions[axis], slabs, file, replay, comparison, geometric, locked:mesh?input:undefined });
     } catch (e) { setError((e as Error).message); }
   }
+  const source = mesh ?? (fixture==="uploaded"?uploaded:samples[fixture]);
   const r = run?.report, row = r?.rows[index];
   return <details className="closed-mesh-study">
     <summary>Closed mesh volume check</summary>
     <section aria-label="Closed mesh volume study">
       <p>{mesh ? "Live indexed triangles · local coordinates" : fixture==="uploaded" ? "Imported indexed mesh · local coordinates" : fixture==="box"?"Reference indexed mesh · 2 × 3 × 4 box (24 u³)":"Reference fixture · "+fixture}</p>
       {!mesh && <label>Mesh fixture <select aria-label="Closed mesh fixture" value={fixture} disabled={busy} onChange={e => { reset(); setFixture(e.target.value as keyof typeof samples | "uploaded"); }}>
-        <option value="box">Closed box</option><option value="open">Open box</option><option value="reversed">Inward box</option><option value="overlapping">Overlapping boxes</option><option value="touching">Touching boxes</option><option value="nested">Nested boxes</option><option value="disjoint">Disjoint boxes</option>{uploaded&&<option value="uploaded">Imported mesh</option>}
+        <option value="box">Closed box</option><option value="cavity">Box with cavity</option><option value="open">Open box</option><option value="reversed">Inward box</option><option value="overlapping">Overlapping boxes</option><option value="touching">Touching boxes</option><option value="nested">Nested boxes</option><option value="disjoint">Disjoint boxes</option>{uploaded&&<option value="uploaded">Imported mesh</option>}
       </select></label>}
       <label>Slice normal <select aria-label="Closed mesh normal" value={axis} disabled={busy} onChange={e=>{reset();setAxis(e.target.value);}}>
         <option value="z">Z</option><option value="x">X</option><option value="diagonal">(1, 1, 1)</option><option value="custom">Custom</option>
@@ -72,6 +74,7 @@ export function ClosedMeshPanel({ mesh, commit }: { mesh?: SliceMesh; commit?: (
       </select></label>
       <p><button type="button" disabled={busy} onClick={()=>measure()}>Check closed mesh</button>{" "}{busy && <button type="button" onClick={stop}>Cancel mesh check</button>}</p>
       {!mesh&&<label>Import mesh JSON <input aria-label="Import indexed mesh" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f);e.target.value="";}}/></label>}
+      {source && <SolidStudyPanel source={source} locked={!!mesh} commit={commit}/>}
       <label>Reopen mesh volume archive <input aria-label="Reopen mesh volume archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,true);e.target.value="";}}/></label>
       <label>Reopen mesh comparison archive <input aria-label="Reopen mesh comparison archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,false,true);e.target.value="";}}/></label>
       <label>Reopen geometric diagnostic archive <input aria-label="Reopen geometric diagnostic archive" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)measure(f,false,false,true);e.target.value="";}}/></label>

@@ -79,6 +79,7 @@ run("native", "renderer", [
     "src/math/meshGeometryDiagnostics.test.ts",
     "src/math/meshGeometryAdvanced.test.ts",
     "src/math/solidValidity.test.ts",
+    "src/graph2d/solidStudy.test.ts",
     "src/components/GeometrySpatialPair.test.tsx",
     "src/graph2d/geometryEvidence.test.ts",
     "src/graph2d/meshGeometrySeries.test.ts",
