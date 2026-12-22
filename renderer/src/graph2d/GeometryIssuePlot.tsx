@@ -1,9 +1,10 @@
+import type { DiagnosticReport } from "./geometryEvidence";
 import {useState} from "react";
-import {geometryClasses,type MeshGeometryReport,type Graph2DAuthoringAction} from "@math3d/core";
+import {geometryClasses,type Graph2DAuthoringAction} from "@math3d/core";
 import {geometryIssueRows,geometryIssueSeries,geometryIssueAction,geometryIssueCsv,type GeometryFilter} from "./meshGeometrySeries";
 import {pointTableStore} from "./pointTableStore";
 import {planeDownload} from "./PlaneActions";
-export function GeometryIssuePlot({report,selected,select,commit,filter,setFilter,component,setComponent}:{report:MeshGeometryReport;selected:string;select:(id:string)=>void;commit?:(a:Graph2DAuthoringAction)=>void;filter:GeometryFilter;setFilter:(v:GeometryFilter)=>void;component:number|null;setComponent:(v:number|null)=>void}){
+export function GeometryIssuePlot({report,selected,select,commit,filter,setFilter,component,setComponent}:{report:DiagnosticReport;selected:string;select:(id:string)=>void;commit?:(a:Graph2DAuthoringAction)=>void;filter:GeometryFilter;setFilter:(v:GeometryFilter)=>void;component:number|null;setComponent:(v:number|null)=>void}){
   const [page,setPage]=useState(0),[message,setMessage]=useState("");
   const rows=geometryIssueRows(report,filter,component),points=geometryIssueSeries(report,filter,component),last=Math.max(0,Math.ceil(rows.length/30)-1),current=Math.min(last,page);
   const x=(a:number)=>35+230*a/Math.max(1,report.faceCount-1),y=(b:number)=>250-230*b/Math.max(1,report.faceCount-1);
