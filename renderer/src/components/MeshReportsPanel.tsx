@@ -1,3 +1,4 @@
+import { PlaneInspector } from "./PlaneInspector";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createMeshReportSnapshot, parseMeshReportSnapshot, type CanonicalJsonValue, type MeshSelfCrossingEvidence, type ProjectMeshReportSnapshot } from "@math3d/core";
@@ -211,6 +212,8 @@ export function MeshReportsPanel({ mesh, meshData, preview = false, documentSour
       </nav><main className="mesh-report-content">
         {notice&&<p role="status" className="mesh-report-notice">{notice}</p>}
         {selected&&<p className="mesh-report-assessment" data-testid="mesh-report-snapshot-status"><strong>Frozen snapshot · {selected.snapshot.name}</strong>Retained measurements from {new Date(selected.snapshot.createdAt).toLocaleString()}. {selected.snapshot.source.key===mesh?.key?"The source fingerprint matches the active mesh; live analysis availability is checked separately.":"Historical source generation; these values do not describe the active mesh."}</p>}
+        {tab==="Overview" && !selected && meshData?.indices && !preview &&
+          <PlaneInspector key={mesh?.key} mesh={{positions:meshData.positions, indices:meshData.indices}} />}
         {tab==="Overview"&&<section data-testid="mesh-report-overview"><h2>Combined Mesh overview</h2>{!visible?<p>{busy?"Computing measurements on the represented triangles…":"Select a mesh or saved snapshot to inspect its evidence."}</p>:<>
           <p className="mesh-report-card">Source fingerprint: {visible.source.key}{visible.documentSource&&<span>Mesh document: {visible.documentSource.id} · revision {visible.documentSource.revision} · {visible.documentSource.structuralHash}</span>}</p><div className="mesh-report-summary-grid"><div className="mesh-report-card"><h3>Geometry</h3><MetricRows rows={visible.geometry}/></div><div className="mesh-report-card"><h3>Topology and winding</h3><MetricRows rows={visible.topology}/></div></div>
           {reportedCrossings && <SelfCrossingEvidenceView evidence={reportedCrossings} unavailable={crossingUnavailable} showRecordedRevision={showRecordedRevision} onShow={showReportedCrossing}/>}
