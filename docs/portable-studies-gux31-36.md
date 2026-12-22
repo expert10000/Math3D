@@ -16,7 +16,7 @@ The workflow is available in Graph under **Graph toolstrip → Panel → Study �
 
 On another machine use **Review study file** to validate the Project, inspect its document count and add it with **Import into Projects**. Open the saved Graph via the Projects Gallery and return to Sections. The regular Project importer also accepts the file. An existing ID is protected from accidental replacement. Imported engine answers are historical. Rechecking requires an explicit request.
 
-A snapshot supports up to twelve linked sections, 60 parameter states and the existing Project Note limits. External point tables need the full project resource workflow. A linked revolution project remains the separate route for a Surface and its Mesh resources. Use Graph → Study → Experiments to build that project.
+A snapshot supports up to twelve linked sections, 60 parameter states and the existing Project Note limits. External point tables need the full project resource workflow. For a ring, use [the mesh package](ring-mesh-sections.md) to include the Surface and Mesh. Graph → Study → Experiments remains available for other revolution workflows.
 
 ## Curves and numerical diagnostics
 

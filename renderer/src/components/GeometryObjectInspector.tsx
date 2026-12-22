@@ -1,3 +1,4 @@
+import { PlaneInspector } from "./PlaneInspector";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GEOMETRY_OBJECT_REGISTRY, type GeometryObject, type GeometryObjectMaterial, type GeometryObjectTransform, type GeometryParamDef } from "../geometry/proceduralObjects";
 import type { GeometryInvariant, inspectGeometryDefinition } from "../geometry/objectInspector";
@@ -135,6 +136,9 @@ export function GeometryInspectorDefinition({ entry, object, centre, diameter, l
         { label: "Diameter", value: diameter },
       ]} />}
     </GeometryInspectorSection>
+    {sphere && <PlaneInspector key={String(object.params.radius)} source={"Sphere[" + Number(object.params.radius ?? 1) + "]"} />}
+    {object?.type === "torus" && Number(object.params.arc ?? 2*Math.PI) === 2*Math.PI &&
+      <PlaneInspector key={JSON.stringify(object.params)} source={"Torus[" + [Number(object.params.radius ?? 1),Number(object.params.tube ?? .35)].join(",") + "]"} />}
     {representation}
     {more}
   </>;

@@ -1,3 +1,5 @@
+import { PlaneInspector } from "./PlaneInspector";
+import { MeshSliceInspector } from "./MeshSliceInspector";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { ringProfile, sectionConvergence } from "@math3d/core";
 import { runtimeSnapshot } from "../kernel/mathPreferences";
@@ -140,10 +142,12 @@ function MeshCheck({ R, r, h, branch }: Cut) {
   );
 }
 export function SectionLab({
+  planeCommit,
   value,
   onChange,
   onEvidence,
 }: {
+  planeCommit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
   value?: Cut;
   onEvidence?: (e: SectionEvidence) => void;
   onChange?: (c: Cut) => void;
@@ -156,11 +160,13 @@ export function SectionLab({
     <section className="cut-lab" aria-label="Section laboratory">
       <PointInspector />
       <BranchInspector />
+      <PlaneInspector commit={planeCommit} />
       <h3>Ring torus · horizontal section</h3>
       <code>
         M3DRingSection[{R},{r},{h}]
       </code>
       <RingViews cut={cut} change={onChange ?? change} />
+      <MeshSliceInspector {...cut} />
       <details>
         <summary>Numerical and provider evidence</summary>
         <p>Inscribed polygon compared with analytic radii</p>

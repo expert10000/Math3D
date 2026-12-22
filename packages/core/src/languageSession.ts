@@ -166,6 +166,14 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         const data=n.text==="=="?a===b:a>b;
         return {kind:"Scientific",head:"Boolean",display:data?"True":"False",data,precision:"exact"};
       }
+      if (isSet(n) && n.args[0]?.kind==="symbol" && n.args[1]?.kind==="call" && n.args[1].text==="M3DPlaneSection") {
+        const [name, rhs] = n.args;
+        const result = evaluate(rhs);
+        const recipe = raw(rhs).replace(/^M3DPlaneSection\s*\[/,"M3DPlaneSection[");
+        values.reserve(name.text,recipe,name);
+        next.set(name.text,recipe);
+        return result;
+      }
       if (n.kind === "call" && (n.text === "M3DBox" || isSceneHead(n.text))) {
         const command = lowerGeometryCommand(n, coordinate);
         if (command.kind === "M3DBox") return command;
@@ -188,6 +196,12 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
       }
       if (n.kind === "call" && scienceCommands.has(n.text)) {
         if (++studyCount > 3) throw new LanguageError("LANG010", "Use at most three studies per program", n.span);
+        const ref = n.args[0];
+        if (["M3DSectionArea","M3DSectionLength","M3DSectionContours"].includes(n.text) && ref?.kind==="symbol") {
+          const recipe = next.get(ref.text);
+          if (!recipe?.startsWith("M3DPlaneSection[")) throw Error("Expected a saved plane section");
+          return scienceCommand(n.text+"["+recipe+"]", policy.signal);
+        }
         return scienceCommand(raw(n), policy.signal);
       }
       if (n.kind === "call" && studyCommands.has(n.text)) {

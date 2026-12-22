@@ -9,7 +9,9 @@ export function SectionEditor({
   source,
   change,
   onEvidence,
+  planeCommit,
 }: {
+  planeCommit?: (a: import("@math3d/core").Graph2DAuthoringAction) => void;
   source: CutSource;
   onEvidence: (e: import("../components/SectionLab").SectionEvidence) => void;
   change: (s: CutSource) => void;
@@ -32,6 +34,7 @@ export function SectionEditor({
       </button>
       {source.kind === "ring" ? (
         <SectionLab
+          planeCommit={planeCommit}
           value={source.cut}
           onEvidence={onEvidence}
           onChange={(cut) => change({ kind: "ring", cut })}
