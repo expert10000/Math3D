@@ -1,0 +1,19 @@
+.experiment-notebook{display:grid;gap:10px;min-width:0;line-height:1.5;overflow-wrap:anywhere;font-size:14px}
+.experiment-notebook article{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid #8b9eae88;border-radius:10px}
+.experiment-notebook p,.experiment-notebook h3{margin:0}
+.experiment-notebook label{display:grid;gap:3px;font-size:13px;min-width:0}
+.experiment-notebook input,.experiment-notebook button{font:inherit;min-height:36px;min-width:0;padding:5px 8px;border:1px solid #879baa;border-radius:6px}
+.experiment-notebook input{font-family:monospace}
+.experiment-notebook .exp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.experiment-notebook .exp-actions label{flex:1 1 90px}
+.experiment-notebook :is(button,summary){cursor:pointer}
+.experiment-notebook [role=alert]{color:#b74729}
+@media(max-width:520px){.experiment-notebook .exp-actions button{flex:auto;min-height:44px}.experiment-notebook article{padding:6px}}
+.journey-dialog {width:min(720px,94vw);max-height:88dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:1px solid #8a9aab;border-radius:14px;padding:clamp(10px,2.4vw,22px);background:var(--panel-strong,Canvas);color:var(--text,CanvasText)}
+.journey-dialog::backdrop{background:rgb(10 25 50 / 45%)}
+.journey-dialog>button:first-child {float:right;min-height:40px;margin-bottom:8px}
+.journey-dialog>section{clear:both}
+.journey-dialog :focus-visible{outline:3px solid #168fbb;outline-offset:2px}
+.journey-dialog input,.journey-dialog svg{max-width:100%;box-sizing:border-box}
+.journey-dialog .gux-lab{position:static;width:auto;max-height:none;overflow:auto}
+@media(max-width:540px),(max-height:520px){.journey-dialog{width:98vw;max-width:98vw;max-height:96dvh}.journey-dialog button{min-height:44px}.journey-dialog input{font-size:16px}}

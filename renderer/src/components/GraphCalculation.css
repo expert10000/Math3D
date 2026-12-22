@@ -1,0 +1,10 @@
+.graph-calculation {display:grid;gap:.65rem;min-width:0;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
+.graph-calculation label {display:flex;gap:.4rem;align-items:center;min-width:0}
+.graph-calculation input:not([type=checkbox]) {flex:1;min-width:4em;font-family:monospace}
+.graph-calculation .calc-actions {display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.graph-calculation :is(input,select,button) {padding:.36rem;border-radius:.35rem;border:1px solid #8396aa}
+.graph-calculation button:not(:disabled),.graph-calculation summary {cursor:pointer}
+.calc-evidence {min-width:0;overflow-wrap:anywhere}
+.calc-evidence table {border-collapse:collapse;width:100%;font-size:13px}
+.calc-evidence :is(td,th) {padding:.4rem;text-align:left;vertical-align:top;border-bottom:1px solid #8396aa66;min-width:6rem}
+.calc-evidence code {white-space:normal}

@@ -73,6 +73,14 @@ run("native", "renderer", [
     "src/graph2d/regionStudy.test.ts",
     "src/graph2d/regionBoolean.test.ts",
     "src/graph2d/regionIntegrals.test.ts",
+    "src/graph2d/experimentJourney.test.ts",
+    "src/graph2d/experimentProjection.test.ts",
+    "src/graph2d/graphProjection.test.ts",
+    "src/kernel/experiment.test.ts",
+    "src/kernel/graphExecution.test.ts",
+    "src/math/journeyStudies.test.ts",
+    "src/projects/graphRevolutionStudy.test.ts",
+    "src/projects/scientificIsosurfaceMesh.test.ts",
     "src/services/sageOperationExecution.test.ts",
     "src/graph2d/curveTrace.test.ts",
     "src/graph2d/graph2dSampling",
@@ -103,7 +111,8 @@ if (process.argv.includes("--web")) {
     "--config",
     "playwright.kernel.config.ts",
     "--grep",
-    "GC-06|GC-10|GC-11|GC-12|GC-24",
+    // Include new numbered cases without maintaining a list of individual milestones.
+    "(?:GC-|GUX-|MK-I)[0-9]+",
     "--reporter=list",
   ]);
   manifest.web.status = manifest.runs.at(-1).status;

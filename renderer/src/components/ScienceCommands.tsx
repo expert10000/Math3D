@@ -12,6 +12,9 @@ const families = [
   ["Cartesian curl", "Curl"],
   ["Ring torus", "M3DTorusSweep"],
   ["Ring mesh", "M3DTorusMeshStudy"],
+  ["Ring profile", "M3DRingProfile"],
+  ["Rotation", "M3DRotationStudy"],
+  ["Real cubic", "M3DCubicStudy"],
 ];
 export function ScienceCommands({ insert }: { insert: (source: string) => void }) {
   const [state, setState] = useState("0"),

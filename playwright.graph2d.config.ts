@@ -10,6 +10,6 @@ export default defineConfig({
     { name: "pl-PL-Auckland", use: { locale: "pl-PL", timezoneId: "Pacific/Auckland" } }],
   webServer: [
     { command: "node apps/web/server/worker-proxy.cjs", url: "http://127.0.0.1:8787/api/worker/diagnostics", reuseExistingServer: false, timeout: 30_000 },
-    { command: "npm --prefix renderer run preview:web", url: "http://127.0.0.1:4173", reuseExistingServer: false, timeout: 30_000 },
+    { command: "npm --prefix renderer run preview:web -- --host 127.0.0.1", url: "http://127.0.0.1:4173", reuseExistingServer: false, timeout: 30_000 },
   ],
 });
