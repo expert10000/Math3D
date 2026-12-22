@@ -132,3 +132,32 @@ test("GUX-79–84 restore a selected component relation and candidate in a fresh
     await expect(target.getByTestId("containment-evidence")).toContainText("inside");
   } finally { await fresh.close(); }
 });
+
+test("MK-I146–149 GC-139–144 GUX-85–90 inspect, plot and replay a cavity offline",async({page,browser})=>{
+  const panel=await open(page,true);
+  await panel.getByLabel("Closed mesh fixture").selectOption("cavity");
+  await panel.getByText("Solid validity and shell volumes",{exact:true}).click();
+  const ui=panel.getByRole("region",{name:"Exact solid study"});
+  await ui.getByRole("button",{name:"Check solid validity"}).click();
+  await expect(ui.getByTestId("solid-result")).toContainText("Material volume 21");
+  await ui.getByRole("button",{name:/Shell 1 /}).click();
+  await expect(ui.getByTestId("shell-detail")).toContainText("cavity · depth 1 · parent 0");
+  await ui.getByRole("button",{name:"Plot shell volumes in Graph"}).click();
+  await expect(ui).toContainText("Shell volumes added to Graph");
+  const download=page.waitForEvent("download");
+  await ui.getByRole("button",{name:"Save solid study"}).click();
+  const buffer=await readFile(await (await download).path());
+  await ui.getByLabel("Solid pair budget").selectOption("1");
+  await ui.getByRole("button",{name:"Check solid validity"}).click();
+  await expect(ui.getByTestId("solid-result")).toContainText("unresolved");
+  await expect(ui.getByRole("button",{name:"Plot shell volumes in Graph"})).toBeDisabled();
+  const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+  try{
+    const target=await open(fresh);
+    await target.getByText("Solid validity and shell volumes",{exact:true}).click();
+    await fresh.context().setOffline(true);
+    await target.getByLabel("Reopen solid study").setInputFiles({name:"solid.json",mimeType:"application/json",buffer});
+    await expect(target.getByTestId("shell-detail")).toContainText("Shell 1 · cavity");
+    await expect(target.getByTestId("solid-result")).toContainText("Material volume 21");
+  }finally{await fresh.close()}
+});

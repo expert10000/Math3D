@@ -1,6 +1,6 @@
 # Math3D roadmap
 
-**21 December 2026 · Graph, Curves, native mathematics and Kernel Lab**
+**23 December 2026 · Graph, Curves, native mathematics and Kernel Lab**
 
 [Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
@@ -9,6 +9,17 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 **Integrated baseline** · [B01–B07, ending at #273](https://github.com/expert10000/Math3D/pull/273) brought all 54 source heads through MK-N158, MK-I141, GC-132 and GUX-78 into main at `634ddf43`. The PR ledger below preserves the earlier review snapshot. Check [Actions](https://github.com/expert10000/Math3D/actions) for qualification of a particular commit.
 
 **B08 candidate** · MK-N159–162, MK-I142–145, GC-133–138 and GUX-79–84 share [one mesh diagnostic study](mesh-geometric-diagnostics.md#b08-adjacency-and-containment). One integration PR carries the four tracks. Run focused tests during development, then the combined acceptance suite on the candidate. Keep one integration PR active, prepare the next defined work locally while CI runs and avoid per-track pushes. Verify the current head, reviews, deployments and predecessor checks before merging. Track documented macOS runner acquisition failures separately from iOS test failures. An unexecuted job cannot qualify a release.
+
+**B09 and B10 delivery** · Implement both batches locally before starting their GitHub workflows. Keep separate commits and one integration PR per batch. Publish in dependency order after B08. Preserve all hosted checks and allow only one active integration PR.
+
+### B09 · Exact predicates and solid validity
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N163–166 | Use a common binary lattice for determinant signs. Reject nonmanifold fans and improper intersections. Require two agreeing rays per shell relation and alternating orientation. Sum exact signed volume numerators. A one-ULP gap stays separate, a box with a cavity measures 21 and a partial search withholds volume. |
+| MK-I146–149 | Check the selected indexed source, adjust or cancel the budget, inspect failing faces and select a shell to inspect its parent, orientation role and Euler data. |
+| GC-139–144 | Draw signed shell bars around zero, select by source ID, label units and cavity sign, export CSV, publish a point series and disable publication for invalid or unresolved results. |
+| GUX-85–90 | Version the study, encode exact source bytes, retain the budget and selection, recompute on import, reject altered or mismatched live data and restore a cavity offline. |
 
 ## What to try
 
