@@ -103,3 +103,17 @@ test("scientific programs and reports use typed native receipts without a fronte
   assert.equal(value("LinearSolve[{{2,1},{1,2}},{1,0}]").precision, "exact");
   assert.equal(value("M3DReport[Plot3D[x*y,{x,0,1},{y,0,1}]]").evidence.commonSamples, 49);
 });
+test("MK-N159–162 CLI preserves strategy, shared edge and incomplete evidence", () => {
+  const run = (settings) => cli(["--evaluate",
+    "M3DMeshDiagnostics[{0,0,0,1,0,0,0,1,0,1,1,0},{0,1,2,1,3,2},{" + settings + "}]",
+  ]).record.result.value;
+  const sweep = run("10000,0,0"), bvh = run("10000,1,1");
+  assert.equal(sweep.data.strategy, "sweep");
+  assert.equal(sweep.data.containment, false);
+  assert.equal(bvh.data.strategy, "bvh");
+  assert.equal(bvh.data.method, bvh.evidence.method);
+  assert.deepEqual(bvh.data.pairs, sweep.data.pairs);
+  assert.deepEqual(bvh.data.pairs[0].sharedVertices, [1,2]);
+  assert.equal(bvh.data.pairs[0].classification, "expected");
+  assert.equal(run("1,1,1").data.complete, false);
+});

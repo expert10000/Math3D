@@ -1,3 +1,9 @@
+import { filteredPair, OrientationFilter, predicateMethod, type PredicateEvidence } from "./meshGeometryPredicates";
+import { visitGeometryPairs, type GeometryStrategy } from "./meshGeometryHierarchy";
+import { componentProbes, probeMethod } from "./meshGeometryContainment";
+export { predicateMethod, type PredicateEvidence } from "./meshGeometryPredicates";
+export { probeMethod, type ComponentRelation } from "./meshGeometryContainment";
+export type { GeometryStrategy } from "./meshGeometryHierarchy";
 import { meshInput, type MeshInput } from "./closedMesh";
 import { closedMeshBytes } from "./closedMeshReference";
 import { sha256Checksum } from "./documentIdentity";
@@ -139,10 +145,7 @@ function components(faces:Face[],scale:number,signal?:AbortSignal){
   }
   return {list,ids};
 }
-export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:AbortSignal){
-  signal?.throwIfAborted();
-  const mesh=meshInput(input);
-  if(!Number.isSafeInteger(budget)||budget<1||budget>maxGeometryPairs)throw Error("Invalid geometric pair budget");
+function prepareGeometry(mesh:MeshInput,signal?:AbortSignal){
   const frame=meshGeometryFrame(mesh),eps=geometryTolerance;
   const faces:Face[]=Array.from({length:mesh.indices.length/3},(_,id)=>{
     if(id%256===0)signal?.throwIfAborted();
@@ -151,6 +154,13 @@ export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:Abort
     return {id,vertices:mesh.indices.slice(3*id,3*id+3),points,lo,hi,degenerate:normal(points,eps)===null};
   });
   const {list,ids}=components(faces,frame.scale,signal);
+  return {frame,eps,faces,list,ids};
+}
+export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:AbortSignal){
+  signal?.throwIfAborted();
+  const mesh=meshInput(input);
+  if(!Number.isSafeInteger(budget)||budget<1||budget>maxGeometryPairs)throw Error("Invalid geometric pair budget");
+  const {frame,eps,faces,list,ids}=prepareGeometry(mesh,signal);
   const order=[...faces].sort((a,b)=>a.lo[0]-b.lo[0]||a.id-b.id),counts=zeroCounts(),issues:GeometryIssue[]=[];
   let examined=0,pruned=0,excludedAdjacency=0,candidatePairs=0,separated=0,exhausted=false;
   outer:for(let i=0;i<order.length;i++){
@@ -179,3 +189,107 @@ export function diagnoseMeshGeometry(input:SliceMesh,budget=100000,signal?:Abort
   return {method:geometryMethod,meshChecksum:sha256Checksum(closedMeshBytes(mesh)),frame,tolerance:eps,budget,faceCount:faces.length,totalPairs,examined,pruned,excludedAdjacency,candidatePairs,separated,unvisitedPairs:totalPairs-pruned-excludedAdjacency-candidatePairs,complete:!exhausted,degenerateFaces,counts,issueCount,issues,truncated:issues.length<issueCount,components:list};
 }
 export type MeshGeometryReport=ReturnType<typeof diagnoseMeshGeometry>;
+
+export const advancedGeometryMethod = "mesh-adjacency-geometry/2" as const;
+export type AdvancedGeometryOptions = {
+  budget?: number;
+  strategy?: GeometryStrategy;
+  containment?: boolean;
+};
+export type AdvancedGeometryIssue = GeometryIssue & {
+  sharedVertices: number[];
+  adjacency: "none" | "vertex" | "edge" | "duplicate";
+};
+export type AdvancedGeometryPair = Omit<AdvancedGeometryIssue,"classification"> & {
+  classification: TriangleRelation | "expected";
+};
+
+const pairOrder = (a: AdvancedGeometryPair,b: AdvancedGeometryPair) => a.faceA-b.faceA || a.faceB-b.faceB;
+// Keep the same lowest source IDs under either traversal, even when evidence
+// exceeds the row cap. Sorting and trimming in batches bounds working memory.
+function retain<T extends AdvancedGeometryPair>(rows: T[], row: T) {
+  rows.push(row);
+  if (rows.length === 2*maxGeometryIssues) rows.sort(pairOrder).length = maxGeometryIssues;
+}
+function finish<T extends AdvancedGeometryPair>(rows: T[]) {
+  rows.sort(pairOrder);
+  if (rows.length > maxGeometryIssues) rows.length = maxGeometryIssues;
+}
+
+export function diagnoseMeshGeometryAdvanced(
+  input: SliceMesh, options: AdvancedGeometryOptions = {}, signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  const {budget=100000,strategy="bvh",containment=true} = options;
+  if (!Number.isSafeInteger(budget) || budget<1 || budget>maxGeometryPairs)
+    throw Error("Invalid geometric pair budget");
+  if (strategy !== "sweep" && strategy !== "bvh") throw Error("Invalid geometry strategy");
+  if (typeof containment !== "boolean") throw Error("Invalid containment setting");
+  const mesh = meshInput(input), {frame,eps,faces,list,ids} = prepareGeometry(mesh,signal);
+  const triangles = faces.map(f => geometryTriangle(mesh,f.id));
+  const counts = zeroCounts(), issues: AdvancedGeometryIssue[] = [], pairs: AdvancedGeometryPair[] = [];
+  const conflicts = new Set<number>(), filter = new OrientationFilter(frame.scale,eps);
+  let expectedAdjacency = 0, separated = 0;
+  function classify(faceA: number,faceB: number,shared: number[],f: OrientationFilter) {
+    const a = faces[faceA], b = faces[faceB];
+    if (a.degenerate || b.degenerate) return "unresolved";
+    if (shared.length === 3) return "coplanar-overlap";
+    const relation = filteredPair(triangles[faceA],triangles[faceB],
+      shared.map(i => triangles[faceA][a.vertices.indexOf(i)]),f);
+    // Strict sidedness alone can describe a crossing whose common interval
+    // is shorter than tolerance. A length check may veto, never create, it.
+    if (relation === "crossing" && classifyTrianglePair(a.points,b.points,eps) !== "crossing")
+      return "unresolved";
+    return relation;
+  }
+  const traversal = visitGeometryPairs(faces,strategy,budget,eps,(faceA,faceB) => {
+    const componentA = ids[faceA], componentB = ids[faceB];
+    const sharedVertices = [...new Set(faces[faceA].vertices.filter(v => faces[faceB].vertices.includes(v)))]
+      .sort((a,b) => a-b);
+    const adjacency = (["none","vertex","edge","duplicate"] as const)[sharedVertices.length];
+    const classification = classify(faceA,faceB,sharedVertices,filter);
+    const pair = {id:faceA+"/"+faceB,faceA,faceB,componentA,componentB,sharedVertices,adjacency,classification};
+    retain(pairs,pair);
+    if (classification === "separated") { separated++; return; }
+    if (classification === "expected") {
+      expectedAdjacency++;
+      if (componentA === componentB) return;
+      // Two edge-connected components can still be pinched at one vertex.
+    } else {
+      counts[classification]++;
+      list[componentA].counts[classification]++;
+      if (componentB !== componentA) list[componentB].counts[classification]++;
+      retain(issues,{...pair,classification});
+    }
+    conflicts.add(componentA);
+    conflicts.add(componentB);
+  },signal);
+  finish(pairs);
+  finish(issues);
+  const issueCount = Object.values(counts).reduce((a,b) => a+b,0);
+  const pairsTruncated = pairs.length < traversal.candidatePairs;
+
+  // Audit a bounded deterministic prefix in source order. The exact column
+  // refers to binary64 input rationals, not to an idealized source surface.
+  const predicates: PredicateEvidence[] = [];
+  let predicatesTruncated = pairsTruncated;
+  for (const pair of pairs) {
+    signal?.throwIfAborted();
+    if (predicates.length === maxGeometryIssues) { predicatesTruncated = true; break; }
+    let index = 0;
+    const audit = new OrientationFilter(frame.scale,eps,(kind,filtered,exact) => {
+      if (predicates.length === maxGeometryIssues) { predicatesTruncated = true; return; }
+      predicates.push({id:pair.id+"#"+index++,pairId:pair.id,kind,filtered,exact});
+    });
+    classify(pair.faceA,pair.faceB,pair.sharedVertices,audit);
+  }
+  const probes = componentProbes(mesh,triangles,list,ids,conflicts,traversal.complete,
+    containment,filter,maxGeometryIssues,signal);
+  const degenerateFaces = faces.filter(f => f.degenerate).map(f => f.id);
+  return {method:advancedGeometryMethod,predicateMethod,probeMethod,strategy,containment,
+    meshChecksum:sha256Checksum(closedMeshBytes(mesh)),frame,tolerance:eps,budget,faceCount:faces.length,
+    ...traversal,excludedAdjacency:0,expectedAdjacency,separated,degenerateFaces,counts,issueCount,
+    issues,truncated:issues.length < issueCount,components:list,pairs,pairsTruncated,
+    predicates,predicatesTruncated,...probes};
+}
+export type AdvancedGeometryReport = ReturnType<typeof diagnoseMeshGeometryAdvanced>;
