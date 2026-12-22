@@ -35,6 +35,7 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DRingSection | M3DRingSection[R,r,h] | science | — |  | executable example |
 | native.v1.M3DConvergenceStudy | M3DConvergenceStudy[R,r,h] | science | — |  | executable example |
 | native.v1.M3DMeshSection | M3DMeshSection[R,r,h] | science | — |  | executable example |
+| native.v1.M3DSolidBoolean | M3DSolidBoolean[positionsA,indicesA,positionsB,indicesB,{op,budget}] | science | — |  | executable example |
 | native.v1.M3DSolidValidity | M3DSolidValidity[positions,indices,budget] | science | — |  | executable example |
 | native.v1.M3DMeshDiagnostics | M3DMeshDiagnostics[positions,indices,{budget,bvh,containment}] | science | — |  | executable example |
 | native.v1.M3DMeshGeometry | M3DMeshGeometry[positions,indices,budget] | science | — |  | executable example |
