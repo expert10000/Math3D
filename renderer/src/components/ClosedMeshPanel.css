@@ -1,0 +1,7 @@
+.closed-mesh-study { margin-block: .6rem; padding: .6rem; border: 1px solid var(--panel-border, currentColor); border-radius: .45rem; min-width: 0; }
+.closed-mesh-study > summary { cursor: pointer; font-weight: 600; }
+.closed-mesh-study label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
+.closed-mesh-study label input[type=range] { flex: 1; min-width: 90px; }
+.closed-mesh-study dl { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:.4rem; }
+.closed-mesh-study dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.closed-mesh-study table { width:100%; overflow-wrap:anywhere; }
