@@ -73,3 +73,14 @@ it("GC-169–174 GUX-115–120 links original route vertices and verifies distan
   p.result.report.path.reverse();
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-175–180 GUX-121–126 validates pinned fields and the convergence history", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "Harmonic", source: 1, target: 7 });
+  v.selection = { series: 2, trace: 0, point: 1 };
+  expect(graphRows(seriesFor(v.result)[2]).at(-1)?.y).toBeLessThan(1e-9);
+  expect(meshStudyCsv(v)).toContain("zero_pin,unit_pin,conductance,relative_residual");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.recipe.source = 0;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});

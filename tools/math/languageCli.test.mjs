@@ -156,3 +156,9 @@ test("MK-N183–186 returns an edge path with original indices", () => {
   assert.equal(v.data.length,Math.SQRT2);
   assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N187–190 solves two pinned values with balanced endpoint flux",()=>{
+ const v=cli(["--evaluate","M3DMeshHarmonic[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}]"]).record.result.value;
+ assert.deepEqual(v.data.potential,[0.5,0,1]);
+ assert.equal(v.data.conductance,0.25);
+ assert.equal(v.data.method,v.evidence.method);
+});

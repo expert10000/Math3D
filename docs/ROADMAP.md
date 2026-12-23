@@ -23,6 +23,17 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 In **Graph → Study → Sections → Closed mesh volume check → Box → Indexed mesh studies**, choose **Path**, start 1 and end 3. Expect 1 → 0 → 3, length 5 and chord √13. Edge routes bound the intrinsic distance from above. The chord bounds it from below. Both bounds depend on the input geometry. This study uses the same validated manifold surface as Curvature.
 
+### B15 · Harmonic fields between two pins
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N187–190 | Assemble the cotangent stiffness operator, eliminate two pins, solve the free system by diagonally preconditioned conjugate gradients and check flux balance against energy. Verify scale invariance, reversed endpoints and a known square. |
+| MK-I170–173 | Select the zero and unit pins, inspect conductance, imbalance and convergence, and flag overshoot. Reject equal or disconnected pins. |
+| GC-175–180 | Plot potential, integrated flux and solver residual history. Inspect free vertices, export the two constraints and withhold incomplete Graph series. |
+| GUX-121–126 | Retain settings, fields, convergence history and selection. Recompute offline, reject a changed pin and clear stale values after editing. |
+
+Choose **Harmonic** on the periodic torus, set end vertex 23 and swap endpoints. Vertex 23 becomes the zero pin. Vertex 0 becomes the unit pin. At unit sheet conductivity, the quadratic energy equals conductance for this unit voltage difference. Components without pins have no assigned field. Negative cotangent weights can give values outside the pin range, which are retained. The solver allows up to 4,096 iterations and verifies the final relative residual against 10⁻⁹.
+
 ## B11–B13 integration
 
 The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
@@ -271,6 +282,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N175–178 · MK-I158–161 · GC-157–162 · GUX-103–108 (B12) | Discrete differential geometry | Verify curvature, scale laws and boundary terms. |
 | MK-N179–182 · MK-I162–165 · GC-163–168 · GUX-109–114 (B13) | Surface PDEs and spectral geometry | Check eigenpairs, heat mass and energy. |
 | MK-N183–186 · MK-I166–169 · GC-169–174 · GUX-115–120 (B14) | Edge shortest paths | Compare chord and route, preserve original IDs and missing samples. |
+| MK-N187–190 · MK-I170–173 · GC-175–180 · GUX-121–126 (B15) | Harmonic potentials | Verify pinned values, free residual, flux balance and conductance. |
 
 ## Kernel foundations
 

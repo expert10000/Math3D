@@ -18,6 +18,24 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Harmonic") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="mesh-harmonic">
+          Vertex {r.source} at 0 V · vertex {r.target} at 1 V · conductance {r.conductance.toPrecision(6)} S
+        </p>
+        <p>
+          Energy ∑ wᵢⱼ(ΔV)² = {r.energy.toPrecision(6)} · flux imbalance {r.balance.toExponential(2)} A ·{" "}
+          {r.iterations} iterations · relative residual {r.relative.toExponential(2)}
+        </p>
+        <small>
+          Unit sheet conductivity. Unpinned components have no assigned potential ({r.unpinned} vertices).{" "}
+          {r.negativeWeights} negative weights · {r.overshoot} samples outside the pin range.
+        </small>
+      </>
+    );
+  }
   if (result.mode === "Path") {
     const r = result.report;
     return (
@@ -311,7 +329,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         locked,
         file,
         recipe:
-          mode === "Path"
+          mode === "Path" || mode === "Harmonic"
             ? { mode, ...vertexPair }
             : mode === "Heat"
               ? {
@@ -363,9 +381,11 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
-        {mode === "Path" && (
+        {(mode === "Path" || mode === "Harmonic") && (
           <fieldset disabled={busy}>
-            <legend>Endpoints · zero-based vertex IDs</legend>
+            <legend>
+              {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
+            </legend>
             <label>
               Start vertex{" "}
               <input
