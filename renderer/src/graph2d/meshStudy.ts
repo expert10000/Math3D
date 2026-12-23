@@ -1,22 +1,49 @@
+import { meshHeat } from "../../../packages/core/src/meshHeat";
 import { discreteSurface } from "../../../packages/core/src/discreteSurface";
 import { meshHomology } from "../../../packages/core/src/meshHomology";
 import { meshInput, type MeshInput } from "../../../packages/core/src/closedMesh";
 import type { SliceMesh } from "../../../packages/core/src/planeSlice";
 import { encodeOperand, decodeOperand, packStudy, unpackStudy } from "./solidStudy";
-export const modes = ["Topology", "Curvature"] as const;
+export const modes = ["Topology", "Curvature", "Heat"] as const;
 export type Mode = (typeof modes)[number];
-export type Recipe = { mode: Mode };
+export type Recipe = { mode: "Topology" | "Curvature" } | { mode: "Heat"; source: number; time: number };
 export type Sample = { id: number; value: number | null };
 export type Series = { vertex?: boolean; label: string; unit: string; points: Sample[] };
 export type Selection = { trace: number; series: number; point: number };
 function compute(mesh: MeshInput, recipe: Recipe) {
   if (!recipe || !modes.includes(recipe.mode)) throw Error("Unknown mesh study");
+  if (recipe.mode === "Heat")
+    return { mode: "Heat" as const, report: meshHeat(mesh, [recipe.source, recipe.time]) };
   if (recipe.mode === "Curvature") return { mode: "Curvature" as const, report: discreteSurface(mesh) };
   return { mode: "Topology" as const, report: meshHomology(mesh) };
 }
 export type Result = ReturnType<typeof compute>;
 export type MeshStudy = { mesh: MeshInput; recipe: Recipe; result: Result; selection: Selection };
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "Heat") {
+    const r = result.report;
+    const field = (label: string, unit: string, values: number[]): Series => ({
+      label,
+      unit,
+      vertex: true,
+      points: r.ids.map((id, i) => ({ id, value: values[i] })),
+    });
+    return [
+      field("Heat density at t=" + r.time + " from vertex " + r.source, "1/u²", r.values),
+      {
+        label: "Eigenvalue by mode",
+        unit: "1/u²",
+        points: r.modes.map((m, id) => ({ id, value: m.lambda })),
+      },
+      { label: "Mass by time", unit: "mass", points: r.history.map((h) => ({ id: h.time, value: h.total })) },
+      {
+        label: "Squared L2 norm by time",
+        unit: "1/u²",
+        points: r.history.map((h) => ({ id: h.time, value: h.energy })),
+      },
+      ...r.modes.map((m, i) => field("Eigenmode " + i + " · λ=" + m.lambda.toPrecision(6), "1/u", m.values)),
+    ];
+  }
   if (result.mode === "Curvature") {
     const field = (
       key: "defect" | "area" | "gaussian" | "meanMagnitude",
@@ -50,6 +77,7 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
+  if (result.mode === "Heat") return [{ name: "Full mesh", path: [] as number[] }];
   const r = result.report;
   return [
     { name: "Full mesh", path: [] as number[] },
@@ -79,9 +107,12 @@ export function meshStudyCsv(study: MeshStudy) {
   const { result, selection } = study,
     r = result.report;
   const series = seriesFor(result)[selection.series];
+  const extra =
+    result.mode === "Heat" ? [result.report.source, result.report.time, result.report.maxResidual] : [];
   return (
     [
-      "method,source,series,unit,id,value,status",
+      "method,source,series,unit,id,value,status" +
+        (extra.length ? ",impulse_vertex,time,max_relative_residual" : ""),
       ...series.points.map(({ id, value }) =>
         [
           r.method,
@@ -91,6 +122,7 @@ export function meshStudyCsv(study: MeshStudy) {
           id,
           value,
           value === null ? "unavailable" : "measured",
+          ...extra,
         ].join(","),
       ),
     ].join("\r\n") + "\r\n"

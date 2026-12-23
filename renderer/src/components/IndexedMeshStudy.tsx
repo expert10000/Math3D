@@ -18,6 +18,29 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Heat") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="mesh-heat">
+          Vertex {r.source} · t = {r.time} · mass {r.total.toPrecision(8)} · squared L² norm{" "}
+          {r.energy.toPrecision(6)}
+        </p>
+        <p>
+          {r.zeroCount} zero modes · spectral gap {r.gap.toPrecision(6)} · maximum relative residual{" "}
+          {r.maxResidual.toExponential(2)} · orthogonality error {r.orthogonality?.toExponential(2)}
+        </p>
+        <p>
+          Minimum density {r.minimum.toPrecision(5)} · {r.negativeWeights} negative weights.{" "}
+          {r.minimum < 0 && "Negative samples are retained."}
+        </p>
+        <small>
+          Zero normal flux. Eigenmodes are mass-normalized. Repeated eigenvalues allow different bases. Use
+          the series menu to compare eigenvalues, modes or diffusion over time.
+        </small>
+      </>
+    );
+  }
   if (result.mode === "Curvature") {
     const r = result.report;
     return (
@@ -257,12 +280,26 @@ function Plot({ series, index, select }: { series: Series; index: number; select
 export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
   const { study, set, busy, reset, stop, start, message, tell, attempt } = useStudy<MeshStudy>(source);
   const [mode, choose] = useState<Mode>("Topology");
+  const [impulse, sourceId] = useState("0"),
+    [time, setTime] = useState("0.25");
   const run = (file?: File) =>
     start(
       () => new WorkerFactory(),
-      { source, locked, file, recipe: { mode } },
+      {
+        source,
+        locked,
+        file,
+        recipe:
+          mode === "Heat"
+            ? { mode, source: impulse === "" ? NaN : Number(impulse), time: time === "" ? NaN : Number(time) }
+            : { mode },
+      },
       (v) => {
         choose(v.recipe.mode);
+        if (v.recipe.mode === "Heat") {
+          sourceId(String(v.recipe.source));
+          setTime(String(v.recipe.time));
+        }
         tell(file ? "Archive recomputed. Run again to use the current mesh." : "Current source measured");
       },
     );
@@ -295,6 +332,37 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
+        {mode === "Heat" && (
+          <fieldset disabled={busy}>
+            <legend>Unit heat impulse · up to 64 used vertices</legend>
+            <label>
+              Heat source vertex{" "}
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={impulse}
+                onChange={(e) => {
+                  reset();
+                  sourceId(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Diffusion time{" "}
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={time}
+                onChange={(e) => {
+                  reset();
+                  setTime(e.target.value);
+                }}
+              />
+            </label>
+          </fieldset>
+        )}
         <button type="button" disabled={busy} onClick={() => run()}>
           Run mesh study
         </button>
