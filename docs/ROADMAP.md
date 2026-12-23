@@ -8,7 +8,7 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 **Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
-**Next batches** · Prepare B11 and B12 locally before starting new PR workflows. Only one combined integration PR is active at a time. B13 follows in dependency order. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
+**Next batches** · Prepare B11, B12 and B13 locally as a group before starting the PR sequence. Only one combined integration PR is active at a time. Integrate B11, then B12, then B13. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
 
 ### B11 · Mesh topology and homology
 
