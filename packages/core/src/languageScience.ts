@@ -162,6 +162,8 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   if (planeCommands.has(head)) {
     const data = planeCommand(source, signal);
+    if (head === "M3DSolidBoolean" && typeof data === "object" && data && "sources" in data && "operation" in data)
+      return result(data, {method:data.method, status:data.status, convention:"regularized material interiors, zero-based operand face IDs and rounded output"});
     if (head === "M3DSolidValidity" && typeof data === "object" && data && "exactVolume" in data)
       return result(data, {method:data.method, status:data.status, convention:"exact binary64 input, outward material, inward cavity, volume in cubic units"});
     if (head === "M3DMeshDiagnostics" && typeof data === "object" && data !== null && "predicateMethod" in data) {

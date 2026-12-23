@@ -33,14 +33,19 @@ export function integerGrid(positions: number[]) {
   for (let i = 0; i < coords.length; i += 3) points.push([coords[i], coords[i + 1], coords[i + 2]]);
   return { points, exponent };
 }
-// Keep the leading bits of both operands before converting a rational
-// measurement to its display value. Exact predicates never use this path.
+// Round once to binary64, including subnormals and ties to even. Rounding
+// numerator and denominator separately can move a shared cut by one ULP.
 export function displayRatio(n: bigint, d: bigint, exponent: number) {
   if (!n) return 0;
   const abs = n < 0n ? -n : n;
-  const a = Math.max(0, abs.toString(2).length - 60),
-    b = Math.max(0, d.toString(2).length - 60);
-  const q = Number(abs >> BigInt(a)) / Number(d >> BigInt(b)),
-    e = exponent + a - b;
-  return (n < 0n ? -q : q) * 2 ** Math.max(e, -1022) * 2 ** Math.min(0, e + 1022);
+  let top = abs.toString(2).length - d.toString(2).length;
+  if (top <= 0 && (abs << BigInt(-top)) < d) top--;
+  else if (top > 0 && abs < (d << BigInt(top))) top--;
+  const unit = Math.max(-1074, exponent + top - 52);
+  const a = abs << BigInt(Math.max(0, exponent - unit));
+  const b = d << BigInt(Math.max(0, unit - exponent));
+  let m = a / b;
+  const twice = 2n * (a % b);
+  if (twice > b || (twice === b && (m & 1n))) m++;
+  return Number(n < 0n ? -m : m) * 2 ** unit;
 }

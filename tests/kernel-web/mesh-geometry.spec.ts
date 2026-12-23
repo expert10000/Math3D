@@ -161,3 +161,49 @@ test("MK-I146–149 GC-139–144 GUX-85–90 inspect, plot and replay a cavity o
     await expect(target.getByTestId("solid-result")).toContainText("Material volume 21");
   }finally{await fresh.close()}
 });
+
+test("MK-I150–153 GC-145–150 GUX-91–96 link a Boolean face, export the mesh and replay both operands offline",async({page,browser})=>{
+  const panel=await open(page,true);
+  await panel.getByText("Mesh Boolean operations",{exact:true}).click();
+  const ui=panel.getByRole("region",{name:"Boolean mesh study"});
+  const execute=ui.getByRole("button",{name:"Run Boolean operation"});
+  await ui.getByRole("combobox",{name:"Boolean operation",exact:true}).selectOption("intersection");
+  await execute.click();
+  await expect(ui.getByTestId("boolean-result")).toContainText("intersection · valid · 7.5");
+  await ui.getByLabel("Output face").selectOption("2");
+  const source=await ui.getByTestId("face-lineage").innerText();
+  await expect(ui.locator('[data-face-id="2"]')).toHaveCount(1);
+  await ui.getByRole("button",{name:"Plot Boolean volumes in Graph"}).click();
+  await expect(ui).toContainText("Boolean volumes added to Graph");
+  async function download(name:string){
+    const waiting=page.waitForEvent("download");
+    await ui.getByRole("button",{name}).click();
+    return readFile(await (await waiting).path());
+  }
+  const mesh=JSON.parse((await download("Download indexed result")).toString());
+  expect(mesh.indices.length).toBeGreaterThan(0);
+  expect((await download("Download Boolean CSV")).toString()).toContain("24,24,7.5,");
+  const buffer=await download("Save Boolean study");
+  await ui.getByRole("combobox",{name:"Operand B",exact:true}).selectOption("Disjoint box");
+  await expect(ui.getByTestId("boolean-result")).toHaveCount(0);
+  await execute.click();
+  await expect(ui.getByTestId("boolean-result")).toContainText("empty · 0");
+  await expect(ui.getByRole("button",{name:"Download indexed result"})).toHaveCount(0);
+  await ui.getByLabel("Boolean pair budget").selectOption("1");
+  await execute.click();
+  await expect(ui.getByTestId("boolean-result")).toContainText("withheld");
+  await expect(ui.getByRole("button",{name:"Plot Boolean volumes in Graph"})).toBeDisabled();
+  const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+  try{
+    const target=await open(fresh);
+    await target.getByText("Mesh Boolean operations",{exact:true}).click();
+    await fresh.context().setOffline(true);
+    const input=target.getByLabel("Reopen Boolean study");
+    await input.setInputFiles({name:"ops.json",mimeType:"application/json",buffer});
+    await expect(target.getByTestId("face-lineage")).toHaveText(source);
+    await expect(target.getByTestId("boolean-result")).toContainText("intersection · valid · 7.5");
+    await input.setInputFiles({name:"bad.json",mimeType:"application/json",buffer:Buffer.from("{}")});
+    await expect(target.getByRole("region",{name:"Boolean mesh study"})).toContainText("checksum mismatch");
+    await expect(target.getByTestId("face-lineage")).toHaveText(source);
+  }finally{await fresh.close()}
+});

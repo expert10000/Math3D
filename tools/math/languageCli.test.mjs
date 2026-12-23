@@ -123,3 +123,11 @@ test("MK-N163–166 checks indexed tetrahedron validity and signed volume", () =
   assert.equal(r.data.volume, 1/6);
   assert.equal(r.evidence.method, r.data.method);
 });
+test("MK-N167–170 preserves empty subtraction as a measured result", () => {
+  const mesh = "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}";
+  const r = cli(["--evaluate", "M3DSolidBoolean[" + mesh + "," + mesh + ",{2,10000}]"]).record.result.value;
+  assert.equal(r.data.status, "empty");
+  assert.equal(r.data.volume, 0);
+  assert.equal(r.data.mesh, null);
+  assert.equal(r.data.operation, "difference");
+});

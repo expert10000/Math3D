@@ -470,3 +470,4 @@ export * from "./closedMesh";
 export * from "./closedMeshReference";
 export * from "./meshGeometry";
 export * from "./solidValidity";
+export * from "./solidBoolean";
