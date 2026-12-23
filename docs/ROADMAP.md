@@ -6,11 +6,20 @@
 
 A plane through a torus can cut two separate disks, a ring with a hole, or a single circle of contact. The current work lets you follow those changes across a spatial view, Graph and a saved project. The integrated baseline extends those cuts into uniform and adaptive volume profiles, then compares midpoint and signed tetrahedral volume on indexed meshes and runs bounded nonadjacent geometric diagnostics.
 
-**Integrated baseline** · [B01–B07, ending at #273](https://github.com/expert10000/Math3D/pull/273) brought all 54 source heads through MK-N158, MK-I141, GC-132 and GUX-78 into main at `634ddf43`. The PR ledger below preserves the earlier review snapshot. Check [Actions](https://github.com/expert10000/Math3D/actions) for qualification of a particular commit.
+**Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
-**B08 candidate** · MK-N159–162, MK-I142–145, GC-133–138 and GUX-79–84 share [one mesh diagnostic study](mesh-geometric-diagnostics.md#b08-adjacency-and-containment). One integration PR carries the four tracks. Run focused tests during development, then the combined acceptance suite on the candidate. Keep one integration PR active, prepare the next defined work locally while CI runs and avoid per-track pushes. Verify the current head, reviews, deployments and predecessor checks before merging. Track documented macOS runner acquisition failures separately from iOS test failures. An unexecuted job cannot qualify a release.
+**Next batches** · Prepare B11 and B12 locally before starting new PR workflows. Only one combined integration PR is active at a time. B13 follows in dependency order. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
 
-**B09 and B10 delivery** · Implement both batches locally before starting their GitHub workflows. Keep separate commits and one integration PR per batch. Publish in dependency order after B08. Preserve all hosted checks and allow only one active integration PR.
+### B11 · Mesh topology and homology
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N171–174 | Index the triangle complex, classify edge incidence and vertex links, extract boundary loops and orientation, reduce triangle boundaries over ℤ/2 and return actual H1 cycles. Torus Betti numbers are (1,2,1). An open tube has two boundary loops and one generator. |
+| MK-I154–157 | Use the selected source or a torus or tube fixture, inspect component invariants, rotate the wireframe, and highlight a selected cycle by source vertex ID. |
+| GC-151–156 | Plot Betti numbers by dimension and Euler characteristic by component, select samples, link cycle paths, export CSV and publish point series. |
+| GUX-97–102 | Version the study, store source bytes, retain selections, replay independently of the current fixture, reject tampering and restore in a fresh offline client. |
+
+Run **Graph → Study → Sections → Closed mesh volume check → Periodic torus → Indexed mesh studies → Run mesh study**. The native command `M3DMeshTopology[{0,0,0,1,0,0,0,1,0},{0,1,2}]` describes a disk. Connectivity ignores unused vertices and geometric embedding. The search accepts at most 4,096 faces and two million elimination steps and displays up to 64 homology representatives. Nonmanifold components retain mod-2 homology but have no genus or boundary-loop claim.
 
 ### B09 · Exact predicates and solid validity
 
@@ -200,7 +209,7 @@ The convergence test covers 54 combinations of two solids, three normals, three 
 
 ## Future batches
 
-The first four rows landed in B05–B07. B08 is the combined candidate. Live external engines and installed devices require separate qualification.
+These studies landed in B05–B10. Live external engines and installed devices require separate qualification.
 
 | Proposed range | Scientific question | Acceptance before advancing |
 |---|---|---|
@@ -208,9 +217,12 @@ The first four rows landed in B05–B07. B08 is the combined candidate. Live ext
 | MK-N147–150 · MK-I130–133 · GC-115–120 · GUX-61–66 (review: #254–257) | Can arbitrary closed meshes support volume checks? Compare oriented triangle volume with slice integration. | A known box passes under translation and rotation. An open shell, invalid winding or non-manifold edge blocks certification. Reopen from archived mesh bytes. |
 | MK-N151–154 · MK-I134–137 · GC-121–126 · GUX-67–72 (review: #258–261) | How reproducible are the results across clients and providers? | Compare native, optional Sage and Wolfram results per quantity. Repeat installed offline transfer on Windows and Android. Preserve disagreement and missing evidence. |
 | MK-N155–158 · MK-I138–141 · GC-127–132 · GUX-73–78 (review: #262–265) | Can topologically valid meshes be checked for geometric intersections? | Bound pair enumeration, distinguish excluded adjacency and unresolved contacts, inspect offending faces, retain snapshot provenance and replay exact mesh bytes without certifying an incomplete search. |
-| MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (B08 candidate) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
+| MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 (B08) | Can adjacency-aware and hierarchical diagnostics identify geometric validity prerequisites and nested components? | Verify expected shared simplex, filtered predicates, equivalent candidate sets, withheld ambiguous containment and replay. |
 | MK-N163–166 · MK-I146–149 · GC-139–144 · GUX-85–90 (B09) | Can a bounded exact search check shell orientation and cavity nesting? | Preserve exact determinant signs, withhold incomplete volumes and replay the selected shell. |
 | MK-N167–170 · MK-I150–153 · GC-145–150 · GUX-91–96 (B10) | Can the checked shells produce reusable Boolean meshes? | Recheck rounded output, preserve face provenance, and distinguish zero volume from unavailable evidence. |
+| MK-N171–174 · MK-I154–157 · GC-151–156 · GUX-97–102 (B11) | Mesh topology and homology | Verify cycles against source edges and Euler identities. |
+| MK-N175–178 · MK-I158–161 · GC-157–162 · GUX-103–108 (B12) | Discrete differential geometry | Verify curvature, scale laws and boundary terms. |
+| MK-N179–182 · MK-I162–165 · GC-163–168 · GUX-109–114 (B13) | Surface PDEs and spectral geometry | Check eigenpairs, heat mass and energy. |
 
 ## Kernel foundations
 
