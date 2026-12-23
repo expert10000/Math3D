@@ -8,7 +8,11 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 **Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
-**Next batches** · Prepare B11 and B12 locally before starting new PR workflows. Only one combined integration PR is active at a time. B13 follows in dependency order. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
+## Next batch
+
+The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
+
+Prepare two batches locally before starting new PR workflows. Only one combined integration PR is active at a time. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
 
 ### B11 · Mesh topology and homology
 
@@ -99,9 +103,9 @@ M3DSectionSweep[Torus[3,1],{0,0,1},{-2,2,0.125}]
 
 The plane satisfies unit(normal) · position = signed distance. Reversing both signs keeps the plane. For the sphere above the reference area is 5π. Closed, disjoint or nested simple loops admit an even–odd area. Open or ambiguous sections withhold total area. Mesh tangencies, narrow components and intermediate topology changes can be missed. Geometry uses the local object definition. Raw indexed meshes support inspection and Curve export. Recipe replay requires a parameterized source.
 
-## Next batch
+## Earlier mesh diagnostics
 
-**B08 candidate** · MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84. Extend the bounded diagnostic toward adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
+**B08 ([#274](https://github.com/expert10000/Math3D/pull/274))** · MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 added adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
 
 ### B08 acceptance breakdown
 
