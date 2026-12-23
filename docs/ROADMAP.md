@@ -12,7 +12,7 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
 
-Prepare two batches locally before starting new PR workflows. Only one combined integration PR is active at a time. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
+Prepare B11, B12 and B13 locally as a group before starting the PR sequence. Only one combined integration PR is active at a time. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
 
 ### B11 · Mesh topology and homology
 
