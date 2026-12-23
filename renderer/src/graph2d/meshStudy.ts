@@ -1,17 +1,23 @@
+import { meshPath } from "../../../packages/core/src/meshPath";
 import { meshHeat } from "../../../packages/core/src/meshHeat";
 import { discreteSurface } from "../../../packages/core/src/discreteSurface";
 import { meshHomology } from "../../../packages/core/src/meshHomology";
 import { meshInput, type MeshInput } from "../../../packages/core/src/closedMesh";
 import type { SliceMesh } from "../../../packages/core/src/planeSlice";
 import { encodeOperand, decodeOperand, packStudy, unpackStudy } from "./solidStudy";
-export const modes = ["Topology", "Curvature", "Heat"] as const;
+export const modes = ["Topology", "Curvature", "Heat", "Path"] as const;
 export type Mode = (typeof modes)[number];
-export type Recipe = { mode: "Topology" | "Curvature" } | { mode: "Heat"; source: number; time: number };
+export type Recipe =
+  | { mode: "Path"; source: number; target: number }
+  | { mode: "Topology" | "Curvature" }
+  | { mode: "Heat"; source: number; time: number };
 export type Sample = { id: number; value: number | null };
 export type Series = { vertex?: boolean; label: string; unit: string; points: Sample[] };
 export type Selection = { trace: number; series: number; point: number };
 function compute(mesh: MeshInput, recipe: Recipe) {
   if (!recipe || !modes.includes(recipe.mode)) throw Error("Unknown mesh study");
+  if (recipe.mode === "Path")
+    return { mode: "Path" as const, report: meshPath(mesh, [recipe.source, recipe.target]) };
   if (recipe.mode === "Heat")
     return { mode: "Heat" as const, report: meshHeat(mesh, [recipe.source, recipe.time]) };
   if (recipe.mode === "Curvature") return { mode: "Curvature" as const, report: discreteSurface(mesh) };
@@ -19,7 +25,24 @@ function compute(mesh: MeshInput, recipe: Recipe) {
 }
 export type Result = ReturnType<typeof compute>;
 export type MeshStudy = { mesh: MeshInput; recipe: Recipe; result: Result; selection: Selection };
+function vertexSeries(ids: number[], label: string, unit: string, values: (number | null)[]): Series {
+  return { label, unit, vertex: true, points: ids.map((id, i) => ({ id, value: values[i] })) };
+}
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "Path") {
+    const r = result.report;
+    return [
+      vertexSeries(r.ids, "Edge distance from " + r.source, "u", r.distance),
+      vertexSeries(r.ids, "Chord from " + r.source, "u", r.chord),
+      vertexSeries(
+        r.ids,
+        "Edge distance minus chord",
+        "u",
+        r.distance.map((d, i) => (d === null ? null : d - r.chord[i])),
+      ),
+      ...(r.path.length ? [vertexSeries(r.path, "Cumulative length along path", "u", r.cumulative)] : []),
+    ];
+  }
   if (result.mode === "Heat") {
     const r = result.report;
     const field = (label: string, unit: string, values: number[]): Series => ({
@@ -77,6 +100,11 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
+  if (result.mode === "Path")
+    return [
+      { name: "Full mesh", path: [] as number[] },
+      ...(result.report.path.length ? [{ name: "Shortest edge route", path: result.report.path }] : []),
+    ];
   if (result.mode === "Heat") return [{ name: "Full mesh", path: [] as number[] }];
   const r = result.report;
   return [
@@ -107,12 +135,22 @@ export function meshStudyCsv(study: MeshStudy) {
   const { result, selection } = study,
     r = result.report;
   const series = seriesFor(result)[selection.series];
-  const extra =
-    result.mode === "Heat" ? [result.report.source, result.report.time, result.report.maxResidual] : [];
+  const columns: Record<string, number | null> = {};
+  if (result.mode === "Heat") {
+    columns.impulse_vertex = result.report.source;
+    columns.time = result.report.time;
+    columns.max_relative_residual = result.report.maxResidual;
+  }
+  if (result.mode === "Path") {
+    columns.source_vertex = result.report.source;
+    columns.target_vertex = result.report.target;
+    columns.route_length = result.report.length;
+  }
+  const extra = Object.values(columns);
   return (
     [
       "method,source,series,unit,id,value,status" +
-        (extra.length ? ",impulse_vertex,time,max_relative_residual" : ""),
+        (extra.length ? "," + Object.keys(columns).join(",") : ""),
       ...series.points.map(({ id, value }) =>
         [
           r.method,

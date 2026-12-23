@@ -18,6 +18,24 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Path") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="mesh-route">
+          Vertex {r.source} → {r.target} ·{" "}
+          {r.length === null
+            ? "No connecting route"
+            : r.length.toPrecision(7) + " u along " + (r.path.length - 1) + " edges"}{" "}
+          · chord {r.targetChord.toPrecision(7)} u
+        </p>
+        <small>
+          Routes follow triangle edges. A path across face interiors can be shorter. {r.unreachable}{" "}
+          unreachable vertices.
+        </small>
+      </>
+    );
+  }
   if (result.mode === "Heat") {
     const r = result.report;
     return (
@@ -282,6 +300,9 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
   const [mode, choose] = useState<Mode>("Topology");
   const [impulse, sourceId] = useState("0"),
     [time, setTime] = useState("0.25");
+  const [from, setFrom] = useState("0"),
+    [to, setTo] = useState("1");
+  const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
   const run = (file?: File) =>
     start(
       () => new WorkerFactory(),
@@ -290,12 +311,22 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         locked,
         file,
         recipe:
-          mode === "Heat"
-            ? { mode, source: impulse === "" ? NaN : Number(impulse), time: time === "" ? NaN : Number(time) }
-            : { mode },
+          mode === "Path"
+            ? { mode, ...vertexPair }
+            : mode === "Heat"
+              ? {
+                  mode,
+                  source: impulse === "" ? NaN : Number(impulse),
+                  time: time === "" ? NaN : Number(time),
+                }
+              : { mode },
       },
       (v) => {
         choose(v.recipe.mode);
+        if ("target" in v.recipe) {
+          setFrom(String(v.recipe.source));
+          setTo(String(v.recipe.target));
+        }
         if (v.recipe.mode === "Heat") {
           sourceId(String(v.recipe.source));
           setTime(String(v.recipe.time));
@@ -332,6 +363,47 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
+        {mode === "Path" && (
+          <fieldset disabled={busy}>
+            <legend>Endpoints · zero-based vertex IDs</legend>
+            <label>
+              Start vertex{" "}
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={from}
+                onChange={(e) => {
+                  reset();
+                  setFrom(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              End vertex{" "}
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={to}
+                onChange={(e) => {
+                  reset();
+                  setTo(e.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                reset();
+                setFrom(to);
+                setTo(from);
+              }}
+            >
+              Swap endpoints
+            </button>
+          </fieldset>
+        )}
         {mode === "Heat" && (
           <fieldset disabled={busy}>
             <legend>Unit heat impulse · up to 64 used vertices</legend>

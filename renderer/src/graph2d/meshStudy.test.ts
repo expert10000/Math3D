@@ -61,3 +61,15 @@ it("GC-163–168 GUX-109–114 links heat density, modes, time and archived sour
   p.recipe.time = 0.25;
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-169–174 GUX-115–120 links original route vertices and verifies distances on reopen", () => {
+  const study = runMeshStudy(exampleBox(), { mode: "Path", source: 1, target: 3 });
+  const path = tracesFor(study.result)[1].path;
+  study.selection = { trace: 1, series: 3, point: 1 };
+  expect(graphRows(seriesFor(study.result)[3]).map((p) => p.x)).toEqual(path);
+  expect(meshStudyCsv(study)).toContain("source_vertex,target_vertex,route_length");
+  const raw = saveMeshStudy(study);
+  expect(replayMeshStudy(raw)).toEqual(study);
+  const p = JSON.parse(raw).payload;
+  p.result.report.path.reverse();
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});
