@@ -48,3 +48,26 @@ test("MK-I154–157 GC-151–156 GUX-97–102 inspect and replay a torus generat
  await expect(second.getByTestId("mesh-path")).toHaveText(trace);
  }finally{await fresh.close()}
 });
+test("MK-I158–161 GC-157–162 GUX-103–108 inspect curvature and preserve unavailable boundary samples",async({page,browser})=>{
+ const view=await study(page,"tube");
+ await view.getByLabel("Indexed study method").selectOption("Curvature");
+ await view.getByRole("button",{name:"Run mesh study"}).click();
+ await expect(view.getByTestId("mesh-curvature")).toContainText("8 boundary vertices");
+ await expect(view.getByRole("table",{name:"Gauss–Bonnet check"})).toBeVisible();
+ await view.getByLabel("Mesh study series").selectOption("2");
+ await view.locator('[data-vertex="4"]').click();
+ await expect(view.getByTestId("vertex-readout")).toContainText("Vertex 4 · unavailable");
+ await expect(view.getByRole("button",{name:"Plot mesh study in Graph"})).toBeDisabled();
+ const dl=page.waitForEvent("download");
+ await view.getByRole("button",{name:"Download mesh study CSV"}).click();
+ expect(await readFile(await (await dl).path(),"utf8")).toContain("1/u²,4,,unavailable");
+ const fresh=await browser.newPage({baseURL:new URL(page.url()).origin,viewport:{width:412,height:846}});
+ try{
+  const second=await restore(page,fresh);
+  await expect(second.getByLabel("Mesh study series")).toHaveValue("2");
+  await expect(second.getByTestId("vertex-readout")).toContainText("Vertex 4 · unavailable");
+ }finally{await fresh.close()}
+ await view.getByLabel("Mesh study series").selectOption("1");
+ await view.getByRole("button",{name:"Plot mesh study in Graph"}).click();
+ await expect(view).toContainText("Mesh study added to Graph");
+});

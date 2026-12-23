@@ -21,6 +21,17 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 Run **Graph → Study → Sections → Closed mesh volume check → Periodic torus → Indexed mesh studies → Run mesh study**. The native command `M3DMeshTopology[{0,0,0,1,0,0,0,1,0},{0,1,2}]` describes a disk. Connectivity ignores unused vertices and geometric embedding. The search accepts at most 4,096 faces and two million elimination steps and displays up to 64 homology representatives. Nonmanifold components retain mod-2 homology but have no genus or boundary-loop claim.
 
+### B12 · Discrete differential geometry
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N175–178 | Assemble barycentric vertex areas and cotangent weights, separate interior defects from boundary turns, compute Gaussian curvature and mean-curvature magnitude, and check Gauss–Bonnet by component. A unit octahedron has mean magnitude one. Tripling the mesh divides mean magnitude by three and Gaussian curvature by nine. |
+| MK-I158–161 | Select Curvature, inspect the area and per-component residuals, choose a vertex or rotate its local view and inspect which boundary values are unavailable. |
+| GC-157–162 | Plot area, defect, Gaussian curvature and mean magnitude by source ID, link markers to samples and export units and missingness to CSV. Withhold point series containing missing values. |
+| GUX-103–108 | Preserve the operator version, mesh bytes, selected metric, vertex and loop. Recompute on restore, reject altered values and verify offline replay of an unavailable sample. |
+
+Select **Open tube → Indexed mesh studies → Curvature**. The eight rim vertices have turning angles, but no interior curvature samples. Switch to **Periodic torus** for signed interior fields. The command `M3DMeshCurvature[{0,0,0,1,0,0,0,1,0},{0,1,2}]` gives area 0.5 and total turning 2π. The mean magnitude is half the norm of the cotangent Laplacian of the embedding. Cotangent weights keep their signs. Nonmanifold sources and ill-conditioned faces are rejected.
+
 ### B09 · Exact predicates and solid validity
 
 | Milestones in order | Implementation and acceptance |
