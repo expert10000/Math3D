@@ -80,6 +80,7 @@ run("native", "renderer", [
     "src/math/meshGeometryAdvanced.test.ts",
     "src/math/solidValidity.test.ts",
     "src/math/solidBoolean.test.ts",
+    "src/math/meshHomology.test.ts",
     "src/graph2d/booleanStudy.test.ts",
     "src/graph2d/solidStudy.test.ts",
     "src/components/GeometrySpatialPair.test.tsx",
