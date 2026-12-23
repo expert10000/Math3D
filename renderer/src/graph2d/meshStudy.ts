@@ -2,6 +2,7 @@ import { meshHarmonic } from "../../../packages/core/src/meshHarmonic";
 import { meshDistance } from "../../../packages/core/src/meshDistance";
 import { meshContour } from "../../../packages/core/src/meshContour";
 import { meshAreaProfile } from "../../../packages/core/src/meshAreaProfile";
+import { meshBands } from "../../../packages/core/src/meshBands";
 import { meshPath } from "../../../packages/core/src/meshPath";
 import { meshHeat } from "../../../packages/core/src/meshHeat";
 import { discreteSurface } from "../../../packages/core/src/discreteSurface";
@@ -18,9 +19,11 @@ export const modes = [
   "Distance",
   "Contour",
   "AreaProfile",
+  "Bands",
 ] as const;
 export type Mode = (typeof modes)[number];
 export type Recipe =
+  | { mode: "Bands"; source: number; target: number; count: number }
   | { mode: "AreaProfile"; source: number; target: number; intervals: number }
   | { mode: "Contour"; source: number; target: number; level: number }
   | { mode: "Distance"; source: number; target: number; factor: number }
@@ -49,6 +52,8 @@ function compute(mesh: MeshInput, recipe: Recipe) {
       mode: "AreaProfile" as const,
       report: meshAreaProfile(mesh, [recipe.source, recipe.target, recipe.intervals]),
     };
+  if (recipe.mode === "Bands")
+    return { mode: "Bands" as const, report: meshBands(mesh, [recipe.source, recipe.target, recipe.count]) };
   if (recipe.mode === "Path")
     return { mode: "Path" as const, report: meshPath(mesh, [recipe.source, recipe.target]) };
   if (recipe.mode === "Heat")
@@ -62,6 +67,24 @@ function vertexSeries(ids: number[], label: string, unit: string, values: (numbe
   return { label, unit, vertex: true, points: ids.map((id, i) => ({ id, value: values[i] })) };
 }
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "Bands") {
+    const r = result.report;
+    return [
+      {
+        label: "Upper potential by band",
+        unit: "V",
+        points: r.bands.map((b) => ({ id: b.id, value: b.upper })),
+      },
+      { label: "Area by band", unit: "u²", points: r.bands.map((b) => ({ id: b.id, value: b.area })) },
+      { label: "Signed area error", unit: "u²", points: r.bands.map((b) => ({ id: b.id, value: b.error })) },
+      {
+        label: "Potential width",
+        unit: "V",
+        points: r.bands.map((b) => ({ id: b.id, value: b.upper - b.lower })),
+      },
+    ];
+  }
+
   if (result.mode === "AreaProfile") {
     const r = result.report;
     return [
@@ -208,6 +231,7 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
+  if (result.mode === "Bands") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "AreaProfile") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Contour") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Path" || result.mode === "Distance")
@@ -298,12 +322,25 @@ export function meshStudyCsv(study: MeshStudy) {
       constant_area: r.flatArea,
     });
   }
+  if (result.mode === "Bands") {
+    const r = result.report;
+    Object.assign(columns, {
+      zero_pin: r.source,
+      unit_pin: r.target,
+      field_residual: r.relative,
+      band_count: r.count,
+      target_area: r.targetArea,
+      max_area_error: r.maxError,
+    });
+  }
   const extra = Object.values(columns);
+  const bands = result.mode === "Bands" ? result.report.bands : null;
   return (
     [
       "method,source,series,unit,id,value,status" +
-        (extra.length ? "," + Object.keys(columns).join(",") : ""),
-      ...series.points.map(({ id, value }) =>
+        (extra.length ? "," + Object.keys(columns).join(",") : "") +
+        (bands ? ",lower_V,upper_V,band_area,area_error,bisections" : ""),
+      ...series.points.map(({ id, value }, i) =>
         [
           r.method,
           r.meshChecksum,
@@ -313,6 +350,9 @@ export function meshStudyCsv(study: MeshStudy) {
           value,
           value === null ? "unavailable" : "measured",
           ...extra,
+          ...(bands
+            ? [bands[i].lower, bands[i].upper, bands[i].area, bands[i].error, bands[i].iterations]
+            : []),
         ].join(","),
       ),
     ].join("\r\n") + "\r\n"

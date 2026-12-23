@@ -34,6 +34,27 @@ Use **Graph → Study → Sections → Closed mesh volume check → Box → Inde
 
 Select **Area profile** on the box with pins 0 and 1 and eight intervals. Expect nine levels and total area 52 u². The triangles are clipped at the selected potential, including values equal to the threshold in the lower region. The reported area uses the original 3D triangle geometry. A flat face contributes its entire area at one level.
 
+### B19 · Equal-area bands
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N203–206 | Invert the area distribution by bounded bisection, verify individual areas and their sum, assign equality once and report infeasible cuts through a plateau. Test a square, scaled torus and constant face. |
+| MK-I186–189 | Set 2–32 bands, select a band, inspect its clipped patches and read its interval, area, iteration count and maximum error. |
+| GC-199–204 | Plot upper levels, band areas, signed errors and potential widths. Export both interval boundaries, achieved area and bisection count for each band. |
+| GUX-145–150 | Store the band count, pins, mesh, selection and computed boundaries. Recompute on a fresh offline client, reject a modified threshold and clear stale results on invalid input. |
+
+Choose **Bands** on the box with pins 0 and 1 and four bands. Each band should cover 13 u². The first interval includes both endpoints. Each subsequent band excludes its lower endpoint and includes its upper endpoint. The inspector shades only the selected region, which can have several disconnected patches.
+
+The native solver uses the triangle distribution directly, independent of the sampling intervals in Area profile. It allows 64 bisections per cut and checks every band against 10⁻⁸ of its target area. A jump in the area distribution can make a split infeasible. In that case the solver returns a diagnostic and withholds the partition. These measurements apply to the piecewise-linear harmonic field on the pinned component.
+
+Try the equivalent commands on a right triangle. The two pins have potentials zero and one.
+
+```text
+M3DMeshContour[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,0.5}]
+M3DMeshAreaProfile[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}]
+M3DMeshBands[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}]
+```
+
 ## B14–B16 integration
 
 **B14 → B15 → B16**. The following studies extend the indexed mesh inspector in Graph and Kernel Lab. B14 measures edge routes, B15 solves for a harmonic field and B16 estimates surface distance. Each study uses the same zero-based vertex IDs and mesh units. Keep one integration PR active at a time.
@@ -333,6 +354,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N191–194 · MK-I174–177 · GC-181–186 · GUX-127–132 (B16) | Heat-method surface distance | Verify scaling, solver residuals, disconnected targets and comparison bounds. |
 | MK-N195–198 · MK-I178–181 · GC-187–192 · GUX-133–138 (B17) | Harmonic contours | Verify edge ownership, connected loops, isolated points and plateaus. |
 | MK-N199–202 · MK-I182–185 · GC-193–198 · GUX-139–144 (B18) | Sublevel area | Verify complementary area, exact flat levels, scale and linked clipping. |
+| MK-N203–206 · MK-I186–189 · GC-199–204 · GUX-145–150 (B19) | Equal-area bands | Verify inversion, conservation, clipping and infeasible plateaus. |
 
 ## Kernel foundations
 

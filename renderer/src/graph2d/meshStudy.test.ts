@@ -119,3 +119,14 @@ it("GC-193–198 GUX-139–144 restores a profile sample and rejects a changed i
   p.recipe.intervals = 12;
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-199–204 GUX-145–150 verifies saved band thresholds and exports areas", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "Bands", source: 0, target: 1, count: 4 });
+  v.selection = { series: 1, trace: 0, point: 2 };
+  expect(graphRows(seriesFor(v.result)[1])[2].y).toBeCloseTo(13, 9);
+  expect(meshStudyCsv(v)).toContain("lower_V,upper_V,band_area,area_error,bisections");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.result.report.bands[1].upper = 0.8;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});
