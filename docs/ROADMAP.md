@@ -32,6 +32,23 @@ Run **Graph → Study → Sections → Closed mesh volume check → Periodic tor
 
 Select **Open tube → Indexed mesh studies → Curvature**. The eight rim vertices have turning angles, but no interior curvature samples. Switch to **Periodic torus** for signed interior fields. The command `M3DMeshCurvature[{0,0,0,1,0,0,0,1,0},{0,1,2}]` gives area 0.5 and total turning 2π. The mean magnitude is half the norm of the cotangent Laplacian of the embedding. Cotangent weights keep their signs. Nonmanifold sources and ill-conditioned faces are rejected.
 
+### B13 · Surface PDEs and spectral geometry
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N179–182 | Assemble the mass-normalized symmetric cotangent matrix, verify eigenpairs, check one zero mode per connected component and evolve a unit heat impulse. A right unit triangle gives eigenvalues 0, 3 and 9. Check energy decay, mass conservation, no transfer between components and inverse-square scaling. |
+| MK-I162–165 | Choose Heat, set source vertex and time, inspect the spectral gap and numerical residuals, and clear previous results after edits or invalid requests. |
+| GC-163–168 | Plot heat density, eigenvalues, mode shapes, total mass and squared L² norm. Link field samples to source vertices and export source, time, residual and units to CSV. |
+| GUX-109–114 | Save both input settings and the selected mode and sample. Recompute on fresh offline replay, verify all fields, reject changed recipes and withhold unsupported or unconverged results. |
+
+Use **Periodic torus → Indexed mesh studies → Heat**, source vertex 4 and time 1. The impulse integrates to one. In the graph menu, compare mass with the squared L² norm. Select an eigenmode, move the sample slider and reopen the saved study in Kernel Lab. The native command below runs the right triangle fixture.
+
+```text
+M3DMeshHeat[{0,0,0,1,0,0,0,1,0},{0,1,2},{0,0.25}]
+```
+
+The solver uses barycentric mass M and cotangent stiffness K in M du/dt = −K u, with unit diffusivity and zero normal flux on open boundaries. It diagonalizes M⁻¹ᐟ² K M⁻¹ᐟ² with the bounded native symmetric Jacobi solver. The dense limit is 64 used vertices. A mode is mass-normalized and its sign depends on the basis. Repeated eigenvalues can have multiple valid bases. Negative cotangent weights may produce negative densities, which remain visible. The reported residuals concern the discrete numerical solve. They do not estimate the error relative to a continuous surface.
+
 ### B09 · Exact predicates and solid validity
 
 | Milestones in order | Implementation and acceptance |
