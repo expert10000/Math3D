@@ -39,3 +39,15 @@ The same native engine is invoked by the worker and command. The source accepts 
 Save a geometry evidence archive from the result. It contains exact little-endian binary mesh bytes and SHA-256, native shell/section recipe and measurements, bounded diagnostic report, scope, selected issue, filter, component and projection. Reopen using the top-level archive input in a fresh loaded client. Replay recomputes native measurements and geometric findings before replacing current state. Changed bytes, altered reports, missing/invalid selection, mismatched live source and misleading platform provenance cause refusal. Checksums detect corruption, not malicious authorship. Imported archives do not authenticate external engines.
 
 Run `node tools/math/curveAcceptance.mjs` and the production browser gate after the intended web build. Fixtures: clean, disjoint, touching and crossing boxes, analytic triangle crossing/coplanar overlap/separation/contact, near-plane and degenerate cases, translation and scaling, cancellation, budget and retained-list cap. Browser tests exercise source change, linked face pair, Graph export, incomplete refusal, CSV and fresh offline portrait restore. Record Windows installed app, Android real device and external engines separately; browser emulation does not qualify installed devices.
+
+## B09 · Exact shell study
+
+In **Closed mesh volume check**, choose **Box with cavity → Solid validity and shell volumes → Check solid validity**. The outer box contributes 24 u³ and the inward shell contributes −3 u³. Select shell 1, publish the signed contributions in Graph, then save and restore the study in a loaded offline client. The ordinary **Nested boxes** fixture has two outward shells and is invalid under this winding convention. Budget 1 withholds the result.
+
+The command below checks a tetrahedron of volume 1/6.
+
+```text
+M3DSolidValidity[{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},10000]
+```
+
+All input coordinates use their exact binary64 values. The reported exact volume is numerator × 2^exponent / 6. Decimal displays and Graph points are rounded. The BVH uses unexpanded coordinate boxes. Shell parity ignores grazing rays and requires two agreeing strict rays from a choice of five. More than 32 shells, exhausted budgets (including 500,000 ray tests), ambiguous nesting and out-of-range volume prevent a valid result. A valid result describes the supplied mesh under these checks. Independent reproduction and installed-device qualification remain separate.

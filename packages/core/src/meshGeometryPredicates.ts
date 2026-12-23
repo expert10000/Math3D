@@ -95,10 +95,13 @@ export class OrientationFilter {
   }
 }
 
+export type PairPredicates = Pick<OrientationFilter, "scale" | "eps" | "plane" | "orient"> & {
+  projection?: (t: Triangle) => number[];
+};
 type Side = Sign | null;
 type Result = TriangleRelation | "expected";
-function coplanar(a: Triangle, b: Triangle, shared: V[], f: OrientationFilter): Result {
-  const axes = projection(a, f.scale);
+function coplanar(a: Triangle, b: Triangle, shared: V[], f: PairPredicates): Result {
+  const axes = f.projection?.(a) ?? projection(a, f.scale);
   let boundary = false, extension = false;
   for (const [t, other] of [[a,b], [b,a]]) {
     for (let i=0; i<3; i++) {
@@ -133,7 +136,7 @@ const same = (a: V, b: V) => a.every((v,k) => v === b[k]);
 // Its endpoints are vertices on the other plane or proper edge cuts. Test
 // those endpoints against the other triangle using only determinant signs,
 // without constructing a rounded intersection point.
-export function filteredPair(a: Triangle, b: Triangle, shared: V[], f: OrientationFilter): Result {
+export function filteredPair(a: Triangle, b: Triangle, shared: V[], f: PairPredicates): Result {
   const ha = a.map(p => f.plane(...b,p)), hb = b.map(p => f.plane(...a,p));
   if ([ha,hb].some(h => h.every(s => s === 1) || h.every(s => s === -1))) return "separated";
   if (ha.includes(null) || hb.includes(null)) return "unresolved";
@@ -144,7 +147,7 @@ export function filteredPair(a: Triangle, b: Triangle, shared: V[], f: Orientati
 
   let touched = false, positiveLength = false;
   for (const [t,other,h] of [[a,b,ha],[b,a,hb]] as const) {
-    const axes = projection(other, f.scale);
+    const axes = f.projection?.(other) ?? projection(other, f.scale);
     let hits = 0;
     for (let i=0; i<3; i++) {
       const j = (i+1)%3;

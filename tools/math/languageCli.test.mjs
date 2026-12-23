@@ -117,3 +117,9 @@ test("MK-N159–162 CLI preserves strategy, shared edge and incomplete evidence"
   assert.equal(bvh.data.pairs[0].classification, "expected");
   assert.equal(run("1,1,1").data.complete, false);
 });
+test("MK-N163–166 checks indexed tetrahedron validity and signed volume", () => {
+  const r = cli(["--evaluate", "M3DSolidValidity[{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},10000]"]).record.result.value;
+  assert.equal(r.data.status, "valid");
+  assert.equal(r.data.volume, 1/6);
+  assert.equal(r.evidence.method, r.data.method);
+});
