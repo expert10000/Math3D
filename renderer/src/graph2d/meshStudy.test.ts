@@ -32,3 +32,18 @@ it("GUX-97–102 restores a selected loop and rejects forgery or a different liv
     expect(() => replayMeshStudy(packStudy({ ...p, ...change }))).toThrow();
   }
 });
+it("GC-157–162 GUX-103–108 retains samples, units and unavailable boundary values", () => {
+  const box = exampleBox(),
+    tube = { ...box, indices: box.indices.slice(12) };
+  const v = runMeshStudy(tube, { mode: "Curvature" });
+  v.selection = { trace: 2, series: 2, point: 4 };
+  const series = seriesFor(v.result);
+  expect(() => graphRows(series[2])).toThrow(/Incomplete/);
+  expect(graphRows(series[1])).toHaveLength(8);
+  expect(meshStudyCsv(v)).toContain("1/u²,4,,unavailable");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw, tube)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.result.report.vertices[4].area = 0;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});

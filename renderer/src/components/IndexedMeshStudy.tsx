@@ -18,6 +18,45 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Curvature") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="mesh-curvature">
+          Area {r.area.toPrecision(7)} u² · {r.boundaryVertices} boundary vertices · {r.negativeWeights}{" "}
+          negative cotangent weights
+        </p>
+        <div style={{ maxHeight: 190, overflow: "auto" }}>
+          <table aria-label="Gauss–Bonnet check">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Interior (rad)</th>
+                <th>Boundary (rad)</th>
+                <th>2πχ</th>
+                <th>Residual</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.checks.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.id}</td>
+                  <td>{c.interior.toPrecision(6)}</td>
+                  <td>{c.boundary.toPrecision(6)}</td>
+                  <td>{c.expected.toPrecision(6)}</td>
+                  <td>{c.residual.toExponential(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <small>
+          Boundary vertices contribute turning angles. Interior curvature is unavailable there. Mean curvature
+          is shown as a magnitude.
+        </small>
+      </>
+    );
+  }
   const r = result.report;
   return (
     <>
@@ -74,7 +113,22 @@ function Summary({ result }: { result: Result }) {
     </>
   );
 }
-function Projection({ study, path }: { study: MeshStudy; path: number[] }) {
+function Projection({
+  study,
+  path,
+  series,
+  select,
+}: {
+  study: MeshStudy;
+  path: number[];
+  series: Series;
+  select: (i: number) => void;
+}) {
+  const field = series.vertex ? series.points : [];
+  const max = Math.max(...field.map((f) => Math.abs(f.value ?? 0))) || 1;
+  const selected = study.selection.point;
+  const color = (value: number | null) =>
+    value === null ? "#888" : value === 0 ? "#9ca3af" : value < 0 ? "#2879c8" : "#dd6323";
   const [yaw, rotate] = useState(32);
   const { mesh } = study;
   const { p, wire } = useMemo(() => {
@@ -115,7 +169,32 @@ function Projection({ study, path }: { study: MeshStudy; path: number[] }) {
             points={path.map((i) => p[i].join(",")).join(" ")}
           />
         )}
+        {field.map(({ id, value }, i) => (
+          <circle
+            key={id}
+            data-vertex={id}
+            cx={p[id][0]}
+            cy={p[id][1]}
+            r={selected === i ? 6 : 3.5}
+            fill={color(value)}
+            fillOpacity={value === null ? 0.35 : 0.45 + (0.55 * Math.abs(value)) / max}
+            stroke={selected === i ? "currentColor" : "none"}
+            strokeWidth={2}
+            onClick={() => select(i)}
+            style={{ cursor: "pointer" }}
+          >
+            <title>
+              Vertex {id} · {value ?? "unavailable"}
+            </title>
+          </circle>
+        ))}
       </svg>
+      {field.length > 0 && (
+        <p data-testid="vertex-readout">
+          Vertex {field[selected].id} · {field[selected].value ?? "unavailable"} {series.unit} · blue negative
+          / orange positive / gray zero or unavailable
+        </p>
+      )}
       <label>
         Study rotation{" "}
         <input type="range" value={yaw} min="-180" max="180" onChange={(e) => rotate(+e.target.value)} />
@@ -258,7 +337,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
                 </select>
               </label>
             )}
-            <Projection study={study} path={path} />
+            <Projection study={study} path={path} series={current} select={select} />
             {path.length > 0 && (
               <p data-testid="mesh-path" style={{ maxHeight: 90, overflow: "auto" }}>
                 Vertices {path.join(" → ")}
