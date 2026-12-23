@@ -1,0 +1,319 @@
+import { useMemo, useState } from "react";
+import { meshGeometryFrame } from "@math3d/core";
+import { planeDownload } from "../graph2d/PlaneActions";
+import {
+  graphRows,
+  meshStudyCsv,
+  modes,
+  saveMeshStudy,
+  seriesFor,
+  tracesFor,
+  type MeshStudy,
+  type Mode,
+  type Selection,
+  type Series,
+  type Result,
+} from "../graph2d/meshStudy";
+import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
+import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
+
+function Summary({ result }: { result: Result }) {
+  const r = result.report;
+  return (
+    <>
+      <p data-testid="mesh-betti">
+        Betti numbers ({r.betti.join(", ")}) over ℤ/2 · χ = {r.chi} · {r.loops.length} boundary loops
+      </p>
+      <div style={{ overflow: "auto", maxHeight: 200 }}>
+        <table aria-label="Surface components">
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>V/E/F</th>
+              <th>χ</th>
+              <th>Genus</th>
+              <th>Boundary loops</th>
+              <th>Surface</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.components.map((c) => (
+              <tr key={c.id}>
+                <td>{c.id}</td>
+                <td>
+                  {c.vertices}/{c.edges}/{c.faces}
+                </td>
+                <td>{c.chi}</td>
+                <td>{c.genus ?? "—"}</td>
+                <td>{c.boundaries ?? "—"}</td>
+                <td>
+                  {!c.manifold
+                    ? "Nonmanifold"
+                    : !c.orientable
+                      ? "Non-orientable"
+                      : c.coherent
+                        ? "Consistent winding"
+                        : "Repairable winding"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {r.badVertices.length > 0 && (
+        <p role="alert">
+          Invalid vertex links at {r.badVertices.slice(0, 20).join(", ")}. Genus and loops withheld for
+          affected components.
+        </p>
+      )}
+      {r.cyclesCapped && <p>First 64 representatives shown. Counts include all cycles.</p>}
+      <small>
+        Indexed connectivity only. {r.unusedVertices} unused vertices excluded. Surface intersections are
+        checked separately.
+      </small>
+    </>
+  );
+}
+function Projection({ study, path }: { study: MeshStudy; path: number[] }) {
+  const [yaw, rotate] = useState(32);
+  const { mesh } = study;
+  const { p, wire } = useMemo(() => {
+    const { origin, scale } = meshGeometryFrame(mesh),
+      a = (yaw * Math.PI) / 180;
+    const p = Array.from({ length: mesh.positions.length / 3 }, (_, i) => {
+      const [x, y, z] = origin.map((lo, k) => (mesh.positions[3 * i + k] - lo) / scale - 0.5);
+      const u = x * Math.cos(a) - y * Math.sin(a),
+        v = x * Math.sin(a) + y * Math.cos(a);
+      return [160 + 182 * u, 130 - 150 * (0.65 * z + 0.5 * v)];
+    });
+    let wire = "";
+    for (let i = 0; i < mesh.indices.length; i += 3)
+      wire +=
+        "M" +
+        mesh.indices
+          .slice(i, i + 3)
+          .map((k) => p[k].join(","))
+          .join("L") +
+        "Z";
+    return { p, wire };
+  }, [mesh, yaw]);
+  return (
+    <>
+      <svg
+        role="img"
+        aria-label="Indexed surface study"
+        viewBox="0 0 320 260"
+        style={{ width: "100%", maxHeight: 270 }}
+      >
+        <path d={wire} fill="none" stroke="currentColor" opacity=".28" strokeWidth=".8" />
+        {path.length > 0 && (
+          <polyline
+            data-testid="mesh-trace"
+            fill="none"
+            stroke="#db650e"
+            strokeWidth="3"
+            points={path.map((i) => p[i].join(",")).join(" ")}
+          />
+        )}
+      </svg>
+      <label>
+        Study rotation{" "}
+        <input type="range" value={yaw} min="-180" max="180" onChange={(e) => rotate(+e.target.value)} />
+        {yaw}°
+      </label>
+    </>
+  );
+}
+function Plot({ series, index, select }: { series: Series; index: number; select: (i: number) => void }) {
+  const points = series.points,
+    values = points.flatMap((s) => (s.value === null ? [] : [s.value]));
+  const lo = Math.min(0, ...values),
+    hi = Math.max(0, ...values);
+  const y = (v: number) => 90 - (80 * (v - lo)) / (hi - lo || 1);
+  const x = (i: number) => 10 + (280 * i) / Math.max(1, points.length - 1);
+  const selected = points[index];
+  return (
+    <>
+      <svg
+        viewBox="0 0 300 100"
+        aria-label={series.label}
+        role="img"
+        style={{ width: "100%", maxHeight: 150 }}
+      >
+        <line x1="5" x2="295" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".4" />
+        {points.map((s, i) =>
+          s.value === null ? null : (
+            <circle
+              key={s.id}
+              cx={x(i)}
+              cy={y(s.value)}
+              r={index === i ? 5 : 3}
+              fill={index === i ? "#db650e" : "#0d9488"}
+              onClick={() => select(i)}
+              style={{ cursor: "pointer" }}
+            >
+              <title>
+                {s.id} · {s.value}
+              </title>
+            </circle>
+          ),
+        )}
+      </svg>
+      <label>
+        Study sample{" "}
+        <input
+          type="range"
+          min={0}
+          max={points.length - 1}
+          value={index}
+          onChange={(e) => select(+e.target.value)}
+        />
+      </label>
+      <p data-testid="mesh-sample">
+        {series.label} · {selected.id} → {selected.value ?? "unavailable"} {series.unit}
+      </p>
+    </>
+  );
+}
+export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
+  const { study, set, busy, reset, stop, start, message, tell, attempt } = useStudy<MeshStudy>(source);
+  const [mode, choose] = useState<Mode>("Topology");
+  const run = (file?: File) =>
+    start(
+      () => new WorkerFactory(),
+      { source, locked, file, recipe: { mode } },
+      (v) => {
+        choose(v.recipe.mode);
+        tell(file ? "Archive recomputed. Run again to use the current mesh." : "Current source measured");
+      },
+    );
+  const series = useMemo(() => (study ? seriesFor(study.result) : []), [study?.result]);
+  const traces = useMemo(() => (study ? tracesFor(study.result) : []), [study?.result]);
+  const s = study?.selection,
+    current = series[s?.series ?? 0],
+    path = traces[s?.trace ?? 0]?.path;
+  const update = (patch: Partial<Selection>) => {
+    if (study) set({ ...study, selection: { ...study.selection, ...patch } });
+  };
+  const select = (point: number) => update({ point });
+  return (
+    <details>
+      <summary>Indexed mesh studies</summary>
+      <section aria-label="Indexed mesh studies">
+        <label>
+          Study method{" "}
+          <select
+            aria-label="Indexed study method"
+            value={mode}
+            disabled={busy}
+            onChange={(e) => {
+              reset();
+              choose(e.target.value as Mode);
+            }}
+          >
+            {modes.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" disabled={busy} onClick={() => run()}>
+          Run mesh study
+        </button>
+        {busy && (
+          <button type="button" onClick={stop}>
+            Cancel mesh study
+          </button>
+        )}
+        <label>
+          Reopen indexed study{" "}
+          <input
+            type="file"
+            accept=".json"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) run(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <p role="status">{message}</p>
+        {study && s && (
+          <>
+            <Summary result={study.result} />
+            <small>Source {study.result.report.meshChecksum.slice(-12)} · local coordinates</small>
+            {traces.length > 1 && (
+              <label>
+                Edge path{" "}
+                <select
+                  aria-label="Mesh edge path"
+                  value={s.trace}
+                  onChange={(e) => update({ trace: +e.target.value })}
+                >
+                  {traces.map((t, i) => (
+                    <option key={i} value={i}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <Projection study={study} path={path} />
+            {path.length > 0 && (
+              <p data-testid="mesh-path" style={{ maxHeight: 90, overflow: "auto" }}>
+                Vertices {path.join(" → ")}
+              </p>
+            )}
+            <label>
+              Graph series{" "}
+              <select
+                aria-label="Mesh study series"
+                value={s.series}
+                onChange={(e) => update({ series: +e.target.value, point: 0 })}
+              >
+                {series.map((t, i) => (
+                  <option key={i} value={i}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Plot series={current} index={s.point} select={select} />
+            {commit && (
+              <button
+                type="button"
+                disabled={busy || current.points.some((p) => p.value === null)}
+                onClick={() =>
+                  attempt(() => {
+                    publishStudy(
+                      commit,
+                      current.label + " · " + study.result.report.meshChecksum.slice(-8),
+                      graphRows(current),
+                    );
+                    tell("Mesh study added to Graph");
+                  })
+                }
+              >
+                Plot mesh study in Graph
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => planeDownload("mesh-study.csv", meshStudyCsv(study), "text/csv")}
+            >
+              Download mesh study CSV
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => attempt(() => planeDownload("mesh-study.json", saveMeshStudy(study)))}
+            >
+              Save indexed study
+            </button>
+          </>
+        )}
+      </section>
+    </details>
+  );
+}

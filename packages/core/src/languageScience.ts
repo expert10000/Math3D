@@ -163,7 +163,7 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   if (planeCommands.has(head)) {
     const data = planeCommand(source, signal);
     if(head==="M3DMeshTopology" && data && typeof data==="object" && "method" in data)
-      return result(data,{method:data.method,convention:"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."});
+      return result(data,{method:data.method,convention:"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."},"exact");
     if (head === "M3DSolidBoolean" && typeof data === "object" && data && "sources" in data && "operation" in data)
       return result(data, {method:data.method, status:data.status, convention:"regularized material interiors, zero-based operand face IDs and rounded output"});
     if (head === "M3DSolidValidity" && typeof data === "object" && data && "exactVolume" in data)
