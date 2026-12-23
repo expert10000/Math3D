@@ -149,7 +149,7 @@ export function meshHomology(input: SliceMesh, signal?: AbortSignal) {
     const chi = vertices.length - es.length + fs.length;
     if (chi !== 1 - b1 + b2) throw Error("Euler cross-check failed");
     function path(i: number) {
-      const p = [];
+      const p: number[] = [];
       for (; i >= 0; i = parent[i]) p.push(i);
       return p;
     }
