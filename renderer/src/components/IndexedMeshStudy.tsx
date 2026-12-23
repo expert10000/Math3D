@@ -18,6 +18,33 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Distance") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="mesh-distance">
+          Vertex {r.source} → {r.target} ·{" "}
+          {r.targetEstimate === null
+            ? "Disconnected target"
+            : "heat estimate " + r.targetEstimate.toPrecision(7) + " u"}
+        </p>
+        <p>
+          Chord {r.targetChord.toPrecision(7)} u · edge route{" "}
+          {r.targetEdge === null ? "unavailable" : r.targetEdge.toPrecision(7) + " u"} · t ={" "}
+          {r.time.toPrecision(5)} u²
+        </p>
+        <p>
+          Heat residual {r.heatResidual.toExponential(2)} ({r.heatIterations} iterations) · Poisson residual{" "}
+          {r.poissonResidual.toExponential(2)} ({r.poissonIterations} iterations)
+        </p>
+        <small>
+          Approximation. The highlighted route follows edges. {r.outside} estimates outside chord and edge
+          bounds. {r.flatFaces} flat faces contribute zero direction. Solver residuals measure the linear
+          equations only.
+        </small>
+      </>
+    );
+  }
   if (result.mode === "Harmonic") {
     const r = result.report;
     return (
@@ -320,6 +347,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
     [time, setTime] = useState("0.25");
   const [from, setFrom] = useState("0"),
     [to, setTo] = useState("1");
+  const [factor, setFactor] = useState("1");
   const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
   const run = (file?: File) =>
     start(
@@ -329,18 +357,21 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         locked,
         file,
         recipe:
-          mode === "Path" || mode === "Harmonic"
-            ? { mode, ...vertexPair }
-            : mode === "Heat"
-              ? {
-                  mode,
-                  source: impulse === "" ? NaN : Number(impulse),
-                  time: time === "" ? NaN : Number(time),
-                }
-              : { mode },
+          mode === "Distance"
+            ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
+            : mode === "Path" || mode === "Harmonic"
+              ? { mode, ...vertexPair }
+              : mode === "Heat"
+                ? {
+                    mode,
+                    source: impulse === "" ? NaN : Number(impulse),
+                    time: time === "" ? NaN : Number(time),
+                  }
+                : { mode },
       },
       (v) => {
         choose(v.recipe.mode);
+        if (v.recipe.mode === "Distance") setFactor(String(v.recipe.factor));
         if ("target" in v.recipe) {
           setFrom(String(v.recipe.source));
           setTo(String(v.recipe.target));
@@ -381,11 +412,27 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
-        {(mode === "Path" || mode === "Harmonic") && (
+        {(mode === "Path" || mode === "Harmonic" || mode === "Distance") && (
           <fieldset disabled={busy}>
             <legend>
               {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
             </legend>
+            {mode === "Distance" && (
+              <label>
+                Heat time factor{" "}
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={factor}
+                  onChange={(e) => {
+                    reset();
+                    setFactor(e.target.value);
+                  }}
+                />
+                <small>Time = factor × mean edge length squared</small>
+              </label>
+            )}
             <label>
               Start vertex{" "}
               <input

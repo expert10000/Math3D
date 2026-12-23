@@ -478,3 +478,5 @@ export {meshHeat,heatMethod} from "./meshHeat";
 export { meshPath, pathMethod } from "./meshPath";
 
 export { meshHarmonic, harmonicMethod } from "./meshHarmonic";
+
+export { meshDistance, distanceMethod } from "./meshDistance";

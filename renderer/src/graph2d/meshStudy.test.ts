@@ -84,3 +84,16 @@ it("GC-175–180 GUX-121–126 validates pinned fields and the convergence histo
   p.recipe.source = 0;
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-181–186 GUX-127–132 preserves signed discrepancies and verifies the time factor", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "Distance", source: 1, target: 3, factor: 1 });
+  v.selection = { series: 3, trace: 1, point: 3 };
+  expect(graphRows(seriesFor(v.result)[3])[3].y).toBeLessThan(0);
+  expect(meshStudyCsv(v)).toContain(
+    "time_factor,time,heat_residual,poisson_residual,flat_faces,outside_bounds",
+  );
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.recipe.factor = 2;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});
