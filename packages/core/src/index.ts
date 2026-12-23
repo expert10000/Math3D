@@ -476,3 +476,5 @@ export {discreteSurface,discreteMethod} from "./discreteSurface";
 export {meshHeat,heatMethod} from "./meshHeat";
 
 export { meshPath, pathMethod } from "./meshPath";
+
+export { meshHarmonic, harmonicMethod } from "./meshHarmonic";

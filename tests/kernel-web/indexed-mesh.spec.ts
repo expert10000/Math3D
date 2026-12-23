@@ -154,3 +154,30 @@ test("MK-I166–169 GC-169–174 GUX-115–120 compare a route and restore the s
   await view.getByRole("button", { name: "Swap endpoints" }).click();
   await expect(view.getByTestId("mesh-route")).toHaveCount(0);
 });
+test("MK-I170–173 GC-175–180 GUX-121–126 swap pins and restore a harmonic field", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "torus");
+  await view.getByLabel("Indexed study method").selectOption("Harmonic");
+  await view.getByLabel("End vertex").fill("23");
+  await view.getByRole("button", { name: "Swap endpoints" }).click();
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("mesh-harmonic")).toContainText("Vertex 23 at 0 V · vertex 0 at 1 V");
+  await expect(view.getByTestId("vertex-readout")).toContainText("Vertex 0 · 1 V");
+  await view.getByLabel("Mesh study series").selectOption("2");
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const fresh = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByLabel("Start vertex")).toHaveValue("23");
+    await expect(saved.getByTestId("mesh-sample")).toContainText("Relative residual");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByLabel("Start vertex").fill("0");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view).toContainText("distinct pins");
+  await expect(view.getByTestId("mesh-harmonic")).toHaveCount(0);
+});
