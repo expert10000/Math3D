@@ -150,3 +150,9 @@ test("MK-N179–182 computes the Neumann spectral gap and heat mass",()=>{
  assert.ok(Math.abs(v.data.total-1)<1e-10);
  assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N183–186 returns an edge path with original indices", () => {
+  const v=cli(["--evaluate","M3DMeshPath[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}]"]).record.result.value;
+  assert.deepEqual(v.data.path,[1,2]);
+  assert.equal(v.data.length,Math.SQRT2);
+  assert.equal(v.data.method,v.evidence.method);
+});

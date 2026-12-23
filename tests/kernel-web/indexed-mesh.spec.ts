@@ -127,3 +127,30 @@ test("MK-I162–165 GC-163–168 GUX-109–114 inspect Neumann heat and restore 
   await expect(view).toContainText("nonnegative finite time");
   await expect(view.getByRole("button", { name: "Save indexed study" })).toHaveCount(0);
 });
+test("MK-I166–169 GC-169–174 GUX-115–120 compare a route and restore the selected step", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "box");
+  await view.getByLabel("Indexed study method").selectOption("Path");
+  await view.getByLabel("Start vertex").fill("1");
+  await view.getByLabel("End vertex").fill("3");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("mesh-route")).toContainText("5.000000 u along 2 edges");
+  await view.getByLabel("Mesh study series").selectOption("3");
+  await view.getByLabel("Study sample").press("ArrowRight");
+  await expect(view.getByTestId("vertex-readout")).toContainText("Vertex 0 · 2");
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const fresh = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByTestId("mesh-path")).toHaveText("Vertices 1 → 0 → 3");
+    await expect(saved.getByLabel("Start vertex")).toHaveValue("1");
+    await expect(saved.getByTestId("vertex-readout")).toContainText("Vertex 0 · 2");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByRole("button", { name: "Swap endpoints" }).click();
+  await expect(view.getByTestId("mesh-route")).toHaveCount(0);
+});

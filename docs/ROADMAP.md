@@ -10,6 +10,21 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 ## Next batch
 
+**Local preparation · B14 → B15 → B16**. Build and test all three together before starting their GitHub workflows. Keep B11–B13 in the existing queue. The following studies extend the indexed mesh inspector in Graph and Kernel Lab. B14 measures edge routes, B15 solves for a harmonic field and B16 estimates surface distance. Each study uses the same zero-based vertex IDs and mesh units. Keep one integration PR active at a time.
+
+### B14 · Shortest paths along mesh edges
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N183–186 | Validate a pair of used vertices, weight edges by 3D length, run Dijkstra with deterministic ties and reconstruct the route. Verify scaling, equal lengths, coincident endpoints and disconnected components. |
+| MK-I166–169 | Set the endpoints, swap them, rotate the route and inspect its ordered IDs. An edit clears prior measurements. |
+| GC-169–174 | Compare edge distance, straight chord and excess distance by vertex. Inspect cumulative distance on the path, plot complete series and export CSV with endpoints. |
+| GUX-115–120 | Retain mesh bytes, endpoints, path, series and sample. Recompute offline, reject changes to the route and preserve unreachable values as missing. |
+
+In **Graph → Study → Sections → Closed mesh volume check → Box → Indexed mesh studies**, choose **Path**, start 1 and end 3. Expect 1 → 0 → 3, length 5 and chord √13. Edge routes bound the intrinsic distance from above. The chord bounds it from below. Both bounds depend on the input geometry. This study uses the same validated manifold surface as Curvature.
+
+## B11–B13 integration
+
 The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
 
 Prepare B11, B12 and B13 locally as a group before starting the PR sequence. Only one combined integration PR is active at a time. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
@@ -255,6 +270,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N171–174 · MK-I154–157 · GC-151–156 · GUX-97–102 (B11) | Mesh topology and homology | Verify cycles against source edges and Euler identities. |
 | MK-N175–178 · MK-I158–161 · GC-157–162 · GUX-103–108 (B12) | Discrete differential geometry | Verify curvature, scale laws and boundary terms. |
 | MK-N179–182 · MK-I162–165 · GC-163–168 · GUX-109–114 (B13) | Surface PDEs and spectral geometry | Check eigenpairs, heat mass and energy. |
+| MK-N183–186 · MK-I166–169 · GC-169–174 · GUX-115–120 (B14) | Edge shortest paths | Compare chord and route, preserve original IDs and missing samples. |
 
 ## Kernel foundations
 
