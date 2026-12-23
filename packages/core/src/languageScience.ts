@@ -162,6 +162,12 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
   }
   if (planeCommands.has(head)) {
     const data = planeCommand(source, signal);
+    if (head === "M3DMeshDiagnostics" && typeof data === "object" && data !== null && "predicateMethod" in data) {
+      return result(data, {
+        method: data.method, strategy: data.strategy, predicateMethod: data.predicateMethod,
+        convention: "zero-based faces and components, bounded search, no solid certification",
+      });
+    }
     return { ...result(data, head === "M3DMeshGeometry" ? { convention: "zero-based faces; bounded nonadjacent numerical search; no solid certification" } : head === "M3DClosedMeshVolume" ? { convention: "unit normal, offset relative to mesh origin; zero-based indices; self-intersections not checked" } : { segments: 32, convention: "unit normal, signed distance" }),
       ...(Array.isArray(data) ? { display: data.length + (head==="M3DSectionSweep" ? " plane samples" : " contour paths") } : {}) };
   }

@@ -1,8 +1,26 @@
 # Geometric mesh diagnostics — MK-N155–158 / MK-I138–141 / GC-127–132 / GUX-73–78
 
-## Try the study
+## B08 adjacency and containment
 
-In Graph → Study → Sections, or Kernel Lab → Notebook → Sections and continuation, expand **Closed mesh volume check**. Select the closed box, overlapping boxes, touching boxes, or disjoint boxes; alternatively import the flat indexed mesh JSON. Click Check closed mesh, then expand **Geometric mesh diagnostics** and run the bounded search. The same panel is available with supported live Mesh and Surface triangle sources.
+In Graph → Study → Sections or Kernel Lab → Notebook → Sections and continuation, expand **Closed mesh volume check**. Choose **Nested boxes**, check the mesh and expand **Geometric mesh diagnostics**. Run BVH, then change the strategy to Sweep and run again. Compare candidate counts, pruned face pairs and unresolved findings for the same mesh and budget. Sweep charges one box comparison per visit and BVH charges one node-pair visit. Partial searches may cover different pairs. Changing the source clears previous results. Cancel stops the worker.
+
+For the same exercise through the command bar or CLI, supply flat positions, zero-based indices and a list of three numbers giving the budget, BVH flag and containment flag. Each flag accepts 0 or 1.
+
+```text
+M3DMeshDiagnostics[{0,0,0,1,0,0,0,1,0,1,1,0},{0,1,2,1,3,2},{10000,1,1}]
+```
+
+- **MK-N159–162.** Faces 0 and 1 in the command share edge 1–2. The expected contact has no area. Moving the fourth point to (0.25,0.25,0) creates coplanar overlap beyond the shared edge. Filtered signs are compared to exact integer determinants of the supplied binary64 rationals on a bounded prefix. Near-zero nonzero signs can remain unresolved. The relative tolerance is 1e-10. The sorted candidate, issue, predicate and directed probe lists are individually capped at 1,000. Counts cover visited pairs. A budget of 1 on nested boxes leaves containment ambiguous.
+- **MK-I142–145.** Inspect shared IDs and intersection class separately. Rotate the source wireframe to see both highlighted faces in local coordinates. Live meshes must match the measured index and position bytes. The view withholds unsupported world transforms. In nested boxes select 1 → 0 for candidate inside and 0 → 1 for outside. Each probe starts at the source component’s first face vertex and follows the mesh span times (2, 0.53125, 0.2890625). Invalid shells, contacts, incomplete searches, grazing rays and probe budget exhaustion withhold parity. This diagnostic cannot certify a solid.
+- **GC-133–138.** Inspect the sign plot and select a mark to trace the face pair. In the directed relation matrix, blank cells have no probe. Only complete, determinate relation sets can publish an inside point table. CSV retains the method, mesh checksum, strategy, tolerance, budget, status and probe evidence even for partial runs.
+- **GUX-79–84.** Save and reopen a v2 diagnostic archive on a fresh loaded client with networking disabled. Both the selected candidate and directed probe must survive. Replay checks exact source bytes, recipe, versioned predicates and recomputed results. Older v1 archives use their original nonadjacent search. Invalid evidence leaves the previous study in place.
+
+Build the web client and run `node tools/math/curveAcceptance.mjs --web`. Keep the CLI, native and production browser logs together with the manifest under `output/curve-acceptance/<commit>/`. Record independent reproduction, real Sage and Wolfram runs, installed Windows and Android results separately. An absent provider or device stays unverified.
+
+## Legacy nonadjacent study
+
+
+In Graph → Study → Sections, or Kernel Lab → Notebook → Sections and continuation, expand **Closed mesh volume check**. Select the closed box, overlapping boxes, touching boxes, or disjoint boxes; alternatively import the flat indexed mesh JSON. Click Check closed mesh, then expand **Geometric mesh diagnostics** and choose **Legacy · nonadjacent only** before running the bounded search. The same panel is available with supported live Mesh and Surface triangle sources.
 
 A multi-component or open input may fail the previous oriented-shell volume prerequisites and still provide geometric diagnostics. The two results are independent. Component IDs and face indices are zero-based. Select an observed face pair to see its local XY, XZ or YZ projection; this is a source-indexed projection, not the live 3D viewport or independent proof of intersection. Filter the pair table by component or classification. Publish the observed pair-index scatter as a separate editable Graph point-table snapshot, or download CSV including scope/completeness and exact mesh checksum. Counts on a cross-component pair are attributed to both participating components (the global count is once). The table retains up to 1000 pairs and the component summary displays the first 100; global/component counts represent all reached pairs.
 

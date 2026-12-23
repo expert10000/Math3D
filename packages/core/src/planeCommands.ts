@@ -1,4 +1,4 @@
-import { diagnoseMeshGeometry } from "./meshGeometry";
+import { diagnoseMeshGeometry, diagnoseMeshGeometryAdvanced } from "./meshGeometry";
 import { closedMeshVolume } from "./closedMesh";
 import { adaptiveVolume } from "./adaptiveVolume";
 import { sectionProfile, sectionVolume } from "./sectionVolume";
@@ -8,6 +8,11 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  [
+    "M3DMeshDiagnostics",
+    ["positions,indices,{budget,bvh,containment}", "{0,0,0,1,0,0,0,1,0,1,1,0},{0,1,2,1,3,2},{10000,1,1}", 3,
+      "Shared topology and shell probes. Use 0 for sweep or 1 for BVH, then 0 or 1 for containment."],
+  ],
   [
     "M3DMeshGeometry",
     ["positions,indices,budget", "{0,0,0,1,0,0,0,1,0,0.25,0.25,-1,0.25,0.25,1,0.25,0.8,0},{0,1,2,3,4,5},10000", 3, "Bounded nonadjacent indexed triangle geometric diagnostics"],
@@ -93,12 +98,20 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
-  if (n.text === "M3DMeshGeometry") {
+  if (n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {
     if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 3) throw Error("Expected positions, indices and pair budget");
     const number=(a:SyntaxNode)=>constant(tokens.filter(t=>t.start>=a.span.start&&t.end<=a.span.end).map(t=>t.text));
     const list=(a:SyntaxNode)=>{if(a.kind!=="list")throw Error("Use flat numeric lists");return a.args.map(number);};
     const [positions,indices,budget]=n.args;
-    return diagnoseMeshGeometry({positions:list(positions),indices:list(indices)},number(budget),signal);
+    const input = { positions: list(positions), indices: list(indices) };
+    if (n.text === "M3DMeshGeometry") return diagnoseMeshGeometry(input,number(budget),signal);
+    const settings = list(budget);
+    const [limit, bvh, containment] = settings;
+    if (settings.length !== 3 || ![0,1].includes(bvh) || ![0,1].includes(containment))
+      throw Error("Expected {budget, bvh (0 or 1), containment (0 or 1)}");
+    return diagnoseMeshGeometryAdvanced(input, {
+      strategy: bvh ? "bvh" : "sweep", budget: limit, containment: Boolean(containment),
+    }, signal);
   }
   if (n.text === "M3DClosedMeshVolume") {
     if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 4)

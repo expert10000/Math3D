@@ -21,6 +21,9 @@ const manifest = {
   fixtures: {},
   runs: [],
   web: "unverified",
+  independentReproduction: "unverified",
+  installedWindows: "unverified",
+  installedAndroid: "unverified",
   desktop: "unverified",
   mobile: "unverified",
   sage: "unverified",
@@ -55,6 +58,8 @@ function run(name, cwd, args) {
   console.log(name, status, log);
   if (status === "failed") process.exitCode = 1;
 }
+run("cli-build", ".", ["scripts/build-math.mjs"]);
+run("cli", ".", ["--test", "tools/math/languageCli.test.mjs"]);
 run("inventory", ".", ["tools/math/language/inventory.mjs", "--check"]);
 run("native", "renderer", [
   "node_modules/vitest/vitest.mjs",
@@ -72,6 +77,9 @@ run("native", "renderer", [
     "src/math/closedMesh.test.ts",
     "src/math/closedMeshReference.test.ts",
     "src/math/meshGeometryDiagnostics.test.ts",
+    "src/math/meshGeometryAdvanced.test.ts",
+    "src/components/GeometrySpatialPair.test.tsx",
+    "src/graph2d/geometryEvidence.test.ts",
     "src/graph2d/meshGeometrySeries.test.ts",
     "src/graph2d/meshGeometryArchive.test.ts",
     "src/graph2d/meshReferenceSeries.test.ts",
