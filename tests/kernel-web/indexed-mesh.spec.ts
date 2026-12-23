@@ -219,3 +219,30 @@ test("MK-I174–177 GC-181–186 GUX-127–132 inspect and replay the heat estim
   await expect(view).toContainText("positive heat time factor");
   await expect(view.getByTestId("mesh-distance")).toHaveCount(0);
 });
+test("MK-I178–181 GC-187–192 GUX-133–138 link a harmonic contour to its original faces offline", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "box");
+  await view.getByLabel("Indexed study method").selectOption("Contour");
+  await view.getByLabel("Contour level (V)").fill("0.35");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("contour-report")).toContainText("5 segments");
+  await expect(view.getByTestId("contour-overlay").locator("line")).toHaveCount(5);
+  await view.getByLabel("Mesh study series").selectOption("1");
+  await view.getByLabel("Study sample").press("ArrowRight");
+  const face = await view.getByTestId("contour-face").innerText();
+  expect(face).toContain("Segment 1");
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const fresh = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByTestId("contour-face")).toHaveText(face);
+    await expect(saved.getByLabel("Contour level (V)")).toHaveValue("0.35");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByLabel("Contour level (V)").fill("1");
+  await expect(view.getByTestId("contour-report")).toHaveCount(0);
+});

@@ -1,6 +1,7 @@
 import { meshPath } from "./meshPath";
 import { meshHarmonic } from "./meshHarmonic";
 import { meshDistance } from "./meshDistance";
+import { meshContour } from "./meshContour";
 import { meshHeat } from "./meshHeat";
 import { discreteSurface } from "./discreteSurface";
 import { meshHomology } from "./meshHomology";
@@ -22,6 +23,7 @@ export const planeCommands = new Map<string, [string, string, number, string]>([
   ["M3DMeshPath", ["positions,indices,{source,target}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}",3,"Shortest distance along triangle edges in mesh units, with straight chord and unreachable vertices."]],
   ["M3DMeshHarmonic", ["positions,indices,{zeroPin,unitPin}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}",3,"Cotangent harmonic potential with zero and unit pins, natural boundary and integrated vertex flux."]],
   ["M3DMeshDistance", ["positions,indices,{source,target,timeFactor}","{0,0,0,1,0,0,0,1,0},{0,1,2},{0,2,1}",3,"Approximate heat-method distance with natural boundary conditions, source gauge and chord and edge comparisons."]],
+  ["M3DMeshContour", ["positions,indices,{zeroPin,unitPin,level}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,0.5}",3,"Piecewise-linear harmonic level sets with original edge IDs, shared segments counted once and plateau faces flagged."]],
   ["M3DSolidBoolean", ["positionsA,indicesA,positionsB,indicesB,{op,budget}",
     "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{1,10000}",5,
     "Bounded mesh union (0), intersection (1) or A minus B (2) with revalidated indexed output."]],
@@ -117,7 +119,7 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
-  const meshStudies = ["M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
+  const meshStudies = ["M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
   if(meshStudies.includes(n.text)){
     if(root.args.length!==1||n.kind!=="call"||n.args.length!==planeCommands.get(n.text)![2])throw Error("Expected indexed mesh study arguments");
     const list=(a:SyntaxNode)=>{
@@ -130,6 +132,7 @@ export function planeCommand(source: string, signal?: AbortSignal) {
     if(n.text==="M3DMeshPath")return meshPath(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshHarmonic")return meshHarmonic(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshDistance")return meshDistance(input,list(n.args[2]),signal);
+    if(n.text==="M3DMeshContour")return meshContour(input,list(n.args[2]),signal);
     return meshHomology(input,signal);
   }
   if (n.text === "M3DSolidBoolean" || n.text === "M3DSolidValidity" || n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {
