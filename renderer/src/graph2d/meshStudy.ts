@@ -1,6 +1,7 @@
 import { meshHarmonic } from "../../../packages/core/src/meshHarmonic";
 import { meshDistance } from "../../../packages/core/src/meshDistance";
 import { meshContour } from "../../../packages/core/src/meshContour";
+import { meshAreaProfile } from "../../../packages/core/src/meshAreaProfile";
 import { meshPath } from "../../../packages/core/src/meshPath";
 import { meshHeat } from "../../../packages/core/src/meshHeat";
 import { discreteSurface } from "../../../packages/core/src/discreteSurface";
@@ -8,9 +9,19 @@ import { meshHomology } from "../../../packages/core/src/meshHomology";
 import { meshInput, type MeshInput } from "../../../packages/core/src/closedMesh";
 import type { SliceMesh } from "../../../packages/core/src/planeSlice";
 import { encodeOperand, decodeOperand, packStudy, unpackStudy } from "./solidStudy";
-export const modes = ["Topology", "Curvature", "Heat", "Path", "Harmonic", "Distance", "Contour"] as const;
+export const modes = [
+  "Topology",
+  "Curvature",
+  "Heat",
+  "Path",
+  "Harmonic",
+  "Distance",
+  "Contour",
+  "AreaProfile",
+] as const;
 export type Mode = (typeof modes)[number];
 export type Recipe =
+  | { mode: "AreaProfile"; source: number; target: number; intervals: number }
   | { mode: "Contour"; source: number; target: number; level: number }
   | { mode: "Distance"; source: number; target: number; factor: number }
   | { mode: "Path" | "Harmonic"; source: number; target: number }
@@ -33,6 +44,11 @@ function compute(mesh: MeshInput, recipe: Recipe) {
       mode: "Contour" as const,
       report: meshContour(mesh, [recipe.source, recipe.target, recipe.level]),
     };
+  if (recipe.mode === "AreaProfile")
+    return {
+      mode: "AreaProfile" as const,
+      report: meshAreaProfile(mesh, [recipe.source, recipe.target, recipe.intervals]),
+    };
   if (recipe.mode === "Path")
     return { mode: "Path" as const, report: meshPath(mesh, [recipe.source, recipe.target]) };
   if (recipe.mode === "Heat")
@@ -46,6 +62,33 @@ function vertexSeries(ids: number[], label: string, unit: string, values: (numbe
   return { label, unit, vertex: true, points: ids.map((id, i) => ({ id, value: values[i] })) };
 }
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "AreaProfile") {
+    const r = result.report;
+    return [
+      {
+        label: "Area at or below level (V)",
+        unit: "u²",
+        points: r.samples.map((s) => ({ id: s.level, value: s.area })),
+      },
+      {
+        label: "Area above level (V)",
+        unit: "u²",
+        points: r.samples.map((s) => ({ id: s.level, value: s.above })),
+      },
+      {
+        label: "Cumulative area fraction",
+        unit: "ratio",
+        points: r.samples.map((s) => ({ id: s.level, value: s.fraction })),
+      },
+      {
+        label: "Area exactly at level (V)",
+        unit: "u²",
+        points: r.samples.map((s) => ({ id: s.level, value: s.atom })),
+      },
+      vertexSeries(r.ids, "Harmonic potential", "V", r.potential),
+    ];
+  }
+
   if (result.mode === "Contour") {
     const r = result.report;
     return [
@@ -165,6 +208,7 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
+  if (result.mode === "AreaProfile") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Contour") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Path" || result.mode === "Distance")
     return [
@@ -241,6 +285,17 @@ export function meshStudyCsv(study: MeshStudy) {
       level: r.level,
       plateau_faces: r.plateau.length,
       total_length: r.length,
+    });
+  }
+  if (result.mode === "AreaProfile") {
+    const r = result.report;
+    Object.assign(columns, {
+      zero_pin: r.source,
+      unit_pin: r.target,
+      field_residual: r.relative,
+      intervals: r.intervals,
+      component_area: r.total,
+      constant_area: r.flatArea,
     });
   }
   const extra = Object.values(columns);

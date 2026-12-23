@@ -174,3 +174,9 @@ test("MK-N195–198 traces the harmonic midpoint through a vertex",()=>{
  assert.equal(v.data.length,Math.SQRT1_2);
  assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N199–202 integrates the sublevel triangle at one quarter volt",()=>{
+ const v=cli(["--evaluate","M3DMeshAreaProfile[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}]"]).record.result.value;
+ assert.equal(v.data.samples[1].area,0.0625);
+ assert.equal(v.data.samples[4].area,0.5);
+ assert.equal(v.data.method,v.evidence.method);
+});

@@ -482,3 +482,5 @@ export { meshHarmonic, harmonicMethod } from "./meshHarmonic";
 export { meshDistance, distanceMethod } from "./meshDistance";
 
 export { meshContour, contourMethod } from "./meshContour";
+
+export { meshAreaProfile, areaProfileMethod } from "./meshAreaProfile";

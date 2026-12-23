@@ -246,3 +246,32 @@ test("MK-I178–181 GC-187–192 GUX-133–138 link a harmonic contour to its or
   await view.getByLabel("Contour level (V)").fill("1");
   await expect(view.getByTestId("contour-report")).toHaveCount(0);
 });
+test("MK-I182–185 GC-193–198 GUX-139–144 inspect cumulative area and restore a clipped surface", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "box");
+  await view.getByLabel("Indexed study method").selectOption("AreaProfile");
+  await view.getByLabel("Profile intervals").fill("8");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("area-profile")).toContainText("52.00000 u² · 9 levels");
+  await view.getByLabel("Mesh study series").selectOption("2");
+  await view.getByLabel("Study sample").press("ArrowRight");
+  await expect(view.getByTestId("area-level")).toContainText("0.125000 V");
+  expect(await view.getByTestId("area-overlay").locator("polygon").count()).toBeGreaterThan(0);
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const fresh = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByTestId("area-level")).toHaveText(
+      await view.getByTestId("area-level").innerText(),
+    );
+    await expect(saved.getByLabel("Profile intervals")).toHaveValue("8");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByLabel("Profile intervals").fill("129");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view).toContainText("2 to 128");
+});
