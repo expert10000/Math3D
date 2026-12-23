@@ -10,7 +10,22 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 ## Next batch
 
-**Local preparation · B14 → B15 → B16**. Build and test all three together before starting their GitHub workflows. Keep B11–B13 in the existing queue. The following studies extend the indexed mesh inspector in Graph and Kernel Lab. B14 measures edge routes, B15 solves for a harmonic field and B16 estimates surface distance. Each study uses the same zero-based vertex IDs and mesh units. Keep one integration PR active at a time.
+**Local preparation · B17 → B18 → B19**. The next studies share the two-pin harmonic field from B15. Trace a level set, measure the surface area below a threshold and choose levels that divide the pinned component into equal areas. Prepare all three locally while B11–B16 move through GitHub one PR at a time. Check GitHub for live status.
+
+### B17 · Harmonic contour lines
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N195–198 | Interpolate edge crossings, identify shared edges by vertex IDs, classify connected segments and report isolated points and flat faces. Check a square diagonal is counted once. |
+| MK-I178–181 | Enter the two pins and a level, rotate the contour, select a segment and inspect its source faces. Editing the level clears stale results. |
+| GC-187–192 | Compare the potential field with segment lengths, link graph samples to the overlay and export the level, length and flat-face count to CSV. |
+| GUX-133–138 | Recompute the contour from archived mesh bytes and pin values. Restore the selected segment offline and reject changed face IDs. |
+
+Use **Graph → Study → Sections → Closed mesh volume check → Box → Indexed mesh studies → Contour**. With pins 0 and 1 at 0 and 1 V, select 0.35 V. The loop contains five segments. Choose the segment series to inspect a source face. Values are compared on the computed piecewise-linear field. A full face exactly at the requested level has area, so the total contour length is withheld.
+
+## B14–B16 integration
+
+**B14 → B15 → B16**. The following studies extend the indexed mesh inspector in Graph and Kernel Lab. B14 measures edge routes, B15 solves for a harmonic field and B16 estimates surface distance. Each study uses the same zero-based vertex IDs and mesh units. Keep one integration PR active at a time.
 
 ### B14 · Shortest paths along mesh edges
 
@@ -305,6 +320,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N183–186 · MK-I166–169 · GC-169–174 · GUX-115–120 (B14) | Edge shortest paths | Compare chord and route, preserve original IDs and missing samples. |
 | MK-N187–190 · MK-I170–173 · GC-175–180 · GUX-121–126 (B15) | Harmonic potentials | Verify pinned values, free residual, flux balance and conductance. |
 | MK-N191–194 · MK-I174–177 · GC-181–186 · GUX-127–132 (B16) | Heat-method surface distance | Verify scaling, solver residuals, disconnected targets and comparison bounds. |
+| MK-N195–198 · MK-I178–181 · GC-187–192 · GUX-133–138 (B17) | Harmonic contours | Verify edge ownership, connected loops, isolated points and plateaus. |
 
 ## Kernel foundations
 

@@ -18,6 +18,34 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Contour") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="contour-report">
+          Level {r.level} V · {r.segments.length} segments · length{" "}
+          {r.length === null ? "unavailable" : r.length.toPrecision(7) + " u"}
+        </p>
+        <p>
+          {r.components.filter((c) => c.type === "loop").length} loops ·{" "}
+          {r.components.filter((c) => c.type === "open").length} open ·{" "}
+          {r.components.filter((c) => c.type === "branch").length} branched ·{" "}
+          {r.components.filter((c) => c.type === "point").length} isolated points
+        </p>
+        {r.plateau.length > 0 && (
+          <p role="alert">
+            {r.plateau.length} faces at the requested level. The level set has area. Counts describe only the
+            remaining segments and points.
+          </p>
+        )}
+        <small>
+          Start pin 0 V · end pin 1 V · {r.excludedFaces} unpinned faces excluded. Select the segment series
+          to inspect source faces.
+        </small>
+      </>
+    );
+  }
+
   if (result.mode === "Distance") {
     const r = result.report;
     return (
@@ -199,6 +227,65 @@ function Summary({ result }: { result: Result }) {
     </>
   );
 }
+function ContourOverlay({
+  study,
+  p,
+  select,
+}: {
+  study: MeshStudy;
+  p: number[][];
+  select: (id: number) => void;
+}) {
+  if (study.result.mode !== "Contour") return null;
+  const r = study.result.report;
+  const points = r.nodes.map(({ a, b, t }) => p[a].map((x, i) => x + (p[b][i] - x) * t));
+  const focused = study.selection.series === 1;
+  return (
+    <g data-testid="contour-overlay">
+      {r.plateau.map((id) => (
+        <polygon
+          key={id}
+          fill="#b254c2"
+          opacity=".4"
+          points={study.mesh.indices
+            .slice(3 * id, 3 * id + 3)
+            .map((i) => p[i].join(","))
+            .join(" ")}
+        />
+      ))}
+      {r.segments.map(({ from, to, length, faces }, i) => (
+        <line
+          key={i}
+          x1={points[from][0]}
+          y1={points[from][1]}
+          x2={points[to][0]}
+          y2={points[to][1]}
+          stroke={focused && study.selection.point === i ? "#dd6323" : "#0284c7"}
+          strokeWidth={focused && study.selection.point === i ? 5 : 3}
+          onClick={() => {
+            if (focused) select(i);
+          }}
+          style={{ cursor: focused ? "pointer" : "default" }}
+        >
+          <title>
+            Faces {faces.join(", ")} · {length} u
+          </title>
+        </line>
+      ))}
+      {r.components
+        .filter((c) => c.type === "point")
+        .map((c) => (
+          <circle
+            key={c.nodes[0]}
+            cx={points[c.nodes[0]][0]}
+            cy={points[c.nodes[0]][1]}
+            r={5}
+            fill="#0284c7"
+          />
+        ))}
+    </g>
+  );
+}
 function Projection({
   study,
   path,
@@ -255,6 +342,7 @@ function Projection({
             points={path.map((i) => p[i].join(",")).join(" ")}
           />
         )}
+        <ContourOverlay study={study} p={p} select={select} />
         {field.map(({ id, value }, i) => (
           <circle
             key={id}
@@ -275,6 +363,11 @@ function Projection({
           </circle>
         ))}
       </svg>
+      {study.result.mode === "Contour" && study.selection.series === 1 && (
+        <p data-testid="contour-face">
+          Segment {selected} · faces {study.result.report.segments[selected].faces.join(", ")}
+        </p>
+      )}
       {field.length > 0 && (
         <p data-testid="vertex-readout">
           Vertex {field[selected].id} · {field[selected].value ?? "unavailable"} {series.unit} · blue negative
@@ -348,6 +441,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
   const [from, setFrom] = useState("0"),
     [to, setTo] = useState("1");
   const [factor, setFactor] = useState("1");
+  const [level, setContour] = useState("0.5");
   const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
   const run = (file?: File) =>
     start(
@@ -357,20 +451,23 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         locked,
         file,
         recipe:
-          mode === "Distance"
-            ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
-            : mode === "Path" || mode === "Harmonic"
-              ? { mode, ...vertexPair }
-              : mode === "Heat"
-                ? {
-                    mode,
-                    source: impulse === "" ? NaN : Number(impulse),
-                    time: time === "" ? NaN : Number(time),
-                  }
-                : { mode },
+          mode === "Contour"
+            ? { mode, ...vertexPair, level: level === "" ? NaN : Number(level) }
+            : mode === "Distance"
+              ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
+              : mode === "Path" || mode === "Harmonic"
+                ? { mode, ...vertexPair }
+                : mode === "Heat"
+                  ? {
+                      mode,
+                      source: impulse === "" ? NaN : Number(impulse),
+                      time: time === "" ? NaN : Number(time),
+                    }
+                  : { mode },
       },
       (v) => {
         choose(v.recipe.mode);
+        if (v.recipe.mode === "Contour") setContour(String(v.recipe.level));
         if (v.recipe.mode === "Distance") setFactor(String(v.recipe.factor));
         if ("target" in v.recipe) {
           setFrom(String(v.recipe.source));
@@ -412,11 +509,25 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
-        {(mode === "Path" || mode === "Harmonic" || mode === "Distance") && (
+        {(mode === "Path" || mode === "Harmonic" || mode === "Distance" || mode === "Contour") && (
           <fieldset disabled={busy}>
             <legend>
               {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
             </legend>
+            {mode === "Contour" && (
+              <label>
+                Contour level (V){" "}
+                <input
+                  type="number"
+                  step="any"
+                  value={level}
+                  onChange={(e) => {
+                    reset();
+                    setContour(e.target.value);
+                  }}
+                />
+              </label>
+            )}
             {mode === "Distance" && (
               <label>
                 Heat time factor{" "}

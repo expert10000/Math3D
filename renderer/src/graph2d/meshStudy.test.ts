@@ -97,3 +97,14 @@ it("GC-181–186 GUX-127–132 preserves signed discrepancies and verifies the t
   p.recipe.factor = 2;
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-187–192 GUX-133–138 exports segment lengths and verifies contour provenance", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "Contour", source: 0, target: 1, level: 0.5 });
+  v.selection = { trace: 0, series: 1, point: 1 };
+  expect(graphRows(seriesFor(v.result)[1])).toHaveLength(8);
+  expect(meshStudyCsv(v)).toContain("level,plateau_faces,total_length");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.result.report.segments[0].faces = [100];
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});

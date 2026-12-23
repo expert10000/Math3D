@@ -168,3 +168,9 @@ test("MK-N191–194 compares heat distance and edge length on a right triangle",
  assert.equal(v.data.targetEdge,1);
  assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N195–198 traces the harmonic midpoint through a vertex",()=>{
+ const v=cli(["--evaluate","M3DMeshContour[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,0.5}]"]).record.result.value;
+ assert.equal(v.data.components[0].type,"open");
+ assert.equal(v.data.length,Math.SQRT1_2);
+ assert.equal(v.data.method,v.evidence.method);
+});
