@@ -82,6 +82,7 @@ run("native", "renderer", [
     "src/math/solidBoolean.test.ts",
     "src/math/meshHomology.test.ts",
     "src/math/discreteSurface.test.ts",
+    "src/math/meshHeat.test.ts",
     "src/graph2d/meshStudy.test.ts",
     "src/graph2d/booleanStudy.test.ts",
     "src/graph2d/solidStudy.test.ts",

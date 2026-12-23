@@ -8,7 +8,11 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 **Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
-**Next batches** · Prepare B11, B12 and B13 locally as a group before starting the PR sequence. Only one combined integration PR is active at a time. Integrate B11, then B12, then B13. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
+## Next batch
+
+The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
+
+Prepare B11, B12 and B13 locally as a group before starting the PR sequence. Only one combined integration PR is active at a time. Keep full CI, deployments and predecessor checks. Track macOS runner acquisition independently from actual iOS failures and release qualification.
 
 ### B11 · Mesh topology and homology
 
@@ -31,6 +35,23 @@ Run **Graph → Study → Sections → Closed mesh volume check → Periodic tor
 | GUX-103–108 | Preserve the operator version, mesh bytes, selected metric, vertex and loop. Recompute on restore, reject altered values and verify offline replay of an unavailable sample. |
 
 Select **Open tube → Indexed mesh studies → Curvature**. The eight rim vertices have turning angles, but no interior curvature samples. Switch to **Periodic torus** for signed interior fields. The command `M3DMeshCurvature[{0,0,0,1,0,0,0,1,0},{0,1,2}]` gives area 0.5 and total turning 2π. The mean magnitude is half the norm of the cotangent Laplacian of the embedding. Cotangent weights keep their signs. Nonmanifold sources and ill-conditioned faces are rejected.
+
+### B13 · Surface PDEs and spectral geometry
+
+| Milestones in order | Implementation and acceptance |
+|---|---|
+| MK-N179–182 | Assemble the mass-normalized symmetric cotangent matrix, verify eigenpairs, check one zero mode per connected component and evolve a unit heat impulse. A right unit triangle gives eigenvalues 0, 3 and 9. Check energy decay, mass conservation, no transfer between components and inverse-square scaling. |
+| MK-I162–165 | Choose Heat, set source vertex and time, inspect the spectral gap and numerical residuals, and clear previous results after edits or invalid requests. |
+| GC-163–168 | Plot heat density, eigenvalues, mode shapes, total mass and squared L² norm. Link field samples to source vertices and export source, time, residual and units to CSV. |
+| GUX-109–114 | Save both input settings and the selected mode and sample. Recompute on fresh offline replay, verify all fields, reject changed recipes and withhold unsupported or unconverged results. |
+
+Use **Periodic torus → Indexed mesh studies → Heat**, source vertex 4 and time 1. The impulse integrates to one. In the graph menu, compare mass with the squared L² norm. Select an eigenmode, move the sample slider and reopen the saved study in Kernel Lab. The native command below runs the right triangle fixture.
+
+```text
+M3DMeshHeat[{0,0,0,1,0,0,0,1,0},{0,1,2},{0,0.25}]
+```
+
+The solver uses barycentric mass M and cotangent stiffness K in M du/dt = −K u, with unit diffusivity and zero normal flux on open boundaries. It diagonalizes M⁻¹ᐟ² K M⁻¹ᐟ² with the bounded native symmetric Jacobi solver. The dense limit is 64 used vertices. A mode is mass-normalized and its sign depends on the basis. Repeated eigenvalues can have multiple valid bases. Negative cotangent weights may produce negative densities, which remain visible. The reported residuals concern the discrete numerical solve. They do not estimate the error relative to a continuous surface.
 
 ### B09 · Exact predicates and solid validity
 
@@ -82,9 +103,9 @@ M3DSectionSweep[Torus[3,1],{0,0,1},{-2,2,0.125}]
 
 The plane satisfies unit(normal) · position = signed distance. Reversing both signs keeps the plane. For the sphere above the reference area is 5π. Closed, disjoint or nested simple loops admit an even–odd area. Open or ambiguous sections withhold total area. Mesh tangencies, narrow components and intermediate topology changes can be missed. Geometry uses the local object definition. Raw indexed meshes support inspection and Curve export. Recipe replay requires a parameterized source.
 
-## Next batch
+## Earlier mesh diagnostics
 
-**B08 candidate** · MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84. Extend the bounded diagnostic toward adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
+**B08 ([#274](https://github.com/expert10000/Math3D/pull/274))** · MK-N159–162 · MK-I142–145 · GC-133–138 · GUX-79–84 added adjacency-aware intersection classification, conservative filtered predicates, component containment and hierarchical acceleration. No solid certification until all required topological and geometric checks are independently qualified. Keep exact source identity, unresolved predicates, budget exhaustion and candidate counts visible. Real Sage, Wolfram, Windows installed and Android installed qualification remain outstanding.
 
 ### B08 acceptance breakdown
 

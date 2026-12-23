@@ -47,3 +47,17 @@ it("GC-157–162 GUX-103–108 retains samples, units and unavailable boundary v
   p.result.report.vertices[4].area = 0;
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-163–168 GUX-109–114 links heat density, modes, time and archived source", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "Heat", source: 3, time: 0.5 });
+  const series = seriesFor(v.result);
+  expect(series[0].vertex).toBe(true);
+  expect(graphRows(series[2]).at(-1)?.x).toBe(0.5);
+  expect(series[5].label).toMatch(/Eigenmode 1/);
+  v.selection = { series: 5, trace: 0, point: 3 };
+  expect(meshStudyCsv(v)).toContain("impulse_vertex,time,max_relative_residual");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.recipe.time = 0.25;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});

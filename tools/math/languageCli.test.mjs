@@ -144,3 +144,9 @@ test("MK-N175–178 single triangle exposes boundary turning only",()=>{
  assert.equal(r.data.vertices[0].gaussian,null);
  assert.equal(r.data.checks[0].boundary,2*Math.PI);
 });
+test("MK-N179–182 computes the Neumann spectral gap and heat mass",()=>{
+ const v=cli(["--evaluate","M3DMeshHeat[{0,0,0,1,0,0,0,1,0},{0,1,2},{0,0.25}]"]).record.result.value;
+ assert.ok(Math.abs(v.data.gap-3)<1e-10);
+ assert.ok(Math.abs(v.data.total-1)<1e-10);
+ assert.equal(v.data.method,v.evidence.method);
+});
