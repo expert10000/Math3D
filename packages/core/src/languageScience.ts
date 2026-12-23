@@ -166,6 +166,8 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
       return result(data,{method:data.method,convention:"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."},"exact");
     if(head==="M3DMeshCurvature" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:"Barycentric area, interior Gaussian and mean magnitude, boundary turning in radians."});
+    if(head==="M3DMeshHeat" && data && typeof data==="object" && "method" in data)
+      return result(data,{method:data.method,convention:"Mass-normalized cotangent eigenmodes and unit heat impulse with zero normal flux."});
     if (head === "M3DSolidBoolean" && typeof data === "object" && data && "sources" in data && "operation" in data)
       return result(data, {method:data.method, status:data.status, convention:"regularized material interiors, zero-based operand face IDs and rounded output"});
     if (head === "M3DSolidValidity" && typeof data === "object" && data && "exactVolume" in data)

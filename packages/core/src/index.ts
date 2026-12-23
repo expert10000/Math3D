@@ -473,3 +473,4 @@ export * from "./solidValidity";
 export * from "./solidBoolean";
 export * from "./meshHomology";
 export {discreteSurface,discreteMethod} from "./discreteSurface";
+export {meshHeat,heatMethod} from "./meshHeat";
