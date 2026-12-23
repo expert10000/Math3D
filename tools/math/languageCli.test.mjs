@@ -138,3 +138,9 @@ test("MK-N171–174 mesh topology command preserves punctures",()=>{
  assert.equal(r.data.loops.length,1);
  assert.equal(r.data.method,r.evidence.method);
 });
+test("MK-N175–178 single triangle exposes boundary turning only",()=>{
+ const r=cli(["--evaluate","M3DMeshCurvature[{0,0,0,1,0,0,0,1,0},{0,1,2}]"]).record.result.value;
+ assert.equal(r.data.area,.5);
+ assert.equal(r.data.vertices[0].gaussian,null);
+ assert.equal(r.data.checks[0].boundary,2*Math.PI);
+});
