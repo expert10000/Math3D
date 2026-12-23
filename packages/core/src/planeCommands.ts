@@ -1,3 +1,4 @@
+import { meshHomology } from "./meshHomology";
 import { booleanSolid, solidOperations } from "./solidBoolean";
 import { checkSolid } from "./solidValidity";
 import { diagnoseMeshGeometry, diagnoseMeshGeometryAdvanced } from "./meshGeometry";
@@ -10,6 +11,7 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  ["M3DMeshTopology", ["positions,indices","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}",2,"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."]],
   ["M3DSolidBoolean", ["positionsA,indicesA,positionsB,indicesB,{op,budget}",
     "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{1,10000}",5,
     "Bounded mesh union (0), intersection (1) or A minus B (2) with revalidated indexed output."]],
@@ -105,6 +107,16 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
+  const meshStudies = ["M3DMeshTopology"];
+  if(meshStudies.includes(n.text)){
+    if(root.args.length!==1||n.kind!=="call"||n.args.length!==planeCommands.get(n.text)![2])throw Error("Expected indexed mesh study arguments");
+    const list=(a:SyntaxNode)=>{
+      if(a.kind!=="list")throw Error("Use flat numeric lists");
+      return a.args.map(v=>constant(tokens.filter(t=>t.start>=v.span.start&&t.end<=v.span.end).map(t=>t.text)));
+    };
+    const input={positions:list(n.args[0]),indices:list(n.args[1])};
+    return meshHomology(input,signal);
+  }
   if (n.text === "M3DSolidBoolean" || n.text === "M3DSolidValidity" || n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {
     if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== (n.text === "M3DSolidBoolean" ? 5 : 3)) throw Error("Expected indexed operands and search settings");
     const number=(a:SyntaxNode)=>constant(tokens.filter(t=>t.start>=a.span.start&&t.end<=a.span.end).map(t=>t.text));

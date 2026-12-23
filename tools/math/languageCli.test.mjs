@@ -131,3 +131,10 @@ test("MK-N167–170 preserves empty subtraction as a measured result", () => {
   assert.equal(r.data.mesh, null);
   assert.equal(r.data.operation, "difference");
 });
+test("MK-N171–174 mesh topology command preserves punctures",()=>{
+ const r=cli(["--evaluate","M3DMeshTopology[{0,0,0,1,0,0,0,1,0},{0,1,2}]"]).record.result.value;
+ assert.equal(r.precision,"exact");
+ assert.deepEqual(r.data.betti,[1,0,0]);
+ assert.equal(r.data.loops.length,1);
+ assert.equal(r.data.method,r.evidence.method);
+});
