@@ -34,6 +34,27 @@ In **Graph → Study → Sections → Closed mesh volume check → Box → Index
 
 Choose **Harmonic** on the periodic torus, set end vertex 23 and swap endpoints. Vertex 23 becomes the zero pin. Vertex 0 becomes the unit pin. At unit sheet conductivity, the quadratic energy equals conductance for this unit voltage difference. Components without pins have no assigned field. Negative cotangent weights can give values outside the pin range, which are retained. The solver allows up to 4,096 iterations and verifies the final relative residual against 10⁻⁹.
 
+### B16 · Heat-method surface distance
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N191–194 | Solve one implicit heat step, normalize downhill gradients on each face, fit a potential with a pinned Poisson solve and compare with chord and edge distances. Check mass, residuals, scale, winding reversal and disconnected targets. |
+| MK-I174–177 | Set the endpoints and positive time factor, inspect both solves and separate the estimated distance from the displayed edge route. |
+| GC-181–186 | Link the estimate, chord, edge distance and both signed differences to original IDs. Export time, residuals and counts of flat faces and out-of-bound estimates to CSV. |
+| GUX-127–132 | Retain the mesh, endpoints, time factor, route and selected discrepancy. Recompute in an offline client and reject altered settings and invalid time. |
+
+Select **Distance** on the box and set start 1, end 3 and factor 1. Compare the estimate (about 3.594) with the chord (√13) and edge route (5). A coarse estimate can fall outside those bounds. The study preserves the signed discrepancy. The highlighted path follows mesh edges.
+
+The time step is the positive factor times the square of the source component's mean edge length. With natural boundary conditions, solve (M + tK)u = eₛ. Fit the field −∇u/|∇u| by minimizing the integrated squared gradient mismatch with distance zero at the source. Faces with gradient magnitude times mean edge length at most 10⁻¹² of peak heat contribute zero direction. The count is reported. Unreachable estimates are missing. Linear residuals alone give no distance accuracy guarantee.
+
+The sparse solves reuse the manifold triangle and reduction limits of B11 and have no dense 64-vertex mode matrix. The 9 × 9 planar grid exercises 81 vertices. These commands take flat positions and triangle indices followed by settings.
+
+```text
+M3DMeshPath[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}]
+M3DMeshHarmonic[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}]
+M3DMeshDistance[{0,0,0,1,0,0,0,1,0},{0,1,2},{0,2,1}]
+```
+
 ## B11–B13 integration
 
 The integration order is **B11 → B12 → B13**. [B11 (#277)](https://github.com/expert10000/Math3D/pull/277) covers mesh topology and homology. B12 adds discrete curvature and B13 adds the heat equation and spectral geometry. The sections below describe each candidate. Check GitHub for current merge and qualification status.
@@ -283,6 +304,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N179–182 · MK-I162–165 · GC-163–168 · GUX-109–114 (B13) | Surface PDEs and spectral geometry | Check eigenpairs, heat mass and energy. |
 | MK-N183–186 · MK-I166–169 · GC-169–174 · GUX-115–120 (B14) | Edge shortest paths | Compare chord and route, preserve original IDs and missing samples. |
 | MK-N187–190 · MK-I170–173 · GC-175–180 · GUX-121–126 (B15) | Harmonic potentials | Verify pinned values, free residual, flux balance and conductance. |
+| MK-N191–194 · MK-I174–177 · GC-181–186 · GUX-127–132 (B16) | Heat-method surface distance | Verify scaling, solver residuals, disconnected targets and comparison bounds. |
 
 ## Kernel foundations
 

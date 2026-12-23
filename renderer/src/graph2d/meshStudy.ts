@@ -1,4 +1,5 @@
 import { meshHarmonic } from "../../../packages/core/src/meshHarmonic";
+import { meshDistance } from "../../../packages/core/src/meshDistance";
 import { meshPath } from "../../../packages/core/src/meshPath";
 import { meshHeat } from "../../../packages/core/src/meshHeat";
 import { discreteSurface } from "../../../packages/core/src/discreteSurface";
@@ -6,9 +7,10 @@ import { meshHomology } from "../../../packages/core/src/meshHomology";
 import { meshInput, type MeshInput } from "../../../packages/core/src/closedMesh";
 import type { SliceMesh } from "../../../packages/core/src/planeSlice";
 import { encodeOperand, decodeOperand, packStudy, unpackStudy } from "./solidStudy";
-export const modes = ["Topology", "Curvature", "Heat", "Path", "Harmonic"] as const;
+export const modes = ["Topology", "Curvature", "Heat", "Path", "Harmonic", "Distance"] as const;
 export type Mode = (typeof modes)[number];
 export type Recipe =
+  | { mode: "Distance"; source: number; target: number; factor: number }
   | { mode: "Path" | "Harmonic"; source: number; target: number }
   | { mode: "Topology" | "Curvature" }
   | { mode: "Heat"; source: number; time: number };
@@ -19,6 +21,11 @@ function compute(mesh: MeshInput, recipe: Recipe) {
   if (!recipe || !modes.includes(recipe.mode)) throw Error("Unknown mesh study");
   if (recipe.mode === "Harmonic")
     return { mode: "Harmonic" as const, report: meshHarmonic(mesh, [recipe.source, recipe.target]) };
+  if (recipe.mode === "Distance")
+    return {
+      mode: "Distance" as const,
+      report: meshDistance(mesh, [recipe.source, recipe.target, recipe.factor]),
+    };
   if (recipe.mode === "Path")
     return { mode: "Path" as const, report: meshPath(mesh, [recipe.source, recipe.target]) };
   if (recipe.mode === "Heat")
@@ -32,6 +39,26 @@ function vertexSeries(ids: number[], label: string, unit: string, values: (numbe
   return { label, unit, vertex: true, points: ids.map((id, i) => ({ id, value: values[i] })) };
 }
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "Distance") {
+    const r = result.report;
+    return [
+      vertexSeries(r.ids, "Heat distance from " + r.source, "u", r.estimate),
+      vertexSeries(r.ids, "Chord from " + r.source, "u", r.chord),
+      vertexSeries(r.ids, "Edge distance from " + r.source, "u", r.edge),
+      vertexSeries(
+        r.ids,
+        "Estimate minus chord",
+        "u",
+        r.estimate.map((v, i) => (v === null ? null : v - r.chord[i])),
+      ),
+      vertexSeries(
+        r.ids,
+        "Edge distance minus estimate",
+        "u",
+        r.estimate.map((v, i) => (v === null ? null : r.edge[i]! - v)),
+      ),
+    ];
+  }
   if (result.mode === "Harmonic") {
     const r = result.report;
     return [
@@ -115,7 +142,7 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
-  if (result.mode === "Path")
+  if (result.mode === "Path" || result.mode === "Distance")
     return [
       { name: "Full mesh", path: [] as number[] },
       ...(result.report.path.length ? [{ name: "Shortest edge route", path: result.report.path }] : []),
@@ -167,6 +194,19 @@ export function meshStudyCsv(study: MeshStudy) {
     columns.unit_pin = result.report.target;
     columns.conductance = result.report.conductance;
     columns.relative_residual = result.report.relative;
+  }
+  if (result.mode === "Distance") {
+    const d = result.report;
+    Object.assign(columns, {
+      source_vertex: d.source,
+      target_vertex: d.target,
+      time_factor: d.factor,
+      time: d.time,
+      heat_residual: d.heatResidual,
+      poisson_residual: d.poissonResidual,
+      flat_faces: d.flatFaces,
+      outside_bounds: d.outside,
+    });
   }
   const extra = Object.values(columns);
   return (

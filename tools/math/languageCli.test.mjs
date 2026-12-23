@@ -162,3 +162,9 @@ test("MK-N187–190 solves two pinned values with balanced endpoint flux",()=>{
  assert.equal(v.data.conductance,0.25);
  assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N191–194 compares heat distance and edge length on a right triangle",()=>{
+ const v=cli(["--evaluate","M3DMeshDistance[{0,0,0,1,0,0,0,1,0},{0,1,2},{0,2,1}]"]).record.result.value;
+ assert.ok(Math.abs(v.data.targetEstimate-Math.SQRT1_2)<1e-9);
+ assert.equal(v.data.targetEdge,1);
+ assert.equal(v.data.method,v.evidence.method);
+});

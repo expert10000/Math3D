@@ -181,3 +181,41 @@ test("MK-I170–173 GC-175–180 GUX-121–126 swap pins and restore a harmonic 
   await expect(view).toContainText("distinct pins");
   await expect(view.getByTestId("mesh-harmonic")).toHaveCount(0);
 });
+test("MK-I174–177 GC-181–186 GUX-127–132 inspect and replay the heat estimate against edge bounds", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "box");
+  await view.getByLabel("Indexed study method").selectOption("Distance");
+  await view.getByLabel("Start vertex").fill("1");
+  await view.getByLabel("End vertex").fill("3");
+  await view.getByLabel("Heat time factor").fill("1.5");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("mesh-distance")).toContainText("Vertex 1 → 3 · heat estimate");
+  await expect(view).toContainText("edge route 5.000000 u");
+  await view.getByLabel("Mesh study series").selectOption("3");
+  await view.getByLabel("Study sample").press("ArrowRight");
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const dl = page.waitForEvent("download");
+  await view.getByRole("button", { name: "Download mesh study CSV" }).click();
+  expect(await readFile(await (await dl).path(), "utf8")).toContain(
+    "time_factor,time,heat_residual,poisson_residual",
+  );
+  const fresh = await browser.newPage({
+    baseURL: new URL(page.url()).origin,
+    viewport: { width: 412, height: 846 },
+  });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByLabel("Heat time factor")).toHaveValue("1.5");
+    await expect(saved.getByTestId("mesh-sample")).toContainText("Estimate minus chord");
+    await expect(saved.getByTestId("mesh-path")).toHaveText("Vertices 1 → 0 → 3");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByLabel("Heat time factor").fill("0");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view).toContainText("positive heat time factor");
+  await expect(view.getByTestId("mesh-distance")).toHaveCount(0);
+});
