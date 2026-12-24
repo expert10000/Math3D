@@ -4,6 +4,7 @@ import { graph2DPolynomialCoefficients, isolateGraph2DPolynomialRoots } from "./
 import { compileGraph2DNumericPreview } from "./mathematicalNumericPreview";
 import type { Graph2DDomain, Graph2DDisplay } from "./graph2dDocument";
 import { graph2DAxisCoordinate, graph2DAxisValue } from "./graph2dViewport";
+import type { Graph2DUnresolvedInterval, Graph2DUnresolvedReason } from "./graph2dUnresolvedCoverage";
 
 export const GRAPH2D_SAMPLER_VERSION = 1 as const;
 export const GRAPH2D_MAX_SEGMENTS = 10000;
@@ -25,7 +26,7 @@ export type Graph2DSamplingArtifact = Readonly<{
   converged: boolean;
   diagnostics: readonly Graph2DSamplingDiagnostic[];
   /** Explicit x intervals left unverified by subdivision, in ascending order. */
-  unresolvedIntervals?: readonly Readonly<{ min: number; max: number }>[];
+  unresolvedIntervals?: readonly Graph2DUnresolvedInterval[];
   unresolvedIntervalsTruncated?: boolean;
 }>;
 export type Graph2DSamplingRequest = Readonly<{
@@ -145,17 +146,17 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
 
   const leaves: Leaf[] = [];
   const features = explicitFeatures(request, min, max);
-  const unresolvedIntervals: { min: number; max: number }[] = [];
+  const unresolvedIntervals: Graph2DUnresolvedInterval[] = [];
   let unresolvedIntervalsTruncated = false;
-  const unresolved = (a: number, b: number) => {
+  const unresolved = (a: number, b: number, reason: Graph2DUnresolvedReason) => {
     const last = unresolvedIntervals.at(-1);
-    if (last && last.max === a) last.max = b;
-    else if (unresolvedIntervals.length < 64) unresolvedIntervals.push({ min: a, max: b });
+    if (last && last.max === a && last.reason === reason) unresolvedIntervals[unresolvedIntervals.length - 1] = { ...last, max: b };
+    else if (unresolvedIntervals.length < 64) unresolvedIntervals.push({ min: a, max: b, reason });
     else unresolvedIntervalsTruncated = true;
   };
   const subdivide = (left: ObservedPoint, right: ObservedPoint, a: number, b: number, depth: number): void => {
-    const skip = () => {
-      unresolved(a, b);
+    const skip = (reason: Graph2DUnresolvedReason = "work-limit") => {
+      unresolved(a, b, reason);
       leaves.push({ left, right, split: true });
     };
     if (budgetEnded) return skip();
@@ -165,7 +166,7 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
       (graph2DAxisCoordinate(right, request.viewport.xScale) - graph2DAxisCoordinate(left, request.viewport.xScale)) * f, request.viewport.xScale);
     const middleX = between(a, b, .5);
     if (middleX === a || middleX === b) {
-      if (excluded || undersampled) { note("unresolved-cell"); return skip(); }
+      if (excluded || undersampled) { note("unresolved-cell"); return skip("refinement-limit"); }
       leaves.push({ left, right, split: !left || !right }); return;
     }
     const middle = evaluate(middleX);
@@ -175,7 +176,7 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
     // Do not exhaust the scene budget subdividing an entirely undefined screen cell.
     // A bounded scan can miss narrow valid islands: retain a gap and report uncertainty.
     if (!left && !right && !middle && pixelWidth <= Math.max(1, request.policy.tolerancePx * 4)) {
-      note("unresolved-cell"); return skip();
+      note("unresolved-cell"); return skip("undefined");
     }
     let invalid = !left || !right || !middle;
     let deviation = 0;
@@ -203,8 +204,9 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
     }
     if (undersampled || (refine && !invalid && !jump && !excluded)) {
       note("depth-limit");
-      unresolved(a, b);
-    }
+      unresolved(a, b, "refinement-limit");
+    } else if (invalid) unresolved(a, b, "undefined");
+    else if (jump || excluded) unresolved(a, b, "discontinuity");
     if (jump || excluded) note("suspected-jump");
     leaves.push({ left, right, split: invalid || jump || excluded || undersampled });
   };

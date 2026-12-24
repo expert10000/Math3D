@@ -1,5 +1,5 @@
 export type Graph2DUnresolvedReason = "undefined" | "refinement-limit" | "residual-check" |
-  "derivative-check" | "work-limit" | "coincident" | "multiple";
+  "derivative-check" | "work-limit" | "coincident" | "multiple" | "discontinuity";
 
 export type Graph2DUnresolvedInterval = Readonly<{
   min: number;

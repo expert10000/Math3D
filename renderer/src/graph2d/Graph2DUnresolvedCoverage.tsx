@@ -2,6 +2,7 @@ import type { Graph2DUnresolvedInterval } from "@math3d/core";
 
 const labels: Record<Graph2DUnresolvedInterval["reason"], string> = {
   undefined: "Undefined source or derivative sample",
+  discontinuity: "Possible jump or excluded point in the plotted function",
   "refinement-limit": "Adaptive refinement limit",
   "residual-check": "Bracket failed residual or continuity check",
   "derivative-check": "Derivative classification not confirmed",

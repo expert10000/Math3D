@@ -28,6 +28,7 @@ describe("Explicit sampling across unresolved intervals", () => {
     expect(result.segments.some(s => s.points[0]!.x > pole)).toBe(true);
     expect(result.segments.every(s => s.points.at(-1)!.x < pole || s.points[0]!.x > pole)).toBe(true);
     expect(result.diagnostics.some(d => d.code === "suspected-jump")).toBe(true);
+    expect(result.unresolvedIntervals?.some(i => i.min <= pole && pole <= i.max && i.reason === "discontinuity")).toBe(true);
   });
 
   it("preserves an off-grid absolute value vertex without breaking its trace", () => {
@@ -41,7 +42,7 @@ describe("Explicit sampling across unresolved intervals", () => {
     const result = sample("sin(120*pi*x)");
     expect(result.converged).toBe(false);
     expect(result.segments).toHaveLength(0);
-    expect(result.unresolvedIntervals).toEqual([{ min: -2, max: 2 }]);
+    expect(result.unresolvedIntervals).toEqual([{ min: -2, max: 2, reason: "refinement-limit" }]);
     expect(result.diagnostics.some(d => d.code === "depth-limit")).toBe(true);
     const resolved = sample("sin(120*pi*x)", {
       policy: { maxSamples: 8000, maxDepth: 10, tolerancePx: 1 },
@@ -58,6 +59,6 @@ describe("Explicit sampling across unresolved intervals", () => {
     expect(limited.segments.at(-1)?.points.at(-1)?.x).toBeLessThanOrEqual(limited.unresolvedIntervals![0]!.min);
     const expired = sample("tan(x)", { deadlineMs: 0 });
     expect(expired.samplesEvaluated).toBe(0);
-    expect(expired.unresolvedIntervals).toEqual([{ min: -2, max: 2 }]);
+    expect(expired.unresolvedIntervals).toEqual([{ min: -2, max: 2, reason: "work-limit" }]);
   });
 });
