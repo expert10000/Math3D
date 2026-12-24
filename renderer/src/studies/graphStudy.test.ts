@@ -18,6 +18,15 @@ test("an off-grid pole suppresses unqualified scalar integrals and the display s
   expect(result.restricted).toBe(true);
   expect(result.series[0].artifact.segments.every(s => s.points.at(-1)!.x < .147 || s.points[0].x > .147)).toBe(true);
 });
+test("withholds undersampled oscillations and allows regular intervals away from a pole", () => {
+  const aliased = runGraphStudy({ ...input, example: "custom", expression: "sin(1000000*x)" });
+  if (aliased.kind !== "function") throw Error();
+  expect(aliased.restricted).toBe(true);
+  const regular = runGraphStudy({ ...input, example: "pole", coefficient: 0, min: 1, max: 2 });
+  if (regular.kind !== "function") throw Error();
+  expect(regular.restricted).toBe(false);
+  expect(regular.integral.value).toBeCloseTo(Math.log(2), 6);
+});
 test("the decay study compares the last integrated time with the exact reference", () => {
   const result = runGraphStudy({ ...input, example: "decay", coefficient: 1 });
   if (result.kind !== "decay") throw Error();

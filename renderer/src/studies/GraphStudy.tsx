@@ -52,7 +52,7 @@ export function GraphStudy({ expression, commit, close }: {
     unresolved: limits, intervalsTruncated: !!artifact?.unresolvedIntervalsTruncated,
     ...(fn ? {
       point, candidates, scan: fn.critical.status, unresolvedCritical: fn.critical.unresolvedIntervals,
-      integration: fn.restricted ? { status: "restricted" } :
+      integration: fn.restricted ? { status: "restricted", reason: fn.restriction } :
         [fn.integral, fn.area].map(({ mode, status, value, evaluations, errorEstimate }) =>
           ({ mode, status, value, evaluations, errorEstimate })),
     } : result.kind === "decay" ? {
@@ -79,6 +79,7 @@ export function GraphStudy({ expression, commit, close }: {
         {example === "custom" ? <label>Expression in x<input value={custom} maxLength={500} onChange={e => setCustom(e.target.value)} /></label> :
           <StudyRange label="Coefficient a" min={-3} max={3} step={.05} value={a} change={setA} />}
         <StudyRange label="Probe x" min={-4} max={4} step={.01} value={x} change={setX} />
+        {example === "custom" && <p>Study domain [−4, 4]. The original function stays unchanged.</p>}
         <label><input type="checkbox" checked={derivative} onChange={e => showDerivative(e.target.checked)} />Show derivative</label>
         {step === 1 && <>
           <StudyRange label="Lower bound" min={-4} max={max - .25} step={.25} value={min} change={setMin} />
@@ -126,7 +127,8 @@ export function GraphStudy({ expression, commit, close }: {
         <h3>Adaptive Simpson integration · [{min}, {max}]</h3>
         {showIntegral ? <Measures values={[[absolute ? "Absolute area" : "Signed integral", readout(measure.value, 9)],
           ["Estimated error", readout(measure.errorEstimate, 3)], ["Evaluations", measure.evaluations]]} /> :
-          <div role="alert">Integral unresolved. Check the limits for a singularity or insufficient sampling.</div>}
+          <div role="alert">Integral unresolved. {fn.restriction && "Sampling flagged " + fn.restriction.replaceAll("-", " ") + ". "}
+            Adjust the bounds to exclude unresolved intervals.</div>}
         <h3>Root and extremum candidates · {fn.critical.status}</h3>
         <p>{fn.critical.evaluations} evaluations. Select a location to move the probe. A bounded scan can miss solutions.</p>
         {candidates.length > 0 && <table><thead><tr><th>Kind</th><th>x</th><th>f(x)</th><th>Residual</th></tr></thead>

@@ -53,11 +53,12 @@ export function runGraphStudy(settings: GraphSettings) {
   const critical = analyzeGraph2DCriticalPoints(input);
   const integral = analyzeGraph2DIntegral({ ...input, mode: "signed", tolerance });
   const area = analyzeGraph2DIntegral({ ...input, mode: "absolute", tolerance });
-  const possiblePole = artifact.unresolvedIntervals?.some(i =>
-    i.min <= max && i.max >= min && (i.reason === "discontinuity" || i.reason === "undefined"));
+  const gap = artifact.unresolvedIntervals?.find(i => i.min <= max && i.max >= min);
   const knownPole = settings.example === "pole" && min <= settings.coefficient && settings.coefficient <= max;
-  // A finite quadrature sum cannot certify an integral across an excluded point.
+  // Both adaptive solvers can alias the same oscillations. Withhold a seemingly
+  // converged sum wherever the independent plot still flags a sampling gap.
+  const restriction = knownPole ? "pole" : gap?.reason ?? (artifact.unresolvedIntervalsTruncated ? "truncated coverage" : null);
   return { ...base, kind: "function" as const, derivative, critical, integral, area,
-    restricted: !!(knownPole || possiblePole || artifact.unresolvedIntervalsTruncated) };
+    restricted: !!restriction, restriction };
 }
 export type GraphStudyResult = ReturnType<typeof runGraphStudy>;
