@@ -56,14 +56,57 @@ describe("Indexed mesh study", () => {
     expect(source).toEqual(box());
   });
   it("repairs a reversed face with the existing shell solver and requalifies the copy", () => {
-    const source = box();
+    const source = { ...box(), uvs: Float32Array.from({ length: 16 }, (_, i) => i / 8) };
     source.indices.set([0, 1, 2]);
     const r = runMeshStudy({ source, stage: "edit", operation: "winding", face: 0, ring: false });
     if (r.stage !== "edit") throw Error();
     expect(r.affected).toBe(1);
+    expect(r.output.uvs).toEqual(source.uvs);
+    expect(r.output.uvs).not.toBe(source.uvs);
+    expect(r.uvStatus).toBe("preserved");
     expect(source.indices[1]).toBe(1);
     const checked = runMeshStudy({ source: r.output, stage: "solid", budget: 1000 });
     expect(checked).toMatchObject({ report: { volume: 24, status: "valid" } });
+  });
+  it("interpolates one UV pair per edge, including shared edges, without modifying the two source triangles", () => {
+    const source = { label: "quad", positions: new Float32Array([0,0,0, 1,0,0, 1,1,0, 0,1,0]),
+      indices: new Uint32Array([0,1,2, 0,2,3]), uvs: new Float32Array([-1,0, 1,0, 1,2, -1,2]) };
+    const original = structuredClone(source);
+    const edit = runMeshStudy({ source, stage: "edit", operation: "refine", face: 0, ring: true });
+    if (edit.stage !== "edit") throw Error();
+    expect(edit.uvStatus).toBe("interpolated");
+    expect(edit.after).toMatchObject({ vertices: 9, faces: 8, area: 1, boundaryEdgeCount: 8 });
+    const { positions, uvs, normals, indices } = edit.output;
+    expect(uvs).toHaveLength(18);
+    expect(new Set(indices)).toHaveLength(9);
+    for (let i = 0; i < 9; i++) {
+      expect(uvs![2*i]).toBe(2 * positions[3*i] - 1);
+      expect(uvs![2*i+1]).toBe(2 * positions[3*i+1]);
+      expect(normals![3*i+2]).toBeCloseTo(1);
+    }
+    uvs![0] = 100;
+    expect(source).toEqual(original);
+  });
+  it("keeps split UV charts during refinement and only welds compatible texture coordinates", () => {
+    const source = { label: "split", positions: new Float32Array([0,0,0, 1,0,0, 1,1,0, 0,0,0, 1,1,0, 0,1,0]),
+      indices: null, uvs: new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]) };
+    const edit = (operation: "seams" | "refine") => {
+      const r = runMeshStudy({ source, stage: "edit", operation, face: 0, ring: false });
+      if (r.stage !== "edit") throw Error();
+      return r;
+    };
+    const joined = edit("seams");
+    expect(joined.output.uvs).toEqual(new Float32Array([0,0, 1,0, 1,1, 0,1]));
+    expect(joined.output.indices).toEqual(new Uint32Array([0,1,2, 0,2,3]));
+    source.uvs[6] = .75;
+    const split = edit("refine");
+    expect(split.output.uvs?.slice(0, 12)).toEqual(source.uvs);
+    expect(split.after).toMatchObject({ vertices: 9, faces: 5, area: 1 });
+    const welded = edit("seams");
+    expect(welded.output.uvs).toBeNull();
+    expect(welded.uvStatus).toBe("seam conflict");
+    source.uvs[2] = NaN;
+    expect(edit("refine")).toMatchObject({ uvStatus: "invalid", output: { uvs: null } });
   });
   it("does not infer a closed solid from seams or incomplete pair tests", () => {
     const data = box();

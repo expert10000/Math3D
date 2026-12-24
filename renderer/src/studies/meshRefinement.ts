@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { joinCoincidentGeometryMeshVertices } from "../geometry/meshPositionIdentity";
+import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeVertexNormals } from "../mesh/meshOps";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { metrics } from "./meshHandoff";
@@ -10,7 +10,9 @@ export type PatchInspection = ReturnType<typeof inspectPatch>;
 
 // Join exact display seams for incidence tests and edge splits. Source triangle order stays unchanged.
 export function inspectPatch(input: SurfaceMeshData) {
-  const mesh = joinCoincidentGeometryMeshVertices(input);
+  const joined = joinCoincidentGeometryMeshVertices(input);
+  // Keep distinct chart vertices when an implicit weld would erase a UV seam.
+  const mesh = !joined.uvs && vertexUVs(input) ? input : joined;
   const p = mesh.positions,
     ix = mesh.indices ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i);
   const faces = Array.from({ length: ix.length / 3 }, (_, i) => [ix[3 * i], ix[3 * i + 1], ix[3 * i + 2]]);
@@ -72,6 +74,8 @@ export function refine(data: PatchInspection, face: number, ring: boolean) {
   if (data.degenerate || data.nonmanifold || data.winding)
     throw Error("Repair degenerate faces, winding or non-manifold edges before refining.");
   const patch = selection(data, face, ring);
+  const inputUVs = vertexUVs(data.mesh);
+  const uvs = inputUVs && Array.from(inputUVs);
   const points = Array.from(data.mesh.positions),
     mid = new Map<string, number>(),
     triangles: number[] = [],
@@ -84,6 +88,10 @@ export function refine(data: PatchInspection, face: number, ring: boolean) {
         b = 3 * t[(j + 1) % 3];
       mid.set(k, points.length / 3);
       for (let d = 0; d < 3; d++) points.push((points[a + d] + points[b + d]) * 0.5);
+      if (uvs) {
+        const u = 2 * t[j], v = 2 * t[(j + 1) % 3];
+        uvs.push((uvs[u] + uvs[v]) / 2, (uvs[u + 1] + uvs[v + 1]) / 2);
+      }
     });
   }
   data.faces.forEach((t, i) => {
@@ -124,6 +132,7 @@ export function refine(data: PatchInspection, face: number, ring: boolean) {
   const mesh = computeVertexNormals({
     positions: Float32Array.from(points),
     indices: Uint32Array.from(triangles),
+    uvs: uvs && Float32Array.from(uvs),
     source: data.mesh.source,
     label: data.mesh.label + " · refined",
   });

@@ -30,6 +30,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `021d1d336` published the profile changes. Geometry now rebuilds the latest detached Mesh study insertion on reopen, including a pending redo. Native Geometry restore and viewport tests passed 14 tests, including two serialized project round trips.
 
+* `372b7bdea` published detached copy history. Mesh previews now interpolate UVs on split edges and preserve them on winding repair and compatible joins. Conflicting welded seams and invalid attributes are disclosed in the viewer and report. The focused Mesh run passed 31 tests across four files.
+
 ## Remaining checks
 
-Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. Detached geometry copies omit UVs. The complete desktop and web regression matrices remain outside this targeted run.
+Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

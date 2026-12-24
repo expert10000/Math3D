@@ -1,5 +1,5 @@
 import { checkSolid, sliceContours, type SolidReport } from "@math3d/core";
-import { joinCoincidentGeometryMeshVertices } from "../geometry/meshPositionIdentity";
+import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
 import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
@@ -11,7 +11,7 @@ import { meshFingerprint } from "./meshHandoff";
 import { inspectPatch, refine } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
 
-type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices">;
+type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs">;
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
   | { stage: "edit"; operation: "refine" | "seams" | "winding"; face: number; ring: boolean }
@@ -27,7 +27,8 @@ function indexed(source: Source): Indexed {
     throw Error("For an interactive study, use at most 50,000 triangles and 150,000 vertices.");
   if (!size || size % 3 || positions.length % 3 || !positions.every(Number.isFinite) ||
       indices?.some(i => i >= positions.length / 3)) throw Error("Select finite triangles with valid vertex indices.");
-  return { label, positions, indices: indices ?? Uint32Array.from({ length: size }, (_, i) => i), source: { kind: "csg" } };
+  return { label, positions, uvs: vertexUVs(source)?.slice() ?? null,
+    indices: indices ?? Uint32Array.from({ length: size }, (_, i) => i), source: { kind: "csg" } };
 }
 
 // Keep the supplied index topology for all measurements, including intentional seams.
@@ -116,7 +117,9 @@ export function runMeshStudy(settings: MeshStudyRequest) {
       const { mesh: output, affected, parents } = preview(mesh, settings);
       const before = quality(mesh).summary, after = quality(indexed(output)).summary;
       const risky = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount);
-      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky };
+      const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
+        !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
+      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, uvStatus };
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;

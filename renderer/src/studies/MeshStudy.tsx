@@ -56,7 +56,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools }: {
   const request = useMemo<MeshStudyRequest | null>(() => {
     if (!mesh || blocked) return null;
     const source = { label: mesh.label, positions: mesh.positions, indices: mesh.indices };
-    if (step === 1) return { source, stage: "edit", operation, ring, face: editFace };
+    if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
     return { source, stage: "quality" };
@@ -93,7 +93,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools }: {
     ...(quality && { summary: quality.summary, angles: quality.distribution, integratedK: quality.integratedK,
       gaussBonnetResidual: check, usableFaces: quality.count, maximumMeanFace: quality.peak,
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
-    ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents }),
+    ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents, uvStatus: edit.uvStatus }),
     ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
   };
   return <StudyDialog module="Mesh" title="Mesh inspection" steps={steps} index={step} change={change}
@@ -161,12 +161,16 @@ export function MeshStudy({ mesh, close, section, save, plot, tools }: {
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" : "source faces selected"}.
         {" "}The original mesh stays unchanged. A preview carries no solid qualification.</p>
       {edit.risky && <div role="alert">The output has degenerate faces or nonmanifold edges. Repair these in Mesh operations.</div>}
+      {edit.uvStatus === "seam conflict" && <div role="status">Joined vertices have different texture coordinates.
+        The copy will omit UVs. Refine without joining to keep the texture seams.</div>}
+      {edit.uvStatus === "invalid" && <div role="status">The input needs one finite UV pair per vertex. The copy will omit UVs.</div>}
       <table><thead><tr><th>Measurement</th><th>Original</th><th>Preview</th></tr></thead>
         <tbody>{([["Vertices", "vertices"], ["Faces", "faces"], ["Valid area", "area"], ["Boundary", "boundaryEdgeCount"],
           ["Nonmanifold", "nonManifoldEdgeCount"], ["Degenerate", "degenerateFaceCount"]] as const).map(([label, key]) =>
           <tr key={key}><td>{label}</td><td>{readout(edit.before[key])}</td><td>{readout(edit.after[key])}</td></tr>)}
           <tr><td>Minimum angle (°)</td><td>{readout(edit.before.metrics.minimumAngleDeg.min)}</td><td>{readout(edit.after.metrics.minimumAngleDeg.min)}</td></tr>
         </tbody></table>
+      {edit.output.uvs && <p>{edit.output.uvs.length / 2} UV pairs · {edit.uvStatus}</p>}
     </>}
     {slice && <>
       <Measures values={[[axis + " plane", readout(slice.h)], ["Paths", slice.paths.length], ["Branched", slice.branched],
