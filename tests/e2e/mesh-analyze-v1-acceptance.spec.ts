@@ -94,9 +94,10 @@ test("v1 clean-sphere workflow preserves clean topology and the left / center / 
     await openPreset(page, "mesh_icosphere");
     await expect(page.getByTestId("mesh-analyze-curvature-worker-status")).toContainText(/Worker: ready/i, { timeout: 30_000 });
     await expect(page.getByTestId("mesh-analyze-health-badge")).toContainText(
-      /State check:\s*Warning.*suspected intersections/i
+      /State check:\s*Unverified/i
     );
     await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(page.getByTestId("mesh-solid-qualification")).toContainText(/Closed solid unverified/i);
     await expect(page.getByTestId("mesh-analyze-diagnostics-boundary-count")).toContainText(/Boundary:\s*0 clean/i);
     await expect(page.getByTestId("mesh-analyze-diagnostics-coincident-count")).toContainText(/Coincident:\s*0 clean/i);
 

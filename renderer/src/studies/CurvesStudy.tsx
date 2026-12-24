@@ -1,0 +1,151 @@
+import { useMemo, useState } from "react";
+import type { AnyCurve } from "@math3d/core";
+import { CurveViewer, type CurveViewerGlyph } from "../components/CurveViewer";
+import { SurfaceViewer } from "../components/SurfaceViewer";
+import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
+import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh } from "../curveAnalysis/curveMesh";
+import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
+import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { curveProfile, curveStudy } from "./curveStudy";
+import { ProfilePlot, readout } from "./ProfilePlot";
+import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
+import type { LinkedProfile } from "./studyProfile";
+
+const examples = [
+  ["circle2d", "Unit circle"], ["helix3d", "Circular helix"], ["semicubicalCusp", "Semicubical cusp"],
+  ["lissajous2d", "Lissajous"], ["bezierCubic", "Cubic Bézier"], ["bSplineDemo", "B-spline"],
+];
+const steps = ["Differential fields", "Frames & contacts", "Sweep"];
+const hints = [
+  "Move the station or change the sample count. Compare curvature and torsion with the reference where available.",
+  "Inspect the moving frame. A zero tangent interrupts transport. Look for possible self-intersections.",
+  "Preview the actual triangles, then send a snapshot to Mesh for quality and solid checks.",
+];
+
+export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, workspace, close }: {
+  curve: AnyCurve | null; definition: CanonicalCurveDefinition; preset?: string;
+  choose: (id: string) => void; probe: number; pick: (u: number) => void;
+  publish: (profile: LinkedProfile) => void; mesh: (value: SurfaceMeshData) => void;
+  workspace: (tab: "scene" | "definition" | "curvemesh" | "derived") => void; close: () => void;
+}) {
+  const [step, setStep] = useState(0), [divisions, setDivisions] = useState(96);
+  const [frame, setFrame] = useState<"frenet" | "bishop">("bishop");
+  const [radius, setRadius] = useState(.08), [sides, setSides] = useState(12);
+  const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
+  const [tolerance, setTolerance] = useState(1e-4), [error, setError] = useState("");
+  const unit = definition.units.position;
+  const study = useMemo(() => {
+    if (!curve) return { error: "This source has no active evaluator. Select an example or edit its definition." };
+    try { return { result: curveStudy(curve, divisions, preset) }; }
+    catch (e) { return { error: (e as Error).message }; }
+  }, [curve, divisions, preset]);
+  const result = study.result, rows = result?.field.points;
+  const profile = useMemo(() => result && curveProfile(result, definition.fingerprint, unit),
+    [result, definition.fingerprint, unit]);
+  const index = rows?.reduce((best, row, i) =>
+    Math.abs(row.normalizedParameter - probe) < Math.abs(rows[best].normalizedParameter - probe) ? i : best, 0) ?? 0;
+  const point = rows?.[index];
+  const glyphs = useMemo(() => rows?.map((row): CurveViewerGlyph => ({
+    point: row.position, tangent: row.tangent,
+    normal: frame === "bishop" ? row.bishopNormal : row.frenetNormal,
+    binormal: frame === "bishop" ? row.bishopBinormal : row.frenetBinormal,
+  })), [rows, frame]);
+  const contacts = useMemo(() => {
+    if (step !== 1 || !curve || curve.kind === "polyline") return null;
+    try { return { value: analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }) }; }
+    catch (e) { return { error: (e as Error).message }; }
+  }, [curve, step, tolerance]);
+  const sweep = useMemo(() => {
+    if (step !== 2 || !curve || !result) return null;
+    try {
+      if (result.singular.length && curve.kind !== "polyline") throw Error("Resolve singular stations before sweeping.");
+      const payload = createDerivedCurveMesh({ definition, curve, state: "frozen-snapshot", settings: {
+        longitudinalResolution: divisions, radialResolution: sides, framePolicy: frame, tubeRadius: radius,
+        ribbonWidth: 2 * radius, outputMode: ribbon ? "ribbon" : "tube",
+      } });
+      const record = createCurveMeshRecord(payload, curve.name + (ribbon ? " ribbon" : " tube"));
+      return { value: curveMeshToSurfaceMesh(record, "snapshot"), payload };
+    } catch (e) { return { error: (e as Error).message }; }
+  }, [step, curve, result, definition, divisions, sides, frame, radius, ribbon]);
+  const select = (i: number) => { if (rows?.[i]) pick(rows[i].normalizedParameter); };
+  const problem = study.error || sweep?.error || contacts?.error || error;
+  return <StudyDialog module="Curves" title="Curve geometry" steps={steps} index={step} change={setStep}
+    close={close} hint={hints[step]} report={result && {
+      source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,
+      provenance: result.field.provenance, selected: point, profile, singular: result.singular, length: result.length,
+      reference: result.reference, absoluteErrors: result.errors, warnings: result.field.warnings,
+      selfContacts: contacts?.value, sweep: sweep?.payload?.identity, issue: problem,
+    }}
+    controls={<>
+      <label>Curve source<select value={examples.some(([id]) => preset === id) ? preset : ""}
+        onChange={e => { if (e.target.value) { choose(e.target.value); setError(""); } }}>
+        <option value="" disabled>{curve?.name ?? "Select an example"}</option>
+        {examples.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+      </select></label>
+      <StudyRange label="Intervals" min={16} max={256} step={8} value={divisions} change={setDivisions} />
+      <label>Moving frame<select value={frame} onChange={e => setFrame(e.target.value as typeof frame)}>
+        <option value="bishop">Bishop transport</option><option value="frenet">Frenet–Serret</option>
+      </select></label>
+      {step !== 2 && <label><input type="checkbox" checked={comb} onChange={e => setComb(e.target.checked)} />Curvature comb</label>}
+      {step === 1 && <label>Contact tolerance<select value={tolerance} onChange={e => setTolerance(+e.target.value)}>
+        {[.001,.0001,.00001,.000001].map(v => <option key={v}>{v}</option>)}
+      </select></label>}
+      {step === 2 && <>
+        <label><input type="checkbox" checked={ribbon} onChange={e => setRibbon(e.target.checked)} />Ribbon</label>
+        <StudyRange label={ribbon ? "Half width" : "Tube radius"} min={.01} max={.5} step={.01} value={radius} change={setRadius} />
+        {!ribbon && <StudyRange label="Sides" min={4} max={48} value={sides} change={setSides} />}
+      </>}
+      <button onClick={() => workspace("definition")}>Edit source / spline</button>
+      <button onClick={() => workspace(step === 1 ? "scene" : "curvemesh")}>{step === 1 ? "Pair intersections" : "CurveMesh tools"}</button>
+    </>}>
+    {problem && <div role="alert">{problem}</div>}
+    {curve && result && point && rows && profile && <>
+      <h3>{curve.name} · {definition.representation} · r{definition.identity.curveRevision}</h3>
+      <Measures values={[
+        ["Parameter t", readout(point.t)], ["Chord length s", readout(point.arcLength)], ["Speed", readout(point.speed)],
+        ["Curvature κ", readout(point.curvature)], ["Torsion τ", readout(point.torsion)], ["Frenet frame", point.frenetDefined ? "Defined" : "Undefined"],
+      ]} />
+      <div className="study-canvas">
+        {sweep?.value ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.value} colorMode="solid"
+          showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
+          closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / 12) === 0)}
+          probeGlyph={glyphs?.[index]} showTangent showNormal showBinormal frameScale={.32} onSelectSample={select}
+          analysisMarkers={result.singular.map(i => ({ point: result.samples[i], color: 0xc2410c }))}
+          curvatureComb={comb ? rows.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : []} />}
+      </div>
+      {step === 2 && sweep?.value && <>
+        <Measures values={[["Vertices", sweep.payload.vertexCount], ["Triangles", sweep.payload.faceCount],
+          ["Source mapping", sweep.payload.correspondence.state]]} />
+        <p>{sweep.payload.warnings.join(" ")} The preview has no solid qualification.</p>
+        <button className="primary" onClick={() => mesh(sweep.value)}>Open snapshot in Mesh</button>
+      </>}
+      {step !== 2 && <>
+        <ProfilePlot label="Curve station" profile={profile} index={index} onPick={select} />
+        <p>{result.field.provenance.derivativeSource} derivatives · {rows.length} stations · chord length {readout(result.length)} {unit}.
+          {" "}{result.singular.length} singular or invalid stations. Blank values indicate unavailable measurements.</p>
+        {result.errors && <p>Maximum absolute error against the {preset === "circle2d" ? "unit circle" : "unit helix with rise 0.2 per radian"} ·
+          {" "}κ {readout(result.errors.curvature, 3)} · τ {readout(result.errors.torsion, 3)} · total length {readout(result.errors.length, 3)}</p>}
+        {step === 1 && <>
+          <h3>Frame at t = {readout(point.t)} · {point.regularity}</h3>
+          <table><thead><tr><th>Axis</th><th>x</th><th>y</th><th>z</th></tr></thead><tbody>
+            {(["tangent", "normal", "binormal"] as const).map(key => <tr key={key}><th>{key}</th>
+              {(["x","y","z"] as const).map(axis => <td key={axis}>{readout(glyphs?.[index][key]?.[axis])}</td>)}</tr>)}
+          </tbody></table>
+          {contacts?.value ? <>
+            <p>{contacts.value.contacts.length} self-contact candidates · {contacts.value.samplesA} samples
+              {contacts.value.samplingLimited ? " · sample limit reached" : ""}. Finite sampling may miss crossings.</p>
+            <div className="study-actions">{contacts.value.contacts.slice(0, 10).map((hit, i) =>
+              <button key={i} onClick={() => pick((hit.tA - curve.domain.tMin) / (curve.domain.tMax - curve.domain.tMin))}>
+                {hit.kind} · {readout(hit.tA, 4)} / {readout(hit.tB, 4)}</button>)}</div>
+          </> : <p>Use the scene contact tools for recorded edges.</p>}
+        </>}
+        <div className="study-actions">
+          <button className="primary" onClick={() => {
+            try { publish({ ...profile, initial: index }); } catch (e) { setError((e as Error).message); }
+          }}>Plot κ and τ in Graph</button>
+          {result.singular.length > 0 && <button onClick={() => select(result.singular.find(i => i > index) ?? result.singular[0])}>Next singular station</button>}
+        </div>
+      </>}
+    </>}
+  </StudyDialog>;
+}

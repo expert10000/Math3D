@@ -123,6 +123,8 @@ import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { bindProfile, profileAction, type LinkedProfile, type ProfileLink } from "./studies/studyProfile";
 import { ProfileReturn } from "./studies/ProfilePlot";
+import "./studies/studyDialog.css";
+import type { StudyModule } from "./studies/StudyDialog";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
 import { ProjectNavigation } from "./workspace/projectNavigation";
@@ -2109,6 +2111,17 @@ const CURVE_PRESETS: CurvePreset[] = [
     formulas: { x: "cos(4*t)*cos(t)", y: "cos(4*t)*sin(t)" },
     domain: { tMin: 0, tMax: Math.PI * 2, closed: true },
     note: "Polar curve converted to x=r cos(t), y=r sin(t).",
+  },
+  {
+    id: "semicubicalCusp",
+    label: "Semicubical cusp",
+    group: "general",
+    category: "parametric",
+    kind: "parametric",
+    dimension: 2,
+    formulas: { x: "t^2", y: "t^3" },
+    domain: { tMin: -1, tMax: 1, closed: false },
+    note: "The speed vanishes at t = 0. The Frenet frame is undefined there.",
   },
   {
     id: "helix3d",
@@ -11993,6 +12006,8 @@ const resolveBlockPorts = (block: WorkbookBlock): { inputs: WorkbookPort[]; outp
 
 /* ---------------- App ---------------- */
 
+const GraphStudy = React.lazy(() => import("./studies/GraphStudy").then(m => ({ default: m.GraphStudy })));
+const CurvesStudy = React.lazy(() => import("./studies/CurvesStudy").then(m => ({ default: m.CurvesStudy })));
 const LazySurfacesLeftPanel = React.lazy(() => import("./surfacePanels").then(module => ({ default: module.SurfacesLeftPanel })));
 const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = props => <React.Suspense fallback={<div role="status">Loading surface controls…</div>}><LazySurfacesLeftPanel {...props} /></React.Suspense>;
 const LazySurfacesRightPanel = React.lazy(() => import("./surfacePanels").then(module => ({ default: module.SurfacesRightPanel })));
@@ -83269,6 +83284,12 @@ case "mobius":
     }
   };
   const lastGeometryView=useRef<"guided"|"full">("guided");
+  const [moduleStudy, setModuleStudy] = useState<StudyModule | null>(null);
+  const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
+    mode === "surfaces" && surfaceViewerKind === "mesh" ? "Mesh" :
+    mode === "graphs" ? "Graph" : null;
+  const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
+    ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
   const [studyProfileLink, setStudyProfileLink] = useState<ProfileLink | null>(null);
   const publishStudyProfile = (profile: LinkedProfile) => {
     commitGraph2DAuthoring(profileAction(profile, pointTableStore));
@@ -89478,6 +89499,13 @@ case "mobius":
                       title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} style={topNavButtonStyle(false)}>↳ Geometry Journey</button>}
                   </div>
                 </div>
+                {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
+                  {mode === "geometry" && geometryMode === "procedural" && geometrySelectedObjectId &&
+                    <button type="button" className="study-launch" data-testid="geometry-analyze-in-mesh"
+                      title="Create an analysis snapshot of this Geometry object" onClick={() => openSelectedGeometryMeshAnalysis(false)}>Analyze in Mesh</button>}
+                  {(studyModule === "Curves" || studyModule === "Graph") && <button type="button" className="study-launch" aria-haspopup="dialog"
+                    data-testid="open-module-study" onClick={() => setModuleStudy(studyModule)}>{studyModule} study</button>}
+                </>}
                 {!scientificComputationWorkspaceOnly && <><button
                   type="button"
                   className="workspace-tools-toggle"
@@ -92057,6 +92085,31 @@ case "mobius":
         </div>
       )}
 
+      {moduleStudy && <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
+      {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy
+        expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
+        commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
+        close={() => setModuleStudy(null)} />}
+      {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy
+        curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition}
+        preset={activeSceneCurve || curveActiveIsImported ? undefined : activeCurvePreset?.id}
+        choose={id => {
+          setCurveAnalysisWorkspaceDocument(state => ({ ...state, scene: { ...state.scene, activeId: null } }));
+          setCurveImportedSection(null);
+          setCurvePresetCategoryFilter("all");
+          setCurvePresetId(id);
+          setCurveWorkspaceTab("analysis");
+          setLinkedCurveProbe(.5, "parameter-slider");
+        }}
+        probe={curveProbeU} pick={u => setLinkedCurveProbe(u, "plot")}
+        publish={profile => { publishStudyProfile(profile); setModuleStudy(null); }}
+        mesh={snapshot => {
+          setMeshDataset(snapshot, "curve-mesh:snapshot");
+          setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces"); setModuleStudy(null);
+        }}
+        workspace={tab => { setCurveWorkspaceTab(tab); setModuleStudy(null); }}
+        close={() => setModuleStudy(null)} />}
+      </React.Suspense>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}

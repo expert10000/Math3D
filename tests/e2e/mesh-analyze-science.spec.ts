@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { clickGeometryControl } from "../helpers/geometryControl";
 import {
   closeSurfaceApp,
   launchSurfaceApp,
@@ -49,16 +50,20 @@ async function openGeometryPrimitiveInMeshAnalyze(page: Page, primitive: "sphere
   await selectSection(page, "Geometry");
   await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible({ timeout: 15_000 });
 
-  await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
-  await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
-  await page.getByTestId(`geometry-gallery-card-${primitive}`).dblclick();
+  await clickGeometryControl(page, "geometry-workflow-step-create");
+  await clickGeometryControl(page, "geometry-workflow-command-create-primitive");
+  const gallery = page.getByTestId("geometry-add-object-panel");
+  const search = gallery.getByTestId("geometry-gallery-search");
+  await search.fill(primitive);
+  await expect(gallery.getByTestId(`geometry-gallery-card-${primitive}`)).toBeVisible();
+  await search.press("Enter");
+  await page.getByTestId("geometry-add-object").filter({ visible: true }).click();
   await expect(page.getByTestId("geometry-inspector-summary")).toHaveAttribute("data-phase", "selected");
 
-  await firstVisible(page.getByTestId("geometry-workflow-step-analyze")).then((button) => button.click());
-  await page.getByTestId("geometry-analysis-open-mesh-analyze").scrollIntoViewIfNeeded();
-  await page.getByTestId("geometry-analysis-open-mesh-analyze").click();
+  await page.getByTestId("geometry-analyze-in-mesh").click();
+  await expect(page.getByTestId("mesh-analysis-context-breadcrumb")).toContainText(new RegExp(primitive, "i"));
 
-  await expect(page.getByText(/Mesh \/ Workspace/i).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Mesh Workspace", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("mesh-analysis-context-breadcrumb")).toContainText(/Mesh.*Analysis/i);
   await openLegacyMeshAnalysisControls(page);
     await expect(page.getByTestId("mesh-analysis-context-validation")).toBeVisible();
@@ -355,11 +360,11 @@ test("Mesh Analyze shows curvature range, independent Probe, and returns to Geom
     await page.getByTestId("mesh-analyze-range-preset-full").click();
     await expect(page.getByTestId("mesh-analyze-range-source")).not.toContainText(/clamped/i);
     await page.getByTestId("shared-inspector-tab-diagnostics").click();
-    await expect(page.getByTestId("mesh-analyze-health-badge")).toContainText(/State check:\s*Warning/i);
-    await expect(page.getByTestId("mesh-analyze-health-badge")).toContainText(/3 suspected intersections/i);
-    await expect(page.getByTestId("mesh-inspector-diagnostics-card")).toContainText(/Warning/i);
+    await expect(page.getByTestId("mesh-analyze-health-badge")).toContainText(/State check:\s*Unverified/i);
+    await expect(page.getByTestId("mesh-analyze-health-badge")).not.toContainText(/suspected intersections/i);
+    await expect(page.getByTestId("mesh-solid-qualification")).toContainText(/full self-intersection check required/i);
     await expect(page.getByTestId("mesh-inspector-canonical-health")).toContainText(/Canonical mesh state.*Backend.*Status/is);
-    await expect(page.getByTestId("mesh-analyze-clean-counts")).toHaveCount(0);
+    await expect(page.getByTestId("mesh-analyze-clean-counts")).toContainText("Surface checks");
     await expect(page.getByTestId("mesh-analyze-diagnostics-boundary-count")).toBeVisible();
     await expect(page.getByTestId("mesh-analyze-diagnostics-boundary-count")).toContainText(/Boundary:\s*0 clean/i);
     await page.getByTestId("mesh-analyze-open-diagnostics").click();
@@ -409,10 +414,12 @@ test("Mesh Analyze shows curvature range, independent Probe, and returns to Geom
     await expect(page.getByTestId("mesh-analysis-history-detail")).toContainText(/Status.*Backend.*Duration.*Timestamp.*Revision.*Parameters/is);
 
     await page.getByTestId("mesh-open-in-geometry").click();
-    await expect(page.getByText(/Geometry \/ Workspace/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible({ timeout: 15_000 });
+    await expect(await findSectionButton(page, "Geometry")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("app-status-bar")).toContainText(/Viewport/i);
     await expect(page.getByTestId("geometry-object-action-status")).toContainText(/Returned to Geometry:/i);
-    await expect(page.getByTestId("geometry-active-selection-card")).toContainText(/Sphere/i);
+    await expect(page.getByTestId("geometry-inspector-summary")).toHaveAttribute("data-phase", "selected");
+    await expect(page.getByTestId("geometry-inspector-summary").locator("strong")).toContainText(/Sphere/i);
     expect(diagnosticsFailures).toEqual([]);
   } finally {
     await closeSurfaceApp(ctx);

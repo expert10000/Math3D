@@ -1,0 +1,32 @@
+import { expect, test } from "vitest";
+import type { Curve3D } from "@math3d/core";
+import { curveStudy, curveProfile } from "./curveStudy";
+
+test.each([0, .2])("compares analytic circular and helical frames at pitch %s", pitch => {
+  const curve: Curve3D = {
+    id: "helix", name: "Helix", kind: "parametric", family: "parametric", dimension: 3,
+    domain: { tMin: 0, tMax: 2 * Math.PI, closed: !pitch, periodic: !pitch },
+    eval: t => ({ x: Math.cos(t), y: Math.sin(t), z: pitch * t }),
+    derivative: t => ({ x: -Math.sin(t), y: Math.cos(t), z: pitch }),
+    secondDerivative: t => ({ x: -Math.cos(t), y: -Math.sin(t), z: 0 }),
+  };
+  const result = curveStudy(curve, 128, pitch ? "helix3d" : "circle2d");
+  expect(result.errors!.curvature).toBeLessThan(1e-10);
+  expect(result.errors!.torsion).toBeLessThan(1e-3);
+  expect(result.errors!.length).toBeLessThan(.001);
+  expect(result.singular).toHaveLength(0);
+  expect(result.field.points.every(p => p.frenetDefined)).toBe(true);
+  expect(curveStudy(curve, 32).length).toBeLessThan(result.length);
+});
+
+test("a semicubical cusp creates a gap in both differential series", () => {
+  const result = curveStudy({
+    id: "cusp", name: "Cusp", kind: "parametric", family: "parametric", dimension: 2,
+    domain: { tMin: -1, tMax: 1, closed: false, periodic: false },
+    eval: t => ({ x: t*t, y: t**3 }),
+    derivative: t => ({ x: 2*t, y: 3*t*t }), secondDerivative: t => ({ x: 2, y: 6*t }),
+  }, 64);
+  expect(result.singular).toEqual([32]);
+  expect(curveProfile(result, "r1", "mm").series.map(s => s.values[32])).toEqual([null, null]);
+  expect(result.field.points[32].frenetDefined).toBe(false);
+});
