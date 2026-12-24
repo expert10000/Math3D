@@ -87,10 +87,21 @@ npm run profile:curves:v1
 ```
 Broader qualification: mesh backend verification and curves worker smoke have Windows-specific worker prerequisites; do not substitute mocks for actual VTK/CGAL availability. Where applicable, use test:graph2d:professional:acceptance on a fully configured environment and existing native/web relevant scenario packs. Add precise regressions for every AP defect. Record platform/device/installer gates separately.
 
-## Invocation and credits
-Use GPT-6.3 Astra Extra High (API ID gpt-6.3-astra; reasoning xhigh where available), Standard speed; check actual model and account entitlement. Five separate runs, one bounded batch each, not five parallel agents. If the $70 are promotional API credits, use local Codex CLI authenticated with a project API key from the credited API org; regular ChatGPT/Codex cloud sign-in consumes a separate subscription/credit allowance. See https://learn.chatgpt.com/docs/auth and https://platform.openai.com/usage. Never commit credentials. This is a suggested allocation, NOT a hard spending cap. Check balance/expiration before starting and after each run; $4 reserve. Stop or interrupt a costly run before starting the next. No model substitution without approval.
+## Invocation and credits — corrected 24 December 2026
+The ChatGPT-linked promotional API grant does **not** cover Codex authenticated with an API key. Keep Codex signed in through ChatGPT for local repo/build/test/GUI work; do not unlink the organization. Use GPT-6.3 Astra (`gpt-6.3-astra`, reasoning `xhigh`, Standard speed) through the direct Responses API or a separately scoped Agents API harness for promotional-credit work. Official coverage: https://developers.openai.com/api/docs/guides/chatgpt-api-credits#what-the-credits-cover. Check https://platform.openai.com/settings/organization/billing/credit-grants and https://platform.openai.com/usage before and after each run. Never commit credentials. Batch allocations above are planning amounts, not hard spending caps.
 
-**Copy into Codex at each stage:**
-> Read docs/ASTRA_PROFESSIONAL_MODULES.md and current docs/ROADMAP.md. Check exact main and existing work. Execute AP-A (AP-01–03) only in this isolated branch. Implement real changes and tests in actual Math3D; commit logically and update progress. Stop after this batch with evidence and remaining risks. Do not push to main, create PRs, run extra paid agents, or change CI configuration. Do not wait idly for CI.
+### AP-01 pilot — direct Responses API, NOT Codex
+From the dedicated branch on the local Math3D installation:
+```powershell
+python scripts/astra_ap01_audit.py
+python scripts/astra_ap01_audit.py --execute
+```
+The first command is read-only and sends nothing. Inspect the listed committed source excerpts. The second explicitly makes ONE direct API request; if no OPENAI_API_KEY is set, enter the credited organization's project API key in the hidden prompt. It saves Markdown findings and a token-usage receipt outside the repository. No tool execution, automatic retries, Git changes, or model substitution. The bounded pilot does not build or launch the app; it must distinguish source findings from runtime gaps. Verify the actual grant deduction before more requests. On interruption, timeout, or incomplete response, check Usage before retrying.
 
-Then explicitly request AP-M (AP-04–08), AP-G (AP-09–13), AP-C (AP-14–18), AP-I (AP-19–24), one at a time after checking budget and evidence. If baseline has changed, reconcile; do not reimplement or renumber existing roadmap series.
+### After the pilot
+Give the local ChatGPT-authenticated Codex agent the audit and this roadmap. Have it independently build, launch, inspect, revise priorities, implement the first acceptance slice, test and commit locally. A direct API audit can issue recommendations but cannot operate your real repository without a separately configured execution harness. For credit-backed independent implementation, develop a narrowly permissioned Agents API or direct Responses function-tool harness only after the pilot proves billing; limit each session to a reviewed batch, fixed token/tool/step budgets, and local branch-only writes. Never let a paid coding loop run unbounded.
+
+**Copy into ChatGPT-authenticated Codex at each stage:**
+> Read docs/ASTRA_PROFESSIONAL_MODULES.md, current docs/ROADMAP.md, and the AP-01 API audit. Check exact main and existing work. Build and launch Math3D; independently assess Mesh, Graph and Curves. Create or revise docs/ASTRA_IMPLEMENTATION_ROADMAP.md, implement AP-A (AP-01–03) or the first agreed slice, run real tests, commit locally, and write progress. Stop after this batch with evidence and remaining risks. Do not push to main, create unnecessary PRs, run extra paid agents, or change CI configuration. Do not wait idly for CI.
+
+Then explicitly request AP-M (AP-04–08), AP-G (AP-09–13), AP-C (AP-14–18), AP-I (AP-19–24), one at a time after checking budget and evidence. Reconcile current main; do not reimplement or renumber existing roadmap series.
