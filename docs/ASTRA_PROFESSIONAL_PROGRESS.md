@@ -24,6 +24,10 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 * Electron passed all five cases in `tests/e2e/professional-modules.spec.ts` and the Geometry sphere return case in `tests/e2e/mesh-analyze-science.spec.ts:103` combined. The report checks read the generated download blobs before OS file selection.
 * The icosphere started with 162 vertices and 320 faces. The refinement preview had 171 vertices and 338 faces. Returning from the detached copy preserved the initial counts and source fingerprint. The sampled circle sweep passed the genus-one and polygonal-volume checks before a section was transferred to Curves.
 
+## Continuation from `50676b114`
+
+* Graph point series now carry versioned Curves and Mesh station links. Graph replay and direct document reopen preserve the selected row and source mapping. The focused profile and curve suites passed 7 tests with a fresh table store on reopen.
+
 ## Remaining checks
 
-Verify Geometry undo and redo across project reopen, cross-session station links, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. Detached geometry copies omit UVs. The complete desktop and web regression matrices remain outside this targeted run.
+Verify Geometry undo and redo across project reopen, full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. Detached geometry copies omit UVs. The complete desktop and web regression matrices remain outside this targeted run.

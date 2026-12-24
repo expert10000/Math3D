@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { applyGraph2DAuthoring, createEmptyGraph2DDocument, Graph2DPointTableStore } from "@math3d/core";
+import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import type { RouteInfo } from "./flowAnalysis";
-import { bindProfile, profileAction, profileCursor, tubeWallProfile } from "./studyProfile";
+import { linkedProfileScene, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
 
 const route: RouteInfo = {
   length: 6, stride: 2, area: 2, ideal: 12, fingerprint: "source",
@@ -29,9 +29,9 @@ test("a native profile command preserves unrelated plots, supports undo and chec
   const before = adapter.commitMathInput("f(x) = x^2");
   const store = new Graph2DPointTableStore();
   const profile = tubeWallProfile(route, parents, mean, "Outer", "current", 0);
-  const action = profileAction(profile, store);
-  const after = adapter.commitScene(applyGraph2DAuthoring(before, action), action.type);
-  const link = bindProfile(after, profile);
+  const { scene, operation } = linkedProfileScene(before, profile, "tube", 2, store);
+  const after = adapter.commitScene(scene, operation);
+  const link = selectedProfile(after)!;
   expect(after.source.objects).toHaveLength(before.source.objects.length + 2);
   expect(after.source.objects[0]).toEqual(before.source.objects[0]);
   expect(after.display.viewport).toEqual(before.display.viewport);
@@ -49,4 +49,44 @@ test("a native profile command preserves unrelated plots, supports undo and chec
   expect(profileCursor(bad, link, "current", store)?.location).toBeNull();
   const wall = after.source.objects.at(-2)!;
   expect(wall.kind === "point-series" && store.resolve(wall.table)?.[1].y).toBe(null);
+});
+
+test("reopening two profiles restores the exact curve probe and the paired mesh station independently", () => {
+  const tables = new Map<string, string>();
+  const openTables = () => new Graph2DPointTableStore({
+    read: id => tables.get(id) ?? null, write: (id, data) => { tables.set(id, data); },
+  });
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("profiles"));
+  const publish = (profile: LinkedProfile, id: string) => {
+    const { scene, operation } = linkedProfileScene(adapter.document(), profile, id, 7, openTables());
+    return adapter.commitScene(scene, operation);
+  };
+  const mesh = publish(tubeWallProfile(route, parents, mean, "Outer", "refinement", 0), "tube");
+  const wallId = selectedProfile(mesh)!.ids[0];
+  const curve = publish({ source: "Curves", revisionKey: "custom", initial: 0,
+    locations: [0, .137, 1], x: [0, 2, 6], unit: "deg", axis: "s",
+    series: [{ label: "Turns", color: "#00695f", values: [0, 23, 0] }] }, "section");
+  const selection = profileCursor(curve, selectedProfile(curve)!, "custom", openTables())!.selection!(1)!;
+  adapter.commitSelection(selection);
+  const reopened = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay())));
+  const doc = reopened.document(), link = selectedProfile(doc)!;
+  expect(doc.selection).toEqual(selection);
+  expect(link).toMatchObject({ sourceId: "section", sourceRevision: 7, source: "Curves" });
+  expect(profileCursor(doc, link, "custom", openTables())?.location).toBe(.137);
+  const wall = reopened.commitSelection({ objectId: wallId, probe: null });
+  const pair = selectedProfile(wall)!;
+  expect(pair).toMatchObject({ sourceId: "tube", sourceRevision: 7, source: "Mesh analysis" });
+  const cursor = profileCursor(wall, pair, "refinement", openTables())!;
+  expect(cursor.location).toBe(1);
+  expect(cursor.selection!(1)).toBeNull();
+  reopened.commitSelection(cursor.selection!(2)!);
+  const saved = JSON.parse(JSON.stringify(reopened.document()));
+  const restored = new Graph2DCommandAdapter(saved).document();
+  expect(profileCursor(restored, selectedProfile(restored)!, "refinement", openTables())?.location).toBe(4);
+  saved.source.objects[0].studyOrigin.locations[0] = .5;
+  expect(normalizeGraph2DDocument(saved).ok).toBe(false);
+  saved.source.objects[0].studyOrigin.locations[0] = 3;
+  expect(profileCursor(saved, selectedProfile(saved)!, "refinement", openTables())?.error).toMatch(/changed/);
+  saved.source.objects[2].studyOrigin.locations[1] = 1.1;
+  expect(normalizeGraph2DDocument(saved).ok).toBe(false);
 });

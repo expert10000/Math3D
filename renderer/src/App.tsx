@@ -121,7 +121,7 @@ import { SavedSurfaceModuleFrame, SavedSurfaceModuleSource, SurfaceProjectDock }
 import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
-import { bindProfile, profileAction, type LinkedProfile, type ProfileLink } from "./studies/studyProfile";
+import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import type { StudyModule } from "./studies/StudyDialog";
@@ -83303,10 +83303,14 @@ case "mobius":
   }, [moduleStudy, studyModule]);
   const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
     ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
-  const [studyProfileLink, setStudyProfileLink] = useState<ProfileLink | null>(null);
-  const publishStudyProfile = (profile: LinkedProfile) => {
-    commitGraph2DAuthoring(profileAction(profile, pointTableStore));
-    setStudyProfileLink(bindProfile(graph2dAdapterRef.current!.document(), profile));
+  const studyProfileLink = selectedProfile(graph2dDocument);
+  const publishStudyProfile = (profile: LinkedProfile): void => {
+    const curve = activeCanonicalCurveDefinition.identity;
+    const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision } : meshFlow.source;
+    if (!source) throw Error("Reopen the source study before plotting its profile.");
+    const adapter = graph2dAdapterRef.current!;
+    const { scene, operation } = linkedProfileScene(adapter.document(), profile, source.id, source.revision, pointTableStore);
+    setGraph2dDocument(adapter.commitScene(scene, operation));
     setAdditionalActiveId(null);
     setActiveGraph2DTargetId(null);
     setMode("graphs");
@@ -92170,7 +92174,9 @@ case "mobius":
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}
-        revisionKey={studyProfileLink.source === "Curves" ? activeCanonicalCurveDefinition.fingerprint : meshFlow.revisionKey}
+        revisionKey={studyProfileLink.source === "Curves"
+          ? (studyProfileLink.sourceId === activeCanonicalCurveDefinition.identity.curveId ? activeCanonicalCurveDefinition.fingerprint : null)
+          : (studyProfileLink.sourceId === meshFlow.source?.id ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
             setLinkedCurveProbe(location, "plot");
