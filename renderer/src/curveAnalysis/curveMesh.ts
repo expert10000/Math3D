@@ -106,11 +106,24 @@ type FrameSample = { t: number; point: V3; tangent: V3; normal: V3; binormal: V3
 const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number, omitClosedEndpoint = false): FrameSample[] => {
   const sampled = sampleUniform(curve, omitClosedEndpoint ? count + 1 : count);
   const rows = omitClosedEndpoint ? sampled.slice(0, -1) : sampled; const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
+  const discrete = curve.kind === "polyline";
+  if (discrete && policy === "frenet") throw Error("Frenet frames are undefined at polyline corners. Choose Bishop transport.");
+  const chordTangent = (i: number) => {
+    const point = p3(rows[i].point);
+    const a = rows[i - 1] ?? (curve.domain.closed ? rows[rows.length - (omitClosedEndpoint ? 1 : 2)] : undefined);
+    const b = rows[i + 1] ?? (curve.domain.closed ? rows[omitClosedEndpoint ? 0 : 1] : undefined);
+    const incoming = a && norm(sub(point, p3(a.point)));
+    const outgoing = b && norm(sub(p3(b.point), point));
+    return incoming && outgoing ? norm(add(incoming, outgoing)) : (incoming ?? outgoing!);
+  };
   rows.forEach((row, sampleIndex) => {
-    const tangent = norm(p3(derivative(curve as never, row.t)));
-    const second = p3(secondDerivative(curve as never, row.t));
-    let normal = policy === "frenet" ? norm(sub(second, scale(tangent, dot(second, tangent)))) : previousNormal ? norm(sub(previousNormal, scale(tangent, dot(previousNormal, tangent)))) : { x: 0, y: 0, z: 0 };
+    const tangent = discrete ? chordTangent(sampleIndex) : norm(p3(derivative(curve as never, row.t)));
+    if (!(Math.hypot(tangent.x, tangent.y, tangent.z) > EPS))
+      throw Error(`No regular sweep tangent at parameter ${row.t}. Split the path at the stationary point or reversal.`);
+    const referenceNormal = policy === "frenet" ? p3(secondDerivative(curve as never, row.t)) : previousNormal;
+    let normal = referenceNormal ? norm(sub(referenceNormal, scale(tangent, dot(referenceNormal, tangent)))) : { x: 0, y: 0, z: 0 };
     if (Math.hypot(normal.x, normal.y, normal.z) <= EPS) {
+      if (policy === "frenet") throw Error(`Frenet normal unavailable at parameter ${row.t}. Choose Bishop transport.`);
       const reference = Math.abs(tangent.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 };
       normal = norm(cross(reference, tangent));
     }
@@ -131,12 +144,15 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
   const settings: CurveMeshSettings = { ...DEFAULT_CURVE_MESH_SETTINGS, ...(args.settings ?? {}), profile: args.settings?.profile ? [...args.settings.profile] : DEFAULT_CURVE_MESH_SETTINGS.profile };
   settings.longitudinalResolution = Math.max(2, Math.min(4096, Math.round(settings.longitudinalResolution)));
   settings.radialResolution = Math.max(3, Math.min(256, Math.round(settings.radialResolution)));
+  settings.caps = settings.caps && settings.boundaryPolicy === "cap";
+  settings.boundaryPolicy = settings.caps ? "cap" : "open";
   settings.tubeRadius = Math.max(1e-6, settings.tubeRadius); settings.ribbonWidth = Math.max(1e-6, settings.ribbonWidth);
   const frameCount = args.curve.domain.closed && settings.seamPolicy === "weld" ? settings.longitudinalResolution : settings.longitudinalResolution + 1;
   const frames = buildFrames(args.curve, frameCount, settings.framePolicy, settings.twist, Boolean(args.curve.domain.closed) && settings.seamPolicy === "weld");
   const positions: number[] = []; const normals: number[] = []; const indices: number[] = []; const parameters: number[] = []; const samples: number[] = []; const profiles: number[] = [];
   let primitive: CurveMeshPrimitive = "triangles"; const warnings: string[] = [];
   const closed = Boolean(args.curve.domain.closed);
+  if (args.curve.kind === "polyline") warnings.push("Discrete Bishop transport uses sampled chord bisectors at polyline corners.");
 
   if (settings.outputMode === "points" || settings.outputMode === "polyline") {
     primitive = settings.outputMode === "points" ? "points" : "lines";
@@ -158,17 +174,35 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
     if (profile.length < 2) throw new Error("Swept profile requires at least two points.");
     frames.forEach((frame) => profile.forEach(([x, y], profileIndex) => {
       const axisA = settings.outputMode === "ribbon" && settings.ribbonOrientation === "binormal" ? frame.binormal : frame.normal;
-      const axisB = settings.outputMode === "ribbon" ? frame.binormal : frame.binormal;
-      const radial = add(scale(axisA, x), scale(axisB, y)); pushVertex(positions, normals, add(frame.point, radial), norm(radial), parameters, samples, profiles, frame, profileIndex);
+      const radial = add(scale(axisA, x), scale(frame.binormal, y));
+      const normal = settings.outputMode === "ribbon" ? cross(frame.tangent, axisA) : norm(radial);
+      pushVertex(positions, normals, add(frame.point, radial), normal, parameters, samples, profiles, frame, profileIndex);
     }));
     const rings = frames.length; const width = profile.length; const ringPairs = closed && settings.seamPolicy === "weld" ? rings : rings - 1; const profileClosed = settings.outputMode !== "ribbon";
+    const ccw = profile.reduce((area, [x, y], i) => {
+      const next = profile[(i + 1) % width];
+      return area + x * next[1] - y * next[0];
+    }, 0) > 0;
     for (let ring = 0; ring < ringPairs; ring += 1) {
       const nextRing = (ring + 1) % rings; const segments = profileClosed ? width : width - 1;
-      for (let side = 0; side < segments; side += 1) { const nextSide = (side + 1) % width; const a = ring * width + side; const b = nextRing * width + side; const c = nextRing * width + nextSide; const d = ring * width + nextSide; indices.push(a, b, c, a, c, d); }
+      for (let side = 0; side < segments; side += 1) {
+        const nextSide = (side + 1) % width;
+        const a = ring * width + side, b = nextRing * width + side;
+        const c = nextRing * width + nextSide, d = ring * width + nextSide;
+        if (profileClosed && ccw) indices.push(a, c, b, a, d, c);
+        else indices.push(a, b, c, a, c, d);
+      }
     }
-    const cap = settings.caps || settings.boundaryPolicy === "cap";
-    if (!closed && profileClosed && cap) {
-      [0, rings - 1].forEach((ring, capIndex) => { const frame = frames[ring]; const center = positions.length / 3; const capNormal = scale(frame.tangent, capIndex ? 1 : -1); pushVertex(positions, normals, frame.point, capNormal, parameters, samples, profiles, frame, width); for (let side = 0; side < width; side += 1) { const next = (side + 1) % width; if (capIndex) indices.push(center, ring * width + side, ring * width + next); else indices.push(center, ring * width + next, ring * width + side); } });
+    if (!closed && profileClosed && settings.caps) {
+      [0, rings - 1].forEach((ring, capIndex) => {
+        const frame = frames[ring], center = positions.length / 3;
+        pushVertex(positions, normals, frame.point, scale(frame.tangent, capIndex ? 1 : -1), parameters, samples, profiles, frame, width);
+        for (let side = 0; side < width; side++) {
+          const a = ring * width + side, b = ring * width + (side + 1) % width;
+          if (Boolean(capIndex) === ccw) indices.push(center, a, b);
+          else indices.push(center, b, a);
+        }
+      });
     }
   }
   const now = args.now ?? Date.now(); const meshRevision = args.meshRevision ?? 1;

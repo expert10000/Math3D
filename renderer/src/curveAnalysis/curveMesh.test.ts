@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Curve3D } from "@math3d/core";
+import { checkSolid } from "@math3d/core";
+import { polylineCurve } from "./curveInteroperability";
+import { adaptCoreCurveDefinition } from "./adapters";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { adaptCurveDefinition } from "./infrastructure";
 import {
@@ -41,6 +44,33 @@ const quadMesh: SurfaceMeshData = {
 };
 
 describe("provenance-linked CurveMesh workflows", () => {
+  it("orients the tube outward with consistent caps and honors either open setting", () => {
+    const curve: Curve3D = { ...helix, eval: t => ({ x: 0, y: 0, z: t }),
+      derivative: () => ({ x: 0, y: 0, z: 1 }),
+      secondDerivative: () => { throw Error("Bishop transport needs only a tangent"); } };
+    const settings = { longitudinalResolution: 8, radialResolution: 4, tubeRadius: .5 };
+    const mesh = createDerivedCurveMesh({ definition, curve, settings });
+    const report = checkSolid({ positions: mesh.geometry.positions, indices: mesh.geometry.indices! });
+    expect(report.status).toBe("valid");
+    expect(report.volume).toBeCloseTo(Math.PI, 5);
+    for (const change of [{ caps: false }, { boundaryPolicy: "open" as const }]) {
+      const open = createDerivedCurveMesh({ definition, curve, settings: { ...settings, ...change } });
+      expect(open.faceCount).toBe(64);
+      expect(open.identity.settings).toMatchObject({ caps: false, boundaryPolicy: "open" });
+    }
+  });
+
+  it("transports discrete frames around polyline corners without claiming Frenet data", () => {
+    const curve = polylineCurve({ id: "corners", name: "Corners", closed: true,
+      points: [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1},{x:0,y:0}] });
+    const def = adaptCoreCurveDefinition(curve);
+    const payload = createDerivedCurveMesh({ definition: def, curve, settings: { longitudinalResolution: 16, radialResolution: 6 } });
+    expect(payload.warnings.join(" ")).toMatch(/chord/i);
+    expect(payload.geometry.positions.every(Number.isFinite)).toBe(true);
+    expect(checkSolid({ positions: payload.geometry.positions, indices: payload.geometry.indices! }).status).toBe("valid");
+    expect(() => createDerivedCurveMesh({ definition: def, curve, settings: { framePolicy: "frenet" } })).toThrow(/Frenet/);
+  });
+
   it("generates every output variant with finite geometry and retained parameter correspondence", () => {
     const modes: CurveMeshOutputMode[] = ["points", "polyline", "tube", "ribbon", "swept-profile", "frame-glyphs"];
     for (const outputMode of modes) {
