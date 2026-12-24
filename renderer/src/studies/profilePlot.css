@@ -1,0 +1,27 @@
+.study-profile {
+  padding: 9px;
+  margin: 8px 0;
+  background: #fff;
+  border: 1px solid #d1dfea;
+  border-radius: 9px;
+  color: #18354d;
+  min-width: 0;
+  font: 12px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.study-profile svg { display:block; width:100%; max-height:280px; cursor:crosshair; }
+.study-profile text { fill:#3d5774; font-size:13px; }
+.study-profile figcaption, .study-profile label, .study-profile-return {
+  display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px;
+}
+.study-profile i { display:inline-block; margin-right:5px; width:9px; height:9px; border-radius:50%; }
+.study-profile label input[type=range] { min-width:70px; flex:1; width:auto; accent-color:#097873; }
+.study-profile-return {
+  padding:6px 12px;
+  border:1px solid #c1dedb;
+  border-radius:8px;
+  background:#eefaf7;
+  color:#134943;
+  font: 13px/1.5 system-ui,sans-serif;
+}
+.study-profile-return button { margin-left:auto; }

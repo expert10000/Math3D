@@ -10,9 +10,12 @@ import { SurfaceViewer, type CameraSyncState, type CameraFitCommand } from "../c
 import { meshFingerprint, handoff, compatibleCamera, type SourceBody, type Handoff } from "./meshHandoff";
 import { displayValue as fmt } from "../geometry/viewerMeasurements";
 import { inspectPatch, refine, selection } from "./meshRefinement";
+import { tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { ProfilePlot } from "./ProfilePlot";
 import "./meshFlow.css";
 
 type Options = {
+  publishProfile?: (profile: LinkedProfile) => void;
   geometryView: ViewerMode;
   replacement: (id: string) => string | undefined;
   resolve: (id: string) => SourceBody | null;
@@ -407,7 +410,7 @@ export function useMeshFlow(options: Options) {
     resume(false);
     fitToBody(null);
     showDetails(viewer === "guided");
-    geometryCamera.current = options.camera.current;
+    if (!resuming) geometryCamera.current = options.camera.current;
     visit(true);
     options.enter();
   }
@@ -430,6 +433,9 @@ export function useMeshFlow(options: Options) {
   }
   return {
     geometryView: options.geometryView,
+    publishProfile: options.publishProfile,
+    revisionKey: active && !stale && source && previewId
+      ? JSON.stringify([source.id, source.revision, source.fingerprint, previewId]) : null,
     draft,
     setDraft,
     viewer,
@@ -577,6 +583,33 @@ function Patch({ flow }: { flow: Flow }) {
     </div>
   );
 }
+function WallPlot({ flow }: { flow: Flow }) {
+  const [wall, setWall] = useState<"Inner" | "Outer">("Outer");
+  const [error, setError] = useState("");
+  const report = flow.analysis?.report, route = report?.comparison?.route;
+  const station = flow.probe == null ? null : report?.comparison?.byFace[flow.probe] ?? null;
+  const profile = useMemo(() => report && route && flow.output && flow.revisionKey ?
+    tubeWallProfile(route, flow.output.parents, report.mean, wall, flow.revisionKey, null) : null,
+  [flow.output, flow.revisionKey, report, route, wall]);
+  if (!profile || !flow.publishProfile) return null;
+  return <section data-testid="route-profile">
+    <label>Wall <select value={wall} onChange={e => setWall(e.target.value as "Inner" | "Outer")}>
+      <option>Outer</option><option>Inner</option>
+    </select></label>
+    <ProfilePlot label="Peak curvature station" profile={profile} index={station} onPick={i => {
+      const face = profile.locations[i];
+      setError(face == null ? "No valid curvature on this wall at the selected station." : "");
+      if (face != null) flow.choose(face);
+    }} />
+    <small>Section midpoints along the route. Dots show exact centerline curvature on each interval.
+      The line connects sampled wall peaks. Missing values stay blank.</small>
+    <button type="button" onClick={() => {
+      try { flow.publishProfile!({ ...profile, initial: station }); }
+      catch (e) { setError((e as Error).message); }
+    }}>Plot section profile in Graph</button>
+    {error && <div role="status">{error}</div>}
+  </section>;
+}
 function Analysis({ flow }: { flow: Flow }) {
   const report = flow.analysis?.report,
     output = flow.output;
@@ -681,6 +714,7 @@ function Analysis({ flow }: { flow: Flow }) {
             />
           </div>
           {sample && <button onClick={flow.focusSection}>Focus section</button>}
+          <WallPlot flow={flow} />
           <div>Section area {fmt(c.route.area)} u²</div>
           <div>Length {fmt(c.route.length)} u</div>
           <div>Ideal ∫ A ds = {fmt(c.route.ideal)} u³</div>

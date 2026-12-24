@@ -121,6 +121,8 @@ import { SavedSurfaceModuleFrame, SavedSurfaceModuleSource, SurfaceProjectDock }
 import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
+import { bindProfile, profileAction, type LinkedProfile, type ProfileLink } from "./studies/studyProfile";
+import { ProfileReturn } from "./studies/ProfilePlot";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
 import { ProjectNavigation } from "./workspace/projectNavigation";
@@ -83267,7 +83269,16 @@ case "mobius":
     }
   };
   const lastGeometryView=useRef<"guided"|"full">("guided");
+  const [studyProfileLink, setStudyProfileLink] = useState<ProfileLink | null>(null);
+  const publishStudyProfile = (profile: LinkedProfile) => {
+    commitGraph2DAuthoring(profileAction(profile, pointTableStore));
+    setStudyProfileLink(bindProfile(graph2dAdapterRef.current!.document(), profile));
+    setAdditionalActiveId(null);
+    setActiveGraph2DTargetId(null);
+    setMode("graphs");
+  };
   const meshFlow=useMeshFlow({
+    publishProfile: publishStudyProfile,
     geometryView:mode==="geometry"?geometryStudyMode:lastGeometryView.current,
     camera:viewerCamera,resolve:resolveMeshFlowSource,replacement:viewerStudies.replacementForMesh,meshWorkspace:mode==="surfaces"&&surfaceViewerKind==="mesh",
     apply:(source,output,detached,undo)=>{
@@ -92046,6 +92057,21 @@ case "mobius":
         </div>
       )}
 
+      {mode === "graphs" && studyProfileLink && <ProfileReturn
+        key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
+        document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}
+        revisionKey={studyProfileLink.source === "Curves" ? activeCanonicalCurveDefinition.fingerprint : meshFlow.revisionKey}
+        open={location => {
+          if (studyProfileLink.source === "Curves") {
+            setLinkedCurveProbe(location, "plot");
+            setCurveWorkspaceTab("analysis");
+            setCurveInspectorTab("probe");
+            setMode("curves");
+          } else {
+            meshFlow.navigate("analysis");
+            meshFlow.choose(location);
+          }
+        }} />}
       {mode==="graphs"&&<TubeGraph api={viewerStudies} graph={graph2dDocument} select={selectTubeStation}
         open={()=>{setMode("geometry");focusBodyTools();setGeometryViewportOperation("study")}}/>}
       {mode === "geometry" && isRestoredGeometryAdapter(geometryKernelAdapterRef.current!) && <div data-testid="project-geometry-editor" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
