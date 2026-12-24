@@ -105,6 +105,26 @@
 .study-results :is(th,td) { text-align:right; padding:6px; border-bottom:1px solid var(--line); }
 .study-results :is(th,td):first-child { text-align:left; }
 .study-results .study-profile { margin:0; }
+.study-angle-bars {
+  display:grid;
+  grid-template-columns:repeat(12,minmax(41px,1fr));
+  align-items:end;
+  gap:4px;
+  overflow-x:auto;
+  padding:4px;
+}
+.module-study .study-results .study-angle-bars button {
+  display:grid;
+  align-content:end;
+  gap:4px;
+  padding:6px 2px;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  background:var(--wash);
+}
+.study-angle-bars i { margin:0 15%; background:var(--accent); border-radius:4px 4px 0 0; }
+.study-angle-bars button:hover i { background:#c35f21; }
+.study-angle-bars span:last-child { color:var(--muted); }
 .study-canvas.study-phase { height:auto; min-height:0; width:min(100%,50vh); aspect-ratio:1; align-self:center; }
 @media (max-width:740px) {
   .module-study { width:98vw; height:98dvh; }

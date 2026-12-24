@@ -1,5 +1,143 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
+
+async function guided(page: Page) {
+  await page.getByTestId("open-module-study").click();
+  const study = page.getByTestId("module-study");
+  await expect(study).toBeVisible();
+  return study;
+}
+
+// Read the actual file blob at the download boundary, without opening the OS save dialog.
+async function exportStudy(page: Page) {
+  await page.evaluate(() => {
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (!this.download.endsWith("-study.json")) return click.call(this);
+      HTMLAnchorElement.prototype.click = click;
+      void fetch(this.href).then(r => r.text()).then(raw => sessionStorage.setItem("study-file", raw));
+    };
+    sessionStorage.removeItem("study-file");
+  });
+  await page.getByTestId("module-study").getByRole("button", { name: "Export report" }).click();
+  await page.waitForFunction(() => !!sessionStorage.getItem("study-file"));
+  return page.evaluate(() => JSON.parse(sessionStorage.getItem("study-file")!));
+}
+
+test("Graph study distinguishes signed and absolute area, withholds pole integrals and publishes a field", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    const study = await guided(page);
+    await study.getByLabel("Function model").selectOption("cubic");
+    await expect(study).toContainText("First derivative");
+    await expect(study).toContainText(/left limit (?!—)/);
+    await study.getByTestId("study-next").click();
+    await expect(study).toContainText(/Signed integral0/);
+    await study.getByLabel("Integrate |f|").check();
+    await expect(study.getByText("Absolute area")).toBeVisible();
+    const report = await exportStudy(page);
+    expect(report).toMatchObject({ schema: "math3d.study-report/v1", module: "Graph" });
+    expect(report.integration[1].value).toBeCloseTo(5, 4);
+    await study.getByLabel("Function model").selectOption("pole");
+    await expect(study.getByRole("alert")).toContainText("Integral unresolved");
+    await study.getByTestId("study-next").click();
+    await expect(study).toContainText("Absolute error");
+    await study.getByLabel("System").selectOption("spiral");
+    await expect(study).toContainText("attracting spiral");
+    await study.getByRole("button", { name: "Add to Graph" }).click();
+    await expect(study).toHaveCount(0);
+    await expect(page.getByText("Rotating linear field", { exact: true }).first()).toBeVisible();
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Curves links an exact station to Graph and a swept snapshot to Mesh and back through a section", async () => {
+  test.setTimeout(90000);
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    const study = await guided(page);
+    await study.getByLabel("Curve source").selectOption("helix3d");
+    await expect(study).toContainText(/Helix/i);
+    await study.getByRole("button", { name: /Plot .* in Graph/ }).click();
+    const link = page.getByTestId("study-profile-return");
+    await expect(link).toContainText("Sample");
+    await link.getByRole("button", { name: "Show in Curves" }).click();
+    await guided(page);
+    await study.getByLabel("Curve source").selectOption("semicubicalCusp");
+    await study.getByRole("button", { name: "Next singular station" }).click();
+    await expect(study).toContainText("Undefined");
+    await study.getByLabel("Curve source").selectOption("circle2d");
+    await study.getByTestId("study-next").click();
+    await study.getByTestId("study-next").click();
+    await study.getByRole("button", { name: "Open snapshot in Mesh" }).click();
+    await guided(page);
+    await expect(study).toContainText("2304");
+    await study.getByRole("button", { name: /Solid check/ }).click();
+    await expect(study).toContainText(/Solid statusvalid/);
+    const { evidence } = await exportStudy(page);
+    expect(evidence.shells[0].genus).toBe(1);
+    // A 12-sided section swept along a regular 96-gon has two polygonal area factors.
+    const polygonVolume = 96 * Math.sin(2 * Math.PI / 96) * 6 * Math.sin(2 * Math.PI / 12) * .08 ** 2;
+    expect(evidence.volume).toBeCloseTo(polygonVolume, 5);
+    await study.getByRole("navigation", { name: "Mesh study steps" }).getByRole("button", { name: /Sections/ }).click();
+    await study.getByRole("slider", { name: "Height (%)" }).press("ArrowRight");
+    await expect(study).toContainText("Loop area");
+    await study.getByRole("button", { name: "Open path in Curves" }).click();
+    await expect(page.getByTestId("curve-viewer-canvas")).toBeVisible();
+    await expect(page.getByTestId("app-status-bar")).toContainText(/path 1/i);
+    await guided(page);
+    await expect(study.getByRole("heading", { name: "Recorded path" })).toBeVisible();
+    await study.getByTestId("study-next").click();
+    await expect(study.getByRole("img", { name: "Turning angles" })).toBeVisible();
+    const record = await exportStudy(page);
+    expect(record.total).toBeGreaterThan(0);
+    expect(record.turning.x.at(-1)).toBeCloseTo(record.total);
+    expect(record.turning.locations.at(-1)).toBe(1);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Mesh preview saves a separate Geometry copy and leaves source counts unchanged", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    const mesh = page.getByRole("button", { name: "Mesh", exact: true }).first();
+    await mesh.click();
+    await page.getByRole("button", { name: "Mesh presets", exact: true }).first().click();
+    await page.getByTestId("mesh-preset-card-mesh_icosphere").click();
+    const study = await guided(page);
+    const counts = study.locator("dl dd").first();
+    await expect(counts).toHaveText(/^\d+ \/ \d+$/);
+    const original = await counts.innerText();
+    const fingerprint = (await exportStudy(page)).fingerprint;
+    expect(fingerprint).toBeTruthy();
+    await study.getByTestId("study-next").click();
+    const copy = study.getByRole("button", { name: "Save copy in Geometry" });
+    await expect(copy).toBeEnabled();
+    await study.getByLabel("Include edge neighbors").check();
+    await expect(copy).toBeEnabled();
+    const cells = study.getByRole("row").filter({ hasText: /^Faces/ }).getByRole("cell");
+    expect(Number(await cells.nth(2).innerText())).toBeGreaterThan(Number(await cells.nth(1).innerText()));
+    await study.getByLabel("Show original").check();
+    await expect(copy).toBeDisabled();
+    await study.getByLabel("Show original").uncheck();
+    await copy.click();
+    await expect(study).toHaveCount(0);
+    await expect(mesh).toBeVisible();
+    await expect(page.getByTestId("geometry-inspector-summary")).toContainText(/refined/i);
+    await mesh.click();
+    await guided(page);
+    await expect(counts).toHaveText(original);
+    expect((await exportStudy(page)).fingerprint).toEqual(fingerprint);
+    await page.keyboard.press("Escape");
+    await expect(study).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
 
 test("Curve gallery leaves space for the live canvas and Graph probe controls fit the inspector", async () => {
   const ctx = await launchSurfaceApp();
