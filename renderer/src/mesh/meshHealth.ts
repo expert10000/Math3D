@@ -6,6 +6,8 @@ export type MeshHealthBackend = "math3d" | "cgal" | "hybrid";
 
 export type MeshHealthSelfIntersection = {
   checked: boolean;
+  /** AABB overlaps only. These are not findings of triangle contact. */
+  candidatePairs?: number;
   suspectedPairs: number;
   sampledFaces: number;
   truncated: boolean;
@@ -16,6 +18,7 @@ export type MeshHealthSelfIntersection = {
 export type MeshHealthResult = {
   state: MeshHealthState;
   backend: MeshHealthBackend;
+  /** No known surface defects. Use getMeshHealthBlockers for solid qualification. */
   cleanMesh: boolean;
   trianglesValid: boolean;
   vertexCount: number;
@@ -74,6 +77,7 @@ export type MeshHealthValidation = {
 
 type MeshHealthStateInput = Pick<
   MeshHealthResult,
+  | "faceCount"
   | "trianglesValid"
   | "invalidVertexCount"
   | "invalidFaceCount"
@@ -92,8 +96,14 @@ type MeshHealthStateInput = Pick<
 const nonNegative = (value: number | null | undefined): number =>
   Number.isFinite(value) ? Math.max(0, Math.floor(value ?? 0)) : 0;
 
+export const hasFullIntersectionCheck = ({ faceCount, selfIntersection: check }:
+  Pick<MeshHealthResult, "faceCount" | "selfIntersection">): boolean =>
+  Number.isSafeInteger(faceCount) && faceCount > 0 && check.checked === true &&
+  check.complete === true && check.truncated === false && check.sampledFaces === faceCount;
+
 export const deriveMeshHealthState = (health: MeshHealthStateInput): MeshHealthState => {
   if (
+    health.faceCount <= 0 ||
     !health.trianglesValid ||
     health.invalidVertexCount > 0 ||
     health.invalidFaceCount > 0 ||
@@ -118,9 +128,7 @@ export const deriveMeshHealthState = (health: MeshHealthStateInput): MeshHealthS
     health.manifold === true &&
     health.watertight === true &&
     health.orientationConsistent === true &&
-    health.selfIntersection.checked &&
-    health.selfIntersection.complete !== false &&
-    !health.selfIntersection.truncated
+    hasFullIntersectionCheck(health)
   ) {
     return "Healthy";
   }
@@ -149,8 +157,9 @@ export const createLocalMeshHealthResult = (
     readiness.stats.faceCount > 0;
   const selfIntersection: MeshHealthSelfIntersection = {
     checked: false,
-    suspectedPairs: nonNegative(readiness.stats.suspectedSelfIntersectionPairs),
-    sampledFaces: readiness.stats.faceCount,
+    suspectedPairs: 0,
+    candidatePairs: nonNegative(readiness.stats.suspectedSelfIntersectionPairs),
+    sampledFaces: 0,
     truncated: false,
   };
 
@@ -221,22 +230,12 @@ export const mergeCgalMeshHealthResult = (
   });
 };
 
-type MeshHealthBlockerInput = Pick<
-  MeshHealthResult,
-  | "watertight"
-  | "manifold"
-  | "nonManifoldEdgeCount"
-  | "boundaryEdgeCount"
-  | "invalidFaceCount"
-  | "degenerateTriangleCount"
-  | "duplicateFaceCount"
-  | "orientationConsistent"
-  | "selfIntersection"
->;
-
-export const getMeshHealthBlockers = (health: MeshHealthBlockerInput | null | undefined): string[] => {
-  if (!health) return ["Run Validate first"];
+const topologyBlockers = (health: Omit<MeshHealthStateInput, "invalidVertexCount" | "duplicateVertexCount" | "orientable">): string[] => {
   const blockers: string[] = [];
+  if (!health.trianglesValid || health.faceCount <= 0) blockers.push("valid triangles required");
+  if (health.watertight == null) blockers.push("watertightness unknown");
+  if (health.manifold == null) blockers.push("manifold status unknown");
+  if (health.orientationConsistent == null) blockers.push("orientation unknown");
   if (health.watertight === false) blockers.push("not watertight");
   if (health.manifold === false || health.nonManifoldEdgeCount > 0) {
     blockers.push(
@@ -253,6 +252,28 @@ export const getMeshHealthBlockers = (health: MeshHealthBlockerInput | null | un
   if (health.selfIntersection.suspectedPairs > 0) {
     blockers.push(`${health.selfIntersection.suspectedPairs.toLocaleString()} self-intersections suspected`);
   }
-  if (!health.selfIntersection.checked || health.selfIntersection.truncated || health.selfIntersection.complete === false) blockers.push("full self-intersection check required");
+  return blockers;
+};
+
+export const getMeshHealthBlockers = (health: MeshHealthStateInput | null | undefined): string[] => {
+  if (!health) return ["Run Validate first"];
+  const blockers = topologyBlockers(health);
+  if (health.invalidVertexCount > 0) blockers.push(`${health.invalidVertexCount.toLocaleString()} invalid vertices`);
+  if (health.duplicateVertexCount > 0) blockers.push(`${health.duplicateVertexCount.toLocaleString()} coincident vertices`);
+  if (health.orientable === false) blockers.push("non-orientable surface");
+  if (!hasFullIntersectionCheck(health)) blockers.push("full self-intersection check required");
+  return blockers;
+};
+
+/** Native corefinement has its own operand checks. This preflight does not qualify a solid. */
+export const getBooleanValidationBlockers = (validation?: MeshHealthValidation | null): string[] => {
+  if (!validation) return ["Run Validate first"];
+  const blockers = topologyBlockers({
+    ...validation,
+    trianglesValid: validation.faceCount > 0 && validation.invalidFaceCount === 0 && validation.degenerateFaceCount === 0,
+    degenerateTriangleCount: validation.degenerateFaceCount,
+    orientationConsistent: validation.oriented,
+  });
+  if (!validation.selfIntersection.checked) blockers.push("self-intersections not checked");
   return blockers;
 };

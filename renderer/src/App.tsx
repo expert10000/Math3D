@@ -1354,7 +1354,8 @@ import {
 } from "./mesh/meshSurfaceFieldCalculus";
 import {
   createLocalMeshHealthResult,
-  getMeshHealthBlockers,
+  getBooleanValidationBlockers,
+  hasFullIntersectionCheck,
   meshSurfaceSuitabilityLabel,
   mergeCgalMeshHealthResult,
 } from "./mesh/meshHealth";
@@ -1638,26 +1639,6 @@ const meshOperationAnalysisKey = (mesh: {
     normals: mesh.normals ?? null,
     source: mesh.source ?? { kind: "detachedMesh", fromLabel: mesh.label },
   }).key;
-
-const getBooleanValidationBlockers = (validation?: MeshOperationLastValidation["validation"] | null): string[] => {
-  if (!validation) return ["Run Validate first"];
-  const blockers: string[] = [];
-  if (!validation.watertight) blockers.push("not watertight");
-  if (!validation.manifold || validation.nonManifoldEdgeCount > 0) {
-    blockers.push(
-      validation.nonManifoldEdgeCount > 0
-        ? `${validation.nonManifoldEdgeCount.toLocaleString()} non-manifold edges`
-        : "non-manifold edges"
-    );
-  }
-  if (validation.boundaryEdgeCount > 0) blockers.push(`${validation.boundaryEdgeCount.toLocaleString()} boundary edges`);
-  if (validation.invalidFaceCount > 0) blockers.push(`${validation.invalidFaceCount.toLocaleString()} invalid faces`);
-  if (validation.degenerateFaceCount > 0) blockers.push(`${validation.degenerateFaceCount.toLocaleString()} degenerate faces`);
-  if (validation.selfIntersection.suspectedPairs > 0) {
-    blockers.push(`${validation.selfIntersection.suspectedPairs.toLocaleString()} self-intersections suspected`);
-  }
-  return blockers;
-};
 
 type ContextualActionBindingMap = Partial<Record<ContextualEntityMode, readonly ContextualActionBinding[]>>;
 
@@ -69594,7 +69575,7 @@ case "mobius":
     meshOperationLastValidation?.meshKey === activeMeshAnalysisIdentity?.key
       ? meshOperationLastValidation
       : null;
-  const meshDiagnosticsResultVariant = `state-check-v2-${meshAnalyzeDiagnosticsNonce}-${matchingMeshHealthValidation?.timestamp ?? "local"}`;
+  const meshDiagnosticsResultVariant = `state-check-v3-${meshAnalyzeDiagnosticsNonce}-${matchingMeshHealthValidation?.timestamp ?? "local"}`;
   const cachedMeshDiagnosticsResult = useMemo(
     () =>
       getMeshAnalysisResult<MeshDiagnosticsAnalysisPayload>(
@@ -84477,7 +84458,7 @@ case "mobius":
                   onToggleVolumeDistanceSigned={setVolumeDistanceSigned}
                   onToggleVolumeDistanceAutoBounds={setVolumeDistanceAutoBounds}
                   meshLastOperation={meshLastOperation}
-                  meshOperationLastValidation={meshOperationLastValidation}
+                  meshOperationLastValidation={matchingMeshHealthValidation}
                   meshOperationAvailable={meshOperationMeshAvailable}
                   pythonWorkerAvailable={cgalHealthState?.ok === true}
                   pythonWorkerStatusMessage={cgalHealthState?.error ?? cgalHealthState?.statusMessage ?? null}
@@ -87426,7 +87407,7 @@ case "mobius":
                       meshOperationPreviewTargetFaces={meshOperationPreviewTargetFaces}
                       meshOperationPreviewUseDecimate={meshOperationPreviewUseDecimate}
                       meshLastOperation={meshLastOperation}
-                      meshOperationLastValidation={meshOperationLastValidation}
+                      meshOperationLastValidation={matchingMeshHealthValidation}
                       meshOperationHistory={meshOperationHistory}
                       surfaceMeshTopologyHistory={surfaceMeshTopologyHistory}
                       meshOperationError={meshOperationError}
@@ -93129,7 +93110,7 @@ case "mobius":
                           busy={meshOperationBusy || surfaceMeshImportBusy}
                           cgalBusy={cgalBusy}
                           lastResult={meshLastOperation}
-                          lastValidation={meshOperationLastValidation}
+                          lastValidation={matchingMeshHealthValidation}
                           focusedOperation={meshOperationFocusedOperation}
                           focusedOperationToken={meshOperationFocusedOperationToken}
                           operationHistory={meshOperationHistory}
@@ -94036,7 +94017,7 @@ case "mobius":
                     onBakeAsPrimaryObject={handleDatasetToGeometryScene}
                     onOpenAnalysis={() => setSurfacesLeftTab("analysis")}
                     meshLastOperation={meshLastOperation}
-                    meshOperationLastValidation={meshOperationLastValidation}
+                    meshOperationLastValidation={matchingMeshHealthValidation}
                     meshOperationFocusedOperation={meshOperationFocusedOperation}
                     meshOperationFocusedOperationToken={meshOperationFocusedOperationToken}
                     meshOperationHistory={meshOperationHistory}
@@ -106081,8 +106062,8 @@ case "mobius":
                                   >
                                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                                       <strong>Validation</strong>
-                                      <span style={{ color: meshLastOperation.validation.watertight && meshLastOperation.validation.manifold ? "#166534" : "#b45309", fontWeight: 800 }}>
-                                        {meshLastOperation.validation.watertight && meshLastOperation.validation.manifold ? "passes" : "needs review"}
+                                      <span style={{ color: !getBooleanValidationBlockers(meshLastOperation.validation).length && hasFullIntersectionCheck(meshLastOperation.validation) ? "#166534" : "#b45309", fontWeight: 800 }}>
+                                        {!getBooleanValidationBlockers(meshLastOperation.validation).length && hasFullIntersectionCheck(meshLastOperation.validation) ? "passes" : "needs review"}
                                       </span>
                                     </div>
                                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>

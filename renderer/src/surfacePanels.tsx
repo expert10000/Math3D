@@ -33,7 +33,7 @@ import { type MeshEdgeSelectionResult, type MeshEdgeSelectionTool } from "./mesh
 import { type MeshTopologyInspectorDetails, type MeshTopologyListRow, type MeshTopologyNonManifoldEdge } from "./mesh/topologyInspector";
 import { type MeshAnalysisComputationRecord, type MeshDiagnosticsAnalysisPayload } from "./mesh/analysisResultStore";
 import { type MeshEntityScientificFields } from "./mesh/meshEntityScientificFields";
-import { getMeshHealthBlockers, meshSurfaceSuitabilityLabel } from "./mesh/meshHealth";
+import { getMeshHealthBlockers, hasFullIntersectionCheck, meshSurfaceSuitabilityLabel } from "./mesh/meshHealth";
 import { type MeshDifferentialGeometrySummary } from "./mesh/meshDifferentialGeometry";
 import { SURFACE_FEATURE_CLASSES, SURFACE_FEATURE_LABELS, type SurfaceFeatureClass, type SurfaceFeatureExtractionResult } from "./mesh/surfaceFeatureExtraction";
 import { type MeshActiveAnalysisResultSummary } from "./mesh/activeAnalysisResult";
@@ -11536,13 +11536,11 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
     meshAnalyzeDiagnostics?.degenerateTriangleCount ?? null;
   const meshHealthDuplicateFaceCount = meshAnalyzeDiagnostics?.duplicateFaceCount ?? null;
   const meshHealthSelfIntersectionLabel = meshAnalyzeDiagnostics
-    ? `${meshAnalyzeDiagnostics.selfIntersectionPairs.toLocaleString()} suspected${
-        meshAnalyzeDiagnostics.selfIntersection.truncated
-          ? " (sampled)"
-          : meshAnalyzeDiagnostics.selfIntersection.checked
-            ? ""
-            : " (local estimate)"
-      }`
+    ? !meshAnalyzeDiagnostics.selfIntersection.checked
+      ? meshAnalyzeDiagnostics.selfIntersection.candidatePairs
+        ? `${meshAnalyzeDiagnostics.selfIntersection.candidatePairs} box overlaps · unverified`
+        : "Not checked"
+      : `${meshAnalyzeDiagnostics.selfIntersectionPairs.toLocaleString()} suspected${hasFullIntersectionCheck(meshAnalyzeDiagnostics) ? " (all faces)" : " (incomplete)"}`
     : "Not checked";
   const meshHealthSuspectedSelfIntersectionCount = meshAnalyzeDiagnostics?.selfIntersectionPairs ?? 0;
   const meshHealthIssueCount =
@@ -11855,6 +11853,14 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
                           Show problems
                         </button>
                       </div>
+                    </div>
+                  ) : meshAnalyzeDiagnostics?.state === "Unverified" ? (
+                    <div style={{ display: "grid", gap: 6, fontSize: 11, color: "#92400e" }}>
+                      <strong>Solid status unverified</strong>
+                      {meshDiagnosticsValidationBlockers.join(" · ")}
+                      <button type="button" data-testid="mesh-health-validate-fully" onClick={() => void onValidateActiveMesh()}>
+                        Run validation
+                      </button>
                     </div>
                   ) : null}
 
@@ -12612,20 +12618,30 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               <div><strong>Warnings:</strong> {meshAnalyzeDiagnostics?.warnings.length ? meshAnalyzeDiagnostics.warnings.join("; ") : "none"}</div>
             </div>
             {renderDiagnosticsSeveritySummary()}
-            {meshAnalyzeDiagnostics?.cleanMesh && (
+            {meshAnalyzeDiagnostics && (
               <div
+                data-testid="mesh-solid-qualification"
+                role="status"
                 style={{
-                  border: "1px solid #bbf7d0",
+                  border: "1px solid " + (meshDiagnosticsValidationBlockers.length ? "#fcd34d" : "#bbf7d0"),
                   borderRadius: 7,
-                  background: "#f0fdf4",
-                  color: "#166534",
+                  background: meshDiagnosticsValidationBlockers.length ? "#fffbeb" : "#f0fdf4",
+                  color: meshDiagnosticsValidationBlockers.length ? "#92400e" : "#166534",
                   padding: "6px 7px",
                   fontSize: 11,
                   fontWeight: 800,
                   marginBottom: 8,
                 }}
               >
-                Clean mesh: closed, manifold, watertight.
+                {meshDiagnosticsValidationBlockers.length
+                  ? "Closed solid unverified"
+                  : "Closed, manifold and watertight. Intersection checks passed."}
+                <div style={{ fontWeight: 500, marginTop: 4, overflowWrap: "anywhere" }}>
+                  {meshDiagnosticsValidationBlockers.join(" · ")}
+                  {meshAnalyzeDiagnostics.selfIntersection.checked && (
+                    <div>{meshAnalyzeDiagnostics.selfIntersection.method ?? "Intersection test"} · {meshAnalyzeDiagnostics.selfIntersection.sampledFaces.toLocaleString()} / {meshAnalyzeDiagnostics.faceCount.toLocaleString()} faces</div>
+                  )}
+                </div>
               </div>
             )}
             {meshAnalyzeDiagnostics?.sphereSeamWarning && (
@@ -12660,11 +12676,11 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
                   marginBottom: 9,
                 }}
               >
-                <strong style={{ gridColumn: "1 / -1" }}>Clean counts</strong>
+                <strong style={{ gridColumn: "1 / -1" }}>Surface checks</strong>
                 <button
                   type="button"
                   onClick={onHighlightMeshAnalyzeBoundary}
-                  title="No boundary edges: mesh is closed"
+                  title="No boundary edges detected"
                   style={{
                     border: "1px solid #86efac",
                     borderRadius: 999,
@@ -12785,7 +12801,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
             </div>
             {meshAnalyzeDiagnostics?.cleanMesh ? (
               <div style={{ fontSize: 11, color: "#166534", fontWeight: 750, display: "grid", gap: 8 }}>
-                <span>No repair actions needed.</span>
+                <span>{meshDiagnosticsValidationBlockers.length ? "No surface repairs suggested by these checks." : "No repair actions needed."}</span>
                 <button type="button" onClick={onRecomputeMeshAnalyzeDiagnostics} style={{ fontSize: 11 }}>
                   Recompute diagnostics
                 </button>
@@ -12834,7 +12850,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
                 <div><strong>Warnings:</strong> {diagnosticsWarningCount.toLocaleString()}</div>
                 <div><strong>Errors:</strong> {diagnosticsErrorCount.toLocaleString()}</div>
                 <div>
-                  <strong>Boolean blockers:</strong>{" "}
+                  <strong>Solid qualification blockers:</strong>{" "}
                   {meshDiagnosticsValidationBlockers.length
                     ? meshDiagnosticsValidationBlockers.join(", ")
                     : "none"}
@@ -14051,7 +14067,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               <div><strong>Warnings:</strong> {diagnosticsWarningCount.toLocaleString()}</div>
               <div><strong>Errors:</strong> {diagnosticsErrorCount.toLocaleString()}</div>
               <div>
-                <strong>Boolean blockers:</strong>{" "}
+                <strong>Solid qualification blockers:</strong>{" "}
                 {meshDiagnosticsValidationBlockers.length ? meshDiagnosticsValidationBlockers.join(", ") : "none"}
               </div>
             </div>

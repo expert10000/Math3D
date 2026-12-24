@@ -1,3 +1,4 @@
+import { getBooleanValidationBlockers, hasFullIntersectionCheck } from "../mesh/meshHealth";
 import type { BooleanResultEvidence } from '../services/booleanResultEvidence';
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -315,24 +316,9 @@ const getMeshBooleanFormulaText = (operation: MeshBooleanOperation) => {
   return "Result = imprint curves from Active Mesh and Operand B";
 };
 
-const getMeshValidationBlockers = (validation: MeshValidationSummary): string[] => {
-  const blockers: string[] = [];
-  if (!validation.watertight) blockers.push("not watertight");
-  if (!validation.manifold || validation.nonManifoldEdgeCount > 0) {
-    blockers.push(
-      validation.nonManifoldEdgeCount > 0
-        ? `${validation.nonManifoldEdgeCount.toLocaleString()} non-manifold edges`
-        : "non-manifold edges"
-    );
-  }
-  if (validation.boundaryEdgeCount > 0) blockers.push(`${validation.boundaryEdgeCount.toLocaleString()} boundary edges`);
-  if (validation.invalidFaceCount > 0) blockers.push(`${validation.invalidFaceCount.toLocaleString()} invalid faces`);
-  if (validation.degenerateFaceCount > 0) blockers.push(`${validation.degenerateFaceCount.toLocaleString()} degenerate faces`);
-  if (validation.duplicateFaceCount > 0) blockers.push(`${validation.duplicateFaceCount.toLocaleString()} duplicate faces`);
-  if (validation.selfIntersection.suspectedPairs > 0) {
-    blockers.push(`${validation.selfIntersection.suspectedPairs.toLocaleString()} self-intersections suspected`);
-  }
-  if (!validation.selfIntersection.checked) blockers.push("self-intersections not checked");
+const getMeshValidationBlockers = (validation: MeshValidationSummary) => {
+  const blockers = getBooleanValidationBlockers(validation);
+  if (validation.selfIntersection.checked && !hasFullIntersectionCheck(validation)) blockers.push("full self-intersection check required");
   return blockers;
 };
 
@@ -514,7 +500,7 @@ const getValidationVerdict = (validation: MeshValidationSummary): { label: strin
     validation.degenerateFaceCount +
     validation.selfIntersection.suspectedPairs;
   if (!validation.watertight || !validation.manifold || blockers > 0) return { label: "Needs repair", state: "fail" };
-  if (!validation.oriented || validation.duplicateFaceCount > 0 || validation.selfIntersection.truncated || validation.warnings.length > 0) {
+  if (!validation.oriented || validation.duplicateFaceCount > 0 || !hasFullIntersectionCheck(validation) || validation.warnings.length > 0) {
     return { label: "Needs review", state: "warn" };
   }
   return { label: "Ready for robust operations", state: "pass" };
@@ -558,12 +544,7 @@ const MeshValidationCard: React.FC<{
       <strong>{typeof value === "number" ? value.toLocaleString() : value}</strong>
     </div>
   );
-  const selfState =
-    !validation.selfIntersection.checked || validation.selfIntersection.truncated
-      ? "warn"
-      : validation.selfIntersection.suspectedPairs > 0
-        ? "fail"
-        : "pass";
+  const selfState = validation.selfIntersection.suspectedPairs > 0 ? "fail" : hasFullIntersectionCheck(validation) ? "pass" : "warn";
   const rows = [
     row("Watertight", yesNo(validation.watertight), validation.watertight ? "pass" : "fail"),
     row("Manifold", yesNo(validation.manifold), validation.manifold ? "pass" : "fail"),
@@ -617,7 +598,7 @@ const MeshValidationCard: React.FC<{
       <div style={{ color: "#64748b", fontSize: 10 }}>
         {validation.vertexCount.toLocaleString()} vertices · {validation.faceCount.toLocaleString()} triangles ·{" "}
         {validation.edgeCount.toLocaleString()} edges
-        {validation.selfIntersection.truncated ? " · sampled self-intersection check" : ""}
+        {!hasFullIntersectionCheck(validation) ? " · incomplete self-intersection check" : ""}
       </div>
     </div>
   );
@@ -642,7 +623,9 @@ const MeshBooleanValidationCard: React.FC<{
   const blockers = getMeshValidationBlockers(validation);
   const blockerText = blockers.length ? blockers.slice(0, 5).join(", ") : "ready for robust boolean review";
   const actionText =
-    blockers.length > 0
+    getBooleanValidationBlockers(validation).length === 0 && !hasFullIntersectionCheck(validation)
+      ? "Surface checks passed. A full intersection test is still needed for solid qualification."
+      : blockers.length > 0
       ? "Repair the result, adjust operands, or inspect the cutter before keeping this result."
       : "Result passes the robust-readiness checks. It can be kept, sent to Geometry, or used as the next operand.";
   const countRow = (label: string, value: number, state: "pass" | "warn" | "fail") => (
@@ -1263,22 +1246,10 @@ export const MeshOperationsPanel: React.FC<MeshOperationsPanelProps> = ({
   const booleanOperandLabel = selectedBooleanOperand?.name?.trim() || "Operand B";
   const hasUsableResult = !!lastResult && lastResult.status !== "error" && (lastResult.afterFaces != null || lastResult.afterVertices != null);
   const latestComparisonEntry = !operationHistory[0]?.undoneAt ? operationHistory[0]?.topologyHistoryEntryId : null;
-  const validationForActiveMesh =
-    lastValidation && activeMeshLabel && lastValidation.meshLabel === activeMeshLabel
-      ? lastValidation.validation
-      : lastResult?.operation === "cgal-validate"
-        ? lastResult.validation ?? null
-        : null;
+  const validationForActiveMesh = lastValidation?.validation;
   const activeMeshHasValidation = !!validationForActiveMesh;
-  const activeMeshValidationPass =
-    !!validationForActiveMesh &&
-    validationForActiveMesh.watertight &&
-    validationForActiveMesh.manifold &&
-    validationForActiveMesh.nonManifoldEdgeCount === 0 &&
-    validationForActiveMesh.invalidFaceCount === 0 &&
-    validationForActiveMesh.degenerateFaceCount === 0 &&
-    validationForActiveMesh.selfIntersection.suspectedPairs === 0;
-  const activeMeshValidationBlockers = validationForActiveMesh ? getMeshValidationBlockers(validationForActiveMesh) : [];
+  const activeMeshValidationBlockers = getBooleanValidationBlockers(validationForActiveMesh);
+  const activeMeshValidationPass = !activeMeshValidationBlockers.length;
   const selectedBooleanStrategyNeedsCgal = booleanStrategy === "auto" || booleanStrategy === "robust";
   const expandedRunBlocker = meshOperationRunBlocker({ operation: expandedOperation, meshReady, implicitAvailable, fastPreviewActive,
     workerReady, workerStatusText, cgalReady, cgalStatusText, booleanStrategy, booleanOperandObjectId, operationBusy });
@@ -1860,6 +1831,10 @@ export const MeshOperationsPanel: React.FC<MeshOperationsPanelProps> = ({
                             }}
                           >
                             Run Validate first to check whether A is closed, watertight, and manifold.
+                          </div>
+                        ) : selectedBooleanStrategyNeedsCgal && activeMeshValidationPass && validationForActiveMesh && !hasFullIntersectionCheck(validationForActiveMesh) ? (
+                          <div data-testid={`${testId}-boolean-validation-warning`} style={validationBadgeStyle("warn")}>
+                            Surface checks passed. Solid status is unverified because intersection testing was incomplete.
                           </div>
                         ) : selectedBooleanStrategyNeedsCgal && activeMeshValidationPass ? (
                           <div
