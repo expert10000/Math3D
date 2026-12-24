@@ -98,6 +98,9 @@ python scripts/astra_ap01_audit.py --execute
 ```
 The first command is read-only and sends nothing. Inspect the listed committed source excerpts. The second explicitly makes ONE direct API request; if no OPENAI_API_KEY is set, enter the credited organization's project API key in the hidden prompt. It saves Markdown findings and a token-usage receipt outside the repository. No tool execution, automatic retries, Git changes, or model substitution. The bounded pilot does not build or launch the app; it must distinguish source findings from runtime gaps. Verify the actual grant deduction before more requests. On interruption, timeout, or incomplete response, check Usage before retrying.
 
+### AP-03a local autonomous engineering pilot
+See [ASTRA_IMPLEMENTATION_ROADMAP.md](ASTRA_IMPLEMENTATION_ROADMAP.md), the independent audit's revised priorities and the direct Responses API function-tool runner `scripts/astra_ap03a_agent.py`. Run dry mode first; execute only after confirming the grant deduction. No automatic push or merge. The live multi-turn path is not yet qualified.
+
 ### After the pilot
 Give the local ChatGPT-authenticated Codex agent the audit and this roadmap. Have it independently build, launch, inspect, revise priorities, implement the first acceptance slice, test and commit locally. A direct API audit can issue recommendations but cannot operate your real repository without a separately configured execution harness. For credit-backed independent implementation, develop a narrowly permissioned Agents API or direct Responses function-tool harness only after the pilot proves billing; limit each session to a reviewed batch, fixed token/tool/step budgets, and local branch-only writes. Never let a paid coding loop run unbounded.
 
