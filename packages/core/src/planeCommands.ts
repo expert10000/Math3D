@@ -3,6 +3,9 @@ import { meshHarmonic } from "./meshHarmonic";
 import { meshDistance } from "./meshDistance";
 import { meshContour } from "./meshContour";
 import { meshAreaProfile } from "./meshAreaProfile";
+import { meshSplit } from "./meshSplit";
+import { meshExtract } from "./meshExtract";
+import { meshMirror } from "./meshMirror";
 import { meshBands } from "./meshBands";
 import { meshHeat } from "./meshHeat";
 import { discreteSurface } from "./discreteSurface";
@@ -27,6 +30,9 @@ export const planeCommands = new Map<string, [string, string, number, string]>([
   ["M3DMeshDistance", ["positions,indices,{source,target,timeFactor}","{0,0,0,1,0,0,0,1,0},{0,1,2},{0,2,1}",3,"Approximate heat-method distance with natural boundary conditions, source gauge and chord and edge comparisons."]],
   ["M3DMeshContour", ["positions,indices,{zeroPin,unitPin,level}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,0.5}",3,"Piecewise-linear harmonic level sets with original edge IDs, shared segments counted once and plateau faces flagged."]],
   ["M3DMeshAreaProfile", ["positions,indices,{zeroPin,unitPin,intervals}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}",3,"Cumulative surface area at or below a harmonic level on the pinned component, with constant faces included."]],
+  ["M3DMeshSplit", ["positions,indices,{zeroPin,unitPin,level}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,0.5}",3,"Two uncapped surfaces cut at a harmonic level with shared edge crossings and source triangle IDs."]],
+  ["M3DMeshExtract", ["positions,indices,{zeroPin,unitPin,count,band}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4,2}",3,"Extract a one-based equal-area band and its original source face IDs."]],
+  ["M3DMeshMirror", ["positions,indices,{nx,ny,nz,offset}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,0,0,0}",3,"Reflect about a unit-normal plane at signed offset and reverse triangle winding."]],
   ["M3DMeshBands", ["positions,indices,{zeroPin,unitPin,count}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}",3,"Harmonic thresholds that divide the pinned component into equal areas. Equality belongs to the lower band."]],
   ["M3DSolidBoolean", ["positionsA,indicesA,positionsB,indicesB,{op,budget}",
     "{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{1,10000}",5,
@@ -123,7 +129,7 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
-  const meshStudies = ["M3DMeshBands","M3DMeshAreaProfile","M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
+  const meshStudies = ["M3DMeshMirror","M3DMeshExtract","M3DMeshSplit","M3DMeshBands","M3DMeshAreaProfile","M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
   if(meshStudies.includes(n.text)){
     if(root.args.length!==1||n.kind!=="call"||n.args.length!==planeCommands.get(n.text)![2])throw Error("Expected indexed mesh study arguments");
     const list=(a:SyntaxNode)=>{
@@ -139,6 +145,9 @@ export function planeCommand(source: string, signal?: AbortSignal) {
     if(n.text==="M3DMeshContour")return meshContour(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshAreaProfile")return meshAreaProfile(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshBands")return meshBands(input,list(n.args[2]),signal);
+    if(n.text==="M3DMeshSplit")return meshSplit(input,list(n.args[2]),signal);
+    if(n.text==="M3DMeshExtract")return meshExtract(input,list(n.args[2]),signal);
+    if(n.text==="M3DMeshMirror")return meshMirror(input,list(n.args[2]),signal);
     return meshHomology(input,signal);
   }
   if (n.text === "M3DSolidBoolean" || n.text === "M3DSolidValidity" || n.text === "M3DMeshGeometry" || n.text === "M3DMeshDiagnostics") {

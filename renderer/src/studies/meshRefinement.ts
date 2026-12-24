@@ -1,0 +1,134 @@
+import { Vector3 } from "three";
+import { joinCoincidentGeometryMeshVertices } from "../geometry/meshPositionIdentity";
+import { computeVertexNormals } from "../mesh/meshOps";
+import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { metrics } from "./meshHandoff";
+
+const key = (a: number, b: number) => (a < b ? a + ":" + b : b + ":" + a);
+const edges = ([a, b, c]: number[]) => [key(a, b), key(b, c), key(c, a)];
+export type PatchInspection = ReturnType<typeof inspectPatch>;
+
+// Join exact display seams for incidence tests and edge splits. Source triangle order stays unchanged.
+export function inspectPatch(input: SurfaceMeshData) {
+  const mesh = joinCoincidentGeometryMeshVertices(input);
+  const p = mesh.positions,
+    ix = mesh.indices ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i);
+  const faces = Array.from({ length: ix.length / 3 }, (_, i) => [ix[3 * i], ix[3 * i + 1], ix[3 * i + 2]]);
+  const incidence = new Map<string, { faces: number[]; balance: number }>();
+  let degenerate = 0,
+    worst = 1;
+  const vertex = (i: number) => new Vector3().fromArray(p, i * 3);
+  for (const [i, t] of faces.entries()) {
+    const [a, b, c] = t.map(vertex),
+      sum = a.distanceToSquared(b) + b.distanceToSquared(c) + c.distanceToSquared(a);
+    const quality = sum ? (2 * Math.sqrt(3) * b.sub(a).cross(c.sub(a)).length()) / sum : 0;
+    if (quality === 0) degenerate++;
+    worst = Math.min(quality, worst);
+    edges(t).forEach((k, j) => {
+      const row = incidence.get(k) ?? { faces: [], balance: 0 };
+      row.faces.push(i);
+      row.balance += t[j] < t[(j + 1) % 3] ? 1 : -1;
+      incidence.set(k, row);
+    });
+  }
+  const neighbors = faces.map(() => new Set<number>());
+  let boundary = 0,
+    nonmanifold = 0,
+    winding = 0;
+  for (const { faces: group, balance } of incidence.values()) {
+    if (group.length === 1) boundary++;
+    else if (group.length > 2) nonmanifold++;
+    else if (balance) winding++;
+    for (const j of group.slice(1)) {
+      neighbors[group[0]].add(j);
+      neighbors[j].add(group[0]);
+    }
+  }
+  const visited = new Set<number>();
+  let components = 0;
+  for (let i = 0; i < faces.length; i++) {
+    if (visited.has(i)) continue;
+    components++;
+    const pending = [i];
+    visited.add(i);
+    while (pending.length)
+      for (const j of neighbors[pending.pop()!])
+        if (!visited.has(j)) {
+          pending.push(j);
+          visited.add(j);
+        }
+  }
+  return { mesh, faces, neighbors, components, boundary, nonmanifold, winding, worst, degenerate };
+}
+
+export function selection(data: PatchInspection, face: number, ring: boolean) {
+  if (!Number.isInteger(face) || !data.faces[face]) throw Error("Select an existing triangle.");
+  return [face, ...(ring ? [...data.neighbors[face]] : [])];
+}
+
+// Split selected triangles into four, and split every adjacent triangle on
+// precisely the shared marked edges. No hanging nodes at the patch boundary.
+export function refine(data: PatchInspection, face: number, ring: boolean) {
+  if (data.degenerate || data.nonmanifold || data.winding)
+    throw Error("Repair degenerate faces, winding or non-manifold edges before refining.");
+  const patch = selection(data, face, ring);
+  const points = Array.from(data.mesh.positions),
+    mid = new Map<string, number>(),
+    triangles: number[] = [],
+    parents: number[] = [];
+  for (const i of patch) {
+    const t = data.faces[i];
+    edges(t).forEach((k, j) => {
+      if (mid.has(k)) return;
+      const a = 3 * t[j],
+        b = 3 * t[(j + 1) % 3];
+      mid.set(k, points.length / 3);
+      for (let d = 0; d < 3; d++) points.push((points[a + d] + points[b + d]) * 0.5);
+    });
+  }
+  data.faces.forEach((t, i) => {
+    function add(a: number, b: number, c: number) {
+      triangles.push(a, b, c);
+      parents.push(i);
+    }
+    const m = edges(t).map((k) => mid.get(k));
+    const n = m.filter((x) => x !== undefined).length;
+    if (n === 0) {
+      add(t[0], t[1], t[2]);
+      return;
+    }
+    if (n === 3) {
+      const [a, b, c] = t,
+        [u, v, w] = m as number[];
+      add(a, u, w);
+      add(u, b, v);
+      add(w, v, c);
+      add(u, v, w);
+      return;
+    }
+    const j = n === 1 ? m.findIndex((x) => x !== undefined) : (m.findIndex((x) => x === undefined) + 1) % 3;
+    const a = t[j],
+      b = t[(j + 1) % 3],
+      c = t[(j + 2) % 3],
+      u = m[j]!;
+    if (n === 1) {
+      add(a, u, c);
+      add(u, b, c);
+      return;
+    }
+    const v = m[(j + 1) % 3]!;
+    add(u, b, v);
+    add(a, u, v);
+    add(a, v, c);
+  });
+  const mesh = computeVertexNormals({
+    positions: Float32Array.from(points),
+    indices: Uint32Array.from(triangles),
+    source: data.mesh.source,
+    label: data.mesh.label + " · refined",
+  });
+  const inspection = inspectPatch(mesh);
+  if (inspection.degenerate || inspection.nonmanifold || inspection.winding)
+    throw Error("Resolution is insufficient for this split.");
+  return { mesh, inspection, parents, metrics: metrics(mesh), patch };
+}

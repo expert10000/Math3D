@@ -1,3 +1,19 @@
+import {captureDraft} from "./studies/studyDraft";
+import type {FlowRecord} from "./studies/meshFlowProject";
+import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
+import {handoff as studyHandoff} from "./studies/meshHandoff";
+import {tubeComparisonAction,tubeLink,refreshTubeAction} from "./graph2d/tubeComparison";
+import {GeometryView,StudySlot,type StudyPath} from "./studies/StudyStrip";
+import {TubeGraph,Bar as StudyBar,Panel as ViewerStudyPanel,useViewer,studyChoices} from "./studies/ViewerStudies";
+import "./studies/studies.css";
+import {SleeveStudyPanel} from "./components/SleeveStudyPanel";
+import {defaultSleeve,sleevePlan} from "./geometry/sleeveStudy";
+import {ViewerPatternPanel} from "./components/ViewerPatternPanel";
+import {patternPlan,defaultPattern,type ViewerResult,type Body} from "./geometry/viewerPattern";
+import {measureBody,dimensions,readPins} from "./geometry/viewerMeasurements";
+import {ViewerMeasurements} from "./components/ViewerMeasurements";
+import {ViewerBoxPanel,type BoxSize} from "./components/ViewerBoxPanel";
+import {viewerEdit,restoreViewer,type ViewerEntry} from "./geometry/viewportEdit";
 import {ProjectTools,useProjectTools} from "./components/ProjectTools";
 import {fromObject,unsupported} from "./kernel/actionTools";
 import {guardBindings} from "./kernel/parameterTools";
@@ -25,7 +41,7 @@ import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
 import { GeometryViewportTools, GeometrySelectionReadout, GeometryReferenceReadout } from "./components/GeometryViewportTools";
-import { GeometryViewportBooleanPanel, GeometryViewportMirrorPanel, GeometryViewportSectionPanel, GeometryViewportSplitPanel } from "./components/GeometryViewportOperationPanel";
+import { ViewportOperationPanel, GeometryViewportBooleanPanel, GeometryViewportMirrorPanel, GeometryViewportSectionPanel, GeometryViewportSplitPanel } from "./components/GeometryViewportOperationPanel";
 import {
   GeometryInspectorAppearance, GeometryInspectorDefinition, GeometryInspectorDependencies,
   GeometryInspectorFacts, GeometryInspectorHistory, GeometryInspectorInvariants, GeometryInspectorMathematics,
@@ -103,6 +119,8 @@ import { SavedDocumentWorkbench } from "./workspace/SavedDocumentWorkbench";
 import { SavedSurfaceModuleFrame, SavedSurfaceModuleSource, SurfaceProjectDock } from "./workspace/SavedSurfaceModuleFrame";
 import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
+import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
+import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
 import { ProjectNavigation } from "./workspace/projectNavigation";
 import { readProjectWorkbook } from "./projects/projectWorkbookBinding";
@@ -14205,7 +14223,7 @@ const App: React.FC = () => {
   const [geometryBooleanObjectBId, setGeometryBooleanObjectBId] = useState<string | null>(null);
   const [geometryBooleanOperation, setGeometryBooleanOperation] =
     useState<GeometryBooleanOperation>("union");
-  const [geometryViewportOperation, setGeometryViewportOperation] = useState<"section" | "boolean" | "split" | "mirror" | null>(null);
+  const [geometryViewportOperation, setGeometryViewportOperation] = useState<"section" | "boolean" | "split" | "mirror" | "box" | "measure" | "pattern" | "sleeve" | "study" | null>(null);
   const [geometryViewportMirror, setGeometryViewportMirror] = useState<{
     sourceId: string; axis: SectionPlanePreset; offset: number; showSource: boolean;
   } | null>(null);
@@ -15325,7 +15343,11 @@ const App: React.FC = () => {
   const [scriptOnly,setScriptOnly]=useState(false);
   const commandDraftRef=useRef("");
   const dependencyRef=useRef<readonly Dependency[]>([]);
-  const [programHistory,setProgramHistory]=useState<CommandTransaction[]>([]);
+  type ViewerCommand=ViewerEntry<GeometryDatasetMeshObject> & {studyReturn?:FlowRecord};
+  const restoreStudyRef=useRef<(record:FlowRecord,side:"before"|"after",resultId:string|null)=>void>(()=>{});
+  const viewerCamera=useRef<CameraSyncState|null>(null);
+  const watchViewerCamera=useCallback((camera:CameraSyncState)=>{ viewerCamera.current=camera; },[]);
+  const [programHistory,setProgramHistory]=useState<ViewerCommand[]>([]);
   const recordSceneEdit=useCallback((entry:CommandTransaction,objects:GeometryObject[])=>{
     toolBridge.onEdit(entry);
     commandSceneRef.current=objects;
@@ -26468,9 +26490,50 @@ const App: React.FC = () => {
       },
     ];
   }, [geometryBooleanPreviewCurveLines, geometryMode]);
+  const [pattern,setPattern]=useState(defaultPattern);
+  const planCamera=useRef<CameraSyncState|null>(null);
+  const [sleeve,setSleeve]=useState(defaultSleeve);
+  const [sleeveStage,setSleeveStage]=useState(0);
+  const studyEdge=useMemo(()=>geometryViewportOperation!=="sleeve"&&geometryViewportOperation!=="study"?0:proceduralMeshSet.meshes.reduce((edge,m)=>{
+    const b=boundsFromPositions(transformSurfaceMeshByGeometryTransform(m,m.transform).positions);
+    return b?Math.max(b.max[0],edge):edge;
+  },0),[geometryViewportOperation,proceduralMeshSet.meshes]);
+  const sleeveResult=useMemo(()=>geometryViewportOperation==="sleeve"?
+    sleevePlan(sleeveStage?sleeve:{...sleeve,count:1},studyEdge):null,[geometryViewportOperation,sleeve,sleeveStage,studyEdge]);
+  const [studyTarget,setStudyTarget]=useState<HTMLDivElement|null>(null);
+  const [completedStudy,setCompletedStudy]=useState<(StudyPath & {id:string})|null>(null);
+  const boxPath={title:"Box study",steps:["Box","Split","Mirror","Measure","Math"]};
+  const sleevePath={title:"Sleeve study",steps:["Profile","Ring","Review","Measure","Math"]};
+  const studyObstacles=useMemo(()=>proceduralMeshSet.meshes.filter(m=>m.pickPolicy!=="never").map(m=>{
+    const box=geometryObjects.some(o=>o.id===m.id&&o.type==="box");
+    const inverse=box?buildGeometryTransformMatrix(m.transform).invert():null;
+    const bounds=box?boundsFromPositions(m.positions):null;
+    return {id:m.id,label:m.label||m.id,local:()=>m,world:()=>transformSurfaceMeshByGeometryTransform(m,m.transform),
+      movedWorld:([dx,dy,dz]:number[])=>{
+        const {x,y,z}=m.transform.position;
+        return transformSurfaceMeshByGeometryTransform(m,{...m.transform,position:{x:x+dx,y:y+dy,z:z+dz}});
+      },
+      inside:inverse&&bounds?(point:THREE.Vector3)=>point.clone().applyMatrix4(inverse).toArray().every((v,i)=>v>=bounds.min[i]&&v<=bounds.max[i]):undefined};
+  }),[proceduralMeshSet.meshes,geometryObjects]);
+  const viewerStudies=useViewer(geometryViewportOperation,studyEdge,computeVertexNormals,measureBody,
+    geometryDatasetMeshObjects,geometryLockedObjectIds,()=>commandDependencies,studyObstacles);
+  const lesson=viewerStudies.result;
+  const bodyPlan=useMemo<ViewerResult|null>(()=>{
+    if(lesson)return lesson;
+    if(sleeveResult)return sleeveResult;
+    if(geometryViewportOperation!=="pattern")return null;
+    if(!geometrySectionMesh||!geometrySelectedSceneMesh)return {error:"Select a visible body."};
+    if(geometryLockedObjectIds.has(geometrySelectedSceneMesh.id))return {error:"Unlock the source body."};
+    return patternPlan(geometrySectionMesh,pattern);
+  },[geometryViewportOperation,geometrySelectedSceneMesh,geometrySectionMesh,geometryLockedObjectIds,pattern,sleeveResult,lesson]);
+  const placementTransform=({position,rotation}:Body):GeometryObjectTransform=>({position:{...position},rotation:{x:0,y:rotation,z:0},scale:{x:1,y:1,z:1}});
+  const planPreview=useMemo<GeometryViewerMeshOverride[]>(()=>!bodyPlan||"error" in bodyPlan?[]:bodyPlan.bodies.map((body,i)=>{
+    const id="pattern-preview-"+i;
+    return {...body.mesh,id,transform:placementTransform(body),color:body.color??0x078980,opacity:body.opacity??.76,flatShading:true,pickPolicy:"never",renderableMetadata:{objectId:id,pickPolicy:"never"}};
+  }),[bodyPlan]);
   const geometryProceduralMeshOverrides = useMemo<GeometryViewerMeshOverride[] | null>(() => {
     if (geometryMode !== "procedural") return null;
-    const base = geometryViewportMirrorPreview
+    const base = bodyPlan ? [...viewerStudies.preview(proceduralMeshSet.meshes), ...planPreview] : geometryViewportMirrorPreview
       ? [...proceduralMeshSet.meshes.filter(mesh => geometryViewportMirror?.showSource || mesh.id !== geometryViewportMirrorSourceId), geometryViewportMirrorPreview]
       : geometryPlaneSplitPreview && "previewMeshes" in geometryPlaneSplitPreview
       ? [...proceduralMeshSet.meshes.filter(mesh => mesh.id !== geometryPlaneSplitPreview.object.id), ...geometryPlaneSplitPreview.previewMeshes]
@@ -26505,7 +26568,7 @@ const App: React.FC = () => {
     return ghostMeshes.length ? [...base, ...ghostMeshes] : base;
   }, [
     geometryBooleanPreviewMeshes,
-    geometryPlaneSplitPreview,
+    bodyPlan,planPreview,geometryPlaneSplitPreview,
     geometryViewportMirror?.showSource,
     geometryViewportMirrorPreview,
     geometryViewportMirrorSourceId,
@@ -35455,6 +35518,7 @@ const App: React.FC = () => {
   const [initialSurfaceMeshTopologySession] = useState<RestoredSurfaceMeshTopologySession | null>(() =>
     readStoredSurfaceMeshTopologySession()
   );
+  const studySlot=useRef<ReturnType<typeof workspaceScope>|null>(null);
   const [meshDataset, setMeshDatasetState] = useState<MeshDataset | null>(() => {
     if (initialSurfaceMeshTopologySession?.activeMesh) {
       return toMeshDataset(applySurfaceMeshOps(initialSurfaceMeshTopologySession.activeMesh));
@@ -37745,6 +37809,7 @@ const App: React.FC = () => {
   >(() => readStoredSurfaceMeshTopologySavedPresets());
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if(studySlot.current)return;
     if (!surfaceMeshData?.positions?.length || surfaceMeshTopologyHistory.length === 0) {
       window.localStorage.removeItem(SURFACE_MESH_TOPOLOGY_SESSION_KEY);
       return;
@@ -63158,8 +63223,21 @@ case "mobius":
     ...projectTools.access.shelf.panels.flatMap(t=>t.binding?[{objectId:t.binding.objectId,target:t.binding.id,relation:"parameter binding"}]:[])
   ],[geometryDependencyGraph,projectTools.access.shelf.panels]);
   useEffect(()=>{dependencyRef.current=commandDependencies;},[commandDependencies]);
-  const restoreCommand = useCallback((step:CommandTransaction,side:"before"|"after")=>{
+  const restoreCommand = useCallback((step:ViewerCommand,side:"before"|"after")=>{
     try {
+      if(step.viewer){
+        const state=restoreViewer(step,side,geometryObjects,geometryDatasetMeshObjects,geometryLockedObjectIds,commandDependencies);
+        commandSceneRef.current=state.objects;
+        setGeometryObjects(state.objects);
+        setGeometryDatasetMeshObjects(state.datasets);
+        setGeometrySelectedObjectId(state.selectedObjectId);
+        setGeometryViewportOperation(null);setGeometryViewportMirror(null);setGeometryPlaneSplitPreviewRequested(false);
+        setGeometryProceduralPick(null);setGeometryProceduralHoverPick(null);
+        if(state.camera){setGeometryReportCameraOverride(state.camera);setGeometryReportCameraToken(token=>token+1);}
+        if(step.studyReturn)restoreStudyRef.current(step.studyReturn,side,step.after.selectedObjectId);
+        setGeometryViewportNotice((side==="before"?"Undid ":"Redid ")+step.operation.action);
+        return true;
+      }
       const state=restoreTransaction({dependencies:commandDependencies,objects:geometryObjects,selectedObjectId:geometrySelectedObjectId,
         datasets:geometryDatasetMeshObjects,locked:geometryLockedObjectIds},step,side);
       toolBridge.undo(step,side,geometryObjects,state.objects);
@@ -63169,12 +63247,13 @@ case "mobius":
       setGeometryCreateActionStatus(side==="before"?"Undid command program.":"Redid command program.");
       return true;
     } catch(error) {
+      setGeometryViewportNotice(String(error));
       setGeometryCreateActionStatus(String(error));
       return false;
     }
   },[commandDependencies,geometryObjects,geometrySelectedObjectId,geometryDatasetMeshObjects,geometryLockedObjectIds]);
   type SceneRedoEntry =
-    | { id:string; kind:"command"; step:CommandTransaction }
+    | { id:string; kind:"command"; step:ViewerCommand }
     | { id: string; kind: "mesh"; step: SurfaceMeshTopologyHistoryEntry }
     | { id: string; kind: "geometry-object"; step: GeometryObjectHistoryStep }
     | { id: string; kind: "geometry-construction"; step: GeometryConstructionHistoryEntry };
@@ -82525,6 +82604,94 @@ case "mobius":
     setGeometryBooleanPreviewMeshes([]);
     setGeometryBooleanPreviewCurveLines([]);
   };
+  const [viewerChain,setViewerChain]=useState<{step:ViewerCommand;next:"split"|"mirror";targets:string[]} | null>(null);
+  useEffect(()=>{
+    if(viewerChain&&viewerChain.next!==geometryViewportOperation)setViewerChain(null);
+  },[viewerChain,geometryViewportOperation]);
+  const chainStep=(id:string)=>{
+    const step=viewerChain?.step;
+    if(!step?.viewer || !viewerChain?.targets.includes(id)||programHistory[0]!==step||
+       sceneUndoCandidate?.id!=="geometry:"+step.operation.id)return;
+    try{
+      restoreViewer(step,"before",geometryObjects,geometryDatasetMeshObjects,geometryLockedObjectIds,commandDependencies);
+      return step;
+    } catch {return;}
+  };
+  const commitViewerEdit = (action:string, parameters:string, objects:GeometryObject[], datasets:GeometryDatasetMeshObject[],
+    selectedObjectId:string, camera=viewerCamera.current, previous?:ViewerCommand) => {
+    const before=previous?.viewer ? {...previous.before,datasets:previous.viewer.before,camera:previous.viewer.camera}
+      : {objects:geometryObjects,datasets:geometryDatasetMeshObjects,selectedObjectId:geometrySelectedObjectId,camera};
+    const step:ViewerCommand=viewerEdit(before,{objects,datasets,selectedObjectId},previous?previous.operation.action+" → "+action:action,parameters);
+    commandSceneRef.current=objects;
+    setProgramHistory(history=>[step,...history.filter(s=>s!==previous)].slice(0,32));
+    setSceneRedoStack([]);
+    setGeometryObjects(objects);setGeometryDatasetMeshObjects(datasets);setGeometrySelectedObjectId(selectedObjectId);
+    setGeometryProceduralPick(null);setGeometryProceduralHoverPick(null);
+    return step;
+  };
+  const focusBodyTools=()=>{
+    setGeometryMode("procedural");setCompletedStudy(null);
+    setGeometrySceneFocus(true);setGeometryProceduralPanelTab("transform");setGeometryViewportNotice("");
+    setGeometryViewportMirror(null);clearGeometryBooleanPreview();
+  };
+  const selectTubeStation=(id:string,index:number)=>{
+    const object=graph2dDocument.source.objects.find(o=>o.id===id);
+    if(object?.kind!=="point-series")return;
+    const row=pointTableStore.resolve(object.table)?.[index];
+    if(row&&row.y!==null&&row.x!==null)commitGraph2DSelection({objectId:id,probe:{objectId:id,x:row.x,y:row.y,rowId:row.id}});
+  };
+  const openBoxStudy=()=>{focusBodyTools();setGeometryViewportOperation("box")};
+  const openBodyPlan=(tool:"pattern"|"sleeve"|"study",studyId?:string)=>{
+    viewerStudies.choose(studyId);
+    if(!bodyPlan)planCamera.current=viewerCamera.current;
+    focusBodyTools();setSleeve(defaultSleeve);setSleeveStage(0);setPattern(defaultPattern);setGeometryViewportOperation(tool);
+  };
+  const fitBodyPlan=()=>{
+    if(bodyPlan&&!("error" in bodyPlan))setGeometryCameraFitCommand(c=>({token:(c?.token??0)+1,center:bodyPlan.center,radius:bodyPlan.radius,padding:1.45}));
+  };
+  const closeBodyPlan=()=>{
+    if(planCamera.current){setGeometryReportCameraOverride(planCamera.current);setGeometryReportCameraToken(t=>t+1)}
+    setGeometryViewportOperation(null);
+  };
+  const applyBodyPlan=()=>{
+    if(!bodyPlan||"error" in bodyPlan)return;
+    const source=geometryViewportOperation==="pattern"?geometrySelectedSceneObject:null;
+    const results=bodyPlan.bodies.map((body,i):GeometryDatasetMeshObject=>{
+      const id=makeId(),name=bodyPlan.title+" "+(lesson&&"pair" in lesson&&lesson.pair?(i===0?"B":"A"):(i+1));
+      const promoted=promoteGeometryToMesh({
+        mesh:toDetachedMeshData(body.mesh,name),sourceGeometryId:source?.id,
+        sourceGeometryKind:source&&"mesh" in source?"dataset-object":"procedural-object",
+        sourceRevision:source?geometryObjectRevisionById[source.id]??0:0,
+        sourceOperationHistory:[bodyPlan.title,bodyPlan.description,...(lesson&&"formula" in lesson?[lesson.formula]:[])],
+        promotionMode:"editable_mesh_object",registerTraceInGlobalMap:false,registerSceneRelation:false,
+      });
+      return {id,name,visible:true,mesh:promoted.mesh,promotion:promoted.metadata,transform:placementTransform(body),
+        material:{...normalizeGeometryMaterial(source?.material),color:body.color??0x078980,...(body.opacity!==undefined?{opacity:body.opacity}:{})}};
+    });
+    const retained=lesson?viewerStudies.commit(results):geometryDatasetMeshObjects;
+    if(!retained)return;
+    if(retained.length+results.length>128){setGeometryViewportNotice("Keep at most 128 dataset meshes in the project.");return;}
+    commitViewerEdit(bodyPlan.title,bodyPlan.description,lesson?geometryObjects.map(o=>viewerStudies.moved(o)):[...geometryObjects],[...results,...retained],results[0].id,planCamera.current);
+    const path=viewerStudies.path??(sleeveResult?sleevePath:null);
+    setCompletedStudy(path?{...path,id:results[0].id}:null);
+    fitBodyPlan();setGeometryViewportOperation("measure");
+  };
+  const createStudyBox=(size:BoxSize)=>{
+    const box=createGeometryObject("box",makeId());
+    box.name="Study box";box.params={...box.params,...size};
+    const radius=Math.hypot(size.width,size.height,size.depth)/2;
+    const edge=proceduralMeshSet.meshes.reduce((limit,m)=>{
+      const bounds=boundsFromPositions(transformSurfaceMeshByGeometryTransform(m,m.transform).positions);
+      return bounds?Math.max(limit,bounds.max[0]):limit;
+    },-Infinity);
+    const x=Number.isFinite(edge)?Math.ceil((edge+size.width/2+.65*radius)*100)/100:0;
+    box.transform={...box.transform,position:{x,y:0,z:0}};
+    const step=commitViewerEdit("Create box",Object.values(size).join(" × "),[box,...geometryObjects],geometryDatasetMeshObjects,box.id);
+    setViewerChain({step,next:"split",targets:[box.id]});
+    setGeometryBooleanOperation("split");setGeometryBooleanObjectAId(box.id);setGeometrySplitMethod("plane");
+    changeGeometrySplitPlane("yz",x);setGeometryViewportOperation("split");
+    setGeometryCameraFitCommand(c=>({token:(c?.token??0)+1,center:box.transform.position,radius,padding:1.65}));
+  };
   const openGeometryViewportSplit = () => {
     clearGeometryBooleanPreview();
     setGeometryBooleanOperation("split");
@@ -82597,37 +82764,48 @@ case "mobius":
       material: normalizeGeometryMaterial(source.material),
       promotion: promoted.metadata,
     };
-    queueGeometryHistoryIntent(id, {
-      action: "mirror-copy", label: "Mirror copy", operationType: "Mirror", target: source.name, parameters,
-      destructive: false, sourceObjectId: source.id, sourceObjectName: source.name,
-    });
-    const hideSource = !geometryViewportMirror.showSource;
-    if (hideSource && !("mesh" in source)) {
-      setGeometryObjects(previous => previous.map(entry => entry.id === source.id ? { ...entry, visible: false } : entry));
-    }
-    setGeometryDatasetMeshObjects(previous => [copy, ...(hideSource && "mesh" in source
-      ? previous.map(entry => entry.id === source.id ? { ...entry, visible: false } : entry) : previous)]);
-    setGeometrySelectedObjectId(id);
-    setGeometryProceduralPick(null);
-    setGeometryProceduralHoverPick(null);
-    setGeometryViewportNotice(`Created ${name}.`);
-    closeGeometryViewportMirror();
+    const hide=!geometryViewportMirror.showSource;
+    const objects=geometryObjects.map(o=>hide&&o.id===source.id?{...o,visible:false}:o);
+    const datasets=geometryDatasetMeshObjects.map(o=>hide&&o.id===source.id?{...o,visible:false}:o);
+    const chain=chainStep(source.id);
+    commitViewerEdit("Mirror copy",parameters,objects,[copy,...datasets],copy.id,viewerCamera.current,chain);
+    setViewerChain(null);closeGeometryViewportMirror();
+    setGeometryViewportNotice("Created "+name+".");
+    if(chain){setCompletedStudy({...boxPath,id:copy.id});setGeometryViewportOperation("measure");}
   };
-  const handleApplyGeometryPlaneSplit = () => {
+  const handleApplyGeometryPlaneSplit = (mirror?:"positive"|"negative") => {
     if (!geometryPlaneSplitPreview || "reason" in geometryPlaneSplitPreview || geometryPlaneSplitLocked) return;
     const { object, pieces, plane } = geometryPlaneSplitPreview;
     const halves = (["positive", "negative"] as const).map(side => createGeometrySectionMesh(
       object, pieces[side], { sourceName: object.name, side, plane },
     ));
-    if (!("mesh" in object)) {
-      setGeometryObjects(previous => previous.map(entry => entry.id === object.id ? { ...entry, visible: false } : entry));
+    const objects=geometryObjects.map(o=>o.id===object.id?{...o,visible:false}:o);
+    const datasets=geometryDatasetMeshObjects.map(o=>o.id===object.id?{...o,visible:false}:o);
+    const selected=halves[mirror==="negative"?1:0].id;
+    const previous=chainStep(object.id);
+    const step=commitViewerEdit("Split body",plane.preset+" · "+plane.offset,objects,[...halves,...datasets],selected,viewerCamera.current,previous);
+    clearGeometryBooleanPreview();setGeometrySplitPlane(null);
+    if(mirror){
+      setViewerChain({step,next:"mirror",targets:halves.map(h=>h.id)});
+      // Mirroring through the cut would put the new copy inside the other half.
+      // In the box study, start with the reflected near face just beyond the stock.
+      let offset=plane.offset;
+      if(previous){
+        const axis=geometrySplitPlaneAxis==="yz"?0:geometrySplitPlaneAxis==="xz"?1:2;
+        const whole=boundsFromPositions(pieces.positive.positions);
+        const chosen=boundsFromPositions(pieces[mirror].positions);
+        const other=boundsFromPositions(pieces.negative.positions);
+        if(whole&&chosen&&other){
+          const gap=.12*(whole.max[axis]-other.min[axis]);
+          offset=(whole.max[axis]+gap+chosen.max[axis])/2;
+        }
+      }
+      setGeometryViewportMirror({sourceId:selected,axis:geometrySplitPlaneAxis,offset,showSource:true});
+      setGeometryViewportOperation("mirror");
+    }else{
+      setViewerChain(null);setGeometryViewportOperation(null);
+      setGeometryViewportNotice("Split "+object.name+" into two solids. The original is hidden in the scene.");
     }
-    setGeometryDatasetMeshObjects(previous => [
-      ...halves, ...previous.map(entry => entry.id === object.id ? { ...entry, visible: false } : entry),
-    ]);
-    setGeometrySelectedObjectId(halves[0].id);
-    clearGeometryBooleanPreview();
-    setGeometryBooleanPreviewStatus(`Split ${object.name} into two solids. The original is hidden in the scene.`);
   };
   const handleGeometryModifyCommand = (modifyCommand: GeometryModifyCommand) => {
     if (modifyCommand.status === "unavailable") {
@@ -82936,6 +83114,10 @@ case "mobius":
     if(destination.atlasView){setGeometryAtlasLaunchView(destination.atlasView);setGeometryAtlasLaunchSerial(serial=>serial+1);setGeometryAtlasOpen(true);}
     if(destination.inspector==="provenance")setGeometryRightPanelTab("provenance");
     if(destination.showDependencies)setShowGeometryDependencyOverlay(true);
+    if(geometrySelectedSceneMesh){
+      if(id==="geometry.modify.split"){focusBodyTools();openGeometryViewportSplit();return;}
+      if(id==="geometry.modify.mirror"){focusBodyTools();openGeometryViewportMirror();return;}
+    }
     if(id.startsWith("geometry.modify."))focusGeometryJourneyTool(`[data-testid="geometry-modify-command-${id.slice("geometry.modify.".length)}"]`);
   };
   const navigateGeometryJourney=(task:JourneyTreeTask,sourceOverride?:string|null)=>{
@@ -83080,9 +83262,276 @@ case "mobius":
     setGeometryJourneyState(current=>({...current,mode:"explore",taskId:next.id,visited:[...new Set([...current.visited,next.id])].slice(-256)}));
     navigateGeometryJourney(next,null);
   };
+  const meshFlowPrior=useRef<{kind:SurfaceViewerKind;dataset:DatasetKind}|null>(null);
+  const resolveMeshFlowSource=useCallback((id:string)=>{
+      const source=resolveGeometrySceneMeshById(id);
+      return source?{id,...viewerStudies.connectionForMesh(id),name:source.object.name,revision:geometryObjectRevisionById[id]??0,
+        dataset:"mesh" in source.object,mesh:source.mesh}:null;
+  },[resolveGeometrySceneMeshById,geometryObjectRevisionById,viewerStudies.connectionForMesh]);
+  // Focus is a layout of the same mounted Geometry viewer. Keep the study,
+  // edit command, camera and the native side panels on their original owners.
+  const geometryStudyMode = geometrySceneFocusActive ? "guided" : "full";
+  const setStudyLayout=(view:"guided"|"full")=>{
+    setGeometrySceneFocus(view==="guided");
+    if(view==="full"){
+      setGeometryViewerControlsOpen(true);
+      setShowRightPanel(true);
+      setWorkspaceDockLayouts(layouts=>({...layouts,geometry:{
+        ...(layouts.geometry??recommendedWorkspaceDockLayout("geometry")),
+        leftCollapsed:false,rightCollapsed:false,viewerMaximized:false
+      }}));
+    }
+  };
+  const lastGeometryView=useRef<"guided"|"full">("guided");
+  const meshFlow=useMeshFlow({
+    geometryView:mode==="geometry"?geometryStudyMode:lastGeometryView.current,
+    camera:viewerCamera,resolve:resolveMeshFlowSource,replacement:viewerStudies.replacementForMesh,meshWorkspace:mode==="surfaces"&&surfaceViewerKind==="mesh",
+    apply:(source,output,detached,undo)=>{
+      if(geometryDatasetMeshObjects.length>=128)throw Error("Keep at most 128 dataset meshes in the project.");
+      const copy=linkedCopy(source,output,makeId(),detached);
+      const result:GeometryDatasetMeshObject={...copy,material:{...normalizeGeometryMaterial(undefined),color:0x16877c}};
+      const edit=commitViewerEdit("Refine mesh",copy.name,[...geometryObjects],[result,...geometryDatasetMeshObjects],result.id,viewerCamera.current);
+      if(undo)edit.studyReturn=undo;
+    },
+    enter:()=>{
+      // This explicit handoff owns the input. The normal module shortcut
+      // would otherwise bake the selected source over the preview on mount.
+      lastGeometryMeshWorkspaceRef.current="mesh";
+      skipSurfacesAutoBrowseOnModeChangeRef.current=true;
+      lastGeometryView.current=geometryStudyMode;
+      meshFlowPrior.current??={kind:surfaceViewerKind,dataset:datasetKind};
+      setDatasetKind("mesh");setSurfaceViewerKind("mesh");setMode("surfaces");
+    },
+    back:(id,camera,view)=>{
+      lastGeometryMeshWorkspaceRef.current="geometry";
+      const previous=meshFlowPrior.current;
+      if(previous){setDatasetKind(previous.dataset);setSurfaceViewerKind(previous.kind);meshFlowPrior.current=null;}
+      setMode("geometry");setGeometrySelectedObjectId(id);setGeometryCameraFitCommand(null);setStudyLayout(view);
+      if(camera){setGeometryReportCameraOverride(camera);setGeometryReportCameraToken(t=>t+1)}
+    }
+  });
+  // Borrow the normal Mesh workbench only while the study owns its active slot.
+  // Keep the previous adapter (including undo state), not just its triangles.
+  const fullStudy=meshFlow.active && meshFlow.inMesh && meshFlow.viewer==="full" &&
+    mode==="surfaces" && surfaceViewerKind==="mesh" && !!meshFlow.input;
+
+  const studyCamera=useMemo(()=>fullStudy
+    ? (meshFlow.stage==="analysis"?meshFlow.analysisCamera.current:null)??meshFlow.meshCamera.current
+    :null,[fullStudy,meshFlow.stage]);
+  const priorMeshAdapter=useRef<MeshDocumentAdapter|null>(null);
+  useLayoutEffect(()=>{
+    restoreStudyRef.current=(record,side,resultId)=>{
+      // Only the directly related study may be replaced by a scene history action.
+      if(meshFlow.inMesh)return;
+      if(side==="before"){
+        if(!meshFlow.active||meshFlow.source?.id===resultId)meshFlow.restore({meshFlow:record});
+      }else if(meshFlow.source?.id===record.id &&
+          (!meshFlow.draft||studyDraft?.value?.result===record.draft?.result))meshFlow.close();
+    };
+  });
+  const [studyMounted,setStudyMounted]=useState(false);
+  const [studyError,setStudyError]=useState("");
+  useLayoutEffect(()=>{
+    if(!fullStudy){
+      if(studySlot.current){
+        // Preserve unaccepted edits if a module shortcut interrupts the study.
+        if(meshFlow.inMesh && meshFlow.viewer==="full" && meshFlow.input && surfaceMeshData &&
+           !workspaceMatches(meshFlow.input,surfaceMeshData)){
+          meshFlow.setDraft(surfaceMeshData);
+        }
+        studySlot.current.restore();
+        studySlot.current=null;
+        priorMeshAdapter.current=null;
+        setStudyMounted(false);
+        setStudyError("");
+      }
+      return;
+    }
+    if(!meshFlow.input)return;
+    if(!studySlot.current){
+      const scope=workspaceScope();
+      studySlot.current=scope;
+      priorMeshAdapter.current=meshDocumentAdapterRef.current;
+      const {swap}=scope;
+      swap(meshDataset,setMeshDatasetState,null);
+      swap(meshKernelDocument,setMeshKernelDocument,null);
+      swap(meshPromotionTrace,setMeshPromotionTrace,null);
+      swap(meshDerivedSourceLink,setMeshDerivedSourceLink,null);
+      swap(meshDocumentAdapterRef.current,v=>{meshDocumentAdapterRef.current=v},null);
+      swap(meshDocumentSourceRef.current,v=>{meshDocumentSourceRef.current=v},null);
+      swap(surfaceMeshTraceStateRef.current,v=>{surfaceMeshTraceStateRef.current=v},null);
+      swap(largeSurfaceMeshResolutionCacheRef.current,v=>{largeSurfaceMeshResolutionCacheRef.current=v},null);
+      swap(meshGeometryRoundTripSourceObjectIdRef.current,v=>{meshGeometryRoundTripSourceObjectIdRef.current=v},null);
+      swap(meshGeometryRoundTripSource,setMeshGeometryRoundTripSource,null);
+      swap(meshWorkspaceGeometryLinks,setMeshWorkspaceGeometryLinks,[]);
+      swap(meshWorkspaceGroups,setMeshWorkspaceGroups,[]);
+      swap(meshWorkspaceOrder,setMeshWorkspaceOrder,["workspace:active"]);
+      swap(meshWorkspaceActiveMeshVisible,setMeshWorkspaceActiveMeshVisible,true);
+      swap(meshWorkspaceSelectedEntryId,setMeshWorkspaceSelectedEntryId,"workspace:active");
+      swap(meshWorkspaceSelectedEntryIds,setMeshWorkspaceSelectedEntryIds,["workspace:active"]);
+      swap(meshWorkspaceEntryOverlayStates,setMeshWorkspaceEntryOverlayStates,{});
+      swap(meshMultiSelectionSet,setMeshMultiSelectionSet,createUnifiedSelectionSet([]));
+      swap(meshSelectionHistory,setMeshSelectionHistory,[]);
+      swap(meshSelectionBookmarks,setMeshSelectionBookmarks,[]);
+      swap(meshBooleanReview,setMeshBooleanReview,null);
+      swap(meshLastOperation,setMeshLastOperation,null);
+      swap(meshOperationLastValidation,setMeshOperationLastValidation,null);
+      swap(meshOperationHistory,setMeshOperationHistory,[]);
+      swap(surfaceMeshTopologyHistory,setSurfaceMeshTopologyHistory,[]);
+      swap(selectedSurfaceMeshTopologyHistoryId,setSelectedSurfaceMeshTopologyHistoryId,null);
+      swap(surfaceMeshTopologyHistoryPreviewId,setSurfaceMeshTopologyHistoryPreviewId,null);
+      swap(surfaceMeshTopologyStatus,setSurfaceMeshTopologyStatus,null);
+      swap(surfaceMeshTopologyFeedback,setSurfaceMeshTopologyFeedback,null);
+      swap(linkedMeshModifiers,setLinkedMeshModifiers,[]);
+      swap(linkedModifierResults,setLinkedModifierResults,[]);
+      swap(surfaceMeshTopologyFaceIndex,setSurfaceMeshTopologyFaceIndex,meshFlow.selected);
+      swap(surfaceMeshTopologyPickMode,setSurfaceMeshTopologyPickMode,"face");
+      swap(surfaceMeshTopologySelectionCleared,setSurfaceMeshTopologySelectionCleared,false);
+      swap(surfaceMeshInspectPick,setSurfaceMeshInspectPick,null);
+      swap(surfacesPanelState,setSurfacesPanelState,"work");
+      swap(surfacesWorkGalleryOpen,setSurfacesWorkGalleryOpen,false);
+      swap(surfacesLeftTab,setSurfacesLeftTab,"scene");
+      swap(meshWorkspaceLeftTab,setMeshWorkspaceLeftTab,"operations");
+      swap(rightPanelTab,setRightPanelTab,"inspector");
+      swap(showRightPanel,setShowRightPanel,true);
+      swap(surfacePreviewFocusMode,setSurfacePreviewFocusMode,false);
+      swap(inspectEnabled,setInspectEnabled,true);
+      swap(probeEnabled,setProbeEnabled,false);
+      swap(showWireframe,setShowWireframe,meshFlow.wireframe);
+      swap(compareEnabled,setCompareEnabled,false);
+      swap(colorMode,setColorMode,"solid");
+      swap(showGaussMap,setShowGaussMap,false);
+      swap(meshAnalyzeMode,setMeshAnalyzeMode,"clean");
+      swap(meshAnalyzeDiagnosticOverlayMode,setMeshAnalyzeDiagnosticOverlayMode,"none");
+      swap(showPrincipalDirections,setShowPrincipalDirections,false);
+      swap(showPrincipalLines,setShowPrincipalLines,false);
+      swap(showCurvatureLines,setShowCurvatureLines,false);
+      swap(meshAnalyzeViewPreset,setMeshAnalyzeViewPreset,"clean");
+      swap(meshAnalyzeProbeHistory,setMeshAnalyzeProbeHistory,[]);
+      swap(analysisFocusedSection,setAnalysisFocusedSection,"differential-geometry");
+      swap(showInViewportOverlayControls,setShowInViewportOverlayControls,true);
+      swap(surfaceMeshAnalysisHandoff,setSurfaceMeshAnalysisHandoff,null);
+      swap(activeDockLayout,v=>updateActiveDockLayout(()=>v),
+        {...activeDockLayout,leftCollapsed:false,rightCollapsed:false,viewerMaximized:false});
+    }
+    const {mesh,name}=meshFlow.input;
+    const copy=cloneSurfaceMeshData(meshFlow.draft??mesh,name);
+    if(meshFlow.draft)meshFlow.setDraft(null);
+    copy.source={kind:"detachedMesh",fromLabel:name};
+    const adapter=MeshDocumentAdapter.fromMesh(copy);
+    meshDocumentAdapterRef.current=adapter;
+    const document=adapter.document();
+    meshDocumentSourceRef.current={mesh:copy,document};
+    setMeshKernelDocument(document);
+    setMeshDatasetState(toMeshDataset(copy));
+    setSurfaceMeshTopologyFaceIndex(meshFlow.selected);
+    setStudyMounted(true);
+  },[fullStudy,meshFlow.input]);
+  const studyChanged=useMemo(()=>!!(fullStudy&&studyMounted&&meshFlow.input&&!workspaceMatches(meshFlow.input,surfaceMeshData)),
+    [fullStudy,studyMounted,meshFlow.input,surfaceMeshData]);
+  // A new study input or a Guided pick wins on entry. While bound, also
+  // accept face changes from native tools such as Advanced IDs.
+  const boundStudySelection=useRef<{input: typeof meshFlow.input; face:number}|null>(null);
+  useLayoutEffect(()=>{
+    if(!fullStudy || !studyMounted || studyChanged){
+      boundStudySelection.current=null;
+      return;
+    }
+    const last=boundStudySelection.current;
+    const input=meshFlow.input;
+    const face=meshFlow.selected;
+    boundStudySelection.current={input,face};
+    if(face===surfaceMeshTopologyFaceIndex)return;
+    if(last && last.input===input && last.face===face && input &&
+        surfaceMeshTopologyFaceIndex>=0 && surfaceMeshTopologyFaceIndex<input.count){
+      meshFlow.choose(surfaceMeshTopologyFaceIndex);
+    }else{
+      setSurfaceMeshTopologyFaceIndex(face);
+    }
+  },[fullStudy,studyMounted,meshFlow.input,meshFlow.selected,studyChanged,surfaceMeshTopologyFaceIndex]);
+  useLayoutEffect(()=>{
+    if(!fullStudy)return;
+    const analysis=meshFlow.stage==="analysis";
+    setSurfacesLeftTab(analysis?"analysis":"scene");
+    setMeshWorkspaceLeftTab(analysis?"analyze":"operations");
+    setShowWireframe(!analysis && meshFlow.wireframe);
+    handleSelectMeshAnalyzeCurvatureField(analysis?"mean":"solid");
+  },[fullStudy,meshFlow.stage]);
+  // Results are looked up against the active document and its revision. Only
+  // publish fields while that document still contains the study preview.
+  useEffect(()=>{
+    const input=meshFlow.input;
+    if(!fullStudy || !studyMounted || studyChanged || meshFlow.stage!=="analysis" ||
+       !input || !meshQualityReport || !surfaceMeshCurvatures || meshFlow.stale)return;
+    meshFlow.setFields(previous=>previous?.fingerprint===input.fingerprint &&
+      previous.quality===meshQualityReport && previous.curvature===surfaceMeshCurvatures
+      ? previous : {fingerprint:input.fingerprint,quality:meshQualityReport,curvature:surfaceMeshCurvatures});
+  },[fullStudy,studyMounted,studyChanged,meshFlow.stage,meshFlow.stale,meshFlow.input,meshQualityReport,surfaceMeshCurvatures]);
+  const draftMeshData=studyChanged?surfaceMeshData:meshFlow.draft;
+  const studyDraft=useMemo(()=>{
+    if(!draftMeshData||!meshFlow.input)return null;
+    try{return {value:captureDraft(meshFlow.input.fingerprint,draftMeshData)}}
+    catch(error){return {error:(error as Error).message}}
+  },[draftMeshData,meshFlow.input]);
+  const savedFlow=useMemo(()=>meshFlow.record&&studyDraft?.value
+    ? {...meshFlow.record,draft:studyDraft.value}:meshFlow.record,[meshFlow.record,studyDraft]);
+  const keepStudyMesh=()=>{
+    if(!surfaceMeshData||!meshFlow.source)return;
+    try{
+      if(geometryDatasetMeshObjects.length>=128)throw Error("Keep at most 128 dataset meshes in the project.");
+      const id=makeId(),name=meshFlow.source.name+" · Mesh edit";
+      const mesh=toDetachedMeshData(surfaceMeshData,name);
+      const next=studyHandoff({id,name,mesh,dataset:true,revision:1});
+      const result:GeometryDatasetMeshObject={id,name,mesh,visible:true,
+        material:{...normalizeGeometryMaterial(undefined),color:0x16877c},
+        transform:{position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1}}};
+      const edit=commitViewerEdit("Keep Mesh edit",name,[...geometryObjects],[result,...geometryDatasetMeshObjects],id,meshFlow.geometryCamera.current);
+      if(savedFlow?.draft)edit.studyReturn=savedFlow;
+      meshFlow.continueWith(next);
+    }catch(error){setStudyError((error as Error).message)}
+  };
+  const flowMetrics=meshFlow.inMesh&&!studyChanged?(meshFlow.output?.metrics??meshFlow.source?.metrics):null;
+  const displayedStatusItems=flowMetrics?[meshFlow.stage==="analysis"?"Mesh analysis":"Mesh study",meshFlow.source!.name,flowMetrics.vertices+" vertices / "+flowMetrics.faces+" faces",
+    meshFlow.output?"Refinement preview":"Working copy","Original Geometry preserved"]:statusItems;
+  const startMeshFlow=()=>{
+    focusBodyTools();setGeometryViewportOperation(null);
+    meshFlow.start(geometrySelectedSceneMesh?.id??"");
+  };
+  const [pendingLinkedStudy,setPendingLinkedStudy]=useState<unknown>(null);
+  useEffect(()=>{
+    if(!pendingLinkedStudy)return;
+    setPendingLinkedStudy(null);
+    const result=geometryDatasetMeshObjects[0];
+    const parent=result?.promotion?.sourceGeometryId;
+    if(!result||!parent)return;
+    try{
+      const body=resolveMeshFlowSource(parent);
+      const current=resolveMeshFlowSource(result.id);
+      if(!body||!current)return;
+      const record=checkedLinkedStudy(pendingLinkedStudy,{...result,mesh:current.mesh},studyHandoff(body));
+      if(!record)return;
+      const before={objects:geometryObjects,datasets:geometryDatasetMeshObjects.slice(1),selectedObjectId:parent,camera:record.camera};
+      const after={objects:geometryObjects,datasets:geometryDatasetMeshObjects,selectedObjectId:result.id};
+      const step:ViewerCommand=viewerEdit(before,after,"Refine mesh",result.name);
+      step.studyReturn=record;
+      setProgramHistory(history=>[step,...history.filter(h=>h.after.selectedObjectId!==result.id)].slice(0,32));
+      setGeometrySelectedObjectId(result.id);
+      setStudyLayout(record.geometryView??"guided");
+      if(record.camera){setGeometryReportCameraOverride(record.camera);setGeometryReportCameraToken(n=>n+1)}
+    }catch(error){setGeometryViewportNotice("Refinement history unavailable. "+(error as Error).message)}
+  },[pendingLinkedStudy]);
+  const meshApply=useMemo(()=>{
+    const step=programHistory[0], result=geometryDatasetMeshObjects[0];
+    if(savedFlow||!step?.studyReturn||step.studyReturn.draft||!result||
+       step.viewer?.after[0]!==result||result.id!==geometrySelectedObjectId||
+       result.promotion?.sourceGeometryId!==step.studyReturn.id||
+       (geometryObjectRevisionById[step.studyReturn.id]??0)!==step.studyReturn.revision)return null;
+    return {id:result.id,meshFlow:step.studyReturn};
+  },[savedFlow,programHistory,geometryDatasetMeshObjects,geometrySelectedObjectId,geometryObjectRevisionById]);
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
-    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures,journey:geometryJourneyState}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
+    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures,journey:geometryJourneyState,
+    ...(viewerStudies.project.bank.length||viewerStudies.project.outputs.length||savedFlow||meshApply?{viewerStudies:{...viewerStudies.project,meshFlow:savedFlow,meshApply}}:{})}),[meshApply,savedFlow,viewerStudies.project,geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
     geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById,geometryReportFigures,geometryJourneyState]);
   const geometryKernelSceneSnapshot = useMemo(() => {
     const structuralConstructions = geometryDerivedConstructions.map((entry) =>
@@ -83187,6 +83636,7 @@ case "mobius":
     return { ...checkpoint, metadata: { ...checkpoint.metadata, analysisSettings: { ...settings, probeSnapshot: snapshot } } };
   };
   const captureMixedKernelWorkspace = ({ includeRestored = true, captureGraphHistory = false } = {}): MixedWorkspaceDocument => {
+    if(studyDraft?.error)throw Error(studyDraft.error);
     const restored = restoredProjectRef.current;
     if (includeRestored && restoredComplexAdapter === complexPreviewSession.commands &&
       (restored || reopenedKernelComplexRef.current === restoredComplexAdapter))
@@ -83320,7 +83770,9 @@ case "mobius":
     geometryAdapter.commitDisplay(restoredGeometry ? geometryDisplayFromEditor(geometryAdapter.document(), geometryKernelStudySnapshot) : geometryKernelStudySnapshot.display);
     const geometryReplay = geometryAdapter.exportReplay();
     add("geometry", geometryAdapter.document(), geometryReplay.checkpoint.document, MIXED_REPLAY_FORMATS.geometry, geometryReplay as unknown as CanonicalJsonValue);
-    const meshAdapter = meshDocumentAdapterRef.current;
+    // A temporary study document belongs to the Geometry recipe. Preserve
+    // the original Mesh project document and its resources independently.
+    const meshAdapter = studySlot.current?priorMeshAdapter.current:meshDocumentAdapterRef.current;
     for (const adapter of new Set([meshAdapter, reopenedKernelMeshRef.current?.adapter])) {
       if (!adapter) continue;
       const replay = adapter.replayBundle();
@@ -83428,7 +83880,8 @@ case "mobius":
     ];
     return attachCurveWorkspace(createMixedWorkspaceDocument({ entries, activeDocumentIds, scientificScenes: scientificSceneLibrary,
       results: uniqueResults, artifacts, relations: uniqueRelations,
-      committedSelection: activeKernelSource ? { state: "committed", source: activeKernelSource, entityIds: activeKernelEvidence?.selectedEntityIds ?? [] } : null,
+      committedSelection: fullStudy ? {state:"committed",source:viewerSourceFromDocument(geometryAdapter.document()),entityIds:[]} :
+        activeKernelSource ? { state: "committed", source: activeKernelSource, entityIds: activeKernelEvidence?.selectedEntityIds ?? [] } : null,
       constructions }), curveAnalysisWorkspaceRef.current);
   };
   const captureKernelWorkspaceForSave = () => {
@@ -83506,7 +83959,7 @@ case "mobius":
       const reference = item.reference as import("@math3d/core").MeshResourceReference;
       const extracted = volumeExtractionBridgeRef.current?.meshResources().bytes(reference);
       if (extracted) return extracted;
-      for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
+      for (const adapter of [meshDocumentAdapterRef.current, priorMeshAdapter.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
         const bytes = adapter?.resources.bytes(reference);
         if (bytes) return bytes;
       }
@@ -83581,7 +84034,7 @@ case "mobius":
     const payload = createPortableNotebookPublication(reportProject!, [book], resources, context.readArtifact, item => {
       if (exactResources) return exactResources.bytes(item);
       const stored = restoredProjectRef.current?.resources?.bytes(item); if (stored) return stored;
-      if (item.kind === "mesh-buffers") for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
+      if (item.kind === "mesh-buffers") for (const adapter of [meshDocumentAdapterRef.current, priorMeshAdapter.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
         const bytes = adapter?.resources.bytes(item.reference as import("@math3d/core").MeshResourceReference); if (bytes) return bytes;
       }
       if (item.kind === "volume-payload") { const data = volumeStorageStoreRef.current.get(item.id); if (data) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice(); }
@@ -85033,6 +85486,12 @@ case "mobius":
       const document = geometry.document(), seed = restoredGeometryEditorSeed(document);
       if (!restored) setActiveProjectDocumentId(null);
       const study=restoreGeometryStudy(document.display.study);
+      viewerStudies.restore(study?.viewerStudies);
+      meshFlowPrior.current=null;meshFlow.restore(study?.viewerStudies);
+      const savedStudies=study?.viewerStudies;
+      setPendingLinkedStudy(savedStudies&&typeof savedStudies==="object"&&"meshApply" in savedStudies&&savedStudies.meshApply&&
+        !("meshFlow" in savedStudies&&savedStudies.meshFlow)?savedStudies:null);
+      setGeometryViewportOperation(null);setViewerChain(null);setCompletedStudy(null);
       geometryReportQueue.cancel();geometryEvidenceWorker.cancel();stopGeometryPlacement();setGeometryRouteComparison(null);
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
       setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
@@ -85174,6 +85633,7 @@ case "mobius":
     } else activateComplexAdapter(adapter);
   };
   const reopenProjectWorkspace = (workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources, owner?: Math3DProject) => {
+    if(draftMeshData)throw Error("Keep or discard the pending Mesh edits before opening another project.");
     const resolved = verifyMixedWorkspaceReplay(workspace);
     const restoredCurves = workspace.curveWorkspace ? parseCurveAnalysisWorkspace(JSON.stringify(workspace.curveWorkspace.payload)) : createCurveAnalysisWorkspaceDocument({scene:sceneFromNativeDocuments(workspace.entries.filter(entry=>entry.module==="curve").map(entry=>resolved.get(entry.expected.id) as import("@math3d/core").CurveDocument))});
     curveAnalysisWorkspaceRef.current = restoredCurves;
@@ -86603,7 +87063,7 @@ case "mobius":
       const reference = item.reference as import("@math3d/core").MeshResourceReference;
       const extracted = volumeExtractionBridgeRef.current?.meshResources().bytes(reference);
       if (extracted) return extracted;
-      for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? [], ...liveProjectMeshCopies()?.values() ?? []]) {
+      for (const adapter of [meshDocumentAdapterRef.current, priorMeshAdapter.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? [], ...liveProjectMeshCopies()?.values() ?? []]) {
         const bytes = adapter?.resources.bytes(reference); if (bytes) return bytes;
       }
       for (const record of surfaceMeshKernelHandoff.records()) if (record.meshDocument?.source.resource.id === item.id) return surfaceMeshKernelHandoff.resolvePromoted(record.meshId);
@@ -87478,14 +87938,44 @@ case "mobius":
     ...(showGeometryPickHighlights ? geometryPickHighlights.meshGroups : []),
   ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers,
     showGeometryPickHighlights, geometryPickHighlights.meshGroups]);
+  const [dimensionPins,setDimensionPins]=useState(readPins);
+  const measuredId=geometryViewportOperation==="measure"?geometrySelectedSceneMesh?.id:null;
+  const activeStudyPath=geometryViewportOperation==="box"||viewerChain?.next===geometryViewportOperation?boxPath:
+    sleeveResult?sleevePath:completedStudy?.id===measuredId?completedStudy:null;
+  const measuredBody=useMemo(()=>{
+    if(!measuredId)return null;
+    const source=resolveGeometrySceneMeshById(measuredId);
+    if(!source)return null;
+    const {object,mesh}=source;
+    const metadata="mesh" in object?object.promotion:null;
+    const history=[...(metadata?.sourceOperationHistory??[])];
+    const original=metadata?.sourceGeometryId&&history.some(line=>line.startsWith("Mirror copy across"))?resolveGeometrySceneMeshById(metadata.sourceGeometryId,true):null;
+    const cut=original&&"mesh" in original.object?original.object.promotion?.sectionCut:null;
+    if(cut&&"side" in cut)history.unshift(cut.sourceName+" · "+cut.side+" side of "+cut.plane.preset.toUpperCase()+" at "+cut.plane.offset);
+    return {name:object.name,metrics:measureBody(mesh),history,source:original?measureBody(original.mesh):undefined};
+  },[measuredId,resolveGeometrySceneMeshById]);
+  const dimensionGuides=useMemo(()=>{
+    if(mode!=="geometry"||geometryMode!=="procedural"||cleanScreenshotActive)return [];
+    const result=measuredBody?[dimensions(measuredBody.metrics)]:[];
+    for(const id of dimensionPins){
+      if(id===measuredId)continue;
+      const body=resolveGeometrySceneMeshById(id);
+      if(body)result.push(dimensions({bounds:boundsFromPositions(body.mesh.positions)}));
+    }
+    return result;
+  },[measuredBody,measuredId,mode,geometryMode,cleanScreenshotActive,dimensionPins,resolveGeometrySceneMeshById]);
+  const showRefinedEdges=meshFlow.active&&!meshFlow.inMesh&&!meshFlow.stale&&meshFlow.output&&meshFlow.overlay&&!geometryViewportOperation&&!cleanScreenshotActive;
   const geometryViewportPersistentLines = useMemo(() => [
+    ...(showRefinedEdges?meshFlow.marked??[]:[]),
+    ...(lesson&&"guides" in lesson&&!cleanScreenshotActive?lesson.guides:[]),
+    ...dimensionGuides.map(d=>({lines:d.lines,color:0x177998,widthPixels:2})),
     ...(geometrySectionPanelVisible || geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
     ...(geometrySplitControl ? [geometrySplitControl.outline] : []),
     ...(geometryMirrorControl ? [geometryMirrorControl.outline] : []),
     ...(geometryViewportConstructionLayers?.lines ?? []),
     ...(geometryViewportSelection?.lines ?? []),
     ...(showGeometryPickHighlights ? geometryPickHighlights.polylineGroups : []),
-  ], [geometrySectionPanelVisible, geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometrySplitControl, geometryMirrorControl, geometryViewportConstructionLayers,
+  ], [showRefinedEdges,meshFlow.marked,lesson,cleanScreenshotActive,dimensionGuides,geometrySectionPanelVisible, geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometrySplitControl, geometryMirrorControl, geometryViewportConstructionLayers,
     geometryViewportSelection, showGeometryPickHighlights, geometryPickHighlights.polylineGroups]);
   const geometryViewportPersistentPoints = useMemo(() => [
     ...(geometryNotePointSets ?? []), ...(geometryViewportConstructionLayers?.points ?? []), ...(geometryViewportSelection?.points ?? []),
@@ -87493,8 +87983,9 @@ case "mobius":
   ], [geometryNotePointSets, geometryViewportConstructionLayers, geometryViewportSelection,
     showGeometryPickHighlights, geometryPickHighlights.pointSets]);
   const geometryViewportPersistentLabels = useMemo(() => [
+    ...dimensionGuides.map(d=>({labels:d.labels,backgroundColor:0xf0faff,borderColor:0x177998,size:3.2})),
     ...(geometryNoteLabelSets ?? []), ...(geometryViewportConstructionLayers?.labels ?? []), ...(geometryViewportSelection?.labels ?? []),
-  ], [geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
+  ], [dimensionGuides,geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
   const chooseGeometryViewportDirection = (view: CameraOrientation | "free") => {
     setGeometryViewportOrientation(view);
     setGeometryViewPreset(view === "xy" ? "planar" : "3d");
@@ -87813,7 +88304,23 @@ case "mobius":
   const geometryViewportTools = (
     <GeometryViewportTools
       presentation={geometryViewerControlsDensity === "normal" ? "inline" : "compact"}
-      primaryExtra={geometryMode === "procedural" && !geometrySceneFocusActive && !geometryPrimitivePlacement && (
+      primaryExtra={geometryMode === "procedural" && !geometryPrimitivePlacement && (<>
+        <div className="geometry-body-tools" role="group" aria-label="Body tools">
+          <button type="button" data-testid="geometry-viewer-box-study" onClick={openBoxStudy}>Box study</button>
+          <button type="button" data-testid="geometry-viewer-sleeve" onClick={()=>openBodyPlan("sleeve")}>Sleeve study</button>
+          <button type="button" data-testid="geometry-viewer-studies" onClick={()=>openBodyPlan("study")}>Studies</button>
+          <button type="button" data-testid="geometry-mesh-flow" onClick={startMeshFlow}>Mesh flow</button>
+          {geometrySelectedSceneMesh&&<button type="button" data-testid="geometry-viewer-measure" onClick={()=>{focusBodyTools();setGeometryViewportOperation("measure")}}>Measure</button>}
+          {geometrySelectedSceneMesh&&<button type="button" data-testid="geometry-viewer-pattern" onClick={()=>openBodyPlan("pattern")}>Pattern</button>}
+          {geometrySelectedSceneMesh&&<>
+            <button type="button" onClick={()=>{focusBodyTools();openGeometryViewportSplit()}}>Split</button>
+            <button type="button" onClick={()=>{focusBodyTools();openGeometryViewportMirror()}}>Mirror</button>
+            <button type="button" onClick={()=>{setGeometrySceneFocus(true);openGeometrySection()}}>Section</button>
+          </>}
+          {undoProgramFirst&&programHistory[0]?.viewer&&<button type="button" data-testid="geometry-viewer-undo" onClick={handleUndoSceneOperation}>Undo</button>}
+          {sceneRedoStack.at(-1)?.kind==="command"&&<button type="button" data-testid="geometry-viewer-redo" onClick={handleRedoSceneOperation}>Redo</button>}
+        </div>
+        {!geometrySceneFocusActive&&
         <label style={{ ...viewerControlCheckStyle, gap: 4 }}>
           Notes
           <select aria-label="Project Note pins" data-testid="geometry-note-pins-mode"
@@ -87826,7 +88333,7 @@ case "mobius":
             <option value="all">All</option>
           </select>
           <span title="Current Geometry object-local Project Notes">{geometryNotePins.length}</span>
-        </label>
+        </label>}</>
       )}
       modeControl={!geometrySceneFocusActive && !geometryPrimitivePlacement && (
         <ViewerControlsModeSelect
@@ -88448,6 +88955,7 @@ case "mobius":
       setActiveGraph2DTargetId(null);
       setKernelHome(null);
     }}>
+    <GeometryView.Provider value={{mode:geometryStudyMode,select:setStudyLayout}}>
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-geometry-focus={(!kernelLabOpen && geometrySceneFocusActive) || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       {atlasLaunch&&<NativeSurfaceAtlasLaunchDialog reference={atlasLaunch.reference} error={atlasLaunch.error} onClose={closeAtlasLaunch} onOpen={openAtlasReference}/> }
@@ -90767,6 +91275,8 @@ case "mobius":
                 </button>
               </div>
               {showGeometryWorkflowStrip && <GeometryJourneyNavbar state={geometryJourneyState} context={geometryJourneyContext}
+                viewerTasks={[{label:"Box study",run:openBoxStudy},{label:"Sleeve study",run:()=>openBodyPlan("sleeve")},
+                  ...studyChoices.map(item=>({label:item.title,run:()=>openBodyPlan("study",item.id)}))]}
                 interaction={geometryMode === "procedural" ? geometryInteraction : undefined}
                 onChange={changeGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage} browseRequest={geometryJourneyBrowseRequest} templatesRequest={geometryJourneyTemplatesRequest}
                 options={geometryReportOptions} onStartTemplate={startGeometryJourneyTemplate} onExecuteTemplateStep={executeGeometryJourneyTemplateStep}/>}
@@ -91551,6 +92061,8 @@ case "mobius":
         </div>
       )}
 
+      {mode==="graphs"&&<TubeGraph api={viewerStudies} graph={graph2dDocument} select={selectTubeStation}
+        open={()=>{setMode("geometry");focusBodyTools();setGeometryViewportOperation("study")}}/>}
       {mode === "geometry" && isRestoredGeometryAdapter(geometryKernelAdapterRef.current!) && <div data-testid="project-geometry-editor" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
         <span>Saved Geometry · {geometryKernelAdapterRef.current!.document().metadata.title} · {geometryKernelAdapterRef.current!.document().identity.id}</span>
         <label>Object <select data-testid="project-geometry-object" value={geometrySelectedObjectId ?? ""} onChange={(event) => setGeometrySelectedObjectId(event.target.value)}>{geometryObjects.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}</select></label>
@@ -91632,6 +92144,7 @@ case "mobius":
         data-testid="module-workspace"
         style={{
           ...styles.wrap,
+          ...(fullStudy?{display:"flex",flexDirection:"column",gap:6}:{}),
           ...(hasSavedDocumentViewport ? { display: "none" } : null),
           ...(isSurfacePreviewMode
             ? {
@@ -91653,12 +92166,15 @@ case "mobius":
             : null),
         }}
       >
+        {fullStudy&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
+          error:studyError||studyDraft?.error||"",faces:surfaceMeshData?surfaceMeshTriangleCount(surfaceMeshData):0}}/>}
         {additionalActiveId && !savedSurfaceModuleActive ? null : activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
           promotion={activeGraph2DTarget} source={graph2dDocument}
           onEdit={acceptGraph2DPromotion} onClose={() => setActiveGraph2DTargetId(null)}
           onRegenerate={(action) => regenerateGraph2DTarget(activeGraph2DTarget.document.identity.id, action)}
           onLocateSource={() => { commitGraph2DSelection({ objectId: activeGraph2DTarget.trace.sourceObjectId, probe: null }); setMode("graphs"); }}
-        /> : mode === "surfaces" ? (
+        /> : mode === "surfaces" && surfaceViewerKind==="mesh" && meshFlow.active && meshFlow.inMesh && !fullStudy ?
+          <MeshFlowViewer key={meshFlow.stage} flow={meshFlow}/> : mode === "surfaces" ? (
           <div
             style={{
               flex: 1,
@@ -91931,6 +92447,8 @@ case "mobius":
                       type="button"
                       data-testid={`mesh-workspace-left-tab-${tab}`}
                       onClick={() => {
+                        if(fullStudy && !studyChanged && meshFlow.output && tab==="analyze")meshFlow.navigate("analysis");
+                        if(fullStudy && !studyChanged && tab==="operations")meshFlow.navigate("mesh");
                         setMeshWorkspaceLeftTab(tab);
                         if (tab === "reports") window.dispatchEvent(new Event("math3d:open-mesh-reports"));
                         if (tab === "analyze") {
@@ -97218,6 +97736,10 @@ case "mobius":
                     >
                       <div
                         data-testid="surface-primary-viewer"
+                        data-study-document={fullStudy?meshKernelDocument?.identity.id:undefined}
+                        data-study-tab={fullStudy?meshWorkspaceLeftTab:undefined}
+                        data-study-face={fullStudy?surfaceMeshTopologyFaceIndex:undefined}
+                        data-study-count={fullStudy?surfaceMeshStats?.triCount:undefined}
                         data-torus-source-revision={torusNativeSourceCurrent ? torusWorkingCopy?.source.identity.revision : undefined}
                         data-torus-curvature-field={currentTorusPresentation?.field}
                         data-complex-map-camera={surfaceViewerKind === "complex" ? JSON.stringify(viewportDebugPrimary?.camera) : undefined}
@@ -97673,10 +98195,12 @@ case "mobius":
                             // contours (remove if SurfaceViewer doesn't support yet)
                             showContours={cleanScreenshotSurfaceActive ? false : primaryOverlay.showContours}
                             contourCount={contourCount}
-                            isCameraLeader={cameraSyncEnabled}
-                            onCameraSync={handleSurfaceCameraSync}
-                            cameraOverride={cameraOverride}
-                            cameraOverrideToken={cameraOverrideToken}
+                            isCameraLeader={fullStudy||cameraSyncEnabled}
+                            onCameraSync={fullStudy?(meshFlow.stage==="analysis"?meshFlow.rememberAnalysis:meshFlow.remember):handleSurfaceCameraSync}
+                            preserveInitialFraming={fullStudy&&!!studyCamera}
+                            cameraOverride={fullStudy?studyCamera:cameraOverride}
+                            cameraOverrideToken={fullStudy?(meshFlow.stage==="analysis"?-2:-1):cameraOverrideToken}
+                            cameraFitCommand={fullStudy?meshFlow.fit:null}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
                             captureToken={meshReportCaptureToken || surfaceReportCaptureToken || workbookCaptureToken}
@@ -97713,7 +98237,12 @@ case "mobius":
                           surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? "workspace:active" : null
                         }
                         selectionHighlightOverlays={surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? meshSelectionHighlightOverlays : undefined}
-                        onInspectPick={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, true) : handleMeshWorkspaceInspectPick}
+                        onInspectPick={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, true) : fullStudy&&!studyChanged?info=>{
+                          handleMeshWorkspaceInspectPick(info);
+                          if(info.faceIndex!==undefined&&(!info.meshKey||info.meshKey==="workspace:active")){
+                            meshFlow.choose(info.faceIndex);setSurfaceMeshTopologyFaceIndex(info.faceIndex);
+                          }
+                        }:handleMeshWorkspaceInspectPick}
                         onInspectHover={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, false) : surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? handleSurfaceMeshInspectHover : undefined}
                         onInspectHoverMiss={surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? handleSurfaceMeshInspectHoverMiss : undefined}
                         inspectPoint={surfaceViewerKind === "complex" ? null : inspectPos}
@@ -97771,7 +98300,7 @@ case "mobius":
                         overlayLabelSets={combinedOverlayLabelSetsWithDiagnostics}
                         overlayMeshGroups={qualifiedMeshOverlayMeshGroups}
                         persistentOverlayMeshGroups={meshTopologyInspectionOverlays?.patches}
-                        persistentOverlayPolylineGroups={meshTopologyInspectionOverlays?.lines}
+                        persistentOverlayPolylineGroups={fullStudy&&!studyChanged?[...(meshTopologyInspectionOverlays?.lines??[]),...(meshFlow.marked??[])]:meshTopologyInspectionOverlays?.lines}
                         geodesicDiskEnabled={geodesicDiskEnabled}
                         geodesicDiskPickEnabled={geodesicDiskEnabled && geodesicDiskPickMode}
                         onGeodesicDiskPick={handleGeodesicDiskPick}
@@ -105435,7 +105964,7 @@ case "mobius":
                             <button
                               data-testid="geometry-boolean-composer-apply"
                               type="button"
-                              onClick={geometryPlaneSplitActive ? handleApplyGeometryPlaneSplit : () => void handleApplyGeometryBoolean()}
+                              onClick={geometryPlaneSplitActive ? ()=>handleApplyGeometryPlaneSplit() : () => void handleApplyGeometryBoolean()}
                               disabled={geometryBooleanBusy || meshOperationBusy || (geometryBodySplitActive &&
                                 (!geometryPlaneSplitActive || !geometryPlaneSplitPreview || "reason" in geometryPlaneSplitPreview || geometryPlaneSplitLocked))}
                             >
@@ -113352,7 +113881,7 @@ case "mobius":
                 alignItems: "stretch",
               }}
             >
-              {(geometrySceneFocusActive || geometryPrimitivePlacement || geometryViewerControlsOpen) && (
+              {(geometrySceneFocusActive || geometryPrimitivePlacement || geometryViewerControlsOpen || activeStudyPath || geometryViewportOperation==="study") && (
                 <ViewerControlsStrip
                   testId="geometry-viewer-controls-strip"
                   density={geometryViewerControlsDensity}
@@ -113365,6 +113894,8 @@ case "mobius":
                     background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                   }}
                 >
+                  <div ref={setStudyTarget} style={{display:"contents"}}/>
+                  {geometryViewportOperation==="study"&&<StudyBar api={viewerStudies} apply={applyBodyPlan}/>}
                   {geometryViewportTools}
                 </ViewerControlsStrip>
               )}
@@ -114371,6 +114902,7 @@ case "mobius":
                     height: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
                       ? `calc(100% - ${geometryAtlasHeight}px)` : "100%",
                   }} className="geometry-report-scene-pane">
+                  {meshFlow.active && !meshFlow.inMesh && !geometryViewportOperation && geometryMode==="procedural" && <MeshFlowControls flow={meshFlow}/>}
                   <GeometryViewer
                   scene={geometryScene}
                   captureToken={geometryReportCaptureToken}
@@ -114438,6 +114970,7 @@ case "mobius":
                       ? geometryProblemCameraOverrideToken
                       : geometryReportCameraToken
                   }
+                  onCameraSync={watchViewerCamera}
                   cameraFitCommand={geometryCameraFitCommand}
                   cameraTourCommand={geometryCameraTourCommand}
                   onCameraTourEvent={handleGeometryCameraTourEvent}
@@ -114557,7 +115090,7 @@ case "mobius":
                     geometryMode === "demo"
                       ? handleGeometryPick
                       : geometryMode === "procedural"
-                        ? handleProceduralPick
+                        ? viewerStudies.pick ?? handleProceduralPick
                         : geometryMode === "scratch" || geometryMode === "workbook"
                           ? handleProblemPick
                           : undefined
@@ -114633,6 +115166,28 @@ case "mobius":
                             setGeometryViewportOperation(null);
                           }} />
                       )}
+                      <StudySlot.Provider value={activeStudyPath?{target:studyTarget,path:activeStudyPath}:null}>
+                      {geometryViewportOperation==="study"&&<ViewerStudyPanel api={viewerStudies} Host={ViewportOperationPanel}
+                        graph={graph2dDocument}
+                        locate={(link,s)=>{selectTubeStation(link.ids[1],Math.round(s*40));setAdditionalActiveId(null);setActiveGraph2DTargetId(null);setMode("graphs")}}
+                        plot={(pair,metric,previous)=>{
+                          const graph=graph2dAdapterRef.current!;
+                          commitGraph2DAuthoring(previous?refreshTubeAction(graph.document(),previous,pair,pointTableStore):tubeComparisonAction(pair,metric,pointTableStore));
+                          return tubeLink(graph.document(),pair,metric,previous);
+                        }}
+                        fit={fitBodyPlan} close={closeBodyPlan} apply={applyBodyPlan}/>}
+                      {sleeveResult&&<SleeveStudyPanel value={sleeve} onChange={setSleeve} result={sleeveResult} stage={sleeveStage} onStage={setSleeveStage}
+                        onApply={applyBodyPlan} onFit={fitBodyPlan} onClose={closeBodyPlan}/>}
+                      {bodyPlan&&geometryViewportOperation==="pattern"&&<ViewerPatternPanel value={pattern} onChange={setPattern} result={bodyPlan} onApply={applyBodyPlan} onFit={fitBodyPlan} onClose={closeBodyPlan}/>}
+                      {measuredId&&measuredBody&&<ViewerMeasurements {...measuredBody} pinned={dimensionPins.includes(measuredId)}
+                        onPin={()=>{
+                          const ids=dimensionPins.includes(measuredId)?dimensionPins.filter(x=>x!==measuredId):[measuredId,...dimensionPins].slice(0,16);
+                          setDimensionPins(ids);
+                          try{localStorage.setItem("math3d.geometry.measurePins",JSON.stringify(ids))}catch{setGeometryViewportNotice("Dimensions pinned for this session.")}
+                        }}
+                        onUndo={undoProgramFirst&&programHistory[0]?.viewer&&programHistory[0].after.selectedObjectId===measuredId&&sceneUndoCandidate?.id==="geometry:"+programHistory[0].operation.id?handleUndoSceneOperation:undefined}
+                        onClose={()=>setGeometryViewportOperation(null)}/>}
+                      {geometryViewportOperation==="box"&&<ViewerBoxPanel onCreate={createStudyBox} onClose={()=>setGeometryViewportOperation(null)}/>}
                       {geometrySplitPanelVisible && (
                         <GeometryViewportSplitPanel objects={geometryBooleanObjectOptions}
                           objectA={geometryBooleanObjectAId} objectB={geometrySplitCutterId} method={geometrySplitMethod}
@@ -114659,7 +115214,9 @@ case "mobius":
                             setGeometryPlaneSplitPreviewRequested(!geometryPlaneSplitPreviewRequested);
                           } : handlePreviewGeometryBoolean}
                           onApply={geometryPlaneSplitPreview && "pieces" in geometryPlaneSplitPreview && !geometryPlaneSplitLocked
-                            ? handleApplyGeometryPlaneSplit : undefined}
+                            ? ()=>handleApplyGeometryPlaneSplit() : undefined}
+                          onMirror={geometryPlaneSplitPreview && "pieces" in geometryPlaneSplitPreview && !geometryPlaneSplitLocked?handleApplyGeometryPlaneSplit:undefined}
+                          limits={geometryPlaneSplitSource&&"mesh" in geometryPlaneSplitSource?boundsFromPositions(geometryPlaneSplitSource.mesh.positions):null}
                           onDetails={() => focusGeometryJourneyTool('[data-testid="geometry-split-composer-hint"]')}
                           onClose={() => {
                             clearGeometryBooleanPreview();
@@ -114684,6 +115241,7 @@ case "mobius":
                             ? handleApplyGeometryViewportMirror : undefined}
                           onClose={closeGeometryViewportMirror} />
                       )}
+                      </StudySlot.Provider>
                       <GeometryReferenceReadout frame={geometryConstructionPlane} refs={geometryViewportReferences} cell={geometryViewportActiveCell} />
                       {geometryViewportSelection?.readout && geometryViewportReferences.flags.label && !geometryPrimitivePlacement && (
                         <GeometrySelectionReadout key={geometrySelectedObjectId} selection={geometryViewportSelection.readout} />
@@ -120380,9 +120938,9 @@ case "mobius":
             pointerEvents: showOtherComplexBottomActions ? "auto" : "none",
             zIndex: 2000,
           }}
-          title={statusItems.join(" | ")}
+          title={displayedStatusItems.join(" | ")}
         >
-          {statusItems.map((item, index) => (
+          {displayedStatusItems.map((item, index) => (
             <React.Fragment key={`${item}-${index}`}>
               {index > 0 && <span style={{ opacity: 0.5 }}>|</span>}
               <span style={{ maxWidth: 340, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -120434,6 +120992,7 @@ case "mobius":
       )}
     </div>
     </GeometryScriptPlacementContext.Provider></GeometryWorkspaceLink>
+    </GeometryView.Provider>
     </StudyMeshContext.Provider>
   );
 };

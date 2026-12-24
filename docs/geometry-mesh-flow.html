@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Math3D · Geometry to Mesh study</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #16344a;
+      font:
+        14px/1.45 system-ui,
+        sans-serif;
+      background: #eff5f8;
+    }
+    main {
+      height: 100dvh;
+      min-height: 540px;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header,
+    nav,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid #dfe7ea;
+      padding: 14px 22px;
+    }
+    header strong {
+      letter-spacing: -0.7px;
+      font-size: 20px;
+    }
+    header span {
+      border-left: 1px solid #cad6dc;
+      padding-left: 14px;
+    }
+    small,
+    .hint {
+      color: #516c7d;
+      font-size: 12px;
+    }
+    header small {
+      margin-left: auto;
+    }
+    section {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 42% 42%, #fff9, transparent 65%),
+        linear-gradient(90deg, #dae6eb 1px, transparent 1px), linear-gradient(#dae6eb 1px, transparent 1px);
+      background-size:
+        auto,
+        32px 32px,
+        32px 32px;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    nav,
+    aside,
+    footer {
+      position: absolute;
+      border-radius: 12px;
+      box-shadow: 0 6px 26px #18394a14;
+    }
+    nav {
+      top: 16px;
+      left: 2%;
+      right: 2%;
+      padding: 9px 12px;
+      color: #90acbc;
+      background: #102e47;
+      gap: 5px;
+    }
+    button {
+      color: inherit;
+      background: none;
+      border: 0;
+      border-radius: 7px;
+      cursor: pointer;
+      font: 600 14px system-ui;
+      padding: 10px 14px;
+    }
+    nav button {
+      color: #ccdae2;
+    }
+    button:hover {
+      background: #087e7820;
+    }
+    nav button:hover {
+      background: #ffffff18;
+    }
+    nav button[aria-current="step"] {
+      background: #28506a;
+      color: white;
+      box-shadow: inset 0 -3px #79ecd2;
+    }
+    #next,
+    #next:hover {
+      background: #9df2d6;
+      color: #123b40;
+      margin-left: auto;
+      min-width: 166px;
+    }
+    aside,
+    footer {
+      background: white;
+      border: 1px solid #dbe5e9;
+      padding: 18px;
+    }
+    aside {
+      right: 2%;
+      top: 96px;
+      width: min(280px, 30%);
+      max-height: calc(100% - 115px);
+      overflow: auto;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.6px;
+      margin: 6px 0;
+    }
+    p {
+      margin: 6px 0 16px;
+    }
+    .row {
+      border-top: 1px solid #e1ecee;
+      padding: 9px 0;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+    input {
+      width: 100%;
+      accent-color: #087e78;
+    }
+    #step {
+      font-weight: bold;
+      color: #087e78;
+      letter-spacing: 1px;
+      font-size: 11px;
+    }
+    footer {
+      bottom: 18px;
+      left: 2%;
+      padding: 5px 10px;
+    }
+    footer button {
+      color: #056c68;
+    }
+    @media (max-width: 780px) {
+      header small,
+      nav span {
+        display: none;
+      }
+      header {
+        padding: 9px 12px;
+      }
+      nav {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        top: 8px;
+        gap: 0;
+        padding: 5px;
+      }
+      nav button {
+        padding: 9px 5px;
+        font-size: 12px;
+      }
+      #next,
+      #next:hover {
+        min-width: 100%;
+        margin-top: 5px;
+      }
+      aside {
+        left: 2%;
+        right: 2%;
+        width: auto;
+        top: auto;
+        bottom: 8px;
+        max-height: 34%;
+        padding: 12px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 3px 0;
+      }
+      p,
+      .row {
+        font-size: 12px;
+        margin: 0;
+        padding: 3px 0;
+      }
+      footer {
+        bottom: 36%;
+        font-size: 11px;
+        padding: 1px 5px;
+      }
+      footer button {
+        font-size: 11px;
+        padding: 5px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <strong>Math3D</strong><span>Elbow 01 · Workflow study</span><small>Interactive design preview</small>
+    </header>
+    <section>
+      <canvas aria-label="Quarter-turn pipe. Drag to orbit."></canvas>
+      <nav aria-label="Study steps">
+        <button>Geometry</button><span>→</span><button>Mesh</button><span>→</span><button>Analysis</button
+        ><span>→</span><button>Graph</button><button id="next"></button>
+      </nav>
+      <aside aria-live="polite">
+        <div id="step"></div>
+        <h2></h2>
+        <p></p>
+        <div id="metrics"></div>
+        <label id="control"
+          ><div class="row"><strong>Bend segments</strong><b id="segments"></b></div>
+          <input type="range" min="4" max="40" value="10"
+        /></label>
+      </aside>
+      <footer>
+        <button id="reset">Reset view</button
+        ><small id="hint">Drag to orbit · Same camera across steps</small>
+      </footer>
+    </section>
+  </main>
+  <script>
+    const $ = (q) => document.querySelector(q),
+      canvas = $("canvas"),
+      ctx = canvas.getContext("2d"),
+      steps = [...document.querySelectorAll("nav button:not(#next)")];
+    let stage = 0,
+      yaw = -0.48,
+      pitch = 0.59;
+    const pi = Math.PI,
+      R = 2,
+      outer = 0.63,
+      inner = 0.44;
+    const ideal = (pi * (outer ** 2 - inner ** 2) * R * pi) / 2;
+    const error = (n) =>
+      100 * (1 - ((Math.sin(pi / (2 * n)) / (pi / (2 * n))) * Math.sin(pi / n)) / (pi / n));
+    const pages = [
+      [
+        "Quarter-turn pipe",
+        "Inspect the part, then click Mesh to see its triangles in this viewer.",
+        "Open in Mesh",
+      ],
+      [
+        "Refine the bend",
+        "Change the segment count. The original Geometry part stays intact.",
+        "Analyze mesh",
+      ],
+      [
+        "Check volume",
+        "Compare the faceted wall with the ideal pipe. The amber end shows the annular section.",
+        "Plot error",
+      ],
+      [
+        "Volume error",
+        "Select a point to change the mesh resolution, then return to Mesh to inspect the result.",
+        "Back to Geometry",
+      ],
+    ];
+    function render() {
+      const n = +$("#control input").value;
+      steps.forEach((b, i) => b.setAttribute("aria-current", stage === i ? "step" : "false"));
+      const [title, desc, next] = pages[stage];
+      $("#step").textContent = "0" + (stage + 1) + " / 04   ·   " + steps[stage].textContent.toUpperCase();
+      $("h2").textContent = title;
+      $("p").textContent = desc;
+      $("#next").textContent = next + " →";
+      $("#control").hidden = stage === 0;
+      $("#segments").textContent = n;
+      $("#hint").textContent =
+        stage === 3 ? "Click the curve to select a resolution" : "Drag to orbit · Shared camera";
+      $("#reset").textContent = stage === 3 ? "Inspect mesh" : "Reset view";
+      const rows = [
+        [
+          ["Bend radius", "2 u"],
+          ["Outer radius", "0.63 u"],
+          ["Wall", "0.19 u"],
+        ],
+        [
+          ["Triangles", 8 * n * (n + 1)],
+          ["Vertices", 4 * n * (n + 1)],
+          ["Boundary edges", 0],
+        ],
+        [
+          ["Ideal volume", ideal.toFixed(5) + " u³"],
+          ["Mesh volume", (ideal * (1 - error(n) / 100)).toFixed(5) + " u³"],
+          ["Relative error", error(n).toFixed(3) + "%"],
+        ],
+        [
+          ["Segments", n],
+          ["Relative error", error(n).toFixed(3) + "%"],
+        ],
+      ][stage];
+      $("#metrics").innerHTML = rows
+        .map(([k, v]) => '<div class="row">' + k + "<b>" + v + "</b></div>")
+        .join("");
+      draw();
+    }
+    function view() {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight,
+        small = w <= 780;
+      return {
+        w,
+        h,
+        x: small ? w / 2 : (w - Math.min(280, w * 0.3)) * 0.5,
+        y: small ? h * 0.31 + 37 : h / 2 + 17,
+        size: Math.min(small ? w * 0.85 : (w - 290) * 0.81, small ? h * 0.43 : h * 0.72),
+      };
+    }
+    function draw() {
+      const { w, h, x, y, size } = view(),
+        d = devicePixelRatio;
+      canvas.width = w * d;
+      canvas.height = h * d;
+      ctx.scale(d, d);
+      ctx.lineJoin = "round";
+      const count = +$("#control input").value;
+      if (stage === 3) {
+        const X = (k) => x + (size * (k - 22)) / 36,
+          Y = (k) => y + size * (0.25 - error(k) / 21);
+        ctx.strokeStyle = "#99afba";
+        ctx.fillStyle = "#16344a";
+        ctx.font = "12px system-ui";
+        ctx.textAlign = "center";
+        for (let i = 0; i <= 10; i += 2) {
+          const top = y + size * (0.25 - i / 21);
+          ctx.beginPath();
+          ctx.moveTo(X(4), top);
+          ctx.lineTo(X(40), top);
+          ctx.stroke();
+          ctx.fillText(i + "%", X(4) - 16, top + 4);
+        }
+        ctx.strokeStyle = "#087e78";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let k = 4; k <= 40; k++) {
+          ctx.lineTo(X(k), Y(k));
+          if (k % 4 === 0) ctx.fillText(k, X(k), Y(40) + 20);
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.fillStyle = "#c45517";
+        ctx.arc(X(count), Y(count), 6, 0, 2 * pi);
+        ctx.fill();
+        ctx.fillText(error(count).toFixed(3) + "%", X(count), Y(count) - 13);
+        ctx.fillStyle = "#16344a";
+        ctx.fillText("Bend segments", x, Y(40) + 43);
+        return;
+      }
+      const n = stage === 0 ? 48 : count,
+        m = n * 2,
+        faces = [];
+      function point(i, j, r) {
+        const t = (i * pi) / (2 * n),
+          a = (j * 2 * pi) / m;
+        const X = (R + r * Math.cos(a)) * Math.cos(t) - 1.22,
+          Y = (R + r * Math.cos(a)) * Math.sin(t) - 1.22,
+          Z = r * Math.sin(a);
+        const b = X * Math.sin(yaw) + Y * Math.cos(yaw);
+        return [
+          X * Math.cos(yaw) - Y * Math.sin(yaw),
+          b * Math.sin(pitch) - Z * Math.cos(pitch),
+          b * Math.cos(pitch) + Z * Math.sin(pitch),
+        ];
+      }
+      function quad(a, b, c, d, cap = false) {
+        for (const [p, q, r] of [
+          [a, b, c],
+          [a, c, d],
+        ]) {
+          const [i, j, k] = q.map((v, l) => v - p[l]),
+            [u, v, w] = r.map((v, l) => v - p[l]);
+          const nx = j * w - k * v,
+            ny = k * u - i * w,
+            nz = i * v - j * u;
+          if (nz >= 0) continue;
+          const light = (-nx * 0.32 - ny * 0.6 - nz * 0.65) / Math.hypot(nx, ny, nz);
+          faces.push({
+            points: [p, q, r],
+            depth: p[2] + q[2] + r[2],
+            color:
+              cap && stage === 2
+                ? "#f2ad4b"
+                : "hsl(" + (cap ? 177 : stage === 1 ? 198 : 185) + " 48% " + (46 + light * 25) + "%)",
+          });
+        }
+      }
+      for (let j = 0; j < m; j++) {
+        for (let i = 0; i < n; i++) {
+          for (const r of [outer, inner]) {
+            const pts = [point(i, j, r), point(i + 1, j, r), point(i + 1, j + 1, r), point(i, j + 1, r)];
+            quad(...(r === outer ? pts : pts.reverse()));
+          }
+        }
+        for (const i of [0, n]) {
+          const pts = [
+            point(i, j, inner),
+            point(i, j, outer),
+            point(i, j + 1, outer),
+            point(i, j + 1, inner),
+          ];
+          quad(...(i === 0 ? pts : pts.reverse()), true);
+        }
+      }
+      faces.sort((a, b) => b.depth - a.depth);
+      for (const face of faces) {
+        ctx.beginPath();
+        for (const [a, b] of face.points) ctx.lineTo(x + (a * size) / 4.15, y + (b * size) / 4.15);
+        ctx.closePath();
+        ctx.fillStyle = face.color;
+        ctx.fill();
+        ctx.strokeStyle = stage === 1 ? "#14374ecc" : face.color;
+        ctx.lineWidth = stage === 1 ? 0.85 : 1.15;
+        ctx.stroke();
+      }
+    }
+    const go = (i) => {
+      stage = i;
+      render();
+    };
+    steps.forEach((b, i) => (b.onclick = () => go(i)));
+    $("#next").onclick = () => go((stage + 1) % 4);
+    $("#control input").oninput = render;
+    $("#reset").onclick = () => {
+      if (stage === 3) return go(1);
+      yaw = -0.48;
+      pitch = 0.59;
+      draw();
+    };
+    canvas.onpointerdown = (e) => {
+      if (stage === 3) {
+        const { x, size } = view();
+        $("#control input").value = Math.round(22 + (36 * (e.offsetX - x)) / size);
+        render();
+        return;
+      }
+      canvas.setPointerCapture(e.pointerId);
+    };
+    canvas.onpointermove = (e) => {
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        yaw += e.movementX * 0.01;
+        pitch += e.movementY * 0.01;
+        draw();
+      }
+    };
+    window.onresize = draw;
+    render();
+  </script>
+</html>

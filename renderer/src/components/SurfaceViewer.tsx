@@ -1888,6 +1888,8 @@ type Props = {
   zoomToRegionToken?: number;
   windowReframeToken?: number;
   reframePaddingFactor?: number;
+  /** Keep an explicit camera or fit supplied by the host during initial layout. */
+  preserveInitialFraming?: boolean;
   onViewportDebug?: (snapshot: ViewportDebugSnapshot) => void;
   onPerformanceSnapshot?: (snapshot: SurfacePerformanceSnapshot) => void;
   chunkedFullMeshUpload?: boolean;
@@ -2129,6 +2131,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     zoomToRegionToken = 0,
     windowReframeToken = 0,
     reframePaddingFactor = 1.08,
+    preserveInitialFraming = false,
     onViewportDebug,
     onPerformanceSnapshot,
     chunkedFullMeshUpload = false,
@@ -6710,7 +6713,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     let resizeFrameId = 0;
     let resizeTimeoutId: ReturnType<typeof setTimeout> | null = null;
-    let initialAutoReframeDone = !!preservedCameraView;
+    let initialAutoReframeDone = preserveInitialFraming || !!preservedCameraView;
     const handleResize = () => {
       if (geometryPresentationRef.current?.componentHover) clearPendingInspectHover();
       syncRendererSize(false);
@@ -7017,6 +7020,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     meshInteractionQualityMode,
     normalizedMeshPreviewTriangleTarget,
     reframePaddingFactor,
+    preserveInitialFraming,
     probeEnabled,
     graphResolution,
     implicitResolution,
@@ -7777,7 +7781,11 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (indices && indices.length >= 3) {
         const idxAttr = geom.getIndex();
         if (!idxAttr || (idxAttr.array as ArrayLike<number>).length !== indices.length) {
-          geom.setIndex(new THREE.BufferAttribute(indices, 1));
+          // Three caches wireframe edges by geometry and index version. A fresh
+          // attribute starts at zero, which would keep the previous topology.
+          const replacement = new THREE.BufferAttribute(indices, 1);
+          replacement.version = (idxAttr?.version ?? posAttr?.version ?? 0) + 1;
+          geom.setIndex(replacement);
         } else {
           (idxAttr.array as Uint32Array).set(indices);
           idxAttr.needsUpdate = true;

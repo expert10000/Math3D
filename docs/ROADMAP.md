@@ -1,6 +1,6 @@
 # Math3D roadmap
 
-**23 December 2026 · Graph, Curves, native mathematics and Kernel Lab**
+**24 December 2026 · Geometry, Mesh, Graph and Kernel Lab**
 
 [Start here](#what-to-try) · [Next batch](#next-batch) · [Acceptance tests](#acceptance-tests) · [Future batches](#future-batches) · [Kernel foundations](#kernel-foundations) · [PR ledger](#pr-ledger) · [Related plans](#related-plans)
 
@@ -8,9 +8,240 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 **Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
+## B44–B46 · Geometry → Mesh on local B25
+
+1. **B44 · Open one body.** Select the default box or a tube from **Connect ports** in Geometry. Click **Mesh flow**, then **Mesh** on the strip over the viewer. The main view switches to a working copy in Mesh. The strip stays visible. **Geometry** returns to the original view. The body is already in world coordinates, so the transfer applies no further transform.
+2. **B45 · Inspect and refine.** Check boundary edges, winding, connected components and minimum triangle quality. Click a triangle or enter its ID. Choose **Preview refinement**. On the default box, triangle 5 with neighbors off increases the count from 12 to 18. Area stays at 9.44 u² and signed volume at 1.92 u³. Click a child triangle to see its source. Try **Cancel refinement** and repeat with **Include edge neighbors**.
+3. **B46 · Compare and apply.** Choose **Compare in Geometry**, toggle **Show refined edges**, then **Apply linked copy**. The new editable body shares the original location. Hide one to inspect the other. Undo removes just the copy and Redo restores it. The link records the source revision and triangle correspondence. Later edits to the source do not propagate automatically.
+
+To test recovery, save a Geometry and Mesh project through **Projects** during the preview. Reopen it and choose **Resume in Mesh**. Math3D rebuilds the preview from the selected triangle, neighbor option and saved source fingerprint. Changing the source invalidates the pick. While the preview is in memory, reset the patch or keep the previous result as a separate branch.
+
+**Scope.** The study controls operate on one isolated working copy with up to 50,000 input triangles. Guided keeps the existing Mesh document separate. Full workspace temporarily opens the study copy in its place. Each pass splits one triangle or its edge neighborhood, with conforming splits along shared edges. Exactly coincident display vertices are joined for topology, so the vertex count can decrease. Signed volume is shown only when the body passes the volume checks. Planar subdivision preserves the piecewise flat shape.
+
+## B47–B49 · Geometry → Mesh → Analysis on local B25
+
+**B47 · Inspect the preview.** After **Preview refinement**, click **Analysis** in the viewer strip. The Mesh analysis view runs Math3D’s quality and differential geometry routines on the current preview. Check the bounds, count, area and signed volume. Click a triangle, **Find smallest angle** or **Peak |H|**. The orange outline follows the selected triangle. Switch back to **Mesh** to inspect its parent, or use **Compare in Geometry**. You can still go directly from Mesh to Geometry.
+
+**B48 · Follow a bend.** Create a second box with **Box study**, close the split tool and open **Studies → Connect ports**. Use triangle 8 on each default box. Advance through Waypoint, Section and Review, then apply. Open **Mesh flow**, select triangle 27, preview the split and choose **Analysis**. Turn off Wireframe. Try **Straight**, **Bend**, the section slider and **Focus section**. **Fit** restores the whole tube.
+
+- The red section lies halfway along the original station interval of the selected triangle. The inner wall runs through the stations in reverse. End caps have no wall interval.
+- Centerline curvature is zero along a line and 1/R along a circular fillet. The surface value is the average of the absolute discrete mean curvatures at the three triangle vertices. The two region buttons select the largest available value in their respective regions. Boundary and invalid samples are excluded. This estimate depends on tessellation.
+- The reference volume uses the polygonal annulus area times the exact filleted path length. The difference is measured closed-mesh volume minus that reference. Subdivision preserves the flat triangles. Improving the curved approximation requires resampling the sweep.
+
+**B49 · Reopen and repair.** Use Projects to save a Geometry and Mesh project while inspecting a bend. Reopen it and click **Resume Analysis**. The version 2 recipe stores the source revision, fingerprints, camera views, triangle, parent and interval. The reader also accepts version 1 two-step studies. Changed or missing dependencies invalidate the selection.
+
+Return to Geometry and open **Studies → Applied studies → Move connected part**. Change Y by 0.4 u, preview the repair and replace the connection. Close the measurement tool. Keep the old preview as a separate branch or choose **Refresh on repaired tube** while the replacement is still in the open study. Refresh finds the nearest relative station of the same kind on the same wall and profile edge. It rebuilds the patch and selects a child of the matched parent. It does not claim that a triangle ID survived a change in topology. The original source must be available to rebuild a saved preview.
+
+## B50–B52 · Guided and Full workspace on local B25
+
+**B50 · One study across both viewers.** Open **Geometry → Mesh flow → Mesh**. In Guided, enter triangle 5 on the default box and click **Preview refinement**. The working mesh has 18 triangles. The study tracks the source revision, exact preview positions and indices, and the original face behind a selected child. The project recipe stores the viewer choice. Older recipes open in Guided.
+
+**B51 · Use the Mesh module.** Select **Full workspace**. The native Mesh module opens the same preview with 11 vertices, 18 faces and face 7 selected. Its Operations, Analyze, Topology Edit, Outliner, Snapshots and Reports tabs remain accessible. **Details** exposes the study controls. Switch back to **Guided** to continue with the same patch. Leaving Full workspace restores the previous Mesh document.
+
+Try **Subdivide** on face 7 and **Apply** in the native toolbar. The count becomes 20. A topology change can invalidate triangle correspondence. The strip offers **Discard Mesh edits** or **Continue with copy**. The latter creates a separate Geometry body and starts a fresh patch on it. Return to Geometry and Undo to remove the new body. B55 adds project recovery for pending surface edits. Resolve them before replacing a project. Tools that require an external worker still require that worker.
+
+**B52 · Inspect results in either viewer.** With an unchanged refinement, choose **Analysis** on the strip or **Analyze** in the full Mesh workspace. The native analysis tab opens on differential geometry. Check Mesh quality and switch to Guided. **Results synced** indicates that Guided can use quality and curvature fields for this preview. A mesh with different coordinates or connectivity cannot supply these fields even if its counts match. A guided calculation remains available while native results are unavailable.
+
+## B53–B55 · Geometry workspaces and project recovery on local B25
+
+**B53 · Switch views in the middle of a study.** Open **Geometry → Box study**, set width to 2 and select **Full workspace**. The inspector and Geometry panels surround the same scene. Click **Create & split**, pick **¼** and choose the negative half. Switch between **Guided** and **Full workspace**. Both show the same plane, current step and 0.6 u³ half to mirror. Choose **Split & mirror → Apply mirror → Inspect mathematics → Undo study**. One undo removes the complete chain. The viewer switch is available on the study strip for sleeve and catalog studies as well. In Mesh flow the Geometry and Mesh viewer choices are independent.
+
+**B54 · Rebuild or branch after an edit.** Start with the default box, choose **Mesh flow → Full workspace → Mesh**, preview triangle 5 and open Analysis. Return to Geometry and change the width to 2 in the object inspector. The preview and analysis become stale and the strip disables onward navigation. Choose **Refresh same patch** or **Keep branch and refresh**. The second choice keeps a detached 18-triangle body. The new surface area is 11.2 u², up from 9.44 u². Check that triangle 7 still maps to source 5. A changed index order or changed seam connectivity requires a new patch. Repaired tubes use the B49 station mapping.
+
+**B55 · Save and reopen.** Use Projects to save a Geometry–Mesh project and reopen it offline. Try these cases separately.
+
+- **Inspected preview.** In Analysis select triangle 3 and choose Full workspace. After reopen, **Resume Analysis** returns to the native Analyze tab. The saved geometry and mesh view choices, overlay and selected triangle are independent. Quality and curvature fields are recomputed for the current input.
+- **Pending Mesh edits.** Subdivide face 7 and apply in the Mesh toolbar. Save while the strip shows 20 triangles. **Resume Mesh edits** restores the edited surface for a keep or discard decision. Keeping it creates an independent body. Undo restores the pending decision and Redo restores the body.
+- **Applied refinement.** Apply a linked copy. With the result still selected, save and reopen. Undo returns to the source and preview. Redo restores the same linked copy. Recovery checks the source ID, revision, result buffers and triangle mapping before offering Undo.
+
+A saved draft carries validated mesh buffers up to 50,000 triangles. The full native command stack stays in memory. Project recovery reconstructs one matching linked refinement. Earlier workspace edits retain their saved results. Missing or changed dependencies invalidate replay.
+
 ## Next batch
 
-**Local preparation · B17 → B18 → B19**. The next studies share the two-pin harmonic field from B15. Trace a level set, measure the surface area below a threshold and choose levels that divide the pinned component into equal areas. Prepare all three locally while B11–B16 move through GitHub one PR at a time. Check GitHub for live status.
+### B56–B58 · Geometry → Mesh → Analysis → Graph
+
+Extend the same strip with **Graph**. Begin with the bend from **Connect ports**. Guided Graph should show the selected series with a movable cursor. Full workspace should open the same series in the native Graph module while retaining existing plots and annotations. The [four-module design study](geometry-mesh-flow.html) illustrates the intended navigation.
+
+| Batch | User action | Acceptance |
+|---|---|---|
+| B56 · Plot along the tube | Open Graph from a selected section. Plot surface and centerline curvature against physical arc length, with clearance when available. | Preserve source IDs, units, sample intervals and gaps. Separate curvature and clearance scales. Verify zero centerline curvature on straight intervals and 1/R on bends. |
+| B57 · Link selections | Drag the Graph cursor to a peak. Return to Analysis or Geometry and see the same section. Click a 3D triangle to move the cursor back. | Check both walls, ends and a repaired bend. Preserve the active camera and plot zoom. Handle unavailable data without picking a different sample silently. |
+| B58 · Compare revisions | Move a port, keep the old curve and refresh the affected series. Reopen offline. | Compare at physical or normalized arc length with explicit labels. Keep annotations, manual series and unrelated work unchanged. Undo only the committed change. |
+
+### B59–B61 · Kernel Lab and B62–B64 · Report
+
+Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.
+
+### How to extend the workflow
+
+- Keep one strip above the active workspace. Use module names as navigable steps, a fixed **Next** button for the next action and **Back** to revisit a completed view. Use overlays for the current tool and its parameters. Reserve tabs for alternative views of the same step. On a narrow display show the current module, step count and Next.
+- Store a workflow ID, version, current step and completed steps. Each step records its input and output references, source revision, coordinate frame, units, parameters, validation results and view state. Each module supplies the existing commands for preview, apply and restore. Allow a saved study to end at any module.
+- Use dependencies between results to support branches. For example, two Mesh refinements can share a Geometry part. Editing one branch should invalidate only downstream results that use it. Explicitly confirm replacements. Preserve the last successful result on failure.
+- Keep navigation separate from editing. Back restores a view. Undo reverses a committed change. Test interruptions during a handoff, missing assets and a save after a partial run. Start with the two-module path before adding a workflow editor.
+
+## B41–B43 · Local B25 integration
+
+Connect two ports on actual parts. Let the user pick the endpoints directly in the main viewer, route around obstructions in three dimensions and see the impact of moving a part before applying changes.
+
+| Batch | User action | Acceptance |
+|---|---|---|
+| B41 · Pick ports | Pick an inlet and outlet on two faces or circular rims. Inspect the center and normal, flip the arrow and set the stand-off. | Check transformed coordinates, nonuniform scaling and reversed normals. Reject ambiguous picks. Restore references by object and feature ID and flag changed topology. |
+| B42 · Route in 3D | Drag a waypoint out of the original plane and choose the bend planes. Inspect moving sections along the route. | Check port positions and tangents, minimum bend radius, transported frame continuity, length and wall orientation. Reproduce the planar case and reject self-crossings. |
+| B43 · Review a moved assembly | Move a connected part. Highlight which routes and checks changed. Preview a repair and compare the old and new clearance plots. | Keep untargeted parts and manual Graph edits intact. Require explicit Apply, support grouped Undo and verify all references after offline reopen. |
+
+### Try a connected assembly
+
+1. Start with a box. Open Box study, create a second box and close Split body. Open **Geometry → Studies → Connect ports**.
+2. Pick the top face on each part using **Pick inlet** and **Pick outlet**. Alternatively use **By triangle ID** with triangle 8 on each default box. Check the arrows, flip if needed and set stand-off.
+3. Choose **Waypoint**. Drag in XY and XZ or enter coordinates. Each bend plane follows the incoming and outgoing legs. Inspect the section at several stations and optionally select another visible obstacle.
+4. Choose **Review → Apply study**. Save the project. Reopen **Studies → Applied studies → Move connected part**, enter a Y displacement of 0.4 u and preview the move. Compare the saved and proposed clearances, then cancel or replace the result. Undo reverses the combined move and route replacement.
+5. For a part already moved outside the study, use **Preview repair**. Missing, hidden or remeshed sources require attention. Re-pick replaced features in Edit result. Other affected routes must be reviewed individually.
+
+### Limits of this study
+
+- Pick a connected planar patch, a circular cap or a triangle touching a single open circular rim with at least six vertices. Ports use object ID, triangle ID and the local mesh revision. The interactive picker accepts up to 50,000 triangles per part.
+- A single waypoint and two tangent leads determine the centerline. The section has twelve sides and a constant inset. Bends use parallel transport with a maximum chord angle of 10°. The preview checks the faceted boundary. The analytic sweep and the mesh have different volumes.
+- The plots use 41 evenly spaced stations per part and an adaptive contact check on the swept outer section. Clearance is unsigned. A contact or unresolved result remains visible for inspection and does not certify a fit. The move tool translates one part at a time. Review the other routes separately. Graph series are left untouched.
+
+## B38–B40 · Local B25 integration
+
+Route a pipe between two fixed ports through a crowded assembly. Compare verified candidates before applying one.
+
+| Batch | User action | Acceptance |
+|---|---|---|
+| B38 · Multiple obstacles | Pick a set of bodies and set individual gaps. Click a conflict to highlight its obstacle and section. | Test two close blockers, a hidden obstacle and a tie. Identify the earliest confirmed violation. Never mark the set clear while a member is unresolved. |
+| B39 · Constrained rerouting | Fix inlet and outlet, set bend limits and request two alternatives. Rank feasible candidates by length and clearance. | Recheck every candidate with the B38 inspector. Show when the search exhausts its budget. Preserve the original until the user applies a route. Undo the whole edit once. |
+| B40 · Route review | Save the chosen route with a dimensioned view, obstacle list, bound, plots and assumptions. Reopen it and recheck after moving a blocker. | Link evidence to source IDs and revisions. Mark changed evidence stale, retain the previous result, export the station data and verify offline replay. |
+
+### Try a multi-obstacle study
+
+1. Keep the default box and apply a second solid, such as a vase. Open **Geometry → Studies → Bent tube → Path**. Choose **Add second bend** and advance to **Bend**.
+2. Select the first **Obstacle**, choose **Add obstacle** and set each required gap. Click a conflict to highlight the body and move the section to its threshold. An unavailable body blocks verification. A simultaneous hit lists the tied obstacles. The red overlay is temporary.
+3. Set the first arc origin in world coordinates. For a reproducible conflict, keep the default box and turned vase. Use gaps of 0.1 u for the box and 0.3 u for the vase. Set the origin to (6.4, 0, 0.6) u. The initial route reaches the vase threshold around 4.368 u from the inlet. Expand **Find alternate routes**, set the minimum and maximum radii and maximum turn, then click **Find two routes**. Stop the search at any time. With the default limits, the two routes are about 6.458 u and 7.041 u long. The longer one has more verified spare clearance. Choose either preview or **Restore original route**.
+4. Continue through **Compare → Review**. The report covers the chosen route (B when paired). Inspect the XZ centerline, port coordinates, wall, each obstacle’s bound and the sampled gap curves. Export the 41 stations per body as CSV or the review and input as JSON.
+5. Save a named **Project checkpoint** and save the workspace using **Projects → New from current workspace**. **Apply study** creates one Geometry history entry. Verify **Inspect mathematics → Undo study** returns the assembly to its earlier state.
+6. Reopen the saved project and resize an obstacle. Open **Studies** to see stale evidence. **Recheck route** opens a fresh preview and retains the old record. Save under a different name to keep both versions. A missing obstacle must be shown or replaced before the new route can be verified.
+
+### Search and evidence limits
+
+One to eight visible obstacles share the placement, with a different required gap for each. The linked Graph clearance curve uses the nearest physical distance at each station. The route review plots the individual curves and their thresholds. The spare gap used to rank candidates is the minimum over obstacles of the verified lower bound minus that obstacle’s required gap. An unresolved interval prevents a clear verdict even when all sampled distances look safe.
+
+The search tests a deterministic subset of up to 36 planar two-bend candidates. It varies the initial straight length, both radii and the first turn. The second turn preserves the outlet direction. A two-by-two solve determines the remaining straight lengths. Candidates must reproduce both endpoint positions and tangents, pass mesh validation and clear all selected obstacles. The first suggestion minimizes length among checked solutions. The second maximizes spare clearance among the remaining solutions. The finite search does not establish a global optimum or prove infeasibility.
+
+The saved review records the route parameters, source IDs, transformed mesh revisions, contact results, bounds and sampled distances. Reopening checks the evidence against the saved inputs. Replaying a checkpoint also recomputes the measurements. The review JSON is an evidence export. Use the Math3D project to retain scene geometry and reopen the interactive study.
+
+## B35–B37 · Local B25 integration
+
+In **Geometry → Studies → Bent tube**, use the fixed Next action above the viewer. Keep the movable panel clear of the route.
+
+| Batch | User action | Acceptance |
+|---|---|---|
+| B35 · Chain bends | Add a second bend and a straight connector. Drag either join, set the turn direction and lock the outlet. | Check tangent continuity, total length and frame orientation through an S-bend. Flag infeasible locks. Reopen the path and undo the last change. |
+| B36 · Check scene clearance | Pick an existing box or mesh as the obstacle, specify a required gap and jump to the first violation. | Match a known plane case, detect a narrow obstacle between stations and handle grazing contact. Distinguish a verified bound, an estimate and an unresolved result. |
+| B37 · Link Graph and Geometry | Select a point on a clearance plot to move the section in the viewer. Edit the tube, compare variants and refresh the plot. | Preserve source IDs, indicate when a plot is stale, keep manually edited series intact and verify the link on project reopen. |
+
+### Try a routed tube
+
+1. Start with a visible box. In **Path**, choose **Add second bend**. Drag the orange join to resize the first arc and the green join to slide the connector. Choose reverse for an S or continue for a C. **Lock outlet** fixes its position. The connector and outlet lengths adjust to changes in the radii. Unlock before changing placement.
+2. In **Bend**, choose the box under **Obstacle**. The origin fields locate the first arc in world coordinates. Change the required gap, then choose **First gap threshold** to move the gold section. The red section marks the detected contact. Move the origin away from the box to check the clearance bound.
+3. In **Compare**, keep A and change B’s radius. Both variants are checked at B’s placement. A is shown to the right for comparison. Click the plot to move the normal sections together. **Plot both in Graph** creates two series. **Open station in Graph** selects the nearest of 41 samples. Use the Graph probe or station slider, then **Show section in Geometry**.
+4. Edit a radius to make the plot stale. **Refresh both in Graph** updates both curves in one Graph history entry. Changing either Graph series manually protects the pair from refresh. Use **Plot as new pair** to preserve the original.
+5. Apply the study. Use **Projects → New from current workspace** and save to keep both Graph and Geometry. After reopening, choose **Studies → Edit result**. The focused Geometry–Mesh project can omit Graph. If the original document is unavailable, the study offers to publish a new pair.
+
+### Clearance and routing assumptions
+
+The two bends are planar. Signed curvature preserves the section orientation through a reversal. Locking solves a two-by-two system for the lengths of the connector and final tangent. Parallel directions or lengths outside 0.1–10 u invalidate the lock. The swept volume integral uses the centroid of the material section. Each bend contributes its absolute angle times its radius to the length.
+
+The scene check measures unsigned distance from the **filled outer polygon** to each selected visible obstacle. Procedural boxes include their interior. Other meshes are triangle surfaces, including open meshes. The check covers the ideal sweep, excludes the bore as a free passage and does not qualify every body in the scene. The interactive limit is 250,000 obstacle triangles.
+
+For interval length h, endpoint distances d₀ and d₁, and maximum section-point speed v, a lower bound is max(0, (d₀ + d₁ − vh)/2). Use speed 1 on a straight segment and the largest |1 + x/R| over the profile on a signed arc. Subdivide uncertain intervals in path order. The contact tolerance is 0.00001 u. If the per-obstacle 768-evaluation budget leaves a possible violation, report unresolved. The sampled minimum is an estimate. A narrow obstacle can fall between the 41 stations in Graph.
+
+## B32–B34 · Local B25 integration
+
+In **Geometry → Studies → Bent tube**, use the fixed strip to advance through Profile → Path → Bend → Compare → Review. The movable panel contains each step’s controls.
+
+| Batch | User action | Acceptance |
+|---|---|---|
+| B32 · Edit the path | Drag the endpoints and bend radius of a straight–arc–straight path. Enter exact lengths and angle. | Check tangent continuity, total centerline length and the straight limit. Reject inadequate bend radius. Save, reopen and undo. |
+| B33 · Inspect sections | Slide a cutting plane along the path and read local area, minimum wall thickness and clearance. | Compare with a known straight sleeve. Highlight the first interference and distinguish sampled clearance from a verified bound. |
+| B34 · Compare variants | Link radius and wall dimensions, retain A, edit B and compare volume and clearance in Graph. | Recompute both variants after a linked edit, preserve their parameters on reopen and restore both in one Undo. |
+
+### Try the linked bend
+
+1. Keep the default profile and choose **Path**. Drag either blue endpoint or the orange radius handle. Arrow keys move the focused handle in 0.05 u steps. Set both straights to 1 u and the radius to 1.3 u.
+2. Choose **Bend**, set 90° and enter a stop distance of 2 u. The local stop is at X = −2. The outlet reaches X = −2.3, so minimum clearance is −0.3 u. **First contact** moves the section to approximately 3.742 u along the path.
+3. Choose **Compare → Keep A and edit B**. Change B’s wall to 0.15 u. The A wall remains 0.1 u. Link the bend radius and change B’s radius to 1.6 u. Both paths update. Unlinking retains the current dimension.
+4. Choose **Clearance** or **Ideal cumulative volume** and click **Plot both in Graph**. The linked series contain 41 samples against normalized distance s/L. Graph Undo removes the two series together. The table shows measured mesh volumes, which differ from the ideal integral for a faceted bend.
+5. Apply the study and save the Geometry project. Reopen and choose **Studies → Edit result**. Replace both tubes, then use **Inspect mathematics → Undo study**. The previous pair and its links should return together.
+
+The section model uses a fixed convex polygon and a constant wall. For a tangent path the length is L = inlet + Rθ + outlet, with θ in radians. A zero angle leaves the two straight lengths. The ideal volume is AL. With n arc facets the measured volume approaches A(inlet + nR sin(θ/n) + outlet). The **Use single arc** option retains the older fixed-length bend and its straight limit.
+
+With **Local plane** selected and one bend, clearance is measured against one local plane per variant. For a profile coordinate x, the arc’s X derivative is −(R + x) sin θ. The valid radius check keeps R + x positive and θ stays in [0, π]. Every point moves monotonically toward the stop or parallel to it, giving the outlet bound independently of the 41 graph samples. First contact uses bisection. For a second bend, the plane test also checks each join and turning point before bisecting the first interval with contact.
+
+## B20–B31 · Local B25 integration
+
+The source builds on the B19 branch. The local batches stay together while the preceding GitHub queue advances one integration PR at a time.
+
+| Batch | Where to try it | Acceptance |
+|---|---|---|
+| B20 · Split | Graph or Kernel Lab → Closed mesh volume check → Indexed mesh studies → Split | Split a harmonic field on two pins. Reconcile both patch areas with the original area. |
+| B21 · Extract | Select Extract and choose a band number and count | Clip a band and retain original face IDs in exported triangles. |
+| B22 · Mirror | Select Mirror and inspect an output face | Verify orientation, area and source face mapping. Recompute saved results on replay. |
+| B23 · Body tools | Geometry → viewer toolbar | Open, move and close a panel. Check locked targets and newer changes block unsafe history restores. |
+| B24 · Box | Box study → Split → Mirror | Change the plane and choose either half. Apply, undo the entire chain and redo. |
+| B25 · Measure | Measure → Inspect mathematics | Check area and volume differences for a mirror. Pin dimensions on the scene. |
+| B26 · Pattern | Select a body → Pattern | Preview line, grid, ring and reflection. Cancel without committing or undo the group. |
+| B27 · Extrude | Sleeve study → Profile | Compare a polygonal prism, hollow shell and cup. Reject a collapsed interior. |
+| B28 · Sleeve | Arrange ring → Review → Apply study | Verify count and dimensions. Restore a named local checkpoint. |
+
+### B29 · Fixed Next action
+
+Open a study from the viewer toolbar or use **Journey → Browse tasks** to search by title. The strip above the canvas shows the study, current position, ordered steps and a fixed action at the right. The label states exactly what happens on the next click. During construction, the underlined steps take you back to edit dimensions. The overlay holds controls for the active step, the model finding and the checkpoint section. On narrow screens the position and action stay visible.
+
+- **Box study** runs through Box → Split → Mirror → Measure → Math. A plane outside the box blocks the split. Choose a valid fraction and select a half. The initial mirror plane places the copy just clear of the stock. Drag the plane to change it, then inspect the reflected result and undo the chain.
+- **Sleeve study** runs through Profile → Ring → Review → Measure → Math. Try the Square cup preset and six copies on a ring. The original Sleeve tool retains its own browser-local checkpoints.
+- **Bent tube** accepts a closed, strictly convex, counterclockwise profile with 3–24 vertices. Moving a vertex past an edge or collapsing the offset blocks the next action. Use the dial, numeric input or slider to turn the path through 0–180 degrees.
+
+### B30 · Twenty additional studies
+
+Each construction continues to **Review → Apply study → Measure → Inspect mathematics → Undo study**. The Measure panel describes the first mesh. Use the study finding for the quantity being explored, especially where a tube depicts a trace or a marker. Open surfaces have no enclosed volume.
+
+| Group | Study | Editable sequence | What to check |
+|---|---|---|---|
+| Build a solid | Bent tube | Profile → Path → Bend → Compare | Refine the bend and compare with the straight volume. |
+| Build a solid | Turned vase | Profile → Revolve → Hollow | Inset the wall and floor. Check the capacity. |
+| Build a solid | Tapered hopper | Openings → Loft → Shell | Check capacity with the bottom sealed. |
+| Build a solid | Counterbored plate | Stock → Recess → Repeat | Space the holes along the plate. |
+| Build a solid | Helical spring | Wire → Wind → Compress | Watch the clearance approach zero. |
+| Cut and compare | Oblique cylinder cut | Cylinder → Tilt → Trace | Refine the boundary of the ellipse. |
+| Cut and compare | Torus sections | Torus → Slice → Loops | Inspect the number of loops and refine the trace. |
+| Cut and compare | Equal-volume cuts | Stock → Target → Solve | Solve for height by bisection. |
+| Cut and compare | Sphere and cap | Sphere → Slice → Verify | Compare the closed cap with the exact formula. |
+| Cut and compare | Cavalieri’s principle | Prisms → Shear → Slice | Compare sections at equal heights. |
+| Curves and surfaces | Rolling circle | Circles → Trace → Close | Follow the orbit to its first complete period. |
+| Curves and surfaces | Helix frame | Helix → Frame → Unroll | Unwind the curve at constant length. |
+| Curves and surfaces | Saddle curvature | Surface → Point → Section | Rotate a section through the point. |
+| Curves and surfaces | Möbius strip | Band → Join → Cut | Separate the two sides of the centerline. |
+| Curves and surfaces | Shortest surface route | Start → End → Refine | Refine inscribed chords along the arc. |
+| Test a claim | Pythagoras by dissection | Triangle → Arrange → Verify | Lift the center square and compare areas. |
+| Test a claim | Euler characteristic | Solid → Tunnel → Count | Retriangulate the boundary. Check V − E + F. |
+| Test a claim | Dual polyhedra | Cube → Dual → Return | Take the dual again. |
+| Test a claim | Center of mass | Drill → Move → Balance | Compare the marker with the support footprint. |
+| Test a claim | Volume by refinement | Sphere → Mesh → Refine | Double the subdivision and inspect absolute error. |
+
+For the single-arc bent tube, the continuous volume is A L for section area A and centroid length L. For n equal segments of an arc of angle θ radians, multiply by sin(θ/n)/(θ/n), with limit 1 for the straight case. Use the mesh control to see the error shrink.
+
+These studies work within their listed construction families. The spring shows axial clearance, the shortest route is a great-circle construction on a sphere, and the offset editor accepts convex sections. The native boundary validator can withhold volume for particular mesh resolutions. Change a dimension or subdivision count if a boundary is rejected.
+
+### B31 · Project replay
+
+A Geometry project retains up to 24 different checkpoint names. A saved checkpoint returns to the saved step. A replay first recomputes the outputs and checks their measurements. Applied results support **Edit result** and **Replay as copy**. A replacement checks visibility, lock state, dependencies, placement, indices and vertex positions. Undo restores the previous group.
+
+Try **Geometry → Studies → Bent tube**. Move a vertex with the arrow keys. Enter a 75° bend, save a named checkpoint, apply the study and save the Geometry project. Reopen, replay the checkpoint, then cancel. Choose **Edit result**, change the wall thickness and apply the replacement. **Undo study** should restore the first tube without adding a copy.
+
+## B17–B19 · Harmonic studies
+
+These studies share the two-pin harmonic field from B15.
 
 ### B17 · Harmonic contour lines
 

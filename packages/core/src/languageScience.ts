@@ -176,7 +176,7 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshAreaProfile" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
-    if(head==="M3DMeshBands" && data && typeof data==="object" && "method" in data)
+    if(["M3DMeshSplit","M3DMeshMirror","M3DMeshExtract","M3DMeshBands"].includes(head) && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshHeat" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:"Mass-normalized cotangent eigenmodes and unit heat impulse with zero normal flux."});

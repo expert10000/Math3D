@@ -84,6 +84,7 @@ run("native", "renderer", [
     "src/math/discreteSurface.test.ts",
     "src/math/meshHeat.test.ts",
     "src/math/meshBands.test.ts",
+    "src/math/meshPatches.test.ts",
     "src/math/meshAreaProfile.test.ts",
     "src/math/meshContour.test.ts",
     "src/math/meshDistance.test.ts",

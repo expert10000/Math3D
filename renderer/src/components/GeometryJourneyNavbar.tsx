@@ -8,7 +8,7 @@ import "./geometryJourneyNavbar.css";
 import {GeometryJourneyTemplates} from "./GeometryJourneyTemplates";
 import {DEFAULT_REPORT_OPTIONS,type ReportComputeOptions} from "../geometry/reportComputation";
 
-type Props={state:GeometryJourneyState;context:GeometryJourneyContext;onChange:(state:GeometryJourneyState)=>void;onNavigate:(task:JourneyTreeTask)=>void;stage:string;interaction?:GeometryInteractionState;browseRequest?:number;templatesRequest?:number;options?:ReportComputeOptions;onStartTemplate?:(template:GeometryJourneyTemplate,targetId:string|null)=>void;onExecuteTemplateStep?:(taskId:string,expectedSourceKey:string,expectedOptions:string)=>Promise<string>};
+type Props={viewerTasks?:{label:string;run:()=>void}[];state:GeometryJourneyState;context:GeometryJourneyContext;onChange:(state:GeometryJourneyState)=>void;onNavigate:(task:JourneyTreeTask)=>void;stage:string;interaction?:GeometryInteractionState;browseRequest?:number;templatesRequest?:number;options?:ReportComputeOptions;onStartTemplate?:(template:GeometryJourneyTemplate,targetId:string|null)=>void;onExecuteTemplateStep?:(taskId:string,expectedSourceKey:string,expectedOptions:string)=>Promise<string>};
 function moveFocus(event:KeyboardEvent<HTMLElement>){
   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
   const buttons=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
@@ -22,7 +22,7 @@ export function GeometryJourneyStages({stage,onStage}:{stage:string;onStage:(id:
       aria-current={stage===id?"step":undefined} onClick={()=>onStage(id)}><small>{index+1}</small>{id==="export"?"Save & share":GEOMETRY_JOURNEY_NODES.get(id)?.label.replace(/^\d\s*/,"")}</button>)}
   </nav>;
 }
-export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,interaction,browseRequest=0,templatesRequest=0,options=DEFAULT_REPORT_OPTIONS,onStartTemplate,onExecuteTemplateStep}:Props){
+export function GeometryJourneyNavbar({viewerTasks=[],state,context,onChange,onNavigate,stage,interaction,browseRequest=0,templatesRequest=0,options=DEFAULT_REPORT_OPTIONS,onStartTemplate,onExecuteTemplateStep}:Props){
   const {nodes,tasks:allTasks}=getGeometryJourney();
   const [query,setQuery]=useState("");
   const [expanded,setExpanded]=useState(false),[templatesOpen,setTemplatesOpen]=useState(false);
@@ -48,6 +48,7 @@ export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,i
   const activeInstruction=interaction?.placement || interaction?.phase==="computing" || (interaction?.phase==="completed" && task.completion==="evidence" && status.complete)
     ? interaction.instruction : null;
   const tokens=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const studies=tokens.length?viewerTasks.filter(item=>tokens.every(t=>("study "+item.label).toLocaleLowerCase().includes(t))):[];
   const tasks=tokens.length?allTasks.filter(item=>tokens.every(token=>`${item.label} ${item.detail} ${geometryJourneyPath(item.id).map(node=>node.label).join(" ")}`.toLocaleLowerCase().includes(token)))
     :state.mode==="guided"?recipe.tasks.map(id=>nodes.get(id) as JourneyTreeTask)
     :flow?flow.children.map(id=>nodes.get(id)!).filter((node):node is JourneyTreeTask=>node.kind==="task"):[];
@@ -93,7 +94,8 @@ export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,i
       {state.mode==="explore"&&!tokens.length&&<nav className="geometry-journey-row geometry-journey-flows" aria-label="Geometry subflows" onKeyDown={moveFocus}>{flows.map(item=><button key={item.id} type="button" aria-pressed={flow?.id===item.id} onClick={()=>{const next=geometryJourneyEntryTask(item.id,task.id);if(next)select(next);}}>{item.label}</button>)}</nav>}
       <nav className="geometry-journey-row geometry-journey-tasks" aria-label={tokens.length?"Task search results":"Geometry tasks"} onKeyDown={moveFocus}>
         {tasks.map(item=>{const result=geometryJourneyTaskStatus(item,state,context);return <button key={item.id} type="button" data-testid={`geometry-journey-task-${item.id}`} aria-current={item.id===task.id?"step":undefined} title={`${item.detail} · ${result.label}`} onClick={()=>select(item,true)}><span aria-hidden="true">{result.complete?"✓":result.state==="stale"?"↻":result.state==="needs-source"?"○":"·"}</span>{item.label}</button>;})}
-        {!tasks.length&&<span className="geometry-journey-empty" role="status">No tasks match “{query}”. Try area, Mesh or lineage.</span>}
+        {studies.map(item=><button type="button" key={item.label} onClick={()=>{setExpanded(false);setQuery("");item.run()}}>{item.label} ↗</button>)}
+        {!tasks.length&&!studies.length&&<span className="geometry-journey-empty" role="status">No tasks match “{query}”. Try area, Mesh or lineage.</span>}
       </nav>
       <p className="geometry-journey-detail">{task.detail}</p>
       <nav className="geometry-journey-suggestions" aria-label="Recommended Geometry tasks"><span>For this source</span>{suggestions.map(({task:next,reason})=><button type="button" key={next.id} title={reason} onClick={()=>recommend(next)}>{next.label}<small>{reason}</small></button>)}</nav>

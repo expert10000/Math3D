@@ -87,3 +87,9 @@
   background: var(--workspace-control-active-bg);
   border-color: var(--workspace-control-active-border);
 }
+.geometry-body-tools {display:flex;align-items:center;gap:4px;flex-wrap:wrap;pointer-events:auto}
+.geometry-body-tools button {border:1px solid #b8c8d6;background:#fff;color:#12364b;font:600 12px system-ui;border-radius:5px;padding:4px 7px;cursor:pointer}
+.geometry-body-tools button:hover {background:#dff3fa}
+.geometry-viewport-operation-panel {pointer-events:auto;overscroll-behavior:contain}
+.geometry-viewport-operation-panel header {user-select:none}
+@media(min-height:600px){[data-geometry-focus="true"] [data-testid="geometry-viewer-panel"]{min-height:450px}}

@@ -4,6 +4,8 @@ import { meshGeometryFrame } from "@math3d/core";
 import { planeDownload } from "../graph2d/PlaneActions";
 import {
   graphRows,
+  meshStudyObj,
+  selectedPart,
   meshStudyCsv,
   modes,
   saveMeshStudy,
@@ -20,6 +22,27 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Split")
+    return (
+      <p data-testid="split-report">
+        Split at {result.report.level} V · {result.report.parts.map((p) => p.area.toPrecision(7)).join(" + ")}{" "}
+        u² · open surfaces · {result.report.excludedFaces} faces excluded
+      </p>
+    );
+  if (result.mode === "Extract")
+    return (
+      <p data-testid="extract-report">
+        Band {result.report.band.id} of {result.report.count} · target{" "}
+        {result.report.targetArea.toPrecision(7)} u² · area error {result.report.error.toExponential(2)} u²
+      </p>
+    );
+  if (result.mode === "Mirror")
+    return (
+      <p data-testid="mirror-report">
+        Mirror · signed offset {result.report.offset} u · maximum face area change{" "}
+        {result.report.maxError.toExponential(2)} u² · winding reversed
+      </p>
+    );
   if (result.mode === "Bands") {
     const r = result.report;
     return (
@@ -387,15 +410,26 @@ function Projection({
     value === null ? "#888" : value === 0 ? "#9ca3af" : value < 0 ? "#2879c8" : "#dd6323";
   const [yaw, rotate] = useState(32);
   const { mesh } = study;
-  const { p, wire } = useMemo(() => {
-    const { origin, scale } = meshGeometryFrame(mesh),
+  const part = selectedPart(study);
+  const { p, wire, output } = useMemo(() => {
+    const { origin, scale } = meshGeometryFrame(
+        part
+          ? {
+              positions: mesh.positions.concat(part.positions),
+              indices: mesh.indices.concat(part.indices.map((i) => i + mesh.positions.length / 3)),
+            }
+          : mesh,
+      ),
       a = (yaw * Math.PI) / 180;
-    const p = Array.from({ length: mesh.positions.length / 3 }, (_, i) => {
-      const [x, y, z] = origin.map((lo, k) => (mesh.positions[3 * i + k] - lo) / scale - 0.5);
-      const u = x * Math.cos(a) - y * Math.sin(a),
-        v = x * Math.sin(a) + y * Math.cos(a);
-      return [160 + 182 * u, 130 - 150 * (0.65 * z + 0.5 * v)];
-    });
+    const project = (positions: number[]) =>
+      Array.from({ length: positions.length / 3 }, (_, i) => {
+        const [x, y, z] = origin.map((lo, k) => (positions[3 * i + k] - lo) / scale - 0.5);
+        const u = x * Math.cos(a) - y * Math.sin(a),
+          v = x * Math.sin(a) + y * Math.cos(a);
+        return [160 + 182 * u, 130 - 150 * (0.65 * z + 0.5 * v)];
+      });
+    const p = project(mesh.positions),
+      output = part ? project(part.positions) : [];
     let wire = "";
     for (let i = 0; i < mesh.indices.length; i += 3)
       wire +=
@@ -405,8 +439,8 @@ function Projection({
           .map((k) => p[k].join(","))
           .join("L") +
         "Z";
-    return { p, wire };
-  }, [mesh, yaw]);
+    return { p, wire, output };
+  }, [mesh, yaw, part]);
   return (
     <>
       <svg
@@ -415,6 +449,43 @@ function Projection({
         viewBox="0 0 320 260"
         style={{ width: "100%", maxHeight: 270 }}
       >
+        {part && (
+          <g data-testid="part-overlay">
+            {part.sourceFaces.map((face, i) => (
+              <polygon
+                key={i}
+                points={part.indices
+                  .slice(3 * i, 3 * i + 3)
+                  .map((k) => output[k].join(","))
+                  .join(" ")}
+                fill={selected === i ? "#db650e" : "#098474"}
+                fillOpacity={selected === i ? 0.95 : 0.45}
+                stroke="white"
+                strokeWidth=".45"
+                onClick={() => select(i)}
+              >
+                <title>
+                  Triangle {i} · source face {face}
+                </title>
+              </polygon>
+            ))}
+          </g>
+        )}
+        {study.result.mode === "Mirror" && (
+          <g data-testid="mirror-guides" pointerEvents="none">
+            {part?.indices.slice(3 * selected, 3 * selected + 3).map((k) => (
+              <line
+                key={k}
+                x1={p[k][0]}
+                y1={p[k][1]}
+                x2={output[k][0]}
+                y2={output[k][1]}
+                stroke="#db650e"
+                strokeDasharray="3"
+              />
+            ))}
+          </g>
+        )}
         <AreaOverlay study={study} p={p} />
         <path d={wire} fill="none" stroke="currentColor" opacity=".28" strokeWidth=".8" />
         {path.length > 0 && (
@@ -447,6 +518,12 @@ function Projection({
           </circle>
         ))}
       </svg>
+      {part && (
+        <p data-testid="part-face">
+          {part.name} · triangle {selected} → source face {part.sourceFaces[selected]} ·{" "}
+          {part.sourceFaces.length} triangles · {part.area.toPrecision(7)} u²
+        </p>
+      )}
       {study.result.mode === "Bands" && <BandReadout band={study.result.report.bands[selected]} />}
       {study.result.mode === "AreaProfile" && !series.vertex && (
         <p data-testid="area-level">
@@ -538,11 +615,18 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
   const [factor, setFactor] = useState("1");
   const [level, setContour] = useState("0.5");
   const [intervals, setAreaProfile] = useState("16");
+  const [band, setBand] = useState("1");
+  const [plane, setPlane] = useState(["1", "0", "0", "0"]);
   const [count, setBands] = useState("4");
   const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
   const readNumber = (v: string) => (v === "" ? NaN : Number(v));
   function recipe(): Recipe {
     switch (mode) {
+      case "Mirror":
+        return { mode, plane: plane.map(readNumber) };
+      case "Extract":
+        return { mode, ...vertexPair, count: readNumber(count), band: readNumber(band) };
+      case "Split":
       case "Contour":
         return { mode, ...vertexPair, level: readNumber(level) };
       case "AreaProfile":
@@ -571,9 +655,11 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
       },
       (v) => {
         choose(v.recipe.mode);
-        if (v.recipe.mode === "Bands") setBands(String(v.recipe.count));
+        if (v.recipe.mode === "Mirror") setPlane(v.recipe.plane.map(String));
+        if (v.recipe.mode === "Extract") setBand(String(v.recipe.band));
+        if (v.recipe.mode === "Bands" || v.recipe.mode === "Extract") setBands(String(v.recipe.count));
         if (v.recipe.mode === "AreaProfile") setAreaProfile(String(v.recipe.intervals));
-        if (v.recipe.mode === "Contour") setContour(String(v.recipe.level));
+        if (v.recipe.mode === "Contour" || v.recipe.mode === "Split") setContour(String(v.recipe.level));
         if (v.recipe.mode === "Distance") setFactor(String(v.recipe.factor));
         if ("target" in v.recipe) {
           setFrom(String(v.recipe.source));
@@ -617,7 +703,28 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             ))}
           </select>
         </label>
+        {mode === "Mirror" && (
+          <fieldset disabled={busy}>
+            <legend>Mirror plane · n · p = d after normalizing n</legend>
+            {["Normal X", "Normal Y", "Normal Z", "Signed offset"].map((label, i) => (
+              <label key={label}>
+                {label}
+                <input
+                  type="number"
+                  step="any"
+                  value={plane[i]}
+                  onChange={(e) => {
+                    reset();
+                    setPlane(plane.map((v, k) => (i === k ? e.target.value : v)));
+                  }}
+                />
+              </label>
+            ))}
+          </fieldset>
+        )}
         {(mode === "Path" ||
+          mode === "Split" ||
+          mode === "Extract" ||
           mode === "Harmonic" ||
           mode === "Distance" ||
           mode === "AreaProfile" ||
@@ -627,7 +734,22 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             <legend>
               {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
             </legend>
-            {mode === "Bands" && (
+            {mode === "Extract" && (
+              <label>
+                Band to extract
+                <input
+                  type="number"
+                  min={1}
+                  max={count}
+                  value={band}
+                  onChange={(e) => {
+                    reset();
+                    setBand(e.target.value);
+                  }}
+                />
+              </label>
+            )}
+            {(mode === "Bands" || mode === "Extract") && (
               <label>
                 Number of bands{" "}
                 <input
@@ -659,7 +781,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
                 />
               </label>
             )}
-            {mode === "Contour" && (
+            {(mode === "Contour" || mode === "Split") && (
               <label>
                 Contour level (V){" "}
                 <input
@@ -820,6 +942,17 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
                 ))}
               </select>
             </label>
+            {selectedPart(study) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  attempt(() => planeDownload("mesh-study.obj", meshStudyObj(study), "text/plain"))
+                }
+              >
+                Download selected surface OBJ
+              </button>
+            )}
             <Plot series={current} index={s.point} select={select} />
             {commit && (
               <button

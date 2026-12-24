@@ -1,0 +1,220 @@
+.body-flow-viewer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.body-flow {
+  position: absolute;
+  inset: 10px;
+  z-index: 35;
+  pointer-events: none;
+  color: #15354b;
+  font: 13px/1.45 system-ui;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 10px;
+  container-type: inline-size;
+}
+.body-flow nav,
+.body-flow aside {
+  pointer-events: auto;
+  border-radius: 9px;
+  box-shadow: 0 4px 18px #18394a24;
+  box-sizing: border-box;
+}
+.body-flow nav {
+  background: #102e47;
+  color: #d9ebf5;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+  padding: 7px;
+  flex-shrink: 0;
+}
+.body-flow nav small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.body-flow button {
+  border: 1px solid #b2c7d4;
+  background: white;
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: #15354b;
+  font: 600 13px system-ui;
+  cursor: pointer;
+}
+.body-flow button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.body-flow nav button {
+  border: none;
+  background: none;
+  color: inherit;
+  white-space: nowrap;
+}
+.body-flow nav button[aria-current="step"] {
+  background: #28506a;
+  color: white;
+  box-shadow: inset 0 -3px #79ecd2;
+}
+.body-flow nav button.flow-next {
+  background: #9df2d6;
+  color: #123b40;
+  margin-left: auto;
+  min-width: 182px;
+}
+.body-flow aside {
+  background: #fffffff5;
+  border: 1px solid #bdd0d9;
+  width: min(280px, 100%);
+  overflow: auto;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.body-flow p {
+  margin: 6px 0;
+}
+.body-flow [role="alert"] {
+  color: #a0390f;
+}
+@container (max-width:710px) {
+  .body-flow nav small {
+    display: none;
+  }
+  .body-flow nav {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .body-flow nav .flow-next {
+    order: 5;
+    width: 100%;
+  }
+  .body-flow nav button:last-child {
+    margin-left: auto;
+  }
+  .body-flow aside {
+    max-height: 36%;
+    margin-top: auto;
+    width: 100%;
+  }
+}
+.body-flow aside label,
+.body-flow aside button {
+  display: block;
+  margin: 9px 0;
+}
+.body-flow input[type="number"] {
+  width: 80px;
+  padding: 4px 6px;
+}
+.body-flow .flow-inspection,
+.body-flow [data-testid="flow-delta"] {
+  padding: 9px;
+  background: #ebf4f7;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+.body-flow [data-testid="flow-delta"] {
+  background: #e2f5ee;
+}
+.body-flow[data-step="analysis"] aside {
+  width: min(326px, 100%);
+  scrollbar-gutter: stable;
+}
+.body-flow .analysis-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.body-flow .analysis-actions button {
+  flex: auto;
+  margin: 5px 0;
+  padding: 6px;
+}
+.body-flow section[data-testid="route-analysis"] {
+  margin-top: 7px;
+  border-top: 1px solid #cfe2e9;
+  padding-top: 8px;
+}
+.body-flow [data-testid="route-station"] {
+  background: #ffedf3;
+  color: #7e183e;
+}
+.body-flow input[type="range"] {
+  width: 100%;
+  accent-color: #ba2458;
+}
+:is(.body-flow, .steps31) .flow-modes {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: #082033;
+  border: 1px solid #446078;
+  border-radius: 8px;
+  margin-left: 10px;
+}
+:is(.body-flow, .steps31) .flow-modes button {
+  padding: 5px 9px;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+  font: 600 13px system-ui;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+}
+:is(.body-flow, .steps31) .flow-modes button[aria-pressed="true"] {
+  background: #d9eefe;
+  color: #102e47;
+}
+.body-flow.native-flow {
+  position: relative;
+  inset: auto;
+  flex: none;
+  width: 100%;
+  z-index: 42;
+}
+.body-flow.native-flow aside {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  max-height: 55vh;
+}
+.body-flow.native-flow [data-testid="mesh-edit-choice"] {
+  background: #653312;
+  flex-wrap: wrap;
+}
+.body-flow.native-flow [data-testid="mesh-edit-choice"] small {
+  white-space: normal;
+}
+@container (max-width:930px) {
+  .body-flow nav {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .body-flow nav small {
+    display: none;
+  }
+  :is(.body-flow, .steps31) .flow-modes {
+    margin-left: 0;
+  }
+}
+.body-flow .flow-stale {
+  color: #ffd39e;
+}
+.body-flow [data-testid="flow-lineage"] {
+  font-size: 12px;
+  color: #395d6d;
+  margin: 4px 0;
+}

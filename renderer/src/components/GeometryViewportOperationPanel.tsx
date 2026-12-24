@@ -1,26 +1,45 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import {StudyAction} from "../studies/StudyStrip";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import type { SectionPlanePreset } from "../geometry/meshSection";
 import type { ConstructionPlaneAxis } from "../geometry/viewportReferences";
 import type { SectionView } from "./GeometrySectionVolumeControls";
 import "./geometryViewportOperationPanel.css";
 
-function ViewportOperationPanel({ title, testId, onClose, children }: {
-  title: string;
+export function ViewportOperationPanel({ title, testId, onClose, children, onReset }: {
+  title: string; onReset?: () => void;
   testId: string;
   onClose: () => void;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const drag=useRef<{x:number;y:number}|null>(null);
+  const [right,side]=useState(false);
+  const [position,move]=useState<{left:number;top:number}>();
+  useEffect(()=>{
+    const parent=panel.current?.parentElement;
+    if(!parent||typeof ResizeObserver==="undefined")return;
+    const o=new ResizeObserver(()=>move(undefined));o.observe(parent);return ()=>o.disconnect();
+  },[]);
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
   return (
     <section ref={panel} className="geometry-viewport-operation-panel" aria-label={title} tabIndex={-1}
-      data-testid={testId} onKeyDown={event => {
+      style={position??(right?{left:"auto",right:12}:undefined)} data-testid={testId} onKeyDown={event => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
         onClose();
       }}>
-      <header>
-        <strong>{title}</strong>
+      <header style={{cursor:"move",touchAction:"none"}} onPointerDown={e=>{
+        if((e.target as HTMLElement).closest("button")||!panel.current)return;
+        drag.current={x:e.clientX-panel.current.offsetLeft,y:e.clientY-panel.current.offsetTop};
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }} onPointerMove={e=>{
+        const el=panel.current,parent=el?.offsetParent;
+        if(!drag.current||!el||!parent||!e.currentTarget.hasPointerCapture(e.pointerId))return;
+        move({left:Math.max(0,Math.min(parent.clientWidth-el.offsetWidth,e.clientX-drag.current.x)),top:Math.max(0,Math.min(parent.clientHeight-el.offsetHeight,e.clientY-drag.current.y))});
+      }} onLostPointerCapture={()=>drag.current=null}>
+        <strong style={{marginRight:"auto"}}>{title}</strong>
+        {onReset&&<button type="button" onClick={onReset}>Reset</button>}
+        <button type="button" aria-label="Switch panel side" onClick={()=>{move(undefined);side(!right)}}>{right?"←":"→"}</button>
         <button type="button" aria-label={`Close ${title}`} onClick={onClose}>×</button>
       </header>
       {children}
@@ -119,6 +138,7 @@ export function GeometryViewportMirrorPanel({ objects, source, plane, offset, pi
       </label>
       {error && <div role="alert">{error}</div>}
       <div className="geometry-viewport-operation-actions">
+        <StudyAction index={2} action="Apply mirror" go={onApply}/>
         <button type="button" data-primary="true" disabled={!onApply} onClick={onApply}>Apply mirror</button>
       </div>
     </ViewportOperationPanel>
@@ -126,7 +146,7 @@ export function GeometryViewportMirrorPanel({ objects, source, plane, offset, pi
 }
 
 export function GeometryViewportSplitPanel({ objects, objectA, objectB, method, plane, offset, previewActive,
-  volumes, status, error, warnings, onOperand, onMethod, onPlane, onOffset, onCenter, onPreview, onApply, onDetails, onClose }: {
+  onMirror,limits,volumes, status, error, warnings, onOperand, onMethod, onPlane, onOffset, onCenter, onPreview, onApply, onDetails, onClose }: {
   objects: readonly BooleanOperand[];
   objectA: string | null;
   objectB: string | null;
@@ -134,6 +154,8 @@ export function GeometryViewportSplitPanel({ objects, objectA, objectB, method, 
   plane: ConstructionPlaneAxis;
   offset: number;
   previewActive: boolean;
+  limits?:{min:readonly number[];max:readonly number[]}|null;
+  onMirror?:(side:"positive"|"negative")=>void;
   volumes?: Readonly<{ positive: number; negative: number }>;
   status: string | null;
   error?: string;
@@ -149,6 +171,8 @@ export function GeometryViewportSplitPanel({ objects, objectA, objectB, method, 
   onClose: () => void;
 }) {
   const visible = objects.filter(object => object.visible);
+  const [side,choose]=useState<"positive"|"negative">("positive");
+  const axis=plane==="yz"?0:plane==="xz"?1:2;
   const cutters = visible.filter(object => object.id !== objectA);
   const hasBody = visible.some(object => object.id === objectA);
   return (
@@ -165,10 +189,14 @@ export function GeometryViewportSplitPanel({ objects, objectA, objectB, method, 
       {method === "plane" ? <>
         <ViewportPlaneFields plane={plane} offset={offset} onPlane={onPlane} onOffset={onOffset} />
         {hasBody && <p className="geometry-viewport-operation-source">Drag the purple handle to move the plane.</p>}
+        {limits&&<div className="geometry-viewport-operation-actions">{["¼","½","¾"].map((label,i)=><button type="button" key={label} onClick={()=>onOffset(limits.min[axis]+(limits.max[axis]-limits.min[axis])*(i+1)/4)}>{label}</button>)}</div>}
         {volumes && <div className="geometry-viewport-operation-fields" aria-label="Preview volumes">
           <span>Negative<br /><strong data-testid="geometry-split-negative-volume">{volumes.negative.toPrecision(5)}</strong> units³</span>
           <span>Positive<br /><strong data-testid="geometry-split-positive-volume">{volumes.positive.toPrecision(5)}</strong> units³</span>
         </div>}
+        {hasBody&&<div className="geometry-viewport-operation-actions"><label>Half to mirror<select value={side} onChange={e=>choose(e.target.value==="negative"?"negative":"positive")}><option value="positive">Positive · blue</option><option value="negative">Negative · teal</option></select></label>
+        <StudyAction index={1} action="Split &amp; mirror" go={onMirror?()=>onMirror(side):undefined}/>
+        <button type="button" disabled={!onMirror} onClick={()=>onMirror?.(side)}>Split &amp; mirror →</button></div>}
       </> : <label>Cutter<select aria-label="Cutter" value={cutters.some(object => object.id === objectB) ? objectB ?? "" : ""}
         disabled={!cutters.length} onChange={event => onOperand("b", event.currentTarget.value || null)}>
         <option value="">Choose a cutter</option>{operandOptions(cutters)}

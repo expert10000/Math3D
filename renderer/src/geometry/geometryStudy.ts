@@ -10,7 +10,7 @@ import type {GeometryAnalysisPayload} from "./analysisPipeline";
 import {normalizeReportFigures,type GeometryReportFigure,type ReportObjectView} from "./reportFigures";
 export type GeometryStudySettings={checked:string[];workload:"all"|"measurements"|"topology"|"surfaces";before:number;after:number;beforeId?:string;afterId?:string;objectView?:ReportObjectView};
 export const DEFAULT_GEOMETRY_STUDY_SETTINGS:GeometryStudySettings={checked:[],workload:"all",before:0,after:-1};
-export type GeometryStudy={schema:"math3d.geometry-study/v1";reports:GeometryReportEvidence[];options:ReportComputeOptions;settings:GeometryStudySettings;
+export type GeometryStudy={viewerStudies?:unknown;schema:"math3d.geometry-study/v1";reports:GeometryReportEvidence[];options:ReportComputeOptions;settings:GeometryStudySettings;
   layer:EvidenceLayerSettings;field:GeometryEvidenceField|null;results:GeometryAnalysisResultStore;revisions:Record<string,number>;figures?:GeometryReportFigure[];journey?:GeometryJourneyState};
 export const serializeGeometryStudy=(study:GeometryStudy)=>JSON.parse(JSON.stringify(study,(_key,value)=>ArrayBuffer.isView(value)?Array.from(value as unknown as ArrayLike<number>):value));
 export const validColorField=(field:GeometryEvidenceField):boolean=>{
@@ -59,7 +59,7 @@ export function restoreGeometryStudy(value:unknown):GeometryStudy|null{
     if(payload?.evidenceField&&!validField(payload.evidenceField))delete payload.evidenceField;
     results.entries[key]=entry;
   }
-  return{schema:saved.schema,reports:Array.isArray(saved.reports)?saved.reports.filter(report=>report.schema==="math3d.geometry-report/v1"&&report.scope&&Array.isArray(report.results)&&Array.isArray(report.lineage)&&Array.isArray(report.features)).slice(0,20).map(report=>({...report,figures:normalizeReportFigures(report.figures)})):[],
+  return{schema:saved.schema,...(saved.viewerStudies?{viewerStudies:saved.viewerStudies}:{}),reports:Array.isArray(saved.reports)?saved.reports.filter(report=>report.schema==="math3d.geometry-report/v1"&&report.scope&&Array.isArray(report.results)&&Array.isArray(report.lineage)&&Array.isArray(report.features)).slice(0,20).map(report=>({...report,figures:normalizeReportFigures(report.figures)})):[],
     options:{...DEFAULT_REPORT_OPTIONS,...saved.options},settings:{...DEFAULT_GEOMETRY_STUDY_SETTINGS,...saved.settings},layer:{...DEFAULT_EVIDENCE_LAYER,...saved.layer,quantity:["K","H","k1","k2","quality","color"].includes(saved.layer?.quantity)?saved.layer.quantity:"K",colorBy:normalizeSurfaceColor(saved.layer?.colorBy),
       ...(saved.layer?.deviationTolerance !== undefined ? {deviationTolerance:isDeviationTolerance(saved.layer.deviationTolerance)?saved.layer.deviationTolerance:null} : {})},
     field:validField(saved.field)?saved.field:null,results,revisions:saved.revisions??{},figures:normalizeReportFigures(saved.figures),journey:normalizeGeometryJourney(saved.journey)};

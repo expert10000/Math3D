@@ -35,7 +35,13 @@ function facesCross(a:Face,b:Face,epsilon:number){
   if(av.filter(p=>bv.some(q=>p.distanceToSquared(q)<=epsilon**2)).length>=2)return false;
   const point=new Vector3();
   for(const [vertices,other] of [[av,b.triangle],[bv,a.triangle]] as const)for(let i=0;i<3;i++){
-    const origin=vertices[i],edge=vertices[(i+1)%3].clone().sub(origin),length=edge.length();
+    // A non-coplanar edge incident to an exact shared vertex meets the
+    // other plane there. Near parallelism can move this endpoint hit into
+    // the edge numerically. Test the opposite edges in both directions
+    // for a crossing beyond that vertex. Coplanar pairs were handled above.
+    const end=vertices[(i+1)%3];
+    if([other.a,other.b,other.c].some(v=>v.equals(vertices[i])||v.equals(end)))continue;
+    const origin=vertices[i],edge=end.clone().sub(origin),length=edge.length();
     if(length<=epsilon)continue;
     if(new Ray(origin,edge.multiplyScalar(1/length)).intersectTriangle(other.a,other.b,other.c,false,point)){
       const t=point.distanceTo(origin);if(t>epsilon&&t<length-epsilon)return true;

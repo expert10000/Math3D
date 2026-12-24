@@ -186,3 +186,10 @@ test("MK-N203–206 inverts a triangular area distribution into four bands",()=>
  assert.equal(v.data.targetArea,0.125);
  assert.equal(v.data.method,v.evidence.method);
 });
+for(const [head,parameters] of [["Split","1,2,0.5"],["Extract","1,2,4,2"],["Mirror","1,0,0,0"]]){
+ test("Native mesh "+head+" preserves face attribution",()=>{
+ const v=cli(["--evaluate","M3DMesh"+head+"[{0,0,0,1,0,0,0,1,0},{0,1,2},{"+parameters+"}]"]).record.result.value;
+ assert.equal(v.data.method,v.evidence.method);
+ assert.equal(v.data.parts[0].sourceFaces[0],0);
+ });
+}

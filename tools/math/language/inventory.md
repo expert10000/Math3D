@@ -43,6 +43,9 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DMeshDistance | M3DMeshDistance[positions,indices,{source,target,timeFactor}] | science | — |  | executable example |
 | native.v1.M3DMeshContour | M3DMeshContour[positions,indices,{zeroPin,unitPin,level}] | science | — |  | executable example |
 | native.v1.M3DMeshAreaProfile | M3DMeshAreaProfile[positions,indices,{zeroPin,unitPin,intervals}] | science | — |  | executable example |
+| native.v1.M3DMeshSplit | M3DMeshSplit[positions,indices,{zeroPin,unitPin,level}] | science | — |  | executable example |
+| native.v1.M3DMeshExtract | M3DMeshExtract[positions,indices,{zeroPin,unitPin,count,band}] | science | — |  | executable example |
+| native.v1.M3DMeshMirror | M3DMeshMirror[positions,indices,{nx,ny,nz,offset}] | science | — |  | executable example |
 | native.v1.M3DMeshBands | M3DMeshBands[positions,indices,{zeroPin,unitPin,count}] | science | — |  | executable example |
 | native.v1.M3DSolidBoolean | M3DSolidBoolean[positionsA,indicesA,positionsB,indicesB,{op,budget}] | science | — |  | executable example |
 | native.v1.M3DSolidValidity | M3DSolidValidity[positions,indices,budget] | science | — |  | executable example |

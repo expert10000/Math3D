@@ -1,3 +1,6 @@
+import { meshSplit } from "../../../packages/core/src/meshSplit";
+import { meshMirror } from "../../../packages/core/src/meshMirror";
+import { meshExtract } from "../../../packages/core/src/meshExtract";
 import { meshHarmonic } from "../../../packages/core/src/meshHarmonic";
 import { meshDistance } from "../../../packages/core/src/meshDistance";
 import { meshContour } from "../../../packages/core/src/meshContour";
@@ -20,9 +23,15 @@ export const modes = [
   "Contour",
   "AreaProfile",
   "Bands",
+  "Mirror",
+  "Extract",
+  "Split",
 ] as const;
 export type Mode = (typeof modes)[number];
 export type Recipe =
+  | { mode: "Mirror"; plane: number[] }
+  | { mode: "Split"; source: number; target: number; level: number }
+  | { mode: "Extract"; source: number; target: number; count: number; band: number }
   | { mode: "Bands"; source: number; target: number; count: number }
   | { mode: "AreaProfile"; source: number; target: number; intervals: number }
   | { mode: "Contour"; source: number; target: number; level: number }
@@ -35,6 +44,14 @@ export type Series = { vertex?: boolean; label: string; unit: string; points: Sa
 export type Selection = { trace: number; series: number; point: number };
 function compute(mesh: MeshInput, recipe: Recipe) {
   if (!recipe || !modes.includes(recipe.mode)) throw Error("Unknown mesh study");
+  if (recipe.mode === "Mirror") return { mode: "Mirror" as const, report: meshMirror(mesh, recipe.plane) };
+  if (recipe.mode === "Split")
+    return { mode: "Split" as const, report: meshSplit(mesh, [recipe.source, recipe.target, recipe.level]) };
+  if (recipe.mode === "Extract")
+    return {
+      mode: "Extract" as const,
+      report: meshExtract(mesh, [recipe.source, recipe.target, recipe.count, recipe.band]),
+    };
   if (recipe.mode === "Harmonic")
     return { mode: "Harmonic" as const, report: meshHarmonic(mesh, [recipe.source, recipe.target]) };
   if (recipe.mode === "Distance")
@@ -66,7 +83,55 @@ export type MeshStudy = { mesh: MeshInput; recipe: Recipe; result: Result; selec
 function vertexSeries(ids: number[], label: string, unit: string, values: (number | null)[]): Series {
   return { label, unit, vertex: true, points: ids.map((id, i) => ({ id, value: values[i] })) };
 }
+export function selectedPart(study: MeshStudy) {
+  const r = study.result.report;
+  return "parts" in r ? r.parts[r.parts.length === 1 ? 0 : study.selection.series] : undefined;
+}
+export function meshStudyObj(study: MeshStudy) {
+  const part = selectedPart(study);
+  if (!part) throw Error("Choose a surface patch");
+  const r = study.result.report;
+  const lines = [
+    "# Math3D " + r.method + " " + r.meshChecksum,
+    "# " + JSON.stringify(study.recipe),
+    "o " + part.name,
+  ];
+  for (let i = 0; i < part.positions.length; i += 3)
+    lines.push("v " + part.positions.slice(i, i + 3).join(" "));
+  part.sourceFaces.forEach((face, i) =>
+    lines.push(
+      "# source_face " + face,
+      "f " +
+        part.indices
+          .slice(i * 3, i * 3 + 3)
+          .map((v) => v + 1)
+          .join(" "),
+    ),
+  );
+  return lines.join("\n") + "\n";
+}
 export function seriesFor(result: Result): Series[] {
+  if (result.mode === "Split" || result.mode === "Extract" || result.mode === "Mirror") {
+    const series = result.report.parts.map((p) => ({
+      label: p.name + " area by output triangle",
+      unit: "u²",
+      points: p.faceAreas.map((value, id) => ({ id, value })),
+    }));
+    if (result.mode === "Mirror")
+      series.push(
+        {
+          label: "Maximum corner displacement by face",
+          unit: "u",
+          points: result.report.displacements.map((value, id) => ({ id, value })),
+        },
+        {
+          label: "Signed area change by face",
+          unit: "u²",
+          points: result.report.errors.map((value, id) => ({ id, value })),
+        },
+      );
+    return series;
+  }
   if (result.mode === "Bands") {
     const r = result.report;
     return [
@@ -231,6 +296,8 @@ export function seriesFor(result: Result): Series[] {
   ];
 }
 export function tracesFor(result: Result) {
+  if (result.mode === "Split" || result.mode === "Extract" || result.mode === "Mirror")
+    return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Bands") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "AreaProfile") return [{ name: "Full mesh", path: [] as number[] }];
   if (result.mode === "Contour") return [{ name: "Full mesh", path: [] as number[] }];
@@ -333,11 +400,31 @@ export function meshStudyCsv(study: MeshStudy) {
       max_area_error: r.maxError,
     });
   }
+  const part = selectedPart(study);
+  if (result.mode === "Split")
+    Object.assign(columns, {
+      zero_pin: result.report.source,
+      unit_pin: result.report.target,
+      level: result.report.level,
+    });
+  if (result.mode === "Extract")
+    Object.assign(columns, {
+      zero_pin: result.report.source,
+      unit_pin: result.report.target,
+      band: result.report.band.id,
+      lower_V: result.report.band.lower,
+      upper_V: result.report.band.upper,
+    });
+  if (result.mode === "Mirror") {
+    const [nx, ny, nz] = result.report.normal;
+    Object.assign(columns, { nx, ny, nz, offset: result.report.offset });
+  }
   const extra = Object.values(columns);
   const bands = result.mode === "Bands" ? result.report.bands : null;
   return (
     [
       "method,source,series,unit,id,value,status" +
+        (part ? ",source_face" : "") +
         (extra.length ? "," + Object.keys(columns).join(",") : "") +
         (bands ? ",lower_V,upper_V,band_area,area_error,bisections" : ""),
       ...series.points.map(({ id, value }, i) =>
@@ -349,6 +436,7 @@ export function meshStudyCsv(study: MeshStudy) {
           id,
           value,
           value === null ? "unavailable" : "measured",
+          ...(part ? [part.sourceFaces[i]] : []),
           ...extra,
           ...(bands
             ? [bands[i].lower, bands[i].upper, bands[i].area, bands[i].error, bands[i].iterations]

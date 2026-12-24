@@ -485,4 +485,7 @@ export { meshContour, contourMethod } from "./meshContour";
 
 export { meshAreaProfile, areaProfileMethod } from "./meshAreaProfile";
 
+export { meshSplit, splitMethod } from "./meshSplit";
+export { meshExtract, extractMethod } from "./meshExtract";
+export { meshMirror, mirrorMethod } from "./meshMirror";
 export { meshBands, bandsMethod } from "./meshBands";

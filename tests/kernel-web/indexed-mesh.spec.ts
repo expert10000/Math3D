@@ -313,3 +313,15 @@ test("MK-I186–189 GC-199–204 GUX-145–150 select an equal-area band and rep
   await expect(view).toContainText("2 to 32");
   await expect(view.getByTestId("bands-report")).toHaveCount(0);
 });
+
+test("B20–B22 select output faces and export indexed patches", async ({ page }) => {
+  const view = await study(page, "box");
+  for (const mode of ["Split", "Extract", "Mirror"]) {
+    await view.getByLabel("Indexed study method").selectOption(mode);
+    await view.getByRole("button", { name: "Run mesh study" }).click();
+    await expect(view.getByTestId("part-face")).toContainText("source face");
+    const download = page.waitForEvent("download");
+    await view.getByRole("button", { name: "Download selected surface OBJ" }).click();
+    expect(await readFile(await (await download).path(), "utf8")).toContain("# source_face ");
+  }
+});
