@@ -1,0 +1,155 @@
+import { checkSolid, sliceContours, type SolidReport } from "@math3d/core";
+import { joinCoincidentGeometryMeshVertices } from "../geometry/meshPositionIdentity";
+import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
+import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
+import { computeMeshQualityReport } from "../mesh/meshQualityReport";
+import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
+import { canRepairMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding } from "../mesh/meshShellWinding";
+import { computeVertexNormals } from "../mesh/meshOps";
+import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { meshFingerprint } from "./meshHandoff";
+import { inspectPatch, refine } from "./meshRefinement";
+import type { StudyProfile } from "./studyProfile";
+
+type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices">;
+export type MeshStudyRequest = { source: Source } & (
+  | { stage: "quality" }
+  | { stage: "edit"; operation: "refine" | "seams" | "winding"; face: number; ring: boolean }
+  | { stage: "slice"; axis: "z" | "y"; fraction: number }
+  | { stage: "solid"; budget: number }
+);
+type Indexed = SurfaceMeshData & { indices: Uint32Array };
+
+function indexed(source: Source): Indexed {
+  const { positions, indices, label } = source;
+  const size = indices?.length ?? positions.length / 3;
+  if (size > 150000 || positions.length > 450000)
+    throw Error("For an interactive study, use at most 50,000 triangles and 150,000 vertices.");
+  if (!size || size % 3 || positions.length % 3 || !positions.every(Number.isFinite) ||
+      indices?.some(i => i >= positions.length / 3)) throw Error("Select finite triangles with valid vertex indices.");
+  return { label, positions, indices: indices ?? Uint32Array.from({ length: size }, (_, i) => i), source: { kind: "csg" } };
+}
+
+// Keep the supplied index topology for all measurements, including intentional seams.
+function quality(mesh: Indexed) {
+  const q = computeMeshQualityReport(mesh, { maxListedDefects: 32 });
+  const angles = q.fields.face.minimumAngleDeg;
+  const counts = Array<number>(12).fill(0), firstFace = Array<number>(12).fill(-1);
+  let worst = -1, area = 0;
+  for (let i = 0; i < angles.length; i++) {
+    if (!q.fields.faceValidMask[i] || !Number.isFinite(angles[i])) continue;
+    area += q.fields.face.triangleArea[i];
+    const bin = Math.max(0, Math.min(11, Math.floor(angles[i] / 5)));
+    counts[bin]++;
+    if (firstFace[bin] < 0) firstFace[bin] = i;
+    if (worst < 0 || angles[i] < angles[worst]) worst = i;
+  }
+  const used = new Set(mesh.indices).size;
+  const edges = q.fields.edgeLength.length;
+  const summary = {
+    vertices: q.vertexCount, faces: q.faceCount, edges, unused: q.vertexCount - used, area,
+    euler: q.topology.degenerateFaceCount ? null : used - edges + q.faceCount,
+    ...q.topology, metrics: q.metrics, conventions: q.conventions,
+  };
+  const distribution: StudyProfile = {
+    axis: "Minimum angle, 5° bin centers", unit: "faces",
+    x: counts.map((_, i) => 5 * i + 2.5), series: [{ label: "Triangle count", color: "#00695f", values: counts, pointsOnly: true }],
+  };
+  return { summary, angles, worst, distribution, firstFace, counts };
+}
+
+function curvature(mesh: Indexed) {
+  const result = computeMeshCurvatureWithAreas(mesh);
+  const field = result?.field;
+  const invalid = warning.BOUNDARY | warning.NON_MANIFOLD | warning.DEGENERATE | warning.INCONSISTENT_ORIENTATION;
+  let peak = -1, count = 0;
+  const H = new Float64Array(mesh.indices.length / 3).fill(NaN);
+  const K = new Float64Array(H.length).fill(NaN);
+  if (field) for (let i = 0; i < H.length; i++) {
+    const tri = mesh.indices.subarray(3 * i, 3 * i + 3);
+    if (tri.some(v => !field.validMask[v] || field.warningMask[v] & invalid ||
+        !Number.isFinite(field.H[v]) || !Number.isFinite(field.K[v]))) continue;
+    H[i] = tri.reduce((s, v) => s + Math.abs(field.H[v]), 0) / 3;
+    K[i] = tri.reduce((s, v) => s + field.K[v], 0) / 3;
+    if (peak < 0 || H[peak] < H[i]) peak = i;
+    count++;
+  }
+  // The angle defect K·A is defined at polyhedral corners even when the
+  // smooth principal-curvature identity fails there. Keep face probes masked.
+  let integratedK: number | null = null;
+  if (field && result && field.K.every((k, v) =>
+      Number.isFinite(k) && !(field.warningMask[v] & invalid) && result.dualArea[v] > 0))
+    integratedK = field.K.reduce((sum, k, v) => sum + k * result.dualArea[v], 0);
+  return { H, K, peak, count, integratedK };
+}
+
+function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) {
+  const { operation, face, ring } = settings;
+  if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
+  if (operation === "refine") {
+    const output = refine(inspectPatch(mesh), face, ring);
+    return { mesh: output.mesh, affected: output.patch.length, parents: output.parents };
+  }
+  if (operation === "seams") {
+    const joined = joinCoincidentGeometryMeshVertices(mesh);
+    const affected = (mesh.positions.length - joined.positions.length) / 3;
+    if (!affected) throw Error("No vertices share exactly equal positions. Nearby gaps are left intact.");
+    return { mesh: computeVertexNormals({ ...joined, label: mesh.label + " · joined" }), affected };
+  }
+  const groups = computeMeshFaceComponents(mesh.indices, mesh.positions.length / 3);
+  const ordinal = groups.faces.indexOf(face);
+  const i = groups.components.findIndex(c => c.offset <= ordinal && ordinal < c.offset + c.faceCount);
+  const { offset, faceCount } = groups.components[i];
+  const volume = measureMeshShellVolumes(mesh.positions, mesh.indices, groups)[i];
+  if (!canRepairMeshShellWinding(volume)) throw Error("This shell has no repairable winding conflict. Inspect boundaries and nonmanifold edges.");
+  const plan = prepareMeshShellWindingRepair(mesh, groups.faces.slice(offset, offset + faceCount), volume);
+  return { mesh: { ...repairMeshShellWinding(mesh, plan), label: mesh.label + " · oriented" }, affected: plan.faces.length };
+}
+
+export function runMeshStudy(settings: MeshStudyRequest) {
+  const mesh = indexed(settings.source);
+  const fingerprint = meshFingerprint({ ...settings.source, source: mesh.source });
+  switch (settings.stage) {
+    case "quality":
+      return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
+    case "edit": {
+      const { mesh: output, affected, parents } = preview(mesh, settings);
+      const before = quality(mesh).summary, after = quality(indexed(output)).summary;
+      const risky = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount);
+      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky };
+    }
+    case "solid": {
+      let report: SolidReport | undefined, reason: string | undefined;
+      try { report = checkSolid(mesh, settings.budget); }
+      catch (e) { reason = (e as Error).message; }
+      return { stage: settings.stage, fingerprint, report, reason };
+    }
+    case "slice": {
+      const { axis, fraction } = settings;
+      if (!(fraction >= 0 && fraction <= 1)) throw Error("Choose a section inside the bounds.");
+      let min = Infinity, max = -Infinity;
+      const d = axis === "y" ? 1 : 2;
+      for (const i of mesh.indices) {
+        const v = mesh.positions[i * 3 + d];
+        min = Math.min(v, min);
+        max = Math.max(v, max);
+      }
+      const h = min + fraction * (max - min);
+      const slice = sliceContours(mesh, h, axis);
+      slice.paths.sort((a, b) => b.length - a.length);
+      return { stage: settings.stage, fingerprint, axis, h, ...slice };
+    }
+  }
+}
+export type MeshStudyResult = ReturnType<typeof runMeshStudy>;
+type Section = MeshStudyResult & { stage: "slice" };
+
+export function sectionPath(slice: Section, index: number) {
+  const path = slice.paths[index];
+  if (!path) return null;
+  const { axis, h, fingerprint } = slice;
+  const points = path.vertices.map(([x, v]) => axis === "y" ? { x, y: h, z: -v } : { x, y: v, z: h });
+  if (path.closed) points.push({ ...points[0] });
+  return { points, closed: path.closed, length: path.length, area: path.area, axis, h, index, fingerprint };
+}
+export type MeshStudyPath = NonNullable<ReturnType<typeof sectionPath>>;
