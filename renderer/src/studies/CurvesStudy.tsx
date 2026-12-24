@@ -6,7 +6,8 @@ import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh } from "../curveAnalysis/curveMesh";
 import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { curveProfile, curveStudy } from "./curveStudy";
+import { curveProfile, curveStudy, recordedStations } from "./curveStudy";
+import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { LinkedProfile } from "./studyProfile";
@@ -34,6 +35,11 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
   const [tolerance, setTolerance] = useState(1e-4), [error, setError] = useState("");
   const unit = definition.units.position;
+  const recorded = useMemo(() => {
+    if (curve || definition.representation !== "polyline") return null;
+    try { return { data: recordedStations(scenePolylinePath(definition), definition.domain.closed) }; }
+    catch (e) { return { error: (e as Error).message }; }
+  }, [curve, definition]);
   const study = useMemo(() => {
     if (!curve) return { error: "This source has no active evaluator. Select an example or edit its definition." };
     try { return { result: curveStudy(curve, divisions, preset) }; }
@@ -68,7 +74,37 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     } catch (e) { return { error: (e as Error).message }; }
   }, [step, curve, result, definition, divisions, sides, frame, radius, ribbon]);
   const select = (i: number) => { if (rows?.[i]) pick(rows[i].normalizedParameter); };
-  const problem = study.error || sweep?.error || contacts?.error || error;
+  if (recorded?.data) {
+    const { points, distances, turns, total, fractions } = recorded.data;
+    const station = fractions.reduce((best, u, i) => Math.abs(u - probe) < Math.abs(fractions[best] - probe) ? i : best, 0);
+    const p = points[station];
+    const turning: LinkedProfile = {
+      source: "Curves", revisionKey: definition.fingerprint, initial: station, locations: fractions,
+      axis: "s (" + unit + ")", unit: "deg", x: distances,
+      series: [{ label: "Turning angle", values: turns, color: "#00695f", pointsOnly: true }],
+    };
+    const visit = (i: number) => pick(fractions[i]);
+    return <StudyDialog module="Curves" title="Recorded path" steps={["Vertex probe", "Turning angles"]}
+      index={Math.min(step, 1)} change={setStep} close={close}
+      hint="Inspect the original vertices by distance. A corner angle measures a change in chord direction. Smooth curvature and torsion are unavailable."
+      report={{ source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, points, total, turning }}
+      controls={<>
+        <StudyRange label="Vertex" min={1} max={points.length} value={station + 1} change={i => visit(i - 1)} />
+        <button onClick={() => workspace("curvemesh")}>CurveMesh tools</button>
+        <button className="primary" disabled={!turns.some(v => v !== null)}
+          onClick={() => { try { publish(turning); } catch (e) { setError((e as Error).message); } }}>Plot turns in Graph</button>
+      </>}>
+      <h3>{definition.identity.label}</h3>
+      {error && <div role="alert">{error}</div>}
+      <Measures values={[["Segments", points.length - 1], ["Length", readout(total)], ["Distance s", readout(distances[station])],
+        ["Turn (°)", readout(turns[station])], ["Position", [p.x,p.y,p.z].map(v => readout(v, 4)).join(", ")]]} />
+      <div className="study-canvas"><CurveViewer samples={points} dimension={definition.dimension}
+        probeGlyph={{ point: p }} onSelectSample={visit} closed={definition.domain.closed} /></div>
+      {step > 0 && <><ProfilePlot label="Turning angles" profile={turning} index={station} onPick={visit} />
+        <p>Open endpoints and zero-length edges have no defined turn. A closed path repeats the seam at its total length.</p></>}
+    </StudyDialog>;
+  }
+  const problem = recorded?.error || study.error || sweep?.error || contacts?.error || error;
   return <StudyDialog module="Curves" title="Curve geometry" steps={steps} index={step} change={setStep}
     close={close} hint={hints[step]} report={result && {
       source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,

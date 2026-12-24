@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 import type { Curve3D } from "@math3d/core";
-import { curveStudy, curveProfile } from "./curveStudy";
+import { curveStudy, curveProfile, recordedStations } from "./curveStudy";
+
+test("links section vertices by distance including one closing edge and masks undefined turns", () => {
+  const box = recordedStations([[0,0], [2,0], [2,1], [0,1], [0,0]], true);
+  expect(box.total).toBe(6);
+  expect(box.fractions[1]).toBeCloseTo(1/3);
+  expect(box.turns).toEqual([90, 90, 90, 90, 90]);
+  const open = recordedStations([[0,0], [1,0], [1,0], [1,1], [1,1,1]], false);
+  expect(open.turns).toEqual([null, null, null, 90, null]);
+  expect(() => recordedStations([[0,0],[0,0]], false)).toThrow(/length/);
+});
 
 test.each([0, .2])("compares analytic circular and helical frames at pitch %s", pitch => {
   const curve: Curve3D = {
