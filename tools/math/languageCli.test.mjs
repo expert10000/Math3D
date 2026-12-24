@@ -180,3 +180,9 @@ test("MK-N199–202 integrates the sublevel triangle at one quarter volt",()=>{
  assert.equal(v.data.samples[4].area,0.5);
  assert.equal(v.data.method,v.evidence.method);
 });
+test("MK-N203–206 inverts a triangular area distribution into four bands",()=>{
+ const v=cli(["--evaluate","M3DMeshBands[{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2,4}]"]).record.result.value;
+ assert.ok(Math.abs(v.data.bands[0].upper-Math.sqrt(0.125))<1e-10);
+ assert.equal(v.data.targetArea,0.125);
+ assert.equal(v.data.method,v.evidence.method);
+});

@@ -14,11 +14,28 @@ import {
   type Selection,
   type Series,
   type Result,
+  type Recipe,
 } from "../graph2d/meshStudy";
 import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "Bands") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="bands-report">
+          {r.count} bands · target {r.targetArea.toPrecision(7)} u² · maximum area error{" "}
+          {r.maxError.toExponential(2)} u²
+        </p>
+        <small>
+          Start pin 0 V · end pin 1 V. Boundaries belong to the lower band. A band can contain several
+          separate patches. {r.excludedFaces} unpinned faces excluded.
+        </small>
+      </>
+    );
+  }
+
   if (result.mode === "AreaProfile") {
     const r = result.report;
     return (
@@ -244,8 +261,33 @@ function Summary({ result }: { result: Result }) {
     </>
   );
 }
+function BandReadout({ band: b }: { band: Extract<Result, { mode: "Bands" }>["report"]["bands"][number] }) {
+  return (
+    <p data-testid="band-readout">
+      Band {b.id} · {b.id === 1 ? "[" : "("}
+      {b.lower.toPrecision(6)}, {b.upper.toPrecision(6)}] V · {b.area.toPrecision(7)} u² · {b.iterations}{" "}
+      bisections
+    </p>
+  );
+}
 function AreaOverlay({ study, p }: { study: MeshStudy; p: number[][] }) {
   const { result, mesh, selection } = study;
+  if (result.mode === "Bands") {
+    const r = result.report,
+      b = r.bands[selection.point];
+    const polygons = fieldPolygons(mesh.indices, p, r, b.upper, b.id === 1 ? undefined : b.lower);
+    return (
+      <g data-testid="band-overlay" fill="#0d9488" fillOpacity=".6">
+        {polygons.map((poly) => (
+          <polygon key={poly.face} points={poly.points}>
+            <title>
+              Band {b.id} · face {poly.face}
+            </title>
+          </polygon>
+        ))}
+      </g>
+    );
+  }
   if (result.mode !== "AreaProfile" || selection.series === 4) return null;
   const r = result.report,
     s = r.samples[selection.point];
@@ -405,6 +447,7 @@ function Projection({
           </circle>
         ))}
       </svg>
+      {study.result.mode === "Bands" && <BandReadout band={study.result.report.bands[selected]} />}
       {study.result.mode === "AreaProfile" && !series.vertex && (
         <p data-testid="area-level">
           Level {study.result.report.samples[selected].level.toPrecision(6)} V · shaded area{" "}
@@ -495,7 +538,28 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
   const [factor, setFactor] = useState("1");
   const [level, setContour] = useState("0.5");
   const [intervals, setAreaProfile] = useState("16");
+  const [count, setBands] = useState("4");
   const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
+  const readNumber = (v: string) => (v === "" ? NaN : Number(v));
+  function recipe(): Recipe {
+    switch (mode) {
+      case "Contour":
+        return { mode, ...vertexPair, level: readNumber(level) };
+      case "AreaProfile":
+        return { mode, ...vertexPair, intervals: readNumber(intervals) };
+      case "Bands":
+        return { mode, ...vertexPair, count: readNumber(count) };
+      case "Distance":
+        return { mode, ...vertexPair, factor: readNumber(factor) };
+      case "Path":
+      case "Harmonic":
+        return { mode, ...vertexPair };
+      case "Heat":
+        return { mode, source: readNumber(impulse), time: readNumber(time) };
+      default:
+        return { mode };
+    }
+  }
   const run = (file?: File) =>
     start(
       () => new WorkerFactory(),
@@ -503,25 +567,11 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         source,
         locked,
         file,
-        recipe:
-          mode === "AreaProfile"
-            ? { mode, ...vertexPair, intervals: intervals === "" ? NaN : Number(intervals) }
-            : mode === "Contour"
-              ? { mode, ...vertexPair, level: level === "" ? NaN : Number(level) }
-              : mode === "Distance"
-                ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
-                : mode === "Path" || mode === "Harmonic"
-                  ? { mode, ...vertexPair }
-                  : mode === "Heat"
-                    ? {
-                        mode,
-                        source: impulse === "" ? NaN : Number(impulse),
-                        time: time === "" ? NaN : Number(time),
-                      }
-                    : { mode },
+        recipe: recipe(),
       },
       (v) => {
         choose(v.recipe.mode);
+        if (v.recipe.mode === "Bands") setBands(String(v.recipe.count));
         if (v.recipe.mode === "AreaProfile") setAreaProfile(String(v.recipe.intervals));
         if (v.recipe.mode === "Contour") setContour(String(v.recipe.level));
         if (v.recipe.mode === "Distance") setFactor(String(v.recipe.factor));
@@ -571,11 +621,28 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
           mode === "Harmonic" ||
           mode === "Distance" ||
           mode === "AreaProfile" ||
+          mode === "Bands" ||
           mode === "Contour") && (
           <fieldset disabled={busy}>
             <legend>
               {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
             </legend>
+            {mode === "Bands" && (
+              <label>
+                Number of bands{" "}
+                <input
+                  type="number"
+                  min="2"
+                  max="32"
+                  step="1"
+                  value={count}
+                  onChange={(e) => {
+                    reset();
+                    setBands(e.target.value);
+                  }}
+                />
+              </label>
+            )}
             {mode === "AreaProfile" && (
               <label>
                 Profile intervals{" "}

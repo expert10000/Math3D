@@ -275,3 +275,41 @@ test("MK-I182–185 GC-193–198 GUX-139–144 inspect cumulative area and resto
   await view.getByRole("button", { name: "Run mesh study" }).click();
   await expect(view).toContainText("2 to 128");
 });
+test("MK-I186–189 GC-199–204 GUX-145–150 select an equal-area band and replay it offline", async ({
+  page,
+  browser,
+}) => {
+  const view = await study(page, "box");
+  await view.getByLabel("Indexed study method").selectOption("Bands");
+  await view.getByLabel("Number of bands").fill("4");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view.getByTestId("bands-report")).toContainText("4 bands · target 13.00000 u²");
+  await view.getByLabel("Mesh study series").selectOption("1");
+  await view.getByLabel("Study sample").press("ArrowRight");
+  await expect(view.getByTestId("band-readout")).toContainText("Band 2");
+  expect(await view.getByTestId("band-overlay").locator("polygon").count()).toBeGreaterThan(0);
+  const dl = page.waitForEvent("download");
+  await view.getByRole("button", { name: "Download mesh study CSV" }).click();
+  expect(await readFile(await (await dl).path(), "utf8")).toContain(
+    "lower_V,upper_V,band_area,area_error,bisections",
+  );
+  await view.getByRole("button", { name: "Plot mesh study in Graph" }).click();
+  await expect(view).toContainText("Mesh study added to Graph");
+  const fresh = await browser.newPage({
+    baseURL: new URL(page.url()).origin,
+    viewport: { width: 412, height: 846 },
+  });
+  try {
+    const saved = await restore(page, fresh);
+    await expect(saved.getByTestId("band-readout")).toHaveText(
+      await view.getByTestId("band-readout").innerText(),
+    );
+    await expect(saved.getByLabel("Number of bands")).toHaveValue("4");
+  } finally {
+    await fresh.close();
+  }
+  await view.getByLabel("Number of bands").fill("33");
+  await view.getByRole("button", { name: "Run mesh study" }).click();
+  await expect(view).toContainText("2 to 32");
+  await expect(view.getByTestId("bands-report")).toHaveCount(0);
+});
