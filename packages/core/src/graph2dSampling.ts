@@ -1,4 +1,6 @@
-import { evaluateGraph2DExpression, type Graph2DExpressionAst } from "./graph2dExpression";
+import { evaluateGraph2DExpression, GRAPH2D_EXPRESSION_MAX_NODES,
+  type Graph2DExpressionAst, type Graph2DExpressionNode } from "./graph2dExpression";
+import { graph2DPolynomialCoefficients, isolateGraph2DPolynomialRoots } from "./graph2dPolynomialRoots";
 import { compileGraph2DNumericPreview } from "./mathematicalNumericPreview";
 import type { Graph2DDomain, Graph2DDisplay } from "./graph2dDocument";
 import { graph2DAxisCoordinate, graph2DAxisValue } from "./graph2dViewport";
@@ -22,6 +24,9 @@ export type Graph2DSamplingArtifact = Readonly<{
   samplesEvaluated: number;
   converged: boolean;
   diagnostics: readonly Graph2DSamplingDiagnostic[];
+  /** Explicit x intervals left unverified by subdivision, in ascending order. */
+  unresolvedIntervals?: readonly Readonly<{ min: number; max: number }>[];
+  unresolvedIntervalsTruncated?: boolean;
 }>;
 export type Graph2DSamplingRequest = Readonly<{
   ast: Graph2DExpressionAst;
@@ -42,6 +47,60 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const pixelsY = (point: Graph2DSamplePoint, request: Graph2DSamplingRequest): number =>
   (graph2DAxisCoordinate(request.viewport.yMax, request.viewport.yScale) - graph2DAxisCoordinate(point.y, request.viewport.yScale)) /
   (graph2DAxisCoordinate(request.viewport.yMax, request.viewport.yScale) - graph2DAxisCoordinate(request.viewport.yMin, request.viewport.yScale)) * request.height;
+
+// Heights alone cannot distinguish a pole from a steep line or detect whole
+// periods between probes. Supplement the pixel tests for these supported forms.
+function explicitFeatures(request: Graph2DSamplingRequest, min: number, max: number) {
+  const scope = request.variables ?? {};
+  const exclusions: number[] = [];
+  const corners = new Set<number>();
+  const poleFamilies: { slope: number; offset: number }[] = [];
+  let frequency = 0;
+  let visited = 0;
+  const expired = () => request.deadlineMs !== undefined && Date.now() > request.deadlineMs;
+
+  const visit = (node: Graph2DExpressionNode) => {
+    // Keep preprocessing bounded even for programmatically constructed trees.
+    if (++visited > GRAPH2D_EXPRESSION_MAX_NODES || expired()) return;
+    if (node.kind === "unary") visit(node.operand);
+    if (node.kind === "binary") {
+      visit(node.left);
+      visit(node.right);
+      if (node.operator === "/" && visited <= GRAPH2D_EXPRESSION_MAX_NODES && !expired()) {
+        const coefficients = graph2DPolynomialCoefficients(node.right, scope);
+        if (coefficients) {
+          for (const root of isolateGraph2DPolynomialRoots(coefficients, min, max) ?? []) exclusions.push(root.x);
+        }
+      }
+    }
+    if (node.kind !== "call") return;
+    visit(node.argument);
+    if (node.secondArgument) visit(node.secondArgument);
+    if (visited > GRAPH2D_EXPRESSION_MAX_NODES || expired()) return;
+    if (!["abs", "sin", "cos", "tan", "sec", "cot", "csc"].includes(node.functionName)) return;
+    const coefficients = graph2DPolynomialCoefficients(node.argument, scope);
+    if (coefficients?.length !== 2) return;
+    const offset = coefficients[0]!, slope = coefficients[1]!;
+    if (node.functionName === "abs") {
+      const x = -offset / slope;
+      if (min < x && x < max) corners.add(x);
+      return;
+    }
+    frequency = Math.max(frequency, Math.abs(slope));
+    if (node.functionName === "tan" || node.functionName === "sec")
+      poleFamilies.push({ slope, offset: offset - Math.PI / 2 });
+    if (node.functionName === "cot" || node.functionName === "csc")
+      poleFamilies.push({ slope, offset });
+  };
+  visit(request.ast.root);
+  const crossesExclusion = (a: number, b: number) =>
+    exclusions.some(x => a <= x && x <= b) || poleFamilies.some(({ slope, offset }) => {
+      // Test for an integer phase directly. Enumerating all poles can be unbounded.
+      const u = (slope * a + offset) / Math.PI, v = (slope * b + offset) / Math.PI;
+      return Math.ceil(Math.min(u, v)) <= Math.floor(Math.max(u, v));
+    });
+  return { corners, frequency, crossesExclusion };
+}
 
 /** Pure sample artifact: callers key it by exact source generation, viewport, and policy. */
 export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DSamplingArtifact => {
@@ -85,19 +144,38 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
   };
 
   const leaves: Leaf[] = [];
+  const features = explicitFeatures(request, min, max);
+  const unresolvedIntervals: { min: number; max: number }[] = [];
+  let unresolvedIntervalsTruncated = false;
+  const unresolved = (a: number, b: number) => {
+    const last = unresolvedIntervals.at(-1);
+    if (last && last.max === a) last.max = b;
+    else if (unresolvedIntervals.length < 64) unresolvedIntervals.push({ min: a, max: b });
+    else unresolvedIntervalsTruncated = true;
+  };
   const subdivide = (left: ObservedPoint, right: ObservedPoint, a: number, b: number, depth: number): void => {
-    if (budgetEnded) { leaves.push({ left, right, split: !left || !right }); return; }
+    const skip = () => {
+      unresolved(a, b);
+      leaves.push({ left, right, split: true });
+    };
+    if (budgetEnded) return skip();
+    const excluded = features.crossesExclusion(a, b);
+    const undersampled = features.frequency * (b - a) > Math.PI / 2;
     const between = (left: number, right: number, f: number) => graph2DAxisValue(graph2DAxisCoordinate(left, request.viewport.xScale) +
       (graph2DAxisCoordinate(right, request.viewport.xScale) - graph2DAxisCoordinate(left, request.viewport.xScale)) * f, request.viewport.xScale);
     const middleX = between(a, b, .5);
-    if (middleX === a || middleX === b) { leaves.push({ left, right, split: !left || !right }); return; }
+    if (middleX === a || middleX === b) {
+      if (excluded || undersampled) { note("unresolved-cell"); return skip(); }
+      leaves.push({ left, right, split: !left || !right }); return;
+    }
     const middle = evaluate(middleX);
+    if (budgetEnded) return skip();
     const pixelWidth = (graph2DAxisCoordinate(b, request.viewport.xScale) - graph2DAxisCoordinate(a, request.viewport.xScale)) /
       (graph2DAxisCoordinate(request.viewport.xMax, request.viewport.xScale) - graph2DAxisCoordinate(request.viewport.xMin, request.viewport.xScale)) * request.width;
     // Do not exhaust the scene budget subdividing an entirely undefined screen cell.
     // A bounded scan can miss narrow valid islands: retain a gap and report uncertainty.
     if (!left && !right && !middle && pixelWidth <= Math.max(1, request.policy.tolerancePx * 4)) {
-      note("unresolved-cell"); leaves.push({ left, right, split: true }); return;
+      note("unresolved-cell"); return skip();
     }
     let invalid = !left || !right || !middle;
     let deviation = 0;
@@ -105,9 +183,10 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
     if (left && right && middle) {
       const linearY = (pixelsY(left, request) + pixelsY(right, request)) / 2;
       deviation = Math.abs(pixelsY(middle, request) - linearY);
-      if (deviation <= request.policy.tolerancePx && pixelWidth > 4 && !budgetEnded) {
+      if (!excluded && !undersampled && deviation <= request.policy.tolerancePx && pixelWidth > 4 && !budgetEnded) {
         const firstQuarter = evaluate(between(a, b, .25));
         const thirdQuarter = evaluate(between(a, b, .75));
+        if (budgetEnded) return skip();
         if (!firstQuarter || !thirdQuarter) { invalid = true; deviation = Number.POSITIVE_INFINITY; }
         else deviation = Math.max(deviation,
           Math.abs(pixelsY(firstQuarter, request) - (3 * pixelsY(left, request) + pixelsY(right, request)) / 4),
@@ -116,23 +195,28 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
       const verticalSpan = Math.abs(pixelsY(right, request) - pixelsY(left, request));
       jump = pixelWidth <= 1 && verticalSpan > Math.max(12, request.height * 0.03);
     }
-    const refine = invalid || deviation > request.policy.tolerancePx || jump;
+    const refine = invalid || deviation > request.policy.tolerancePx || jump || excluded || undersampled;
     if (refine && depth < request.policy.maxDepth && !budgetEnded) {
       subdivide(left, middle, a, middleX, depth + 1);
       subdivide(middle, right, middleX, b, depth + 1);
       return;
     }
-    if (refine && depth >= request.policy.maxDepth && !invalid && !jump) note("depth-limit");
-    if (jump) note("suspected-jump");
-    leaves.push({ left, right, split: invalid || jump });
+    if (undersampled || (refine && !invalid && !jump && !excluded)) {
+      note("depth-limit");
+      unresolved(a, b);
+    }
+    if (jump || excluded) note("suspected-jump");
+    leaves.push({ left, right, split: invalid || jump || excluded || undersampled });
   };
 
   const seeds = Math.min(64, Math.max(8, Math.floor(request.width / 12)), Math.floor(request.policy.maxSamples / 4));
   const seed = (fraction: number) => graph2DAxisValue(graph2DAxisCoordinate(min, request.viewport.xScale) +
     (graph2DAxisCoordinate(max, request.viewport.xScale) - graph2DAxisCoordinate(min, request.viewport.xScale)) * fraction, request.viewport.xScale);
-  for (let index = 0; index < seeds; index += 1) {
-    const a = index === 0 ? min : seed(index / seeds);
-    const b = index === seeds - 1 ? max : seed((index + 1) / seeds);
+  const stops = new Set([min, max, ...features.corners]);
+  for (let index = 1; index < seeds; index += 1) stops.add(seed(index / seeds));
+  const ordered = [...stops].sort((a, b) => a - b);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const a = ordered[index - 1]!, b = ordered[index]!;
     subdivide(evaluate(a), evaluate(b), a, b, 0);
   }
 
@@ -162,5 +246,7 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
   flush();
   const diagnostics = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([code, count]) => ({ code, count }));
   const incomplete = diagnostics.some((item) => ["depth-limit", "sample-limit", "segment-limit", "output-limit", "deadline", "unresolved-cell"].includes(item.code));
-  return { samplerVersion: GRAPH2D_SAMPLER_VERSION, segments, samplesEvaluated, converged: !incomplete, diagnostics };
+  return { samplerVersion: GRAPH2D_SAMPLER_VERSION, segments, samplesEvaluated, converged: !incomplete, diagnostics,
+    ...(unresolvedIntervals.length ? { unresolvedIntervals } : {}),
+    ...(unresolvedIntervalsTruncated ? { unresolvedIntervalsTruncated } : {}) };
 };
