@@ -40,6 +40,7 @@ import { GeometryAddObjectCard } from "./components/GeometryAddObjectCard";
 import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
+import "./components/curveWorkspace.css";
 import { GeometryViewportTools, GeometrySelectionReadout, GeometryReferenceReadout } from "./components/GeometryViewportTools";
 import { ViewportOperationPanel, GeometryViewportBooleanPanel, GeometryViewportMirrorPanel, GeometryViewportSectionPanel, GeometryViewportSplitPanel } from "./components/GeometryViewportOperationPanel";
 import {
@@ -12141,6 +12142,8 @@ const App: React.FC = () => {
   const [curveViewerResetToken, setCurveViewerResetToken] = useState(0);
   const [curveImportedSection, setCurveImportedSection] = useState<CurveImportedSection | null>(null);
   const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"scene" | "gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
+  const [curveDefinitionExpanded, setCurveDefinitionExpanded] = useState<boolean | null>(null);
+  useEffect(() => setCurveDefinitionExpanded(null), [curvePresetId, curveImportedSection]);
   const [curveReportOpen, setCurveReportOpen] = useState(false);
   const [curveReportExpanded, setCurveReportExpanded] = useState(false);
   type CurveInspectorTab = "object" | "result" | "probe" | "diagnostics" | "sampling" | "dependencies" | "backend" | "history";
@@ -91011,7 +91014,8 @@ case "mobius":
               )}
             </>
           ) : mode === "curves" ? (
-            <div style={{ ...styles.group, ...styles.groupWide, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div className="curve-sampling-bar" role="group" aria-label="Curve sampling and frames"
+              style={{ ...styles.group, gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               {activeSceneCurve&&<strong style={{fontSize:12}}>{activeSceneCurve.name}</strong>}
               {!activeSceneCurve&&<>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
@@ -100818,7 +100822,7 @@ case "mobius":
             onSelectionCommit={commitGraph2DSelection}
             onUndo={undoGraph2DViewport} onRedo={redoGraph2DViewport} />
         ) : mode === "curves" ? (
-          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", alignItems: "stretch" }}>
+          <div className="curve-workspace" style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "row", alignItems: "stretch" }}>
             <div style={{ ...styles.panelLeft, width: leftWidth, display: activeDockLayout.leftCollapsed || activeDockLayout.viewerMaximized ? "none" : undefined }}>
               <section>
                 <h2 style={styles.h2}>Curve Core</h2>
@@ -101043,7 +101047,7 @@ case "mobius":
 
             {!activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized && <div onMouseDown={startDragLeft} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />}
 
-            <div style={{ flex: 1, minHeight: 0 }}>
+            <div className="curve-stage-container" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
               <div
                 data-testid="main-viewer"
                 ref={curvesSceneCaptureRef}
@@ -101060,17 +101064,12 @@ case "mobius":
                   ...viewerTouchContainmentStyle,
                 }}
               >
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: activeSceneCurve ? "minmax(0, 1fr)" : "minmax(320px, 460px) minmax(0, 1fr)",
-                    gap: 10,
-                    height: "100%",
-                    minHeight: 0,
-                  }}
-                >
+                <div className="curve-stage" data-scene={!!activeSceneCurve}>
                   {!activeSceneCurve && (
                   <div
+                    className="curve-definition-card"
+                    data-expanded={curveDefinitionExpanded ?? (activeCurveIsCustom || curveActiveIsImported)}
+                    id="curve-stage-definition"
                     style={{
                       borderRadius: 10,
                       background: "#fff",
@@ -101240,7 +101239,7 @@ case "mobius":
                   </div>
 
                   )}
-                  <div
+                  <div className="curve-viewport-card"
                     style={{
                       borderRadius: 10,
                       background: "#fff",
@@ -101250,12 +101249,18 @@ case "mobius":
                       minHeight: 0,
                       display: "grid",
                       gridTemplateRows: curveHasCurrentAnalysisPreset
-                        ? "auto auto minmax(280px, 1fr) auto auto"
-                        : "auto minmax(280px, 1fr) auto auto",
+                        ? "auto auto auto minmax(280px, 1fr) auto auto"
+                        : "auto auto minmax(280px, 1fr) auto auto",
                       gap: 10,
                     }}
                   >
                     <div data-testid="curve-viewport-display-controls" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
+                      {!activeSceneCurve && <button type="button" className="curve-definition-toggle"
+                        aria-expanded={curveDefinitionExpanded ?? (activeCurveIsCustom || curveActiveIsImported)}
+                        aria-controls="curve-stage-definition"
+                        onClick={() => setCurveDefinitionExpanded(value => !(value ?? (activeCurveIsCustom || curveActiveIsImported)))}>
+                        {curveActiveIsImported ? "Source" : "Equations"}
+                      </button>}
                       {activeSceneCurve&&<strong data-testid="curve-scene-active-caption" style={{flexBasis:"100%"}}>{activeSceneCurve.name} · {activeSceneCurve.definition.representation} · r{activeSceneCurve.definition.identity.curveRevision}</strong>}
                       <button type="button" data-testid="curve-open-reports" aria-haspopup="dialog" onClick={() => setCurveReportOpen(true)}>Reports ↗</button>
                       <strong>Display</strong>
@@ -101379,6 +101384,7 @@ case "mobius":
                       </div>
                       <input
                         type="range"
+                        aria-label="Curve probe position"
                         min={0}
                         max={1}
                         step={0.001}
