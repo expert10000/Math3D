@@ -9,11 +9,21 @@ Working branch `astra/professional-modules-20261224`. The starting remote revisi
 * `e3c73a226` requires complete intersection coverage for Mesh health and separates candidate pairs from confirmed intersections.
 * `440a87c08` preserves the live Curves viewport on narrow docks. `cff589fa9` sends station profiles to Graph and links exact samples back to the source during the current session.
 * `e32400aea` adds background Mesh study calculations with indexed topology, curvature, previews, sections and bounded native solid checks.
+* `e323881a9` adds the guided Curves and Graph viewers, JSON reports, full workspace controls and Geometry analysis shortcut. `001c730ef` withholds integrals over unresolved plot coverage.
+* `8874a639b` adds original-vertex probes and discrete turns by arc length for recorded sections.
+* `4d863ec6d` connects Mesh studies to the active dataset. Returning from a saved Geometry copy bypasses automatic conversion of that copy once. Selecting another object retains the ordinary conversion path.
 
 ## Verification
 
 On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh Analyze passed 59, and the study suite passed 163. Tests overlap between runs. The Torus, clean sphere, Fandisk, Stanford Bunny and open-boundary Mesh cases ran in Electron. The geodesic case used the locally installed CGAL helper through `MATH3D_CGAL_GEODESIC_EXE`.
 
+## Continuation verification
+
+* `npm.cmd run build:core` built the desktop app. The renderer TypeScript project passed with `--noEmit`. Vite still warns about large chunks.
+* The targeted scientific run passed 199 tests across 14 files, including 165 study tests. `npm.cmd run check:kernel:boundaries` found no violations.
+* Electron passed all five cases in `tests/e2e/professional-modules.spec.ts` and the Geometry sphere return case in `tests/e2e/mesh-analyze-science.spec.ts:103` combined. The report checks read the generated download blobs before OS file selection.
+* The icosphere started with 162 vertices and 320 faces. The refinement preview had 171 vertices and 338 faces. Returning from the detached copy preserved the initial counts and source fingerprint. The sampled circle sweep passed the genus-one and polygonal-volume checks before a section was transferred to Curves.
+
 ## Remaining checks
 
-Exercise the guided study controls, report downloads, handoffs and undo in Electron. Verify the current build and type checks after integration. Cross-session source links and live optional provider sessions still need separate qualification.
+Verify Geometry undo and redo across project reopen, cross-session station links, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. Detached geometry copies omit UVs. The complete desktop and web regression matrices remain outside this targeted run.
