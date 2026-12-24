@@ -108,3 +108,14 @@ it("GC-187–192 GUX-133–138 exports segment lengths and verifies contour prov
   p.result.report.segments[0].faces = [100];
   expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
 });
+it("GC-193–198 GUX-139–144 restores a profile sample and rejects a changed interval count", () => {
+  const v = runMeshStudy(exampleBox(), { mode: "AreaProfile", source: 0, target: 1, intervals: 8 });
+  v.selection = { series: 2, trace: 0, point: 5 };
+  expect(graphRows(seriesFor(v.result)[2]).at(-1)?.y).toBe(1);
+  expect(meshStudyCsv(v)).toContain("intervals,component_area,constant_area");
+  const raw = saveMeshStudy(v);
+  expect(replayMeshStudy(raw)).toEqual(v);
+  const p = JSON.parse(raw).payload;
+  p.recipe.intervals = 12;
+  expect(() => replayMeshStudy(packStudy(p))).toThrow(/differs/);
+});

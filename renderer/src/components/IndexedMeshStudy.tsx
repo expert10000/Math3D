@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { fieldPolygons } from "../graph2d/fieldClip";
 import { meshGeometryFrame } from "@math3d/core";
 import { planeDownload } from "../graph2d/PlaneActions";
 import {
@@ -18,6 +19,22 @@ import { publishStudy, useStudy, type StudyProps } from "./SolidStudyPanel";
 import WorkerFactory from "../workers/meshStudyWorker.ts?worker&inline";
 
 function Summary({ result }: { result: Result }) {
+  if (result.mode === "AreaProfile") {
+    const r = result.report;
+    return (
+      <>
+        <p data-testid="area-profile">
+          Surface area {r.total.toPrecision(7)} u² · {r.samples.length} levels · {r.excludedFaces} unpinned
+          faces excluded
+        </p>
+        <small>
+          Start pin 0 V · end pin 1 V. The profile spans {r.min.toPrecision(5)} to {r.max.toPrecision(5)} V.{" "}
+          {r.flatFaces} constant faces cover {r.flatArea.toPrecision(5)} u². Thresholds include equality.
+        </small>
+      </>
+    );
+  }
+
   if (result.mode === "Contour") {
     const r = result.report;
     return (
@@ -227,6 +244,30 @@ function Summary({ result }: { result: Result }) {
     </>
   );
 }
+function AreaOverlay({ study, p }: { study: MeshStudy; p: number[][] }) {
+  const { result, mesh, selection } = study;
+  if (result.mode !== "AreaProfile" || selection.series === 4) return null;
+  const r = result.report,
+    s = r.samples[selection.point];
+  const potential = new Map(r.ids.map((id, i) => [id, r.potential[i]]));
+  const polygons =
+    selection.series === 3
+      ? fieldPolygons(mesh.indices, p, r, s.level).filter((poly) =>
+          mesh.indices.slice(3 * poly.face, 3 * poly.face + 3).every((i) => potential.get(i) === s.level),
+        )
+      : selection.series === 1
+        ? fieldPolygons(mesh.indices, p, r, r.max, s.level)
+        : fieldPolygons(mesh.indices, p, r, s.level);
+  return (
+    <g data-testid="area-overlay" fill="#0d9488" fillOpacity=".48">
+      {polygons.map((poly) => (
+        <polygon key={poly.face} points={poly.points}>
+          <title>Face {poly.face}</title>
+        </polygon>
+      ))}
+    </g>
+  );
+}
 function ContourOverlay({
   study,
   p,
@@ -332,6 +373,7 @@ function Projection({
         viewBox="0 0 320 260"
         style={{ width: "100%", maxHeight: 270 }}
       >
+        <AreaOverlay study={study} p={p} />
         <path d={wire} fill="none" stroke="currentColor" opacity=".28" strokeWidth=".8" />
         {path.length > 0 && (
           <polyline
@@ -363,6 +405,16 @@ function Projection({
           </circle>
         ))}
       </svg>
+      {study.result.mode === "AreaProfile" && !series.vertex && (
+        <p data-testid="area-level">
+          Level {study.result.report.samples[selected].level.toPrecision(6)} V · shaded area{" "}
+          {(
+            (series.points[selected].value ?? 0) *
+            (study.selection.series === 2 ? study.result.report.total : 1)
+          ).toPrecision(7)}{" "}
+          u²
+        </p>
+      )}
       {study.result.mode === "Contour" && study.selection.series === 1 && (
         <p data-testid="contour-face">
           Segment {selected} · faces {study.result.report.segments[selected].faces.join(", ")}
@@ -442,6 +494,7 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
     [to, setTo] = useState("1");
   const [factor, setFactor] = useState("1");
   const [level, setContour] = useState("0.5");
+  const [intervals, setAreaProfile] = useState("16");
   const vertexPair = { source: from === "" ? NaN : Number(from), target: to === "" ? NaN : Number(to) };
   const run = (file?: File) =>
     start(
@@ -451,22 +504,25 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
         locked,
         file,
         recipe:
-          mode === "Contour"
-            ? { mode, ...vertexPair, level: level === "" ? NaN : Number(level) }
-            : mode === "Distance"
-              ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
-              : mode === "Path" || mode === "Harmonic"
-                ? { mode, ...vertexPair }
-                : mode === "Heat"
-                  ? {
-                      mode,
-                      source: impulse === "" ? NaN : Number(impulse),
-                      time: time === "" ? NaN : Number(time),
-                    }
-                  : { mode },
+          mode === "AreaProfile"
+            ? { mode, ...vertexPair, intervals: intervals === "" ? NaN : Number(intervals) }
+            : mode === "Contour"
+              ? { mode, ...vertexPair, level: level === "" ? NaN : Number(level) }
+              : mode === "Distance"
+                ? { mode, ...vertexPair, factor: factor === "" ? NaN : Number(factor) }
+                : mode === "Path" || mode === "Harmonic"
+                  ? { mode, ...vertexPair }
+                  : mode === "Heat"
+                    ? {
+                        mode,
+                        source: impulse === "" ? NaN : Number(impulse),
+                        time: time === "" ? NaN : Number(time),
+                      }
+                    : { mode },
       },
       (v) => {
         choose(v.recipe.mode);
+        if (v.recipe.mode === "AreaProfile") setAreaProfile(String(v.recipe.intervals));
         if (v.recipe.mode === "Contour") setContour(String(v.recipe.level));
         if (v.recipe.mode === "Distance") setFactor(String(v.recipe.factor));
         if ("target" in v.recipe) {
@@ -505,15 +561,37 @@ export function IndexedMeshStudy({ source, locked, commit }: StudyProps) {
             }}
           >
             {modes.map((m) => (
-              <option key={m}>{m}</option>
+              <option key={m} value={m}>
+                {m === "AreaProfile" ? "Area profile" : m}
+              </option>
             ))}
           </select>
         </label>
-        {(mode === "Path" || mode === "Harmonic" || mode === "Distance" || mode === "Contour") && (
+        {(mode === "Path" ||
+          mode === "Harmonic" ||
+          mode === "Distance" ||
+          mode === "AreaProfile" ||
+          mode === "Contour") && (
           <fieldset disabled={busy}>
             <legend>
               {mode === "Harmonic" ? "Start at 0 V · end at 1 V" : "Endpoints · zero-based vertex IDs"}
             </legend>
+            {mode === "AreaProfile" && (
+              <label>
+                Profile intervals{" "}
+                <input
+                  type="number"
+                  min="2"
+                  max="128"
+                  step="1"
+                  value={intervals}
+                  onChange={(e) => {
+                    reset();
+                    setAreaProfile(e.target.value);
+                  }}
+                />
+              </label>
+            )}
             {mode === "Contour" && (
               <label>
                 Contour level (V){" "}

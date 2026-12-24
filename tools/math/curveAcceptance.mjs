@@ -83,6 +83,7 @@ run("native", "renderer", [
     "src/math/meshHomology.test.ts",
     "src/math/discreteSurface.test.ts",
     "src/math/meshHeat.test.ts",
+    "src/math/meshAreaProfile.test.ts",
     "src/math/meshContour.test.ts",
     "src/math/meshDistance.test.ts",
     "src/math/meshHarmonic.test.ts",

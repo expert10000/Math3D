@@ -23,6 +23,17 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 Use **Graph → Study → Sections → Closed mesh volume check → Box → Indexed mesh studies → Contour**. With pins 0 and 1 at 0 and 1 V, select 0.35 V. The loop contains five segments. Choose the segment series to inspect a source face. Values are compared on the computed piecewise-linear field. A full face exactly at the requested level has area, so the total contour length is withheld.
 
+### B18 · Surface area by harmonic level
+
+| Milestones | Implementation and acceptance |
+|---|---|
+| MK-N199–202 | Integrate a piecewise-linear field on each triangle using similar triangles. Include flat faces at equality, exclude unpinned components and verify that area scales quadratically with length. |
+| MK-I182–185 | Choose 2–128 intervals, inspect the range including overshoot, clip the projected mesh at the selected threshold and report excluded faces. |
+| GC-193–198 | Plot area at or below the threshold, complementary area, fraction, area at equality and potential. Select levels, publish series and export component area and interval count. |
+| GUX-139–144 | Preserve pin order, interval count and threshold index. Recompute the profile and its overlay offline and reject changed sampling settings. |
+
+Select **Area profile** on the box with pins 0 and 1 and eight intervals. Expect nine levels and total area 52 u². The triangles are clipped at the selected potential, including values equal to the threshold in the lower region. The reported area uses the original 3D triangle geometry. A flat face contributes its entire area at one level.
+
 ## B14–B16 integration
 
 **B14 → B15 → B16**. The following studies extend the indexed mesh inspector in Graph and Kernel Lab. B14 measures edge routes, B15 solves for a harmonic field and B16 estimates surface distance. Each study uses the same zero-based vertex IDs and mesh units. Keep one integration PR active at a time.
@@ -321,6 +332,7 @@ These studies landed in B05–B10. Live external engines and installed devices r
 | MK-N187–190 · MK-I170–173 · GC-175–180 · GUX-121–126 (B15) | Harmonic potentials | Verify pinned values, free residual, flux balance and conductance. |
 | MK-N191–194 · MK-I174–177 · GC-181–186 · GUX-127–132 (B16) | Heat-method surface distance | Verify scaling, solver residuals, disconnected targets and comparison bounds. |
 | MK-N195–198 · MK-I178–181 · GC-187–192 · GUX-133–138 (B17) | Harmonic contours | Verify edge ownership, connected loops, isolated points and plateaus. |
+| MK-N199–202 · MK-I182–185 · GC-193–198 · GUX-139–144 (B18) | Sublevel area | Verify complementary area, exact flat levels, scale and linked clipping. |
 
 ## Kernel foundations
 
