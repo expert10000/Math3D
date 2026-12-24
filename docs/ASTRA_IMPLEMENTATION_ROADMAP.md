@@ -13,6 +13,29 @@ Direct Responses API audit on `e20b4f5345f7f79d578a45465ef6a2f9fcff9c12` returne
 
 These supersede the **ordering**, not original acceptance obligations. Avoid duplicating existing algorithms or creating parallel viewers.
 
+## User-approved full professional program — all three modules
+
+The primary assignment is now **professional review, enhancement, extension, end-to-end flows and studies, and UI polish of Mesh, Graph and Curves**, not a single health fix. Use the existing AP-01–AP-24 brief in [ASTRA_PROFESSIONAL_MODULES.md](ASTRA_PROFESSIONAL_MODULES.md), inspect the actual source and running application where available, supersede the ordering with the agent's own prioritized roadmap, and implement meaningful vertical slices across all three modules. Preserve existing Native Kernel, command language, optional providers, Guided/Full workspaces, document/evidence model and B-series navigation.
+
+Deliver scientific capability plus usable study/workflow and polished UI in **each** module:
+- Mesh: topology, diagnostics/repair/refinement, curvature/geodesic/quality fields, linked issue selection and before/after study.
+- Graph: adaptive/dependency-aware plotting, discontinuities, Function Inspector, parameters/ODE/vector fields, linked plots/tables/selection, numerical study.
+- Curves: arc length, differential fields and frames, contact/continuity/editing, linked parameter plots and 3D overlays, circle/helix/cusp study.
+- Integration: Geometry→Mesh→Analysis→Graph and Curve→Mesh→Analysis→Graph, source-linked selection, native commands, provider provenance, persistence, reproducibility, responsive UI/performance.
+
+Aim for 12–24 meaningful implementation commits where warranted, not a mechanical commit quota. Each slice must have actual code, relevant numerical/reference fixtures, targeted tests and reviewed evidence; document already implemented features instead of duplicating them. Save cumulative commit patches and progress after every stage. Do not spend the whole session planning. Mark unavailable GUI or installed-platform checks NOT_RUN. The session can exhaust budget before all tasks are complete; prefer useful complete increments in all three modules.
+
+One command starts the broad autonomous program after confirming current promotional credit balance and expiry:
+
+```powershell
+cd C:\Math3D-Astra
+git pull --ff-only
+python scripts/astra_managed_agent.py plan --phase professional --budget-usd 60
+python scripts/astra_managed_agent.py start --phase professional --budget-usd 60
+```
+
+The $60 is a proposed server-side session spending limit, not a guaranteed cost or completion promise. Keep the remaining credit for follow-up qualification and monitor live Usage. If a managed session already exists, do not create a duplicate; after the current turn finishes, use `budget --budget-usd 60` and `next --phase professional` in the same session.
+
 ## AP-03a execution
 Read agent.md/nearest AGENTS.md, current roadmap, and actual meshHealth producers, `meshQualityReport`, `meshAnalysisKernelBridge`, health state/blocker and consumer usages. Classify decisions as surface operations, repair/refinement, solid-specific computation, or positive verified claim. Use a valid indexed tetrahedron as positive control. Regression cases: unchecked, incomplete, truncated, undocumented missing completeness, suspected intersections, open/nonmanifold. Keep supported surface inspection; never imply closed-solid qualification without evidence. If no unsafe consumer exists, record that and test applicable contracts rather than manufacturing a production fix.
 
@@ -24,7 +47,7 @@ Use `scripts/astra_managed_agent.py`, a thin client of the official OpenAI manag
 
 Use an API key from the linked credited project. Ensure it has `api.agents.read`, `api.agents.write`, and `api.responses.write`. The subscription promotion covers Agents API usage and OpenAI-hosted sandboxes; API-key Codex usage is excluded. Confirm live balance and expiry, and account for charges including provisioning. Session spending control is best effort, may lag, and can be exceeded; monitor Usage. No credit balance or permission has been checked by the author.
 
-PowerShell from the dedicated clean checkout:
+Optional narrow diagnostic phase (not the default professional program): PowerShell from the dedicated clean checkout:
 
 ```powershell
 cd C:\Math3D-Astra
