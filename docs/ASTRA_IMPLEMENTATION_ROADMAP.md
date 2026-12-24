@@ -16,19 +16,41 @@ These supersede the **ordering**, not original acceptance obligations. Avoid dup
 ## AP-03a execution
 Read agent.md/nearest AGENTS.md, current roadmap, and actual meshHealth producers, `meshQualityReport`, `meshAnalysisKernelBridge`, health state/blocker and consumer usages. Classify decisions as surface operations, repair/refinement, solid-specific computation, or positive verified claim. Use a valid indexed tetrahedron as positive control. Regression cases: unchecked, incomplete, truncated, undocumented missing completeness, suspected intersections, open/nonmanifold. Keep supported surface inspection; never imply closed-solid qualification without evidence. If no unsafe consumer exists, record that and test applicable contracts rather than manufacturing a production fix.
 
-## Direct Responses API local agent (first live multi-turn pilot)
-Prerequisites: actual promotional grant deduction verified in credited organization, dedicated clean local branch, Node version pinned by .node-version, locked dependencies (root and renderer). No Codex API-key authentication; that grant excludes Codex. The runner uses direct Responses API function calling, not Codex. It must not be treated as an operating-system sandbox: fixed npm gates run repository code locally; use an isolated non-admin checkout with no unrelated data or credentials. Read-only dry run first:
+## Managed Agents API — preferred implementation route
+
+The first custom Responses pilot incurred an estimated USD 0.4387 over eight requests and stopped on its tool limit without edits. Do not restart that obsolete AP-03a runner. The existing Mesh baseline passed 55/55 on the user's Windows checkout after installing dependencies.
+
+Use `scripts/astra_managed_agent.py`, a thin client of the official OpenAI managed Agents API, not a local agent/tool loop. The service supplies the coding harness, shell, file editing, context compaction and session continuity. The script creates an isolated large Linux sandbox, shallow-clones the **public** Math3D Astra branch at the exact local HEAD, verifies the roadmap, prohibits authenticated Git pushing, verifies the returned `gpt-6.3-astra` and `reasoning.effort=xhigh`, and requires the server to confirm a finite session spend limit. There is no custom per-request tool quota. The hosted sandbox executes repository code, is restricted to package/source domains, and receives no project API key or GitHub token. The user controls transfer of reviewed code to their local repository.
+
+Use an API key from the linked credited project. Ensure it has `api.agents.read`, `api.agents.write`, and `api.responses.write`. The subscription promotion covers Agents API usage and OpenAI-hosted sandboxes; API-key Codex usage is excluded. Confirm live balance and expiry, and account for charges including provisioning. Session spending control is best effort, may lag, and can be exceeded; monitor Usage. No credit balance or permission has been checked by the author.
+
+PowerShell from the dedicated clean checkout:
+
 ```powershell
+cd C:\Math3D-Astra
 git pull --ff-only
-node --version
-npm ci
-npm --prefix renderer ci
-python scripts/astra_ap03a_agent.py
-python scripts/astra_ap03a_agent.py --execute --budget-usd 5
+python scripts/astra_managed_agent.py plan --budget-usd 10
+python scripts/astra_managed_agent.py start --phase mesh --budget-usd 10
 ```
-Only run installs if this isolated checkout is not already prepared. The runner performs the existing Mesh unit baseline before the first billable request; stop on baseline failure. Requires a valid project API key (hidden input or OPENAI_API_KEY, never source). It reads tracked source, literal search, exact scoped TS/TSX edits (max six files), new test creation, fixed npm gates, and diff inspection. All tool results are returned in a bounded stateless function-calling loop. Max 18 API requests, 45 tool calls, 6,000 output tokens per call; 200 KB serialized request limit and conservative next-request spending reservation. Budget is a planning stop, not a provider-enforced charge cap. Recheck Usage after timeout or interrupted outcome before retrying. No automatic retries. If budget/tool limit interrupts work, keep changes and review with the coordinator; no automatic restart on dirty checkout.
 
-Results: adjacent `Math3D-Astra-AP03a-evidence` folder, model report, receipt, full local gate logs, changes.diff, git-status.txt. Untracked tests are listed in Git status but not in changes.diff. No auto-commit or push. User reviews and stages exact scoped changes after qualification. Run GUI and installed qualification separately (NOT_RUN in runner). Build commands do not equal interactive UI testing. All five gates should pass after last edit for scoped qualification. Never merge into main until reviewed.
+The plan performs no API calls. Start opens a managed sandbox and submits the Mesh implementation task only after the configured model, budget and cloned workspace are confirmed. If a valid key is not already exported, the client prompts for it without echo. Keep keys out of Git and chat. No automatic retry of session creation. Session ID and request metadata are saved next to the repository in `Math3D-Astra-Managed-Astra-evidence/session.json`. Closing the terminal does not cancel the cloud agent.
 
-## Pilot validation
-Python compilation, dry run without network, blocked path traversal/out-of-scope write, mock Responses tool-call loop and exactly scoped edit, cost calculation with cache writes, and local receipt verified on synthetic repository. No paid call, real Math3D edit or runtime test was made by the harness author. Initial live tool-call run remains unverified.
+Once the first stage has delivered an actual patch, review `report.md`, `base.txt`, `changes.patch`, gate logs, and any separate unqualified `wip.diff` in the turn evidence directory. Reuse the same session for Graph and Curve; do not launch a new one per phase:
+
+```powershell
+python scripts/astra_managed_agent.py status
+python scripts/astra_managed_agent.py watch
+python scripts/astra_managed_agent.py collect
+python scripts/astra_managed_agent.py next --phase graph
+python scripts/astra_managed_agent.py next --phase curve
+```
+
+If the server pauses on budget, inspect status and increase the **total cumulative** limit only with user approval, e.g. `python scripts/astra_managed_agent.py budget --budget-usd 30`, then watch for resumed work before sending input. `cancel` explicitly requests cancellation; it may abandon unpublished output. `recover` locates an uncertain initial session using saved request metadata without starting a duplicate. `close` deletes the cloud session only after confirmation and artifact collection. Do not delete the session before saving usage and required artifacts.
+
+Each qualified stage uses local sandbox commits and writes a cumulative `git format-patch --binary --stdout BASE..HEAD` to `/workspace/outputs/changes.patch`; artifacts publish after completed turns. Transfer only after checking pinned base, exact changes, new tests and actual gates. Apply the latest cumulative patch once, not every cumulative patch in sequence. Do not push main. Windows installed-app and interactive GUI qualification remain separate; Linux builds alone do not establish them.
+
+Official references: [Agents API](https://developers.openai.com/api/docs/guides/agents-api/overview), [hosted sandboxes](https://developers.openai.com/api/docs/guides/agents-api/environments/openai-hosted), [session spending control](https://developers.openai.com/api/docs/guides/agents-api/sessions/manage#set-a-session-budget), [credit coverage](https://developers.openai.com/api/docs/guides/chatgpt-api-credits#what-the-credits-cover).
+
+## Validation status
+
+The managed client compiles and passed synthetic, no-network tests for the exact configured model/effort, finite server budget, pinned clone, no-API plan, single session creation, idempotent task submission, completed-turn artifact transfer and duplicate-session/unsupported-budget guards. The real Agents API sandbox has not been started yet; project permissions, clone, dependency installation, Linux tests and actual billing remain unverified. No paid Agents API request was made by the coordinator. 
