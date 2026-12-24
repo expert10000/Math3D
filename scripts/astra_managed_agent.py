@@ -53,6 +53,60 @@ After EACH milestone and before ending, publish usable files under /workspace/ou
 Do not end with planning alone. Preserve completed changes even if later tests
 or stages are blocked. No automatic push and no credentials in the sandbox."""
 PHASES = {
+    "professional": """FULL PROFESSIONAL MATH3D PROGRAM: Mesh, Graph and Curves.
+Read docs/ASTRA_PROFESSIONAL_MODULES.md (AP-01–AP-24), the revised implementation
+roadmap, current docs/ROADMAP.md and the actual application. Review current
+functionality, algorithms, existing studies, guided/full viewers, command routes,
+interoperability, UI and performance. Build and launch the app where possible;
+inspect the running web interface, use existing browser/e2e facilities if
+available, and document unavailable GUI evidence. Make your own prioritized
+implementation roadmap based on actual gaps, not just the earlier proposal.
+Then IMPLEMENT autonomously across ALL THREE modules. Do not stop at an audit,
+a roadmap, or AP-03a. Keep planning compact and immediately begin real changes.
+
+Mesh: improve robust topology and quality, diagnostics and repair preview,
+selection-aware editing/refinement, curvature/geodesic/field and convergence
+analysis, before/after comparison, interactive histogram and issue overlays.
+Extend existing guided and full Mesh viewers, native/optional-backend evidence,
+progress/cancel, undo, report/export. Deliver at least one integrated Mesh
+Study/flow using actual source geometry and quantitative before/after evidence.
+
+Graph: strengthen domain-aware adaptive 2D plotting, poles/cusps/implicit and
+parametric behavior, Function Inspector, derivatives/integrals/extrema/root
+analysis, parameter studies and ODE/vector-field exploration. Improve linked
+plots/tables/probes, precise selection, axes/units, layouts, compare and export.
+Deliver at least one useful integrated Graph Study/flow with reproducible data,
+not a disconnected demo or another duplicate viewer.
+
+Curves: improve analytic/parametric/spline/recorded curve authoring/validation,
+arc length and reparameterization, curvature/torsion/Frenet/transport frames,
+intersections/contact/closest approach, fit and editing diagnostics. Polish linked
+3D curve, t/s plots, frame/marker overlays, branch and study navigation. Deliver
+at least one integrated Curve Study/flow with circle/helix/cusp reference cases.
+
+Integration: extend existing B-series study/navigation architecture rather than
+fork it. Support real end-to-end Geometry→Mesh→Analysis→Graph and
+Curve→Mesh→Analysis→Graph handoffs where compatible. Link 2D/3D selection,
+source IDs, units, provenance, native commands, optional Wolfram/Sage/VTK/CGAL,
+save/reopen, stale-result detection, cancellation and non-destructive undo.
+Polish consistency of Guided/Full workspaces, toolstrips, inspectors, responsive
+layout, labels, empty/loading/error states, accessibility and performance.
+No visual redesign of unrelated modules; preserve existing scene and command language.
+
+Work in tested vertical slices: first deliver a meaningful scientific capability
+AND a visible study/workflow improvement in each module, then deepen and integrate.
+Use 12–24 logically scoped commits as a target if justified by actual gaps, not
+a quota. Record pre/post numerical fixtures and targeted UI/unit tests; use
+the real app and screenshots if available, verify the built web app, run
+typecheck, kernel boundaries, core/web builds and applicable tests.
+Mark already-implemented capabilities as existing, extend rather than duplicate.
+Maintain docs/ASTRA_PROFESSIONAL_PROGRESS.md with your own revised roadmap,
+actual commits/fixtures/tests, known remaining work and qualification. Commit
+each completed slice and update the code patch and evidence BEFORE starting the
+next. If resources become limiting, prioritize complete user-visible improvements
+in all three modules over exhaustive analysis; keep qualified commits and
+explicitly list incomplete items. Do not push or merge. End with production
+changes, tests, flows/studies, evidence, and a cumulative patch—not a prose plan.""",
     "mesh": """Implement AP-03a in the real Mesh module. Prior source investigation
 found a potential completeness mismatch in renderer/src/mesh/meshHealth.ts
 deriveMeshHealthState and getMeshHealthBlockers, and existing tests in
