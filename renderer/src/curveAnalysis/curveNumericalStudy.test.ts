@@ -37,6 +37,42 @@ const self = (input: ReturnType<typeof recorded>) => {
 };
 
 describe("Curve laboratory worker", () => {
+    it("finds the closest points of a narrow 3D recorded feature without sampling away its tip", () => {
+        const spike = recorded("Spike", Array.from({ length: 1025 }, (_, i) => [i, i === 1 ? 2 : 0, 0]), false, 3);
+        const probe = recorded("Probe", [[.5, 2, .003], [1.5, 2, .003]], false, 3);
+        const result = executeCurveNumericalStudy({
+            kind: "contacts", contactMode: "closest", refine: true, tolerance: .004, budget: 65, sources: [spike, probe],
+        });
+        if (result.kind !== "contacts") throw new Error("Expected contact study.");
+        expect(result.study).toMatchObject({ mode: "closest", recordedEdges: true, samplingLimited: false,
+            contacts: [{ kind: "closest", tA: 1 / 1024, tB: .5, residual: .003, iterations: 0 }] });
+        expect(result.requested?.contacts).toEqual(result.study.contacts);
+        const evidence = parseWorkflowEvidence(result.evidence);
+        expect(evidence.settings).toMatchObject({ geometry: "recorded-edges", mode: "closest" });
+        expect(evidence.settings).not.toHaveProperty("budget");
+        expect(evidence.summary).toMatchObject({ "Recorded edges A": 1024, "Recorded edges B": 1,
+            "Within requested tolerance": true, "Within refined tolerance": false });
+    });
+
+    it("keeps smooth and mixed closest studies adaptive, and rejects a missing recorded second path", () => {
+        const a = recorded("Base", [[0, 0], [1, 0]]);
+        const request = { kind: "contacts", contactMode: "closest", refine: false, tolerance: .01, budget: 128 } as const;
+        const result = executeCurveNumericalStudy({ ...request, sources: [a, source("Line", "1")] });
+        expect(result.evidence.settings).toMatchObject({ mode: "closest", budget: 128 });
+        expect(result.evidence.settings).not.toHaveProperty("geometry");
+        const b = recorded("Missing", [[0, 1], [1, 1]]);
+        const missing = { ...b, definition: { ...b.definition, source: { ...b.definition.source, points: [] } } };
+        for (const contactMode of ["pair", "closest"] as const)
+            expect(() => executeCurveNumericalStudy({ ...request, contactMode, sources: [a, missing] }))
+                .toThrow(/stored polyline requires at least two points/);
+    });
+
+    it("compares distances above the square root of the floating-point limit without dropping closer edges", () => {
+        const a = recorded("Path", [[4e160, 0], [3e160, 0], [2e160, 0]]);
+        const b = recorded("Baseline", [[0, -1], [0, 1]]);
+        expect(pair(a, b).study.closest?.residual).toBeCloseTo(2e160);
+    });
+
     it("finds the narrow recorded self-crossing missed by a 65-sample grid", () => {
         const points = [
             ...Array.from({ length: 1025 }, (_, i) => [i, i === 511 ? 2 : 0, 0]),

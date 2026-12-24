@@ -51,7 +51,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onEx
         const entry = scene.entries.find(candidate => candidate.id === id);
         return entry ? [entry] : [];
     });
-    const recordedContacts = mode === "contacts" && contactMode !== "closest" && sources.length === (contactMode === "self" ? 1 : 2)
+    const recordedContacts = mode === "contacts" && sources.length === (contactMode === "self" ? 1 : 2)
         && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
     const key = JSON.stringify(mode === "contacts"
         ? [mode, tolerance, recordedContacts ? null : budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
@@ -122,6 +122,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onEx
     const contactResult = retained?.result.kind === "contacts" ? retained.result : null;
     const contacts = contactResult?.study;
     const requestedContacts = contactResult?.requested;
+    const closestThreshold = (distance: number | null | undefined, threshold: number) =>
+        contacts?.recordedEdges && contacts.mode === "closest" && distance != null
+            ? ` ${contactResult?.evidence.summary["Position unit"] ?? ""} · ${distance <= threshold ? "within" : "above"} tolerance`
+            : "";
     const contactRows = contactRun === "requested" && requestedContacts ? requestedContacts.contacts : contacts?.contacts;
     const splitIndex = inspection && contactResult && selectedContact
         && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
@@ -149,18 +153,22 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onEx
       {!recordedContacts && <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>}
     </>}
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
-      {recordedContacts && <p>{contactMode === "self" ? "Self-intersection analysis compares nonadjacent recorded edges." : "Pair analysis uses the recorded polyline edges."}</p>}
+      {recordedContacts && <p>{contactMode === "closest"
+          ? "Find the shortest 3D distance between recorded edges. Changing tolerance changes only the clearance comparison."
+          : contactMode === "self" ? "Self-intersection analysis compares nonadjacent recorded edges." : "Pair analysis uses the recorded polyline edges."}</p>}
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
       {contacts && contactResult && <>
         {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.contacts.length} candidates
           {" · "}closest distance {requestedContacts.closestDistance?.toPrecision(7) ?? "unavailable"}
+          {closestThreshold(requestedContacts.closestDistance, requestedContacts.tolerance)}
           {" · "}coverage {percent(requestedContacts.coverageA)} / {percent(requestedContacts.coverageB)}
           {!contacts.recordedEdges && <>{" · "}samples {requestedContacts.samplesA} / {requestedContacts.samplesB}{requestedContacts.samplingLimited && " · sampling limited"}</>}</p>}
         <p>{requestedContacts ? "Refined" : "Requested"} tolerance {contacts.tolerance.toPrecision(3)} · {contacts.contacts.length} candidates
           {" · "}closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"}
+          {closestThreshold(contacts.closest?.residual, contacts.tolerance)}
           {" · "}coverage {percent(contacts.coverageA)} / {percent(contacts.coverageB)}
           {contacts.recordedEdges
-              ? <>{" · "}recorded edges {contacts.samplesA - 1}{contacts.mode === "pair" && ` / ${contacts.samplesB - 1}`}</>
+              ? <>{" · "}recorded edges {contacts.samplesA - 1}{contacts.mode !== "self" && ` / ${contacts.samplesB - 1}`}</>
               : <>{" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</>}</p>
         {requestedContacts && <label>Contact run<select value={contactRun} onChange={event => {
             setContactRun(event.target.value === "requested" ? "requested" : "refined");

@@ -62,20 +62,23 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             throw new Error("Choose the active source for self-intersections, or select exactly two sources in order.");
         if (sources.some(s => s.definition.units.position !== sources[0].definition.units.position || s.definition.coordinateSystem !== sources[0].definition.coordinateSystem))
             throw new Error("Contact sources must share position units and coordinates.");
-        const recorded = contactMode !== "closest" && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
+        const recorded = sources.every(({ definition }) => isDirectRecordedPolyline(definition));
         progress(recorded ? "Comparing recorded polyline edges" : "Computing contacts");
         const a = curveFromSceneDefinition(sources[0].definition);
         const b = contactMode === "self" ? a : curveFromSceneDefinition(sources[1].definition);
-        const aPath = recorded ? scenePolylinePath(sources[0].definition) : null;
-        const bPath = recorded && contactMode === "pair" ? scenePolylinePath(sources[1].definition) : null;
+        const paths = recorded ? sources.map(({ definition }) => scenePolylinePath(definition)) : null;
         const analyze = (target: number) => {
-            if (!aPath) return analyzeCurveContacts(a, b, { mode: contactMode, tolerance: target, budget });
-            return bPath ? analyzeRecordedPairContacts(a, b, aPath, bPath, target)
-                : analyzeRecordedSelfContacts(a, aPath, target);
+            if (!paths) return analyzeCurveContacts(a, b, { mode: contactMode, tolerance: target, budget });
+            return contactMode === "self" ? analyzeRecordedSelfContacts(a, paths[0], target)
+                : analyzeRecordedPairContacts(a, b, paths[0], paths[1], target, contactMode);
         };
         const study = analyze(tolerance);
         if (refine) progress("Checking contacts at one quarter of the tolerance");
-        const fine = refine ? analyze(tolerance / 4) : null;
+        const recordedClosest = study.recordedEdges && study.mode === "closest";
+        // Recorded closest points do not depend on tolerance. Compare the minimum to both
+        // thresholds without running the same potentially million-pair search twice.
+        const fine = !refine ? null : recordedClosest && tolerance / 4 > 0
+            ? { ...study, tolerance: tolerance / 4 } : analyze(tolerance / 4);
         const rows: ReadonlyArray<readonly [string, CurveContactStudy["contacts"][number]]> = [
             ...study.contacts.map(c => ["requested", c] as const),
             ...(fine?.contacts.map(c => ["refined", c] as const) ?? []),
@@ -86,6 +89,10 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             summary: {
                 "Requested candidates": study.contacts.length, "Refined candidates": fine?.contacts.length ?? null,
                 "Requested closest distance": study.closest?.residual ?? null, "Refined closest distance": fine?.closest?.residual ?? null,
+                ...(recordedClosest ? {
+                    "Within requested tolerance": study.closest ? study.closest.residual <= study.tolerance : null,
+                    "Within refined tolerance": fine?.closest ? fine.closest.residual <= fine.tolerance : null,
+                } : {}),
                 "Requested valid coverage A": study.coverageA, "Requested valid coverage B": study.coverageB,
                 "Refined valid coverage A": fine?.coverageA ?? null, "Refined valid coverage B": fine?.coverageB ?? null,
                 ...(recorded ? contactMode === "self" ? { "Recorded edges": study.samplesA - 1 } : {
