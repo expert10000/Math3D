@@ -121,6 +121,7 @@ import { SavedSurfaceModuleFrame, SavedSurfaceModuleSource, SurfaceProjectDock }
 import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
+import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
 import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
@@ -83561,10 +83562,22 @@ case "mobius":
        (geometryObjectRevisionById[step.studyReturn.id]??0)!==step.studyReturn.revision)return null;
     return {id:result.id,meshFlow:step.studyReturn};
   },[savedFlow,programHistory,geometryDatasetMeshObjects,geometrySelectedObjectId,geometryObjectRevisionById]);
+  const detachedCopy = useMemo(() => {
+    const step = programHistory[0], redo = sceneRedoStack.at(-1);
+    const undone = redo?.kind === "command" && redo.step === step;
+    return saveCopyHistory(step, undone, geometryObjects, geometryDatasetMeshObjects, serializeSurfaceMeshData);
+  }, [programHistory, sceneRedoStack, geometryObjects, geometryDatasetMeshObjects]);
+  const createStudyCopy = (id: string, mesh: SurfaceMeshData): GeometryDatasetMeshObject => ({
+    id, name: mesh.label, mesh, visible: true,
+    material: { ...normalizeGeometryMaterial(undefined), color: 0x16877c },
+    transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+  });
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
     results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures,journey:geometryJourneyState,
-    ...(viewerStudies.project.bank.length||viewerStudies.project.outputs.length||savedFlow||meshApply?{viewerStudies:{...viewerStudies.project,meshFlow:savedFlow,meshApply}}:{})}),[meshApply,savedFlow,viewerStudies.project,geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
+    ...(viewerStudies.project.bank.length||viewerStudies.project.outputs.length||savedFlow||meshApply||detachedCopy
+      ? {viewerStudies:{...viewerStudies.project,meshFlow:savedFlow,meshApply,detachedCopy}} : {})}),
+    [detachedCopy,meshApply,savedFlow,viewerStudies.project,geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
     geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById,geometryReportFigures,geometryJourneyState]);
   const geometryKernelSceneSnapshot = useMemo(() => {
     const structuralConstructions = geometryDerivedConstructions.map((entry) =>
@@ -85544,11 +85557,26 @@ case "mobius":
         layout: workspaceDockLayouts.geometry ?? recommendedWorkspaceDockLayout("geometry") };
       geometryKernelAdapterRef.current = geometry;
       setGeometryObjects(seed.objects);
-      setGeometryDatasetMeshObjects(seed.datasetMeshObjects.map((entry) =>
-        deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject)));
+      const datasets = seed.datasetMeshObjects.map(entry =>
+        deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject));
+      setGeometryDatasetMeshObjects(datasets);
+      const history = restoreCopyHistory(savedStudies, seed.objects, datasets, serializeSurfaceMeshData,
+        (id, mesh) => createStudyCopy(id, deserializeSurfaceMeshData(mesh)));
+      detachedStudyCopyRef.current = history && !history.undone ? history.step.after.selectedObjectId : null;
+      // Hydration is not a new operation. Keep its redo available when sceneOperations updates.
+      if (history) knownSceneOperationIdsRef.current.add(history.operationId);
+      setProgramHistory(steps => [
+        ...(history ? [history.step] : []), ...steps.filter(s => s.operation.action !== SAVE_STUDY_COPY),
+      ].slice(0, 32));
+      setSceneRedoStack(stack => [
+        ...stack.filter(r => r.kind !== "command" || r.step.operation.action !== SAVE_STUDY_COPY),
+        ...(history?.undone ? [{ kind: "command" as const, id: history.operationId, step: history.step }] : []),
+      ]);
+      if (history?.undone) setSceneUndoneOperationIds(ids => [...ids, history.operationId]);
       setGeometryLockedObjectIds(new Set());
       setGeometryDerivedConstructions(normalizeGeometryDerivedConstructionsForRestore(seed.constructions));
-      setGeometrySelectedObjectId(study?.layer.sourceId&&[...seed.objects,...seed.datasetMeshObjects].some(object=>object.id===study.layer.sourceId)?study.layer.sourceId:seed.objects[0]?.id ?? seed.datasetMeshObjects[0]?.id ?? null);
+      setGeometrySelectedObjectId(history ? history.step[history.undone ? "before" : "after"].selectedObjectId :
+        study?.layer.sourceId&&[...seed.objects,...seed.datasetMeshObjects].some(object=>object.id===study.layer.sourceId)?study.layer.sourceId:seed.objects[0]?.id ?? seed.datasetMeshObjects[0]?.id ?? null);
       setGeometrySelectedDerivedConstructionId(seed.constructions[0]?.id ?? null);
       setGeometryMultiSelectionSet(createUnifiedSelectionSet([])); setGeometryObjectHistoryById({}); setGeometryConstructionHistory([]);
       setGeometryObjectRevisionById({...seed.datasetRevisions,...study?.revisions}); setGeometryObjectParamDrafts({}); setGeometryProceduralPick(null); setGeometryProceduralHoverPick(null);
@@ -92132,10 +92160,8 @@ case "mobius":
           if (geometryDatasetMeshObjects.length >= 128) throw Error("Keep at most 128 dataset meshes in the project.");
           const mesh = toDetachedMeshData({ ...preview, source: surfaceMeshData.source });
           const id = makeId();
-          const copy: GeometryDatasetMeshObject = { id, name: mesh.label, mesh, visible: true,
-            material: { ...normalizeGeometryMaterial(undefined), color: 0x16877c },
-            transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } };
-          commitViewerEdit("Save Mesh study copy", mesh.label, [...geometryObjects], [copy, ...geometryDatasetMeshObjects], id);
+          const copy = createStudyCopy(id, mesh);
+          commitViewerEdit(SAVE_STUDY_COPY, mesh.label, [...geometryObjects], [copy, ...geometryDatasetMeshObjects], id);
           detachedStudyCopyRef.current = id;
           lastGeometryMeshWorkspaceRef.current = "geometry";
           setGeometryMode("procedural"); setCompletedStudy(null); setGeometrySceneFocus(false);
