@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 
 async function guided(page: Page) {
   await page.getByTestId("open-module-study").click();
@@ -98,6 +98,67 @@ test("Curves links an exact station to Graph and a swept snapshot to Mesh and ba
     expect(record.total).toBeGreaterThan(0);
     expect(record.turning.x.at(-1)).toBeCloseTo(record.total);
     expect(record.turning.locations.at(-1)).toBe(1);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+async function saveAndReopen(page: Page, geometry: boolean) {
+  await page.getByTestId("projects-toggle").click();
+  const panel = page.getByTestId("project-explorer-panel");
+  await panel.getByTestId(geometry ? "project-new-geometry-mesh" : "project-new").click();
+  await panel.getByTestId("project-title").fill("Station recovery");
+  await panel.getByTestId("project-save").click();
+  await expect(panel.getByTestId("project-message")).toContainText("Saved", { timeout: 30000 });
+  await page.reload();
+  await openLastSavedProject(page);
+  await page.getByTestId(geometry ? "workspace-nav-geometry" : "workspace-nav-graphs").click();
+}
+
+test("saved Graph profile returns to the selected curve station after project reopen", async () => {
+  test.setTimeout(120000);
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    const study = await guided(page);
+    await study.getByLabel("Curve source").selectOption("helix3d");
+    await expect(study).toContainText(/Helix/i);
+    await study.getByRole("button", { name: /Plot .* in Graph/ }).click();
+    const link = page.getByTestId("study-profile-return");
+    const sample = link.getByLabel("Linked study sample");
+    await sample.press("Home");
+    await sample.press("ArrowRight");
+    await expect(sample).toHaveValue("1");
+    const reading = await link.getByRole("status").innerText();
+    await saveAndReopen(page, false);
+    await expect(link.getByRole("status")).toHaveText(reading);
+    await expect(sample).toHaveValue("1");
+    await link.getByRole("button", { name: "Show in Curves" }).click();
+    await guided(page);
+    await expect(study).toContainText(/Helix/i);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("saved Geometry can undo and redo a detached Mesh study copy after project reopen", async () => {
+  test.setTimeout(120000);
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
+    await page.getByRole("button", { name: "Mesh presets", exact: true }).first().click();
+    await page.getByTestId("mesh-preset-card-mesh_icosphere").click();
+    const study = await guided(page);
+    await study.getByTestId("study-next").click();
+    await study.getByRole("button", { name: "Save copy in Geometry" }).click();
+    const summary = page.getByTestId("geometry-inspector-summary");
+    await expect(summary).toContainText(/refined/i);
+    await saveAndReopen(page, true);
+    await expect(summary).toContainText(/refined/i);
+    await page.getByTestId("geometry-viewer-undo").click();
+    await expect(summary).not.toContainText(/refined/i);
+    await page.getByTestId("geometry-viewer-redo").click();
+    await expect(summary).toContainText(/refined/i);
   } finally { await closeSurfaceApp(ctx); }
 });
 

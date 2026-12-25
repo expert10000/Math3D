@@ -32,6 +32,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `372b7bdea` published detached copy history. Mesh previews now interpolate UVs on split edges and preserve them on winding repair and compatible joins. Conflicting welded seams and invalid attributes are disclosed in the viewer and report. The focused Mesh run passed 31 tests across four files.
 
+* Continued from `a9f32c412`. Graph can resolve an inactive curve against its saved definition and native document, including recorded Mesh section coordinates and provenance. Two focused recovery tests passed. The Electron Geometry undo and redo case passed. A separate desktop retest covers returning to the helix from Graph.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

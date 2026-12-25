@@ -123,6 +123,7 @@ import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
 import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
+import { curveProfileSource } from "./studies/curveProfileSource";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import type { StudyModule } from "./studies/StudyDialog";
@@ -12697,8 +12698,16 @@ const App: React.FC = () => {
     curveSplineDefinition,
   ]);
   const activeCanonicalCurveDefinition = useMemo(
-    () => activeSceneCurve?.definition ?? adaptCurveDefinition(curveCanonicalAdapterInput),
-    [activeSceneCurve?.definition,curveCanonicalAdapterInput]
+    () => {
+      if (activeSceneCurve) return activeSceneCurve.definition;
+      const definition = adaptCurveDefinition(curveCanonicalAdapterInput);
+      if (curveImportedSection) {
+        const { area, curveLength, createdAt, segmentCount } = curveImportedSection;
+        definition.source = { ...definition.source, settings: { area, curveLength, createdAt, segmentCount } };
+      }
+      return definition;
+    },
+    [activeSceneCurve?.definition,curveCanonicalAdapterInput,curveImportedSection]
   );
   const activeSemanticCurvePick = useMemo(() => {
     if (!curveDifferentialField || !curveDifferentialProbePoint) return null;
@@ -83305,6 +83314,43 @@ case "mobius":
   const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
     ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
   const studyProfileLink = selectedProfile(graph2dDocument);
+  const profileCurve = useMemo(() => {
+    const target = curveProfileSource(studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument);
+    return target?.kind === "preset" && !CURVE_PRESET_BY_ID.has(target.definition.identity.curveId) ? null : target;
+  }, [studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument]);
+  const returnToCurveStation = (location: number) => {
+    if (!profileCurve) return;
+    if (profileCurve.kind !== "active") {
+      const { identity, source, sampling, domain } = profileCurve.definition;
+      const activeId = profileCurve.kind === "scene" ? identity.curveId : null;
+      setCurveAnalysisWorkspaceDocument(state => ({ ...state, scene: { ...state.scene, activeId,
+        selectedIds: activeId && !state.scene.selectedIds.includes(activeId)
+          ? [...state.scene.selectedIds, activeId] : state.scene.selectedIds } }));
+      setRestoredCurveAdapter(null);
+      setCurveDerivedPreviewCurve(null);
+      setCurveImportedSection(profileCurve.kind === "section" ? profileCurve.section : null);
+      if (profileCurve.kind === "preset") {
+        setCurvePresetCategoryFilter("all");
+        setCurvePresetId(identity.curveId);
+        if (CURVE_PRESET_BY_ID.get(identity.curveId)?.kind === "custom" && source.expressions) {
+          setCurveCustomXExpr(source.expressions.x);
+          setCurveCustomYExpr(source.expressions.y);
+          setCurveCustomZExpr(source.expressions.z ?? "0");
+          setCurveCustomTMin(domain.min); setCurveCustomTMax(domain.max); setCurveCustomClosed(domain.closed);
+        }
+        if (sampling.strategy === "adaptive") {
+          setCurveSamplingMode("adaptive");
+          if (sampling.tolerance != null) setCurveAdaptiveTolerance(sampling.tolerance);
+          if (sampling.maximumDepth != null) setCurveAdaptiveMaxDepth(sampling.maximumDepth);
+        } else if (sampling.strategy === "uniform-parameter" && sampling.maximumSamples != null) {
+          setCurveSamplingMode("uniform"); setCurveSampleCount(sampling.maximumSamples);
+        }
+      }
+    }
+    setLinkedCurveProbe(location, "plot");
+    setCurveWorkspaceTab("analysis");
+    setMode("curves");
+  };
   const publishStudyProfile = (profile: LinkedProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
     const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision } : meshFlow.source;
@@ -92201,14 +92247,11 @@ case "mobius":
         key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}
         revisionKey={studyProfileLink.source === "Curves"
-          ? (studyProfileLink.sourceId === activeCanonicalCurveDefinition.identity.curveId ? activeCanonicalCurveDefinition.fingerprint : null)
+          ? profileCurve?.definition.fingerprint ?? null
           : (studyProfileLink.sourceId === meshFlow.source?.id ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
-            setLinkedCurveProbe(location, "plot");
-            setCurveWorkspaceTab("analysis");
-            setCurveInspectorTab("probe");
-            setMode("curves");
+            returnToCurveStation(location);
           } else {
             meshFlow.navigate("analysis");
             meshFlow.choose(location);
