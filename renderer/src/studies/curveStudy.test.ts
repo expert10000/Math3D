@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Curve3D } from "@math3d/core";
-import { curveStudy, curveProfile, recordedStations } from "./curveStudy";
+import { curveStudy, curveProfile, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
 
 test("links section vertices by distance including one closing edge and masks undefined turns", () => {
   const box = recordedStations([[0,0], [2,0], [2,1], [0,1], [0,0]], true);
@@ -25,6 +25,14 @@ test.each([0, .2])("compares analytic circular and helical frames at pitch %s", 
   expect(result.errors!.torsion).toBeLessThan(1e-3);
   expect(result.errors!.length).toBeLessThan(.001);
   expect(result.singular).toHaveLength(0);
+  const profile = integratedCurveProfile(result, "revision", "mm");
+  const factor = 2 * Math.PI / Math.hypot(1, pitch);
+  expect(profile.series[0].values.at(-1)).toBeCloseTo(factor, 2);
+  expect(profile.series[1].values.at(-1)).toBeCloseTo(pitch * factor, 2);
+  const p = result.field.points[45];
+  const quality = frameQuality({ tangent: p.tangent, normal: p.frenetNormal, binormal: p.frenetBinormal });
+  expect(quality?.residual).toBeLessThan(1e-8);
+  expect(quality?.determinant).toBeCloseTo(1);
   expect(result.field.points.every(p => p.frenetDefined)).toBe(true);
   expect(curveStudy(curve, 32).length).toBeLessThan(result.length);
 });
@@ -39,4 +47,6 @@ test("a semicubical cusp creates a gap in both differential series", () => {
   expect(result.singular).toEqual([32]);
   expect(curveProfile(result, "r1", "mm").series.map(s => s.values[32])).toEqual([null, null]);
   expect(result.field.points[32].frenetDefined).toBe(false);
+  expect(integratedCurveProfile(result, "r1", "mm").series[0].values.at(-1)).toBeNull();
+  expect(frameQuality({ normal: null })).toBeNull();
 });

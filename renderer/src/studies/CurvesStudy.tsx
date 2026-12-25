@@ -6,7 +6,7 @@ import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh } from "../curveAnalysis/curveMesh";
 import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { curveProfile, curveStudy, recordedStations } from "./curveStudy";
+import { curveProfile, curveStudy, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
 import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
@@ -16,21 +16,25 @@ const examples = [
   ["circle2d", "Unit circle"], ["helix3d", "Circular helix"], ["semicubicalCusp", "Semicubical cusp"],
   ["lissajous2d", "Lissajous"], ["bezierCubic", "Cubic Bézier"], ["bSplineDemo", "B-spline"],
 ];
-const steps = ["Differential fields", "Frames & contacts", "Sweep"];
+const steps = ["Differential fields", "Frames & contacts", "Sweep", "Arc integrals"];
 const hints = [
   "Move the station or change the sample count. Compare curvature and torsion with the reference where available.",
   "Inspect the moving frame. A zero tangent interrupts transport. Look for possible self-intersections.",
   "Preview the actual triangles, then send a snapshot to Mesh for quality and solid checks.",
+  "Move along the curve by distance and inspect the accumulated curvature and signed torsion at each station.",
 ];
 
-export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, workspace, close, initialStep = 0 }: {
+export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
   initialStep?: number;
+  initialDivisions?: number;
+  geometry: (value: SurfaceMeshData) => void;
   curve: AnyCurve | null; definition: CanonicalCurveDefinition; preset?: string;
   choose: (id: string) => void; probe: number; pick: (u: number) => void;
   publish: (profile: LinkedProfile) => void; mesh: (value: SurfaceMeshData) => void;
   workspace: (tab: "scene" | "definition" | "curvemesh" | "derived") => void; close: () => void;
 }) {
-  const [step, setStep] = useState(initialStep), [divisions, setDivisions] = useState(96);
+  const [step, setStep] = useState(initialStep), [divisions, setDivisions] = useState(initialDivisions);
+  const [frameScale, setFrameScale] = useState(.32), [frameCount, setFrameCount] = useState(12);
   const [frame, setFrame] = useState<"frenet" | "bishop">("bishop");
   const [radius, setRadius] = useState(.08), [sides, setSides] = useState(12);
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
@@ -47,8 +51,8 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     catch (e) { return { error: (e as Error).message }; }
   }, [curve, divisions, preset]);
   const result = study.result, rows = result?.field.points;
-  const profile = useMemo(() => result && curveProfile(result, definition.fingerprint, unit),
-    [result, definition.fingerprint, unit]);
+  const profile = useMemo(() => result && (step === 3 ? integratedCurveProfile : curveProfile)(result, definition.fingerprint, unit),
+    [result, definition.fingerprint, unit, step]);
   const index = rows?.reduce((best, row, i) =>
     Math.abs(row.normalizedParameter - probe) < Math.abs(rows[best].normalizedParameter - probe) ? i : best, 0) ?? 0;
   const point = rows?.[index];
@@ -57,6 +61,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     normal: frame === "bishop" ? row.bishopNormal : row.frenetNormal,
     binormal: frame === "bishop" ? row.bishopBinormal : row.frenetBinormal,
   })), [rows, frame]);
+  const triad = frameQuality(glyphs?.[index]);
   const contacts = useMemo(() => {
     if (step !== 1 || !curve || curve.kind === "polyline") return null;
     try { return { value: analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }) }; }
@@ -109,6 +114,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   return <StudyDialog module="Curves" title="Curve geometry" steps={steps} index={step} change={setStep}
     close={close} hint={hints[step]} report={result && {
       source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,
+      frameQuality: triad, selectedIndex: index, ...(step === 3 && { quadrature: "trapezoids on chord length" }),
       provenance: result.field.provenance, selected: point, profile, singular: result.singular, length: result.length,
       reference: result.reference, absoluteErrors: result.errors, warnings: result.field.warnings,
       selfContacts: contacts?.value, sweep: sweep?.payload?.identity, issue: problem,
@@ -124,6 +130,16 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
         <option value="bishop">Bishop transport</option><option value="frenet">Frenet–Serret</option>
       </select></label>
       {step !== 2 && <label><input type="checkbox" checked={comb} onChange={e => setComb(e.target.checked)} />Curvature comb</label>}
+      {step === 1 && <>
+        <StudyRange label="Frame scale" min={.08} max={1.2} step={.04} value={frameScale} change={setFrameScale} />
+        <StudyRange label="Frame count" min={2} max={32} value={frameCount} change={setFrameCount} />
+      </>}
+      {step === 3 && rows && result && result.length > 0 && <StudyRange label="Distance along curve (%)"
+        min={0} max={100} step={.1} value={Number((100 * rows[index].arcLength / result.length).toFixed(1))}
+        change={value => {
+          const goal = value * result.length / 100;
+          select(rows.reduce((best, p, i) => Math.abs(p.arcLength - goal) < Math.abs(rows[best].arcLength - goal) ? i : best, 0));
+        }} />}
       {step === 1 && <label>Contact tolerance<select value={tolerance} onChange={e => setTolerance(+e.target.value)}>
         {[.001,.0001,.00001,.000001].map(v => <option key={v}>{v}</option>)}
       </select></label>}
@@ -145,8 +161,8 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       <div className="study-canvas">
         {sweep?.value ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.value} colorMode="solid"
           showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
-          closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / 12) === 0)}
-          probeGlyph={glyphs?.[index]} showTangent showNormal showBinormal frameScale={.32} onSelectSample={select}
+          closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / frameCount) === 0)}
+          probeGlyph={glyphs?.[index]} showTangent showNormal showBinormal frameScale={frameScale} onSelectSample={select}
           analysisMarkers={result.singular.map(i => ({ point: result.samples[i], color: 0xc2410c }))}
           curvatureComb={comb ? rows.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : []} />}
       </div>
@@ -155,14 +171,26 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
           ["Source mapping", sweep.payload.correspondence.state]]} />
         <p>{sweep.payload.warnings.join(" ")} The preview has no solid qualification.</p>
         <button className="primary" onClick={() => mesh(sweep.value)}>Open snapshot in Mesh</button>
+        <button onClick={() => {
+          try { geometry(sweep.value); } catch (e) { setError((e as Error).message); }
+        }}>Save sweep in Geometry</button>
       </>}
       {step !== 2 && <>
         <ProfilePlot label="Curve station" profile={profile} index={index} onPick={select} />
+        {step === 3 && <>
+          <Measures values={[["∫ κ ds (rad)", readout(profile.series[0].values[index])],
+            ["∫ τ ds (rad)", readout(profile.series[1].values[index])],
+            ["Total curvature (rad)", readout(profile.series[0].values.at(-1))],
+            ["Total signed torsion (rad)", readout(profile.series[1].values.at(-1))]]} />
+          <p>Trapezoidal estimates use sampled chord lengths. A gap stops the corresponding integral.
+            Increase the interval count to check sensitivity to the grid.</p>
+        </>}
         <p>{result.field.provenance.derivativeSource} derivatives · {rows.length} stations · chord length {readout(result.length)} {unit}.
           {" "}{result.singular.length} singular or invalid stations. Blank values indicate unavailable measurements.</p>
         {result.errors && <p>Maximum absolute error against the {preset === "circle2d" ? "unit circle" : "unit helix with rise 0.2 per radian"} ·
           {" "}κ {readout(result.errors.curvature, 3)} · τ {readout(result.errors.torsion, 3)} · total length {readout(result.errors.length, 3)}</p>}
         {step === 1 && <>
+          {triad && <Measures values={[["Max |FᵀF − I|", readout(triad.residual, 4)], ["det F", readout(triad.determinant)]]} />}
           <h3>Frame at t = {readout(point.t)} · {point.regularity}</h3>
           <table><thead><tr><th>Axis</th><th>x</th><th>y</th><th>z</th></tr></thead><tbody>
             {(["tangent", "normal", "binormal"] as const).map(key => <tr key={key}><th>{key}</th>
@@ -179,7 +207,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
         <div className="study-actions">
           <button className="primary" onClick={() => {
             try { publish({ ...profile, initial: index }); } catch (e) { setError((e as Error).message); }
-          }}>Plot κ and τ in Graph</button>
+          }}>{step === 3 ? "Plot arc integrals in Graph" : "Plot κ and τ in Graph"}</button>
           {result.singular.length > 0 && <button onClick={() => select(result.singular.find(i => i > index) ?? result.singular[0])}>Next singular station</button>}
         </div>
       </>}

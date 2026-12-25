@@ -24,6 +24,8 @@ const curves: GalleryStudy[] = [
     description: "Compare Frenet and Bishop frames, then check the curve for self-contact." },
   { id: "sweep", module: "Curves", step: 2, category: "Surface generation", title: "Tube and ribbon sweeps",
     description: "Choose a moving frame and section size. Inspect the surface and send a snapshot to Mesh." },
+  { id: "arc", module: "Curves", step: 3, category: "Integral geometry", title: "Arc-length integrals",
+    description: "Move along a curve by distance and plot total curvature and accumulated signed torsion in Graph." },
 ];
 const recorded: GalleryStudy[] = [
   { id: "stations", module: "Curves", step: 0, category: "Recorded path", title: "Vertex stations",

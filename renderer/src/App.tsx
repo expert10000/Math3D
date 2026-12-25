@@ -83642,6 +83642,23 @@ case "mobius":
     material: { ...normalizeGeometryMaterial(undefined), color: 0x16877c },
     transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
   });
+  const saveStudyGeometry = (preview: SurfaceMeshData) => {
+    if (geometryDatasetMeshObjects.length >= 128) throw Error("Keep at most 128 dataset meshes in the project.");
+    const mesh = toDetachedMeshData(preview);
+    const id = makeId();
+    const copy = createStudyCopy(id, mesh);
+    commitViewerEdit(SAVE_STUDY_COPY, mesh.label, [...geometryObjects], [copy, ...geometryDatasetMeshObjects], id);
+    detachedStudyCopyRef.current = id;
+    lastGeometryMeshWorkspaceRef.current = "geometry";
+    setGeometryMode("procedural"); setCompletedStudy(null); setGeometrySceneFocus(false);
+    setGeometryViewportMirror(null); clearGeometryBooleanPreview(); setGeometryViewportNotice("");
+    setGeometryViewportOperation(null); setGeometryRightPanelTab("properties");
+    setGeometryProceduralPanelTab("object"); setMode("geometry"); setModuleStudy(null);
+    const bounds = boundsFromPositions(mesh.positions);
+    if (bounds) setGeometryCameraFitCommand(current => ({ token: (current?.token ?? 0) + 1,
+      center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
+      radius: Math.max(1e-8, bboxDiag(bounds) / 2), padding: 1.4 }));
+  };
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
     results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures,journey:geometryJourneyState,
@@ -92248,27 +92265,19 @@ case "mobius":
         }}
         save={preview => {
           if (!surfaceMeshData) throw Error("The source mesh is unavailable.");
-          if (geometryDatasetMeshObjects.length >= 128) throw Error("Keep at most 128 dataset meshes in the project.");
-          const mesh = toDetachedMeshData({ ...preview, source: surfaceMeshData.source });
-          const id = makeId();
-          const copy = createStudyCopy(id, mesh);
-          commitViewerEdit(SAVE_STUDY_COPY, mesh.label, [...geometryObjects], [copy, ...geometryDatasetMeshObjects], id);
-          detachedStudyCopyRef.current = id;
-          lastGeometryMeshWorkspaceRef.current = "geometry";
-          setGeometryMode("procedural"); setCompletedStudy(null); setGeometrySceneFocus(false);
-          setGeometryViewportMirror(null); clearGeometryBooleanPreview(); setGeometryViewportNotice("");
-          setGeometryViewportOperation(null); setGeometryRightPanelTab("properties");
-          setGeometryProceduralPanelTab("object"); setMode("geometry"); setModuleStudy(null);
-          const bounds = boundsFromPositions(mesh.positions);
-          if (bounds) setGeometryCameraFitCommand(current => ({ token: (current?.token ?? 0) + 1,
-            center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
-            radius: Math.max(1e-8, bboxDiag(bounds) / 2), padding: 1.4 }));
+          saveStudyGeometry({ ...preview, source: surfaceMeshData.source });
         }} />}
       {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
         commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
       {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy initialStep={initialStudyStep}
+        geometry={saveStudyGeometry}
+        initialDivisions={studyProfileLink?.source === "Curves" &&
+          studyProfileLink.sourceId === activeCanonicalCurveDefinition.identity.curveId &&
+          activeCanonicalCurveDefinition.representation !== "polyline" &&
+          studyProfileLink.locations.length >= 17 && studyProfileLink.locations.length <= 257
+          ? studyProfileLink.locations.length - 1 : undefined}
         curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition}
         preset={activeSceneCurve || curveActiveIsImported ? undefined : activeCurvePreset?.id}
         choose={id => {

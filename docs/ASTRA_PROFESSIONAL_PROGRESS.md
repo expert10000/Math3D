@@ -42,6 +42,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `4c3a9b99d` published the viewer controls. Graph now compares 13 coefficients at a fixed probe or integration interval. The native analysis carries unresolved poles into the response plot as gaps and can add the series in one Graph command. Seven focused Graph study tests passed.
 
+* `2d0329f23` published the parameter sweep. Curves now integrates curvature and signed torsion over sampled chord lengths, reports frame orthogonality and handedness, and saves sweep snapshots through the detached Geometry command. Four focused tests passed including analytic reference curves and a cusp.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

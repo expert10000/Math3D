@@ -68,3 +68,31 @@ export function curveProfile(result: ReturnType<typeof curveStudy>, revisionKey:
     ],
   };
 }
+
+/** Trapezoids on the sampled arc-length grid. A missing interval invalidates the prefix beyond it. */
+export function integratedCurveProfile(result: ReturnType<typeof curveStudy>, revisionKey: string, unit: string): LinkedProfile {
+  const profile = curveProfile(result, revisionKey, unit);
+  return { ...profile, unit: "rad", series: profile.series.map((line, column) => {
+    let sum: number | null = 0;
+    const values = line.values.map((value, i) => {
+      const ds = i ? profile.x[i] - profile.x[i - 1] : 0;
+      const previous = i ? line.values[i - 1] : value;
+      if (sum == null || previous == null || value == null || !Number.isFinite(ds) || ds < 0 ||
+          !Number.isFinite(previous) || !Number.isFinite(value)) return sum = null;
+      sum += ds * (previous + value) / 2;
+      if (!Number.isFinite(sum)) return sum = null;
+      return sum;
+    });
+    return { ...line, label: column ? "Signed torsion integral" : "Total curvature", values };
+  }) };
+}
+
+type Axis = { x: number; y: number; z: number };
+export function frameQuality(frame?: { tangent?: Axis | null; normal?: Axis | null; binormal?: Axis | null }) {
+  if (!frame?.tangent || !frame.normal || !frame.binormal) return null;
+  const { tangent: t, normal: n, binormal: b } = frame;
+  const dot = (a: Axis, v: Axis) => a.x * v.x + a.y * v.y + a.z * v.z;
+  const residual = Math.max(...[dot(t,t) - 1, dot(n,n) - 1, dot(b,b) - 1, dot(t,n), dot(t,b), dot(n,b)].map(Math.abs));
+  const determinant = dot(b, { x: t.y*n.z - t.z*n.y, y: t.z*n.x - t.x*n.z, z: t.x*n.y - t.y*n.x });
+  return Number.isFinite(residual) && Number.isFinite(determinant) ? { residual, determinant } : null;
+}
