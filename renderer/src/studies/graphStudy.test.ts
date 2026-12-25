@@ -1,8 +1,25 @@
 import { expect, test } from "vitest";
 import { inspectGraph2DFunctionPoint } from "@math3d/core";
-import { runGraphStudy, type GraphSettings } from "./graphStudyModel";
+import { parameterProfile, runGraphStudy, type GraphSettings } from "./graphStudyModel";
 
 const input: GraphSettings = { example: "cubic", coefficient: 3, expression: "x^2", min: -2, max: 2, tolerance: 1e-6, seed: 1 };
+test("coefficient response uses the original probe and separates signed from absolute integrals", () => {
+  const settings = { ...input, sweepAt: 1 };
+  const r = runGraphStudy(settings);
+  if (r.kind !== "function" || !r.sweep) throw Error();
+  expect(r.sweep).toHaveLength(13);
+  expect(r.sweep[12].value).toBeCloseTo(-2);
+  expect(r.sweep[12].slope).toBeCloseTo(0);
+  expect(r.sweep[12].signed).toBeCloseTo(0);
+  expect(parameterProfile(settings, r.sweep, "absolute").series[0].values[12]).toBeCloseTo(5);
+});
+test("a moving pole leaves gaps at undefined probes and every intersected integration interval", () => {
+  const r = runGraphStudy({ ...input, example: "pole", sweepAt: .5 });
+  if (r.kind !== "function" || !r.sweep) throw Error();
+  expect(r.sweep[7]).toMatchObject({ value: null, slope: null, signed: null, absolute: null });
+  expect(r.sweep.filter(row => row.signed === null)).toHaveLength(9);
+  expect(r.sweep[0].signed).toBeCloseTo(Math.log(5));
+});
 test("the native study finds both extrema and separates signed and absolute integrals", () => {
   const result = runGraphStudy(input);
   if (result.kind !== "function") throw Error();

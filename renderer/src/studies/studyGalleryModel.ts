@@ -14,6 +14,8 @@ const graph: GalleryStudy[] = [
     description: "Vary the interval, compare signed and absolute area, then inspect extrema and residuals." },
   { id: "dynamics", module: "Graph", step: 2, category: "Differential equations", title: "Fields and trajectories",
     description: "Change the initial state and rate. Follow the numerical solution and publish the model in Graph." },
+  { id: "sweep", module: "Graph", step: 3, category: "Parameter exploration", title: "Parameter sweep",
+    description: "Compare values, derivatives or integrals across 13 coefficients. Publish the response as a point series." },
 ];
 const curves: GalleryStudy[] = [
   { id: "curvature", module: "Curves", step: 0, category: "Differential geometry", title: "Curvature and torsion",

@@ -1,12 +1,14 @@
 import {
   analyzeGraph2DCriticalPoints, analyzeGraph2DIntegral, applyGraph2DAuthoring, createEmptyGraph2DDocument,
-  createGraph2DDocument, sampleGraph2DDerivativeCurve, sampleGraph2DScene,
+  createGraph2DDocument, inspectGraph2DFunctionPoint, sampleGraph2DDerivativeCurve, sampleGraph2DScene,
   type Graph2DAuthoringAction, type Graph2DPhasePortraitArtifact, type Graph2DTimeOdeArtifact,
 } from "@math3d/core";
+import type { StudyProfile } from "./studyProfile";
 
 export type GraphSettings = {
   example: "cubic" | "sine" | "pole" | "corner" | "custom" | "decay" | "spiral";
   coefficient: number; expression: string; min: number; max: number; tolerance: number; seed: number;
+  sweepAt?: number;
 };
 export const plotSize = { width: 800, height: 390 };
 const style = { visible: true, color: "#006c89", lineWidth: 2, lineStyle: "solid" as const };
@@ -27,7 +29,7 @@ export function graphStudyAction({ example, coefficient: a, expression, seed }: 
   return { type: "create", draft: { expression: text, label: ("f(x) = " + text).slice(0, 150).trim(), domain, style } };
 }
 
-export function runGraphStudy(settings: GraphSettings) {
+function analyzeModel(settings: GraphSettings) {
   const action = graphStudyAction(settings);
   const scene = applyGraph2DAuthoring(createEmptyGraph2DDocument("study"), action);
   const isOde = action.type === "create-time-ode", isField = action.type === "create-phase-portrait";
@@ -61,4 +63,37 @@ export function runGraphStudy(settings: GraphSettings) {
   return { ...base, kind: "function" as const, derivative, critical, integral, area,
     restricted: !!restriction, restriction };
 }
+const finiteOrGap = (n: number | null | undefined) => n != null && Number.isFinite(n) ? n : null;
+
+/** Reuse the interactive analysis for each coefficient, including its pole and coverage checks. */
+export function runGraphStudy(settings: GraphSettings) {
+  const result = analyzeModel(settings);
+  if (result.kind !== "function") return result;
+  const x = settings.sweepAt;
+  if (x != null && (!Number.isFinite(x) || x < domain.min || x > domain.max)) throw Error("Select a probe in [-4, 4].");
+  const sweep = x == null || settings.example === "custom" ? null : Array.from({ length: 13 }, (_, i) => {
+    const coefficient = (i - 6) / 2;
+    const row = coefficient === settings.coefficient ? result : analyzeModel({ ...settings, coefficient });
+    if (row.kind !== "function") throw Error("A function is required.");
+    const probe = inspectGraph2DFunctionPoint(row.document, row.objectId, x);
+    const atBreak = (settings.example === "pole" || settings.example === "corner") && x === coefficient;
+    return { coefficient, value: atBreak && settings.example === "pole" ? null : finiteOrGap(probe?.value),
+      slope: atBreak ? null : finiteOrGap(probe?.differential?.slope),
+      signed: !row.restricted && row.integral.status === "complete" ? finiteOrGap(row.integral.value) : null,
+      absolute: !row.restricted && row.area.status === "complete" ? finiteOrGap(row.area.value) : null,
+      restriction: row.restriction, criticalStatus: row.critical.status, candidates: row.critical.candidates.length };
+  });
+  return { ...result, sweep };
+}
 export type GraphStudyResult = ReturnType<typeof runGraphStudy>;
+export type SweepMeasure = "value" | "slope" | "signed" | "absolute";
+export function parameterProfile(settings: GraphSettings,
+  samples: NonNullable<Extract<GraphStudyResult, { kind: "function" }>["sweep"]>, measure: SweepMeasure): StudyProfile {
+  const at = measure === "value" || measure === "slope" ? "x = " + settings.sweepAt : "[" + settings.min + ", " + settings.max + "]";
+  const name = { value: "f", slope: "df/dx", signed: "Signed integral", absolute: "Absolute area" }[measure];
+  return { axis: "Coefficient a", unit: measure === "value" ? "y" : measure === "slope" ? "y/x" : "y·x",
+    x: samples.map(row => row.coefficient), series: [{
+      label: settings.example + " · " + name + " at " + at, values: samples.map(row => row[measure]),
+      color: "#066d76", pointsOnly: settings.example === "pole" || (settings.example === "corner" && measure === "slope"),
+    }] };
+}

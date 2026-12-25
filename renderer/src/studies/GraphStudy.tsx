@@ -3,16 +3,19 @@ import { inspectGraph2DFunctionPoint, type Graph2DAuthoringAction, type Graph2DF
 import { Graph2DPlot } from "../graph2d/Graph2DPlot";
 import { Graph2DUnresolvedCoverage } from "../graph2d/Graph2DUnresolvedCoverage";
 import WorkerFactory from "../workers/graphStudyWorker.ts?worker&inline";
-import { plotSize, type GraphSettings, type GraphStudyResult } from "./graphStudyModel";
+import { parameterProfile, plotSize, type GraphSettings, type GraphStudyResult, type SweepMeasure } from "./graphStudyModel";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
-import { readout } from "./ProfilePlot";
+import { ProfilePlot, readout } from "./ProfilePlot";
+import { profileAction } from "./studyProfile";
+import { pointTableStore } from "../graph2d/pointTableStore";
 import { useStudyJob } from "./useStudyJob";
 
-const steps = ["Probe & derivative", "Area & extrema", "Dynamics"];
+const steps = ["Probe & derivative", "Area & extrema", "Dynamics", "Parameter sweep"];
 const hints = [
   "Select a model or enter a function of x. Click the plot to move the probe. Inspect limits on either side of a singularity.",
   "Adjust the integration limits. Select a candidate to examine its residual and location.",
   "Change the initial condition and rate. Check where integration stopped before comparing trajectories.",
+  "Choose a response and select a coefficient on the lower plot. Missing results mark unavailable measurements.",
 ];
 const models = { cubic: "x³ − a x", sine: "sin(a x)", corner: "|x − a|", pole: "1 / (x − a)", custom: "Custom f(x)" };
 type FunctionExample = keyof typeof models;
@@ -35,9 +38,12 @@ export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
   const [tolerance, setTolerance] = useState(1e-6), [derivative, showDerivative] = useState(true);
   const [absolute, showAbsolute] = useState(false), [error, setError] = useState("");
   const dynamic = step === 2;
+  const [response, setResponse] = useState<SweepMeasure>("value");
+  const sweepAt = step === 3 ? x : undefined;
   const request = useMemo<GraphSettings>(() => ({
     example: dynamic ? model : example, expression: custom, coefficient: dynamic ? rate : a, seed, min, max, tolerance,
-  }), [dynamic, model, example, custom, rate, a, seed, min, max, tolerance]);
+    sweepAt,
+  }), [dynamic, model, example, custom, rate, a, seed, min, max, tolerance, sweepAt]);
   const job = useStudyJob<GraphStudyResult>(WorkerFactory, request);
   const result = job.result, fn = result?.kind === "function" ? result : null;
   const point = useMemo(() => fn && inspectGraph2DFunctionPoint(fn.document, fn.objectId, x), [fn, x]);
@@ -47,12 +53,15 @@ export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
   const candidates = fn?.critical.candidates ?? [];
   const measure = fn && (absolute ? fn.area : fn.integral);
   const showIntegral = fn && !fn.restricted && measure?.status === "complete";
+  const profile = useMemo(() => fn?.sweep ? parameterProfile(request, fn.sweep, response) : null, [fn, request, response]);
+  const row = fn?.sweep?.findIndex(r => r.coefficient === a) ?? -1;
   const report = result && {
     settings: request, command: result.action, sampling: result.document.display.sampling,
     evaluations: artifact?.samplesEvaluated, diagnostics: artifact?.diagnostics,
     unresolved: limits, intervalsTruncated: !!artifact?.unresolvedIntervalsTruncated,
     ...(fn ? {
       point, candidates, scan: fn.critical.status, unresolvedCritical: fn.critical.unresolvedIntervals,
+      ...(profile && { response, sweep: fn.sweep, profile }),
       integration: fn.restricted ? { status: "restricted", reason: fn.restriction } :
         [fn.integral, fn.area].map(({ mode, status, value, evaluations, errorEstimate }) =>
           ({ mode, status, value, evaluations, errorEstimate })),
@@ -80,15 +89,30 @@ export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
         {example === "custom" ? <label>Expression in x<input value={custom} maxLength={500} onChange={e => setCustom(e.target.value)} /></label> :
           <StudyRange label="Coefficient a" min={-3} max={3} step={.05} value={a} change={setA} />}
         <StudyRange label="Probe x" min={-4} max={4} step={.01} value={x} change={setX} />
+        {(example === "corner" || example === "pole") && <div className="study-actions">
+          <button onClick={() => setX(a - .01)}>Left</button>
+          <button onClick={() => setX(a)}>Probe {example}</button>
+          <button onClick={() => setX(a + .01)}>Right</button>
+        </div>}
         {example === "custom" && <p>Study domain [−4, 4]. The original function stays unchanged.</p>}
         <label><input type="checkbox" checked={derivative} onChange={e => showDerivative(e.target.checked)} />Show derivative</label>
-        {step === 1 && <>
+        {step === 3 && (example === "custom" ? <p>Choose a built-in family to vary a. The custom expression stays available.</p> : <>
+          <label>Response<select value={response} onChange={e => setResponse(e.target.value as SweepMeasure)}>
+            <option value="value">Function value</option><option value="slope">Derivative in x</option>
+            <option value="signed">Signed integral</option><option value="absolute">Absolute area</option>
+          </select></label>
+          <button disabled={!profile?.series[0].values.some(v => v != null)} onClick={() => {
+            try { if (profile) commit(profileAction(profile, pointTableStore)); }
+            catch (e) { setError((e as Error).message); }
+          }}>Add response plot to Graph</button>
+        </>)}
+        {(step === 1 || (step === 3 && (response === "signed" || response === "absolute"))) && <>
           <StudyRange label="Lower bound" min={-4} max={max - .25} step={.25} value={min} change={setMin} />
           <StudyRange label="Upper bound" min={min + .25} max={4} step={.25} value={max} change={setMax} />
           <label>Quadrature tolerance<select value={tolerance} onChange={e => setTolerance(+e.target.value)}>
             {[1e-4,1e-6,1e-8].map(v => <option key={v}>{v}</option>)}
           </select></label>
-          <label><input type="checkbox" checked={absolute} onChange={e => showAbsolute(e.target.checked)} />Integrate |f|</label>
+          {step === 1 && <label><input type="checkbox" checked={absolute} onChange={e => showAbsolute(e.target.checked)} />Integrate |f|</label>}
         </>}
       </>}
       <button className="primary" disabled={!result} onClick={() => {
@@ -123,6 +147,12 @@ export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
           {" "}· right limit {limitText(point.right)}. Local estimates use the current function.</p>
         <Graph2DUnresolvedCoverage intervals={limits} />
         {artifact.unresolvedIntervalsTruncated && <p>Only the first 64 sampling gaps are listed.</p>}
+      </>}
+      {profile && fn?.sweep && <>
+        <h3>Response to a · {profile.series[0].values.filter(v => v != null).length} of {profile.x.length} finite samples</h3>
+        <ProfilePlot profile={profile} index={row < 0 ? null : row} label="Coefficient sample" onPick={i => setA(profile.x[i])} />
+        <p>Each point uses the native function inspector and the same interval checks as the main plot.
+          {row < 0 ? " The current coefficient lies between samples." : " Critical scan at this coefficient found " + fn.sweep[row].candidates + " candidates."}</p>
       </>}
       {fn && step === 1 && measure && <>
         <h3>Adaptive Simpson integration · [{min}, {max}]</h3>
