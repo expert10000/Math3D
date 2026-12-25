@@ -1,14 +1,16 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { GeometryView, Strip } from "./StudyStrip";
 import "./studyDialog.css";
 
 export type StudyModule = "Mesh" | "Graph" | "Curves";
+export const BrowseStudies = createContext<(() => void) | null>(null);
 export function StudyDialog({ module, title, steps, index, change, close, controls, children, report, hint }: {
   module: StudyModule; title: string; steps: string[]; index: number; change: (index: number) => void;
   close: () => void; controls: ReactNode; children: ReactNode; report?: object; hint: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const browse = useContext(BrowseStudies);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -27,6 +29,7 @@ export function StudyDialog({ module, title, steps, index, change, close, contro
           <h2 id="study-title">{title}</h2>
         </div>
         <div className="study-actions">
+          {browse && <button type="button" aria-haspopup="dialog" onClick={browse}>Studies</button>}
           {report && <button type="button" onClick={() =>
             planeDownload("math3d-" + module.toLowerCase() + "-study.json", JSON.stringify({
               schema: "math3d.study-report/v1", module, provider: "Math3D native", stage: steps[index], ...report,

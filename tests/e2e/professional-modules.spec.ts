@@ -24,6 +24,37 @@ async function exportStudy(page: Page) {
   return page.evaluate(() => JSON.parse(sessionStorage.getItem("study-file")!));
 }
 
+test("Studies opens the chosen stage across modules and launches the Geometry construction viewer", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    const shortcut = page.getByTestId("open-study-gallery");
+    const gallery = page.getByTestId("study-gallery");
+    const study = page.getByTestId("module-study");
+    await shortcut.click();
+    await gallery.getByLabel("Find a study").fill("area");
+    await gallery.getByTestId("launch-graph-integral").click();
+    await expect(study.getByLabel("Integrate |f|")).toBeVisible();
+    await study.getByRole("button", { name: "Studies", exact: true }).click();
+    await gallery.getByRole("button", { name: "Curves", exact: true }).click();
+    await gallery.getByTestId("launch-curves-sweep").click();
+    await expect(study.locator("aside [aria-current=step]")).toContainText("Sweep");
+    await study.getByTestId("study-full-workspace").click();
+    await shortcut.click();
+    await gallery.getByRole("button", { name: "Mesh", exact: true }).click();
+    await gallery.getByTestId("launch-mesh-sections").click();
+    await expect(study.locator("aside [aria-current=step]")).toContainText("Sections");
+    await study.getByTestId("study-full-workspace").click();
+    await shortcut.click();
+    await gallery.getByRole("button", { name: "Geometry", exact: true }).click();
+    await gallery.getByTestId("launch-geometry-bend").click();
+    await expect(page.getByTestId("study-strip")).toContainText("Bent tube");
+    await expect(shortcut).toBeVisible();
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Graph study distinguishes signed and absolute area, withholds pole integrals and publishes a field", async () => {
   const ctx = await launchSurfaceApp();
   try {

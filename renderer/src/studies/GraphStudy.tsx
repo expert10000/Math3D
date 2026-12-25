@@ -22,10 +22,11 @@ function limitText(limit: Graph2DFunctionPointInspection["left"]) {
   return limit.status.replaceAll("-", " ");
 }
 
-export function GraphStudy({ expression, commit, close }: {
+export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
+  initialStep?: number;
   expression?: string; commit: (action: Graph2DAuthoringAction) => void; close: () => void;
 }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
   const [example, choose] = useState<FunctionExample>(expression ? "custom" : "cubic");
   const [custom, setCustom] = useState(expression ?? "x^2");
   const [model, dynamics] = useState<"decay" | "spiral">("decay");

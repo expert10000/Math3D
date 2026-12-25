@@ -18,7 +18,10 @@ import { connection, groups, studies, begin, definition } from "./geometry/study
 import { regular, section } from "./geometry/studyProfile.js";
 import { plan, fmt } from "./geometry/studyPlan.js";
 
-export const studyChoices = [...studies, connection].map(({ id, title }) => ({ id, title }));
+export const studyChoices = [...studies, connection].map(({ id, title, steps }, index) => ({
+  id, title, category: groups[Math.floor(index / 5)] ?? "Connections",
+  description: steps[steps.length - 1][1], stages: steps.map(step => step[0]),
+}));
 export function useViewer(mode, edge, prepare, measure, objects, locked, dependencies, sources = []) {
   const [input, setInput] = React.useState(null),
     [warning, warn] = React.useState("");

@@ -23,13 +23,14 @@ const hints = [
   "Preview the actual triangles, then send a snapshot to Mesh for quality and solid checks.",
 ];
 
-export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, workspace, close }: {
+export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, workspace, close, initialStep = 0 }: {
+  initialStep?: number;
   curve: AnyCurve | null; definition: CanonicalCurveDefinition; preset?: string;
   choose: (id: string) => void; probe: number; pick: (u: number) => void;
   publish: (profile: LinkedProfile) => void; mesh: (value: SurfaceMeshData) => void;
   workspace: (tab: "scene" | "definition" | "curvemesh" | "derived") => void; close: () => void;
 }) {
-  const [step, setStep] = useState(0), [divisions, setDivisions] = useState(96);
+  const [step, setStep] = useState(initialStep), [divisions, setDivisions] = useState(96);
   const [frame, setFrame] = useState<"frenet" | "bishop">("bishop");
   const [radius, setRadius] = useState(.08), [sides, setSides] = useState(12);
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);

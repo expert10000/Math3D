@@ -126,7 +126,9 @@ import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile 
 import { curveProfileSource } from "./studies/curveProfileSource";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
-import type { StudyModule } from "./studies/StudyDialog";
+import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
+import { StudyGallery } from "./studies/StudyGallery";
+import type { GalleryModule, GalleryStudy } from "./studies/studyGalleryModel";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
 import { ProjectNavigation } from "./workspace/projectNavigation";
@@ -83305,9 +83307,31 @@ case "mobius":
   };
   const lastGeometryView=useRef<"guided"|"full">("guided");
   const [moduleStudy, setModuleStudy] = useState<StudyModule | null>(null);
+  const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
+  const [initialStudyStep, setInitialStudyStep] = useState(0);
   const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
     mode === "surfaces" && surfaceViewerKind === "mesh" ? "Mesh" :
     mode === "graphs" ? "Graph" : null;
+  const galleryModule = mode === "geometry" ? "Geometry" : studyModule;
+  const launchGalleryStudy = (item: GalleryStudy) => {
+    setStudyGallery(null);
+    setAdditionalActiveId(null);
+    setActiveGraph2DTargetId(null);
+    if (item.module === "Geometry") {
+      lastGeometryMeshWorkspaceRef.current = "geometry";
+      setMode("geometry");
+      openBodyPlan("study", item.id);
+      return;
+    }
+    if (item.module === "Mesh") {
+      // Browsing a study must not automatically replace the active Mesh with the selected Geometry.
+      lastGeometryMeshWorkspaceRef.current = "mesh";
+      skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+      setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces");
+    } else setMode(item.module === "Graph" ? "graphs" : "curves");
+    setInitialStudyStep(item.step);
+    setModuleStudy(item.module);
+  };
   useEffect(() => {
     if (moduleStudy && moduleStudy !== studyModule) setModuleStudy(null);
   }, [moduleStudy, studyModule]);
@@ -89591,12 +89615,21 @@ case "mobius":
                   </div>
                 </div>
                 {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
+                  {galleryModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
+                    !(galleryModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch study-gallery-launch"
+                    aria-haspopup="dialog" data-testid="open-study-gallery" title={"Browse " + galleryModule + " studies"}
+                    onClick={() => setStudyGallery(galleryModule)}>
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+                        <rect x="1" y="1" width="5" height="5" rx="1"/><rect x="10" y="1" width="5" height="5" rx="1"/>
+                        <rect x="1" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/>
+                      </svg>Studies
+                    </button>}
                   {mode === "geometry" && geometryMode === "procedural" && geometrySelectedObjectId &&
                     <button type="button" className="study-launch" data-testid="geometry-analyze-in-mesh"
                       title="Create an analysis snapshot of this Geometry object" onClick={() => openSelectedGeometryMeshAnalysis(false)}>Analyze in Mesh</button>}
                   {studyModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(studyModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch" aria-haspopup="dialog"
-                    data-testid="open-module-study" onClick={() => setModuleStudy(studyModule)}>{studyModule} study</button>}
+                    data-testid="open-module-study" onClick={() => { setInitialStudyStep(0); setModuleStudy(studyModule); }}>{studyModule} study</button>}
                 </>}
                 {!scientificComputationWorkspaceOnly && <><button
                   type="button"
@@ -92177,8 +92210,15 @@ case "mobius":
         </div>
       )}
 
-      {moduleStudy && <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
-      {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy
+      {studyGallery && <StudyGallery initial={studyGallery} launch={launchGalleryStudy}
+        close={() => setStudyGallery(null)}
+        recorded={!curveRenderState.curve && activeCanonicalCurveDefinition.representation === "polyline"}
+        source={{ Graph: graph2dDocument.metadata.title, Curves: activeCanonicalCurveDefinition.identity.label,
+          Mesh: meshDataset?.mesh.label ?? "Open a Mesh preset or dataset to start",
+          Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
+      {moduleStudy && <BrowseStudies.Provider value={() => { setStudyGallery(moduleStudy); setModuleStudy(null); }}>
+      <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
+      {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep}
         mesh={surfaceMeshData} close={() => setModuleStudy(null)}
         tools={tab => {
           setSurfacesPanelState("work"); setSurfacesWorkGalleryOpen(false);
@@ -92219,11 +92259,11 @@ case "mobius":
             center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
             radius: Math.max(1e-8, bboxDiag(bounds) / 2), padding: 1.4 }));
         }} />}
-      {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy
+      {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
         commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
-      {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy
+      {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy initialStep={initialStudyStep}
         curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition}
         preset={activeSceneCurve || curveActiveIsImported ? undefined : activeCurvePreset?.id}
         choose={id => {
@@ -92242,7 +92282,7 @@ case "mobius":
         }}
         workspace={tab => { setCurveWorkspaceTab(tab); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
-      </React.Suspense>}
+      </React.Suspense></BrowseStudies.Provider>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}

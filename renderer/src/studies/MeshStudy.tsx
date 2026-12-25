@@ -37,12 +37,13 @@ function AngleBars({ counts, select }: { counts: number[]; select: (i: number) =
   </div>;
 }
 
-export function MeshStudy({ mesh, close, section, save, plot, tools }: {
+export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep = 0 }: {
+  initialStep?: number;
   mesh: SurfaceMeshData | null; close: () => void;
   section: (path: MeshStudyPath) => void; save: (preview: SurfaceMeshData) => void;
   plot: (profile: StudyProfile) => void; tools: (tab: "analyze" | "operations") => void;
 }) {
-  const [step, setStep] = useState(0), [selected, select] = useState<number | null>(null);
+  const [step, setStep] = useState(initialStep), [selected, select] = useState<number | null>(null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
   const [axis, setAxis] = useState<"z" | "y">("z"), [percent, setPercent] = useState(50);
   const [pathIndex, setPath] = useState(0), [budget, setBudget] = useState(100000);

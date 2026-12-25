@@ -27,7 +27,9 @@ interface StudyController<T> {
   commit(objects: T[]): T[] | null;
   preview<M extends { id?: string }>(meshes: M[]): M[];
 }
-export const studyChoices: readonly { id: string; title: string }[];
+export const studyChoices: readonly {
+  id: string; title: string; category: string; description: string; stages: string[];
+}[];
 export function useViewer<T extends { id: string }>(
   mode: string | null,
   edge: number,
