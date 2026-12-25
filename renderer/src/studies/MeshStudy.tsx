@@ -3,17 +3,20 @@ import { SurfaceViewer } from "../components/SurfaceViewer";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import WorkerFactory from "../workers/meshInspectionWorker.ts?worker&inline";
 import { sectionPath, type MeshStudyPath, type MeshStudyRequest, type MeshStudyResult } from "./meshStudyModel";
-import { readout } from "./ProfilePlot";
+import { ProfilePlot, readout } from "./ProfilePlot";
+import type { EdgePathTransfer } from "./meshPathStudy";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { StudyProfile } from "./studyProfile";
 import { useStudyJob } from "./useStudyJob";
 
-const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check"];
+const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence"];
 const hints = [
   "Pick a triangle, a minimum-angle bin or a curvature peak. All measurements use the original indices.",
   "Compare a proposed edit with the source. Save a detached copy to Geometry to keep both.",
   "Move a coordinate plane through the mesh. Select a path and send its ordered vertices to Curves.",
   "Check the original triangles for orientation, shell nesting and intersections. Volume requires a valid result.",
+  "Choose two vertex IDs. Compare the straight chord, constrained edge route and heat estimate. Probe a route station.",
+  "Hold both vertices fixed and split every triangle into four. Inspect changes in distance with each subdivision.",
 ];
 type Operation = Extract<MeshStudyRequest, { stage: "edit" }>["operation"];
 
@@ -40,7 +43,7 @@ function AngleBars({ counts, select }: { counts: number[]; select: (i: number) =
 export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep = 0 }: {
   initialStep?: number;
   mesh: SurfaceMeshData | null; close: () => void;
-  section: (path: MeshStudyPath) => void; save: (preview: SurfaceMeshData) => void;
+  section: (path: MeshStudyPath | EdgePathTransfer) => void; save: (preview: SurfaceMeshData) => void;
   plot: (profile: StudyProfile) => void; tools: (tab: "analyze" | "operations") => void;
 }) {
   const [step, setStep] = useState(initialStep), [selected, select] = useState<number | null>(null);
@@ -48,6 +51,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   const [axis, setAxis] = useState<"z" | "y">("z"), [percent, setPercent] = useState(50);
   const [pathIndex, setPath] = useState(0), [budget, setBudget] = useState(100000);
   const [wire, setWire] = useState(true), [compare, showSource] = useState(false);
+  const [start, setStart] = useState(mesh?.indices?.[0] ?? 0);
+  const [end, setEnd] = useState(mesh?.indices?.at(-1) ?? 2);
+  const [factor, setFactor] = useState(1), [levels, setLevels] = useState(2);
+  const [station, setStation] = useState(0);
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
@@ -60,29 +67,42 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
+    if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
   const edit = result?.stage === "edit" ? result : null;
   const slice = result?.stage === "slice" ? result : null;
   const solid = result?.stage === "solid" ? result : null;
+  const distance = result?.stage === "path" ? result : null;
+  const route = distance?.route;
+  const index = Math.min(station, (distance?.profile.x.length ?? 1) - 1);
+  const measurement = distance?.rows[step === 5 ? index : 0];
   const evidence = solid?.report;
   const face = selected == null && quality && quality.worst >= 0 ? quality.worst : sourceFace;
   const path = useMemo(() => slice && sectionPath(slice, pathIndex), [slice, pathIndex]);
   const preview = edit && !compare ? edit.output : null;
   const marked = useMemo(() => {
     if (!mesh || blocked) return null;
+    if (step >= 4) {
+      if (!route) return null;
+      const segment = Math.min(index, route.points.length - 2);
+      return [
+        { lines: [route.points], color: 0xec5a12, opacity: 1, renderOrder: 950, widthPixels: 4 },
+        { lines: [route.points.slice(segment, segment + 2)], color: 0x0087ff, opacity: 1, renderOrder: 951, widthPixels: 7 },
+      ];
+    }
     const lines = step === 2 ? path ? [path.points] : [] :
       step === 3 && selected === null ? [] : [outline(mesh, face)];
     return [{ lines, color: 0xed5b25, opacity: 1, renderOrder: 950, widthPixels: 4 }];
-  }, [step, mesh, blocked, face, path, selected]);
+  }, [step, mesh, blocked, face, path, selected, route, index]);
   const check = quality?.integratedK != null && quality.summary.euler != null ?
     Math.abs(quality.integratedK - 2 * Math.PI * quality.summary.euler) : null;
   function change(i: number) {
     if (quality) select(face);
-    showSource(false); setError(""); setStep(i);
+    showSource(false); setStation(0); setError(""); setStep(i);
   }
   function act(fn: () => void) {
     try { fn(); } catch (e) { setError((e as Error).message); }
@@ -96,6 +116,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents, uvStatus: edit.uvStatus }),
     ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
+    ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
+      vertexIds: route?.ids, pathMethod: route?.method, reason: distance.reason }),
   };
   return <StudyDialog module="Mesh" title="Mesh inspection" steps={steps} index={step} change={change}
     close={close} report={report} hint={hints[step]} controls={<>
@@ -112,8 +134,9 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
         </select></label>
         {operation === "refine" && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
         <label><input type="checkbox" checked={compare} onChange={e => showSource(e.target.checked)} />Show original</label>
-        <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately. The copy omits UV coordinates." :
-          "Joins exactly coincident positions. Separate shells can become connected. Preview normals are rebuilt and UV coordinates are omitted."}</p>
+        <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
+          operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
+          "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
       </>}
@@ -129,6 +152,19 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       {step === 3 && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
         {[1000, 10000, 100000, 500000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
       </select></label>}
+      {step >= 4 && !blocked && <>
+        <StudyRange label="Start vertex" min={0} max={vertices - 1} value={start} change={n => { setStart(n); setStation(0); }} />
+        <StudyRange label="End vertex" min={0} max={vertices - 1} value={end} change={n => { setEnd(n); setStation(0); }} />
+        <button onClick={() => { setStart(end); setEnd(start); setStation(0); }}>Reverse endpoints</button>
+        <StudyRange label="Heat time factor" min={.25} max={4} step={.25} value={factor} change={setFactor} />
+        {step === 5 && <StudyRange label="Subdivisions" min={1} max={3} value={levels} change={setLevels} />}
+        <p>Native solver limit of 10,000 vertices and triangles per level. The source mesh stays unchanged.</p>
+        {route && distance && <button className="primary" disabled={!route.length}
+          onClick={() => act(() => section({ start, end, fingerprint: distance.fingerprint, points: route.points,
+            length: route.length, fraction: distance.profile.x[index] / route.length }))}>Open edge path in Curves</button>}
+        {distance && <button disabled={distance.profile.x.length < 2 || !measurement?.edge}
+          onClick={() => act(() => plot(distance.profile))}>{step === 5 ? "Plot convergence in Graph" : "Plot distances in Graph"}</button>}
+      </>}
       <label><input type="checkbox" checked={wire} onChange={e => setWire(e.target.checked)} />Wireframe</label>
       <button onClick={() => tools(step === 1 ? "operations" : "analyze")}>{step === 1 ? "Mesh operations" : "Full analysis"}</button>
     </>}>
@@ -141,7 +177,31 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       ["Boundary edges", quality.summary.boundaryEdgeCount], ["Nonmanifold edges", quality.summary.nonManifoldEdgeCount],
       ["Degenerate faces", quality.summary.degenerateFaceCount], ["Valid area", readout(quality.summary.area)],
     ]} />}
-    {mesh && !blocked && <div className="study-canvas">
+    {distance && measurement && <>
+      <Measures values={[["Chord (u)", readout(measurement.chord)], ["Shortest edge path (u)", readout(measurement.edge)],
+        ["Heat estimate (u)", readout(measurement.heat)], ["Heat residual", readout(measurement.heatResidual, 3)],
+        ["Poisson residual", readout(measurement.poissonResidual, 3)]]} />
+      {measurement.warning && <div role="status">Heat estimate unavailable. {measurement.warning}</div>}
+      {distance.reason && <div role="status">{distance.reason}</div>}
+      {!!measurement.outside && <div role="alert">{measurement.outside} heat estimates fall outside chord and edge bounds.</div>}
+      {measurement.edge != null && <ProfilePlot profile={distance.profile} index={index} onPick={setStation}
+        label={step === 5 ? "Subdivision level" : "Path station"} />}
+      {route && <p>Vertex {route.ids[index]} of the orange route. Blue marks the adjacent edge.
+        The edge length bounds the surface distance from above. The heat method estimates distance across faces.</p>}
+      {step === 5 && <>
+        <p>Midpoints stay on the same triangles. Subdivision preserves edge directions, so the edge path can stay
+          longer than the geodesic. A small change between levels alone does not establish accuracy.</p>
+        <table><thead><tr><th>Level</th><th>Faces</th><th>Edge (u)</th><th>Heat (u)</th><th>|Δ heat|</th></tr></thead>
+          <tbody>{distance.rows.map((r, i) => {
+            const prior = distance.rows[i - 1]?.heat;
+            return <tr key={i}><td><button aria-current={i === index ? "step" : undefined} onClick={() => setStation(i)}>{i}</button></td>
+              <td>{r.faces}</td><td>{readout(r.edge)}</td><td>{readout(r.heat)}</td>
+              <td>{readout(r.heat == null || prior == null ? null : Math.abs(r.heat - prior))}</td></tr>;
+          })}</tbody>
+        </table>
+      </>}
+    </>}
+    {mesh && !blocked && step !== 5 && <div className="study-canvas">
       <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={preview ?? mesh} colorMode="solid"
         showOverlayControls={false} wireframe={wire} inspectEnabled={step <= 1}
         onInspectPick={info => {

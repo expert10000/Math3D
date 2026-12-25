@@ -10,6 +10,7 @@ import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { meshFingerprint } from "./meshHandoff";
 import { inspectPatch, refine } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
+import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 
 type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs">;
 export type MeshStudyRequest = { source: Source } & (
@@ -17,6 +18,7 @@ export type MeshStudyRequest = { source: Source } & (
   | { stage: "edit"; operation: "refine" | "seams" | "winding"; face: number; ring: boolean }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
+  | ({ stage: "path" } & RouteSettings)
 );
 type Indexed = SurfaceMeshData & { indices: Uint32Array };
 
@@ -111,6 +113,8 @@ export function runMeshStudy(settings: MeshStudyRequest) {
   const mesh = indexed(settings.source);
   const fingerprint = meshFingerprint({ ...settings.source, source: mesh.source });
   switch (settings.stage) {
+    case "path":
+      return { stage: settings.stage, fingerprint, ...studyMeshPath(mesh, settings) };
     case "quality":
       return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
     case "edit": {

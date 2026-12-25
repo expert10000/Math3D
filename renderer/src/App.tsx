@@ -92233,12 +92233,14 @@ case "mobius":
         }}
         section={path => {
           const objectName = surfaceMeshData?.label || "Mesh";
-          const name = objectName + " / " + path.axis + " = " + Number(path.h.toPrecision(6)) + " / path " + (path.index + 1);
+          const name = objectName + ("axis" in path
+            ? " / " + path.axis + " = " + Number(path.h.toPrecision(6)) + " / path " + (path.index + 1)
+            : " / edge path " + path.start + " → " + path.end);
           setCurveAnalysisWorkspaceDocument(state => ({ ...state, scene: { ...state.scene, activeId: null } }));
-          setCurveImportedSection({ id: makeId(), name, objectName, points: path.points, closed: path.closed,
-            curveLength: path.length, area: path.area ?? 0, segmentCount: path.points.length - 1, createdAt: Date.now(),
-            sourceModule: "mesh", sourceRevision: path.fingerprint, sourceRelation: "cross-section" });
-          setLinkedCurveProbe(.5, "parameter-slider");
+          setCurveImportedSection({ id: makeId(), name, objectName, points: path.points, closed: "axis" in path && path.closed,
+            curveLength: path.length, area: "axis" in path ? path.area ?? 0 : 0, segmentCount: path.points.length - 1, createdAt: Date.now(),
+            sourceModule: "mesh", sourceRevision: path.fingerprint, sourceRelation: "axis" in path ? "cross-section" : "shortest-edge-path" });
+          setLinkedCurveProbe("fraction" in path ? path.fraction : .5, "parameter-slider");
           setCurveWorkspaceTab("definition"); setMode("curves"); setModuleStudy(null);
         }}
         save={preview => {

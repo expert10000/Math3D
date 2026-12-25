@@ -9,8 +9,8 @@ const edges = ([a, b, c]: number[]) => [key(a, b), key(b, c), key(c, a)];
 export type PatchInspection = ReturnType<typeof inspectPatch>;
 
 // Join exact display seams for incidence tests and edge splits. Source triangle order stays unchanged.
-export function inspectPatch(input: SurfaceMeshData) {
-  const joined = joinCoincidentGeometryMeshVertices(input);
+export function inspectPatch(input: SurfaceMeshData, joinSeams = true) {
+  const joined = joinSeams ? joinCoincidentGeometryMeshVertices(input) : input;
   // Keep distinct chart vertices when an implicit weld would erase a UV seam.
   const mesh = !joined.uvs && vertexUVs(input) ? input : joined;
   const p = mesh.positions,
@@ -60,7 +60,7 @@ export function inspectPatch(input: SurfaceMeshData) {
           visited.add(j);
         }
   }
-  return { mesh, faces, neighbors, components, boundary, nonmanifold, winding, worst, degenerate };
+  return { mesh, faces, neighbors, components, boundary, nonmanifold, winding, worst, degenerate, joinSeams };
 }
 
 export function selection(data: PatchInspection, face: number, ring: boolean) {
@@ -70,10 +70,10 @@ export function selection(data: PatchInspection, face: number, ring: boolean) {
 
 // Split selected triangles into four, and split every adjacent triangle on
 // precisely the shared marked edges. No hanging nodes at the patch boundary.
-export function refine(data: PatchInspection, face: number, ring: boolean) {
+export function refine(data: PatchInspection, face: number | "all", ring: boolean) {
   if (data.degenerate || data.nonmanifold || data.winding)
     throw Error("Repair degenerate faces, winding or non-manifold edges before refining.");
-  const patch = selection(data, face, ring);
+  const patch = face === "all" ? data.faces.map((_, i) => i) : selection(data, face, ring);
   const inputUVs = vertexUVs(data.mesh);
   const uvs = inputUVs && Array.from(inputUVs);
   const points = Array.from(data.mesh.positions),
@@ -136,7 +136,7 @@ export function refine(data: PatchInspection, face: number, ring: boolean) {
     source: data.mesh.source,
     label: data.mesh.label + " · refined",
   });
-  const inspection = inspectPatch(mesh);
+  const inspection = inspectPatch(mesh, data.joinSeams);
   if (inspection.degenerate || inspection.nonmanifold || inspection.winding)
     throw Error("Resolution is insufficient for this split.");
   return { mesh, inspection, parents, metrics: metrics(mesh), patch };

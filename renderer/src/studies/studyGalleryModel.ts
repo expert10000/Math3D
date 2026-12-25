@@ -38,6 +38,10 @@ const mesh: GalleryStudy[] = [
     description: "Slide a plane through the mesh, measure a loop and transfer its path to Curves." },
   { id: "solid", module: "Mesh", step: 3, category: "Qualification", title: "Solid and volume",
     description: "Check shell topology, winding and intersection coverage before reading a volume." },
+  { id: "geodesic", module: "Mesh", step: 4, category: "Intrinsic geometry", title: "Geodesic distances",
+    description: "Compare the chord, heat estimate and shortest edge path. Follow the path in Curves." },
+  { id: "convergence", module: "Mesh", step: 5, category: "Numerical analysis", title: "Distance convergence",
+    description: "Refine the same surface, compare intrinsic distance estimates and plot the sequence in Graph." },
 ];
 
 export function galleryStudies(choices: typeof studyChoices, isRecorded: boolean): GalleryStudy[] {

@@ -36,6 +36,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `bf75f31e1` passed the renderer type check and the Electron helix project reopen case. The Studies toolbar now opens a searchable four-module gallery backed by the Geometry catalog and existing guided viewers. Both gallery model tests passed.
 
+* Added the native heat-method and edge-path study with a station probe, Curves transfer and Graph plots. Uniform midpoint refinement keeps endpoints on the same indexed surface and displays solver residuals. The square example retains edge-direction bias despite refinement. Three path tests and ten Mesh model tests passed.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.
