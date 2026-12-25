@@ -44,6 +44,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `2d0329f23` published the parameter sweep. Curves now integrates curvature and signed torsion over sampled chord lengths, reports frame orthogonality and handedness, and saves sweep snapshots through the detached Geometry command. Four focused tests passed including analytic reference curves and a cusp.
 
+* `bd72e4a9f` published arc integrals and detached sweeps. Graph study functions now launch linked native Geometry and Curves objects. A failed validation leaves Graph history unchanged. Two transfer tests passed.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

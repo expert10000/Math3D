@@ -124,6 +124,7 @@ import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
 import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
 import { curveProfileSource } from "./studies/curveProfileSource";
+import { transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
@@ -92269,6 +92270,13 @@ case "mobius":
         }} />}
       {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
+        transfer={(action, target) => {
+          const adapter = graph2dAdapterRef.current!;
+          const promotion = transferGraphStudy(adapter, action, target);
+          setGraph2dDocument(adapter.document());
+          addGraph2DPromotion(promotion);
+          setModuleStudy(null);
+        }}
         commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
       {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy initialStep={initialStudyStep}

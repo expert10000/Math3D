@@ -25,7 +25,8 @@ function limitText(limit: Graph2DFunctionPointInspection["left"]) {
   return limit.status.replaceAll("-", " ");
 }
 
-export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
+export function GraphStudy({ expression, commit, transfer, close, initialStep = 0 }: {
+  transfer: (action: Graph2DAuthoringAction, target: "Geometry" | "Curves") => void;
   initialStep?: number;
   expression?: string; commit: (action: Graph2DAuthoringAction) => void; close: () => void;
 }) {
@@ -120,6 +121,16 @@ export function GraphStudy({ expression, commit, close, initialStep = 0 }: {
         try { commit(result.action); } catch (e) { setError((e as Error).message); }
       }}>Add to Graph</button>
       <p>Adds an editable object in one undoable command. The existing view and objects are retained.</p>
+      {fn && <><div className="study-actions">
+        {(["Curves", "Geometry"] as const).map(target => <button key={target} type="button"
+          disabled={!!limits.length || !!artifact?.unresolvedIntervalsTruncated || example === "pole"}
+          onClick={() => {
+            try { transfer(fn.action, target); } catch (e) { setError((e as Error).message); }
+          }}>Link to {target}</button>)}
+      </div>
+      <p>{limits.length || artifact?.unresolvedIntervalsTruncated || example === "pole"
+        ? "Resolve sampling gaps before transferring the full function."
+        : "Link the selected function or add the edited model to Graph and open its linked profile."}</p></>}
     </>}>
     {job.pending && <button onClick={job.cancel}>Cancel calculation</button>}
     {job.cancelled && <button onClick={job.retry}>Recalculate</button>}
