@@ -259,6 +259,11 @@ export type Graph2DLinkedVectorRegionOrigin = Readonly<{
 export type Graph2DLinkedOverlayOrigin = Graph2DLinkedLineOrigin |
   Graph2DLinkedRegionOrigin | Graph2DLinkedCombinedRegionOrigin |
   Graph2DLinkedVectorRegionOrigin;
+export type Graph2DMeshStudyRecipe =
+  | Readonly<{ stage: "quality" }>
+  | Readonly<{ stage: "volume"; axis: "y" | "z"; slabs: number }>
+  | Readonly<{ stage: "path"; start: number; end: number; factor: number; levels: number }>;
+
 /** Station correspondence travels with the point series, including through command replay. */
 export type Graph2DStudyProfileOrigin = Readonly<{
   schema: "math3d.study-profile/v1";
@@ -266,6 +271,7 @@ export type Graph2DStudyProfileOrigin = Readonly<{
   ids: readonly string[];
   hash: string;
   source: "Curves" | "Mesh analysis";
+  meshStudy?: Graph2DMeshStudyRecipe;
   sourceId: string;
   sourceRevision: number;
   revisionKey: string;
@@ -919,9 +925,20 @@ export const validGraph2DLinkedOverlayOrigin = (value: unknown): value is Graph2
     return field.kind === "expressions" ? value.vectorSamples.length === 0 : value.vectorSamples.length === 3;
   } catch { return false; }
 };
+const validMeshStudy = (recipe: unknown, count: number) => record(recipe) && (
+  (recipe.stage === "quality" && exact(recipe, ["stage"]) && count === 12) ||
+  (recipe.stage === "volume" && exact(recipe, ["stage", "axis", "slabs"]) &&
+    (recipe.axis === "y" || recipe.axis === "z") && recipe.slabs === count && [16,32,64].includes(count)) ||
+  (recipe.stage === "path" && exact(recipe, ["stage", "start", "end", "factor", "levels"]) &&
+    integerWithin(recipe.start, 0, 9999) && integerWithin(recipe.end, 0, 9999) && recipe.start !== recipe.end &&
+    integerWithin(recipe.levels, 0, 3) && (!recipe.levels || count <= recipe.levels + 1) &&
+    finite(recipe.factor) && recipe.factor >= .25 && recipe.factor <= 4));
+
 const validStudyOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
   record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
-    "sourceRevision", "revisionKey", "locations", "initial"]) && origin.schema === "math3d.study-profile/v1" &&
+    "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"])]) &&
+  origin.schema === "math3d.study-profile/v1" &&
+  (origin.meshStudy === undefined || (origin.source === "Mesh analysis" && validMeshStudy(origin.meshStudy, count))) &&
   isStableDocumentId(origin.documentId) && Array.isArray(origin.ids) && integerWithin(origin.ids.length, 1, 2) &&
   origin.ids.every(objectId) && origin.ids.includes(id) && new Set(origin.ids).size === origin.ids.length &&
   isStructuralHash(origin.hash) && isStructuralHash(origin.revisionKey) && bounded(origin.sourceId, 512) &&

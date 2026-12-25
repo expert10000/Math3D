@@ -1,7 +1,8 @@
 import {captureDraft} from "./studies/studyDraft";
 import type {FlowRecord} from "./studies/meshFlowProject";
 import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
-import {handoff as studyHandoff} from "./studies/meshHandoff";
+import {handoff as studyHandoff, meshFingerprint} from "./studies/meshHandoff";
+import type { MeshStudyResume } from "./studies/MeshStudy";
 import {tubeComparisonAction,tubeLink,refreshTubeAction} from "./graph2d/tubeComparison";
 import {GeometryView,StudySlot,type StudyPath} from "./studies/StudyStrip";
 import {TubeGraph,Bar as StudyBar,Panel as ViewerStudyPanel,useViewer,studyChoices} from "./studies/ViewerStudies";
@@ -122,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, profileAction, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
+import { linkedProfileScene, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
 import { curveProfileSource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
@@ -83310,10 +83311,17 @@ case "mobius":
   const [moduleStudy, setModuleStudy] = useState<StudyModule | null>(null);
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
   const [initialStudyStep, setInitialStudyStep] = useState(0);
+  const [meshStudyResume, setMeshStudyResume] = useState<MeshStudyResume>();
   const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
     mode === "surfaces" && surfaceViewerKind === "mesh" ? "Mesh" :
     mode === "graphs" ? "Graph" : null;
   const galleryModule = mode === "geometry" ? "Geometry" : studyModule;
+  const showMeshStudy = (step: number, resume?: MeshStudyResume) => {
+    lastGeometryMeshWorkspaceRef.current = "mesh";
+    skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces");
+    setMeshStudyResume(resume); setInitialStudyStep(step); setModuleStudy("Mesh");
+  };
   const launchGalleryStudy = (item: GalleryStudy) => {
     setStudyGallery(null);
     setAdditionalActiveId(null);
@@ -83326,9 +83334,7 @@ case "mobius":
     }
     if (item.module === "Mesh") {
       // Browsing a study must not automatically replace the active Mesh with the selected Geometry.
-      lastGeometryMeshWorkspaceRef.current = "mesh";
-      skipSurfacesAutoBrowseOnModeChangeRef.current = true;
-      setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces");
+      return showMeshStudy(item.step);
     } else setMode(item.module === "Graph" ? "graphs" : "curves");
     setInitialStudyStep(item.step);
     setModuleStudy(item.module);
@@ -83339,6 +83345,11 @@ case "mobius":
   const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
     ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
   const studyProfileLink = selectedProfile(graph2dDocument);
+  const meshProfileKey = useMemo(() => {
+    if (mode !== "graphs" || !studyProfileLink?.meshStudy || !surfaceMeshData) return null;
+    const key = meshFingerprint(surfaceMeshData);
+    return studyProfileLink.sourceId === (meshKernelDocument?.identity.id ?? key) ? key : null;
+  }, [mode, studyProfileLink?.meshStudy, studyProfileLink?.sourceId, surfaceMeshData, meshKernelDocument?.identity.id]);
   const profileCurve = useMemo(() => {
     const target = curveProfileSource(studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument);
     return target?.kind === "preset" && !CURVE_PRESET_BY_ID.has(target.definition.identity.curveId) ? null : target;
@@ -83378,7 +83389,8 @@ case "mobius":
   };
   const publishStudyProfile = (profile: LinkedProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
-    const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision } : meshFlow.source;
+    const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision }
+      : profile.meshStudy ? meshKernelDocument?.identity ?? { id: profile.revisionKey, revision: 0 } : meshFlow.source;
     if (!source) throw Error("Reopen the source study before plotting its profile.");
     const adapter = graph2dAdapterRef.current!;
     const { scene, operation } = linkedProfileScene(adapter.document(), profile, source.id, source.revision, pointTableStore);
@@ -89650,7 +89662,9 @@ case "mobius":
                       title="Create an analysis snapshot of this Geometry object" onClick={() => openSelectedGeometryMeshAnalysis(false)}>Analyze in Mesh</button>}
                   {studyModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(studyModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch" aria-haspopup="dialog"
-                    data-testid="open-module-study" onClick={() => { setInitialStudyStep(0); setModuleStudy(studyModule); }}>{studyModule} study</button>}
+                    data-testid="open-module-study" onClick={() => {
+                      setInitialStudyStep(0); setMeshStudyResume(undefined); setModuleStudy(studyModule);
+                    }}>{studyModule} study</button>}
                 </>}
                 {!scientificComputationWorkspaceOnly && <><button
                   type="button"
@@ -92239,7 +92253,7 @@ case "mobius":
           Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
       {moduleStudy && <BrowseStudies.Provider value={() => { setStudyGallery(moduleStudy); setModuleStudy(null); }}>
       <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
-      {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep}
+      {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep} resume={meshStudyResume}
         mesh={surfaceMeshData} close={() => setModuleStudy(null)}
         tools={tab => {
           setSurfacesPanelState("work"); setSurfacesWorkGalleryOpen(false);
@@ -92247,11 +92261,7 @@ case "mobius":
           if (tab === "analyze") setMeshWorkspaceRequestedInspectorTab("analysis");
           setModuleStudy(null);
         }}
-        plot={profile => {
-          commitGraph2DAuthoring(profileAction(profile, pointTableStore));
-          setAdditionalActiveId(null); setActiveGraph2DTargetId(null);
-          setMode("graphs"); setModuleStudy(null);
-        }}
+        plot={profile => { publishStudyProfile(profile); setModuleStudy(null); }}
         section={path => {
           const objectName = surfaceMeshData?.label || "Mesh";
           const name = objectName + ("axis" in path
@@ -92310,10 +92320,13 @@ case "mobius":
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}
         revisionKey={studyProfileLink.source === "Curves"
           ? profileCurve?.definition.fingerprint ?? null
+          : studyProfileLink.meshStudy ? meshProfileKey
           : (studyProfileLink.sourceId === meshFlow.source?.id ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
             returnToCurveStation(location);
+          } else if (studyProfileLink.meshStudy) {
+            showMeshStudy(0, { recipe: studyProfileLink.meshStudy, location });
           } else {
             meshFlow.navigate("analysis");
             meshFlow.choose(location);

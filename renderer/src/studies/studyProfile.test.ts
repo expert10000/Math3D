@@ -14,6 +14,25 @@ const route: RouteInfo = {
 const parents = [0,0,1,2,5,6,8,11,12,14];
 const mean = [.5,.75,.1,null,.2,99,.3,.8,.9,110];
 
+test("a selected Mesh convergence level carries its bounded recipe through replay", () => {
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("convergence"));
+  const store = new Graph2DPointTableStore();
+  const meshStudy = { stage: "path" as const, start: 1, end: 3, factor: .75, levels: 2 };
+  const { scene, operation } = linkedProfileScene(adapter.document(), {
+    source: "Mesh analysis", meshStudy, revisionKey: "fingerprint", locations: [0,1,2], initial: 0,
+    axis: "Subdivision level", x: [0,1,2], unit: "u", series: [{ label: "Distance", color: "#075baf", values: [2,2,2] }],
+  }, "square", 3, store);
+  const graph = adapter.commitScene(scene, operation);
+  adapter.commitSelection(profileCursor(graph, selectedProfile(graph)!, "fingerprint", store)!.selection!(2)!);
+  const saved = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay()))).document();
+  expect(selectedProfile(saved)?.meshStudy).toEqual(meshStudy);
+  expect(profileCursor(saved, selectedProfile(saved)!, "fingerprint", store)?.location).toBe(2);
+  expect(profileCursor(saved, selectedProfile(saved)!, "changed", store)?.error).toMatch(/changed/);
+  const corrupted = JSON.parse(JSON.stringify(saved));
+  corrupted.source.objects[0].studyOrigin.meshStudy.levels = 100;
+  expect(normalizeGraph2DDocument(corrupted).ok).toBe(false);
+});
+
 test("the peak profile distinguishes the reversed inner wall, gaps, child faces and caps", () => {
   const outer = tubeWallProfile(route, parents, mean, "Outer", "current", 0);
   expect(outer.x).toEqual([1,3,5]);

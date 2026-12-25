@@ -48,6 +48,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * `3207dc3b3` published native Graph transfers. Mesh now locates curvature extrema and compares oriented shell sums with midpoint integrals over 16, 32 or 64 parallel cuts. The selected slab opens in Sections and net areas plot in Graph. Eleven Mesh model tests passed including a translated box and an open shell.
 
+* `262394d60` published volume profiles. Mesh quality, route, convergence and section series now retain validated native study settings and station mappings. Graph can reopen the matching active Mesh at a selected row. Four profile tests passed including recipe validation and replay.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

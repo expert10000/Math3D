@@ -6,7 +6,8 @@ import { sectionPath, type MeshStudyPath, type MeshStudyRequest, type MeshStudyR
 import { ProfilePlot, readout } from "./ProfilePlot";
 import type { EdgePathTransfer } from "./meshPathStudy";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
-import type { StudyProfile } from "./studyProfile";
+import type { LinkedProfile, StudyProfile } from "./studyProfile";
+import type { Graph2DMeshStudyRecipe } from "@math3d/core";
 import { useStudyJob } from "./useStudyJob";
 
 const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence", "Volume by sections"];
@@ -41,22 +42,29 @@ function AngleBars({ counts, select }: { counts: number[]; select: (i: number) =
   </div>;
 }
 
-export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep = 0 }: {
+export type MeshStudyResume = { recipe: Graph2DMeshStudyRecipe; location: number };
+
+export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep = 0, resume }: {
   initialStep?: number;
+  resume?: MeshStudyResume;
   mesh: SurfaceMeshData | null; close: () => void;
   section: (path: MeshStudyPath | EdgePathTransfer) => void; save: (preview: SurfaceMeshData) => void;
-  plot: (profile: StudyProfile) => void; tools: (tab: "analyze" | "operations") => void;
+  plot: (profile: LinkedProfile) => void; tools: (tab: "analyze" | "operations") => void;
 }) {
-  const [step, setStep] = useState(initialStep), [selected, select] = useState<number | null>(null);
+  const savedPath = resume?.recipe.stage === "path" ? resume.recipe : null;
+  const savedCut = resume?.recipe.stage === "volume" ? resume.recipe : null;
+  const [step, setStep] = useState(savedPath ? savedPath.levels ? 5 : 4 : savedCut ? 6 : initialStep);
+  const [selected, select] = useState<number | null>(resume?.recipe.stage === "quality" ? resume.location : null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
-  const [axis, setAxis] = useState<"z" | "y">("z"), [percent, setPercent] = useState(50);
+  const [axis, setAxis] = useState<"z" | "y">(savedCut?.axis ?? "z"), [percent, setPercent] = useState(50);
   const [pathIndex, setPath] = useState(0), [budget, setBudget] = useState(100000);
   const [wire, setWire] = useState(true), [compare, showSource] = useState(false);
-  const [start, setStart] = useState(mesh?.indices?.[0] ?? 0);
-  const [end, setEnd] = useState(mesh?.indices?.at(-1) ?? 2);
-  const [factor, setFactor] = useState(1), [levels, setLevels] = useState(2);
-  const [station, setStation] = useState(0);
-  const [slabs, setSlabs] = useState(16);
+  const [start, setStart] = useState(savedPath?.start ?? mesh?.indices?.[0] ?? 0);
+  const [end, setEnd] = useState(savedPath?.end ?? (mesh?.indices?.at(-1) === start ? mesh?.indices?.[1] : mesh?.indices?.at(-1)) ?? 2);
+  const [endpoint, pickEndpoint] = useState<"start" | "end">("start");
+  const [factor, setFactor] = useState(savedPath?.factor ?? 1), [levels, setLevels] = useState(savedPath?.levels || 2);
+  const [station, setStation] = useState(savedPath || savedCut ? resume!.location : 0);
+  const [slabs, setSlabs] = useState(savedCut?.slabs ?? 16);
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
@@ -111,6 +119,17 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   }
   function act(fn: () => void) {
     try { fn(); } catch (e) { setError((e as Error).message); }
+  }
+  function publish(profile: StudyProfile, recipe: Graph2DMeshStudyRecipe) {
+    if (!result) return;
+    const locations = quality ? quality.firstFace.map(i => i < 0 ? null : i) : profile.x.map((_, i) => i);
+    if (quality && Number.isFinite(quality.angles[face])) {
+      const bin = Math.max(0, Math.min(11, Math.floor(quality.angles[face] / 5)));
+      if (locations[bin] !== null) locations[bin] = face;
+    }
+    const initial = quality ? locations.indexOf(face) : Math.min(station, profile.x.length - 1);
+    plot({ ...profile, source: "Mesh analysis", meshStudy: recipe, revisionKey: result.fingerprint,
+      locations, initial: initial < 0 ? null : initial });
   }
   const { source: _source, ...settings } = request ?? { source: null };
   const report = result && {
@@ -172,13 +191,15 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
           setPercent(100 * (station + .5) / slabs); setPath(0); change(2);
         }}>Inspect this cut</button>
         <button disabled={!volume?.rows.some(row => row.area != null)}
-          onClick={() => result?.stage === "volume" && act(() => plot(result.profile))}>Plot sections in Graph</button>
+          onClick={() => result?.stage === "volume" && act(() => publish(result.profile, { stage: "volume", axis, slabs }))}>Plot sections in Graph</button>
         <button onClick={() => change(3)}>Check solid qualification</button>
       </>}
       {(step === 4 || step === 5) && !blocked && <>
         <StudyRange label="Start vertex" min={0} max={vertices - 1} value={start} change={n => { setStart(n); setStation(0); }} />
         <StudyRange label="End vertex" min={0} max={vertices - 1} value={end} change={n => { setEnd(n); setStation(0); }} />
         <button onClick={() => { setStart(end); setEnd(start); setStation(0); }}>Reverse endpoints</button>
+        {step === 4 && <label>Pick vertex in viewer<select value={endpoint} onChange={e => pickEndpoint(e.target.value as typeof endpoint)}>
+          <option value="start">Start</option><option value="end">End</option></select></label>}
         <StudyRange label="Heat time factor" min={.25} max={4} step={.25} value={factor} change={setFactor} />
         {step === 5 && <StudyRange label="Subdivisions" min={1} max={3} value={levels} change={setLevels} />}
         <p>Native solver limit of 10,000 vertices and triangles per level. The source mesh stays unchanged.</p>
@@ -186,7 +207,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
           onClick={() => act(() => section({ start, end, fingerprint: distance.fingerprint, points: route.points,
             length: route.length, fraction: distance.profile.x[index] / route.length }))}>Open edge path in Curves</button>}
         {distance && <button disabled={distance.profile.x.length < 2 || !measurement?.edge}
-          onClick={() => act(() => plot(distance.profile))}>{step === 5 ? "Plot convergence in Graph" : "Plot distances in Graph"}</button>}
+          onClick={() => act(() => publish(distance.profile, { stage: "path", start, end, factor, levels: step === 5 ? levels : 0 }))}>
+          {step === 5 ? "Plot convergence in Graph" : "Plot distances in Graph"}</button>}
       </>}
       <label><input type="checkbox" checked={wire} onChange={e => setWire(e.target.checked)} />Wireframe</label>
       <button onClick={() => tools(step === 1 ? "operations" : "analyze")}>{step === 1 ? "Mesh operations" : "Full analysis"}</button>
@@ -239,8 +261,17 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     </>}
     {mesh && !blocked && step < 5 && <div className="study-canvas">
       <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={preview ?? mesh} colorMode="solid"
-        showOverlayControls={false} wireframe={wire} inspectEnabled={step <= 1}
+        showOverlayControls={false} wireframe={wire} inspectEnabled={step <= 1 || step === 4}
         onInspectPick={info => {
+          if (step === 4) {
+            const vertex = info.vertexIndex ?? info.index;
+            if (Number.isInteger(vertex) && vertex >= 0 && vertex < vertices) {
+              (endpoint === "start" ? setStart : setEnd)(vertex);
+              pickEndpoint(endpoint === "start" ? "end" : "start");
+              setStation(0);
+            }
+            return;
+          }
           const i = info.faceIndex;
           if (i !== undefined && i >= 0 && i < (preview ? edit!.after.faces : faces)) select((preview && edit?.parents?.[i]) ?? i);
         }} overlayPolylineGroups={marked} />
@@ -252,7 +283,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
         The closed-surface Gauss–Bonnet check integrates finite angle defects, including sharp vertices.</p>
       <h3>Minimum angle · counts per 5° interval</h3>
       <AngleBars counts={quality.counts} select={i => select(quality.firstFace[i])} />
-      <button onClick={() => act(() => plot(quality.distribution))}>Plot distribution in Graph</button>
+      <button onClick={() => act(() => publish(quality.distribution, { stage: "quality" }))}>Plot distribution in Graph</button>
     </>}
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" : "source faces selected"}.

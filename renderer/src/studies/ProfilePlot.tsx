@@ -93,7 +93,10 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
       <span role="status">{gap != null ? "Gap at sample " + (gap + 1) :
         cursor.location == null ? "Choose an exact sample" :
           `Sample ${cursor.index + 1} / ${cursor.rows.length} · x = ${readout(cursor.rows[cursor.index].x)} · y = ${readout(cursor.rows[cursor.index].y)} · ` +
-          (link.source === "Curves" ? "u = " + readout(cursor.location, 6) : "Face " + cursor.location)}</span>
+          (link.source === "Curves" ? "u = " + readout(cursor.location, 6) :
+            link.meshStudy?.stage === "volume" ? "Slab " + (cursor.location + 1) :
+            link.meshStudy?.stage === "path" ? (link.meshStudy.levels ? "Level " : "Station ") + cursor.location :
+            "Face " + cursor.location)}</span>
       <button type="button" disabled={cursor.location == null || gap !== null}
         onClick={() => { if (cursor.location != null) open(cursor.location); }}>Show in {link.source}</button>
     </>}
