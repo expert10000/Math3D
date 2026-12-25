@@ -58,9 +58,15 @@ export function ProfilePlot({ profile, index, onPick, label }: {
       <text x={right} y={172} textAnchor="end">{readout(g.hi, 4)}</text>
       {g.traces}
       {selected !== null && <path d={`M${g.px(profile.x[selected])} ${top}V${bottom}`} stroke="#29475f" strokeDasharray="4 3" />}
+      {selected !== null && profile.series.map(series => {
+        const v = series.values[selected];
+        return v != null && Number.isFinite(v) ? <circle key={series.label}
+          cx={g.px(profile.x[selected])} cy={g.py(v)} r="4.5" fill={series.color} stroke="white" strokeWidth="1.8" /> : null;
+      })}
     </svg>
     <label>{profile.axis} <b>{selected === null ? "—" : readout(profile.x[selected])}</b>
       <input type="range" aria-label={label} min={0} max={profile.x.length - 1} value={selected ?? 0}
+        aria-valuetext={selected === null ? "No selection" : `Sample ${selected + 1} of ${profile.x.length}, ${profile.axis} ${readout(profile.x[selected])}`}
         onChange={event => onPick(event.currentTarget.valueAsNumber)} />
     </label>
   </figure>;
@@ -74,9 +80,11 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
   const [gap, setGap] = useState<number | null>(null);
   if (!cursor) return null;
   return <div className="study-profile-return" data-testid="study-profile-return">
-    <strong>{link.source}</strong>
+    <strong title={link.sourceId}>{link.source} · r{link.sourceRevision}</strong>
     {"error" in cursor ? <span role="status">{cursor.error}</span> : <>
       <input type="range" aria-label="Linked study sample" min={0} max={cursor.rows.length - 1}
+        aria-valuetext={gap != null ? "Gap at sample " + (gap + 1) : cursor.location == null ?
+          "No linked sample" : "Sample " + (cursor.index + 1) + " of " + cursor.rows.length}
         value={gap ?? Math.max(0, cursor.index)} onChange={event => {
           const i = event.currentTarget.valueAsNumber, selection = cursor.selection(i);
           setGap(selection ? null : i);
@@ -84,7 +92,8 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
         }} />
       <span role="status">{gap != null ? "Gap at sample " + (gap + 1) :
         cursor.location == null ? "Choose an exact sample" :
-          `Sample ${cursor.index + 1} / ${cursor.rows.length} · x = ${readout(cursor.rows[cursor.index].x)}`}</span>
+          `Sample ${cursor.index + 1} / ${cursor.rows.length} · x = ${readout(cursor.rows[cursor.index].x)} · y = ${readout(cursor.rows[cursor.index].y)} · ` +
+          (link.source === "Curves" ? "u = " + readout(cursor.location, 6) : "Face " + cursor.location)}</span>
       <button type="button" disabled={cursor.location == null || gap !== null}
         onClick={() => { if (cursor.location != null) open(cursor.location); }}>Show in {link.source}</button>
     </>}

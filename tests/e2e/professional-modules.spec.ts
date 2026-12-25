@@ -37,6 +37,14 @@ test("Studies opens the chosen stage across modules and launches the Geometry co
     await gallery.getByLabel("Find a study").fill("area");
     await gallery.getByTestId("launch-graph-integral").click();
     await expect(study.getByLabel("Integrate |f|")).toBeVisible();
+    const lower = study.getByRole("spinbutton", { name: "Lower bound value" });
+    await lower.fill("-1.25");
+    await lower.press("Enter");
+    await expect(study.getByRole("slider", { name: "Lower bound" })).toHaveValue("-1.25");
+    await study.getByRole("button", { name: "Expand results" }).click();
+    await expect(study.locator("aside")).toBeHidden();
+    await study.getByRole("button", { name: "Show controls" }).click();
+    await expect(lower).toHaveValue("-1.25");
     await study.getByRole("button", { name: "Studies", exact: true }).click();
     await gallery.getByRole("button", { name: "Curves", exact: true }).click();
     await gallery.getByTestId("launch-curves-sweep").click();
@@ -51,6 +59,10 @@ test("Studies opens the chosen stage across modules and launches the Geometry co
     await gallery.getByRole("button", { name: "Geometry", exact: true }).click();
     await gallery.getByTestId("launch-geometry-bend").click();
     await expect(page.getByTestId("study-strip")).toContainText("Bent tube");
+    await page.getByTestId("geometry-focus-gallery").click();
+    await expect(gallery.getByTestId("launch-geometry-bend")).toBeVisible();
+    await gallery.getByRole("button", { name: "Close study gallery" }).click();
+    await page.getByTestId("geometry-study-viewer").getByRole("button", { name: "Full workspace" }).click();
     await expect(shortcut).toBeVisible();
   } finally { await closeSurfaceApp(ctx); }
 });
@@ -161,6 +173,7 @@ test("saved Graph profile returns to the selected curve station after project re
     await sample.press("ArrowRight");
     await expect(sample).toHaveValue("1");
     const reading = await link.getByRole("status").innerText();
+    expect(reading).toMatch(/y = .*u = /);
     await saveAndReopen(page, false);
     await expect(link.getByRole("status")).toHaveText(reading);
     await expect(sample).toHaveValue("1");

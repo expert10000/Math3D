@@ -38,6 +38,8 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 
 * Added the native heat-method and edge-path study with a station probe, Curves transfer and Graph plots. Uniform midpoint refinement keeps endpoints on the same indexed surface and displays solver residuals. The square example retains edge-direction bias despite refinement. Three path tests and ten Mesh model tests passed.
 
+* `c92a4abc0` added Mesh distance and convergence. Study viewers now offer numeric inputs, expanded results, station markers, previous and next navigation, and exact linked readings. Renderer build and type checks passed for the viewer controls. The helix reopened successfully. Guided Geometry hid the main toolbar, so its body tools now also expose the gallery.
+
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.

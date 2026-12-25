@@ -88440,6 +88440,9 @@ case "mobius":
           <button type="button" data-testid="geometry-viewer-box-study" onClick={openBoxStudy}>Box study</button>
           <button type="button" data-testid="geometry-viewer-sleeve" onClick={()=>openBodyPlan("sleeve")}>Sleeve study</button>
           <button type="button" data-testid="geometry-viewer-studies" onClick={()=>openBodyPlan("study")}>Studies</button>
+          {geometrySceneFocusActive && <button type="button" data-testid="geometry-focus-gallery"
+            className="study-launch study-gallery-launch" aria-haspopup="dialog"
+            onClick={() => setStudyGallery("Geometry")}>All studies</button>}
           <button type="button" data-testid="geometry-mesh-flow" onClick={startMeshFlow}>Mesh flow</button>
           {geometrySelectedSceneMesh&&<button type="button" data-testid="geometry-viewer-measure" onClick={()=>{focusBodyTools();setGeometryViewportOperation("measure")}}>Measure</button>}
           {geometrySelectedSceneMesh&&<button type="button" data-testid="geometry-viewer-pattern" onClick={()=>openBodyPlan("pattern")}>Pattern</button>}
