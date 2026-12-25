@@ -9,7 +9,7 @@ import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { StudyProfile } from "./studyProfile";
 import { useStudyJob } from "./useStudyJob";
 
-const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence"];
+const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence", "Volume by sections"];
 const hints = [
   "Pick a triangle, a minimum-angle bin or a curvature peak. All measurements use the original indices.",
   "Compare a proposed edit with the source. Save a detached copy to Geometry to keep both.",
@@ -17,6 +17,7 @@ const hints = [
   "Check the original triangles for orientation, shell nesting and intersections. Volume requires a valid result.",
   "Choose two vertex IDs. Compare the straight chord, constrained edge route and heat estimate. Probe a route station.",
   "Hold both vertices fixed and split every triangle into four. Inspect changes in distance with each subdivision.",
+  "Sample parallel cuts at slab midpoints. Compare their integral with the oriented shell sum, then inspect an individual cut.",
 ];
 type Operation = Extract<MeshStudyRequest, { stage: "edit" }>["operation"];
 
@@ -55,6 +56,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   const [end, setEnd] = useState(mesh?.indices?.at(-1) ?? 2);
   const [factor, setFactor] = useState(1), [levels, setLevels] = useState(2);
   const [station, setStation] = useState(0);
+  const [slabs, setSlabs] = useState(16);
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
@@ -67,9 +69,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
+    if (step === 6) return { source, stage: "volume", axis, slabs };
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
@@ -77,6 +80,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   const slice = result?.stage === "slice" ? result : null;
   const solid = result?.stage === "solid" ? result : null;
   const distance = result?.stage === "path" ? result : null;
+  const volume = result?.stage === "volume" ? result.volume : null;
+  const cut = volume?.rows[station];
   const route = distance?.route;
   const index = Math.min(station, (distance?.profile.x.length ?? 1) - 1);
   const measurement = distance?.rows[step === 5 ? index : 0];
@@ -113,9 +118,11 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     units: { length: "scene-unit", angle: "deg", volume: "scene-unit³" },
     ...(quality && { summary: quality.summary, angles: quality.distribution, integratedK: quality.integratedK,
       gaussBonnetResidual: check, usableFaces: quality.count, maximumMeanFace: quality.peak,
+      minimumGaussianFace: quality.minK, maximumGaussianFace: quality.maxK,
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents, uvStatus: edit.uvStatus }),
     ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
+    ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
       vertexIds: route?.ids, pathMethod: route?.method, reason: distance.reason }),
   };
@@ -125,6 +132,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       {step === 0 && quality && <div className="study-actions">
         <button disabled={quality.worst < 0} onClick={() => select(quality.worst)}>Smallest angle</button>
         <button disabled={quality.peak < 0} onClick={() => select(quality.peak)}>Peak |H|</button>
+        <button disabled={quality.minK < 0} onClick={() => select(quality.minK)}>Minimum K</button>
+        <button disabled={quality.maxK < 0} onClick={() => select(quality.maxK)}>Maximum K</button>
       </div>}
       {step === 1 && <>
         <label>Operation<select value={operation} onChange={e => { setOperation(e.target.value as Operation); setError(""); }}>
@@ -140,19 +149,33 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
       </>}
-      {step === 2 && <>
+      {(step === 2 || step === 6) && <>
         <label>Plane normal<select value={axis} onChange={e => { setAxis(e.target.value as typeof axis); setPath(0); }}>
           <option value="z">Z</option><option value="y">Y</option>
         </select></label>
+      </>}
+      {step === 2 && <>
         <StudyRange label="Height (%)" min={0} max={100} value={percent} change={n => { setPercent(n); setPath(0); }} />
         {slice && slice.paths.length > 0 && <StudyRange label="Path" min={1} max={slice.paths.length} value={pathIndex + 1} change={v => setPath(v - 1)} />}
         <button className="primary" disabled={!path || !!slice?.coplanar || !!slice?.branched || path.points.length > 10000}
           onClick={() => path && act(() => section(path))}>Open path in Curves</button>
+        <button onClick={() => change(6)}>Integrate parallel sections</button>
       </>}
       {step === 3 && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
         {[1000, 10000, 100000, 500000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
       </select></label>}
-      {step >= 4 && !blocked && <>
+      {step === 6 && !blocked && <>
+        <label>Slabs<select value={slabs} onChange={e => { setSlabs(+e.target.value); setStation(0); }}>
+          {[16, 32, 64].map(n => <option key={n}>{n}</option>)}
+        </select></label>
+        <button disabled={!cut} onClick={() => {
+          setPercent(100 * (station + .5) / slabs); setPath(0); change(2);
+        }}>Inspect this cut</button>
+        <button disabled={!volume?.rows.some(row => row.area != null)}
+          onClick={() => result?.stage === "volume" && act(() => plot(result.profile))}>Plot sections in Graph</button>
+        <button onClick={() => change(3)}>Check solid qualification</button>
+      </>}
+      {(step === 4 || step === 5) && !blocked && <>
         <StudyRange label="Start vertex" min={0} max={vertices - 1} value={start} change={n => { setStart(n); setStation(0); }} />
         <StudyRange label="End vertex" min={0} max={vertices - 1} value={end} change={n => { setEnd(n); setStation(0); }} />
         <button onClick={() => { setStart(end); setEnd(start); setStation(0); }}>Reverse endpoints</button>
@@ -201,7 +224,20 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
         </table>
       </>}
     </>}
-    {mesh && !blocked && step !== 5 && <div className="study-canvas">
+    {result?.stage === "volume" && volume && <>
+      <Measures values={[["Oriented shell (u³)", readout(volume.shell.volume, 9)],
+        ["Midpoint estimate (u³)", readout(volume.volume, 9)], ["Absolute difference", readout(volume.difference, 4)],
+        ["Slab width (u)", readout(volume.width)]]} />
+      <p>Net areas account for nested holes. A missing cut invalidates the integral. Agreement does not certify a solid.</p>
+      {volume.shell.problems.length > 0 && <div role="alert">{volume.shell.problems.join(" ")}</div>}
+      {cut && <>
+        <ProfilePlot profile={result.profile} index={station} onPick={setStation} label="Section midpoint" />
+        <Measures values={[["Cut", cut.status], ["Paths", cut.paths], ["Holes", cut.holes],
+          ["Net area (u²)", readout(cut.area)], ["Contribution (u³)", readout(cut.contribution)]]} />
+        {volume.volume == null && <div role="alert">Incomplete integration. Inspect the unresolved cuts before interpreting volume.</div>}
+      </>}
+    </>}
+    {mesh && !blocked && step < 5 && <div className="study-canvas">
       <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={preview ?? mesh} colorMode="solid"
         showOverlayControls={false} wireframe={wire} inspectEnabled={step <= 1}
         onInspectPick={info => {

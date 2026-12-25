@@ -1,4 +1,4 @@
-import { checkSolid, sliceContours, type SolidReport } from "@math3d/core";
+import { checkSolid, closedMeshVolume, sliceContours, type SolidReport } from "@math3d/core";
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
 import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
@@ -19,6 +19,7 @@ export type MeshStudyRequest = { source: Source } & (
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
+  | { stage: "volume"; axis: "z" | "y"; slabs: number }
 );
 type Indexed = SurfaceMeshData & { indices: Uint32Array };
 
@@ -65,7 +66,7 @@ function curvature(mesh: Indexed) {
   const result = computeMeshCurvatureWithAreas(mesh);
   const field = result?.field;
   const invalid = warning.BOUNDARY | warning.NON_MANIFOLD | warning.DEGENERATE | warning.INCONSISTENT_ORIENTATION;
-  let peak = -1, count = 0;
+  let peak = -1, count = 0, minK = -1, maxK = -1;
   const H = new Float64Array(mesh.indices.length / 3).fill(NaN);
   const K = new Float64Array(H.length).fill(NaN);
   if (field) for (let i = 0; i < H.length; i++) {
@@ -75,6 +76,8 @@ function curvature(mesh: Indexed) {
     H[i] = tri.reduce((s, v) => s + Math.abs(field.H[v]), 0) / 3;
     K[i] = tri.reduce((s, v) => s + field.K[v], 0) / 3;
     if (peak < 0 || H[peak] < H[i]) peak = i;
+    if (minK < 0 || K[minK] > K[i]) minK = i;
+    if (maxK < 0 || K[maxK] < K[i]) maxK = i;
     count++;
   }
   // The angle defect K·A is defined at polyhedral corners even when the
@@ -83,7 +86,7 @@ function curvature(mesh: Indexed) {
   if (field && result && field.K.every((k, v) =>
       Number.isFinite(k) && !(field.warningMask[v] & invalid) && result.dualArea[v] > 0))
     integratedK = field.K.reduce((sum, k, v) => sum + k * result.dualArea[v], 0);
-  return { H, K, peak, count, integratedK };
+  return { H, K, peak, minK, maxK, count, integratedK };
 }
 
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) {
@@ -115,6 +118,16 @@ export function runMeshStudy(settings: MeshStudyRequest) {
   switch (settings.stage) {
     case "path":
       return { stage: settings.stage, fingerprint, ...studyMeshPath(mesh, settings) };
+    case "volume": {
+      const { axis, slabs } = settings;
+      const volume = closedMeshVolume(mesh, axis === "y" ? [0,1,0] : [0,0,1], slabs);
+      const origin = volume.origin[axis === "y" ? 1 : 2];
+      const profile: StudyProfile = {
+        axis: axis + " (u)", unit: "u²", x: volume.rows.map(row => origin + row.distance),
+        series: [{ label: "Net cross-section area", color: "#00695f", values: volume.rows.map(row => row.area) }],
+      };
+      return { stage: settings.stage, fingerprint, volume, profile };
+    }
     case "quality":
       return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
     case "edit": {

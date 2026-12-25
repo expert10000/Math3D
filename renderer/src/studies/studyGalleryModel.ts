@@ -46,6 +46,8 @@ const mesh: GalleryStudy[] = [
     description: "Compare the chord, heat estimate and shortest edge path. Follow the path in Curves." },
   { id: "convergence", module: "Mesh", step: 5, category: "Numerical analysis", title: "Distance convergence",
     description: "Refine the same surface, compare intrinsic distance estimates and plot the sequence in Graph." },
+  { id: "volume", module: "Mesh", step: 6, category: "Measurement", title: "Volume by sections",
+    description: "Integrate net areas of parallel cuts, compare the shell volume and open a selected cross-section." },
 ];
 
 export function galleryStudies(choices: typeof studyChoices, isRecorded: boolean): GalleryStudy[] {

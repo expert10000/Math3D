@@ -9,6 +9,19 @@ function box() {
 }
 
 describe("Indexed mesh study", () => {
+  it("compares shell and slice volumes at world coordinates and withholds incomplete results", () => {
+    const source = box();
+    for (let i = 1; i < source.positions.length; i += 3) source.positions[i] += 10;
+    const result = runMeshStudy({ source, stage: "volume", axis: "y", slabs: 16 });
+    if (result.stage !== "volume") throw Error();
+    expect(result.profile.x[0]).toBeCloseTo(10 + 3 / 32);
+    expect(result.profile.series[0].values[0]).toBeCloseTo(8);
+    expect(result.volume.volume).toBeCloseTo(24);
+    expect(result.volume.difference).toBeCloseTo(0);
+    source.indices = source.indices.slice(3);
+    expect(runMeshStudy({ source, stage: "volume", axis: "y", slabs: 16 })).toMatchObject({
+      volume: { volume: null }, profile: { x: [] } });
+  });
   it("counts original triangles and edges, bins each valid angle exactly once", () => {
     const r = runMeshStudy({ source: box(), stage: "quality" });
     if (r.stage !== "quality") throw Error();

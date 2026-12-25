@@ -45,6 +45,7 @@
 .module-study > .steps31 { border-radius:0; padding:8px 19px; }
 .module-study > .steps31 strong { flex-shrink:0; }
 .module-study > .steps31 small { min-width:0; flex-shrink:2; }
+.module-study > .steps31:has(li:nth-child(5)) ol { display:none; }
 .module-study button:not(.go31,.steps31 button) {
   background:var(--paper);
   color:var(--ink);
