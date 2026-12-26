@@ -35,6 +35,26 @@ test("an off-grid pole suppresses unqualified scalar integrals and the display s
   expect(result.restricted).toBe(true);
   expect(result.series[0].artifact.segments.every(s => s.points.at(-1)!.x < .147 || s.points[0].x > .147)).toBe(true);
 });
+test("tangent separates the branches at both poles and withholds an intersected integral", () => {
+  const result = runGraphStudy({ ...input, example: "custom", expression: "tan(x)" });
+  if (result.kind !== "function") throw Error();
+  expect(result.restricted).toBe(true);
+  for (const pole of [-Math.PI / 2, Math.PI / 2]) {
+    expect(result.series[0].artifact.segments.every(segment =>
+      segment.points.at(-1)!.x < pole || segment.points[0].x > pole)).toBe(true);
+  }
+});
+test("studies retain the cusp station and qualify the quadratic derivative and integral separately", () => {
+  const corner = runGraphStudy({ ...input, example: "corner", coefficient: 0 });
+  const quadratic = runGraphStudy({ ...input, example: "custom", min: 0, max: 2 });
+  if (corner.kind !== "function" || quadratic.kind !== "function") throw Error();
+  const cusp = inspectGraph2DFunctionPoint(corner.document, corner.objectId, 0);
+  expect(cusp?.value).toBe(0);
+  expect(cusp?.differential?.slope ?? null).toBeNull();
+  expect(quadratic.integral.status).toBe("complete");
+  expect(quadratic.integral.value).toBeCloseTo(8 / 3, 6);
+  expect(inspectGraph2DFunctionPoint(quadratic.document, quadratic.objectId, 1)?.differential?.slope).toBeCloseTo(2, 6);
+});
 test("withholds undersampled oscillations and allows regular intervals away from a pole", () => {
   const aliased = runGraphStudy({ ...input, example: "custom", expression: "sin(1000000*x)" });
   if (aliased.kind !== "function") throw Error();

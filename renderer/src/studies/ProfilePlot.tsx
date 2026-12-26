@@ -77,8 +77,9 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
   select: (selection: Graph2DSelection) => void; open: (location: number) => void;
 }) {
   const cursor = profileCursor(document, link, revisionKey, pointTableStore);
-  const [gap, setGap] = useState<number | null>(null);
+  const [pendingGap, setPendingGap] = useState<{ row: number; anchor: number } | null>(null);
   if (!cursor) return null;
+  const gap = pendingGap && pendingGap.anchor === cursor.index ? pendingGap.row : null;
   return <div className="study-profile-return" data-testid="study-profile-return">
     <strong title={link.sourceId}>{link.source} · r{link.sourceRevision}</strong>
     {"error" in cursor ? <span role="status">{cursor.error}</span> : <>
@@ -87,7 +88,7 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
           "No linked sample" : "Sample " + (cursor.index + 1) + " of " + cursor.rows.length}
         value={gap ?? Math.max(0, cursor.index)} onChange={event => {
           const i = event.currentTarget.valueAsNumber, selection = cursor.selection(i);
-          setGap(selection ? null : i);
+          setPendingGap(selection ? null : { row: i, anchor: cursor.index });
           if (selection) select(selection);
         }} />
       <span role="status">{gap != null ? "Gap at sample " + (gap + 1) :

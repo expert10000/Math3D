@@ -92322,7 +92322,7 @@ case "mobius":
         close={() => setModuleStudy(null)} />}
       </React.Suspense></BrowseStudies.Provider>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
-        key={studyProfileLink.hash + graph2dDocument.selection.objectId + graph2dDocument.selection.probe?.rowId}
+        key={studyProfileLink.hash + graph2dDocument.selection.objectId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection}
         revisionKey={studyProfileLink.source === "Curves"
           ? profileCurve?.definition.fingerprint ?? null
