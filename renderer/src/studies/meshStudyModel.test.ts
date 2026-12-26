@@ -31,6 +31,17 @@ describe("Indexed mesh study", () => {
     expect(r.integratedK).toBeCloseTo(4 * Math.PI, 5);
     expect(r.peak).toBe(-1); // Sharp corners fail smooth principal-curvature consistency.
   });
+  it("binds quality evidence to coordinates and connectivity even when counts are unchanged", () => {
+    const source = box();
+    const inspect = () => runMeshStudy({ source, stage: "quality" });
+    const baseline = inspect();
+    source.positions[0] += .125;
+    expect(inspect().fingerprint).not.toBe(baseline.fingerprint);
+    source.positions[0] -= .125;
+    expect(inspect().fingerprint).toBe(baseline.fingerprint);
+    [source.indices[0], source.indices[1]] = [source.indices[1], source.indices[0]];
+    expect(inspect().fingerprint).not.toBe(baseline.fingerprint);
+  });
   it("checks torus curvature against Euler characteristic with finite interior face probes", () => {
     const r = runMeshStudy({ source: meshReferenceFixture("torus"), stage: "quality" });
     if (r.stage !== "quality") throw Error();

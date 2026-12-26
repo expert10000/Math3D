@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import type { RouteInfo } from "./flowAnalysis";
-import { linkedProfileScene, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
 
 const route: RouteInfo = {
   length: 6, stride: 2, area: 2, ideal: 12, fingerprint: "source",
@@ -25,9 +25,15 @@ test("a selected Mesh convergence level carries its bounded recipe through repla
   const graph = adapter.commitScene(scene, operation);
   adapter.commitSelection(profileCursor(graph, selectedProfile(graph)!, "fingerprint", store)!.selection!(2)!);
   const saved = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay()))).document();
-  expect(selectedProfile(saved)?.meshStudy).toEqual(meshStudy);
-  expect(profileCursor(saved, selectedProfile(saved)!, "fingerprint", store)?.location).toBe(2);
-  expect(profileCursor(saved, selectedProfile(saved)!, "changed", store)?.error).toMatch(/changed/);
+  const link = selectedProfile(saved)!;
+  expect(link.meshStudy).toEqual(meshStudy);
+  const resolve = (source: { id: string; revision: number } | null, fingerprint: string) =>
+    profileCursor(saved, link, matchesProfileSource(link, source) ? fingerprint : null, store);
+  expect(resolve({ id: "square", revision: 3 }, "fingerprint")?.location).toBe(2);
+  expect(resolve({ id: "square", revision: 4 }, "fingerprint")?.error).toMatch(/changed/);
+  expect(resolve({ id: "another mesh", revision: 3 }, "fingerprint")?.error).toMatch(/changed/);
+  expect(resolve(null, "fingerprint")?.error).toMatch(/changed/);
+  expect(resolve({ id: "square", revision: 3 }, "changed")?.error).toMatch(/changed/);
   const corrupted = JSON.parse(JSON.stringify(saved));
   corrupted.source.objects[0].studyOrigin.meshStudy.levels = 100;
   expect(normalizeGraph2DDocument(corrupted).ok).toBe(false);

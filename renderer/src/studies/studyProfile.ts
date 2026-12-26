@@ -45,6 +45,11 @@ export function profileAction(profile: StudyProfile, store: Graph2DPointTableSto
 
 export type ProfileLink = Graph2DStudyProfileOrigin;
 
+/** A matching row is only useful while the same native source revision is available. */
+export function matchesProfileSource(link: ProfileLink, source: { id: string; revision: number } | null | undefined) {
+  return source?.id === link.sourceId && source.revision === link.sourceRevision;
+}
+
 /** Bind only the newly allocated IDs, in the same undo transaction as the point tables. */
 export function linkedProfileScene(document: Graph2DDocument, profile: LinkedProfile,
   sourceId: string, sourceRevision: number, store: Graph2DPointTableStore) {

@@ -53,3 +53,44 @@ On Windows, the Graph 2D unit suite passed 974 tests, Curves passed 352, Mesh An
 ## Remaining checks
 
 Verify full desktop project navigation, native save dialogs and live optional Wolfram and Sage sessions separately. Interactive inspection is bounded at 50,000 triangles and the native solid check at 10,000 vertices and triangles. The complete desktop and web regression matrices remain outside this targeted run.
+
+## HC-01 recovery and traceability
+
+The local continuation started on 2026-12-26 UTC at `73fed6edc9a6dc3ca9ecd0940f73e70fcb24bed5` on `astra/professional-modules-20261224`. The branch contains `41eb38551`. HEAD has seven professional Electron cases. A pre-existing unstaged eighth case in `tests/e2e/professional-modules.spec.ts` covers Graph-to-Mesh convergence and edge-path transfer to Curves. That file is left unstaged.
+
+Local MCP `repository_status` returned the matching `C:\Math3D-Astra` checkout, 5,834 files and 19,843 Nomic chunks at 768 dimensions. Two `search_repository` calls covered linked source return and Mesh inspection. Semantic hits mainly pointed to specification and historical evidence, so targeted `rg`, `git ls-files` and direct excerpts supplied the current code. Model available to this session is Codex based on GPT-6. Reasoning configuration, usage, cost and service receipts are NOT_AVAILABLE. No paid API was called.
+
+Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Electron 39.2.6 and Playwright 1.58.2. Both npm lockfiles report version 3 and the configured dependencies were used in place.
+
+- `npm.cmd run build:core` exited 0 on the baseline application with the pre-existing eighth test available. Vite reported existing large chunks.
+- `npx.cmd playwright test tests/e2e/professional-modules.spec.ts --reporter=list --output=test-results/hc01-electron` passed 8/8 on that build, including exact convergence level, route length within 0.000005 scene units, detached copy undo/redo and unchanged source fingerprint. A sandboxed reproduction hit Electron renderer `launch-failed`, exit code 49. The isolated test run outside that sandbox resolved the launch error.
+- The focused Vitest run across `studyProfile.test.ts`, `curveProfileSource.test.ts`, `meshStudyModel.test.ts`, `graphStudy.test.ts`, `curveStudy.test.ts` and `meshHealth.test.ts` passed 39/39. `npm.cmd run test:projects:contracts` passed 566 and 105 tests in its two suites plus portable fixture TypeScript. `npm.cmd run check:kernel:boundaries` found no violations. `npm.cmd run typecheck:noemit` passed the first source-identity slice.
+- A new regression reproduced a lost Mesh source after an Electron process restart in `test-results/hc01-source-evidence`. The Graph table and exact row survived, but source return only looked at the active Mesh. The return now resolves the matching saved native document and its fingerprint when that document is inactive.
+- At 2026-12-26 23:46 UTC, the rebuilt renderer passed 13/13 in `professional-modules.spec.ts`, `professional-study-recovery.spec.ts` and `mesh-analyze-science.spec.ts` using the isolated Electron runner, with its receipt in `test-results/hc01-hc02-desktop`. The cold launch selects face 63 on the original native Mesh. Switching to an unrelated Mesh withholds the link, and injecting a late real worker result leaves the subsequent edit preview in place. The targeted source-resolution checkpoint is implemented. Wider provenance and workflow gates remain in the matrix.
+
+| AP | Status | Current source and evidence | Remaining qualification |
+|---|---|---|---|
+| 01 | PARTIAL | This matrix keys the current study, native and evidence entry points to the remaining HC batches. | Reconcile runtime and roadmap evidence through HC-06. |
+| 02 | PARTIAL | `meshStudyModel.test.ts` covers box, torus and boundary/degenerate data. `graphStudy.test.ts` covers poles and oscillation. `curveStudy.test.ts` covers recorded turns and cusp masks. | Repeated measurements and the full reference grid. |
+| 03 | PARTIAL | `studyProfile.ts`, `curveProfileSource.ts` and `App.tsx` now require source identity, revision and geometry fingerprint on return. `studyProfile.test.ts` exercises exact row, revision-only changes and unavailable sources/tables. `meshStudyModel.test.ts` rejects same-count changes through the fingerprint. | Runtime late-response and offline provenance coverage across all modules. |
+| 04 | PARTIAL | `meshHealth.ts`, `meshStudyModel.ts` and their tests distinguish invalid topology and unresolved intersection coverage. The translated box section integral returns 24 within 0.005 scene-unit³. The torus integrated Gaussian curvature agrees with zero within 0.000005. | Tetrahedron/disk, scaled and near-degenerate cases. |
+| 05 | PARTIAL | `MeshStudy.tsx` and native topology tools expose repair previews, winding, identical-position weld and planar cap routes. | Qualify issue navigation, metric deltas and undo. |
+| 06 | PARTIAL | `meshRefinement.ts` and `meshStudyModel.test.ts` cover conforming splits, face ancestry and UVs. | Distance/angle comparisons, preservation boundaries and any further supported edits. |
+| 07 | PARTIAL | `meshStudyModel.ts`, `meshPathStudy.ts` and `MeshStudy.tsx` provide field masks, extrema, histogram and distance convergence. | Plane/sphere analytic tolerances and convergence qualification. |
+| 08 | PARTIAL | Guided Mesh and Full Analyze use `MeshStudy.tsx`, `useStudyJob.ts` and the established full analysis workspace. | Runtime worker control, report and 50k/100k evidence. |
+| 09 | PARTIAL | `graphStudyModel.ts`, the Graph 2D sampler and `graphStudy.test.ts` carry gap/unresolved coverage. | Expand tan, cusp, clipping and multi-axis evidence. |
+| 10 | PARTIAL | `Graph2DFunctionInspector.tsx` and `GraphStudy.tsx` cover exploratory roots, extrema, derivatives and definite integration. | Improper integration, root classification, branch/error presentation. |
+| 11 | PARTIAL | `Graph2DOdeLab.tsx`, `Graph2DParameterBifurcation.tsx` and `graphStudy.test.ts` cover the native decay and parameter routes. | Saddle-node, event direction and cancellation qualification. |
+| 12 | PARTIAL | `Graph2DPlot.tsx`, `ProfilePlot.tsx` and the professional Electron spec contain probe and layout checks. | Keyboard focus through linked rows, narrow and zoom verification. |
+| 13 | PARTIAL | `studyProfile.ts` and `graphStudyTransfer.ts` publish native linked rows with revision and provenance. Tests cover replay and authored-series preservation. | Live different/missing sources, report and complete round trip. |
+| 14 | PARTIAL | Existing Curve native adapter and `curveStudy.ts` retain the representation and use recorded segment lengths. | Line, spline, stationary and closed-seam arc-length checks. |
+| 15 | PARTIAL | `curveStudy.ts` and the full Curve differential tools expose frame evidence and undefined masks. | Confirm analytic tolerances and overlay behavior in the supported viewer. |
+| 16 | PARTIAL | Existing `curveNumericalWorkflows.ts` has the native numerical contact paths. | Verify branch, adjacency and incomplete coverage semantics. |
+| 17 | PARTIAL | `meshHandoff.ts` and Curve sweep/fit tools support detached outputs and measured fits. | Qualify supported continuity, editing and undo. |
+| 18 | PARTIAL | `CurvesStudy.tsx` and the full Curve workspace share native probes; report uses original stations. | Cross-selection, responsiveness and existing workload bounds. |
+| 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge already own authoring and evidence routes. | Confirm UI/command parity and document exact supported signatures. |
+| 20 | PARTIAL | `MeshFlow.tsx`, `TubeGraph.jsx` and `studyProfile.test.ts` map physical stations, both walls, gaps and child faces. | Full Geometry journey with straight/bend tolerances, same-node revisions and camera/zoom. |
+| 21 | PARTIAL | `CurvesStudy.tsx` and the professional Electron spec provide sweep → Mesh → section → Curves; linked profiles now verify native revision. | Complete Graph source round trip and sampled circle/helix comparisons. |
+| 22 | PARTIAL | `curveProfileSource.test.ts` verifies saved native definitions and recorded provenance. Electron spec contains detached copy and Graph profile reopen cases. | Cold reopen with pending work, unrelated-object preservation, native save dialogs and optional providers. |
+| 23 | NOT_RUN | Existing benchmark and profiling commands are available. | Repeated measurements with environment, coverage, memory and UX checks. |
+| 24 | NOT_RUN | Final acceptance is pending. | Local gates and roadmap reconciliation within confirmed scope. |

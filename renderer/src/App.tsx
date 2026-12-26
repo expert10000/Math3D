@@ -123,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
 import { curveProfileSource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
@@ -83345,11 +83345,17 @@ case "mobius":
   const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
     ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
   const studyProfileLink = selectedProfile(graph2dDocument);
+  const nativeStudyMesh = exactActiveMesh ? meshKernelDocument?.identity : null;
+  const savedStudyMesh = studyProfileLink?.meshStudy && studyProfileLink.sourceId !== meshKernelDocument?.identity.id
+    ? restoredProjectRef.current?.meshes.get(studyProfileLink.sourceId) : undefined;
+  const savedStudyMeshDocument = savedStudyMesh?.document();
   const meshProfileKey = useMemo(() => {
-    if (mode !== "graphs" || !studyProfileLink?.meshStudy || !surfaceMeshData) return null;
-    const key = meshFingerprint(surfaceMeshData);
-    return studyProfileLink.sourceId === (meshKernelDocument?.identity.id ?? key) ? key : null;
-  }, [mode, studyProfileLink?.meshStudy, studyProfileLink?.sourceId, surfaceMeshData, meshKernelDocument?.identity.id]);
+    if (mode !== "graphs" || !studyProfileLink?.meshStudy) return null;
+    if (surfaceMeshData && matchesProfileSource(studyProfileLink, nativeStudyMesh)) return meshFingerprint(surfaceMeshData);
+    if (!savedStudyMesh || !matchesProfileSource(studyProfileLink, savedStudyMeshDocument?.identity)) return null;
+    try { return meshFingerprint(savedStudyMesh.mesh()); }
+    catch { return null; }
+  }, [mode, studyProfileLink, surfaceMeshData, nativeStudyMesh, savedStudyMesh, savedStudyMeshDocument]);
   const profileCurve = useMemo(() => {
     const target = curveProfileSource(studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument);
     return target?.kind === "preset" && !CURVE_PRESET_BY_ID.has(target.definition.identity.curveId) ? null : target;
@@ -83390,7 +83396,7 @@ case "mobius":
   const publishStudyProfile = (profile: LinkedProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
     const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision }
-      : profile.meshStudy ? meshKernelDocument?.identity ?? { id: profile.revisionKey, revision: 0 } : meshFlow.source;
+      : profile.meshStudy ? nativeStudyMesh : meshFlow.source;
     if (!source) throw Error("Reopen the source study before plotting its profile.");
     const adapter = graph2dAdapterRef.current!;
     const { scene, operation } = linkedProfileScene(adapter.document(), profile, source.id, source.revision, pointTableStore);
@@ -92321,11 +92327,17 @@ case "mobius":
         revisionKey={studyProfileLink.source === "Curves"
           ? profileCurve?.definition.fingerprint ?? null
           : studyProfileLink.meshStudy ? meshProfileKey
-          : (studyProfileLink.sourceId === meshFlow.source?.id ? meshFlow.revisionKey : null)}
+          : (matchesProfileSource(studyProfileLink, meshFlow.source) ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
             returnToCurveStation(location);
           } else if (studyProfileLink.meshStudy) {
+            if (savedStudyMesh) {
+              const identity = savedStudyMesh.document().identity;
+              if (!matchesProfileSource(studyProfileLink, identity) ||
+                  identity.structuralHash !== savedStudyMeshDocument?.identity.structuralHash ||
+                  !navigateRestoredDocument(studyProfileLink.sourceId, "mesh")) return;
+            }
             showMeshStudy(0, { recipe: studyProfileLink.meshStudy, location });
           } else {
             meshFlow.navigate("analysis");

@@ -12,17 +12,23 @@ const helix = adaptCurveDefinition({ ...base, representation: "parametric",
   expressions: { x: "cos(t)", y: "sin(t)", z: "0.2*t" } });
 const current = adaptCurveDefinition({ ...base, id: "line", representation: "parametric",
   expressions: { x: "t", y: "0", z: "0" } });
-function target(d = helix, native = d) {
+function target(d = helix, native = d, active = current) {
   const link: ProfileLink = { schema: "math3d.study-profile/v1", documentId: "graph", ids: ["series_1"],
     source: "Curves", sourceId: d.identity.curveId, sourceRevision: 2, revisionKey: structuralHash(d.fingerprint),
     hash: structuralHash("series"), initial: 1, locations: [0, .5, 1] };
   const workspace = createCurveAnalysisWorkspaceDocument({ definitions: [d],
     kernelDocuments: [curveDocumentFromLegacyDefinition(native)] });
-  return curveProfileSource(link, current, parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(workspace)));
+  return curveProfileSource(link, active, parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(workspace)));
 }
 test("an inactive preset is restored only if its saved native parameters still match", () => {
   expect(target()).toMatchObject({ kind: "preset", definition: { fingerprint: helix.fingerprint } });
   expect(target(helix, { ...helix, domain: { ...helix.domain, max: 10 } })).toBeNull();
+});
+
+test("the active curve cannot substitute the saved revision even when its fingerprint is unchanged", () => {
+  expect(target(helix, helix, helix)).toMatchObject({ kind: "active" });
+  const revised = { ...helix, identity: { ...helix.identity, curveRevision: 3 } };
+  expect(target(helix, helix, revised)).toBeNull();
 });
 test("a recorded section carries its original samples, parent and revision through reopen", () => {
   const path = adaptCurveDefinition({ ...base, id: "section", representation: "polyline", sourceModule: "mesh",
