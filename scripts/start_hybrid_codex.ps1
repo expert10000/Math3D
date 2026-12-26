@@ -41,10 +41,14 @@ $indexedRepo = (Resolve-Path -LiteralPath $status.repository).Path
 if ($indexedRepo -ine $Repo) { throw "MCP indexes '$indexedRepo', not '$Repo'. Correct isolation first." }
 if ($status.indexed_files -le 0 -or $status.indexed_chunks -le 0 -or $status.dimensions -ne 768) { throw 'Repository index missing or incompatible.' }
 # Fail rather than silently starting a paid or misconfigured run.
-$login = & codex login status 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $login -notmatch 'ChatGPT') { throw 'ChatGPT login is not confirmed. Sign in through ChatGPT manually; no agent launched.' }
-$mcp = & codex mcp list 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $mcp -notmatch '(?im)^local-repo-intelligence\s+.*\benabled\b') { throw 'Local MCP is not enabled. Check codex mcp list manually.' }
+# Windows PowerShell 5.1 turns native stderr into ErrorRecords under Stop.
+# Merge streams inside cmd.exe instead; Codex login status legitimately uses stderr.
+$login = & cmd.exe /d /c 'codex login status 2>&1' | Out-String
+$loginExit = $LASTEXITCODE
+if ($loginExit -ne 0 -or $login -notmatch 'ChatGPT') { throw 'ChatGPT login is not confirmed. Sign in through ChatGPT manually; no agent launched.' }
+$mcp = & cmd.exe /d /c 'codex mcp list 2>&1' | Out-String
+$mcpExit = $LASTEXITCODE
+if ($mcpExit -ne 0 -or $mcp -notmatch '(?im)^local-repo-intelligence\s+.*\benabled\b') { throw 'Local MCP is not enabled. Check codex mcp list manually.' }
 try {
     $models = Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5
 } catch { throw 'Ollama not responding. Start ollama serve and retry.' }
