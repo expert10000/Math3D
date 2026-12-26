@@ -38,6 +38,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const [frame, setFrame] = useState<"frenet" | "bishop">("bishop");
   const [radius, setRadius] = useState(.08), [sides, setSides] = useState(12);
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
+  const [showCircle, setShowCircle] = useState(false);
   const [tolerance, setTolerance] = useState(1e-4), [error, setError] = useState("");
   const unit = definition.units.position;
   const recorded = useMemo(() => {
@@ -56,6 +57,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const index = rows?.reduce((best, row, i) =>
     Math.abs(row.normalizedParameter - probe) < Math.abs(rows[best].normalizedParameter - probe) ? i : best, 0) ?? 0;
   const point = rows?.[index];
+  const circle = point?.evidence.osculatingCircle;
   const glyphs = useMemo(() => rows?.map((row): CurveViewerGlyph => ({
     point: row.position, tangent: row.tangent,
     normal: frame === "bishop" ? row.bishopNormal : row.frenetNormal,
@@ -115,7 +117,8 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     close={close} hint={hints[step]} report={result && {
       source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,
       frameQuality: triad, selectedIndex: index, ...(step === 3 && { quadrature: "trapezoids on chord length" }),
-      provenance: result.field.provenance, selected: point, profile, singular: result.singular, length: result.length,
+      provenance: result.field.provenance, selected: point, profile, singular: result.singular,
+      length: result.completeLength ? result.length : null, measuredChordLength: result.length,
       reference: result.reference, absoluteErrors: result.errors, warnings: result.field.warnings,
       selfContacts: contacts?.value, sweep: sweep?.payload?.identity, issue: problem,
     }}
@@ -133,6 +136,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       {step === 1 && <>
         <StudyRange label="Frame scale" min={.08} max={1.2} step={.04} value={frameScale} change={setFrameScale} />
         <StudyRange label="Frame count" min={2} max={32} value={frameCount} change={setFrameCount} />
+        <label><input type="checkbox" checked={showCircle} onChange={e => setShowCircle(e.target.checked)} />Osculating circle</label>
       </>}
       {step === 3 && rows && result && result.length > 0 && <StudyRange label="Distance along curve (%)"
         min={0} max={100} step={.1} value={Number((100 * rows[index].arcLength / result.length).toFixed(1))}
@@ -163,6 +167,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
           showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
           closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / frameCount) === 0)}
           probeGlyph={glyphs?.[index]} showTangent showNormal showBinormal frameScale={frameScale} onSelectSample={select}
+          osculatingCircle={step === 1 && showCircle ? circle : null}
           analysisMarkers={result.singular.map(i => ({ point: result.samples[i], color: 0xc2410c }))}
           curvatureComb={comb ? rows.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : []} />}
       </div>
@@ -185,12 +190,16 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
           <p>Trapezoidal estimates use sampled chord lengths. A gap stops the corresponding integral.
             Increase the interval count to check sensitivity to the grid.</p>
         </>}
-        <p>{result.field.provenance.derivativeSource} derivatives · {rows.length} stations · chord length {readout(result.length)} {unit}.
+        <p>{result.field.provenance.derivativeSource} derivatives · {rows.length} stations ·
+          {result.completeLength ? " chord length " : " measured chord length over available spans "} {readout(result.length)} {unit}.
           {" "}{result.singular.length} singular or invalid stations. Blank values indicate unavailable measurements.</p>
         {result.errors && <p>Maximum absolute error against the {preset === "circle2d" ? "unit circle" : "unit helix with rise 0.2 per radian"} ·
           {" "}κ {readout(result.errors.curvature, 3)} · τ {readout(result.errors.torsion, 3)} · total length {readout(result.errors.length, 3)}</p>}
         {step === 1 && <>
           {triad && <Measures values={[["Max |FᵀF − I|", readout(triad.residual, 4)], ["det F", readout(triad.determinant)]]} />}
+          {showCircle && (circle
+            ? <Measures values={[[`Osculating radius (${unit})`, readout(circle.radius)]]} />
+            : <p role="status">No finite osculating circle at this station.</p>)}
           <h3>Frame at t = {readout(point.t)} · {point.regularity}</h3>
           <table><thead><tr><th>Axis</th><th>x</th><th>y</th><th>z</th></tr></thead><tbody>
             {(["tangent", "normal", "binormal"] as const).map(key => <tr key={key}><th>{key}</th>

@@ -1,4 +1,4 @@
-import { analyzeCurveDifferentialGeometry, sampleUniform, type AnyCurve } from "@math3d/core";
+import { analyzeCurveDifferentialGeometry, curveSamplingBounds, type AnyCurve } from "@math3d/core";
 import type { LinkedProfile } from "./studyProfile";
 
 /** A section is a chain of measured chords. Its vertex turning angles are
@@ -29,8 +29,11 @@ export function recordedStations(vertices: readonly (readonly number[])[], close
 /** A fixed parameter grid keeps exported stations independent of the live probe. */
 export function curveStudy(curve: AnyCurve, divisions: number, preset?: string) {
   if (!Number.isInteger(divisions) || divisions < 8 || divisions > 512) throw Error("Choose 8 to 512 intervals.");
-  const rows = sampleUniform(curve, divisions + 1);
-  const field = analyzeCurveDifferentialGeometry(curve, { parameters: rows.map(p => p.t) });
+  const { tMin, tMax } = curveSamplingBounds(curve.domain);
+  const parameters = Array.from({ length: divisions + 1 }, (_, i) =>
+    i === divisions ? tMax : tMin + i * ((tMax - tMin) / divisions));
+  // The differential evaluator contains per-station failures and preserves their gaps.
+  const field = analyzeCurveDifferentialGeometry(curve, { parameters });
   if (!field.points.length) throw Error("No evaluable curve stations.");
   const singular: number[] = [];
   const samples = field.points.map((point, i) => {
@@ -52,7 +55,8 @@ export function curveStudy(curve: AnyCurve, divisions: number, preset?: string) 
     return errors.length ? Math.max(...errors) : null;
   };
   const length = field.points.at(-1)!.arcLength;
-  return { field, samples, singular, length, reference, errors: reference && {
+  const completeLength = samples.every(p => [p.x, p.y, p.z].every(Number.isFinite));
+  return { field, samples, singular, length, completeLength, reference, errors: reference && {
     length: Math.abs(length - reference.length), curvature: maxError("curvature"), torsion: maxError("torsion"),
   } };
 }

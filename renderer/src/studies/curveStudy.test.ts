@@ -30,6 +30,10 @@ test.each([0, .2])("compares analytic circular and helical frames at pitch %s", 
   expect(profile.series[0].values.at(-1)).toBeCloseTo(factor, 2);
   expect(profile.series[1].values.at(-1)).toBeCloseTo(pitch * factor, 2);
   const p = result.field.points[45];
+  const circle = p.evidence.osculatingCircle;
+  expect(circle?.radius).toBeCloseTo(1 + pitch * pitch, 8);
+  expect(circle?.center.x).toBeCloseTo(-pitch * pitch * p.position.x, 8);
+  expect(circle?.center.y).toBeCloseTo(-pitch * pitch * p.position.y, 8);
   const quality = frameQuality({ tangent: p.tangent, normal: p.frenetNormal, binormal: p.frenetBinormal });
   expect(quality?.residual).toBeLessThan(1e-8);
   expect(quality?.determinant).toBeCloseTo(1);
@@ -47,6 +51,30 @@ test("a semicubical cusp creates a gap in both differential series", () => {
   expect(result.singular).toEqual([32]);
   expect(curveProfile(result, "r1", "mm").series.map(s => s.values[32])).toEqual([null, null]);
   expect(result.field.points[32].frenetDefined).toBe(false);
+  expect(result.field.points[32].evidence.osculatingCircle).toBeNull();
   expect(integratedCurveProfile(result, "r1", "mm").series[0].values.at(-1)).toBeNull();
   expect(frameQuality({ normal: null })).toBeNull();
+});
+
+test("a missing point interrupts a sampled line without discarding its valid stations", () => {
+  const curve: Curve3D = {
+    id: "line", name: "Line", kind: "parametric", family: "parametric", dimension: 3,
+    domain: { tMin: 0, tMax: 1, closed: false, periodic: false },
+    eval: t => ({ x: 2 * t, y: 0, z: 0 }),
+    derivative: () => ({ x: 2, y: 0, z: 0 }),
+    secondDerivative: () => ({ x: 0, y: 0, z: 0 }),
+  };
+  const line = curveStudy(curve, 8);
+  expect(line.length).toBe(2);
+  expect(line.completeLength).toBe(true);
+  expect(line.field.points.every(p => p.evidence.osculatingCircle === null)).toBe(true);
+  const incomplete = curveStudy({ ...curve, eval: t => {
+    if (t === .5) throw Error("Undefined position");
+    return curve.eval(t);
+  } }, 8);
+  expect(incomplete.singular).toEqual([4]);
+  expect(incomplete.completeLength).toBe(false);
+  expect(incomplete.length).toBe(1.5);
+  expect(curveProfile(incomplete, "r1", "mm").series[0].values[4]).toBeNull();
+  expect(integratedCurveProfile(incomplete, "r1", "mm").series[0].values.at(-1)).toBeNull();
 });
