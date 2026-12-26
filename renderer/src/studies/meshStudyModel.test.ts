@@ -132,6 +132,26 @@ describe("Indexed mesh study", () => {
     source.uvs[2] = NaN;
     expect(edit("refine")).toMatchObject({ uvStatus: "invalid", output: { uvs: null } });
   });
+  it("blocks an exact-position join that pinches two sheets at a vertex", () => {
+    const source = { label: "Touching triangles", indices: null,
+      positions: new Float32Array([0,0,0, 1,0,0, 0,1,0, 0,0,0, -1,0,0, 0,-1,0]) };
+    const result = runMeshStudy({ source, stage: "edit", operation: "seams", face: 0, ring: false });
+    expect(result).toMatchObject({
+      risky: true,
+      before: { nonManifoldEdgeCount: 0, nonManifoldVertexCount: 0 },
+      after: { nonManifoldEdgeCount: 0, nonManifoldVertexCount: 1 },
+    });
+  });
+  it("blocks an exact-position join of triangles occupying the same face", () => {
+    const source = { label: "Overlapping triangles", indices: null,
+      positions: new Float32Array([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,1,0, 1,0,0]) };
+    const result = runMeshStudy({ source, stage: "edit", operation: "seams", face: 0, ring: false });
+    expect(result).toMatchObject({
+      risky: true,
+      before: { duplicateFaceCount: 0 },
+      after: { nonManifoldEdgeCount: 0, duplicateFaceCount: 1 },
+    });
+  });
   it("does not infer a closed solid from seams or incomplete pair tests", () => {
     const data = box();
     const source = { ...data, indices: null, positions: Float32Array.from(Array.from(data.indices).flatMap(i =>

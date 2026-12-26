@@ -7,6 +7,7 @@ import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { canRepairMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding } from "../mesh/meshShellWinding";
 import { computeVertexNormals } from "../mesh/meshOps";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { meshFingerprint } from "./meshHandoff";
 import { inspectPatch, refine } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
@@ -89,6 +90,13 @@ function curvature(mesh: Indexed) {
   return { H, K, peak, minK, maxK, count, integratedK };
 }
 
+function editMetrics(mesh: Indexed) {
+  const { summary } = quality(mesh);
+  const topology = computeMeshTopologyInspector(mesh)!;
+  return { ...summary, nonManifoldVertexCount: topology.nonManifoldVertexCount,
+    duplicateFaceCount: topology.duplicateFaceCount };
+}
+
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) {
   const { operation, face, ring } = settings;
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
@@ -132,8 +140,9 @@ export function runMeshStudy(settings: MeshStudyRequest) {
       return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
     case "edit": {
       const { mesh: output, affected, parents } = preview(mesh, settings);
-      const before = quality(mesh).summary, after = quality(indexed(output)).summary;
-      const risky = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount);
+      const before = editMetrics(mesh), after = editMetrics(indexed(output));
+      const risky = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
+        after.nonManifoldVertexCount || after.duplicateFaceCount);
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
         !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
       return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, uvStatus };

@@ -288,13 +288,14 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" : "source faces selected"}.
         {" "}The original mesh stays unchanged. A preview carries no solid qualification.</p>
-      {edit.risky && <div role="alert">The output has degenerate faces or nonmanifold edges. Repair these in Mesh operations.</div>}
+      {edit.risky && <div role="alert">The preview cannot be saved while it has degenerate faces, duplicate faces or nonmanifold edges or vertices.</div>}
       {edit.uvStatus === "seam conflict" && <div role="status">Joined vertices have different texture coordinates.
         The copy will omit UVs. Refine without joining to keep the texture seams.</div>}
       {edit.uvStatus === "invalid" && <div role="status">The input needs one finite UV pair per vertex. The copy will omit UVs.</div>}
       <table><thead><tr><th>Measurement</th><th>Original</th><th>Preview</th></tr></thead>
         <tbody>{([["Vertices", "vertices"], ["Faces", "faces"], ["Valid area", "area"], ["Boundary", "boundaryEdgeCount"],
-          ["Nonmanifold", "nonManifoldEdgeCount"], ["Degenerate", "degenerateFaceCount"]] as const).map(([label, key]) =>
+          ["Nonmanifold edges", "nonManifoldEdgeCount"], ["Nonmanifold vertices", "nonManifoldVertexCount"],
+          ["Duplicate faces", "duplicateFaceCount"], ["Degenerate faces", "degenerateFaceCount"]] as const).map(([label, key]) =>
           <tr key={key}><td>{label}</td><td>{readout(edit.before[key])}</td><td>{readout(edit.after[key])}</td></tr>)}
           <tr><td>Minimum angle (°)</td><td>{readout(edit.before.metrics.minimumAngleDeg.min)}</td><td>{readout(edit.after.metrics.minimumAngleDeg.min)}</td></tr>
         </tbody></table>

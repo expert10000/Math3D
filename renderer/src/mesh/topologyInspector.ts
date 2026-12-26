@@ -49,6 +49,7 @@ export type MeshTopologyInspectorDetails = {
   readonly nonManifoldEdgeExamples?: readonly MeshTopologyNonManifoldEdge[];
   readonly nonManifoldVertexCount: number;
   readonly nonManifoldVertexOrdinals: readonly number[];
+  readonly duplicateFaceCount: number;
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
   readonly hasBoundary: boolean;
@@ -299,6 +300,8 @@ export const computeMeshTopologyInspector = (
   const faceNeighbors = Array.from({ length: faceCount }, () => new Set<number>());
   const faceEdges: string[][] = [];
   const edgeMap = new Map<string, EdgeRecord>();
+  const faceKeys = new Set<string>();
+  let duplicateFaceCount = 0;
 
   const linkEdge = (faceIndex: number, from: number, to: number): string => {
     const a = Math.min(from, to);
@@ -317,6 +320,9 @@ export const computeMeshTopologyInspector = (
   };
 
   triangles.forEach(([a, b, c], faceIndex) => {
+    const key = [a, b, c].sort((x, y) => x - y).join("/");
+    if (faceKeys.has(key)) duplicateFaceCount++;
+    faceKeys.add(key);
     vertexNeighbors[a]?.add(b);
     vertexNeighbors[a]?.add(c);
     vertexNeighbors[b]?.add(a);
@@ -377,7 +383,8 @@ export const computeMeshTopologyInspector = (
   const nonManifoldVertexCount = nonManifoldVertices.size;
   const orientable = computeOrientable(faceCount, edgeMap, faceEdges);
   const hasBoundary = boundaryKeys.length > 0;
-  const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && isolatedVertexCount === 0 && faceCount > 0;
+  const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && duplicateFaceCount === 0 &&
+    isolatedVertexCount === 0 && faceCount > 0;
   const orientationConsistent =
     !manifold || faceCount <= 0
       ? null
@@ -445,6 +452,11 @@ export const computeMeshTopologyInspector = (
       tone: nonManifoldVertexCount === 0 ? "good" : "warn",
     },
     {
+      label: "Duplicate faces",
+      value: String(duplicateFaceCount),
+      tone: duplicateFaceCount === 0 ? "good" : "warn",
+    },
+    {
       label: "Orientable",
       value: orientabilityLabel,
       tone: orientable === false ? "warn" : orientable === true ? "good" : "neutral",
@@ -470,6 +482,7 @@ export const computeMeshTopologyInspector = (
     nonManifoldEdgeExamples,
     nonManifoldVertexCount,
     nonManifoldVertexOrdinals: [...nonManifoldVertices],
+    duplicateFaceCount,
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,
     hasBoundary,
