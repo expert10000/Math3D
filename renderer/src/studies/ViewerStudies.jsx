@@ -1,5 +1,6 @@
 import {describeRoute} from "./flowAnalysis";
 import {spatialTube} from "./geometry/spatialRoute.js";
+import { bend } from "./geometry/studyMeshes.js";
 import {comparePorts} from "./geometry/assembly.js";
 import { SavedConnection, ConnectionReview } from "./ConnectionReview";
 import { assess, inspectConnection, translatedSources, translate, references } from "./geometry/assembly.js";
@@ -50,15 +51,32 @@ export function useViewer(mode, edge, prepare, measure, objects, locked, depende
     [saved, objects],
   );
   const connectionForMesh=React.useCallback(id=>{
-    const entry=project.outputs.find(o=>o.members[0]===id&&o.record.input.id==="ports");
+    const entry=project.outputs.find(o=>o.members[0]===id);
     if(!entry)return {};
     try {
       const input=entry.record.input;
-      const route=describeRoute(spatialTube(input),input.values[2]);
-      const {changes}=comparePorts(input,sources);
-      return {route,portError:changes.join(", ")};
+      if (input.id === "ports") {
+        const route = describeRoute(spatialTube(input), input.values[2]);
+        const { changes } = comparePorts(input, sources);
+        return { route, portError: changes.join(", ") };
+      }
+      if (input.id !== "bend" || !input.path || input.path.second || input.variant) return {};
+      const { mesh, path, profile } = bend(input);
+      const placed = plan(input, entry.edge, prepare, measure, sources);
+      if (placed.error) throw Error(placed.error);
+      const { x, y, z } = placed.bodies[0].position;
+      const offset = [x, y, z];
+      const route = describeRoute({
+        mesh: { ...mesh, positions: mesh.positions.map((value, i) => value + offset[i % 3]) },
+        profile,
+        path: { length: path.length, stations: path.stations(input.values[4]), frame: s => {
+          const frame = path.frame(s);
+          return { tangent: frame.tangent, point: point => frame.point(point).map((value, i) => value + offset[i]) };
+        } },
+      }, input.path.radius);
+      return { route };
     }catch(error){return {portError:error.message};}
-  },[project.outputs,sources]);
+  },[project.outputs,sources,prepare,measure]);
   function repair(target, move) {
     try {
       const { record } = target;

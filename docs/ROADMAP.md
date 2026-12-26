@@ -62,6 +62,8 @@ A saved draft carries validated mesh buffers up to 50,000 triangles. The full na
 
 Extend the same strip with **Graph**. Begin with the bend from **Connect ports**. Guided Graph should show the selected series with a movable cursor. Full workspace should open the same series in the native Graph module while retaining existing plots and annotations. The [four-module design study](geometry-mesh-flow.html) illustrates the intended navigation.
 
+The Astra branch verifies a single **Bent tube** with straight inlet and outlet in desktop Electron. Mesh Analysis plots each wall’s sampled curvature against physical arc length, with the exact centerline reference. Graph returns a selected sample to the same section and the corresponding face on each wall. The repair, revision comparison, and offline replay cases in the table still require qualification.
+
 | Batch | User action | Acceptance |
 |---|---|---|
 | B56 · Plot along the tube | Open Graph from a selected section. Plot surface and centerline curvature against physical arc length, with clearance when available. | Preserve source IDs, units, sample intervals and gaps. Separate curvature and clearance scales. Verify zero centerline curvature on straight intervals and 1/R on bends. |
