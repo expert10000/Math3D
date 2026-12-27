@@ -88,7 +88,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 16 | PARTIAL | HC-10 qualifies separate recorded retrace intervals at an adjacent reversal and a closed seam, and checks the ordinary seam and narrow crossing in Electron. | Further smooth retrace and incomplete-coverage qualification. |
 | 17 | PARTIAL | `meshHandoff.ts` and Curve sweep/fit tools support detached outputs and measured fits. | Qualify supported continuity, editing and undo. |
 | 18 | PARTIAL | `CurvesStudy.tsx` and the full Curve workspace share native probes; report uses original stations. | Cross-selection, responsiveness and existing workload bounds. |
-| 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge already own authoring and evidence routes. | Confirm UI/command parity and document exact supported signatures. |
+| 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge own the existing authoring and evidence routes. HC-13 shares the face station lookup between Guided Mesh and the Math3D language CLI. | Broader UI, notebook and command parity. |
 | 20 | PARTIAL | HC-05 verifies physical arc length, straight/bend curvature and exact return to each wall face on the Bent tube. | Connect ports, revision comparison, repair and camera/zoom retention across the full journey. |
 | 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer. HC-12 qualifies direct return from a saved sweep face to either exact source station at a welded seam. | Helical sweep and the broader integrated curvature and stale-source matrix. |
 | 22 | PARTIAL | Electron and Chromium Projects packs verify cold reopen, resource validation, independent histories and offline transfer. The professional Electron spec verifies exact saved sources and detached undo/redo. | The complete cross-module pending-preview and paired-report matrix, native save dialogs and optional provider parity. |
@@ -221,6 +221,12 @@ The focused Electron pack passed 4/4 in `test-results/hc10-hc11-desktop.{log,jso
 Triangulated CurveMesh snapshots carry compressed runs of the actual generated vertex parameters. The station map is tied to the indexed geometry checksum and the original Curve identity, revision and canonical fingerprint. Each face can expose multiple original stations, including both sides of a weld. Opening a station changes the Curve probe to that recorded parameter. A saved sweep exposes Guided Mesh study directly from its project toolbar.
 
 The focused unit suites passed 32/32 in `test-results/hc12-mapping-unit.log`. The native Mesh adapter preserves the run table across serialized restore, while a changed coordinate or reversed triangle with the same counts invalidates the map. A cold Electron project reopened the 2,304-triangle circle sweep and queried face 2280. It offered station 0 and station 95 of 96, and returned to the original Circle at station 95. That route passed 1/1 in `test-results/hc12-mapping-desktop.{log,json}` after a production renderer build.
+
+## HC-13 shared native face station lookup
+
+`M3DMeshFaceStations[indices,vertexCount,stationRuns,face,{tMin,tMax}]` accepts a flat triangle index list, zero-based face and vertex indices, and ordered `{firstVertex,parameter}` runs beginning at vertex 0. It returns each distinct stored parameter of the three vertices and its normalized coordinate. The command operates on the supplied tables. Guided Mesh also verifies the saved geometry bytes and current Curve generation before it offers navigation.
+
+The focused command, closed-volume and CurveMesh tests passed 16/16 in `test-results/hc13-native-command-unit.log`. `npm.cmd run build:math` passed. The built CLI evaluated `M3DMeshFaceStations[{0,2,4,0,4,3},5,{{0,0},{2,3/4},{4,0}},0,{0,1}]` and returned the two stations 0 and 0.75 with the same normalized coordinates. Receipt `test-results/hc13-language-cli.log` records result hash `sha256:985a347b3f3750a1af1a3cedd9617995365e409cc2cf52b0ba9913a67fa6b1d5`.
 
 ## HC-14 paired boundary-inspection measurement
 

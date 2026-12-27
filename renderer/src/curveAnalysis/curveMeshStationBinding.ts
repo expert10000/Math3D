@@ -1,14 +1,16 @@
-import { encodeMeshBuffers, sha256Checksum, structuralHash } from "@math3d/core";
+import {
+  createCurveMeshFaceStationLookup, encodeMeshBuffers, MAX_CURVE_MESH_STATION_RUNS,
+  sha256Checksum, structuralHash, type CurveMeshStationRun,
+} from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 
-const MAX_STATION_RUNS = 4098;
 type Geometry = Pick<SurfaceMeshData, "positions" | "indices">;
 
 export type CurveMeshStationBinding = Readonly<{
   schema: "math3d.curve-mesh-stations/v1";
   curveKey: string;
   geometryChecksum: string;
-  runs: readonly (readonly [firstVertex: number, parameter: number])[];
+  runs: readonly CurveMeshStationRun[];
 }>;
 
 const checksum = ({ positions, indices }: Geometry) => sha256Checksum(encodeMeshBuffers({ positions, indices }));
@@ -19,7 +21,7 @@ export function bindCurveMeshStations(fingerprint: string, mesh: Geometry, param
   for (const [vertex, parameter] of parameters.entries()) {
     if (!Number.isFinite(parameter)) return;
     if (runs.at(-1)?.[1] !== parameter) runs.push([vertex, parameter]);
-    if (runs.length > MAX_STATION_RUNS) return;
+    if (runs.length > MAX_CURVE_MESH_STATION_RUNS) return;
   }
   return { schema: "math3d.curve-mesh-stations/v1", curveKey: structuralHash(fingerprint), geometryChecksum: checksum(mesh), runs };
 }
@@ -29,25 +31,12 @@ export function checkedCurveMeshStations(mesh: SurfaceMeshData, domain: Readonly
   const source = mesh.source;
   if (source.kind !== "derivedCurve" || source.state === "stale" || !mesh.indices?.length) return null;
   const binding = source.stationBinding;
-  if (binding?.schema !== "math3d.curve-mesh-stations/v1" || !Array.isArray(binding.runs) ||
-      !binding.runs.length || binding.runs.length > MAX_STATION_RUNS || binding.runs[0]?.[0] !== 0 ||
-      !(domain.min < domain.max) || binding.runs.some((run, i) =>
-        !Array.isArray(run) || run.length !== 2 || !Number.isSafeInteger(run[0]) ||
-        run[0] >= mesh.positions.length / 3 || (i > 0 && run[0] <= binding.runs[i - 1][0]) ||
-        !Number.isFinite(run[1]) || run[1] < domain.min || run[1] > domain.max) ||
-      binding.geometryChecksum !== checksum(mesh)) return null;
-  const { indices } = mesh;
-  const runs: CurveMeshStationBinding["runs"] = binding.runs;
-  return (face: number) => {
-    if (!Number.isSafeInteger(face) || face < 0 || face >= indices.length / 3) return [];
-    const stations = new Set<number>();
-    for (const vertex of indices.subarray(face * 3, face * 3 + 3)) {
-      if (vertex >= mesh.positions.length / 3) return [];
-      const next = runs.findIndex(([start]) => start > vertex);
-      stations.add(runs[next < 0 ? runs.length - 1 : next - 1][1]);
-    }
-    return [...stations].sort((a, b) => a - b).map(parameter => ({
-      parameter, fraction: (parameter - domain.min) / (domain.max - domain.min),
-    }));
-  };
+  if (binding?.schema !== "math3d.curve-mesh-stations/v1" || binding.geometryChecksum !== checksum(mesh)) return null;
+  try {
+    const lookup = createCurveMeshFaceStationLookup(mesh.indices, mesh.positions.length / 3, binding.runs, domain);
+    return (face: number) => {
+      try { return lookup(face); }
+      catch { return []; }
+    };
+  } catch { return null; }
 }

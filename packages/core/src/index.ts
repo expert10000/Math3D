@@ -470,6 +470,7 @@ export * from "./closedMesh";
 export * from "./closedMeshReference";
 export * from "./meshGeometry";
 export * from "./solidValidity";
+export * from "./curveMeshFaceStations";
 export * from "./solidBoolean";
 export * from "./meshHomology";
 export {discreteSurface,discreteMethod} from "./discreteSurface";
