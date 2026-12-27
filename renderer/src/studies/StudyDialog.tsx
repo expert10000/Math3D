@@ -1,17 +1,19 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { GeometryView, Strip } from "./StudyStrip";
+import { encodeGuidedStudyReport, type GuidedStudyEvidence } from "./guidedStudyEvidence";
 import "./studyDialog.css";
 
 export type StudyModule = "Mesh" | "Graph" | "Curves";
 export const BrowseStudies = createContext<(() => void) | null>(null);
-export function StudyDialog({ module, title, steps, index, change, close, controls, children, report, hint }: {
+export function StudyDialog({ module, title, steps, index, change, close, controls, children, report, evidence, hint }: {
   module: StudyModule; title: string; steps: string[]; index: number; change: (index: number) => void;
-  close: () => void; controls: ReactNode; children: ReactNode; report?: object; hint: string;
+  close: () => void; controls: ReactNode; children: ReactNode; report?: object; evidence?: () => GuidedStudyEvidence; hint: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const browse = useContext(BrowseStudies);
   const [focus, setFocus] = useState(false);
+  const [exportError, setExportError] = useState("");
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -41,10 +43,12 @@ export function StudyDialog({ module, title, steps, index, change, close, contro
             setFocus(!focus);
             content.current?.scrollTo(0, 0);
           }}>{focus ? "Show controls" : "Expand results"}</button>
-          {report && <button type="button" onClick={() =>
-            planeDownload("math3d-" + module.toLowerCase() + "-study.json", JSON.stringify({
-              schema: "math3d.study-report/v1", module, provider: "Math3D native", stage: steps[index], ...report,
-            }, null, 2))}>Export report</button>}
+          {report && evidence && <button type="button" onClick={() => {
+            try {
+              planeDownload("math3d-" + module.toLowerCase() + "-study.json", encodeGuidedStudyReport(module, steps[index], report, evidence()));
+              setExportError("");
+            } catch (error) { setExportError((error as Error).message); }
+          }}>Export report</button>}
           <button type="button" data-testid="study-full-workspace" onClick={close}>Full workspace</button>
         </div>
       </header>
@@ -62,6 +66,7 @@ export function StudyDialog({ module, title, steps, index, change, close, contro
           {controls}
         </aside>
         <section aria-label={steps[index]} className="study-results">
+          {exportError && <p role="alert">{exportError}</p>}
           {children}
           <div className="study-actions study-footer">
             {index > 0 && <button type="button" onClick={() => change(index - 1)}>← {steps[index - 1]}</button>}

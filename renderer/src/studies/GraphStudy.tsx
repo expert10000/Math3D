@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { inspectGraph2DFunctionPoint, type Graph2DAuthoringAction, type Graph2DFunctionPointInspection } from "@math3d/core";
+import { inspectGraph2DFunctionPoint, viewerSourceFromDocument, type Graph2DAuthoringAction, type Graph2DFunctionPointInspection } from "@math3d/core";
 import { Graph2DPlot } from "../graph2d/Graph2DPlot";
 import { Graph2DUnresolvedCoverage } from "../graph2d/Graph2DUnresolvedCoverage";
 import WorkerFactory from "../workers/graphStudyWorker.ts?worker&inline";
@@ -9,6 +9,7 @@ import { ProfilePlot, readout } from "./ProfilePlot";
 import { profileAction } from "./studyProfile";
 import { pointTableStore } from "../graph2d/pointTableStore";
 import { useStudyJob } from "./useStudyJob";
+import type { GuidedStudyEvidence } from "./guidedStudyEvidence";
 
 const steps = ["Probe & derivative", "Area & extrema", "Dynamics", "Parameter sweep"];
 const hints = [
@@ -72,8 +73,30 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
       orbits: result.field.orbits, equilibria: result.field.equilibria, analysis: result.field.analysis,
     } : {}),
   };
+  const evidence = result && artifact ? (): GuidedStudyEvidence => {
+    const { sweepAt, ...settings } = request;
+    const partial = !artifact.converged || !!limits.length || !!fn?.restricted ||
+      (fn != null && fn.critical.status !== "complete");
+    return {
+      source: viewerSourceFromDocument(result.document), status: partial ? "heuristic" : "numerical",
+      method: result.kind === "function" ? "native Graph sampling and calculus" : "native Graph dynamics",
+      settings: { ...settings, ...(sweepAt === undefined ? {} : { sweepAt }), probe: x, absolute, response,
+        ...(fn && { criticalAlgorithmVersion: fn.critical.publication.provenance.operation.algorithmVersion,
+          integrationAlgorithmVersion: fn.integral.publication.provenance.operation.algorithmVersion }) },
+      coordinateFrame: result.kind === "decay" ? "time and state" : "Graph Cartesian coordinates",
+      units: { x: result.kind === "decay" ? "time coordinate" : "x-coordinate", y: "state or value coordinate" },
+      coverage: { samplingBudget: result.document.display.sampling.maxSamples, samplesEvaluated: artifact.samplesEvaluated,
+        samplerConverged: artifact.converged, samplingGaps: limits.length, gapsTruncated: !!artifact.unresolvedIntervalsTruncated,
+        ...(fn && { criticalEvaluations: fn.critical.evaluations, criticalStatus: fn.critical.status,
+          integralStatus: fn.restricted ? "restricted" : fn.integral.status, sweepRows: fn.sweep?.length ?? 0 }) },
+      warnings: [...artifact.diagnostics.map(d => `${d.code} × ${d.count}`),
+        ...(fn?.restriction ? [`Integration withheld for ${fn.restriction}.`] : []),
+        ...(fn ? ["A bounded scan can miss roots and extrema."] : [])], elapsedMs: job.elapsedMs,
+      ...(fn && { tolerance: { absolute: request.tolerance } }),
+    };
+  } : undefined;
   return <StudyDialog module="Graph" title="Functions and dynamics" steps={steps} index={step} change={setStep}
-    close={close} hint={hints[step]} report={report} controls={<>
+    close={close} hint={hints[step]} report={report} evidence={evidence} controls={<>
       {dynamic ? <>
         <label>System<select value={model} onChange={e => dynamics(e.target.value as typeof model)}>
           <option value="decay">Exponential decay</option><option value="spiral">Planar rotation</option>

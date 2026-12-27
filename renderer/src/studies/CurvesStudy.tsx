@@ -11,6 +11,15 @@ import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { LinkedProfile } from "./studyProfile";
+import { studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
+
+type TimedStudy<T> = { value: T; elapsedMs: number; error?: never } | { error: string; value?: never; elapsedMs?: never };
+
+function timedStudy<T>(compute: () => T): TimedStudy<T> {
+  const start = performance.now();
+  try { return { value: compute(), elapsedMs: performance.now() - start }; }
+  catch (error) { return { error: (error as Error).message }; }
+}
 
 const examples = [
   ["circle2d", "Unit circle"], ["helix3d", "Circular helix"], ["semicubicalCusp", "Semicubical cusp"],
@@ -31,7 +40,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   curve: AnyCurve | null; definition: CanonicalCurveDefinition; preset?: string;
   choose: (id: string) => void; probe: number; pick: (u: number) => void;
   publish: (profile: LinkedProfile) => void; mesh: (value: SurfaceMeshData) => void;
-  workspace: (tab: "scene" | "definition" | "curvemesh" | "derived") => void; close: () => void;
+  workspace: (tab: "scene" | "definition" | "curvemesh" | "derived" | "analysis") => void; close: () => void;
 }) {
   const [step, setStep] = useState(initialStep), [divisions, setDivisions] = useState(initialDivisions);
   const [frameScale, setFrameScale] = useState(.32), [frameCount, setFrameCount] = useState(12);
@@ -43,15 +52,13 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const unit = definition.units.position;
   const recorded = useMemo(() => {
     if (curve || definition.representation !== "polyline") return null;
-    try { return { data: recordedStations(scenePolylinePath(definition), definition.domain.closed) }; }
-    catch (e) { return { error: (e as Error).message }; }
+    return timedStudy(() => recordedStations(scenePolylinePath(definition), definition.domain.closed));
   }, [curve, definition]);
-  const study = useMemo(() => {
+  const study = useMemo<TimedStudy<ReturnType<typeof curveStudy>>>(() => {
     if (!curve) return { error: "This source has no active evaluator. Select an example or edit its definition." };
-    try { return { result: curveStudy(curve, divisions, preset) }; }
-    catch (e) { return { error: (e as Error).message }; }
+    return timedStudy(() => curveStudy(curve, divisions, preset));
   }, [curve, divisions, preset]);
-  const result = study.result, rows = result?.field.points;
+  const result = study.value, rows = result?.field.points;
   const profile = useMemo(() => result && (step === 3 ? integratedCurveProfile : curveProfile)(result, definition.fingerprint, unit),
     [result, definition.fingerprint, unit, step]);
   const index = rows?.reduce((best, row, i) =>
@@ -66,24 +73,26 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const triad = frameQuality(glyphs?.[index]);
   const contacts = useMemo(() => {
     if (step !== 1 || !curve || curve.kind === "polyline") return null;
-    try { return { value: analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }) }; }
-    catch (e) { return { error: (e as Error).message }; }
+    return timedStudy(() => analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }));
   }, [curve, step, tolerance]);
   const sweep = useMemo(() => {
     if (step !== 2 || !curve || !result) return null;
     try {
+      const start = performance.now();
       if (result.singular.length && curve.kind !== "polyline") throw Error("Resolve singular stations before sweeping.");
       const payload = createDerivedCurveMesh({ definition, curve, state: "frozen-snapshot", settings: {
         longitudinalResolution: divisions, radialResolution: sides, framePolicy: frame, tubeRadius: radius,
         ribbonWidth: 2 * radius, outputMode: ribbon ? "ribbon" : "tube",
       } });
       const record = createCurveMeshRecord(payload, curve.name + (ribbon ? " ribbon" : " tube"));
-      return { value: curveMeshToSurfaceMesh(record, "snapshot"), payload };
+      return { value: curveMeshToSurfaceMesh(record, "snapshot"), payload, elapsedMs: performance.now() - start };
     } catch (e) { return { error: (e as Error).message }; }
   }, [step, curve, result, definition, divisions, sides, frame, radius, ribbon]);
   const select = (i: number) => { if (rows?.[i]) pick(rows[i].normalizedParameter); };
-  if (recorded?.data) {
-    const { points, distances, turns, total, fractions } = recorded.data;
+  const sourceEvidence = () => studySnapshotSource(`curve:${definition.identity.curveId}`, definition.fingerprint,
+    Math.max(1, definition.identity.curveRevision));
+  if (recorded?.value) {
+    const { points, distances, turns, total, fractions } = recorded.value;
     const station = fractions.reduce((best, u, i) => Math.abs(u - probe) < Math.abs(fractions[best] - probe) ? i : best, 0);
     const p = points[station];
     const turning: LinkedProfile = {
@@ -96,8 +105,14 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       index={Math.min(step, 1)} change={setStep} close={close}
       hint="Inspect the original vertices by distance. A corner angle measures a change in chord direction. Smooth curvature and torsion are unavailable."
       report={{ source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, points, total, turning }}
+      evidence={() => ({ source: sourceEvidence(), status: "numerical", method: "measured chords and vertex turning angles",
+        settings: { closed: definition.domain.closed, station, sourceRevision: definition.identity.curveRevision },
+        coverage: { points: points.length, pointBudget: 10000, definedTurns: turns.filter(value => value !== null).length },
+        coordinateFrame: definition.coordinateSystem, units: { ...definition.units, angle: "deg" },
+        warnings: [...definition.warnings, "Vertex turns do not imply smooth curvature or torsion."], elapsedMs: recorded.elapsedMs })}
       controls={<>
         <StudyRange label="Vertex" min={1} max={points.length} value={station + 1} change={i => visit(i - 1)} />
+        <button onClick={() => { visit(station); workspace("analysis"); }}>Inspect vertex in Curves</button>
         <button onClick={() => workspace("curvemesh")}>CurveMesh tools</button>
         <button className="primary" disabled={!turns.some(v => v !== null)}
           onClick={() => { try { publish(turning); } catch (e) { setError((e as Error).message); } }}>Plot turns in Graph</button>
@@ -113,6 +128,25 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     </StudyDialog>;
   }
   const problem = recorded?.error || study.error || sweep?.error || contacts?.error || error;
+  const evidence = result && rows ? (): GuidedStudyEvidence => ({
+    source: sourceEvidence(), status: problem || !result.completeLength || contacts?.value?.samplingLimited ? "heuristic" : "numerical",
+    method: ["fixed-grid differential fields", "moving frames and sampled contacts", "transported indexed sweep",
+      "trapezoids on chord length"][step],
+    coordinateFrame: definition.coordinateSystem, units: definition.units,
+    settings: { divisions, frame, station: index, sourceRevision: definition.identity.curveRevision,
+      domain: { min: definition.domain.min, max: definition.domain.max, closed: definition.domain.closed },
+      derivativeSource: result.field.provenance.derivativeSource,
+      speedTolerance: result.field.provenance.regularityTolerance, curvatureTolerance: result.field.provenance.curvatureTolerance,
+      ...(contacts?.value && { contactBudget: 257 }), ...(sweep?.payload && { radius, sides, ribbon }) },
+    coverage: { stations: rows.length, irregular: result.singular.length, completeChordLength: result.completeLength,
+      ...(contacts?.value && { contactCoverage: contacts.value.coverageA, contactSamples: contacts.value.samplesA,
+        contactSamplingLimited: contacts.value.samplingLimited }),
+      ...(sweep?.payload && { generatedVertices: sweep.payload.vertexCount, generatedFaces: sweep.payload.faceCount }) },
+    warnings: [...definition.warnings, ...result.field.warnings, ...(contacts?.value?.warnings ?? []),
+      ...(sweep?.payload?.warnings ?? []), ...(problem ? [problem] : [])],
+    elapsedMs: (study.elapsedMs ?? 0) + (contacts?.elapsedMs ?? 0) + (sweep?.elapsedMs ?? 0),
+    ...(contacts?.value && { tolerance: { absolute: contacts.value.tolerance } }),
+  }) : undefined;
   return <StudyDialog module="Curves" title="Curve geometry" steps={steps} index={step} change={setStep}
     close={close} hint={hints[step]} report={result && {
       source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,
@@ -121,7 +155,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       length: result.completeLength ? result.length : null, measuredChordLength: result.length,
       reference: result.reference, absoluteErrors: result.errors, warnings: result.field.warnings,
       selfContacts: contacts?.value, sweep: sweep?.payload?.identity, issue: problem,
-    }}
+    }} evidence={evidence}
     controls={<>
       <label>Curve source<select value={examples.some(([id]) => preset === id) ? preset : ""}
         onChange={e => { if (e.target.value) { choose(e.target.value); setError(""); } }}>
@@ -153,6 +187,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
         {!ribbon && <StudyRange label="Sides" min={4} max={48} value={sides} change={setSides} />}
       </>}
       <button onClick={() => workspace("definition")}>Edit source / spline</button>
+      <button disabled={!point} onClick={() => { select(index); workspace("analysis"); }}>Inspect station in Curves</button>
       <button onClick={() => workspace(step === 1 ? "scene" : "curvemesh")}>{step === 1 ? "Pair intersections" : "CurveMesh tools"}</button>
     </>}>
     {problem && <div role="alert">{problem}</div>}

@@ -14,6 +14,44 @@ function openBox() {
 }
 
 describe("Indexed mesh study", () => {
+  const planarFan = () => ({
+    label: "Planar fan and outer crease",
+    positions: Float32Array.of(0,0,0, 4,0,0, 0,4,0, 1,1,0, 4,4,2, 9,9,9),
+    indices: Uint32Array.of(3,0,1, 3,1,2, 3,2,0, 1,4,2),
+    uvs: Float32Array.of(0,0, 1,0, 0,1, .25,.25, 1,1, 0,0),
+    normals: Float32Array.of(0,0,1, 0,0,1, 0,0,1, 0,0,1, 1,0,0, 0,0,1),
+  });
+  const planarEdit = { stage: "edit", operation: "planar-simplify", ring: false, face: 0, vertex: 3 } as const;
+  it("simplifies a flat fan while preserving its rim, adjacent crease, UVs and authored normals", () => {
+    const source = planarFan();
+    const result = runMeshStudy({ ...planarEdit, source });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, affected: 1, parents: [null, 3], uvStatus: "preserved",
+      simplified: { removedVertex: 3, sourceFaces: [0,1,2], replacementFace: 0, rim: [0,1,2] },
+      before: { vertices: 6, faces: 4, boundaryEdgeCount: 4, euler: 1 },
+      after: { vertices: 5, faces: 2, boundaryEdgeCount: 4, euler: 1 },
+      output: { indices: Uint32Array.of(0,1,2, 1,3,2), positions: Float32Array.of(0,0,0, 4,0,0, 0,4,0, 4,4,2, 9,9,9),
+        uvs: Float32Array.of(0,0, 1,0, 0,1, 1,1, 0,0), normals: Float32Array.of(0,0,1, 0,0,1, 0,0,1, 1,0,0, 0,0,1) } });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(source).toEqual(planarFan());
+  });
+
+  it("refuses an open link, a folded fan and non-affine vertex attributes", () => {
+    const source = planarFan();
+    expect(() => runMeshStudy({ ...planarEdit, source, vertex: 0 })).toThrow(/interior vertex/);
+    source.positions[11] = .125;
+    expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/not coplanar/);
+    source.positions[11] = 0;
+    source.positions[9] = -1;
+    expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/outside/);
+    source.positions[9] = 1;
+    source.uvs[6] = .5;
+    expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/texture mapping/);
+    source.uvs[6] = .25;
+    source.normals[9] = 1;
+    expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/normal field/);
+  });
+
   it("reuses indexed nonmanifold repair and blocks removal that leaves equal edge directions", () => {
     const source = { label: "Three-face edge", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
       indices: Uint32Array.of(0,1,2, 1,0,3, 0,1,4), uvs: Float32Array.from({ length: 10 }, (_, i) => i / 10) };

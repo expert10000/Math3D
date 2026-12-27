@@ -14,15 +14,17 @@ import {
 } from "../mesh/planarBoundaryCap";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
+import { simplifyPlanarVertex } from "../mesh/planarVertexSimplification";
 import { meshFingerprint } from "./meshHandoff";
 import { inspectPatch, refine, sampleRefinementDrift } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
 import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 
-type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs">;
+type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs" | "normals">;
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "nonmanifold"; face: number; ring: boolean; capBudget?: number }
+  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "nonmanifold" | "planar-simplify";
+      face: number; ring: boolean; capBudget?: number; vertex?: number }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -37,7 +39,7 @@ function indexed(source: Source): Indexed {
     throw Error("For an interactive study, use at most 50,000 triangles and 150,000 vertices.");
   if (!size || size % 3 || positions.length % 3 || !positions.every(Number.isFinite) ||
       indices?.some(i => i >= positions.length / 3)) throw Error("Select finite triangles with valid vertex indices.");
-  return { label, positions, uvs: vertexUVs(source)?.slice() ?? null,
+  return { label, positions, uvs: vertexUVs(source)?.slice() ?? null, normals: source.normals,
     indices: indices ?? Uint32Array.from({ length: size }, (_, i) => i), source: { kind: "csg" } };
 }
 
@@ -141,8 +143,10 @@ function previewCap(mesh: Indexed, face: number, budget?: number) {
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }): {
   mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
   refinementDrift?: ReturnType<typeof sampleRefinementDrift>;
+  simplified?: ReturnType<typeof simplifyPlanarVertex>["simplified"];
 } {
   const { operation, face, ring } = settings;
+  if (operation === "planar-simplify") return { ...simplifyPlanarVertex(mesh, settings.vertex ?? -1), affected: 1 };
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
   if (operation === "cap") return previewCap(mesh, face, settings.capBudget);
   if (operation === "nonmanifold") {
@@ -211,7 +215,9 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
     }
     case "edit": {
       progress?.("Preparing edit preview");
-      const { mesh: output, affected, parents, cap, refinementDrift } = preview(mesh, settings);
+      if (settings.operation === "planar-simplify" && settings.source.uvs && !mesh.uvs)
+        throw Error("A simplification requires a finite UV pair for each textured vertex.");
+      const { mesh: output, affected, parents, cap, refinementDrift, simplified } = preview(mesh, settings);
       progress?.("Comparing source and preview topology");
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
       const topologyRisk = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
@@ -221,7 +227,7 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
         !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
       return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap,
-        uvStatus, refinementDrift };
+        uvStatus, refinementDrift, simplified };
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;

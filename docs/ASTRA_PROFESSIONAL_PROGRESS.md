@@ -72,10 +72,10 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 |---|---|---|---|
 | 01 | IMPLEMENTED | The matrix and checkpoint sections reconcile the AP charter, study and native entry points, known limits, HC-01–HC-20 receipts and current main. `docs/ROADMAP.md` records the scoped integrated outcomes. | Release and platform evidence is listed under AP-24. |
 | 02 | PARTIAL | HC-06 records repeatable native timings. HC-08 covers scaled and near-degenerate Mesh faces. HC-23 compares a translated box, scaled quadratic integration and translated Helix fields at three scales each. | Wider near-degeneracy and convergence coverage across supported models. |
-| 03 | PARTIAL | Linked Graph exports check the original tables, HC-11 rejects queued messages after cancel, and HC-12 checks Curve generation and indexed Mesh bytes after project reopen. Unit regressions cover missing definitions and same-revision changes. | A program-wide offline matrix retaining provider version, tolerances, warnings and coverage across every operation. |
+| 03 | PARTIAL | Linked Graph exports check the original tables, HC-11 rejects queued messages after cancel, and HC-12 checks Curve generation and indexed Mesh bytes after project reopen. HC-21 gives Guided Mesh, Graph and Curves downloads the same versioned evidence envelope and verifies recorded details and source generation on read. | Broader offline coverage across the full workbenches and external providers. |
 | 04 | PARTIAL | HC-02 verifies disk χ=1, tetrahedron χ=2, torus χ=0 and blocked joins that create duplicate faces or a pinched vertex. The translated box section integral returns 24 within 0.005 scene-unit³. HC-08 qualifies relative face degeneracy and stable corner angles. | Differential fields and volume checks across wider scales. |
 | 05 | PARTIAL | HC-07 qualifies a selected planar cap. HC-15 adds degenerate cleanup and a selected three-face edge repair. HC-20 adds before/after oriented volume for one closed, consistently wound indexed shell and qualifies the repair with source face mapping and blocked winding. | More complex repair topology and a broader issue navigator. |
-| 06 | PARTIAL | `meshRefinement.ts` retains the conforming parent map and interpolated UVs. HC-20 adds bidirectional sampled distance, angle, area and oriented shell volume evidence. A translated Float32 fixture reproduces reversed child orientation and blocks saving. | Broader feature-preservation evidence and a qualified simplification or remeshing path. |
+| 06 | PARTIAL | `meshRefinement.ts` retains the conforming parent map and interpolated UVs. HC-20 adds bidirectional distance and orientation checks. HC-22 simplifies one coplanar three-face fan while retaining the rim, UVs and supplied normals, with a detached save and undo in Electron. | Wider feature-preserving simplification and remeshing across other neighborhoods. |
 | 07 | PARTIAL | HC-02 records the plane and sphere tolerance checks, field masks and desktop distance convergence return. | Scale and convergence qualification beyond the tested fixtures. |
 | 08 | PARTIAL | HC-11 qualifies actual Mesh worker stages, cancellation, retry and stale-message rejection. HC-06 covers native 50k curvature and 100k quality workloads. | End-to-end viewport responsiveness at those sizes. |
 | 09 | PARTIAL | `graphStudy.test.ts` covers reciprocal and tangent poles, cusp values and unresolved oscillation. HC-06 checks downsampled display against 10k raw rows. Chromium checks logarithmic clipping of nonpositive endpoints and probes. HC-20 separately exercises the depth-limit quarter-point probe and its invalid-sample gap in both preview modes. | Broader clipping and multi-axis evidence. |
@@ -330,6 +330,18 @@ The AP matrix remains the acceptance ledger. Open product scope includes unified
 ### External and release gates
 
 Signed installer, physical devices, interactive native file selection, independent scientific release review and live Sage, Wolfram and VTK checks were not run in HC-20. The prior source-build CGAL geodesic receipt remains narrowly applicable to its fixture. Hosted checks on the pushed revision are tracked in draft PR #287. Pending hosted results and open AP obligations preclude release sign-off.
+
+## HC-21 Unified guided scientific provenance
+
+Guided Mesh, Graph and Curves reports retain their existing fields and add a normalized native `AnalysisResultEnvelope`. Evidence records the input generation or snapshot fingerprint, coordinate frame, units, numerical precision, applied tolerances, work limits, coverage and warnings. The raw report and its envelope are checked together. Offline reads describe an archival snapshot. A supplied current source is compared across identity, revision and content fingerprint.
+
+The focused regressions pass JSON round trips, reject changed details and authority, and distinguish a current source from a same-count changed source. Electron downloaded the Graph pole, semicubical-cusp Curve and checked Mesh reports. The initial renderer runs exposed incorrect Curve bounds names and missing numerical precision. Both were corrected. The three downloads were reached in `test-results/hc21-hc25-desktop.{log,json}` before the case moved on to the later HC-27 archive controls.
+
+## HC-22 Feature-preserving planar Mesh simplification
+
+Guided Mesh can replace the three triangles at one selected interior vertex with their rim triangle. The worker checks one closed consistently wound vertex link, local coplanarity at a relative tolerance of `64 × Number.EPSILON`, strictly interior barycentric coordinates, and affine UVs and supplied normals in the stored Float32 representation. The output preserves the original rim and neighboring crease, records all three original face ordinals and participates in the existing detached Geometry undo. Folded patches, open vertex links and changed attributes fail closed.
+
+The model tests check the separate neighboring face, area, Euler characteristic, UVs, normals and invalid cases. Electron imports a three-triangle OBJ, reduces it to one triangle, saves the detached copy and undoes the Geometry save in `test-results/hc21-hc25-desktop.{log,json}`.
 
 ## HC-23 Numerical scale and convergence
 
