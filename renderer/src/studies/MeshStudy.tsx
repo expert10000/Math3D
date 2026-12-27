@@ -312,8 +312,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
     </>}
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" :
-        operation === "cap" ? "cap faces added" : operation === "degenerate" || operation === "nonmanifold" ? "faces removed" : "source faces selected"}.
-        {" "}The original mesh stays unchanged. A preview carries no solid qualification.</p>
+        operation === "cap" ? "cap faces added" : operation === "degenerate" || operation === "nonmanifold" ? "faces removed" : "source faces selected"}.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
       {edit.cap && <div role={edit.risky ? "alert" : "status"}>
@@ -326,13 +325,23 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
         The copy will omit UVs. Refine without joining to keep the texture seams.</div>}
       {edit.uvStatus === "invalid" && <div role="status">The input needs one finite UV pair per vertex. The copy will omit UVs.</div>}
       <table><thead><tr><th>Measurement</th><th>Original</th><th>Preview</th></tr></thead>
-        <tbody>{([["Vertices", "vertices"], ["Faces", "faces"], ["Valid area", "area"], ["Boundary", "boundaryEdgeCount"],
+        <tbody>{([["Vertices", "vertices"], ["Faces", "faces"], ["Valid area (u²)", "area"], ["Oriented shell volume (u³)", "orientedVolume"],
+          ["Boundary", "boundaryEdgeCount"],
           ["Nonmanifold edges", "nonManifoldEdgeCount"], ["Nonmanifold vertices", "nonManifoldVertexCount"],
           ["Duplicate faces", "duplicateFaceCount"], ["Degenerate faces", "degenerateFaceCount"],
           ["Winding conflicts", "windingConflictEdgeCount"]] as const).map(([label, key]) =>
           <tr key={key}><td>{label}</td><td>{readout(edit.before[key])}</td><td>{readout(edit.after[key])}</td></tr>)}
           <tr><td>Minimum angle (°)</td><td>{readout(edit.before.metrics.minimumAngleDeg.min)}</td><td>{readout(edit.after.metrics.minimumAngleDeg.min)}</td></tr>
         </tbody></table>
+      <p>Oriented volume measures one closed, consistently wound shell. Use Solid validity to check intersections and containment.</p>
+      {edit.refinementDrift && <>
+        <Measures values={[["Original → preview maximum sampled distance (u)", readout(edit.refinementDrift.sourceToPreview)],
+          ["Preview → original maximum sampled distance (u)", readout(edit.refinementDrift.previewToSource)]]} />
+        <p>Samples use vertices and face centers within each split face and its children.</p>
+        {edit.refinementDrift.nonAlignedChildren > 0 && <div role="alert">
+          {edit.refinementDrift.nonAlignedChildren} child faces have perpendicular or reversed orientation relative to their original face.
+        </div>}
+      </>}
       {edit.output.uvs && <p>{edit.output.uvs.length / 2} UV pairs · {edit.uvStatus}</p>}
     </>}
     {slice && <>

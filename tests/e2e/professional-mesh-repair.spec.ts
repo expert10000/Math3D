@@ -29,6 +29,9 @@ test("guided repair caps the selected boundary and saves an independent Geometry
     const boundary = study.getByRole("row").filter({ has: page.getByRole("cell", { name: "Boundary", exact: true }) });
     await expect(boundary.getByRole("cell").nth(1)).toHaveText("4");
     await expect(boundary.getByRole("cell").nth(2)).toHaveText("0");
+    const shell = study.getByRole("row").filter({ has: page.getByRole("cell", { name: "Oriented shell volume (u³)", exact: true }) });
+    await expect(shell.getByRole("cell").nth(1)).toHaveText("—");
+    expect(Number(await shell.getByRole("cell").nth(2).innerText())).toBeGreaterThan(0);
 
     const save = study.getByRole("button", { name: "Save copy in Geometry" });
     await expect(save).toBeEnabled();

@@ -15,7 +15,7 @@ import {
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { meshFingerprint } from "./meshHandoff";
-import { inspectPatch, refine } from "./meshRefinement";
+import { inspectPatch, refine, sampleRefinementDrift } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
 import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 
@@ -108,8 +108,14 @@ function curvature(mesh: Indexed) {
 function editMetrics(mesh: Indexed) {
   const { summary } = quality(mesh);
   const topology = computeMeshTopologyInspector(mesh)!;
+  let orientedVolume: number | null = null;
+  if (!summary.boundaryEdgeCount && !summary.nonManifoldEdgeCount && !summary.degenerateFaceCount &&
+      !topology.nonManifoldVertexCount && !topology.duplicateFaceCount && !topology.windingConflictEdgeCount) {
+    const groups = computeMeshFaceComponents(mesh.indices, mesh.positions.length / 3);
+    if (groups.components.length === 1) orientedVolume = measureMeshShellVolumes(mesh.positions, mesh.indices, groups)[0].signedVolume;
+  }
   return { ...summary, nonManifoldVertexCount: topology.nonManifoldVertexCount,
-    duplicateFaceCount: topology.duplicateFaceCount, windingConflictEdgeCount: topology.windingConflictEdgeCount };
+    duplicateFaceCount: topology.duplicateFaceCount, windingConflictEdgeCount: topology.windingConflictEdgeCount, orientedVolume };
 }
 
 function previewCap(mesh: Indexed, face: number, budget?: number) {
@@ -134,6 +140,7 @@ function previewCap(mesh: Indexed, face: number, budget?: number) {
 
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }): {
   mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
+  refinementDrift?: ReturnType<typeof sampleRefinementDrift>;
 } {
   const { operation, face, ring } = settings;
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
@@ -157,8 +164,10 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
     return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · degenerates removed" }), affected: removed.length, parents };
   }
   if (operation === "refine") {
-    const output = refine(inspectPatch(mesh), face, ring);
-    return { mesh: output.mesh, affected: output.patch.length, parents: output.parents };
+    const source = inspectPatch(mesh);
+    const output = refine(source, face, ring);
+    return { mesh: output.mesh, affected: output.patch.length, parents: output.parents,
+      refinementDrift: sampleRefinementDrift(source, output) };
   }
   if (operation === "seams") {
     const joined = joinCoincidentGeometryMeshVertices(mesh);
@@ -202,16 +211,17 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
     }
     case "edit": {
       progress?.("Preparing edit preview");
-      const { mesh: output, affected, parents, cap } = preview(mesh, settings);
+      const { mesh: output, affected, parents, cap, refinementDrift } = preview(mesh, settings);
       progress?.("Comparing source and preview topology");
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
       const topologyRisk = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
         after.nonManifoldVertexCount || after.duplicateFaceCount);
       const windingRisk = after.windingConflictEdgeCount > before.windingConflictEdgeCount;
-      const risky = topologyRisk || windingRisk || (cap != null && !capCrossingsAllowApply(cap.coverage));
+      const risky = topologyRisk || windingRisk || !!refinementDrift?.nonAlignedChildren || (cap != null && !capCrossingsAllowApply(cap.coverage));
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
         !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
-      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap, uvStatus };
+      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap,
+        uvStatus, refinementDrift };
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;

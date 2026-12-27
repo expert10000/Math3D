@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Triangle, Vector3 } from "three";
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeVertexNormals } from "../mesh/meshOps";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
@@ -140,4 +140,39 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
   if (inspection.degenerate || inspection.nonmanifold || inspection.winding)
     throw Error("Resolution is insufficient for this split.");
   return { mesh, inspection, parents, metrics: metrics(mesh), patch };
+}
+
+/** Sample vertices and centroids against their corresponding triangles. */
+export function sampleRefinementDrift(source: PatchInspection, refined: ReturnType<typeof refine>) {
+  const children: number[][] = source.faces.map(() => []);
+  refined.parents.forEach((parent, child) => children[parent].push(child));
+  const parentTriangle = new Triangle(), childTriangle = new Triangle();
+  const closest = new Vector3(), center = new Vector3(), parentNormal = new Vector3(), childNormal = new Vector3();
+  const read = (triangle: Triangle, patch: PatchInspection, index: number) => {
+    const [a, b, c] = patch.faces[index];
+    const points = patch.mesh.positions;
+    triangle.a.fromArray(points, a * 3);
+    triangle.b.fromArray(points, b * 3);
+    triangle.c.fromArray(points, c * 3);
+    return triangle;
+  };
+  const samples = (triangle: Triangle) => [triangle.a, triangle.b, triangle.c, triangle.getMidpoint(center)];
+  const distanceSquared = (point: Vector3, triangle: Triangle) => triangle.closestPointToPoint(point, closest).distanceToSquared(point);
+  let sourceToPreview = 0, previewToSource = 0, nonAlignedChildren = 0;
+  for (const [parent, faces] of children.entries()) {
+    if (faces.length === 1) continue; // An untouched face reuses all three original coordinates.
+    read(parentTriangle, source, parent);
+    parentTriangle.getNormal(parentNormal);
+    for (const point of samples(parentTriangle)) {
+      let nearest = Infinity;
+      for (const face of faces) nearest = Math.min(nearest, distanceSquared(point, read(childTriangle, refined.inspection, face)));
+      sourceToPreview = Math.max(sourceToPreview, nearest);
+    }
+    for (const face of faces) {
+      read(childTriangle, refined.inspection, face);
+      if (parentNormal.dot(childTriangle.getNormal(childNormal)) <= 0) nonAlignedChildren++;
+      for (const point of samples(childTriangle)) previewToSource = Math.max(previewToSource, distanceSquared(point, parentTriangle));
+    }
+  }
+  return { sourceToPreview: Math.sqrt(sourceToPreview), previewToSource: Math.sqrt(previewToSource), nonAlignedChildren };
 }

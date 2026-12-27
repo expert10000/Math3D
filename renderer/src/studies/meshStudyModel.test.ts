@@ -50,11 +50,12 @@ describe("Indexed mesh study", () => {
     if (result.stage !== "edit") throw Error();
     expect(result).toMatchObject({
       risky: false, affected: 2, uvStatus: "preserved",
-      before: { faces: 10, boundaryEdgeCount: 4, euler: 1 },
+      before: { faces: 10, boundaryEdgeCount: 4, euler: 1, orientedVolume: null },
       after: { faces: 12, boundaryEdgeCount: 0, euler: 2 },
       cap: { loop: { closed: true }, coverage: { complete: true, checkedPairs: 20, count: 0 } },
     });
     expect(result.after.area - result.before.area).toBeCloseTo(6 * scale ** 2, 8);
+    expect(result.after.orientedVolume).toBeCloseTo(24 * scale ** 3, 8);
     expect(result.parents).toEqual([0,1,2,3,4,5,6,7,8,9,null,null]);
     expect(result.output.uvs).toEqual(original.uvs);
     expect(withUV).toEqual(original);
@@ -148,9 +149,32 @@ describe("Indexed mesh study", () => {
     const r = runMeshStudy({ source, stage: "edit", operation: "refine", face: 1, ring: true });
     if (r.stage !== "edit") throw Error();
     expect(r.after.area).toBeCloseTo(r.before.area);
+    expect(r.before.orientedVolume).toBeCloseTo(24);
+    expect(r.after.orientedVolume).toBeCloseTo(24);
+    expect(r.refinementDrift?.sourceToPreview).toBeLessThan(1e-12);
+    expect(r.refinementDrift?.previewToSource).toBeLessThan(1e-12);
     expect(r.after.boundaryEdgeCount).toBe(0);
     expect(r.parents?.filter(p => p === 1)).toHaveLength(4);
     expect(source).toEqual(box());
+  });
+  it("reports child-to-parent displacement from rounded midpoints on an oblique face", () => {
+    const source = { label: "Oblique triangle", positions: Float32Array.of(1,1,1, 1.1,2,1.3, 2,1.2,1.2),
+      indices: Uint32Array.of(0,1,2) };
+    const result = runMeshStudy({ source, stage: "edit", operation: "refine", face: 0, ring: false });
+    if (result.stage !== "edit") throw Error();
+    expect(result.before.orientedVolume).toBeNull();
+    expect(result.after.orientedVolume).toBeNull();
+    expect(result.refinementDrift?.previewToSource).toBeGreaterThan(1e-9);
+    expect(result.refinementDrift?.previewToSource).toBeLessThan(2e-7);
+    expect(result.refinementDrift?.sourceToPreview).toBeLessThan(2e-7);
+  });
+  it("blocks a rounded child whose normal reverses relative to its parent", () => {
+    const source = { label: "Thin oblique triangle",
+      positions: Float32Array.from([5,5,6, 8,1,7, 2,11,6], offset => 1 + offset * 2 ** -23),
+      indices: Uint32Array.of(0,1,2) };
+    expect(runMeshStudy({ source, stage: "edit", operation: "refine", face: 0, ring: false })).toMatchObject({
+      risky: true, topologyRisk: false, windingRisk: false, refinementDrift: { nonAlignedChildren: 1 },
+    });
   });
   it("repairs a reversed face with the existing shell solver and requalifies the copy", () => {
     const source = { ...box(), uvs: Float32Array.from({ length: 16 }, (_, i) => i / 8) };
