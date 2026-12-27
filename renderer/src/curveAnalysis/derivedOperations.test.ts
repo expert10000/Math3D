@@ -46,6 +46,16 @@ const helix: Curve3D = {
 const source = (curve = circle, revision = 1) => ({ curve, curveId: curve.id, revision });
 
 describe("dependency-aware derived curve operations", () => {
+  it("warns at the inward radius but preserves the outward unit-circle offset", () => {
+    const offset = (distance: number) => createDerivedCurveCollection({ id: "signed-offset", operation: "offset",
+      sources: [source()], parameters: { distance } });
+    const inward = offset(1), outward = offset(-1);
+    expect(inward.warnings.some(warning => warning.code === "offset-singularity")).toBe(true);
+    expect(outward.warnings).toEqual([]);
+    expect(inward.branches[0].eval(0).x).toBeCloseTo(0, 12);
+    expect(outward.branches[0].eval(0).x).toBeCloseTo(2, 12);
+  });
+
   it("builds deterministic offset, evolute, involute, indicatrix, projection, transform and reverse curves", () => {
     const offset = createDerivedCurveCollection({ id: "offset", operation: "offset", sources: [source()], parameters: { distance: -0.5 }, now: 10 });
     expect(offset.status).toBe("ready");

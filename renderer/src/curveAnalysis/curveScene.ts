@@ -1,5 +1,6 @@
 import { registerCurveReportSource } from "./curveReportSource";
-import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, resolveCurveJoinEndpoints, CURVE_JOIN_SEAM_PARAMETER, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurveParameters, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, resolveCurveJoinEndpoints, CURVE_JOIN_SEAM_PARAMETER, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurveParameters, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { inspectDerivedCurvePreview } from "./curveDerivedPreview";
 import { evaluateCurveRecipe, readCurveRecipe, type CurveRecipe } from "./curveRecipe";
 import { compileExpression } from "../math/expression";
 import { createCurveIdentity } from "./infrastructure";
@@ -261,7 +262,7 @@ export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOper
     if(operation==="split"&&parameters.parameter!==undefined&&(typeof parameters.parameter!=="number"||parameters.parameter<=domain.tMin||parameters.parameter>=domain.tMax))throw new Error("The split parameter must be strictly inside the source domain.");
     if (operation === "join" && parameters.branch !== undefined && typeof parameters.branch !== "number")
         throw new Error("The join pairing must be numeric.");
-    const preview = previewDerivedCurve({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
+    const preview = inspectDerivedCurvePreview({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
     if (!preview.joinEndpoints) return preview;
     const joinDescription = describeJoin(preview.joinEndpoints, definitions);
     if (joinOutsideTolerance(preview.joinEndpoints))

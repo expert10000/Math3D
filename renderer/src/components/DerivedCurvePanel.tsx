@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   DerivedCurveWorkspace,
-  previewDerivedCurve,
   type AnyCurve,
   type DerivedCurve,
   type DerivedCurveOperation,
   type DerivedCurvePreview,
   type DerivedCurveRecord,
 } from "@math3d/core";
+import { inspectDerivedCurvePreview } from "../curveAnalysis/curveDerivedPreview";
 
 const OPERATIONS: ReadonlyArray<{ value: DerivedCurveOperation; label: string }> = [
   { value: "offset", label: "Offset / parallel" }, { value: "evolute", label: "Evolute" },
@@ -49,7 +49,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
 
   const buildPreview = () => {
     if (!sourceCurve) return;
-    const next = previewDerivedCurve({
+    const next = inspectDerivedCurvePreview({
       id: `derived-${operation}-${sourceId}`, name: `${operation} of ${sourceCurve.name}`, operation,
       sources: [{ curve: sourceCurve, curveId: sourceId, revision: sourceRevision }],
       parameters: {
@@ -83,6 +83,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
     <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button data-testid="curve-derived-preview" type="button" onClick={buildPreview} disabled={!sourceCurve}>Preview</button><button data-testid="curve-derived-commit" type="button" onClick={commit} disabled={!preview || preview.status === "error" || preview.status === "capability-required"}>Commit curve</button></div>
     {preview && <div data-testid="curve-derived-preview-result" style={{ border: "1px solid #bfdbfe", background: "#eff6ff", borderRadius: 7, padding: 7, display: "grid", gap: 4 }}>
       <strong>{preview.status} · {preview.branches.length} branch{preview.branches.length === 1 ? "" : "es"}</strong>
+      {preview.request.operation === "offset" && <p>The contact scan samples the offset and can miss narrow features.</p>}
       {preview.branches.length > 1 && <div style={{ display: "flex", gap: 4 }}>{preview.branches.map((branch, index) => <button key={branch.id} type="button" aria-pressed={selectedBranch === index} onClick={() => { setSelectedBranch(index); onPreviewCurve?.(branch); }}>Branch {index + 1}</button>)}</div>}
       {preview.warnings.map((warning, index) => <div key={`${warning.code}-${index}`} style={{ color: "#92400e" }}>{warning.code}: {warning.message}</div>)}
       {preview.branches[selectedBranch] && <div>Correspondence: {preview.branches[selectedBranch].derived.correspondenceId}</div>}

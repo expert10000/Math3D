@@ -11,6 +11,24 @@ const definition = (y = "t") => adaptCurveDefinition({ id: "draft", revision: 1,
 const pair = () => { let scene = addSceneCurve(emptyCurveScene(), definition(), null, { id: "A", name: "Ascending" }); scene = addSceneCurve(scene, definition("1-t"), null, { id: "B", name: "Descending" }); return { ...scene, selectedIds: ["A", "B"] }; };
 const empty = () => createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [], artifacts: [], relations: [], committedSelection: null, constructions: [] });
 describe("project-owned Curve scene", () => {
+    it("flags an inward offset crossing with both source parameters and retains the warning offline", () => {
+        const parabola = adaptCurveDefinition({ id: "parabola", revision: 1, label: "Parabola", representation: "parametric", dimension: 2,
+            domain: { ...definition().domain, min: -2, max: 2 }, expressions: { x: "t", y: "t^2" } });
+        const scene = addSceneCurve(emptyCurveScene(), parabola, null, { id: "parabola" });
+        const preview = scenePreview(scene, "offset", { distance: 1 });
+        expect(preview.status).toBe("warning");
+        const hit = preview.warnings.find(warning => warning.code === "offset-contact");
+        expect(hit?.parameter).toBeCloseTo(-Math.sqrt(3) / 2, 5);
+        expect(hit?.message).toContain("Possible offset crossing between t = -0.866");
+        const crossing = preview.branches[0].eval(Math.sqrt(3) / 2);
+        expect(crossing).toEqual({ x: expect.closeTo(0, 6), y: expect.closeTo(1.25, 6) });
+        const saved = commitScenePreview(scene, preview);
+        const restored = parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(createCurveAnalysisWorkspaceDocument({ scene: saved })));
+        expect(restored.scene.entries.at(-1)?.definition.warnings).toContain(hit?.message);
+        expect(scenePreview(scene, "offset", { distance: -1 }).warnings.some(w => w.code === "offset-contact")).toBe(false);
+        expect(scene.entries).toHaveLength(1);
+    });
+
     it("restores authored scene ownership while native display copies defer to replay editors", () => {
         const scene = pair(), document = curveSceneDocument(scene.entries[1]);
         const restored = parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(createCurveAnalysisWorkspaceDocument({ scene })));
