@@ -61,7 +61,7 @@ export function prepareNativeCurveStudy(document:CurveDocument){
     const v=j.jacobian.map(r=>r[0]),speed=Math.hypot(...v),d=vec(v);
     const bending=curveBending(d,vec(j.hessians.map(m=>m[0][0])));
     const tangent=speed>speedTolerance?normalizePoint(d):null;
-    const binormal=bending.defined?normalizePoint(bending.cross):null;
+    const binormal=bending.defined?bending.binormal:null;
     const normal=binormal&&tangent?normalizePoint(crossPoint3(binormal,tangent)):null;
     // The automatic plan supplies two orders. Estimate jerk only at interior regular points.
     let torsion:number|null=null;
