@@ -92,7 +92,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 20 | PARTIAL | HC-05 verifies physical arc length, straight/bend curvature and exact return to each wall face on the Bent tube. | Connect ports, revision comparison, repair and camera/zoom retention across the full journey. |
 | 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer back to Curves. | Helical sweep comparison and direct face-to-original-centerline return. |
 | 22 | PARTIAL | Electron and Chromium Projects packs verify cold reopen, resource validation, independent histories and offline transfer. The professional Electron spec verifies exact saved sources and detached undo/redo. | The complete cross-module pending-preview and paired-report matrix, native save dialogs and optional provider parity. |
-| 23 | PARTIAL | HC-06 records warmed p50/p95, observed process RSS and coverage for six native workloads. | Paired speedup measurements and full viewport frame timing. |
+| 23 | PARTIAL | HC-06 records six warmed native workloads. HC-14 records paired Mesh boundary-inspection gains of 37% and 58% at p95 with identical reports. | Full viewport frame timing and wider repeat-run qualification. |
 | 24 | PARTIAL | HC-06 completed the source-build Electron, Chromium, build, type, contract and dependency gates. The roadmap records verified tube behavior. | Independent release review and installed, device and CI evidence. |
 
 ## HC-02 Mesh repair checkpoint
@@ -215,3 +215,16 @@ The focused unit run passed 44/44 in `test-results/hc10-recorded-contact.log`. E
 Guided jobs report source preparation, native face and indexed-edge passes, and curvature, with distinct phases for topology edits, solid validity, surface paths and sections. Cancel terminates the current worker before its queued updates can publish. Retry starts a fresh attempt, and export remains unavailable until the new result finishes. A later typecheck caught the inferred HC-07 edit-preview union omitting `cap`. The preview now declares its optional cap evidence and source ancestry explicitly.
 
 The focused Electron pack passed 4/4 in `test-results/hc10-hc11-desktop.{log,json}` after a production renderer build. The controlled worker delivery test observes the real curvature phase, cancels after a final reply is queued, delivers both old progress and result, and confirms that the canceled calculation still has no report. A fresh attempt produces a report, and the old reply cannot replace the edit preview. Display frame time at the large fixtures remains unmeasured.
+
+## HC-14 paired boundary-inspection measurement
+
+Mesh boundary walks now track visited edges in a set. They preserve the order of ordinary loops and the existing branch-order rule. The targeted topology and planar cap suites passed 19/19. The paired fixture also compared the complete topology report from each implementation for exact equality before timing.
+
+The comparison used the file from `c6478f05d` and the optimized implementation in the same Node 24.19.0 process on the HC-06 machine. Two deterministic planar annuli each had two open boundaries. Each version ran three warmups and 20 timed runs, alternating order with collection before each run. RSS is the process reading immediately after a run, so it includes shared process memory. Renderer build and typecheck activity overlapped this paired run. These figures measure the whole topology inspector on these fixtures, including ordering, without GPU or Electron display.
+
+| Triangles / boundary edges | Before p50 / p95 ms | After p50 / p95 ms | p95 reduction | Before / after max observed RSS MiB |
+|---|---:|---:|---:|---:|
+| 4,096 / 4,096 | 27.030 / 31.169 | 16.433 / 19.519 | 37.4% | 212.16 / 216.54 |
+| 16,384 / 16,384 | 381.692 / 409.681 | 142.581 / 172.298 | 57.9% | 390.01 / 386.68 |
+
+Local receipt and reproducer are `test-results/hc14-topology-paired.json` and `test-results/hc14-topology-paired.ts`. HC-06 workloads were reused from their receipts.
