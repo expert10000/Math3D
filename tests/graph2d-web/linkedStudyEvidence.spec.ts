@@ -41,6 +41,25 @@ test("linked Curve profiles export their original samples with the browser offli
   expect(JSON.parse(await readFile(await (await notebookDownload).path(), "utf8"))).toEqual(json);
   await notebook.getByRole("button", { name: "Return to Graph" }).click();
   await expect(profile.getByRole("status")).toContainText("Sample 2 / 97");
+
+  await context.setOffline(false);
+  await page.reload();
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const lab = page.getByRole("region", { name: "Kernel Lab workspace" });
+  await lab.getByRole("toolbar", { name: "Kernel Lab tools" }).getByRole("button", { name: "Notebook", exact: true }).click();
+  await context.setOffline(true);
+  await lab.getByLabel("Open profile evidence").setInputFiles({ name: "helix-profile.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(json)) });
+  const reopened = lab.getByRole("region", { name: "Offline profile snapshot" });
+  await expect(reopened).toContainText("Graph selection row_2 · exact");
+  await expect(reopened.getByRole("cell", { name: "97", exact: true })).toHaveCount(2);
+  await expect(reopened.getByRole("button", { name: "Return to Graph" })).toHaveCount(0);
+  const altered = structuredClone(json);
+  altered.series[0].rows[1].y += 1;
+  await lab.getByLabel("Open profile evidence").setInputFiles({ name: "invalid-profile.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(altered)) });
+  await expect(lab.getByRole("alert").filter({ hasText: "The profile evidence checksum does not match." })).toBeVisible();
+  await expect(reopened).toContainText("Graph selection row_2 · exact");
 });
 
 test("the native notebook evaluates both stations of an indexed Mesh face", async ({ page }) => {

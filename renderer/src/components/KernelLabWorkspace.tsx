@@ -16,6 +16,8 @@ import {MathNotebook} from "./MathNotebook";
 import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
 import type { LinkedProfileEvidence } from "../studies/studyProfile";
+import { MAX_PROFILE_EVIDENCE_BYTES, readProfileEvidence } from "../studies/profileEvidenceArchive";
+import { GuidedReportArchive } from "../studies/GuidedReportArchive";
 import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
@@ -35,6 +37,9 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
   const [notebook, setNotebook] = useState(false);
   const [example,setExample]=useState<LabInput>();
   const [draft,setDraft] = useState<LabInput>();
+  const [importedProfile, setImportedProfile] = useState<LinkedProfileEvidence>();
+  const [profileError, setProfileError] = useState("");
+  const importAttempt = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if(architecture)setExplored(true);
@@ -97,7 +102,23 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
     <div hidden={view!=="Commands"}><NativeCommandCell onCurve={onCommandCurve} workspace={workspace} geometry={geometry} onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
     {notebook && <div hidden={view!=="Notebook"}>
+      <label>Open profile evidence <input type="file" accept=".json,application/json" onChange={async event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (!file) return;
+        const attempt = ++importAttempt.current;
+        try {
+          if (file.size > MAX_PROFILE_EVIDENCE_BYTES) throw Error("Profile evidence exceeds 6 MiB.");
+          const value = readProfileEvidence(await file.text());
+          if (attempt === importAttempt.current) { setImportedProfile(value); setProfileError(""); }
+        } catch (error) {
+          if (attempt === importAttempt.current) setProfileError((error as Error).message);
+        }
+      }}/></label>
+      {profileError && <p role="alert">{profileError}</p>}
       {profile && <NotebookProfile profile={profile} download={downloadProfile} onExit={onExit}/>}
+      {importedProfile && <NotebookProfile profile={importedProfile} download={downloadProfile}/>}
+      <GuidedReportArchive/>
       <details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
@@ -105,12 +126,13 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
 }
 
 function NotebookProfile({ profile, download, onExit }: {
-  profile: LinkedProfileEvidence; download?: (evidence: LinkedProfileEvidence) => void; onExit: () => void;
+  profile: LinkedProfileEvidence; download?: (evidence: LinkedProfileEvidence) => void; onExit?: () => void;
 }) {
   const { origin, selection, series } = profile;
   const row = selection.kind === "none" ? null : selection;
-  return <section className="lab-card" aria-label="Linked Graph profile">
-    <h3>Linked Graph profile</h3>
+  const title = onExit ? "Linked Graph profile" : "Offline profile snapshot";
+  return <section className="lab-card" aria-label={title}>
+    <h3>{title}</h3>
     <p>{origin.source} · {origin.sourceId} · r{origin.sourceRevision}</p>
     {origin.axes && <p>{origin.axes.x} · {origin.axes.yUnit}</p>}
     {row && <p>Graph selection {row.rowId} · {row.kind} · x = {row.x}</p>}
@@ -124,7 +146,7 @@ function NotebookProfile({ profile, download, onExit }: {
     </table>
     <div className="architecture-nav-actions">
       {download && <button type="button" onClick={() => download(profile)}>Download profile evidence</button>}
-      <button type="button" onClick={onExit}>Return to Graph</button>
+      {onExit && <button type="button" onClick={onExit}>Return to Graph</button>}
     </div>
   </section>;
 }

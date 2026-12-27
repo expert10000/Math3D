@@ -937,7 +937,7 @@ const validMeshStudy = (recipe: unknown, count: number) => record(recipe) && (
     integerWithin(recipe.levels, 0, 3) && (!recipe.levels || count <= recipe.levels + 1) &&
     finite(recipe.factor) && recipe.factor >= .25 && recipe.factor <= 4));
 
-const validStudyOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
+export const validGraph2DStudyProfileOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
   record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
     "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"]),
     ...(origin.tubeStudy === undefined ? [] : ["tubeStudy"]),
@@ -980,7 +980,7 @@ const validPointSeriesObject = (value: unknown): value is Graph2DPointSeriesObje
     value.poincareOrigin,
     value.parameterStudyOrigin].filter(item => item !== undefined).length <= 1 &&
   (value.origin === undefined || validGraph2DScientificDatasetOrigin(value.origin)) &&
-  (value.studyOrigin === undefined || validStudyOrigin(value.studyOrigin, value.id, value.table.rowCount)) &&
+  (value.studyOrigin === undefined || validGraph2DStudyProfileOrigin(value.studyOrigin, value.id, value.table.rowCount)) &&
   (value.analyticOrigin === undefined || validGraph2DAnalyticFieldOrigin(value.analyticOrigin)) &&
   (value.derivedOrigin === undefined || validGraph2DDerivedFieldOrigin(value.derivedOrigin)) &&
   (value.projectProfileOrigin === undefined || validGraph2DProjectProfileOrigin(value.projectProfileOrigin)) &&

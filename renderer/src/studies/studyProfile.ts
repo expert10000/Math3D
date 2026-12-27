@@ -53,10 +53,18 @@ export function matchesProfileSource(link: ProfileLink, source: { id: string; re
 
 /** Bind only the newly allocated IDs, in the same undo transaction as the point tables. */
 export function linkedProfileScene(document: Graph2DDocument, profile: LinkedProfile,
-  sourceId: string, sourceRevision: number, store: Graph2DPointTableStore) {
-  const action = profileAction(profile, store);
+  sourceId: string, sourceRevision: number, store: Graph2DPointTableStore, historical?: StudyProfile) {
+  let action = profileAction(profile, store);
+  if (historical) {
+    const previous = profileAction(historical, store);
+    if (action.type !== "create-point-series" || previous.type !== "create-point-series" || historical.unit !== profile.unit)
+      throw Error("Compare two single series measured in the same units.");
+    // The historical comparison is authored in the same undo transaction but has no live return.
+    action = { type: "create-point-series-pair", drafts: [{ ...previous.draft,
+      style: { ...previous.draft.style, lineStyle: "dashed" } }, action.draft] };
+  }
   const scene = applyGraph2DAuthoring(document, action);
-  const objects = scene.source.objects.slice(document.source.objects.length);
+  const objects = scene.source.objects.slice(document.source.objects.length + (historical ? 1 : 0));
   const binding = {
     schema: "math3d.study-profile/v1" as const, documentId: document.identity.id,
     ids: objects.map(o => o.id), source: profile.source, sourceId, sourceRevision,
@@ -70,6 +78,24 @@ export function linkedProfileScene(document: Graph2DDocument, profile: LinkedPro
     objects: scene.source.objects.map(o => o.kind === "point-series" && binding.ids.includes(o.id)
       ? { ...o, studyOrigin } : o) } };
   return { scene: linked, operation: action.type };
+}
+
+export function selectLinkedTubeStation(document: Graph2DDocument, profile: LinkedProfile,
+  source: { id: string; revision: number }, index: number, store: Graph2DPointTableStore) {
+  const child = profile.locations[index];
+  if (child == null) return null;
+  for (const object of [...document.source.objects].reverse()) {
+    if (object.kind !== "point-series" || !object.studyOrigin?.tubeStudy || object.studyOrigin.ids[0] !== object.id ||
+        !matchesProfileSource(object.studyOrigin, source) ||
+        object.studyOrigin.locations[index] !== child) continue;
+    const graph = { ...document, selection: { objectId: object.id, probe: null } };
+    const cursor = profileCursor(graph, object.studyOrigin, profile.revisionKey, store);
+    if (cursor && !("error" in cursor) && cursor.rows[index]?.x === profile.x[index]) {
+      const selected = cursor.selection(index);
+      if (selected) return selected;
+    }
+  }
+  return null;
 }
 
 export function selectedProfile(document: Graph2DDocument): ProfileLink | null {
@@ -138,15 +164,16 @@ export function linkedProfileEvidence(document: Graph2DDocument, link: ProfileLi
     kind: row.y === null || link.locations[index] === null ? "gap" as const : "exact" as const,
     objectId, rowId: row.id, x: row.x, y: row.y, location: row.y === null ? null : link.locations[index],
   };
-  return {
+  const evidence = {
     schema: "math3d.linked-study-evidence/v1" as const,
     origin: link,
     selection,
     series: objects.map(({ id, label, mode, table }, i) => ({ id, label, mode, table, rows: tables[i] })),
   };
+  return { ...evidence, evidenceHash: structuralHash(evidence) };
 }
 
-export type LinkedProfileEvidence = NonNullable<ReturnType<typeof linkedProfileEvidence>>;
+export type LinkedProfileEvidence = Omit<NonNullable<ReturnType<typeof linkedProfileEvidence>>, "evidenceHash"> & { evidenceHash?: string };
 
 export function linkedProfileEvidenceCsv(evidence: LinkedProfileEvidence) {
   const { origin, selection, series } = evidence;

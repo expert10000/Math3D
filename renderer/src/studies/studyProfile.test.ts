@@ -5,8 +5,10 @@ import { BoxGeometry } from "three";
 import type { RouteInfo } from "./flowAnalysis";
 import { handoff, meshFingerprint, type SourceBody } from "./meshHandoff";
 import { inspectPatch, refine } from "./meshRefinement";
-import { linkedProfileEvidence, linkedProfileEvidenceCsv, linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { linkedProfileEvidence, linkedProfileEvidenceCsv, linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor,
+  selectLinkedTubeStation, tubeWallProfile, type LinkedProfile } from "./studyProfile";
 import { resolveTubeProfile, tubePreviewKey } from "./tubeProfileSource";
+import { readProfileEvidence } from "./profileEvidenceArchive";
 
 const route: RouteInfo = {
   length: 6, stride: 2, area: 2, ideal: 12, fingerprint: "source",
@@ -17,6 +19,43 @@ const route: RouteInfo = {
 };
 const parents = [0,0,1,2,5,6,8,11,12,14];
 const mean = [.5,.75,.1,null,.2,99,.3,.8,.9,110];
+
+test("the standalone snapshot accepts checked older rows and refuses a forged selection", () => {
+  const store = new Graph2DPointTableStore();
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("offline-profile"));
+  const command = linkedProfileScene(adapter.document(), tubeWallProfile(route, parents, mean, "Outer", "current", 0), "tube", 2, store);
+  const document = adapter.commitScene(command.scene, command.operation);
+  const evidence = linkedProfileEvidence(document, selectedProfile(document)!, "current", store, null)!;
+  expect(readProfileEvidence(JSON.stringify(evidence))).toEqual(evidence);
+  const { evidenceHash, ...legacy } = evidence;
+  expect(readProfileEvidence(JSON.stringify(legacy))).toEqual(legacy);
+  expect(() => readProfileEvidence(JSON.stringify({ ...legacy,
+    selection: { ...legacy.selection, kind: "exact", rowId: "row_1", x: 9 } }))).toThrow(/selected Graph row/);
+  const damaged = JSON.parse(JSON.stringify(legacy));
+  damaged.series[0].rows[0].y += 1;
+  expect(() => readProfileEvidence(JSON.stringify(damaged))).toThrow(/table checksum/);
+});
+
+test("repair comparison keeps separate physical grids and selects only a current repaired station", () => {
+  const store = new Graph2DPointTableStore();
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("repair-comparison"));
+  const prior = adapter.commitMathInput("f(x)=x^2");
+  const profile = tubeWallProfile(route, parents, mean, "Outer", "preview", 0);
+  const repaired = { ...profile, series: [profile.series[0]], tubeStudy: { face: 2, ring: false } };
+  const historical = { ...repaired, x: [1,2.5,4], series: [{ ...profile.series[0], label: "Before repair" }] };
+  const command = linkedProfileScene(prior, repaired, "tube", 3, store, historical);
+  const after = adapter.commitScene(command.scene, command.operation);
+  const [before, current] = after.source.objects.slice(-2);
+  if (before.kind !== "point-series" || current.kind !== "point-series") throw Error();
+  expect(before.studyOrigin).toBeUndefined();
+  expect(store.resolve(before.table)?.map(row => row.x)).toEqual([1,2.5,4]);
+  expect(store.resolve(current.table)?.map(row => row.x)).toEqual([1,3,5]);
+  expect(after.selection.objectId).toBe(current.id);
+  expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, 2, store)?.probe).toMatchObject({ x: 5, rowId: "row_3" });
+  expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 4 }, 2, store)).toBeNull();
+  expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, 1, store)).toBeNull();
+  expect(adapter.undo()?.source).toEqual(prior.source);
+});
 
 test("a replayed tube profile reconstructs only its exact visible refinement", () => {
   const box = new BoxGeometry();
