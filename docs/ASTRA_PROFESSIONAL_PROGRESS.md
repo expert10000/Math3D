@@ -70,29 +70,29 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 
 | AP | Status | Current source and evidence | Remaining qualification |
 |---|---|---|---|
-| 01 | PARTIAL | This matrix keys the current study, native and evidence entry points to the remaining HC batches. | Reconcile runtime and roadmap evidence through HC-06. |
-| 02 | PARTIAL | `meshStudyModel.test.ts` covers box, torus and boundary/degenerate data. `graphStudy.test.ts` covers poles and oscillation. `curveStudy.test.ts` covers recorded turns and cusp masks. | Repeated measurements and the full reference grid. |
+| 01 | IMPLEMENTED | This matrix keys the study, native and evidence entry points to HC-01–06. `docs/ROADMAP.md` records the qualified Bent tube outcome. | Cross-platform results are listed under HC-06. |
+| 02 | PARTIAL | `meshStudyModel.test.ts`, `graphStudy.test.ts` and `curveStudy.test.ts` cover the primary reference cases. HC-06 records repeatable native timings and coverage. | The scaled and near-degenerate fixture grid remains incomplete. |
 | 03 | PARTIAL | `studyProfile.ts`, `curveProfileSource.ts` and `App.tsx` now require source identity, revision and geometry fingerprint on return. `studyProfile.test.ts` exercises exact row, revision-only changes and unavailable sources/tables. `meshStudyModel.test.ts` rejects same-count changes through the fingerprint. | Runtime late-response and offline provenance coverage across all modules. |
-| 04 | PARTIAL | `meshHealth.ts`, `meshStudyModel.ts` and their tests distinguish invalid topology and unresolved intersection coverage. The translated box section integral returns 24 within 0.005 scene-unit³. The torus integrated Gaussian curvature agrees with zero within 0.000005. | Tetrahedron/disk, scaled and near-degenerate cases. |
-| 05 | PARTIAL | `MeshStudy.tsx` and native topology tools expose repair previews, winding, identical-position weld and planar cap routes. | Qualify issue navigation, metric deltas and undo. |
+| 04 | PARTIAL | HC-02 verifies disk χ=1, tetrahedron χ=2, torus χ=0 and blocked joins that create duplicate faces or a pinched vertex. The translated box section integral returns 24 within 0.005 scene-unit³. | Scaled and near-degenerate cases. |
+| 05 | PARTIAL | `MeshStudy.tsx` displays duplicate and nonmanifold counts before and after repair. Desktop qualification covers issue navigation and detached undo/redo. | The remaining planar-cap and nonmanifold repair cases. |
 | 06 | PARTIAL | `meshRefinement.ts` and `meshStudyModel.test.ts` cover conforming splits, face ancestry and UVs. | Distance/angle comparisons, preservation boundaries and any further supported edits. |
-| 07 | PARTIAL | `meshStudyModel.ts`, `meshPathStudy.ts` and `MeshStudy.tsx` provide field masks, extrema, histogram and distance convergence. | Plane/sphere analytic tolerances and convergence qualification. |
-| 08 | PARTIAL | Guided Mesh and Full Analyze use `MeshStudy.tsx`, `useStudyJob.ts` and the established full analysis workspace. | Runtime worker control, report and 50k/100k evidence. |
-| 09 | PARTIAL | `graphStudyModel.ts`, the Graph 2D sampler and `graphStudy.test.ts` carry gap/unresolved coverage. | Expand tan, cusp, clipping and multi-axis evidence. |
-| 10 | PARTIAL | `Graph2DFunctionInspector.tsx` and `GraphStudy.tsx` cover exploratory roots, extrema, derivatives and definite integration. | Improper integration, root classification, branch/error presentation. |
+| 07 | PARTIAL | HC-02 records the plane and sphere tolerance checks, field masks and desktop distance convergence return. | Scale and convergence qualification beyond the tested fixtures. |
+| 08 | PARTIAL | Desktop evidence covers the late worker response, guided and full views, and report data. HC-06 covers native 50k curvature and 100k quality workloads. | End-to-end responsiveness at those sizes and richer progress reporting. |
+| 09 | PARTIAL | `graphStudy.test.ts` covers reciprocal and tangent poles, cusp values and unresolved oscillation. HC-06 checks downsampled display against 10k raw rows. | Broader clipping and multi-axis evidence. |
+| 10 | PARTIAL | HC-03 qualifies quadratic derivative and integral and the existing improper-integral fixtures. | The complete root classification and branch/error presentation workflow. |
 | 11 | PARTIAL | `Graph2DOdeLab.tsx`, `Graph2DParameterBifurcation.tsx` and `graphStudy.test.ts` cover the native decay and parameter routes. | Saddle-node, event direction and cancellation qualification. |
-| 12 | PARTIAL | `Graph2DPlot.tsx`, `ProfilePlot.tsx` and the professional Electron spec contain probe and layout checks. | Keyboard focus through linked rows, narrow and zoom verification. |
+| 12 | PARTIAL | Electron checks linked-row keyboard focus, a narrow inspector and the profile control at 200% zoom in light and dark. | The complete synchronized view, multi-axis and mobile layout matrix. |
 | 13 | PARTIAL | `studyProfile.ts` and `graphStudyTransfer.ts` publish native linked rows with revision and provenance. Tests cover replay and authored-series preservation. | Live different/missing sources, report and complete round trip. |
 | 14 | PARTIAL | Existing Curve native adapter and `curveStudy.ts` retain the representation and use recorded segment lengths. | Line, spline, stationary and closed-seam arc-length checks. |
-| 15 | PARTIAL | `curveStudy.ts` and the full Curve differential tools expose frame evidence and undefined masks. | Confirm analytic tolerances and overlay behavior in the supported viewer. |
+| 15 | PARTIAL | HC-04 records circle and helix differential tolerances and native osculating overlay evidence, masked at a cusp. | Differential coverage across every supported representation and singularity. |
 | 16 | PARTIAL | Existing `curveNumericalWorkflows.ts` has the native numerical contact paths. | Verify branch, adjacency and incomplete coverage semantics. |
 | 17 | PARTIAL | `meshHandoff.ts` and Curve sweep/fit tools support detached outputs and measured fits. | Qualify supported continuity, editing and undo. |
 | 18 | PARTIAL | `CurvesStudy.tsx` and the full Curve workspace share native probes; report uses original stations. | Cross-selection, responsiveness and existing workload bounds. |
 | 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge already own authoring and evidence routes. | Confirm UI/command parity and document exact supported signatures. |
-| 20 | PARTIAL | `MeshFlow.tsx`, `TubeGraph.jsx` and `studyProfile.test.ts` map physical stations, both walls, gaps and child faces. | Full Geometry journey with straight/bend tolerances, same-node revisions and camera/zoom. |
-| 21 | PARTIAL | `CurvesStudy.tsx` and the professional Electron spec provide sweep → Mesh → section → Curves; linked profiles now verify native revision. | Complete Graph source round trip and sampled circle/helix comparisons. |
+| 20 | PARTIAL | HC-05 verifies physical arc length, straight/bend curvature and exact return to each wall face on the Bent tube. | Connect ports, revision comparison, repair and camera/zoom retention across the full journey. |
+| 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer back to Curves. | Helical sweep comparison and direct face-to-original-centerline return. |
 | 22 | PARTIAL | `curveProfileSource.test.ts` verifies saved native definitions and recorded provenance. Electron spec contains detached copy and Graph profile reopen cases. | Cold reopen with pending work, unrelated-object preservation, native save dialogs and optional providers. |
-| 23 | NOT_RUN | Existing benchmark and profiling commands are available. | Repeated measurements with environment, coverage, memory and UX checks. |
+| 23 | PARTIAL | HC-06 records warmed p50/p95, observed process RSS and coverage for six native workloads. | Paired speedup measurements and full viewport frame timing. |
 | 24 | NOT_RUN | Final acceptance is pending. | Local gates and roadmap reconciliation within confirmed scope. |
 
 ## HC-02 Mesh repair checkpoint
@@ -125,3 +125,29 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 - AP-20 IMPLEMENTED for a single straight–arc–straight Bent tube. `ViewerStudies.jsx` now builds the section and original face map from the saved bend parameters and original placement. Existing Mesh analysis still checks the exact geometry fingerprint. The native Graph handoff keeps the separate inner and outer face representatives at the same physical station. The new Electron journey first reproduced that a Bent tube reached Mesh Analysis but exposed no section data. The rebuilt renderer exposes zero centerline curvature on a straight and 1/1.3 within 0.0005 scene-unit⁻¹ on the bend. Both walls return to different original faces at the same station and the workflow returns to the source Geometry body.
 - AP-21 IMPLEMENTED for the sampled sweep, exact slab and section branch. The second Electron journey compares the shell volume with the 96-segment by 12-sided polygonal torus within 0.0000005 scene-unit³ and distinguishes it from the smooth analytic torus. Graph slab 2 returns to the 9.375% cut and opens a recorded Curves section. Direct selection of the original centerline station from an arbitrary sweep face remains PARTIAL.
 - The integration and zoom run passed 4/4 in `test-results/hc05-hc06-professional`. AP-19 and AP-22 remain PARTIAL. The native adapters and saved-source recovery are exercised, with more UI/command parity, pending-preview offline replay, report pairing and native save dialog evidence still required. Geometry revision comparison, Connect ports editing, secondary bends and optional provider parity were outside these two Electron fixtures.
+
+## HC-06 performance and usability checkpoint
+
+The measurements below are from 2026-12-26 23:55 UTC. On 2026-12-27 the session resumed from `f9f01e827` on the same branch. The existing unstaged convergence case and generated test artifacts were preserved. The resume reused the benchmark receipt and completed zoom evidence.
+
+`scripts/astra-professional-profile.ts` ran on Windows 11 Pro, Intel i9-12900K, 24 logical processors, 127.75 GiB RAM and Node 24.19.0. Each workload used three warmups and 20 timed runs. The RSS column shows the process immediately before the timing loop and the maximum observed after a timed iteration. It includes shared process memory across workloads. The times measure native calculation and record handling inside Node. Browser rendering, Electron IPC and peak GPU memory require separate measurements.
+
+| Workload | p50 ms | p95 ms | RSS before / observed max MiB | Coverage |
+|---|---:|---:|---:|---|
+| Guided Mesh quality and curvature, planar grid | 348.660 | 546.250 | 346.11 / 473.46 | 50,000 faces, 48,608 curvature faces, 700 boundary edges |
+| Full Mesh quality metrics, planar grid | 266.367 | 423.913 | 434.41 / 622.80 | 100,000 faces, 900 boundary edges |
+| Graph line preview with one gap | 0.343 | 1.484 | 548.05 / 538.25 | 10,000 retained rows, 800 display evaluations, 2 segments |
+| Curves recorded-path sampling | 34.815 | 48.295 | 538.50 / 538.50 | 1,000 stations, 24,000 output bytes |
+| Curves recorded-path sampling | 98.488 | 118.030 | 538.59 / 542.40 | 10,000 stations, 240,000 output bytes |
+| Curves recorded-path sampling | 298.658 | 329.420 | 549.28 / 556.16 | 100,000 stations, 2,400,000 output bytes |
+
+Receipt at `test-results/astra-professional-profile.json`. To reproduce the native measurements:
+
+```powershell
+renderer/node_modules/.bin/esbuild.cmd scripts/astra-professional-profile.ts --bundle --platform=node --format=esm --alias:@math3d/core=./packages/core/src --outfile=test-results/astra-professional-profile.mjs
+node --expose-gc test-results/astra-professional-profile.mjs
+```
+
+`benchmark:mesh:test` passed 9/9, `benchmark:graph2d` passed 7/7 and `profile:curves:v1` passed 6/6 in the preceding session. No paired speedup is established. The existing 4/4 integration receipt includes the linked Graph profile at 200% zoom in both themes and the previous 13/13 run includes the local narrow layout, cold reopen and late-result regression.
+
+The interrupted Graph desktop run left artifacts for GGL13, GGL10 and G2D38. All four targeted cases, including delayed resampling, passed on resumption in `test-results/hc06-resume-graph-focus.log`. The broader desktop and web gates are being qualified separately.
