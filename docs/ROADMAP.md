@@ -82,6 +82,7 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Guided Mesh can remove degenerate faces or one selected incident face from a three-face edge. The preview checks winding before saving and reports oriented shell volume where defined. Conforming refinement adds a bidirectional sampled distance check and blocks a child whose normal reverses after midpoint rounding.
 - Guided Graph labels exact endpoints, possibly even zeros and unresolved intervals. The authored scalar ODE journey follows the saddle-node across zero and checks the falling event against its analytic solution.
 - Curves previews use signed planar offset curvature and report sampled self-contact parameters. A capped Helix sweep links an exact Graph quality row to its Mesh face and both recorded source stations.
+- Graph opens checked linked profile evidence in the Kernel Lab Notebook. The Notebook shows the original selection and revision, and its offline download retains all sampled rows and gaps.
 - The [qualification report](ASTRA_PROFESSIONAL_PROGRESS.md#hc-20-integrated-scientific-evidence-and-qualification) lists the covered desktop and browser workflows, open native requirements and separate external checks.
 
 ### B59–B61 · Kernel Lab and B62–B64 · Report

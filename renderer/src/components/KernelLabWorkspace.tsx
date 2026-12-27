@@ -15,14 +15,16 @@ import {KernelLab,LabStudies} from "./KernelLab";
 import {MathNotebook} from "./MathNotebook";
 import {StudyHistory} from "./StudyHistory";
 import {readLab, type LabInput} from "../kernel/kernelLab";
+import type { LinkedProfileEvidence } from "../studies/studyProfile";
 import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {bar?:BarRequest|null;closeBar?:()=>void;geometry?:ComponentProps<typeof NativeCommandCell>["geometry"];onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;onCommandCurve?:import("./SpaceCurveView").CurveTarget;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
+  profile?: LinkedProfileEvidence; downloadProfile?: (evidence: LinkedProfileEvidence) => void;
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, onCommandCurve, initialView="Calculate", ...targets}: Props) {
+export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, onCommandCurve, profile, downloadProfile, initialView="Calculate", ...targets}: Props) {
   const workspace=useCommandWorkspace();
   const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
@@ -42,6 +44,11 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
       heading.current?.scrollIntoView({block:"nearest"});
     }
   }, [active,architecture]);
+  useEffect(() => {
+    if (!profile) return;
+    setNotebook(true);
+    setView("Notebook");
+  }, [profile]);
   if (!bar && !active && !visited && !architecture && !explored) return null;
   function select(next: View) {
     if (next === "Density") visitDensity(true);
@@ -89,10 +96,37 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     }}/></div>
     {densityVisited&&<div hidden={view!=="Density"}><DensityLab key={density?.id??0} seed={density?.seed}/></div>}
     <div hidden={view!=="Commands"}><NativeCommandCell onCurve={onCommandCurve} workspace={workspace} geometry={geometry} onCell={input=>{setDraft({...input});select("Notebook");}} onSolids={onSolids} onGraph={targets.onGraph} onOpen={onCommandSurface}/></div>
-    {notebook && <div hidden={view!=="Notebook"}><details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
+    {notebook && <div hidden={view!=="Notebook"}>
+      {profile && <NotebookProfile profile={profile} download={downloadProfile} onExit={onExit}/>}
+      <details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
   </>;
+}
+
+function NotebookProfile({ profile, download, onExit }: {
+  profile: LinkedProfileEvidence; download?: (evidence: LinkedProfileEvidence) => void; onExit: () => void;
+}) {
+  const { origin, selection, series } = profile;
+  const row = selection.kind === "none" ? null : selection;
+  return <section className="lab-card" aria-label="Linked Graph profile">
+    <h3>Linked Graph profile</h3>
+    <p>{origin.source} · {origin.sourceId} · r{origin.sourceRevision}</p>
+    {origin.axes && <p>{origin.axes.x} · {origin.axes.yUnit}</p>}
+    {row && <p>Graph selection {row.rowId} · {row.kind} · x = {row.x}</p>}
+    <table aria-label="Verified profile series">
+      <thead><tr><th scope="col">Series</th><th scope="col">Rows</th><th scope="col">Gaps</th><th scope="col">Selected row value</th></tr></thead>
+      <tbody>{series.map(column => <tr key={column.id}>
+        <th scope="row">{column.label}</th><td>{column.rows.length}</td>
+        <td>{column.rows.filter(sample => sample.y === null).length}</td>
+        <td>{(row ? column.rows.find(sample => sample.id === row.rowId)?.y : null) ?? "—"}</td>
+      </tr>)}</tbody>
+    </table>
+    <div className="architecture-nav-actions">
+      {download && <button type="button" onClick={() => download(profile)}>Download profile evidence</button>}
+      <button type="button" onClick={onExit}>Return to Graph</button>
+    </div>
+  </section>;
 }
 
 function RecentStudies() {

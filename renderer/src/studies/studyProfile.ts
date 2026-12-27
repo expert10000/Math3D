@@ -146,7 +146,9 @@ export function linkedProfileEvidence(document: Graph2DDocument, link: ProfileLi
   };
 }
 
-export function linkedProfileEvidenceCsv(evidence: NonNullable<ReturnType<typeof linkedProfileEvidence>>) {
+export type LinkedProfileEvidence = NonNullable<ReturnType<typeof linkedProfileEvidence>>;
+
+export function linkedProfileEvidenceCsv(evidence: LinkedProfileEvidence) {
   const { origin, selection, series } = evidence;
   const header = ["source", "source_id", "source_revision", "revision_key", "profile_hash", "series_id", "series_label",
     "x_axis", "y_unit", "row_id", "x", "y", "source_location", "status", "selection"];

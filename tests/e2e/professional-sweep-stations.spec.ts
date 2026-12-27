@@ -80,6 +80,13 @@ test("a helical tube returns from an exact Graph quality bin to its original Cur
     await study.getByRole("button", { name: "Plot distribution in Graph" }).click();
     const link = page.getByTestId("study-profile-return");
     await expect(link.getByRole("status")).toContainText("Face 1176");
+    await link.getByRole("button", { name: "Open profile in Kernel Lab" }).click();
+    const notebook = page.getByRole("region", { name: "Linked Graph profile" });
+    await expect(notebook).toContainText("Mesh analysis");
+    await expect(notebook).toContainText("· exact ·");
+    await expect(notebook.getByRole("cell", { name: "12", exact: true })).toBeVisible();
+    await notebook.getByRole("button", { name: "Return to Graph" }).click();
+    await expect(link.getByRole("status")).toContainText("Face 1176");
     await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
     await expect(face).toHaveValue("1176");
     await expect(stations).toHaveText(parameters);

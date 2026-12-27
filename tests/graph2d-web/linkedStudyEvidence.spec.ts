@@ -30,6 +30,17 @@ test("linked Curve profiles export their original samples with the browser offli
   const csv = await readFile(await (await csvDownload).path(), "utf8");
   expect(csv).toContain('"s (scene-unit)","1/scene-unit"');
   expect(csv).toContain('"sample","exact"\r\n');
+
+  await profile.getByRole("button", { name: "Open profile in Kernel Lab" }).click();
+  const notebook = page.getByRole("region", { name: "Linked Graph profile" });
+  await expect(notebook).toContainText("Curves · helix3d");
+  await expect(notebook).toContainText("Graph selection row_2 · exact");
+  await expect(notebook.getByRole("cell", { name: "97", exact: true })).toHaveCount(2);
+  const notebookDownload = page.waitForEvent("download");
+  await notebook.getByRole("button", { name: "Download profile evidence" }).click();
+  expect(JSON.parse(await readFile(await (await notebookDownload).path(), "utf8"))).toEqual(json);
+  await notebook.getByRole("button", { name: "Return to Graph" }).click();
+  await expect(profile.getByRole("status")).toContainText("Sample 2 / 97");
 });
 
 test("the native notebook evaluates both stations of an indexed Mesh face", async ({ page }) => {

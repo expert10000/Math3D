@@ -123,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
@@ -81794,6 +81794,10 @@ case "mobius":
   const showOtherComplexBottomActions = mode === "mobius" && functionExplorerScene === "other_complex";
   const [barRequest,setBarRequest]=useState<BarRequest|null>(null);
   const [kernelHome, setKernelHome] = useState<"architecture" | "kernel-lab" | null>(null);
+  const [notebookProfile, setNotebookProfile] = useState<LinkedProfileEvidence>();
+  useEffect(() => {
+    if (kernelHome !== "kernel-lab") setNotebookProfile(undefined);
+  }, [kernelHome]);
   const kernelLabOpen = kernelHome !== null;
   const workspaceModule = useMemo<WorkspaceModule>(() => {
     if (kernelHome) return kernelHome;
@@ -91756,6 +91760,8 @@ case "mobius":
       </CollapsibleWorkspaceHeader>
       <KernelLabWorkspace bar={barRequest} closeBar={()=>setBarRequest(null)} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+        profile={notebookProfile} downloadProfile={profile => downloadTextFile(JSON.stringify(profile, null, 2),
+          "linked-study-profile.json", "application/json")}
           geometry={{
             objects:geometryObjects, datasets:geometryDatasetMeshObjects, selectedObjectId:geometrySelectedObjectId,
             locked:geometryLockedObjectIds,
@@ -92356,6 +92362,7 @@ case "mobius":
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection} download={downloadTextFile}
+        openNotebook={profile => { setNotebookProfile(profile); openKernelHome("kernel-lab"); }}
         revisionKey={studyProfileLink.source === "Curves"
           ? profileCurve?.definition.fingerprint ?? null
           : studyProfileLink.meshStudy ? meshProfileKey
