@@ -53,10 +53,21 @@ test("a repaired connection compares physical stations and retains its exact Gra
     expect(newLength).not.toBeCloseTo(oldLength, 4);
     const recorded = await comparison.innerText();
 
-    await analysis.getByRole("button", { name: "Plot section profile in Graph" }).click();
+    const comparedWall = (await comparison.innerText()).includes("Matched inner wall") ? "Inner" : "Outer";
+    await analysis.getByRole("button", { name: "Compare repaired wall in Graph" }).click();
+    await expect(page.getByRole("button", { name: new RegExp(`Select ${comparedWall} wall before repair`) }).first()).toBeVisible();
     const link = page.getByTestId("study-profile-return");
+    const firstReading = await link.getByRole("status").innerText();
     await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
     await expect(comparison).toHaveText(recorded, { useInnerText: true });
+    const routeProfile = analysis.getByTestId("route-profile");
+    await routeProfile.getByLabel("Wall").selectOption(comparedWall);
+    await routeProfile.getByRole("slider", { name: "Peak curvature station", exact: true }).press("ArrowRight");
+    const inspected = await analysis.getByLabel("Inspect triangle").inputValue();
+    await routeProfile.getByRole("button", { name: "Show station in Graph" }).click();
+    await expect(link.getByRole("status")).not.toHaveText(firstReading);
+    await expect(link.getByRole("status")).toContainText(`Face ${inspected}`);
+    await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
     await flow.getByRole("button", { name: "Geometry", exact: true }).click();
 
     await page.getByTestId("projects-toggle").click();

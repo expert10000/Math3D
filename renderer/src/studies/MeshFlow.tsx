@@ -10,14 +10,15 @@ import { SurfaceViewer, type CameraSyncState, type CameraFitCommand } from "../c
 import { meshFingerprint, handoff, compatibleCamera, type SourceBody, type Handoff } from "./meshHandoff";
 import { displayValue as fmt } from "../geometry/viewerMeasurements";
 import { inspectPatch, refine, selection } from "./meshRefinement";
-import { tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { tubeWallProfile, type LinkedProfile, type StudyProfile } from "./studyProfile";
 import { ProfilePlot } from "./ProfilePlot";
 import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
 import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
 type Options = {
-  publishProfile?: (profile: LinkedProfile) => void;
+  publishProfile?: (profile: LinkedProfile, historical?: StudyProfile) => void;
+  openProfileStation?: (profile: LinkedProfile, index: number) => boolean;
   geometryView: ViewerMode;
   replacement: (id: string) => string | undefined;
   resolve: (id: string) => SourceBody | null;
@@ -405,10 +406,13 @@ export function useMeshFlow(options: Options) {
       if (target < 0) throw Error("Pick a new sample.");
       const currentReport = analyzePreview(next, updated);
       const priorProbe = probe ?? output?.parents.indexOf(face) ?? -1;
-      const previous = output && priorProbe >= 0 ? routeRepairReading(source, output, priorProbe,
-        analyzePreview(source, output, fields)) : null;
+      const priorReport = output && priorProbe >= 0 ? analyzePreview(source, output, fields) : null;
+      const previous = output && priorReport ? routeRepairReading(source, output, priorProbe, priorReport) : null;
       const repaired = routeRepairReading(next, updated, target, currentReport);
-      setComparison(previous && repaired ? { previous, repaired } : null);
+      const history = previous && priorReport && output && source.route.samples.length <= 2048 ?
+        tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
+      setComparison(previous && repaired ? { previous, repaired,
+        ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
       setSource(next);
       setFields(null);
       resume(false);
@@ -471,6 +475,7 @@ export function useMeshFlow(options: Options) {
   return {
     geometryView: options.geometryView,
     publishProfile: options.publishProfile,
+    openProfileStation: options.openProfileStation,
     repairComparison,
     revisionKey,
     openLinkedTube,
@@ -630,6 +635,9 @@ function WallPlot({ flow }: { flow: Flow }) {
     tubeWallProfile(route, flow.output.parents, report.mean, wall, flow.revisionKey, null) : null,
   [flow.output, flow.revisionKey, report, route, wall]);
   if (!profile || !flow.publishProfile) return null;
+  const comparison = flow.repairComparison;
+  const repairWall = comparison?.repaired.wall === "inner" ? "Inner" : "Outer";
+  const recipe = { face: flow.face, ring: flow.ring };
   return <section data-testid="route-profile">
     <label>Wall <select value={wall} onChange={e => setWall(e.target.value as "Inner" | "Outer")}>
       <option>Outer</option><option>Inner</option>
@@ -642,9 +650,24 @@ function WallPlot({ flow }: { flow: Flow }) {
     <small>Section midpoints along the route. Dots show exact centerline curvature on each interval.
       The line connects sampled wall peaks. Missing values stay blank.</small>
     <button type="button" onClick={() => {
-      try { flow.publishProfile!({ ...profile, initial: station, tubeStudy: { face: flow.face, ring: flow.ring } }); }
+      try { flow.publishProfile!({ ...profile, initial: station, tubeStudy: recipe }); }
       catch (e) { setError((e as Error).message); }
     }}>Plot section profile in Graph</button>
+    {station != null && flow.openProfileStation && <button type="button" onClick={() => {
+      const opened = flow.openProfileStation!({ ...profile, initial: station, tubeStudy: recipe }, station);
+      setError(opened ? "" : "Plot this wall profile to link its stations in Graph.");
+    }}>Show station in Graph</button>}
+    {comparison?.previousWall && flow.output && route && report && <button type="button" onClick={() => {
+      try {
+        const history = comparison.previousWall!;
+        const current = tubeWallProfile(route, flow.output!.parents, report.mean, repairWall, profile.revisionKey, station);
+        const before = { axis: current.axis, unit: current.unit, x: history.x,
+          series: [{ label: `${repairWall} wall before repair · r${comparison.previous.revision}`, color: "#a5532a", values: history.values }] };
+        setWall(repairWall);
+        flow.publishProfile!({ ...current, tubeStudy: recipe,
+          series: [{ ...current.series[0], label: `${repairWall} wall repaired · r${comparison.repaired.revision}` }] }, before);
+      } catch (e) { setError((e as Error).message); }
+    }}>Compare repaired wall in Graph</button>}
     {error && <div role="status">{error}</div>}
   </section>;
 }

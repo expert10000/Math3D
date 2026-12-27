@@ -123,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type LinkedProfile, type LinkedProfileEvidence, type StudyProfile } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
@@ -83408,13 +83408,13 @@ case "mobius":
     setCurveWorkspaceTab("analysis");
     setMode("curves");
   };
-  const publishStudyProfile = (profile: LinkedProfile): void => {
+  const publishStudyProfile = (profile: LinkedProfile, historical?: StudyProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
     const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision }
       : profile.meshStudy ? nativeStudyMesh : meshFlow.source;
     if (!source) throw Error("Reopen the source study before plotting its profile.");
     const adapter = graph2dAdapterRef.current!;
-    const { scene, operation } = linkedProfileScene(adapter.document(), profile, source.id, source.revision, pointTableStore);
+    const { scene, operation } = linkedProfileScene(adapter.document(), profile, source.id, source.revision, pointTableStore, historical);
     setGraph2dDocument(adapter.commitScene(scene, operation));
     setAdditionalActiveId(null);
     setActiveGraph2DTargetId(null);
@@ -83422,6 +83422,17 @@ case "mobius":
   };
   const meshFlow=useMeshFlow({
     publishProfile: publishStudyProfile,
+    openProfileStation: (profile, index) => {
+      const source = meshFlow.source;
+      const adapter = graph2dAdapterRef.current!;
+      const selection = source && selectLinkedTubeStation(adapter.document(), profile, source, index, pointTableStore);
+      if (!selection) return false;
+      commitGraph2DSelection(selection);
+      setAdditionalActiveId(null);
+      setActiveGraph2DTargetId(null);
+      setMode("graphs");
+      return true;
+    },
     geometryView:mode==="geometry"?geometryStudyMode:lastGeometryView.current,
     camera:viewerCamera,resolve:resolveMeshFlowSource,replacement:viewerStudies.replacementForMesh,meshWorkspace:mode==="surfaces"&&surfaceViewerKind==="mesh",
     apply:(source,output,detached,undo)=>{
@@ -92356,7 +92367,11 @@ case "mobius":
           setMeshDataset(snapshot, "curve-mesh:snapshot");
           setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces"); setModuleStudy(null);
         }}
-        workspace={tab => { setCurveWorkspaceTab(tab); setModuleStudy(null); }}
+        workspace={tab => {
+          setCurveWorkspaceTab(tab);
+          if (tab === "analysis") setCurveInspectorTab("probe");
+          setModuleStudy(null);
+        }}
         close={() => setModuleStudy(null)} />}
       </React.Suspense></BrowseStudies.Provider>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn

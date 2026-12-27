@@ -7,7 +7,8 @@ type RouteReading = {
   distance: number; length: number; curvature: number; mean: number | null;
 };
 
-export type RouteRepairComparison = { previous: RouteReading; repaired: RouteReading };
+type HistoricalWall = { x: readonly number[]; values: readonly (number | null)[] };
+export type RouteRepairComparison = { previous: RouteReading; repaired: RouteReading; previousWall?: HistoricalWall };
 
 export function routeRepairReading(source: Handoff, output: RefinedMesh, face: number,
   report: ReturnType<typeof analyzePreview>): RouteReading | null {
@@ -41,9 +42,14 @@ const validReading = (reading: unknown): reading is RouteReading => {
 export function readRouteRepairComparison(value: unknown, source: { id: string; revision: number; fingerprint: string },
   previewFingerprint: string | null): RouteRepairComparison | null {
   if (!value || typeof value !== "object") return null;
-  const { previous, repaired } = value as RouteRepairComparison;
+  const { previous, repaired, previousWall } = value as RouteRepairComparison;
   if (!validReading(previous) || !validReading(repaired) || previous.id === repaired.id || previous.wall !== repaired.wall ||
       previous.region !== repaired.region || repaired.id !== source.id || repaired.revision !== source.revision ||
       repaired.fingerprint !== source.fingerprint || repaired.previewFingerprint !== previewFingerprint) return null;
-  return { previous, repaired };
+  const history = previousWall && Array.isArray(previousWall.x) && Array.isArray(previousWall.values) &&
+    previousWall.x.length > 0 && previousWall.x.length <= 2048 && previousWall.values.length === previousWall.x.length &&
+    previousWall.x.every((distance, i) => Number.isFinite(distance) && distance >= 0 && distance <= previous.length &&
+      (i === 0 || distance > previousWall.x[i - 1])) &&
+    previousWall.values.every(value => value === null || (Number.isFinite(value) && value >= 0));
+  return { previous, repaired, ...(history && { previousWall }) };
 }
