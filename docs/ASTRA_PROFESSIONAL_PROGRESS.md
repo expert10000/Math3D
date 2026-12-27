@@ -308,18 +308,19 @@ The earlier PR head `998bc5623` had three hosted failures. The quarter-point tes
 
 Graph now opens its checked linked profile in the Kernel Lab Notebook. The Notebook shows the source revision, units, selected row, row and gap totals and paired values. Its download carries the original full-resolution rows and selection. Chromium compares the Notebook JSON to the Graph JSON while offline, obtaining two complete 97-row Helix series in each locale. Electron sends the Helix Mesh quality bin to Notebook and returns through Graph to the same face and Curve station. Receipts are `test-results/hc20-notebook-web.{log,json}` and `test-results/hc20-notebook-desktop.{log,json}`.
 
-The hosted Projects check on `a66b8eca1` exposed the critical-point version change at the Project refresh boundary. The adapter now accepts the current algorithm version alongside the historical versions. The existing Project test recomputes at the recorded bounds, tolerance and evaluation budget while retaining the historical evidence. The focused run passed 33 tests in `test-results/hc20-pr-projects-local.log`.
+The hosted Unified Projects and Build and Worker Smoke jobs on `a66b8eca1` both failed `projectDependencyRefresh.test.ts:88` after the critical-point version change. The adapter now accepts the current algorithm version alongside the historical versions. The existing Project test recomputes at the recorded bounds, tolerance and evaluation budget while retaining the historical evidence. The focused run passed 33 tests in `test-results/hc20-pr-projects-local.log`. The complete local Project contracts passed 566 and 105 tests plus the portable mobile fixture TypeScript check in `test-results/hc20-pr-project-contracts.log`.
 
 `git fetch origin main` returned `a08fbdb75cf2db065cddcd1d1551783e7c9b7afd`, already an ancestor through the prior Astra merge. The convergence case remains unstaged at Git blob `d3ae9cc55e4e8f9261d3529e6d8a5fea7868cc52`. Prior performance and benchmark measurements were reused. The local MCP handled targeted retrieval and a bounded review of refinement measurement. Source checks and test output establish the receipts.
 
 | Targeted gate | Result | Receipt under `test-results/` |
 |---|---|---|
-| Production core and web builds | Exit 0, with existing chunk warnings | `hc20-final-core.log`, `hc20-final-web-build.log` |
-| Source TypeScript | Exit 0 across scientific, Node, renderer and Electron tests | `hc20-final-typecheck.log` |
+| Production core and web builds | Exit 0 on source commit `644131e43`, with existing chunk warnings | `hc20-release-core.log`, `hc20-release-web-build.log` |
+| Source TypeScript | Exit 0 across scientific, Node, renderer and Electron tests, plus the renderer and Graph/browser rechecks | `hc20-final-typecheck.log`, `hc20-resume-typecheck.log`, `hc20-notebook-typecheck.log` |
 | Native Mesh, Graph solver and sampler, linked profile units | 73 passed across 6 suites | `hc20-focus.log` |
 | Kernel dependency boundaries | Exit 0, 3,708 modules and 11,061 dependencies | `hc20-final-boundaries.log` |
-| Source-build Electron integrated and focused cases | 10 distinct cases across the listed receipts, including the default-layout pointer return and both updated Mesh repairs. | `hc20-desktop.{log,json}`, `hc20-resume-desktop.{log,json}`, `hc20-visual-offset.{log,json}`, `hc20-ode-helix.{log,json}`, `hc20-mesh-evidence.{log,json}` |
-| Chromium en-US/UTC and pl-PL/Auckland | 4 passed on the final web build. Both locales export the offline Helix profile and evaluate the indexed face's two stations in the native notebook. | `hc20-final-web.{log,json}` |
+| Source-build Electron final integration | 4 passed on `644131e43`. Includes the delayed ODE worker, the preserved convergence test, repaired-route cold pointer return and Helix Notebook round trip. | `hc20-release-desktop.{log,json}` |
+| Source-build Electron checkpoint coverage | 11 distinct cases across the checkpoints and final integration, including both updated Mesh repairs, the crossing offset and Geometry gallery baseline. | `hc20-desktop.{log,json}`, `hc20-visual-offset.{log,json}`, `hc20-mesh-evidence.{log,json}` and the final receipts above |
+| Chromium en-US/UTC and pl-PL/Auckland | 4 passed on the final web build. Both locales transfer and export the offline Helix profile and evaluate the indexed face's two stations in the native notebook. | `hc20-release-web.{log,json}` |
 | Native language inventory | Generator and comparison check exit 0. Only the indexed face command row changed. | `hc20-inventory.log` |
 
 ### Native gaps still open
