@@ -240,3 +240,7 @@ The comparison used the file from `c6478f05d` and the optimized implementation i
 | 16,384 / 16,384 | 381.692 / 409.681 | 142.581 / 172.298 | 57.9% | 390.01 / 386.68 |
 
 Local receipt and reproducer are `test-results/hc14-topology-paired.json` and `test-results/hc14-topology-paired.ts`. HC-06 workloads were reused from their receipts.
+
+### Main reconciliation
+
+Fetched `origin/main` at `a08fbdb75cf2db065cddcd1d1551783e7c9b7afd`. The sole incoming change after the common ancestor was the professional modules brief. The add/add conflict affected the invocation section. The merged brief preserves the common AP requirements and reflects the current ChatGPT-authenticated Codex and local MCP workflow. The pre-existing unstaged convergence test retains Git blob `d3ae9cc55e4e8f9261d3529e6d8a5fea7868cc52`.

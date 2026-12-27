@@ -87,24 +87,8 @@ npm run profile:curves:v1
 ```
 Broader qualification: mesh backend verification and curves worker smoke have Windows-specific worker prerequisites; do not substitute mocks for actual VTK/CGAL availability. Where applicable, use test:graph2d:professional:acceptance on a fully configured environment and existing native/web relevant scenario packs. Add precise regressions for every AP defect. Record platform/device/installer gates separately.
 
-## Invocation and credits — corrected 24 December 2026
-The ChatGPT-linked promotional API grant does **not** cover Codex authenticated with an API key. Keep Codex signed in through ChatGPT for local repo/build/test/GUI work; do not unlink the organization. Use GPT-6.3 Astra (`gpt-6.3-astra`, reasoning `xhigh`, Standard speed) through the direct Responses API or a separately scoped Agents API harness for promotional-credit work. Official coverage: https://developers.openai.com/api/docs/guides/chatgpt-api-credits#what-the-credits-cover. Check https://platform.openai.com/settings/organization/billing/credit-grants and https://platform.openai.com/usage before and after each run. Never commit credentials. Batch allocations above are planning amounts, not hard spending caps.
+## Active continuation and acceptance
 
-### AP-01 pilot — direct Responses API, NOT Codex
-From the dedicated branch on the local Math3D installation:
-```powershell
-python scripts/astra_ap01_audit.py
-python scripts/astra_ap01_audit.py --execute
-```
-The first command is read-only and sends nothing. Inspect the listed committed source excerpts. The second explicitly makes ONE direct API request; if no OPENAI_API_KEY is set, enter the credited organization's project API key in the hidden prompt. It saves Markdown findings and a token-usage receipt outside the repository. No tool execution, automatic retries, Git changes, or model substitution. The bounded pilot does not build or launch the app; it must distinguish source findings from runtime gaps. Verify the actual grant deduction before more requests. On interruption, timeout, or incomplete response, check Usage before retrying.
+Use ChatGPT-authenticated Codex and the local repository-intelligence MCP. Apply bounded local Qwen analysis where it helps and verify findings against current source and test results. The active continuation uses no paid API or managed agents. The earlier independent audit and API pilots are historical context in [ASTRA_IMPLEMENTATION_ROADMAP.md](ASTRA_IMPLEMENTATION_ROADMAP.md).
 
-### AP-03a local autonomous engineering pilot
-See [ASTRA_IMPLEMENTATION_ROADMAP.md](ASTRA_IMPLEMENTATION_ROADMAP.md), the independent audit's revised priorities and the direct Responses API function-tool runner `scripts/astra_ap03a_agent.py`. Run dry mode first; execute only after confirming the grant deduction. No automatic push or merge. The live multi-turn path is not yet qualified.
-
-### After the pilot
-Give the local ChatGPT-authenticated Codex agent the audit and this roadmap. Have it independently build, launch, inspect, revise priorities, implement the first acceptance slice, test and commit locally. A direct API audit can issue recommendations but cannot operate your real repository without a separately configured execution harness. For credit-backed independent implementation, develop a narrowly permissioned Agents API or direct Responses function-tool harness only after the pilot proves billing; limit each session to a reviewed batch, fixed token/tool/step budgets, and local branch-only writes. Never let a paid coding loop run unbounded.
-
-**Copy into ChatGPT-authenticated Codex at each stage:**
-> Read docs/ASTRA_PROFESSIONAL_MODULES.md, current docs/ROADMAP.md, and the AP-01 API audit. Check exact main and existing work. Build and launch Math3D; independently assess Mesh, Graph and Curves. Create or revise docs/ASTRA_IMPLEMENTATION_ROADMAP.md, implement AP-A (AP-01–03) or the first agreed slice, run real tests, commit locally, and write progress. Stop after this batch with evidence and remaining risks. Do not push to main, create unnecessary PRs, run extra paid agents, or change CI configuration. Do not wait idly for CI.
-
-Then explicitly request AP-M (AP-04–08), AP-G (AP-09–13), AP-C (AP-14–18), AP-I (AP-19–24), one at a time after checking budget and evidence. Reconcile current main; do not reimplement or renumber existing roadmap series.
+The [AP acceptance matrix and receipts](ASTRA_PROFESSIONAL_PROGRESS.md) track each requirement against current implementation and identify the remaining verification. Work on the existing Astra branch, reconcile current main without rewriting Astra history, and use one integration pull request. Required checks and mandatory acceptance must pass before merging that pull request.
