@@ -56,6 +56,30 @@ test("a semicubical cusp creates a gap in both differential series", () => {
   expect(frameQuality({ normal: null })).toBeNull();
 });
 
+test.each([1e-6, 1, 1e6])("resolves the same helical geometry at position scale %s", scale => {
+  const pitch = .2;
+  const curve: Curve3D = {
+    id: "scaled-helix", name: "Scaled helix", kind: "parametric", family: "parametric", dimension: 3,
+    domain: { tMin: 0, tMax: 2 * Math.PI, closed: false, periodic: false },
+    eval: t => ({ x: scale * (4 + Math.cos(t)), y: scale * (3 + Math.sin(t)), z: scale * (7 + pitch * t) }),
+    derivative: t => ({ x: -scale * Math.sin(t), y: scale * Math.cos(t), z: scale * pitch }),
+    secondDerivative: t => ({ x: -scale * Math.cos(t), y: -scale * Math.sin(t), z: 0 }),
+    thirdDerivative: t => ({ x: scale * Math.sin(t), y: -scale * Math.cos(t), z: 0 }),
+  };
+  const result = curveStudy(curve, 128);
+  for (const point of result.field.points) {
+    expect(point.frenetDefined).toBe(true);
+    expect(point.curvature! * scale).toBeCloseTo(1 / 1.04, 12);
+    expect(point.torsion! * scale).toBeCloseTo(pitch / 1.04, 12);
+    expect(point.radiusOfCurvature! / scale).toBeCloseTo(1.04, 12);
+  }
+  const exactLength = 2 * Math.PI * Math.sqrt(1.04);
+  const coarseError = exactLength - curveStudy(curve, 32).length / scale;
+  const fineError = exactLength - result.length / scale;
+  expect(fineError).toBeGreaterThan(0);
+  expect(coarseError / fineError).toBeCloseTo(16, 1);
+});
+
 test("a missing point interrupts a sampled line without discarding its valid stations", () => {
   const curve: Curve3D = {
     id: "line", name: "Line", kind: "parametric", family: "parametric", dimension: 3,

@@ -3,6 +3,15 @@ import { inspectGraph2DFunctionPoint } from "@math3d/core";
 import { parameterProfile, runGraphStudy, type GraphSettings } from "./graphStudyModel";
 
 const input: GraphSettings = { example: "cubic", coefficient: 3, expression: "x^2", min: -2, max: 2, tolerance: 1e-6, seed: 1 };
+test.each([1 / 1024, 1, 1024])("integrates a translated quadratic at output scale %s", gain => {
+  const result = runGraphStudy({ ...input, example: "custom", expression: `${gain}*(x-1)^2`, min: 1, max: 3,
+    tolerance: 1e-8 * gain });
+  if (result.kind !== "function") throw Error();
+  expect(result.integral.status).toBe("complete");
+  expect(result.integral.value! / gain).toBeCloseTo(8 / 3, 10);
+  expect(result.area.value! / gain).toBeCloseTo(8 / 3, 10);
+  expect(result.integral.skippedCells).toBe(0);
+});
 test("coefficient response uses the original probe and separates signed from absolute integrals", () => {
   const settings = { ...input, sweepAt: 1 };
   const r = runGraphStudy(settings);

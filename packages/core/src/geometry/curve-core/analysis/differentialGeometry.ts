@@ -214,11 +214,9 @@ export const analyzeCurveDifferentialGeometry = (
     const tangent = regular && d1 ? unit(d1) : null;
     const bending = regular && d1 && d2 ? curveBending(d1,d2,regularityTolerance,curvatureTolerance) : null;
     const curvature = bending?.curvature ?? null;
-    const signedCurvature = curve.dimension === 2 && regular && speed && d1 && d2
-      ? (d1.x * d2.y - d1.y * d2.x) / Math.pow(speed, 3)
-      : null;
+    const signedCurvature = curve.dimension === 2 && curvature !== null ? curvature * Math.sign(bending?.binormal?.z ?? 0) : null;
     const frenetDefined = !!(tangent && bending?.defined);
-    const frenetBinormal = frenetDefined && bending ? unit(bending.cross) : null;
+    const frenetBinormal = frenetDefined && bending ? bending.binormal : null;
     const frenetNormal = tangent && frenetBinormal ? unit(cross(frenetBinormal, tangent)) : null;
     const torsion = frenetDefined && bending
       ? curve.dimension === 2 ? 0 : d3 ? curveTorsion(bending,d3) : null

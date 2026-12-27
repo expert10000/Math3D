@@ -71,7 +71,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | AP | Status | Current source and evidence | Remaining qualification |
 |---|---|---|---|
 | 01 | IMPLEMENTED | The matrix and checkpoint sections reconcile the AP charter, study and native entry points, known limits, HC-01–HC-20 receipts and current main. `docs/ROADMAP.md` records the scoped integrated outcomes. | Release and platform evidence is listed under AP-24. |
-| 02 | PARTIAL | `meshStudyModel.test.ts`, `graphStudy.test.ts` and `curveStudy.test.ts` cover the primary reference cases. HC-06 records repeatable native timings and coverage. HC-08 covers scaled equilateral, very acute and near-collinear Mesh fixtures. | Wider scale and near-degeneracy qualification across all three modules. |
+| 02 | PARTIAL | HC-06 records repeatable native timings. HC-08 covers scaled and near-degenerate Mesh faces. HC-23 compares a translated box, scaled quadratic integration and translated Helix fields at three scales each. | Wider near-degeneracy and convergence coverage across supported models. |
 | 03 | PARTIAL | Linked Graph exports check the original tables, HC-11 rejects queued messages after cancel, and HC-12 checks Curve generation and indexed Mesh bytes after project reopen. Unit regressions cover missing definitions and same-revision changes. | A program-wide offline matrix retaining provider version, tolerances, warnings and coverage across every operation. |
 | 04 | PARTIAL | HC-02 verifies disk χ=1, tetrahedron χ=2, torus χ=0 and blocked joins that create duplicate faces or a pinched vertex. The translated box section integral returns 24 within 0.005 scene-unit³. HC-08 qualifies relative face degeneracy and stable corner angles. | Differential fields and volume checks across wider scales. |
 | 05 | PARTIAL | HC-07 qualifies a selected planar cap. HC-15 adds degenerate cleanup and a selected three-face edge repair. HC-20 adds before/after oriented volume for one closed, consistently wound indexed shell and qualifies the repair with source face mapping and blocked winding. | More complex repair topology and a broader issue navigator. |
@@ -330,3 +330,11 @@ The AP matrix remains the acceptance ledger. Open product scope includes unified
 ### External and release gates
 
 Signed installer, physical devices, interactive native file selection, independent scientific release review and live Sage, Wolfram and VTK checks were not run in HC-20. The prior source-build CGAL geodesic receipt remains narrowly applicable to its fixture. Hosted checks on the pushed revision are tracked in draft PR #287. Pending hosted results and open AP obligations preclude release sign-off.
+
+## HC-23 Numerical scale and convergence
+
+The local branch and draft PR resumed from `7108beb33`, which already contains `a66b8eca1`. Fetched main at `a08fbdb75cf2db065cddcd1d1551783e7c9b7afd`, already an ancestor. The unstaged convergence test retains blob `d3ae9cc55e4e8f9261d3529e6d8a5fea7868cc52`.
+
+The previous Frenet check compared the unnormalized derivative cross-product magnitude to a curvature threshold. A Helix at scale `1e-6` lost its frame while otherwise identical unit and large-scale Helices retained theirs. The native evaluator now takes the cross product of normalized derivative directions and applies an angular conditioning check separately from the curvature cutoff. The analytic Helix uses scales `1e-6`, `1`, and `1e6`, checking curvature, signed torsion, radius and the expected chord-length error reduction between 32 and 128 intervals. Mesh shell and slab volumes agree with the translated `24 × scale³` box at three dyadic scales. Graph verifies both integrals of a translated quadratic at the same three gains.
+
+The negative control failed only for the small Helix in `test-results/hc23-scale-control.log`. The corrected run passed 30/30 across four suites in `test-results/hc23-qualified-unit.log`. These are numerical reference checks. The warmed HC-06 timing receipts were reused.
