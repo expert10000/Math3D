@@ -594,7 +594,7 @@ function Patch({ flow }: { flow: Flow }) {
                 ? "Volume unavailable"
                 : "Signed volume " + fmt(output.metrics.signed) + " u³"}
             </p>
-            <small>Exact display seams joined. Pick a child to trace its source.</small>
+            <small>Exact display seams share physical edges. Pick a child to trace its source.</small>
             {probe !== null && (
               <div>
                 Triangle {probe} → source {output.parents[probe]}
@@ -714,7 +714,7 @@ function Analysis({ flow }: { flow: Flow }) {
       <p title={refs.preview}>
         Revision {refs.revision} · {quality.faceCount} triangles
         <br />
-        {quality.vertexCount} vertices · {quality.topology.boundaryEdgeCount} boundary edges
+        {quality.vertexCount} display vertices · {output.inspection.boundary} physical boundary edges
       </p>
       <div className="flow-inspection">
         <strong>Refined surface</strong>

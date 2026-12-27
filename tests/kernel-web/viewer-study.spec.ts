@@ -641,6 +641,7 @@ test("B47 Analysis inspects the visible refinement and returns without committin
   await step("Analysis").click();
   const report = id("flow-analysis");
   await expect(report).toContainText("18 triangles");
+  await expect(report).toContainText("0 physical boundary edges");
   await expect(report).toContainText("9.44");
   await expect(report).toContainText("1.92");
   await expect(id("analysis-parent")).toContainText("source 5");
