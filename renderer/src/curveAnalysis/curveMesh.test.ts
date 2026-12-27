@@ -4,6 +4,8 @@ import { checkSolid } from "@math3d/core";
 import { polylineCurve } from "./curveInteroperability";
 import { adaptCoreCurveDefinition } from "./adapters";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
+import { checkedCurveMeshStations } from "./curveMeshStationBinding";
 import { adaptCurveDefinition } from "./infrastructure";
 import {
   DEFAULT_CURVE_MESH_SETTINGS,
@@ -139,6 +141,30 @@ describe("provenance-linked CurveMesh workflows", () => {
     const handoff = curveMeshToSurfaceMesh(record, "live");
     expect(handoff.source).toMatchObject({ kind: "derivedCurve", role: "live", sourceCurveId: "helix", sourceCurveRevision: 7, sourceFidelity: "parametric", variant: "tube", framePolicy: "bishop" });
     expect(handoff.indices?.length).toBe(record.payload.geometry.indices?.length);
+  });
+
+  it("replays both sides of a closed seam and rejects an edited mesh with the same counts", () => {
+    const circle = { ...helix, domain: { ...helix.domain, closed: true },
+      eval: (t: number) => ({ x: Math.cos(t), y: Math.sin(t), z: 0 }),
+      derivative: (t: number) => ({ x: -Math.sin(t), y: Math.cos(t), z: 0 }),
+    };
+    const payload = createDerivedCurveMesh({ definition, curve: circle, settings: { longitudinalResolution: 8, radialResolution: 4 } });
+    const snapshot = curveMeshToSurfaceMesh(createCurveMeshRecord(payload, "Circle tube"), "snapshot");
+    const adapter = MeshDocumentAdapter.fromMesh(snapshot);
+    const document = JSON.parse(JSON.stringify(adapter.document()));
+    const reopened = MeshDocumentAdapter.restore({ document, resourceBytes: adapter.resources.bytes(document.source.resource)! }).mesh();
+    const lookup = checkedCurveMeshStations(reopened, definition.domain)!;
+    const face = payload.faceCount - 1;
+    expect(lookup(face)).toEqual([
+      { parameter: 0, fraction: 0 }, { parameter: 7 * Math.PI / 4, fraction: 7 / 8 },
+    ]);
+    expect(lookup(-1)).toEqual([]);
+    const moved = reopened.positions.slice();
+    moved[0] += .125;
+    expect(checkedCurveMeshStations({ ...reopened, positions: moved }, definition.domain)).toBeNull();
+    const reordered = reopened.indices!.slice();
+    [reordered[1], reordered[2]] = [reordered[2], reordered[1]];
+    expect(checkedCurveMeshStations({ ...reopened, indices: reordered }, definition.domain)).toBeNull();
   });
 
   it("tracks stale, regenerate, freeze, and detach transitions without losing history", () => {

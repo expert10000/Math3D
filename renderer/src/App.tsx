@@ -124,7 +124,7 @@ import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
 import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
-import { curveProfileSource } from "./studies/curveProfileSource";
+import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
@@ -1072,6 +1072,7 @@ import {
   type CurveViewportEvidenceKind,
 } from "./curveAnalysis/resultLifecycle";
 import { curveMeshToSurfaceMesh } from "./curveAnalysis/curveMesh";
+import { checkedCurveMeshStations } from "./curveAnalysis/curveMeshStationBinding";
 import {
   analyzeCurveDifferentialGeometry,
   arcLength as curveArcLength,
@@ -83360,18 +83361,27 @@ case "mobius":
     const target = curveProfileSource(studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument);
     return target?.kind === "preset" && !CURVE_PRESET_BY_ID.has(target.definition.identity.curveId) ? null : target;
   }, [studyProfileLink, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument]);
-  const returnToCurveStation = (location: number) => {
-    if (!profileCurve) return;
-    if (profileCurve.kind !== "active") {
-      const { identity, source, sampling, domain } = profileCurve.definition;
-      const activeId = profileCurve.kind === "scene" ? identity.curveId : null;
+  const sweptCurve = useMemo(() => {
+    const source = surfaceMeshData?.source;
+    if (moduleStudy !== "Mesh" || source?.kind !== "derivedCurve" || !source.stationBinding || !surfaceMeshData) return null;
+    const target = resolveCurveStudySource({ sourceId: source.sourceCurveId, sourceRevision: source.sourceCurveRevision,
+      revisionKey: source.stationBinding.curveKey }, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument);
+    if (!target || target.kind === "preset" && !CURVE_PRESET_BY_ID.has(target.definition.identity.curveId)) return null;
+    const stations = checkedCurveMeshStations(surfaceMeshData, target.definition.domain);
+    return stations ? { target, stations } : null;
+  }, [moduleStudy, surfaceMeshData, activeCanonicalCurveDefinition, curveAnalysisWorkspaceDocument]);
+  const returnToCurveStation = (target: ReturnType<typeof resolveCurveStudySource>, location: number) => {
+    if (!target) return;
+    if (target.kind !== "active") {
+      const { identity, source, sampling, domain } = target.definition;
+      const activeId = target.kind === "scene" ? identity.curveId : null;
       setCurveAnalysisWorkspaceDocument(state => ({ ...state, scene: { ...state.scene, activeId,
         selectedIds: activeId && !state.scene.selectedIds.includes(activeId)
           ? [...state.scene.selectedIds, activeId] : state.scene.selectedIds } }));
       setRestoredCurveAdapter(null);
       setCurveDerivedPreviewCurve(null);
-      setCurveImportedSection(profileCurve.kind === "section" ? profileCurve.section : null);
-      if (profileCurve.kind === "preset") {
+      setCurveImportedSection(target.kind === "section" ? target.section : null);
+      if (target.kind === "preset") {
         setCurvePresetCategoryFilter("all");
         setCurvePresetId(identity.curveId);
         if (CURVE_PRESET_BY_ID.get(identity.curveId)?.kind === "custom" && source.expressions) {
@@ -86271,6 +86281,12 @@ case "mobius":
   const kernelMeshEditor = activeKernelModule === "mesh" &&
     reopenedKernelMeshRef.current?.adapter === meshDocumentAdapterRef.current ? reopenedKernelMeshRef.current : null;
   const savedMeshModuleActive = savedMeshActive && savedMeshModuleView;
+  const savedSweepOrigin = savedMeshActive ? meshDocumentAdapterRef.current?.document().source.origin as SurfaceMeshSource | null : null;
+  const openSavedSweepStudy = savedSweepOrigin?.kind === "derivedCurve" && savedSweepOrigin.stationBinding && activeProjectDocumentId ? () => {
+    if (!navigateRestoredDocument(activeProjectDocumentId, "mesh")) return;
+    setProjectsOpen(false);
+    showMeshStudy(0);
+  } : undefined;
   const hasSavedDocumentViewport = (Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView);
   const catenoidJourneyProject = activeNotebookProjectRef.current;
   const catenoidJourneySurfaceActive = Boolean(activeProjectDocumentId && catenoidJourneyProject &&
@@ -92261,6 +92277,12 @@ case "mobius":
       <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
       {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep} resume={meshStudyResume}
         mesh={surfaceMeshData} close={() => setModuleStudy(null)}
+        curveStations={sweptCurve?.stations}
+        openCurveStation={location => {
+          if (!sweptCurve) return;
+          returnToCurveStation(sweptCurve.target, location);
+          setModuleStudy(null);
+        }}
         tools={tab => {
           setSurfacesPanelState("work"); setSurfacesWorkGalleryOpen(false);
           setMeshWorkspaceLeftTab(tab); setSurfacesLeftTab(tab === "analyze" ? "analysis" : "object");
@@ -92330,7 +92352,7 @@ case "mobius":
           : (matchesProfileSource(studyProfileLink, meshFlow.source) ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
-            returnToCurveStation(location);
+            returnToCurveStation(profileCurve, location);
           } else if (studyProfileLink.meshStudy) {
             if (savedStudyMesh) {
               const identity = savedStudyMesh.document().identity;
@@ -92422,7 +92444,7 @@ case "mobius":
           {scientificMeshRebuild?.meshId === meshDocumentAdapterRef.current!.document().identity.id &&
             <p data-testid="scientific-mesh-rebuild-message">{scientificMeshRebuild.message}</p>}
         </div>}
-      {!hasSavedDocumentViewport && (<SavedMeshModuleFrame document={savedMeshModuleActive ? meshDocumentAdapterRef.current?.document() ?? null : null} projectTitle={activeNotebookProjectRef.current?.metadata.title} sourceSurfaceTitle={savedMeshSourceTitle} onProject={() => setProjectsOpen(true)} onStudy={() => setSavedMeshModuleView(false)} onReports={() => { setSurfacesPanelState("work"); setSurfacesLeftTab("scene"); setMeshWorkspaceLeftTab("reports"); setSurfacesWorkGalleryOpen(false);  window.dispatchEvent(new Event("math3d:open-mesh-reports")); }} onSurface={savedMeshParent?.document && !activeNotebookProjectRef.current?.metadata.documents?.[savedMeshParent.generation.documentId]?.archived ? () => openSavedStudySurface(meshDocumentAdapterRef.current!.document().identity.id) : undefined} onClose={openNormalSurfacesWorkspace}>
+      {!hasSavedDocumentViewport && (<SavedMeshModuleFrame document={savedMeshModuleActive ? meshDocumentAdapterRef.current?.document() ?? null : null} projectTitle={activeNotebookProjectRef.current?.metadata.title} sourceSurfaceTitle={savedMeshSourceTitle} onProject={() => setProjectsOpen(true)} onStudy={() => setSavedMeshModuleView(false)} onGuidedStudy={openSavedSweepStudy} onReports={() => { setSurfacesPanelState("work"); setSurfacesLeftTab("scene"); setMeshWorkspaceLeftTab("reports"); setSurfacesWorkGalleryOpen(false);  window.dispatchEvent(new Event("math3d:open-mesh-reports")); }} onSurface={savedMeshParent?.document && !activeNotebookProjectRef.current?.metadata.documents?.[savedMeshParent.generation.documentId]?.archived ? () => openSavedStudySurface(meshDocumentAdapterRef.current!.document().identity.id) : undefined} onClose={openNormalSurfacesWorkspace}>
         <SavedSurfaceModuleFrame projectTitle={activeNotebookProjectRef.current?.metadata.title} onProject={() => setProjectsOpen(true)} session={savedSurfaceModuleActive ? activeSavedSurfaceSession ?? null : null} title={activeNotebookProjectRef.current?.metadata.documents?.[activeProjectDocumentId ?? ""]?.title ?? "Saved Surface"} related={savedSurfaceModuleActive ? relatedDocuments(restoredProjectRef.current?.workspace, additionalActiveId!, restoredProjectRef.current?.context().documents) : undefined} onOpenRelated={navigateRestoredDocument} onChange={() => setAdditionalVersion(value => value + 1)} onCustom={() => setSavedSurfaceCustomView(true)} onClose={openNormalSurfacesWorkspace}><div
         data-testid="module-workspace"
         style={{

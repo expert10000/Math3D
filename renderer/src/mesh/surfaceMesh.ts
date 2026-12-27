@@ -42,6 +42,7 @@ export type SurfaceMeshSource =
       meshRevision: number;
       sourceCurveId: string;
       sourceCurveRevision: number;
+      stationBinding?: import("../curveAnalysis/curveMeshStationBinding").CurveMeshStationBinding;
       sourceRepresentation: string;
       sourceFidelity: "exact" | "parametric" | "sampled";
       sourceUnits: { position: string; parameter: string; angle: "rad" | "deg" };

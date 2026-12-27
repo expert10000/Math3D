@@ -90,7 +90,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 18 | PARTIAL | `CurvesStudy.tsx` and the full Curve workspace share native probes; report uses original stations. | Cross-selection, responsiveness and existing workload bounds. |
 | 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge already own authoring and evidence routes. | Confirm UI/command parity and document exact supported signatures. |
 | 20 | PARTIAL | HC-05 verifies physical arc length, straight/bend curvature and exact return to each wall face on the Bent tube. | Connect ports, revision comparison, repair and camera/zoom retention across the full journey. |
-| 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer back to Curves. | Helical sweep comparison and direct face-to-original-centerline return. |
+| 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer. HC-12 qualifies direct return from a saved sweep face to either exact source station at a welded seam. | Helical sweep and the broader integrated curvature and stale-source matrix. |
 | 22 | PARTIAL | Electron and Chromium Projects packs verify cold reopen, resource validation, independent histories and offline transfer. The professional Electron spec verifies exact saved sources and detached undo/redo. | The complete cross-module pending-preview and paired-report matrix, native save dialogs and optional provider parity. |
 | 23 | PARTIAL | HC-06 records six warmed native workloads. HC-14 records paired Mesh boundary-inspection gains of 37% and 58% at p95 with identical reports. | Full viewport frame timing and wider repeat-run qualification. |
 | 24 | PARTIAL | HC-06 completed the source-build Electron, Chromium, build, type, contract and dependency gates. The roadmap records verified tube behavior. | Independent release review and installed, device and CI evidence. |
@@ -215,6 +215,12 @@ The focused unit run passed 44/44 in `test-results/hc10-recorded-contact.log`. E
 Guided jobs report source preparation, native face and indexed-edge passes, and curvature, with distinct phases for topology edits, solid validity, surface paths and sections. Cancel terminates the current worker before its queued updates can publish. Retry starts a fresh attempt, and export remains unavailable until the new result finishes. A later typecheck caught the inferred HC-07 edit-preview union omitting `cap`. The preview now declares its optional cap evidence and source ancestry explicitly.
 
 The focused Electron pack passed 4/4 in `test-results/hc10-hc11-desktop.{log,json}` after a production renderer build. The controlled worker delivery test observes the real curvature phase, cancels after a final reply is queued, delivers both old progress and result, and confirms that the canceled calculation still has no report. A fresh attempt produces a report, and the old reply cannot replace the edit preview. Display frame time at the large fixtures remains unmeasured.
+
+## HC-12 saved sweep face to original Curve stations
+
+Triangulated CurveMesh snapshots carry compressed runs of the actual generated vertex parameters. The station map is tied to the indexed geometry checksum and the original Curve identity, revision and canonical fingerprint. Each face can expose multiple original stations, including both sides of a weld. Opening a station changes the Curve probe to that recorded parameter. A saved sweep exposes Guided Mesh study directly from its project toolbar.
+
+The focused unit suites passed 32/32 in `test-results/hc12-mapping-unit.log`. The native Mesh adapter preserves the run table across serialized restore, while a changed coordinate or reversed triangle with the same counts invalidates the map. A cold Electron project reopened the 2,304-triangle circle sweep and queried face 2280. It offered station 0 and station 95 of 96, and returned to the original Circle at station 95. That route passed 1/1 in `test-results/hc12-mapping-desktop.{log,json}` after a production renderer build.
 
 ## HC-14 paired boundary-inspection measurement
 

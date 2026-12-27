@@ -44,12 +44,14 @@ function AngleBars({ counts, select }: { counts: number[]; select: (i: number) =
 
 export type MeshStudyResume = { recipe: Graph2DMeshStudyRecipe; location: number };
 
-export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep = 0, resume }: {
+export function MeshStudy({ mesh, close, section, save, plot, tools, curveStations, openCurveStation, initialStep = 0, resume }: {
   initialStep?: number;
   resume?: MeshStudyResume;
   mesh: SurfaceMeshData | null; close: () => void;
   section: (path: MeshStudyPath | EdgePathTransfer) => void; save: (preview: SurfaceMeshData) => void;
   plot: (profile: LinkedProfile) => void; tools: (tab: "analyze" | "operations") => void;
+  curveStations?: (face: number) => readonly { parameter: number; fraction: number }[];
+  openCurveStation: (fraction: number) => void;
 }) {
   const savedPath = resume?.recipe.stage === "path" ? resume.recipe : null;
   const savedCut = resume?.recipe.stage === "volume" ? resume.recipe : null;
@@ -96,6 +98,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   const measurement = distance?.rows[step === 5 ? index : 0];
   const evidence = solid?.report;
   const face = selected == null && quality && quality.worst >= 0 ? quality.worst : sourceFace;
+  const stations = quality ? curveStations?.(face) : undefined;
   const path = useMemo(() => slice && sectionPath(slice, pathIndex), [slice, pathIndex]);
   const preview = edit && !compare ? edit.output : null;
   const marked = useMemo(() => {
@@ -292,6 +295,11 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
     {quality && <>
       <Measures values={[["Face", face], ["Min angle (°)", readout(quality.angles[face])], ["Mean |H|", readout(quality.H[face])],
         ["Mean K", readout(quality.K[face])], ["∑ K A", readout(quality.integratedK)], ["|∑ K A − 2πχ|", readout(check, 3)]]} />
+      {stations?.length ? <div className="study-actions" role="group" aria-label="Source Curve stations">
+        {stations.map(({ parameter, fraction }) => <button key={parameter} onClick={() => openCurveStation(fraction)}>
+          Show Curve at t = {readout(parameter, 10)}
+        </button>)}
+      </div> : mesh?.source.kind === "derivedCurve" && <p>Source Curve station mapping is unavailable for this mesh revision.</p>}
       <p>Vertex averages for {quality.count} of {faces} faces. Boundary and unreliable estimates are masked.
         The closed-surface Gauss–Bonnet check integrates finite angle defects, including sharp vertices.</p>
       <h3>Minimum angle · counts per 5° interval</h3>
