@@ -392,4 +392,16 @@ Receipt paths are relative to `test-results/`. Local Qwen retrieved targeted sou
 
 ### External and release evidence for this revision
 
-Signed installer, physical devices, interactive native file dialogs and live optional provider parity were not run locally in HC-21–HC-28. Earlier installed-helper CGAL evidence remains specific to its geodesic fixture. Hosted and local results have separate receipts. PR #287 remains draft while the mandatory product and qualification requirements are open.
+Signed installer, physical devices, interactive native file dialogs and live optional provider parity were not run locally in HC-21–HC-28. Earlier installed-helper CGAL evidence remains specific to its geodesic fixture. Hosted and local results have separate receipts. PR #287 was still draft at the HC-28 checkpoint.
+
+## PR #287 interim integration milestone
+
+The `web` and Graph `software-acceptance` jobs failed on `7108beb33`. The former reproduced a Geometry Box refinement with 16 triangles and no enclosed volume. The latter stopped at `Stale preview asset: damped-wave.svg` before its browser and desktop packs. Main was fetched again at `a08fbdb75cf2db065cddcd1d1551783e7c9b7afd` and was already an ancestor.
+
+The Geometry refinement uses exact welded position identities to find adjacent physical edges and separate chart indices to interpolate UVs. The UV-bearing Box control failed with 16 faces before the fix. The corrected branch has 18 faces, a closed consistently wound surface with unchanged area and signed volume, valid child orientation, and bidirectional drift below `32 × Number.EPSILON` on that fixture. The existing Guided Mesh split-chart test retains its original five-face result. The focused run passed 47/47 and the broader scientific regression passed 573/573 in `test-results/pr287-mesh-regression.log` and `test-results/pr287-scientific-unit-final.log`.
+
+The viewer-study browser tests scope the `All studies` action to its active panel and read the numerical route length with units. The generated Damped wave SVG and PNG are recorded in the manifest with 451 samples. The generator and verification commands both completed successfully and verified all 26 preview pairs. The separate Graph gallery typecheck exposed a DOM and Node timer mismatch in `ParamSurfaceViewer`; the browser timeout handle now has its actual numeric type.
+
+All 23 `viewer-study.spec.ts` cases passed on the production web build, including the cold Box preview, unapplied edit recovery and exact triangle return cases. The full Graph desktop pack passed 47/47, with 976 desktop Graph unit tests, 425 mobile model tests and 62 gallery unit tests also passing. Both production builds, the source and mobile TypeScript gates, the gallery and parity TypeScript configurations, and the dependency boundary check passed. The native parity corpus returned the same digest in both configured timezones. See `test-results/pr287-viewer-study.{log,json}`, `pr287-graph-desktop.log`, `pr287-graph-parity-unit.log` and the matching build and typecheck logs.
+
+This checkpoint is an intermediate software integration milestone. The remaining partial AP rows retain their open product requirements. Release and external platform evidence remain separate, including installer, physical devices, interactive OS file dialogs and optional provider parity.

@@ -420,7 +420,7 @@ test("B38–B40 multi-object routing, evidence export, stale scene and offline r
   await expect(id("saved-route")).toContainText("Stale");
   await btn("Recheck route").click();
   await expect(id("previous-review")).toContainText("Rechecked as a copy");
-  await btn("All studies").click();
+  await panel.getByRole("button", { name: "All studies", exact: true }).click();
   await expect(id("saved-route")).toContainText("Stale");
   expect(errors).toEqual([]);
 });
@@ -689,7 +689,7 @@ test("B48–B49 trace a tube bend, reopen Analysis offline and refresh only the 
   await analysis.getByRole("button", { name: /Bend/ }).click();
   await expect(id("route-station")).toContainText("Bend");
   const parent = await id("analysis-parent").innerText();
-  const length = async () => Number((await analysis.getByText(/^Length /).innerText()).split(" ")[1]);
+  const length = async () => Number((await analysis.getByText(/^Length \d+(?:\.\d+)?(?:e[+-]?\d+)? u$/).innerText()).split(" ")[1]);
   const initialLength = await length();
   const section = await id("route-station").innerText();
   await page.setViewportSize({ width: 1550, height: 1120 });

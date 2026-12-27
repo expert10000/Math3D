@@ -16,6 +16,10 @@ export function inspectPatch(input: SurfaceMeshData, joinSeams = true) {
   const p = mesh.positions,
     ix = mesh.indices ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i);
   const faces = Array.from({ length: ix.length / 3 }, (_, i) => [ix[3 * i], ix[3 * i + 1], ix[3 * i + 2]]);
+  // Geometry display seams carry separate UVs but share physical incidence.
+  // An ordinary Mesh with conflicting charts keeps its supplied index topology.
+  const physicalIndex = input.source.kind === "geometryObject" && mesh !== joined ? joined.indices : null;
+  const physicalEdges: string[][] = [];
   const incidence = new Map<string, { faces: number[]; balance: number }>();
   let degenerate = 0,
     worst = 1;
@@ -26,10 +30,13 @@ export function inspectPatch(input: SurfaceMeshData, joinSeams = true) {
     const quality = sum ? (2 * Math.sqrt(3) * b.sub(a).cross(c.sub(a)).length()) / sum : 0;
     if (quality === 0) degenerate++;
     worst = Math.min(quality, worst);
-    edges(t).forEach((k, j) => {
+    const topology = physicalIndex ? Array.from(physicalIndex.subarray(3 * i, 3 * i + 3)) : t;
+    const faceEdges = edges(topology);
+    physicalEdges.push(faceEdges);
+    faceEdges.forEach((k, j) => {
       const row = incidence.get(k) ?? { faces: [], balance: 0 };
       row.faces.push(i);
-      row.balance += t[j] < t[(j + 1) % 3] ? 1 : -1;
+      row.balance += topology[j] < topology[(j + 1) % 3] ? 1 : -1;
       incidence.set(k, row);
     });
   }
@@ -60,7 +67,7 @@ export function inspectPatch(input: SurfaceMeshData, joinSeams = true) {
           visited.add(j);
         }
   }
-  return { mesh, faces, neighbors, components, boundary, nonmanifold, winding, worst, degenerate, joinSeams };
+  return { mesh, faces, physicalEdges, neighbors, components, boundary, nonmanifold, winding, worst, degenerate, joinSeams };
 }
 
 export function selection(data: PatchInspection, face: number, ring: boolean) {
@@ -80,26 +87,28 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
     mid = new Map<string, number>(),
     triangles: number[] = [],
     parents: number[] = [];
+  const marked = new Set(patch.flatMap(i => data.physicalEdges[i]));
+  function midpoint(a: number, b: number) {
+    const edge = key(a, b);
+    const existing = mid.get(edge);
+    if (existing !== undefined) return existing;
+    const index = points.length / 3;
+    for (let d = 0; d < 3; d++) points.push((points[3 * a + d] + points[3 * b + d]) / 2);
+    if (uvs) uvs.push((uvs[2 * a] + uvs[2 * b]) / 2, (uvs[2 * a + 1] + uvs[2 * b + 1]) / 2);
+    mid.set(edge, index);
+    return index;
+  }
+  // Keep the existing midpoint order for saved previews and add chart copies as needed.
   for (const i of patch) {
     const t = data.faces[i];
-    edges(t).forEach((k, j) => {
-      if (mid.has(k)) return;
-      const a = 3 * t[j],
-        b = 3 * t[(j + 1) % 3];
-      mid.set(k, points.length / 3);
-      for (let d = 0; d < 3; d++) points.push((points[a + d] + points[b + d]) * 0.5);
-      if (uvs) {
-        const u = 2 * t[j], v = 2 * t[(j + 1) % 3];
-        uvs.push((uvs[u] + uvs[v]) / 2, (uvs[u + 1] + uvs[v + 1]) / 2);
-      }
-    });
+    t.forEach((a, j) => midpoint(a, t[(j + 1) % 3]));
   }
   data.faces.forEach((t, i) => {
     function add(a: number, b: number, c: number) {
       triangles.push(a, b, c);
       parents.push(i);
     }
-    const m = edges(t).map((k) => mid.get(k));
+    const m = data.physicalEdges[i].map((edge, j) => marked.has(edge) ? midpoint(t[j], t[(j + 1) % 3]) : undefined);
     const n = m.filter((x) => x !== undefined).length;
     if (n === 0) {
       add(t[0], t[1], t[2]);
