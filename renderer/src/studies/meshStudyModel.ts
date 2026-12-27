@@ -2,10 +2,15 @@ import { checkSolid, closedMeshVolume, sliceContours, type SolidReport } from "@
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
 import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
+import { checkMeshCapIntersections } from "../mesh/meshComponentCrossings";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { canRepairMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding } from "../mesh/meshShellWinding";
 import { computeVertexNormals } from "../mesh/meshOps";
+import {
+  appendPlanarBoundaryCap, capCrossingsAllowApply, MAX_BOUNDARY_CAP_EDGES,
+  planarCapCrossingRequest, preparePlanarBoundaryCap,
+} from "../mesh/planarBoundaryCap";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { meshFingerprint } from "./meshHandoff";
@@ -16,7 +21,7 @@ import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs">;
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding"; face: number; ring: boolean }
+  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap"; face: number; ring: boolean; capBudget?: number }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -97,9 +102,30 @@ function editMetrics(mesh: Indexed) {
     duplicateFaceCount: topology.duplicateFaceCount };
 }
 
+function previewCap(mesh: Indexed, face: number, budget?: number) {
+  const triangle = mesh.indices.subarray(face * 3, face * 3 + 3);
+  const edges = Array.from(triangle, (a, i) => {
+    const b = triangle[(i + 1) % 3];
+    return `${Math.min(a, b)}-${Math.max(a, b)}`;
+  });
+  const topology = computeMeshTopologyInspector(mesh, { itemLimit: MAX_BOUNDARY_CAP_EDGES })!;
+  const loops = topology.boundaryLoops.filter(loop => loop.edges.some(edge => edges.includes(edge)));
+  if (loops.length !== 1) throw Error("Pick a source triangle touching exactly one listed boundary loop.");
+  const cap = preparePlanarBoundaryCap(mesh, loops[0]);
+  const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+  const coverage = checkMeshCapIntersections(positions, indices, first, second, budget);
+  return {
+    mesh: computeVertexNormals({ ...appendPlanarBoundaryCap(mesh, cap), label: mesh.label + " · capped" }),
+    affected: first.length,
+    parents: Array.from({ length: indices.length / 3 }, (_, i) => i < second.length ? i : null),
+    cap: { loop: loops[0], coverage },
+  };
+}
+
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) {
   const { operation, face, ring } = settings;
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
+  if (operation === "cap") return previewCap(mesh, face, settings.capBudget);
   if (operation === "refine") {
     const output = refine(inspectPatch(mesh), face, ring);
     return { mesh: output.mesh, affected: output.patch.length, parents: output.parents };
@@ -139,13 +165,14 @@ export function runMeshStudy(settings: MeshStudyRequest) {
     case "quality":
       return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
     case "edit": {
-      const { mesh: output, affected, parents } = preview(mesh, settings);
+      const { mesh: output, affected, parents, cap } = preview(mesh, settings);
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
-      const risky = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
+      const topologyRisk = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
         after.nonManifoldVertexCount || after.duplicateFaceCount);
+      const risky = topologyRisk || (cap != null && !capCrossingsAllowApply(cap.coverage));
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
         !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
-      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, uvStatus };
+      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, cap, uvStatus };
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;

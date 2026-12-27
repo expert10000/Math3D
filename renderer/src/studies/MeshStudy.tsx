@@ -74,7 +74,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
   const request = useMemo<MeshStudyRequest | null>(() => {
     if (!mesh || blocked) return null;
     const source = { label: mesh.label, positions: mesh.positions, indices: mesh.indices };
-    if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace };
+    if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace,
+      ...(operation === "cap" && { capBudget: budget }) };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
     if (step === 6) return { source, stage: "volume", axis, slabs };
@@ -107,10 +108,13 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
         { lines: [route.points.slice(segment, segment + 2)], color: 0x0087ff, opacity: 1, renderOrder: 951, widthPixels: 7 },
       ];
     }
-    const lines = step === 2 ? path ? [path.points] : [] :
+    const rim = edit?.cap?.loop.vertices;
+    const lines = rim ? [[...rim, rim[0]].map(vertex => ({
+      x: mesh.positions[3 * vertex], y: mesh.positions[3 * vertex + 1], z: mesh.positions[3 * vertex + 2],
+    }))] : step === 2 ? path ? [path.points] : [] :
       step === 3 && selected === null ? [] : [outline(mesh, face)];
     return [{ lines, color: 0xed5b25, opacity: 1, renderOrder: 950, widthPixels: 4 }];
-  }, [step, mesh, blocked, face, path, selected, route, index]);
+  }, [step, mesh, blocked, face, path, selected, route, index, edit?.cap]);
   const check = quality?.integratedK != null && quality.summary.euler != null ?
     Math.abs(quality.integratedK - 2 * Math.PI * quality.summary.euler) : null;
   function change(i: number) {
@@ -139,7 +143,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       gaussBonnetResidual: check, usableFaces: quality.count, maximumMeanFace: quality.peak,
       minimumGaussianFace: quality.minK, maximumGaussianFace: quality.maxK,
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
-    ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents, uvStatus: edit.uvStatus }),
+    ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents,
+      uvStatus: edit.uvStatus, cap: edit.cap }),
     ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
     ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
@@ -159,11 +164,13 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
           <option value="refine">Conforming split</option>
           <option value="winding">Repair shell winding</option>
           <option value="seams">Join identical vertices</option>
+          <option value="cap">Cap planar boundary</option>
         </select></label>
         {operation === "refine" && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
         <label><input type="checkbox" checked={compare} onChange={e => showSource(e.target.checked)} />Show original</label>
         <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
           operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
+          operation === "cap" ? "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
@@ -180,7 +187,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
           onClick={() => path && act(() => section(path))}>Open path in Curves</button>
         <button onClick={() => change(6)}>Integrate parallel sections</button>
       </>}
-      {step === 3 && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
+      {(step === 3 || (step === 1 && operation === "cap")) && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
         {[1000, 10000, 100000, 500000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
       </select></label>}
       {step === 6 && !blocked && <>
@@ -273,7 +280,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
             return;
           }
           const i = info.faceIndex;
-          if (i !== undefined && i >= 0 && i < (preview ? edit!.after.faces : faces)) select((preview && edit?.parents?.[i]) ?? i);
+          if (i !== undefined && i >= 0 && i < (preview ? edit!.after.faces : faces)) {
+            const parent = preview && edit?.parents ? edit.parents[i] : i;
+            if (parent != null) select(parent);
+          }
         }} overlayPolylineGroups={marked} />
     </div>}
     {quality && <>
@@ -286,9 +296,16 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       <button onClick={() => act(() => publish(quality.distribution, { stage: "quality" }))}>Plot distribution in Graph</button>
     </>}
     {edit && <>
-      <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" : "source faces selected"}.
+      <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" :
+        operation === "cap" ? "cap faces added" : "source faces selected"}.
         {" "}The original mesh stays unchanged. A preview carries no solid qualification.</p>
-      {edit.risky && <div role="alert">The preview cannot be saved while it has degenerate faces, duplicate faces or nonmanifold edges or vertices.</div>}
+      {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
+      {edit.cap && <div role={edit.risky ? "alert" : "status"}>
+        {edit.cap.coverage.checkedPairs} / {edit.cap.coverage.totalPairs} cap and source face pairs checked.
+        {!edit.cap.coverage.complete && " Increase the search budget to finish the check."}
+        {!!edit.cap.coverage.count && " The cap crosses the source."}
+        {!!edit.cap.coverage.coplanarOverlap.count && " The cap overlaps a coplanar source face."}
+      </div>}
       {edit.uvStatus === "seam conflict" && <div role="status">Joined vertices have different texture coordinates.
         The copy will omit UVs. Refine without joining to keep the texture seams.</div>}
       {edit.uvStatus === "invalid" && <div role="status">The input needs one finite UV pair per vertex. The copy will omit UVs.</div>}

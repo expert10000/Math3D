@@ -8,7 +8,53 @@ function box() {
   return { label: "2 × 3 × 4", positions: Float32Array.from(data.positions), indices: Uint32Array.from(data.indices) };
 }
 
+function openBox() {
+  const source = box();
+  return { ...source, indices: Uint32Array.of(...source.indices.slice(0, 6), ...source.indices.slice(12)) };
+}
+
 describe("Indexed mesh study", () => {
+  it.each([1, 1 / 64, 64])("caps one selected indexed boundary at scale %s as a detached candidate", scale => {
+    const source = openBox();
+    source.positions = source.positions.map((value, i) => (value + (i % 3 + 1) * 7) * scale);
+    const withUV = { ...source, uvs: Float32Array.from({ length: 16 }, (_, i) => i / 16) };
+    const original = structuredClone(withUV);
+    const result = runMeshStudy({ source: withUV, stage: "edit", operation: "cap", ring: false, face: 3 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({
+      risky: false, affected: 2, uvStatus: "preserved",
+      before: { faces: 10, boundaryEdgeCount: 4, euler: 1 },
+      after: { faces: 12, boundaryEdgeCount: 0, euler: 2 },
+      cap: { loop: { closed: true }, coverage: { complete: true, checkedPairs: 20, count: 0 } },
+    });
+    expect(result.after.area - result.before.area).toBeCloseTo(6 * scale ** 2, 8);
+    expect(result.parents).toEqual([0,1,2,3,4,5,6,7,8,9,null,null]);
+    expect(result.output.uvs).toEqual(original.uvs);
+    expect(withUV).toEqual(original);
+    expect(runMeshStudy({ stage: "solid", source: result.output, budget: 1000 }))
+      .toMatchObject({ report: { status: "valid", volume: expect.closeTo(24 * scale ** 3, 8) } });
+  });
+
+  it("blocks incomplete cap coverage and reports a verified crossing separately", () => {
+    const source = openBox();
+    const request = { stage: "edit", operation: "cap", ring: false, face: 3 } as const;
+    expect(runMeshStudy({ source, ...request, capBudget: 1 })).toMatchObject({
+      risky: true, topologyRisk: false, cap: { coverage: { checkedPairs: 1, totalPairs: 20, complete: false } },
+    });
+    const crossing = {
+      ...source,
+      positions: Float32Array.of(...source.positions, .25,.375,3.75, .5,.375,3.75, .25,.75,3.75, .3125,.5,4.25),
+      indices: Uint32Array.of(...source.indices, 8,10,9, 8,9,11, 9,10,11, 10,8,11),
+    };
+    const result = runMeshStudy({ ...request, source: crossing });
+    expect(result).toMatchObject({
+      risky: true, topologyRisk: false, cap: { coverage: { count: 5, complete: true } },
+    });
+    if (result.stage !== "edit") throw Error();
+    expect(new Set(result.cap?.coverage.examples.map(pair => pair.secondFace))).toEqual(new Set([11,12,13]));
+    expect(() => runMeshStudy({ ...request, source, face: 0 })).toThrow(/touching exactly one/);
+  });
+
   it("compares shell and slice volumes at world coordinates and withholds incomplete results", () => {
     const source = box();
     for (let i = 1; i < source.positions.length; i += 3) source.positions[i] += 10;
