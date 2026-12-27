@@ -68,9 +68,7 @@ test("a repaired connection compares physical stations and retains its exact Gra
     await page.reload();
     await openLastSavedProject(page);
     await page.getByTestId("workspace-nav-geometry").click();
-    const resumeAnalysis = flow.getByRole("button", { name: "Analysis", exact: true });
-    await expect(resumeAnalysis).toBeEnabled();
-    await resumeAnalysis.press("Enter");
+    await page.getByRole("button", { name: "Resume Mesh analysis", exact: true }).click();
     await expect(comparison).toHaveText(recorded, { useInnerText: true });
   } finally {
     await closeSurfaceApp(ctx);

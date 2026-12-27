@@ -83447,6 +83447,8 @@ case "mobius":
   const tubeProfileTarget = useMemo(() => mode === "graphs" && studyProfileLink?.tubeStudy
     ? resolveTubeProfile(studyProfileLink, resolveMeshFlowSource(studyProfileLink.sourceId)) : null,
   [mode, studyProfileLink, resolveMeshFlowSource]);
+  const canResumeMeshFlow = meshFlow.active && !meshFlow.inMesh && !meshFlow.stale && !meshFlow.draft && !!meshFlow.output &&
+    !geometryViewportOperation && meshFlow.source?.id === geometrySelectedObjectId;
   // Borrow the normal Mesh workbench only while the study owns its active slot.
   // Keep the previous adapter (including undo state), not just its triangles.
   const fullStudy=meshFlow.active && meshFlow.inMesh && meshFlow.viewer==="full" &&
@@ -89684,8 +89686,12 @@ case "mobius":
                       </svg>Studies
                     </button>}
                   {mode === "geometry" && geometryMode === "procedural" && geometrySelectedObjectId &&
-                    <button type="button" className="study-launch" data-testid="geometry-analyze-in-mesh"
-                      title="Create an analysis snapshot of this Geometry object" onClick={() => openSelectedGeometryMeshAnalysis(false)}>Analyze in Mesh</button>}
+                    <>
+                      {canResumeMeshFlow && <button type="button" className="study-launch" data-testid="geometry-resume-mesh-analysis"
+                        onClick={() => meshFlow.navigate("analysis")}>Resume Mesh analysis</button>}
+                      <button type="button" className="study-launch" data-testid="geometry-analyze-in-mesh"
+                        title="Create an analysis snapshot of this Geometry object" onClick={() => openSelectedGeometryMeshAnalysis(false)}>Analyze in Mesh</button>
+                    </>}
                   {studyModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(studyModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch" aria-haspopup="dialog"
                     data-testid="open-module-study" onClick={() => {

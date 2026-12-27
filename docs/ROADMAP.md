@@ -62,7 +62,7 @@ A saved draft carries validated mesh buffers up to 50,000 triangles. The full na
 
 Extend the same strip with **Graph**. Begin with the bend from **Connect ports**. Guided Graph should show the selected series with a movable cursor. Full workspace should open the same series in the native Graph module while retaining existing plots and annotations. The [four-module design study](geometry-mesh-flow.html) illustrates the intended navigation.
 
-The Astra branch verifies a single **Bent tube** with straight inlet and outlet in desktop Electron. Mesh Analysis plots each wall’s sampled curvature against physical arc length, with the exact centerline reference. Graph returns a selected sample to the same section and the corresponding face on each wall. The repair, revision comparison, and offline replay cases in the table still require qualification.
+Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect ports** route. Mesh Analysis plots sampled wall curvature with its centerline reference against physical arc length. The repair comparison retains the paired length and curvature readings across Project reopen. A saved Graph profile can reconstruct the exact tube preview and return to the same face and section after the Mesh flow is closed. Comparative Graph series, clearance and the full camera and zoom matrix remain open.
 
 | Batch | User action | Acceptance |
 |---|---|---|
@@ -76,6 +76,13 @@ The Astra branch verifies a single **Bent tube** with straight inlet and outlet 
 - **Graph.** A linked study can export its original full-resolution rows with source revision, units, gaps and an exact selection. CSV and JSON verify the original table references before download. Cold recovery can open the checked native source of a linked row.
 - **Curves and Mesh.** Recorded contacts retain oriented intervals when the path retraces at a joint or the closed seam. A saved triangle sweep can open its Guided Mesh study directly and list the exact source Curve stations of a selected face. In the 96-station circle sweep, face 2280 offers stations 0 and 95 after a cold Project reopen. `M3DMeshFaceStations` exposes the same indexed lookup in the native Math3D language.
 - **Qualification.** The paired annulus comparison preserved the full topology report and reduced native inspector p95 by 37% at 4,096 faces and 58% at 16,384 faces. The [AP acceptance matrix](ASTRA_PROFESSIONAL_PROGRESS.md#hc-01-recovery-and-traceability) records per-requirement scope and release gates.
+
+### Astra professional modules · HC-15–HC-20
+
+- Guided Mesh can remove degenerate faces or one selected incident face from a three-face edge. The preview checks winding before saving and reports oriented shell volume where defined. Conforming refinement adds a bidirectional sampled distance check and blocks a child whose normal reverses after midpoint rounding.
+- Guided Graph labels exact endpoints, possibly even zeros and unresolved intervals. The authored scalar ODE journey follows the saddle-node across zero and checks the falling event against its analytic solution.
+- Curves previews use signed planar offset curvature and report sampled self-contact parameters. A capped Helix sweep links an exact Graph quality row to its Mesh face and both recorded source stations.
+- The [qualification report](ASTRA_PROFESSIONAL_PROGRESS.md#hc-20-integrated-scientific-evidence-and-qualification) lists the covered desktop and browser workflows, open native requirements and separate external checks.
 
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
