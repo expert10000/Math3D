@@ -92303,7 +92303,8 @@ case "mobius":
       {moduleStudy && <BrowseStudies.Provider value={() => { setStudyGallery(moduleStudy); setModuleStudy(null); }}>
       <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
       {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep} resume={meshStudyResume}
-        mesh={surfaceMeshData} close={() => setModuleStudy(null)}
+        mesh={surfaceMeshData} fullSourceFaces={retainedFullMesh ? surfaceMeshTriangleCount(retainedFullMesh) : undefined}
+        close={() => setModuleStudy(null)}
         curveStations={sweptCurve?.stations}
         openCurveStation={location => {
           if (!sweptCurve) return;

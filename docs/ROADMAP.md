@@ -85,6 +85,13 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Graph opens checked linked profile evidence in the Kernel Lab Notebook. The Notebook shows the original selection and revision, and its offline download retains all sampled rows and gaps.
 - The [qualification report](ASTRA_PROFESSIONAL_PROGRESS.md#hc-20-integrated-scientific-evidence-and-qualification) lists the covered desktop and browser workflows, open native requirements and separate external checks.
 
+### Astra professional modules · HC-21–HC-28
+
+- Guided Mesh, Graph and Curves export a shared scientific envelope. Kernel Lab verifies standalone Guided reports and linked Graph profiles and opens them as offline snapshots.
+- Guided Mesh can simplify a selected coplanar three-face fan with its rim, affine attributes and face ancestry preserved. Native numerical reference tests cover translated sources at several scales and establish consistent Frenet fields in Guided Curves and the language adapter.
+- Tube repairs can show the previous and repaired wall peaks on their own arc-length grids and select an existing Graph row from a repaired Mesh station. Guided Curves can open the same station in the full Analysis probe.
+- Guided Mesh withholds scientific results for a fast-load display proxy. The [AP acceptance matrix](ASTRA_PROFESSIONAL_PROGRESS.md#hc-01-recovery-and-traceability) records covered fixtures, viewport measurements and the remaining native and release requirements.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.

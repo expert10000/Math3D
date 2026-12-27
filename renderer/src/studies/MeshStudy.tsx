@@ -45,8 +45,9 @@ function AngleBars({ counts, select }: { counts: number[]; select: (i: number) =
 
 export type MeshStudyResume = { recipe: Graph2DMeshStudyRecipe; location: number };
 
-export function MeshStudy({ mesh, close, section, save, plot, tools, curveStations, openCurveStation, initialStep = 0, resume }: {
+export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, tools, curveStations, openCurveStation, initialStep = 0, resume }: {
   initialStep?: number;
+  fullSourceFaces?: number;
   resume?: MeshStudyResume;
   mesh: SurfaceMeshData | null; close: () => void;
   section: (path: MeshStudyPath | EdgePathTransfer) => void; save: (preview: SurfaceMeshData) => void;
@@ -73,8 +74,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
   const editFace = step === 1 && operation !== "seams" && operation !== "degenerate" && operation !== "planar-simplify" ? sourceFace : 0;
-  const blocked = !mesh || !faces ? "Open a preset, a file or a Geometry object in Mesh to begin." :
-    faces > 50000 || vertices > 150000 ? "This interactive study supports up to 50,000 faces and 150,000 vertices. Use the full Mesh tools for larger data." : "";
+  const blocked = fullSourceFaces !== undefined
+    ? `This display preview has ${faces.toLocaleString()} of ${fullSourceFaces.toLocaleString()} source faces. Open the full mesh source before running a scientific study.`
+    : !mesh || !faces ? "Open a preset, a file or a Geometry object in Mesh to begin."
+    : faces > 50000 || vertices > 150000 ? "This interactive study supports up to 50,000 faces and 150,000 vertices. Use the full Mesh tools for larger data." : "";
   const request = useMemo<MeshStudyRequest | null>(() => {
     if (!mesh || blocked) return null;
     const source = { label: mesh.label, positions: mesh.positions, indices: mesh.indices };
