@@ -9,7 +9,7 @@ import { graph2DQualityForNumericalCandidate, graph2DQualityForScan,
 import type { ScientificSourceGeneration } from "./scientificJobs";
 import { compactGraph2DUnresolvedIntervals, type Graph2DUnresolvedInterval } from "./graph2dUnresolvedCoverage";
 
-export const GRAPH2D_CRITICAL_POINT_ALGORITHM_VERSION = "5" as const;
+export const GRAPH2D_CRITICAL_POINT_ALGORITHM_VERSION = "6" as const;
 export const GRAPH2D_CRITICAL_POINT_GRID_INTERVALS = 256;
 export const GRAPH2D_CRITICAL_POINT_MAX_CANDIDATES = 256;
 export const GRAPH2D_CRITICAL_POINT_MAX_EVALUATIONS = 12000;
@@ -178,7 +178,8 @@ export const analyzeGraph2DCriticalPoints = (input: Readonly<{
   let refinementIncomplete = false;
   if (interval.min < interval.max) {
     const baseGrid = Array.from({ length: GRAPH2D_CRITICAL_POINT_GRID_INTERVALS + 1 }, (_, index) =>
-      interval.min + (interval.max - interval.min) * index / GRAPH2D_CRITICAL_POINT_GRID_INTERVALS);
+      index === GRAPH2D_CRITICAL_POINT_GRID_INTERVALS ? interval.max :
+        interval.min + (interval.max - interval.min) * index / GRAPH2D_CRITICAL_POINT_GRID_INTERVALS);
     const grid = [baseGrid[0]!];
     const orders = [0, 1, 2] as const;
     const suspicious = (a: number, midpoint: number, b: number): boolean => {
@@ -231,7 +232,11 @@ export const analyzeGraph2DCriticalPoints = (input: Readonly<{
       const localMinimum = (index === 0 || finite(left) && Math.abs(left) >= residual) &&
         (index === grid.length - 1 || finite(right) && Math.abs(right) >= residual) &&
         (finite(left) && Math.abs(left) > residual || finite(right) && Math.abs(right) > residual);
-      if (f === 0 && localMinimum) add("zero", x, 0, "sample", "numerical");
+      if (f === 0 && localMinimum) {
+        const possibleEven = finite(left) && finite(right) && left !== 0 && right !== 0 && Math.sign(left) === Math.sign(right) &&
+          symbolicFirst.ok && fields[1]![index] === 0 && !riskyCells[index - 1] && !riskyCells[index];
+        add("zero", x, 0, "sample", "numerical", possibleEven ? "even-possible" : "unknown");
+      }
     }
     for (let index = 1; index < grid.length - 1 && !incomplete; index += 1) {
       for (const order of [1, 2] as const) {
@@ -274,8 +279,10 @@ export const analyzeGraph2DCriticalPoints = (input: Readonly<{
     }
     // A sign-preserving zero can indicate an even-multiplicity root. It remains heuristic.
     for (let index = 1; index < grid.length - 1 && !incomplete; index += 1) {
+      if (riskyCells[index - 1] || riskyCells[index]) continue;
       const left = fields[0]![index - 1], middle = fields[0]![index], right = fields[0]![index + 1];
       if (!finite(left) || !finite(middle) || !finite(right) ||
+          middle === 0 || Math.abs(middle) === Math.abs(left) && Math.abs(middle) === Math.abs(right) ||
           Math.abs(middle) > Math.abs(left) || Math.abs(middle) > Math.abs(right) ||
           Math.sign(left) !== Math.sign(right)) continue;
       let a = grid[index - 1]!, b = grid[index + 1]!;

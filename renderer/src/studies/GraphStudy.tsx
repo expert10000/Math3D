@@ -171,12 +171,15 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
           ["Estimated error", readout(measure.errorEstimate, 3)], ["Evaluations", measure.evaluations]]} /> :
           <div role="alert">Integral unresolved. {fn.restriction && "Sampling flagged " + fn.restriction.replaceAll("-", " ") + ". "}
             Adjust the bounds to exclude unresolved intervals.</div>}
-        <h3>Root and extremum candidates · {fn.critical.status}</h3>
+        <h3>Root and extremum candidates · {fn.critical.status === "complete" ? "Approximate enumeration" : fn.critical.status}</h3>
         <p>{fn.critical.evaluations} evaluations. Select a location to move the probe. A bounded scan can miss solutions.</p>
-        {candidates.length > 0 && <table><thead><tr><th>Kind</th><th>x</th><th>f(x)</th><th>Residual</th></tr></thead>
+        <Graph2DUnresolvedCoverage scope="Critical scan" intervals={fn.critical.unresolvedIntervals} />
+        {candidates.length > 0 && <table><thead><tr><th>Candidate</th><th>x</th><th>f(x)</th><th>Residual</th><th>Estimated x error</th><th>Method</th></tr></thead>
           <tbody>{candidates.slice(0, 32).map(c => <tr key={c.candidateId}>
-            <td><button onClick={() => setX(c.x)}>{c.kind}{c.multiplicity === "even-possible" ? " · possibly even" : ""}</button></td>
+            <td><button onClick={() => setX(c.x)}>{c.kind === "zero" && (c.x === fn.critical.interval.min || c.x === fn.critical.interval.max)
+              ? "Endpoint zero" : c.kind}{c.multiplicity === "even-possible" ? " · possibly even" : ""}</button></td>
             <td>{readout(c.x)}</td><td>{readout(c.y)}</td><td>{readout(c.residual, 3)}</td>
+            <td>{readout(c.estimatedXError, 3)}</td><td>{c.method.replaceAll("-", " ")}</td>
           </tr>)}</tbody></table>}
         {candidates.length > 32 && <p>First 32 of {candidates.length}. Export the report for all candidates.</p>}
       </>}
