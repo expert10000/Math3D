@@ -11,7 +11,7 @@
     "tolerancePx": 0.75,
     "theme": "light"
   },
-  "compressedBytes": 317824,
+  "compressedBytes": 317828,
   "entries": [
     {
       "id": "line-comparison",
@@ -96,9 +96,9 @@
       "key": "sha256:5ac1d296cd220c847e79fb790d5eeac0be050f6230b1fc56832af65c7246a754",
       "svg": "damped-wave.svg",
       "png": "damped-wave.png",
-      "svgHash": "sha256:b93519addf179b7ad00cc03c659755630d8c7e23542c1684c127bd48edee3011",
-      "pngHash": "sha256:f3f446f4d98643e67f31d0698c0d446e9d4e3e04d86899e011e494c05918a2d9",
-      "samples": 443,
+      "svgHash": "sha256:d144aa5cb44920969b4280d5fec4cd7255061793c7184dc9bc9fc2515da5866b",
+      "pngHash": "sha256:a530c77ffb998ac167005560606456a8940fe54ab55d88586190a695fb80ae65",
+      "samples": 451,
       "diagnostics": []
     },
     {
