@@ -3,7 +3,7 @@ import { structuralHash } from "@math3d/core";
 import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import { curveDocumentFromLegacyDefinition } from "../curveAnalysis/curveDocumentAdapter";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
-import { curveProfileSource } from "./curveProfileSource";
+import { curveProfileSource, resolveCurveStudySource } from "./curveProfileSource";
 import type { ProfileLink } from "./studyProfile";
 
 const base = { id: "helix3d", label: "Helix", revision: 2, dimension: 3 as const,
@@ -29,6 +29,19 @@ test("the active curve cannot substitute the saved revision even when its finger
   expect(target(helix, helix, helix)).toMatchObject({ kind: "active" });
   const revised = { ...helix, identity: { ...helix.identity, curveRevision: 3 } };
   expect(target(helix, helix, revised)).toBeNull();
+});
+
+test("a sweep binding fails closed if its exact Curve generation is unavailable", () => {
+  const binding = { sourceId: helix.identity.curveId, sourceRevision: helix.identity.curveRevision,
+    revisionKey: structuralHash(helix.fingerprint) };
+  const workspace = createCurveAnalysisWorkspaceDocument({ definitions: [helix],
+    kernelDocuments: [curveDocumentFromLegacyDefinition(helix)] });
+  expect(resolveCurveStudySource(binding, current, workspace)).toMatchObject({ kind: "preset" });
+  expect(resolveCurveStudySource(binding, current, createCurveAnalysisWorkspaceDocument())).toBeNull();
+  const changed = adaptCurveDefinition({ ...base, representation: "parametric",
+    expressions: { x: "cos(t)", y: "sin(t)", z: "0.3*t" } });
+  expect(changed.identity.curveRevision).toBe(helix.identity.curveRevision);
+  expect(resolveCurveStudySource(binding, changed, workspace)).toBeNull();
 });
 test("a recorded section carries its original samples, parent and revision through reopen", () => {
   const path = adaptCurveDefinition({ ...base, id: "section", representation: "polyline", sourceModule: "mesh",

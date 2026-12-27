@@ -70,6 +70,13 @@ The Astra branch verifies a single **Bent tube** with straight inlet and outlet 
 | B57 · Link selections | Drag the Graph cursor to a peak. Return to Analysis or Geometry and see the same section. Click a 3D triangle to move the cursor back. | Check both walls, ends and a repaired bend. Preserve the active camera and plot zoom. Handle unavailable data without picking a different sample silently. |
 | B58 · Compare revisions | Move a port, keep the old curve and refresh the affected series. Reopen offline. | Compare at physical or normalized arc length with explicit labels. Keep annotations, manual series and unrelated work unchanged. Undo only the committed change. |
 
+### Astra professional modules · HC-07–HC-14
+
+- **Mesh.** Guided repair can cap one selected planar boundary after a complete cap-to-source crossing check. The detached output retains vertex and UV data and supports Geometry undo and redo. Face quality uses relative area tolerance and stable corner angles. Guided jobs show their current calculation phase, and a canceled attempt cannot publish a queued result.
+- **Graph.** A linked study can export its original full-resolution rows with source revision, units, gaps and an exact selection. CSV and JSON verify the original table references before download. Cold recovery can open the checked native source of a linked row.
+- **Curves and Mesh.** Recorded contacts retain oriented intervals when the path retraces at a joint or the closed seam. A saved triangle sweep can open its Guided Mesh study directly and list the exact source Curve stations of a selected face. In the 96-station circle sweep, face 2280 offers stations 0 and 95 after a cold Project reopen. `M3DMeshFaceStations` exposes the same indexed lookup in the native Math3D language.
+- **Qualification.** The paired annulus comparison preserved the full topology report and reduced native inspector p95 by 37% at 4,096 faces and 58% at 16,384 faces. The [AP acceptance matrix](ASTRA_PROFESSIONAL_PROGRESS.md#hc-01-recovery-and-traceability) records per-requirement scope and release gates.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.
