@@ -1,12 +1,13 @@
 import { checkSolid, closedMeshVolume, sliceContours, type SolidReport } from "@math3d/core";
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
 import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
-import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
+import { computeMeshFaceComponents, removeMeshFaceComponent } from "../mesh/meshFaceComponents";
 import { checkMeshCapIntersections } from "../mesh/meshComponentCrossings";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { canRepairMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding } from "../mesh/meshShellWinding";
 import { computeVertexNormals } from "../mesh/meshOps";
+import { removeNonManifoldIncidentFace } from "../mesh/nonManifoldFaceRepair";
 import {
   appendPlanarBoundaryCap, capCrossingsAllowApply, MAX_BOUNDARY_CAP_EDGES,
   planarCapCrossingRequest, preparePlanarBoundaryCap,
@@ -21,7 +22,7 @@ import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs">;
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap"; face: number; ring: boolean; capBudget?: number }
+  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "nonmanifold"; face: number; ring: boolean; capBudget?: number }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -108,7 +109,7 @@ function editMetrics(mesh: Indexed) {
   const { summary } = quality(mesh);
   const topology = computeMeshTopologyInspector(mesh)!;
   return { ...summary, nonManifoldVertexCount: topology.nonManifoldVertexCount,
-    duplicateFaceCount: topology.duplicateFaceCount };
+    duplicateFaceCount: topology.duplicateFaceCount, windingConflictEdgeCount: topology.windingConflictEdgeCount };
 }
 
 function previewCap(mesh: Indexed, face: number, budget?: number) {
@@ -137,6 +138,24 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
   const { operation, face, ring } = settings;
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
   if (operation === "cap") return previewCap(mesh, face, settings.capBudget);
+  if (operation === "nonmanifold") {
+    const topology = computeMeshTopologyInspector(mesh, { includeNonManifoldEdgeExamples: true });
+    const edges = topology?.nonManifoldEdgeExamples?.filter(edge => edge.incidentFaceOrdinals.includes(face)) ?? [];
+    if (edges.length !== 1 || edges[0].incidentFaceCount !== 3)
+      throw Error("Pick a triangle on exactly one listed edge shared by three faces.");
+    const output = removeNonManifoldIncidentFace(mesh, edges[0], face);
+    const parents = Array.from({ length: mesh.indices.length / 3 - 1 }, (_, i) => i < face ? i : i + 1);
+    return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · face removed" }), affected: 1, parents };
+  }
+  if (operation === "degenerate") {
+    const { faceValidMask } = computeMeshQualityReport(mesh).fields;
+    const removed: number[] = [], parents: number[] = [];
+    faceValidMask.forEach((valid, ordinal) => (valid ? parents : removed).push(ordinal));
+    if (!removed.length) throw Error("No degenerate faces meet the relative area tolerance.");
+    if (!parents.length) throw Error("Removing the degenerate faces would leave no surface.");
+    const output = removeMeshFaceComponent(mesh, Uint32Array.from(removed));
+    return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · degenerates removed" }), affected: removed.length, parents };
+  }
   if (operation === "refine") {
     const output = refine(inspectPatch(mesh), face, ring);
     return { mesh: output.mesh, affected: output.patch.length, parents: output.parents };
@@ -188,10 +207,11 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
       const topologyRisk = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
         after.nonManifoldVertexCount || after.duplicateFaceCount);
-      const risky = topologyRisk || (cap != null && !capCrossingsAllowApply(cap.coverage));
+      const windingRisk = after.windingConflictEdgeCount > before.windingConflictEdgeCount;
+      const risky = topologyRisk || windingRisk || (cap != null && !capCrossingsAllowApply(cap.coverage));
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
         !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
-      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, cap, uvStatus };
+      return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap, uvStatus };
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;

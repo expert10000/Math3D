@@ -46,3 +46,42 @@ test("guided repair caps the selected boundary and saves an independent Geometry
     await closeSurfaceApp(ctx);
   }
 });
+
+test("guided nonmanifold repair rejects a bad winding and saves only the safe face removal", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
+    await page.waitForFunction(() => !!(window as BenchmarkWindow).__MATH3D_E2E_MESH_BENCHMARK__);
+    const loaded = await page.evaluate(() =>
+      (window as BenchmarkWindow).__MATH3D_E2E_MESH_BENCHMARK__!.loadBenchmarkModel("non-manifold-edge"));
+    expect(loaded.ok, loaded.error).toBe(true);
+
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    await study.getByTestId("study-next").click();
+    await study.getByLabel("Operation").selectOption("nonmanifold");
+    const face = study.getByRole("spinbutton", { name: "Source face value" });
+    await face.fill("1");
+    await face.press("Enter");
+    const save = study.getByRole("button", { name: "Save copy in Geometry" });
+    await expect(study.getByRole("alert")).toHaveText("The preview introduces an inconsistent shared-edge winding.");
+    await expect(save).toBeDisabled();
+
+    await face.fill("2");
+    await face.press("Enter");
+    const counts = study.getByRole("row").filter({ has: page.getByRole("cell", { name: "Nonmanifold edges", exact: true }) });
+    await expect(counts.getByRole("cell").nth(1)).toHaveText("1");
+    await expect(counts.getByRole("cell").nth(2)).toHaveText("0");
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByTestId("geometry-inspector-summary")).toContainText("face removed");
+    await page.getByTestId("geometry-viewer-undo").click();
+    await expect(page.getByTestId("geometry-inspector-summary")).not.toContainText("face removed");
+    await page.getByTestId("geometry-viewer-redo").click();
+    await expect(page.getByTestId("geometry-inspector-summary")).toContainText("face removed");
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});

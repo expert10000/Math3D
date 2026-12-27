@@ -14,6 +14,33 @@ function openBox() {
 }
 
 describe("Indexed mesh study", () => {
+  it("reuses indexed nonmanifold repair and blocks removal that leaves equal edge directions", () => {
+    const source = { label: "Three-face edge", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
+      indices: Uint32Array.of(0,1,2, 1,0,3, 0,1,4), uvs: Float32Array.from({ length: 10 }, (_, i) => i / 10) };
+    const original = structuredClone(source);
+    const preview = (face: number) => runMeshStudy({ stage: "edit", operation: "nonmanifold", ring: false, source, face });
+    expect(preview(1)).toMatchObject({ risky: true, windingRisk: true,
+      after: { faces: 2, nonManifoldEdgeCount: 0, windingConflictEdgeCount: 1 } });
+    expect(preview(2)).toMatchObject({ risky: false, affected: 1, parents: [0, 1], uvStatus: "preserved",
+      before: { faces: 3, nonManifoldEdgeCount: 1 }, after: { faces: 2, nonManifoldEdgeCount: 0, windingConflictEdgeCount: 0 },
+      output: { indices: Uint32Array.of(0,1,2, 1,0,3), uvs: original.uvs } });
+    expect(source).toEqual(original);
+    expect(() => runMeshStudy({ stage: "edit", operation: "nonmanifold", ring: false, source: box(), face: 0 })).toThrow(/shared by three/);
+  });
+
+  it("removes only relatively degenerate faces and preserves the retained face map and UVs", () => {
+    const source = { label: "Mixed faces", positions: Float32Array.of(0,0,0, 1e-12,0,0, 0,1e-12,0, 2e-12,0,0),
+      indices: Uint32Array.of(0,1,3, 0,1,2, 0,0,2), uvs: Float32Array.of(0,0, 1,0, 0,1, .5,.5) };
+    const original = structuredClone(source);
+    const request = { stage: "edit", operation: "degenerate", ring: false, face: 0 } as const;
+    const result = runMeshStudy({ source, ...request });
+    expect(result).toMatchObject({ risky: false, affected: 2, parents: [1], uvStatus: "preserved",
+      before: { degenerateFaceCount: 2 }, after: { faces: 1, degenerateFaceCount: 0 },
+      output: { indices: Uint32Array.of(0,1,2), uvs: source.uvs.slice(0, 6) } });
+    expect(source).toEqual(original);
+    expect(() => runMeshStudy({ ...request, source: { ...source, indices: source.indices.slice(0, 3) } })).toThrow(/no surface/);
+  });
+
   it.each([1, 1 / 64, 64])("caps one selected indexed boundary at scale %s as a detached candidate", scale => {
     const source = openBox();
     source.positions = source.positions.map((value, i) => (value + (i % 3 + 1) * 7) * scale);

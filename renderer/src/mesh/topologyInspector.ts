@@ -50,6 +50,7 @@ export type MeshTopologyInspectorDetails = {
   readonly nonManifoldVertexCount: number;
   readonly nonManifoldVertexOrdinals: readonly number[];
   readonly duplicateFaceCount: number;
+  readonly windingConflictEdgeCount: number;
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
   readonly hasBoundary: boolean;
@@ -391,10 +392,9 @@ export const computeMeshTopologyInspector = (
   const hasBoundary = boundaryKeys.length > 0;
   const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && duplicateFaceCount === 0 &&
     isolatedVertexCount === 0 && faceCount > 0;
-  const orientationConsistent =
-    !manifold || faceCount <= 0
-      ? null
-      : edgeRows.every((edge) => edge.orientedFaces.length !== 2 || edge.orientedFaces[0].direction !== edge.orientedFaces[1].direction);
+  const windingConflictEdgeCount = edgeRows.reduce((count, edge) =>
+    count + Number(edge.orientedFaces.length === 2 && edge.orientedFaces[0].direction === edge.orientedFaces[1].direction), 0);
+  const orientationConsistent = !manifold ? null : windingConflictEdgeCount === 0;
   const watertight = !hasBoundary && manifold;
   const closed = watertight;
   const open = hasBoundary && manifold;
@@ -489,6 +489,7 @@ export const computeMeshTopologyInspector = (
     nonManifoldVertexCount,
     nonManifoldVertexOrdinals: [...nonManifoldVertices],
     duplicateFaceCount,
+    windingConflictEdgeCount,
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,
     hasBoundary,

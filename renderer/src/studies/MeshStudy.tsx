@@ -70,7 +70,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
-  const editFace = step === 1 && operation !== "seams" ? sourceFace : 0;
+  const editFace = step === 1 && operation !== "seams" && operation !== "degenerate" ? sourceFace : 0;
   const blocked = !mesh || !faces ? "Open a preset, a file or a Geometry object in Mesh to begin." :
     faces > 50000 || vertices > 150000 ? "This interactive study supports up to 50,000 faces and 150,000 vertices. Use the full Mesh tools for larger data." : "";
   const request = useMemo<MeshStudyRequest | null>(() => {
@@ -147,7 +147,7 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
       minimumGaussianFace: quality.minK, maximumGaussianFace: quality.maxK,
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents,
-      uvStatus: edit.uvStatus, cap: edit.cap }),
+      uvStatus: edit.uvStatus, windingRisk: edit.windingRisk, cap: edit.cap }),
     ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
     ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
@@ -168,12 +168,16 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
           <option value="winding">Repair shell winding</option>
           <option value="seams">Join identical vertices</option>
           <option value="cap">Cap planar boundary</option>
+          <option value="degenerate">Remove degenerate faces</option>
+          <option value="nonmanifold">Remove selected nonmanifold face</option>
         </select></label>
         {operation === "refine" && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
         <label><input type="checkbox" checked={compare} onChange={e => showSource(e.target.checked)} />Show original</label>
         <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
           operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
           operation === "cap" ? "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale." :
+          operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
+          operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
@@ -308,9 +312,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
     </>}
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "winding" ? "faces reversed" :
-        operation === "cap" ? "cap faces added" : "source faces selected"}.
+        operation === "cap" ? "cap faces added" : operation === "degenerate" || operation === "nonmanifold" ? "faces removed" : "source faces selected"}.
         {" "}The original mesh stays unchanged. A preview carries no solid qualification.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
+      {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
       {edit.cap && <div role={edit.risky ? "alert" : "status"}>
         {edit.cap.coverage.checkedPairs} / {edit.cap.coverage.totalPairs} cap and source face pairs checked.
         {!edit.cap.coverage.complete && " Increase the search budget to finish the check."}
@@ -323,7 +328,8 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, curveStatio
       <table><thead><tr><th>Measurement</th><th>Original</th><th>Preview</th></tr></thead>
         <tbody>{([["Vertices", "vertices"], ["Faces", "faces"], ["Valid area", "area"], ["Boundary", "boundaryEdgeCount"],
           ["Nonmanifold edges", "nonManifoldEdgeCount"], ["Nonmanifold vertices", "nonManifoldVertexCount"],
-          ["Duplicate faces", "duplicateFaceCount"], ["Degenerate faces", "degenerateFaceCount"]] as const).map(([label, key]) =>
+          ["Duplicate faces", "duplicateFaceCount"], ["Degenerate faces", "degenerateFaceCount"],
+          ["Winding conflicts", "windingConflictEdgeCount"]] as const).map(([label, key]) =>
           <tr key={key}><td>{label}</td><td>{readout(edit.before[key])}</td><td>{readout(edit.after[key])}</td></tr>)}
           <tr><td>Minimum angle (°)</td><td>{readout(edit.before.metrics.minimumAngleDeg.min)}</td><td>{readout(edit.after.metrics.minimumAngleDeg.min)}</td></tr>
         </tbody></table>
