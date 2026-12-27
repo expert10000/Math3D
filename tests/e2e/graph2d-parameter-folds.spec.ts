@@ -132,8 +132,30 @@ test("an authored scalar ODE crosses its saddle-node and locates a falling event
     const odeButton = page.getByTestId("graph2d-ode-lab-shortcut");
     await odeButton.click();
     const lab = page.getByTestId("graph2d-ode-lab");
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const request = (message as { request?: { parameterName?: string } } | null)?.request;
+        if (request?.parameterName === "r") {
+          Worker.prototype.postMessage = post;
+          const receive = this.onmessage;
+          this.onmessage = event => {
+            window.addEventListener("deliver-old-parameter-sweep", () => receive?.call(this, event), { once: true });
+            document.documentElement.dataset.heldParameterSweep = "true";
+          };
+        }
+        Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+      };
+    });
     await lab.getByRole("button", { name: "Bifurcation diagrams", exact: true }).click();
     const explorer = page.getByTestId("graph2d-parameter-space");
+    await expect(page.locator("html")).toHaveAttribute("data-held-parameter-sweep", "true");
+    await explorer.getByLabel("Root x min").fill("-0.75");
+    await explorer.getByLabel("Root x max").fill("0.75");
+    await explorer.getByRole("button", { name: "Apply interval", exact: true }).click();
+    await expect(explorer).toContainText("x in [-0.75, 0.75]");
+    await page.evaluate(() => window.dispatchEvent(new Event("deliver-old-parameter-sweep")));
+    await expect(explorer).toContainText("x in [-0.75, 0.75]");
     const roots = explorer.getByRole("table", { name: "Roots at current parameter" });
     const positive = roots.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "0.5", exact: true }) });
     const negative = roots.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "-0.5", exact: true }) });
