@@ -263,6 +263,7 @@ export type Graph2DMeshStudyRecipe =
   | Readonly<{ stage: "quality" }>
   | Readonly<{ stage: "volume"; axis: "y" | "z"; slabs: number }>
   | Readonly<{ stage: "path"; start: number; end: number; factor: number; levels: number }>;
+export type Graph2DTubeStudyRecipe = Readonly<{ face: number; ring: boolean }>;
 
 /** Station correspondence travels with the point series, including through command replay. */
 export type Graph2DStudyProfileOrigin = Readonly<{
@@ -272,6 +273,7 @@ export type Graph2DStudyProfileOrigin = Readonly<{
   hash: string;
   source: "Curves" | "Mesh analysis";
   meshStudy?: Graph2DMeshStudyRecipe;
+  tubeStudy?: Graph2DTubeStudyRecipe;
   sourceId: string;
   sourceRevision: number;
   revisionKey: string;
@@ -938,9 +940,13 @@ const validMeshStudy = (recipe: unknown, count: number) => record(recipe) && (
 const validStudyOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
   record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
     "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"]),
+    ...(origin.tubeStudy === undefined ? [] : ["tubeStudy"]),
     ...(origin.axes === undefined ? [] : ["axes"])]) &&
   origin.schema === "math3d.study-profile/v1" &&
   (origin.meshStudy === undefined || (origin.source === "Mesh analysis" && validMeshStudy(origin.meshStudy, count))) &&
+  (origin.tubeStudy === undefined || (origin.source === "Mesh analysis" && origin.meshStudy === undefined &&
+    record(origin.tubeStudy) && exact(origin.tubeStudy, ["face", "ring"]) &&
+    integerWithin(origin.tubeStudy.face, 0, 49_999) && typeof origin.tubeStudy.ring === "boolean")) &&
   (origin.axes === undefined || (record(origin.axes) && exact(origin.axes, ["x", "yUnit"]) &&
     bounded(origin.axes.x, 160) && bounded(origin.axes.yUnit, 160))) &&
   isStableDocumentId(origin.documentId) && Array.isArray(origin.ids) && integerWithin(origin.ids.length, 1, 2) &&

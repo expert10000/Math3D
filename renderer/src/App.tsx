@@ -124,6 +124,7 @@ import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
 import { linkedProfileScene, matchesProfileSource, selectedProfile, type LinkedProfile } from "./studies/studyProfile";
+import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
@@ -83443,6 +83444,9 @@ case "mobius":
       if(camera){setGeometryReportCameraOverride(camera);setGeometryReportCameraToken(t=>t+1)}
     }
   });
+  const tubeProfileTarget = useMemo(() => mode === "graphs" && studyProfileLink?.tubeStudy
+    ? resolveTubeProfile(studyProfileLink, resolveMeshFlowSource(studyProfileLink.sourceId)) : null,
+  [mode, studyProfileLink, resolveMeshFlowSource]);
   // Borrow the normal Mesh workbench only while the study owns its active slot.
   // Keep the previous adapter (including undo state), not just its triangles.
   const fullStudy=meshFlow.active && meshFlow.inMesh && meshFlow.viewer==="full" &&
@@ -92349,6 +92353,7 @@ case "mobius":
         revisionKey={studyProfileLink.source === "Curves"
           ? profileCurve?.definition.fingerprint ?? null
           : studyProfileLink.meshStudy ? meshProfileKey
+          : studyProfileLink.tubeStudy ? tubeProfileTarget?.revisionKey ?? null
           : (matchesProfileSource(studyProfileLink, meshFlow.source) ? meshFlow.revisionKey : null)}
         open={location => {
           if (studyProfileLink.source === "Curves") {
@@ -92361,6 +92366,8 @@ case "mobius":
                   !navigateRestoredDocument(studyProfileLink.sourceId, "mesh")) return;
             }
             showMeshStudy(0, { recipe: studyProfileLink.meshStudy, location });
+          } else if (studyProfileLink.tubeStudy) {
+            if (tubeProfileTarget) meshFlow.openLinkedTube(tubeProfileTarget, location);
           } else {
             meshFlow.navigate("analysis");
             meshFlow.choose(location);

@@ -117,3 +117,21 @@ test("B46 all child face mappings survive serialization and stale branches detac
   expect(branch.promotion.sourceGeometryId).toBeNull();
   expect(branch.promotion.traceMap).toBeNull();
 });
+
+test("repair comparison restores only for the matching native source and refined preview", () => {
+  const source = handoff(example());
+  const output = refine(inspectPatch(source.mesh), 2, false);
+  const previewFingerprint = meshFingerprint(output.mesh);
+  const reading = { id: source.id, revision: source.revision, fingerprint: source.fingerprint, previewFingerprint,
+    face: 3, parent: output.parents[3], station: 1, wall: "inner" as const, region: "bend" as const,
+    distance: 1.25, length: 4, curvature: .5, mean: null };
+  const repairComparison = { previous: { ...reading, id: "old tube", distance: 1, length: 3 }, repaired: reading };
+  const analysis = { previewId: previewFingerprint, probe: 3, parent: reading.parent, station: reading.station, tube: true, camera: null };
+  const record: FlowRecord = { version: 2, id: source.id, revision: source.revision, fingerprint: source.fingerprint,
+    face: 2, ring: false, preview: true, step: "analysis", camera: null, meshCamera: null, analysis, repairComparison };
+  expect(readFlow(JSON.parse(JSON.stringify({ meshFlow: record })))?.repairComparison).toEqual(repairComparison);
+  expect(readFlow({ meshFlow: { ...record, revision: record.revision + 1 } })?.repairComparison).toBeUndefined();
+  expect(readFlow({ meshFlow: { ...record, analysis: { ...analysis, previewId: source.fingerprint } } })?.repairComparison).toBeUndefined();
+  expect(readFlow({ meshFlow: { ...record, repairComparison: { ...repairComparison,
+    repaired: { ...reading, wall: "outer" } } } })?.repairComparison).toBeUndefined();
+});

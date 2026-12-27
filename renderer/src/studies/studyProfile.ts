@@ -20,6 +20,7 @@ export type StudyProfile = {
 };
 export type LinkedProfile = StudyProfile & {
   meshStudy?: Graph2DStudyProfileOrigin["meshStudy"];
+  tubeStudy?: Graph2DStudyProfileOrigin["tubeStudy"];
   source: "Curves" | "Mesh analysis";
   revisionKey: string;
   /** Curve fraction or child face. A gap has no corresponding selectable source. */
@@ -60,6 +61,7 @@ export function linkedProfileScene(document: Graph2DDocument, profile: LinkedPro
     schema: "math3d.study-profile/v1" as const, documentId: document.identity.id,
     ids: objects.map(o => o.id), source: profile.source, sourceId, sourceRevision,
     ...(profile.meshStudy && { meshStudy: profile.meshStudy }),
+    ...(profile.tubeStudy && { tubeStudy: profile.tubeStudy }),
     axes: { x: profile.axis, yUnit: profile.unit },
     revisionKey: structuralHash(profile.revisionKey), locations: profile.locations, initial: profile.initial,
   };

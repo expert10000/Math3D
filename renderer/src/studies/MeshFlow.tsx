@@ -12,6 +12,8 @@ import { displayValue as fmt } from "../geometry/viewerMeasurements";
 import { inspectPatch, refine, selection } from "./meshRefinement";
 import { tubeWallProfile, type LinkedProfile } from "./studyProfile";
 import { ProfilePlot } from "./ProfilePlot";
+import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
+import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
 type Options = {
@@ -81,6 +83,7 @@ export function useMeshFlow(options: Options) {
   );
   const stale = !!revision && revision.state !== "current";
   const [refreshNote, noteRefresh] = useState("");
+  const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
   useEffect(() => {
     if (stale) showDetails(true);
   }, [stale]);
@@ -101,6 +104,9 @@ export function useMeshFlow(options: Options) {
   const input = useMemo(() => (source ? studyInput(source, output) : null), [source, output]);
   const selected = studySelection(face, probe, output);
   const previewId = output ? input?.fingerprint : null;
+  const revisionKey = active && !stale && source && previewId ? tubePreviewKey(source, previewId) : null;
+  const repairComparison = useMemo(() => source && !stale ? readRouteRepairComparison(comparison, source, previewId ?? null) : null,
+    [comparison, source, previewId, stale]);
   const replacement = source?.route && stale ? options.replacement(source.id) : undefined;
   const analysis = useMemo(() => {
     if (!analyzing || !output || !source || stale) return null;
@@ -181,6 +187,7 @@ export function useMeshFlow(options: Options) {
     }
   }
   function restore(value: unknown) {
+    setComparison(null);
     setDraft(null);
     setFields(null);
     toggle(true);
@@ -213,6 +220,7 @@ export function useMeshFlow(options: Options) {
       expand(false);
       enterPreview(false);
       checkSource(pending, fresh);
+      setComparison(pending.repairComparison ?? null);
       setViewer(pending.viewer ?? "guided");
       wire(pending.wireframe ?? true);
       pick(pending.face);
@@ -249,6 +257,7 @@ export function useMeshFlow(options: Options) {
             geometryView: options.geometryView,
             viewer,
             wireframe,
+            ...(repairComparison ? { repairComparison } : {}),
             ...(output && previewId
               ? {
                   analysis: {
@@ -288,6 +297,7 @@ export function useMeshFlow(options: Options) {
       overlay,
       viewer,
       wireframe,
+      repairComparison,
     ],
   );
   function apply(detached: boolean) {
@@ -312,6 +322,7 @@ export function useMeshFlow(options: Options) {
     }
   }
   function start(id: string) {
+    setComparison(null);
     setViewer("guided");
     resume(false);
     visit(false);
@@ -392,8 +403,17 @@ export function useMeshFlow(options: Options) {
       const updated = refine(inspectPatch(next.mesh), patch, ring);
       const target = updated.parents.indexOf(parent);
       if (target < 0) throw Error("Pick a new sample.");
-      analyzePreview(next, updated);
-      start(next.id);
+      const currentReport = analyzePreview(next, updated);
+      const priorProbe = probe ?? output?.parents.indexOf(face) ?? -1;
+      const previous = output && priorProbe >= 0 ? routeRepairReading(source, output, priorProbe,
+        analyzePreview(source, output, fields)) : null;
+      const repaired = routeRepairReading(next, updated, target, currentReport);
+      setComparison(previous && repaired ? { previous, repaired } : null);
+      setSource(next);
+      setFields(null);
+      resume(false);
+      warn("");
+      fitToBody(null);
       pick(patch);
       expand(ring);
       setPreview(true);
@@ -412,6 +432,23 @@ export function useMeshFlow(options: Options) {
     showDetails(viewer === "guided");
     if (!resuming) geometryCamera.current = options.camera.current;
     visit(true);
+    options.enter();
+  }
+  function openLinkedTube(target: NonNullable<ReturnType<typeof resolveTubeProfile>>, childFace: number) {
+    const parent = target.parents[childFace];
+    if (target.source.route?.station[parent] == null) return;
+    if (revisionKey === target.revisionKey) {
+      navigate("analysis");
+      choose(childFace);
+      return;
+    }
+    start(target.source.id);
+    pick(target.recipe.face);
+    expand(target.recipe.ring);
+    setPreview(true);
+    inspect(childFace);
+    visit(true);
+    analyze(true);
     options.enter();
   }
   function back() {
@@ -434,8 +471,9 @@ export function useMeshFlow(options: Options) {
   return {
     geometryView: options.geometryView,
     publishProfile: options.publishProfile,
-    revisionKey: active && !stale && source && previewId
-      ? JSON.stringify([source.id, source.revision, source.fingerprint, previewId]) : null,
+    repairComparison,
+    revisionKey,
+    openLinkedTube,
     draft,
     setDraft,
     viewer,
@@ -604,10 +642,31 @@ function WallPlot({ flow }: { flow: Flow }) {
     <small>Section midpoints along the route. Dots show exact centerline curvature on each interval.
       The line connects sampled wall peaks. Missing values stay blank.</small>
     <button type="button" onClick={() => {
-      try { flow.publishProfile!({ ...profile, initial: station }); }
+      try { flow.publishProfile!({ ...profile, initial: station, tubeStudy: { face: flow.face, ring: flow.ring } }); }
       catch (e) { setError((e as Error).message); }
     }}>Plot section profile in Graph</button>
     {error && <div role="status">{error}</div>}
+  </section>;
+}
+
+function RepairComparison({ comparison }: { comparison: RouteRepairComparison }) {
+  const { previous, repaired } = comparison;
+  const rows = [
+    ["Source face", previous.parent, repaired.parent],
+    ["Physical s (u)", fmt(previous.distance), fmt(repaired.distance)],
+    ["Length (u)", fmt(previous.length), fmt(repaired.length)],
+    ["Centerline κ (u⁻¹)", fmt(previous.curvature), fmt(repaired.curvature)],
+    ["Face |H| (u⁻¹)", previous.mean === null ? "—" : fmt(previous.mean), repaired.mean === null ? "—" : fmt(repaired.mean)],
+  ];
+  return <section data-testid="route-repair-comparison" aria-label="Repair comparison">
+    <h3>Repair comparison</h3>
+    <p>Matched {repaired.wall} wall · {repaired.region}. Stations were paired by normalized distance within the same region.</p>
+    <table><thead><tr><th scope="col">Measure</th><th scope="col" title={previous.id}>Before repair · r{previous.revision}</th>
+      <th scope="col" title={repaired.id}>Repaired · r{repaired.revision}</th></tr></thead>
+      <tbody>{rows.map(([label, before, after]) => <tr key={label}>
+        <th scope="row">{label}</th><td>{before}</td><td>{after}</td>
+      </tr>)}</tbody>
+    </table>
   </section>;
 }
 function Analysis({ flow }: { flow: Flow }) {
@@ -715,6 +774,7 @@ function Analysis({ flow }: { flow: Flow }) {
           </div>
           {sample && <button onClick={flow.focusSection}>Focus section</button>}
           <WallPlot flow={flow} />
+          {flow.repairComparison && <RepairComparison comparison={flow.repairComparison} />}
           <div>Section area {fmt(c.route.area)} u²</div>
           <div>Length {fmt(c.route.length)} u</div>
           <div>Ideal ∫ A ds = {fmt(c.route.ideal)} u³</div>

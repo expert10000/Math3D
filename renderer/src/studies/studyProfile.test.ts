@@ -1,8 +1,12 @@
 import { expect, test } from "vitest";
 import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
+import { BoxGeometry } from "three";
 import type { RouteInfo } from "./flowAnalysis";
+import { handoff, meshFingerprint, type SourceBody } from "./meshHandoff";
+import { inspectPatch, refine } from "./meshRefinement";
 import { linkedProfileEvidence, linkedProfileEvidenceCsv, linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { resolveTubeProfile, tubePreviewKey } from "./tubeProfileSource";
 
 const route: RouteInfo = {
   length: 6, stride: 2, area: 2, ideal: 12, fingerprint: "source",
@@ -13,6 +17,43 @@ const route: RouteInfo = {
 };
 const parents = [0,0,1,2,5,6,8,11,12,14];
 const mean = [.5,.75,.1,null,.2,99,.3,.8,.9,110];
+
+test("a replayed tube profile reconstructs only its exact visible refinement", () => {
+  const box = new BoxGeometry();
+  const mesh = {
+    positions: Float32Array.from(box.attributes.position.array), indices: Uint32Array.from(box.index!.array),
+    source: { kind: "geometryObject" as const }, label: "Fixture",
+  };
+  const body: SourceBody = { id: "route", name: "Fixture", dataset: true, revision: 3, mesh,
+    route: { ...route, fingerprint: meshFingerprint(mesh) } };
+  const source = handoff(body);
+  const tubeStudy = { face: 2, ring: true };
+  const preview = refine(inspectPatch(source.mesh), tubeStudy.face, tubeStudy.ring);
+  const revisionKey = tubePreviewKey(source, meshFingerprint(preview.mesh));
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("tube-profile"));
+  const store = new Graph2DPointTableStore();
+  const profile = { ...tubeWallProfile(route, parents, mean, "Inner", revisionKey, 1), tubeStudy };
+  const command = linkedProfileScene(adapter.document(), profile, body.id, body.revision, store);
+  adapter.commitScene(command.scene, command.operation);
+  const restored = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay()))).document();
+  const link = selectedProfile(restored)!;
+  expect(link.tubeStudy).toEqual(tubeStudy);
+  expect(resolveTubeProfile(link, body)).toMatchObject({ recipe: tubeStudy, revisionKey, parents: preview.parents });
+  expect(linkedProfileEvidence(restored, link, revisionKey, store, 1)?.origin.tubeStudy).toEqual(tubeStudy);
+  expect(resolveTubeProfile(link, { ...body, revision: 4 })).toBeNull();
+  expect(resolveTubeProfile(link, { ...body, portError: "Port moved" })).toBeNull();
+  expect(resolveTubeProfile({ ...link, tubeStudy: { ...tubeStudy, ring: false } }, body)).toBeNull();
+  mesh.positions[0] += .125;
+  expect(resolveTubeProfile(link, body)).toBeNull();
+
+  const corrupted = JSON.parse(JSON.stringify(restored));
+  const origin = corrupted.source.objects[0].studyOrigin;
+  origin.tubeStudy.face = 50_000;
+  expect(normalizeGraph2DDocument(corrupted).ok).toBe(false);
+  origin.tubeStudy = tubeStudy;
+  origin.meshStudy = { stage: "quality" };
+  expect(normalizeGraph2DDocument(corrupted).ok).toBe(false);
+});
 
 test("a selected Mesh convergence level carries its bounded recipe through replay", () => {
   const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("convergence"));

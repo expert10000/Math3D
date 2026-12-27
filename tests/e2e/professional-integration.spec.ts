@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
 test("bent tube wall profiles return from Graph to the same physical station and wall face", async () => {
   test.setTimeout(120000);
-  const ctx = await launchSurfaceApp();
+  let ctx = await launchSurfaceApp();
   try {
-    const { page } = ctx;
+    let { page } = ctx;
     await resetSurfaceAppState(page);
     await page.getByTestId("workspace-nav-graphs").click();
     await page.getByTestId("open-study-gallery").click();
@@ -51,9 +51,32 @@ test("bent tube wall profiles return from Graph to the same physical station and
       await expect(station.getByRole("slider", { name: "Tube section" })).toHaveValue(bend);
     }
     expect(faces.size).toBe(2);
+    const savedFace = await analysis.getByLabel("Inspect triangle").inputValue();
     await flow.getByRole("button", { name: "Geometry", exact: true }).click();
     await expect(flow).toHaveAttribute("data-step", "geometry");
     await expect(flow.getByTestId("flow-summary")).toContainText(/Bent tube/i);
+    await flow.getByRole("button", { name: "Close workflow" }).click();
+    await page.getByTestId("workspace-nav-graphs").click();
+    const link = page.getByTestId("study-profile-return");
+    await expect(link.getByRole("status")).toContainText(`Face ${savedFace}`);
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new").click();
+    await projects.getByTestId("project-title").fill("Bent tube profile without an active Mesh flow");
+    await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved");
+
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, ctx.profileDir);
+    page = ctx.page;
+    await openLastSavedProject(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    const reopened = page.getByTestId("study-profile-return");
+    await expect(reopened.getByRole("status")).toContainText(`Face ${savedFace}`);
+    await reopened.getByRole("button", { name: "Show in Mesh analysis" }).click();
+    const restored = page.getByTestId("flow-analysis");
+    await expect(restored.getByLabel("Inspect triangle")).toHaveValue(savedFace);
+    await expect(restored.getByTestId("route-station").getByRole("slider", { name: "Tube section" })).toHaveValue(bend);
   } finally {
     await closeSurfaceApp(ctx);
   }

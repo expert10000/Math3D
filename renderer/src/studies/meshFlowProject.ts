@@ -5,6 +5,7 @@ import { promoteGeometryToMesh } from "../geometry/meshPromotionContract";
 import type { CameraSyncState } from "../components/SurfaceViewer";
 import { meshFingerprint, type Handoff } from "./meshHandoff";
 import { refine, inspectPatch } from "./meshRefinement";
+import { readRouteRepairComparison, type RouteRepairComparison } from "./routeRepairComparison";
 
 type Refined = ReturnType<typeof refine>;
 export type FlowRecord = {
@@ -14,6 +15,7 @@ export type FlowRecord = {
   geometryView?: ViewerMode;
   draft?: StudyDraft;
   overlay?: boolean;
+  repairComparison?: RouteRepairComparison;
   analysis?: {
     previewId: string;
     probe: number | null;
@@ -103,6 +105,8 @@ export function readFlow(saved: unknown): FlowRecord | null {
       camera: validCamera(a.camera),
     };
   }
+  const repairComparison = readRouteRepairComparison((saved.meshFlow as FlowRecord).repairComparison,
+    { id, revision, fingerprint }, analysis?.previewId ?? null);
   return {
     ...(overlay !== undefined ? { overlay } : {}),
     ...(draft !== undefined ? { draft: readDraft(draft, analysis?.previewId ?? fingerprint) } : {}),
@@ -110,6 +114,7 @@ export function readFlow(saved: unknown): FlowRecord | null {
     ...(viewer !== undefined ? { viewer } : {}),
     ...(wireframe !== undefined ? { wireframe } : {}),
     ...(analysis ? { analysis } : {}),
+    ...(repairComparison ? { repairComparison } : {}),
     version,
     id,
     fingerprint,
