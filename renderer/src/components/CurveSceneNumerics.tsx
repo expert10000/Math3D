@@ -177,7 +177,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onEx
         {contactRows?.length ? <div className="curve-report-table-scroll curve-contact-table"><table>
             <thead><tr><th>Class</th><th>t A / t B</th><th>Residual</th><th>Viewport</th></tr></thead>
             <tbody>{contactRows.map((c, i) => <tr key={i}>
-                <td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}</td><td>{c.residual.toPrecision(5)}</td>
+                <td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}
+                    {c.intervalA && c.intervalB && <div>
+                        A {c.intervalA.map(t => t.toPrecision(6)).join(" → ")} · B {c.intervalB.map(t => t.toPrecision(6)).join(" → ")}
+                    </div>}</td><td>{c.residual.toPrecision(5)}</td>
                 <td><button type="button" aria-label={`Inspect candidate ${i + 1}`}
                     aria-pressed={!!inspection && selectedContact?.index === i} disabled={!canInspectContacts}
                     onClick={() => setSelectedContact(selectedContact?.index === i ? null : {

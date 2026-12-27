@@ -104,6 +104,27 @@ describe("Curve laboratory worker", () => {
         }
     });
 
+    it("retains both parameter branches of a recorded reversal through a repeated vertex", () => {
+        const input = recorded("Backtrack", [[0, 0], [3, 0], [3, 0], [1, 0]]);
+        const result = self(input);
+        for (const run of [result.requested, result.study]) {
+            expect(run?.contacts).toEqual([expect.objectContaining({
+                kind: "overlap", tA: expect.closeTo(2 / 9, 12), tB: expect.closeTo(5 / 6, 12),
+                intervalA: [expect.closeTo(1 / 9, 12), expect.closeTo(1 / 3, 12)],
+                intervalB: [1, expect.closeTo(2 / 3, 12)], residual: 0,
+            })]);
+        }
+        expect(result.requested?.closestDistance).toBe(0);
+        expect(result.study.closest?.residual).toBe(0);
+    });
+
+    it("finds a retraced interval at closure while omitting ordinary seam joints", () => {
+        const result = self(recorded("Retraced seam", [[0, 0], [3, 0], [3, 2], [1, 0]], true));
+        const retrace = result.study.contacts.find(hit => hit.kind === "overlap");
+        expect(retrace).toMatchObject({ intervalA: [0, expect.closeTo(1 / 12, 12)], intervalB: [1, .75] });
+        expect(self(recorded("Bent turn", [[0, 0], [3, 0], [1, .02]])).study.contacts).toEqual([]);
+    });
+
     it("uses 3D separation for self-contacts and refuses an oversized recorded study", () => {
         const skew = recorded("Skew return", [[0, 0, 0], [1, 1, 0], [0, 1, 2], [1, 0, 2]], false, 3);
         const result = self(skew);
