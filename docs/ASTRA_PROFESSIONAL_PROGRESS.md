@@ -81,7 +81,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 09 | PARTIAL | `graphStudy.test.ts` covers reciprocal and tangent poles, cusp values and unresolved oscillation. HC-06 checks downsampled display against 10k raw rows. | Broader clipping and multi-axis evidence. |
 | 10 | PARTIAL | HC-03 qualifies quadratic derivative and integral and the existing improper-integral fixtures. | The complete root classification and branch/error presentation workflow. |
 | 11 | PARTIAL | `Graph2DOdeLab.tsx`, `Graph2DParameterBifurcation.tsx` and `graphStudy.test.ts` cover the native decay and parameter routes. | Saddle-node, event direction and cancellation qualification. |
-| 12 | PARTIAL | Electron checks linked-row keyboard focus, a narrow inspector and the profile control at 200% zoom in light and dark. | The complete synchronized view, multi-axis and mobile layout matrix. |
+| 12 | PARTIAL | Electron checks linked rows, synchronized Graph views, scales, narrow layout and the profile control at 200% zoom in light and dark. Chromium also verifies bounded display of 10,000 rows. | The physical mobile layout matrix. |
 | 13 | PARTIAL | `studyProfile.ts` and `graphStudyTransfer.ts` publish native linked rows with revision and provenance. Tests cover replay and authored-series preservation. | Live different/missing sources, report and complete round trip. |
 | 14 | PARTIAL | Existing Curve native adapter and `curveStudy.ts` retain the representation and use recorded segment lengths. | Line, spline, stationary and closed-seam arc-length checks. |
 | 15 | PARTIAL | HC-04 records circle and helix differential tolerances and native osculating overlay evidence, masked at a cusp. | Differential coverage across every supported representation and singularity. |
@@ -91,9 +91,9 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 19 | PARTIAL | Native Graph command adapter and Mesh kernel bridge already own authoring and evidence routes. | Confirm UI/command parity and document exact supported signatures. |
 | 20 | PARTIAL | HC-05 verifies physical arc length, straight/bend curvature and exact return to each wall face on the Bent tube. | Connect ports, revision comparison, repair and camera/zoom retention across the full journey. |
 | 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer back to Curves. | Helical sweep comparison and direct face-to-original-centerline return. |
-| 22 | PARTIAL | `curveProfileSource.test.ts` verifies saved native definitions and recorded provenance. Electron spec contains detached copy and Graph profile reopen cases. | Cold reopen with pending work, unrelated-object preservation, native save dialogs and optional providers. |
+| 22 | PARTIAL | Electron and Chromium Projects packs verify cold reopen, resource validation, independent histories and offline transfer. The professional Electron spec verifies exact saved sources and detached undo/redo. | The complete cross-module pending-preview and paired-report matrix, native save dialogs and optional provider parity. |
 | 23 | PARTIAL | HC-06 records warmed p50/p95, observed process RSS and coverage for six native workloads. | Paired speedup measurements and full viewport frame timing. |
-| 24 | NOT_RUN | Final acceptance is pending. | Local gates and roadmap reconciliation within confirmed scope. |
+| 24 | PARTIAL | HC-06 completed the source-build Electron, Chromium, build, type, contract and dependency gates. The roadmap records verified tube behavior. | Independent release review and installed, device and CI evidence. |
 
 ## HC-02 Mesh repair checkpoint
 
@@ -150,4 +150,36 @@ node --expose-gc test-results/astra-professional-profile.mjs
 
 `benchmark:mesh:test` passed 9/9, `benchmark:graph2d` passed 7/7 and `profile:curves:v1` passed 6/6 in the preceding session. No paired speedup is established. The existing 4/4 integration receipt includes the linked Graph profile at 200% zoom in both themes and the previous 13/13 run includes the local narrow layout, cold reopen and late-result regression.
 
-The interrupted Graph desktop run left artifacts for GGL13, GGL10 and G2D38. All four targeted cases, including delayed resampling, passed on resumption in `test-results/hc06-resume-graph-focus.log`. The broader desktop and web gates are being qualified separately.
+The interrupted Graph desktop run left artifacts for GGL13, GGL10 and G2D38. All four targeted cases, including delayed resampling, passed on resumption in `test-results/hc06-resume-graph-focus.log`.
+
+### HC-06 resumed gate receipts
+
+The resumed runs use local Electron 39.2.6 and Playwright 1.58.2. The source-build Electron renderer was rebuilt after HC-05. The web build was rebuilt from the same application source. The interrupted Projects Mesh redo case passed on resumption. No product regression was reproduced in the interrupted Graph cases.
+
+| Gate | Result | Receipt under `test-results/` |
+|---|---|---|
+| `npm.cmd run test:graph2d:desktop:e2e` | 47 passed, exit 0 | `hc06-resume-graph.json`, `hc06-resume-graph.log` |
+| `npm.cmd run test:curves:v1:e2e` | 20 passed, exit 0 | `hc06-resume-curves.json`, `hc06-resume-curves.log` |
+| `npm.cmd run test:mesh-analyze:v1:e2e` | 8 passed, exit 0 | `hc06-resume-mesh.json`, `hc06-resume-mesh.log` |
+| `npm.cmd run test:projects:desktop` | 40 passed, exit 0 | `hc06-resume-projects.json`, `hc06-resume-projects.log` |
+| Graph web parity, en-US/UTC and pl-PL/Auckland | 154 passed, exit 0 | `hc06-resume-web.json`, `hc06-resume-web.log` |
+| `npm.cmd run typecheck:noemit` | Exit 0 | `hc06-resume-typecheck.log` |
+| `npm.cmd run check:kernel:boundaries` | Exit 0, 3,702 modules and 11,035 dependencies | `hc06-resume-boundaries.log` |
+| `npm.cmd run build:web` | Exit 0 with existing chunk warnings | `hc06-resume-build-web.log` |
+| `npm.cmd run build:core` and post-HC-05 `npm.cmd run build:renderer` | Both exit 0 in the preceding session | Source-build desktop receipts above and `hc05-hc06-professional/.last-run.json` |
+
+The original Mesh run reached the native worker and failed its graph-versus-surface case because the CGAL executable was undiscovered. The resumed pack pointed only its process environment to the existing installed `cgal-geodesic.exe` with SHA-256 `df51bdc744586acf313ca36f9ef798c0fda690526a407858f28fa1221a80e7cb`. This qualifies native CGAL geodesics on that test fixture from the branch’s source-build app.
+
+The stock web parity command found port 8787 occupied before running browser tests. The resumed suite uses `test-results/astra-web-parity.config.ts` with test servers on 18787 and 14173. It retains the stock case selection and two locale/timezone projects and uses two workers. The unrelated existing listener was left running.
+
+```powershell
+$env:MATH3D_WEB_WORKER_PROXY_PORT = "18787"
+$env:MATH3D_WEB_WORKER_PROXY_TARGET = "http://127.0.0.1:18787"
+npx.cmd playwright test --config test-results/astra-web-parity.config.ts --workers=2 --reporter=list,json --output=test-results/hc06-resume-web
+```
+
+Qualification closed at 2026-12-27 11:15 UTC. The five resumed acceptance packs report zero failed, skipped or flaky tests. The pre-existing unstaged convergence case remains in `tests/e2e/professional-modules.spec.ts`. Qualification regenerated the untracked desktop gallery screenshot. The 29 pre-existing web captures were restored and checksum-verified, and the new web captures are archived in `test-results/hc06-resume-web-captures`.
+
+The local commits are `7bc241d8b` (source recovery), `333026083` (Mesh repair), `56b78cd32` (Graph), `b2a15383a` (Curves), `f9f01e827` (integration) and `67eb941c9` (performance and zoom), followed by this qualification record. The resumed MCP status and semantic search confirmed the same checkout and index. Trace archives, direct source reads and actual reruns settled the interruption. The completed benchmark and earlier bounded Qwen analysis were reused from the prior checkpoints. Token usage and paid API receipts are NOT_AVAILABLE.
+
+The source-build desktop and local Chromium gates cover the tested workflows. Signed installer, physical mobile devices, CI, native OS dialogs and live Sage, Wolfram, and VTK qualification were NOT_RUN. The targeted CGAL geodesic receipt covers the existing helper and the fixture that ran. The AP matrix retains the remaining product and evidence gaps.
