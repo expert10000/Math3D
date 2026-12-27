@@ -100,3 +100,62 @@ test("locates an off-grid quadratic fold and undoes its parameter and probe toge
     await closeSurfaceApp(app);
   }
 });
+
+test("an authored scalar ODE crosses its saddle-node and locates a falling event", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    const toolbarMenu = page.locator("details.graph2d-toolbar-menu");
+    await toolbarMenu.locator("summary").click();
+    await page.getByTestId("graph2d-parameters-open").click();
+    const parameters = page.getByTestId("graph2d-parameters");
+    await parameters.getByRole("button", { name: "Add parameter", exact: true }).click();
+    for (const [field, value] of Object.entries({ name: "r", min: "-0.25", max: "0.25", step: "0.25", value: "0.25" }))
+      await parameters.getByLabel(`Parameter ${field}`, { exact: true }).fill(value);
+    await parameters.getByRole("button", { name: "Save parameter", exact: true }).click();
+    await page.getByTestId("graph2d-parameters-close").click();
+    if (await toolbarMenu.getAttribute("open") !== null) await toolbarMenu.locator("summary").click();
+
+    await openGraphType(page, "Time-dependent ODE");
+    const editor = graphEditor(page);
+    await editor.getByLabel("ODE name").fill("Saddle-node dynamics");
+    await editor.getByLabel("ODE derivative f(t,x)", { exact: true }).fill("r-x^2");
+    await editor.getByLabel("ODE time minimum").fill("0");
+    await editor.getByLabel("ODE time maximum").fill("2");
+    await editor.getByLabel("ODE initial time").fill("0");
+    await editor.getByLabel("ODE initial value").fill("1");
+    await saveGraphEditor(page);
+
+    const odeButton = page.getByTestId("graph2d-ode-lab-shortcut");
+    await odeButton.click();
+    const lab = page.getByTestId("graph2d-ode-lab");
+    await lab.getByRole("button", { name: "Bifurcation diagrams", exact: true }).click();
+    const explorer = page.getByTestId("graph2d-parameter-space");
+    const roots = explorer.getByRole("table", { name: "Roots at current parameter" });
+    const positive = roots.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "0.5", exact: true }) });
+    const negative = roots.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "-0.5", exact: true }) });
+    await expect(positive.getByRole("cell", { name: "Stable", exact: true })).toBeVisible();
+    await expect(negative.getByRole("cell", { name: "Unstable", exact: true })).toBeVisible();
+    const slider = explorer.getByRole("slider", { name: "r parameter-space slider" });
+    await slider.press("Home");
+    await expect(explorer.getByText("No real roots in the x interval.")).toBeVisible();
+    await slider.press("ArrowRight");
+    await expect(explorer.getByTestId("graph2d-parameter-space-value")).toHaveText("0");
+    await expect(roots.getByRole("rowheader", { name: "0", exact: true })).toBeVisible();
+    await expect(roots.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+    await expect(roots.getByRole("cell", { name: "Zero slope", exact: true })).toBeVisible();
+
+    await odeButton.click();
+    const event = lab.getByRole("table", { name: "ODE level events" }).getByRole("row").nth(1);
+    await expect(event.getByRole("cell", { name: "falling", exact: true })).toBeVisible();
+    expect(Number(await event.getByRole("button").innerText())).toBeCloseTo(1, 3);
+    await lab.getByLabel("Crossing direction").selectOption("rising");
+    await lab.getByRole("button", { name: "Run analysis", exact: true }).click();
+    await expect(lab.getByText("No matching sampled crossings.")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});

@@ -50,3 +50,44 @@ test("a welded sweep face returns to either original Curve station after cold pr
     await closeSurfaceApp(ctx);
   }
 });
+
+test("a helical tube returns from an exact Graph quality bin to its original Curve stations", async () => {
+  test.setTimeout(120000);
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    const study = await openStudy(page);
+    const measure = (label: string) => study.getByText(label, { exact: true }).locator("..").locator("dd");
+    await study.getByLabel("Curve source").selectOption("helix3d");
+    await expect.poll(async () => Number(await measure("Curvature κ").innerText())).toBeCloseTo(1 / 1.04, 5);
+    await study.getByRole("navigation", { name: "Curves study steps" }).getByRole("button", { name: /Sweep/ }).click();
+    await expect(measure("Triangles")).toHaveText("2328");
+    await study.getByRole("button", { name: "Open snapshot in Mesh" }).click();
+    await openStudy(page);
+    await expect(measure("Euler χ")).toHaveText("2");
+    await expect(measure("Boundary edges")).toHaveText("0");
+    const face = study.getByRole("spinbutton", { name: "Source face value" });
+    await face.fill("1176");
+    await face.press("Enter");
+    const stations = study.getByRole("group", { name: "Source Curve stations" }).getByRole("button");
+    await expect(stations).toHaveCount(2);
+    const parameters = await stations.allTextContents();
+    for (const [index, label] of parameters.entries()) {
+      expect(Number(label.split("=")[1])).toBeCloseTo((49 + index) * 10 * Math.PI / 96, 7);
+    }
+    await study.getByRole("button", { name: "Plot distribution in Graph" }).click();
+    const link = page.getByTestId("study-profile-return");
+    await expect(link.getByRole("status")).toContainText("Face 1176");
+    await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
+    await expect(face).toHaveValue("1176");
+    await expect(stations).toHaveText(parameters);
+    await stations.last().click();
+    await expect(page.getByTestId("curve-viewer-canvas")).toBeVisible();
+    await openStudy(page);
+    await expect(study.getByRole("slider", { name: "Curve station", exact: true })).toHaveValue("50");
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
