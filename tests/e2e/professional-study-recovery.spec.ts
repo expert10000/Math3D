@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
-type CapturedWindow = Window & { deliverOldMeshStudy?: () => void };
+type CapturedWindow = Window & { deliverOldMeshProgress?: () => void; deliverOldMeshStudy?: () => void };
 
 async function openMeshPreset(page: Page, preset: string) {
   await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
@@ -23,7 +23,13 @@ test("a superseded Mesh worker cannot publish into another stage", async () => {
           Worker.prototype.postMessage = postMessage;
           const receive = this.onmessage;
           this.onmessage = event => {
-            (window as CapturedWindow).deliverOldMeshStudy = () => receive?.call(this, event);
+            const captured = window as CapturedWindow;
+            if (event.data.progress) {
+              captured.deliverOldMeshProgress = () => receive?.call(this, event);
+              receive?.call(this, event);
+            } else {
+              captured.deliverOldMeshStudy = () => receive?.call(this, event);
+            }
           };
         }
         postMessage.call(this, message, options ?? {});
@@ -34,7 +40,17 @@ test("a superseded Mesh worker cannot publish into another stage", async () => {
     const study = page.getByTestId("module-study");
     const exportReport = study.getByRole("button", { name: "Export report" });
     await page.waitForFunction(() => !!(window as CapturedWindow).deliverOldMeshStudy);
+    await expect(study.getByRole("status")).toHaveText("Estimating curvature");
     await expect(exportReport).toHaveCount(0);
+    await study.getByRole("button", { name: "Cancel calculation" }).click();
+    await page.evaluate(() => {
+      (window as CapturedWindow).deliverOldMeshProgress?.();
+      (window as CapturedWindow).deliverOldMeshStudy?.();
+    });
+    await expect(study.getByRole("button", { name: "Recalculate" })).toBeVisible();
+    await expect(exportReport).toHaveCount(0);
+    await study.getByRole("button", { name: "Recalculate" }).click();
+    await expect(exportReport).toBeEnabled();
     await study.getByTestId("study-next").click();
     const saveCopy = study.getByRole("button", { name: "Save copy in Geometry" });
     await expect(saveCopy).toBeEnabled();

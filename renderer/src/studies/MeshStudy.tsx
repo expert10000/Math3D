@@ -221,7 +221,10 @@ export function MeshStudy({ mesh, close, section, save, plot, tools, initialStep
       <button onClick={() => tools(step === 1 ? "operations" : "analyze")}>{step === 1 ? "Mesh operations" : "Full analysis"}</button>
     </>}>
     <h3>{mesh?.label || "No mesh selected"}{preview && " · Preview"}</h3>
-    {job.pending && <div className="study-actions" role="status">Computing… <button onClick={job.cancel}>Cancel calculation</button></div>}
+    {job.pending && <div className="study-actions">
+      <span role="status">{job.progress ?? "Waiting for calculation"}</span>
+      <button onClick={job.cancel}>Cancel calculation</button>
+    </div>}
     {job.cancelled && <button onClick={job.retry}>Recalculate</button>}
     {(blocked || job.error || error) && <div role="alert">{blocked || job.error || error}</div>}
     {quality && <Measures values={[

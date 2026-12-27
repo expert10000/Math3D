@@ -41,8 +41,17 @@ function indexed(source: Source): Indexed {
 }
 
 // Keep the supplied index topology for all measurements, including intentional seams.
-function quality(mesh: Indexed) {
-  const q = computeMeshQualityReport(mesh, { maxListedDefects: 32 });
+function quality(mesh: Indexed, progress?: (message: string) => void) {
+  const phases = { faces: "Measuring faces", edges: "Checking indexed edges", finalize: "Summarizing quality" };
+  let reported: keyof typeof phases | undefined;
+  const q = computeMeshQualityReport(mesh, {
+    maxListedDefects: 32,
+    onProgress: progress && (({ phase }) => {
+      if (phase === reported) return;
+      reported = phase;
+      progress(phases[phase]);
+    }),
+  });
   const angles = q.fields.face.minimumAngleDeg;
   const counts = Array<number>(12).fill(0), firstFace = Array<number>(12).fill(-1);
   let worst = -1, area = 0;
@@ -122,7 +131,9 @@ function previewCap(mesh: Indexed, face: number, budget?: number) {
   };
 }
 
-function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) {
+function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }): {
+  mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
+} {
   const { operation, face, ring } = settings;
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
   if (operation === "cap") return previewCap(mesh, face, settings.capBudget);
@@ -146,14 +157,17 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }) 
   return { mesh: { ...repairMeshShellWinding(mesh, plan), label: mesh.label + " · oriented" }, affected: plan.faces.length };
 }
 
-export function runMeshStudy(settings: MeshStudyRequest) {
+export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: string) => void) {
+  progress?.("Preparing source mesh");
   const mesh = indexed(settings.source);
   const fingerprint = meshFingerprint({ ...settings.source, source: mesh.source });
   switch (settings.stage) {
     case "path":
+      progress?.("Solving surface paths");
       return { stage: settings.stage, fingerprint, ...studyMeshPath(mesh, settings) };
     case "volume": {
       const { axis, slabs } = settings;
+      progress?.(`Integrating ${slabs} sections`);
       const volume = closedMeshVolume(mesh, axis === "y" ? [0,1,0] : [0,0,1], slabs);
       const origin = volume.origin[axis === "y" ? 1 : 2];
       const profile: StudyProfile = {
@@ -162,10 +176,15 @@ export function runMeshStudy(settings: MeshStudyRequest) {
       };
       return { stage: settings.stage, fingerprint, volume, profile };
     }
-    case "quality":
-      return { stage: settings.stage, fingerprint, ...quality(mesh), ...curvature(mesh) };
+    case "quality": {
+      const metrics = quality(mesh, progress);
+      progress?.("Estimating curvature");
+      return { stage: settings.stage, fingerprint, ...metrics, ...curvature(mesh) };
+    }
     case "edit": {
+      progress?.("Preparing edit preview");
       const { mesh: output, affected, parents, cap } = preview(mesh, settings);
+      progress?.("Comparing source and preview topology");
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
       const topologyRisk = !!(after.degenerateFaceCount || after.nonManifoldEdgeCount ||
         after.nonManifoldVertexCount || after.duplicateFaceCount);
@@ -176,12 +195,14 @@ export function runMeshStudy(settings: MeshStudyRequest) {
     }
     case "solid": {
       let report: SolidReport | undefined, reason: string | undefined;
+      progress?.("Checking solid validity");
       try { report = checkSolid(mesh, settings.budget); }
       catch (e) { reason = (e as Error).message; }
       return { stage: settings.stage, fingerprint, report, reason };
     }
     case "slice": {
       const { axis, fraction } = settings;
+      progress?.("Intersecting triangles with the section plane");
       if (!(fraction >= 0 && fraction <= 1)) throw Error("Choose a section inside the bounds.");
       let min = Infinity, max = -Infinity;
       const d = axis === "y" ? 1 : 2;
