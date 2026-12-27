@@ -27,7 +27,7 @@
 .study-profile-return input { accent-color:#00695f; min-width:90px; max-width:240px; flex:1; }
 .study-profile-return [role=status] { font-variant-numeric:tabular-nums; }
 .study-profile-return button {
-  margin-left:auto; border:1px solid #086359; border-radius:7px; cursor:pointer;
+  border:1px solid #086359; border-radius:7px; cursor:pointer;
   padding:6px 12px; font-weight:650; background:#00695f; color:white;
 }
 .study-profile-return button:disabled { opacity:.55; cursor:default; }

@@ -1,7 +1,7 @@
 import {
-  applyGraph2DAuthoring, graph2DPointDomain, structuralHash,
+  applyGraph2DAuthoring, graph2DPointDomain, graph2DPublicationCSVCell, structuralHash,
   type Graph2DScene, type Graph2DStudyProfileOrigin,
-  type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DPointSeriesDraft,
+  type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DPointRow, type Graph2DPointSeriesDraft,
   type Graph2DPointTableStore, type Graph2DSelection,
 } from "@math3d/core";
 import type { RouteInfo } from "./flowAnalysis";
@@ -60,6 +60,7 @@ export function linkedProfileScene(document: Graph2DDocument, profile: LinkedPro
     schema: "math3d.study-profile/v1" as const, documentId: document.identity.id,
     ids: objects.map(o => o.id), source: profile.source, sourceId, sourceRevision,
     ...(profile.meshStudy && { meshStudy: profile.meshStudy }),
+    axes: { x: profile.axis, yUnit: profile.unit },
     revisionKey: structuralHash(profile.revisionKey), locations: profile.locations, initial: profile.initial,
   };
   const studyOrigin: ProfileLink = { ...binding, hash: structuralHash({ binding, objects }) };
@@ -75,32 +76,85 @@ export function selectedProfile(document: Graph2DDocument): ProfileLink | null {
     ? object.studyOrigin : null;
 }
 
+function verifiedProfileObjects(document: Graph2DDocument, link: ProfileLink, revisionKey: string | null) {
+  if (link.documentId !== document.identity.id || !revisionKey || structuralHash(revisionKey) !== link.revisionKey) return null;
+  const { hash, ...binding } = link;
+  const objects = [];
+  for (const id of link.ids) {
+    const object = document.source.objects.find(o => o.id === id);
+    if (object?.kind !== "point-series" || object.studyOrigin?.hash !== hash) return null;
+    const { studyOrigin, ...original } = object;
+    objects.push(original);
+  }
+  return structuralHash({ binding, objects }) === hash ? objects : null;
+}
+
+function profileRowIndex({ objectId, probe }: Graph2DSelection, rows: readonly Graph2DPointRow[], initial: number | null) {
+  return probe ? rows.findIndex(row => probe.objectId === objectId && probe.rowId === row.id &&
+    probe.x === row.x && probe.y === row.y) : (initial ?? -1);
+}
+
 /** Require an exact row from the original table. Never snap a missing sample to its neighbour. */
 export function profileCursor(document: Graph2DDocument, link: ProfileLink, revisionKey: string | null,
   store: Graph2DPointTableStore) {
-  const { objectId, probe } = document.selection;
+  const { objectId } = document.selection;
   if (link.documentId !== document.identity.id || !objectId || !link.ids.includes(objectId)) return null;
-  const objects = link.ids.map(id => document.source.objects.find(o => o.id === id));
-  const object = objects[link.ids.indexOf(objectId)];
-  const { hash, ...binding } = link;
-  const originals = objects.map(o => {
-    if (o?.kind !== "point-series" || o.studyOrigin?.hash !== hash) return null;
-    const { studyOrigin, ...original } = o;
-    return original;
-  });
-  if (!revisionKey || structuralHash(revisionKey) !== link.revisionKey || object?.kind !== "point-series" ||
-      originals.includes(null) || structuralHash({ binding, objects: originals }) !== hash)
+  const objects = verifiedProfileObjects(document, link, revisionKey);
+  if (!objects)
     return { error: "Source or series changed. Reopen the study to regenerate the profile." };
+  const object = objects[link.ids.indexOf(objectId)];
   const rows = store.resolve(object.table);
   if (!rows || rows.length !== link.locations.length) return { error: "The original sample table is unavailable." };
-  const index = probe ? rows.findIndex(row => probe.objectId === objectId && probe.rowId === row.id &&
-    probe.x === row.x && probe.y === row.y) : (link.initial ?? -1);
+  const index = profileRowIndex(document.selection, rows, link.initial);
   const selection = (i: number): Graph2DSelection | null => {
     const row = rows[i];
     return row && row.y !== null && link.locations[i] != null ?
       { objectId, probe: { objectId, rowId: row.id, x: row.x, y: row.y } } : null;
   };
   return { rows, selection, index, location: selection(index) ? link.locations[index] : null };
+}
+
+export function linkedProfileEvidence(document: Graph2DDocument, link: ProfileLink, revisionKey: string | null,
+  store: Graph2DPointTableStore, gap: number | null) {
+  const objects = verifiedProfileObjects(document, link, revisionKey);
+  if (!objects) return null;
+  const { objectId, probe } = document.selection;
+  const chosen = objectId ? link.ids.indexOf(objectId) : -1;
+  if (chosen < 0) return null;
+  const tables: (readonly Graph2DPointRow[])[] = [];
+  for (const object of objects) {
+    const rows = store.resolve(object.table);
+    const first = tables[0];
+    if (!rows || rows.length !== link.locations.length || (first && rows.some((row, i) =>
+      row.id !== first[i].id || row.x !== first[i].x))) return null;
+    tables.push(rows);
+  }
+  const rows = tables[chosen];
+  const index = gap ?? profileRowIndex(document.selection, rows, link.initial);
+  const row = rows[index];
+  const selection = !row ? { kind: "none" as const, objectId, probe } : {
+    kind: row.y === null || link.locations[index] === null ? "gap" as const : "exact" as const,
+    objectId, rowId: row.id, x: row.x, y: row.y, location: row.y === null ? null : link.locations[index],
+  };
+  return {
+    schema: "math3d.linked-study-evidence/v1" as const,
+    origin: link,
+    selection,
+    series: objects.map(({ id, label, mode, table }, i) => ({ id, label, mode, table, rows: tables[i] })),
+  };
+}
+
+export function linkedProfileEvidenceCsv(evidence: NonNullable<ReturnType<typeof linkedProfileEvidence>>) {
+  const { origin, selection, series } = evidence;
+  const header = ["source", "source_id", "source_revision", "revision_key", "profile_hash", "series_id", "series_label",
+    "x_axis", "y_unit", "row_id", "x", "y", "source_location", "status", "selection"];
+  const rows = series.flatMap(column => column.rows.map((row, i) => [
+    origin.source, origin.sourceId, origin.sourceRevision, origin.revisionKey, origin.hash, column.id, column.label,
+    origin.axes?.x ?? null, origin.axes?.yUnit ?? null, row.id, row.x, row.y, origin.locations[i],
+    row.y === null ? "gap" : origin.locations[i] === null ? "unlinked-sample" : "sample",
+    selection.kind !== "none" && selection.objectId === column.id && selection.rowId === row.id ? selection.kind : null,
+  ]));
+  return [header, ...rows].map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n") + "\r\n";
 }
 
 /** Group child triangles by physical section and wall, excluding both annular caps. */

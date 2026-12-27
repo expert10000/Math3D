@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Graph2DDocument, Graph2DSelection } from "@math3d/core";
 import { pointTableStore } from "../graph2d/pointTableStore";
-import { profileCursor, type ProfileLink, type StudyProfile } from "./studyProfile";
+import { linkedProfileEvidence, linkedProfileEvidenceCsv, profileCursor, type ProfileLink, type StudyProfile } from "./studyProfile";
 import "./profilePlot.css";
 
 export const readout = (value: number | null | undefined, digits = 6) =>
@@ -72,14 +72,23 @@ export function ProfilePlot({ profile, index, onPick, label }: {
   </figure>;
 }
 
-export function ProfileReturn({ document, link, revisionKey, select, open }: {
+export function ProfileReturn({ document, link, revisionKey, select, open, download }: {
   document: Graph2DDocument; link: ProfileLink; revisionKey: string | null;
   select: (selection: Graph2DSelection) => void; open: (location: number) => void;
+  download: (contents: string, filename: string, mime: string) => void;
 }) {
   const cursor = profileCursor(document, link, revisionKey, pointTableStore);
   const [pendingGap, setPendingGap] = useState<{ row: number; anchor: number } | null>(null);
+  const [exportError, setExportError] = useState(false);
   if (!cursor) return null;
   const gap = pendingGap && pendingGap.anchor === cursor.index ? pendingGap.row : null;
+  const exportProfile = (format: "json" | "csv") => {
+    const evidence = linkedProfileEvidence(document, link, revisionKey, pointTableStore, gap);
+    setExportError(!evidence);
+    if (!evidence) return;
+    download(format === "json" ? JSON.stringify(evidence, null, 2) : linkedProfileEvidenceCsv(evidence),
+      `linked-study-profile.${format}`, format === "json" ? "application/json" : "text/csv;charset=utf-8");
+  };
   return <div className="study-profile-return" data-testid="study-profile-return">
     <strong title={link.sourceId}>{link.source} · r{link.sourceRevision}</strong>
     {"error" in cursor ? <span role="status">{cursor.error}</span> : <>
@@ -100,6 +109,9 @@ export function ProfileReturn({ document, link, revisionKey, select, open }: {
             "Face " + cursor.location)}</span>
       <button type="button" disabled={cursor.location == null || gap !== null}
         onClick={() => { if (cursor.location != null) open(cursor.location); }}>Show in {link.source}</button>
+      <button type="button" onClick={() => exportProfile("csv")}>Profile CSV</button>
+      <button type="button" onClick={() => exportProfile("json")}>Profile JSON</button>
+      {exportError && <span role="alert">The original profile tables are unavailable.</span>}
     </>}
   </div>;
 }

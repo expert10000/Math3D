@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import type { RouteInfo } from "./flowAnalysis";
-import { linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
+import { linkedProfileEvidence, linkedProfileEvidenceCsv, linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor, tubeWallProfile, type LinkedProfile } from "./studyProfile";
 
 const route: RouteInfo = {
   length: 6, stride: 2, area: 2, ideal: 12, fingerprint: "source",
@@ -74,6 +74,39 @@ test("a native profile command preserves unrelated plots, supports undo and chec
   expect(profileCursor(bad, link, "current", store)?.location).toBeNull();
   const wall = after.source.objects.at(-2)!;
   expect(wall.kind === "point-series" && store.resolve(wall.table)?.[1].y).toBe(null);
+});
+
+test("linked evidence preserves full paired rows, gaps and probe identity across a cold replay", () => {
+  const tables = new Map<string, string>();
+  const openTables = () => new Graph2DPointTableStore({
+    read: id => tables.get(id) ?? null, write: (id, data) => { tables.set(id, data); },
+  });
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("evidence"));
+  const fixture = tubeWallProfile(route, parents, mean, "Outer", "current", 0);
+  const command = linkedProfileScene(adapter.document(), fixture, "tube", 2, openTables());
+  const doc = adapter.commitScene(command.scene, command.operation);
+  const link = selectedProfile(doc)!;
+  const wall = adapter.commitSelection({ objectId: link.ids[0], probe: null });
+  adapter.commitSelection(profileCursor(wall, link, "current", openTables())!.selection!(2)!);
+  const restored = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay()))).document();
+  const origin = selectedProfile(restored)!;
+  const evidence = linkedProfileEvidence(restored, origin, "current", openTables(), null)!;
+  expect(evidence.origin).toMatchObject({ sourceId: "tube", sourceRevision: 2, axes: { x: "s (u)", yUnit: "u⁻¹" } });
+  expect(evidence.selection).toMatchObject({ kind: "exact", rowId: "row_3", x: 5, y: .2, location: 4 });
+  expect(evidence.series.map(series => series.rows[1])).toEqual([
+    { id: "row_2", x: 3, y: null }, { id: "row_2", x: 3, y: .25 },
+  ]);
+  const csv = linkedProfileEvidenceCsv(evidence);
+  expect(csv).toContain('"row_2","3","","","gap",""\r\n');
+  expect(csv).toContain('"row_2","3","0.25","","unlinked-sample",""\r\n');
+  expect(csv).toContain('"row_3","5","0.2","4","sample","exact"\r\n');
+  expect(linkedProfileEvidence(restored, origin, "current", openTables(), 1)?.selection)
+    .toMatchObject({ kind: "gap", rowId: "row_2", location: null });
+  const wrongProbe = { ...restored, selection: { ...restored.selection, probe: { ...restored.selection.probe!, x: 4.99 } } };
+  expect(linkedProfileEvidence(wrongProbe, origin, "current", openTables(), null)?.selection.kind).toBe("none");
+  expect(linkedProfileEvidence(restored, origin, "stale", openTables(), null)).toBeNull();
+  tables.delete(evidence.series[1].table.id);
+  expect(linkedProfileEvidence(restored, origin, "current", openTables(), null)).toBeNull();
 });
 
 test("reopening two profiles restores the exact curve probe and the paired mesh station independently", () => {

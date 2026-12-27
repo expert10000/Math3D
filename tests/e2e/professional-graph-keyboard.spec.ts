@@ -20,6 +20,32 @@ test("linked Graph samples retain keyboard focus across consecutive exact rows",
     await page.keyboard.press("ArrowRight");
     await expect(sample).toHaveValue("2");
     await expect(source.getByRole("status")).toContainText("Sample 3 /");
+
+    await page.evaluate(() => {
+      const downloads = document.createElement("div");
+      downloads.id = "e2e-profile-downloads";
+      downloads.hidden = true;
+      document.body.append(downloads);
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (!this.download.startsWith("linked-study-profile.")) return click.call(this);
+        const entry = document.createElement("pre");
+        entry.dataset.filename = this.download;
+        fetch(this.href).then(response => response.text()).then(text => {
+          entry.textContent = text;
+          downloads.append(entry);
+        });
+      };
+    });
+    await source.getByRole("button", { name: "Profile JSON" }).click();
+    await source.getByRole("button", { name: "Profile CSV" }).click();
+    const exported = page.locator('[data-filename="linked-study-profile.json"]');
+    await expect(exported).toContainText("math3d.linked-study-evidence/v1");
+    const evidence = JSON.parse((await exported.textContent())!);
+    expect(evidence.origin).toMatchObject({ source: "Curves", axes: { x: "s (scene-unit)", yUnit: "1/scene-unit" } });
+    expect(evidence.selection).toMatchObject({ kind: "exact", rowId: "row_3" });
+    expect(evidence.series.every((item: { rows: unknown[] }) => item.rows.length === evidence.origin.locations.length)).toBe(true);
+    await expect(page.locator('[data-filename="linked-study-profile.csv"]')).toContainText('"sample","exact"');
   } finally {
     await closeSurfaceApp(ctx);
   }

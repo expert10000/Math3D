@@ -275,6 +275,7 @@ export type Graph2DStudyProfileOrigin = Readonly<{
   sourceId: string;
   sourceRevision: number;
   revisionKey: string;
+  axes?: Readonly<{ x: string; yUnit: string }>;
   locations: readonly (number | null)[];
   initial: number | null;
 }>;
@@ -936,9 +937,12 @@ const validMeshStudy = (recipe: unknown, count: number) => record(recipe) && (
 
 const validStudyOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
   record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
-    "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"])]) &&
+    "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"]),
+    ...(origin.axes === undefined ? [] : ["axes"])]) &&
   origin.schema === "math3d.study-profile/v1" &&
   (origin.meshStudy === undefined || (origin.source === "Mesh analysis" && validMeshStudy(origin.meshStudy, count))) &&
+  (origin.axes === undefined || (record(origin.axes) && exact(origin.axes, ["x", "yUnit"]) &&
+    bounded(origin.axes.x, 160) && bounded(origin.axes.yUnit, 160))) &&
   isStableDocumentId(origin.documentId) && Array.isArray(origin.ids) && integerWithin(origin.ids.length, 1, 2) &&
   origin.ids.every(objectId) && origin.ids.includes(id) && new Set(origin.ids).size === origin.ids.length &&
   isStructuralHash(origin.hash) && isStructuralHash(origin.revisionKey) && bounded(origin.sourceId, 512) &&
