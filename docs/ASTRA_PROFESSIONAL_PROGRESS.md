@@ -433,3 +433,9 @@ The four-face fixture reduces to two faces and preserves its adjacent crease, Eu
 The Function Inspector now incorporates off-grid coverage warnings from the critical-point scan when partitioning monotonicity and convexity. Disjoint suspect neighborhoods leave the intervening branch available, and a work-limited scan withholds branch evidence where coverage is unresolved. A classified interval can open the existing region integrator with the same bounds and return through the inspector's analysis history.
 
 The authored tangent fixture has no undefined grid samples and still isolates both poles, retaining the intervening sampled branches. A deliberately exhausted critical-point budget exposes a whole-range gap. The interval, critical-point, Function Inspector and Guided Graph packs passed 35 tests. The classifications remain numerical and AP-09–AP-11 retain wider multi-axis and provider qualification.
+
+## HC-33 Route comparison and reverse Graph selection
+
+The before/after route table shows physical and relative station coordinates with signed changes. Reverse selection resolves the picked preview triangle through its parent to the actual inner or outer wall, regardless of the visible wall profile. A cap has no wall station. A valid row represents the sampled peak face for that exact station and wall. The viewer states that correspondence before opening Graph.
+
+The study profile pack passed eight tests. The reverse fixture selects a non-peak outer triangle and resolves the exact existing peak row. It also checks the inner wall, cap exclusion, gaps, stale generations and comparison undo. The Electron journey now checks the reported length change. AP-20 retains continuous clearance and the wider viewport matrix.

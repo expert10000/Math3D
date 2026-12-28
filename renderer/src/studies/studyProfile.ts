@@ -4,7 +4,7 @@ import {
   type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DPointRow, type Graph2DPointSeriesDraft,
   type Graph2DPointTableStore, type Graph2DSelection,
 } from "@math3d/core";
-import type { RouteInfo } from "./flowAnalysis";
+import { routeWallStation, type RouteInfo } from "./flowAnalysis";
 
 export type StudySeries = {
   label: string;
@@ -195,9 +195,10 @@ export function tubeWallProfile(route: RouteInfo, parents: readonly number[], me
   const peak = route.samples.map((): number | null => null);
   if (parents.length !== mean.length) throw Error("Missing triangle correspondence.");
   parents.forEach((parent, i) => {
-    const j = route.station[parent];
-    if (j === undefined) throw Error("Triangle outside the source route.");
-    if (j === null || (parent < route.samples.length * route.stride) !== (wall === "Outer")) return;
+    if (route.station[parent] === undefined) throw Error("Triangle outside the source route.");
+    const station = routeWallStation(route, parent);
+    if (!station || station.wall !== wall) return;
+    const j = station.index;
     const value = mean[i];
     if (value === null || !Number.isFinite(value) || (peak[j] !== null && peak[j]! >= value)) return;
     locations[j] = i;

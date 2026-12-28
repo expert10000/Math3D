@@ -48,9 +48,11 @@ test("a repaired connection compares physical stations and retains its exact Gra
     await expect(comparison).toContainText(/Matched (outer|inner) wall · bend/);
     const length = comparison.getByRole("row").filter({ hasText: "Length (u)" });
     const lengths = await length.getByRole("cell").allTextContents();
-    const [oldLength, newLength] = lengths.map(Number);
+    const [oldLength, newLength, lengthChange] = lengths.map(Number);
     expect(oldLength).toBeGreaterThan(0);
     expect(newLength).not.toBeCloseTo(oldLength, 4);
+    expect(lengthChange).toBeCloseTo(newLength - oldLength, 3);
+    await expect(comparison.getByRole("rowheader", { name: "Relative station (%)" })).toBeVisible();
     const recorded = await comparison.innerText();
 
     const comparedWall = (await comparison.innerText()).includes("Matched inner wall") ? "Inner" : "Outer";

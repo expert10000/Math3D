@@ -63,6 +63,13 @@ type Sweep = {
 };
 export type RouteInfo = ReturnType<typeof describeRoute>;
 
+export function routeWallStation(route: RouteInfo, parentFace: number) {
+  const index = route.station[parentFace];
+  return index == null ? null : {
+    index, wall: parentFace < route.samples.length * route.stride ? "Outer" as const : "Inner" as const,
+  };
+}
+
 // The loft bridges the outer rows in order and the inner rows in reverse,
 // with an annulus at each end. Each bridge has two triangles per profile edge.
 export function describeRoute({ mesh, profile, path }: Sweep, radius: number) {

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import { BoxGeometry } from "three";
-import type { RouteInfo } from "./flowAnalysis";
+import { routeWallStation, type RouteInfo } from "./flowAnalysis";
 import { handoff, meshFingerprint, type SourceBody } from "./meshHandoff";
 import { inspectPatch, refine } from "./meshRefinement";
 import { linkedProfileEvidence, linkedProfileEvidenceCsv, linkedProfileScene, matchesProfileSource, selectedProfile, profileCursor,
@@ -54,6 +54,13 @@ test("repair comparison keeps separate physical grids and selects only a current
   expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, 2, store)?.probe).toMatchObject({ x: 5, rowId: "row_3" });
   expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 4 }, 2, store)).toBeNull();
   expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, 1, store)).toBeNull();
+  const picked = routeWallStation(route, parents[2]);
+  expect(picked).toEqual({ index: 0, wall: "Outer" });
+  expect(repaired.locations[picked!.index]).toBe(1); // The picked child is 2. The sampled peak represents the station.
+  expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, picked!.index, store)?.probe)
+    .toMatchObject({ x: 1, rowId: "row_1", y: .75 });
+  expect(routeWallStation(route, parents[8])).toEqual({ index: 0, wall: "Inner" });
+  expect(routeWallStation(route, parents[9])).toBeNull();
   expect(adapter.undo()?.source).toEqual(prior.source);
 });
 

@@ -3,7 +3,7 @@ import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { revisionState, refreshPatch } from "./studyRevision";
 import { GeometryViewerChoice } from "./StudyStrip";
 import { studyInput, studySelection, type ViewerMode } from "./studyWorkspace";
-import { remapStation, analyzePreview, flowSteps, type FlowStage, type StudyFields } from "./flowAnalysis";
+import { remapStation, analyzePreview, flowSteps, routeWallStation, type FlowStage, type StudyFields } from "./flowAnalysis";
 import { readFlow, checkSource, type FlowRecord } from "./meshFlowProject";
 import React, { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { SurfaceViewer, type CameraSyncState, type CameraFitCommand } from "../components/SurfaceViewer";
@@ -627,10 +627,14 @@ function Patch({ flow }: { flow: Flow }) {
   );
 }
 function WallPlot({ flow }: { flow: Flow }) {
-  const [wall, setWall] = useState<"Inner" | "Outer">("Outer");
+  const [wallChoice, setWall] = useState<"Inner" | "Outer" | null>(null);
   const [error, setError] = useState("");
   const report = flow.analysis?.report, route = report?.comparison?.route;
-  const station = flow.probe == null ? null : report?.comparison?.byFace[flow.probe] ?? null;
+  const pickedFace = flow.probe ?? report?.worst;
+  const picked = route && flow.output && pickedFace !== undefined
+    ? routeWallStation(route, flow.output.parents[pickedFace]) : null;
+  const wall = wallChoice ?? picked?.wall ?? "Outer";
+  const station = picked?.wall === wall ? picked.index : null;
   const profile = useMemo(() => report && route && flow.output && flow.revisionKey ?
     tubeWallProfile(route, flow.output.parents, report.mean, wall, flow.revisionKey, null) : null,
   [flow.output, flow.revisionKey, report, route, wall]);
@@ -653,14 +657,22 @@ function WallPlot({ flow }: { flow: Flow }) {
       try { flow.publishProfile!({ ...profile, initial: station, tubeStudy: recipe }); }
       catch (e) { setError((e as Error).message); }
     }}>Plot section profile in Graph</button>
-    {station != null && flow.openProfileStation && <button type="button" onClick={() => {
-      const opened = flow.openProfileStation!({ ...profile, initial: station, tubeStudy: recipe }, station);
-      setError(opened ? "" : "Plot this wall profile to link its stations in Graph.");
+    {picked && flow.openProfileStation && flow.output && route && report && <button type="button" onClick={() => {
+      const current = picked.wall === wall ? profile
+        : tubeWallProfile(route, flow.output!.parents, report.mean, picked.wall, profile.revisionKey, picked.index);
+      if (current.locations[picked.index] == null) {
+        setError(`No sampled curvature is available at this ${picked.wall.toLowerCase()} wall station.`);
+        return;
+      }
+      const opened = flow.openProfileStation!({ ...current, initial: picked.index, tubeStudy: recipe }, picked.index);
+      setError(opened ? "" : `Plot the ${picked.wall.toLowerCase()} wall profile to link this station in Graph.`);
     }}>Show station in Graph</button>}
+    {picked && <small>The Graph row represents the sampled peak face on the selected triangle's {picked.wall.toLowerCase()} wall and station.</small>}
     {comparison?.previousWall && flow.output && route && report && <button type="button" onClick={() => {
       try {
         const history = comparison.previousWall!;
-        const current = tubeWallProfile(route, flow.output!.parents, report.mean, repairWall, profile.revisionKey, station);
+        const current = tubeWallProfile(route, flow.output!.parents, report.mean, repairWall, profile.revisionKey,
+          picked?.wall === repairWall ? picked.index : comparison.repaired.station);
         const before = { axis: current.axis, unit: current.unit, x: history.x,
           series: [{ label: `${repairWall} wall before repair · r${comparison.previous.revision}`, color: "#a5532a", values: history.values }] };
         setWall(repairWall);
@@ -675,19 +687,22 @@ function WallPlot({ flow }: { flow: Flow }) {
 function RepairComparison({ comparison }: { comparison: RouteRepairComparison }) {
   const { previous, repaired } = comparison;
   const rows = [
-    ["Source face", previous.parent, repaired.parent],
-    ["Physical s (u)", fmt(previous.distance), fmt(repaired.distance)],
-    ["Length (u)", fmt(previous.length), fmt(repaired.length)],
-    ["Centerline κ (u⁻¹)", fmt(previous.curvature), fmt(repaired.curvature)],
-    ["Face |H| (u⁻¹)", previous.mean === null ? "—" : fmt(previous.mean), repaired.mean === null ? "—" : fmt(repaired.mean)],
-  ];
+    ["Source face", previous.parent, repaired.parent, null],
+    ["Physical s (u)", previous.distance, repaired.distance, repaired.distance - previous.distance],
+    ["Relative station (%)", 100 * previous.distance / previous.length, 100 * repaired.distance / repaired.length,
+      100 * (repaired.distance / repaired.length - previous.distance / previous.length)],
+    ["Length (u)", previous.length, repaired.length, repaired.length - previous.length],
+    ["Centerline κ (u⁻¹)", previous.curvature, repaired.curvature, repaired.curvature - previous.curvature],
+    ["Face |H| (u⁻¹)", previous.mean, repaired.mean, previous.mean === null || repaired.mean === null ? null : repaired.mean - previous.mean],
+  ] as const;
   return <section data-testid="route-repair-comparison" aria-label="Repair comparison">
     <h3>Repair comparison</h3>
     <p>Matched {repaired.wall} wall · {repaired.region}. Stations were paired by normalized distance within the same region.</p>
     <table><thead><tr><th scope="col">Measure</th><th scope="col" title={previous.id}>Before repair · r{previous.revision}</th>
-      <th scope="col" title={repaired.id}>Repaired · r{repaired.revision}</th></tr></thead>
-      <tbody>{rows.map(([label, before, after]) => <tr key={label}>
-        <th scope="row">{label}</th><td>{before}</td><td>{after}</td>
+      <th scope="col" title={repaired.id}>Repaired · r{repaired.revision}</th><th scope="col">Change</th></tr></thead>
+      <tbody>{rows.map(([label, before, after, change]) => <tr key={label}>
+        <th scope="row">{label}</th><td>{before === null ? "—" : fmt(before)}</td>
+        <td>{after === null ? "—" : fmt(after)}</td><td>{change === null ? "—" : fmt(change)}</td>
       </tr>)}</tbody>
     </table>
   </section>;

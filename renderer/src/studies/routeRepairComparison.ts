@@ -1,4 +1,4 @@
-import { analyzePreview, type RefinedMesh } from "./flowAnalysis";
+import { analyzePreview, routeWallStation, type RefinedMesh } from "./flowAnalysis";
 import { meshFingerprint, type Handoff } from "./meshHandoff";
 
 type RouteReading = {
@@ -15,12 +15,13 @@ export function routeRepairReading(source: Handoff, output: RefinedMesh, face: n
   const { route } = source;
   if (!route || route.fingerprint !== source.fingerprint) return null;
   const parent = output.parents[face];
-  const station = route.station[parent];
-  if (station == null) return null;
+  const match = routeWallStation(route, parent);
+  if (!match) return null;
+  const { index: station, wall } = match;
   const section = route.samples[station];
   return {
     id: source.id, revision: source.revision, fingerprint: source.fingerprint, previewFingerprint: meshFingerprint(output.mesh),
-    face, parent, station, wall: parent < route.samples.length * route.stride ? "outer" : "inner",
+    face, parent, station, wall: wall === "Outer" ? "outer" : "inner",
     region: section.bend ? "bend" : "straight", distance: section.s, length: route.length,
     curvature: section.kappa, mean: report.mean[face] ?? null,
   };
