@@ -6,7 +6,7 @@ import type { Graph2DDocument } from "./graph2dDocument";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
 import type { ScientificSourceGeneration } from "./scientificJobs";
 
-export const GRAPH2D_INTERVAL_ALGORITHM_VERSION = "1" as const;
+export const GRAPH2D_INTERVAL_ALGORITHM_VERSION = "2" as const;
 export const GRAPH2D_INTERVAL_GRID_CELLS = 256;
 export type Graph2DIntervalSign = "positive" | "negative" | "zero" | "unknown";
 export type Graph2DIntervalBoundary = "view" | "domain" | "critical" | "invalid-sample";
@@ -61,10 +61,12 @@ export const analyzeGraph2DIntervals = (input: Readonly<{
     algorithmVersion: GRAPH2D_INTERVAL_ALGORITHM_VERSION }).slice(7);
   const partitions: Graph2DIntervalPartition[] = [];
   let invalidSamples = 0;
-  let status: Graph2DIntervalAnalysis["status"] = interval.min < interval.max ? "complete" : "unavailable";
+  let status: Graph2DIntervalAnalysis["status"] = interval.min < interval.max &&
+    Number.isFinite(interval.max - interval.min) ? "complete" : "unavailable";
   if (status === "complete") {
     const critical = input.criticalPoints && input.criticalPoints.objectId === object.id &&
       input.criticalPoints.interval.min === interval.min && input.criticalPoints.interval.max === interval.max &&
+      input.criticalPoints.publication.provenance.source.documentId === source.documentId &&
       input.criticalPoints.publication.provenance.source.structuralHash === source.structuralHash &&
       input.criticalPoints.publication.provenance.source.revision === source.revision
       ? input.criticalPoints : analyzeGraph2DCriticalPoints({ document: input.document, objectId: object.id, interval });
@@ -76,11 +78,12 @@ export const analyzeGraph2DIntervals = (input: Readonly<{
       { x: interval.min, kind: interval.min === object.domain.min ? "domain" : "view" },
       { x: interval.max, kind: interval.max === object.domain.max ? "domain" : "view" },
     ];
-    for (const candidate of critical.candidates) if (candidate.kind !== "zero" &&
-      candidate.x > interval.min && candidate.x < interval.max) cuts.push({ x: candidate.x, kind: "critical" });
+    const unresolved = critical.unresolvedIntervals.filter(item =>
+      item.reason === "undefined" || item.reason === "discontinuity" || item.reason === "work-limit" || item.reason === "multiple")
+      .map(({ min, max }) => ({ min, max }));
     const invalid: number[] = [];
     for (let index = 0; index <= GRAPH2D_INTERVAL_GRID_CELLS; index += 1) {
-      const x = interval.min + (interval.max - interval.min) * index / GRAPH2D_INTERVAL_GRID_CELLS;
+      const x = index === GRAPH2D_INTERVAL_GRID_CELLS ? interval.max : interval.min + step * index;
       if (sample(x).ok) continue;
       invalidSamples += 1;
       invalid.push(index);
@@ -88,16 +91,27 @@ export const analyzeGraph2DIntervals = (input: Readonly<{
     for (let index = 0; index < invalid.length;) {
       let end = index;
       while (end + 1 < invalid.length && invalid[end + 1] === invalid[end]! + 1) end += 1;
-      cuts.push({ x: Math.max(interval.min, interval.min + (invalid[index]! - 0.5) * step), kind: "invalid-sample" },
-        { x: Math.min(interval.max, interval.min + (invalid[end]! + 0.5) * step), kind: "invalid-sample" });
+      unresolved.push({ min: Math.max(interval.min, interval.min + (invalid[index]! - 0.5) * step),
+        max: Math.min(interval.max, interval.min + (invalid[end]! + 0.5) * step) });
       index = end + 1;
     }
+    const gaps: { min: number; max: number }[] = [];
+    for (const item of unresolved.sort((a, b) => a.min - b.min || a.max - b.max)) {
+      if (item.min >= item.max) continue;
+      const prior = gaps.at(-1);
+      if (prior && item.min <= prior.max) prior.max = Math.max(prior.max, item.max);
+      else gaps.push(item);
+    }
+    if (gaps.length) status = "incomplete";
+    for (const gap of gaps) cuts.push({ x: gap.min, kind: "invalid-sample" }, { x: gap.max, kind: "invalid-sample" });
+    for (const candidate of critical.candidates) if (candidate.kind !== "zero" &&
+      candidate.x > interval.min && candidate.x < interval.max &&
+      !gaps.some(gap => gap.min <= candidate.x && candidate.x <= gap.max)) cuts.push({ x: candidate.x, kind: "critical" });
     cuts.sort((a, b) => a.x - b.x);
-    const ordered = cuts.filter((cut, index) => index === 0 || cut.x - cuts[index - 1]!.x >
-      Math.max(1e-12, step * 1e-6));
+    const ordered = cuts.filter((cut, index) => index === 0 || cut.x !== cuts[index - 1]!.x);
     for (let index = 0; index < ordered.length - 1; index += 1) {
       const left = ordered[index]!, right = ordered[index + 1]!;
-      const invalidNeighborhood = left.kind === "invalid-sample" && right.kind === "invalid-sample";
+      const invalidNeighborhood = gaps.some(gap => gap.min < right.x && gap.max > left.x);
       const positions = [0.25, 0.5, 0.75].map((fraction) => left.x + (right.x - left.x) * fraction);
       const valid = !invalidNeighborhood && positions.every((x) => sample(x).ok);
       const derivative = (order: 1 | 2) => valid ? uniqueSign(positions.map((x) => {
@@ -114,7 +128,8 @@ export const analyzeGraph2DIntervals = (input: Readonly<{
         confidence: monotonicity === "unknown" || concavity === "unknown" ? "unknown" : "numerical" });
     }
   }
-  const publication = createAnalysisResultEnvelope({ resultId, status: status === "unavailable" ? "unsupported" : "numerical",
+  const publication = createAnalysisResultEnvelope({ resultId, status: status === "unavailable" ? "unsupported" :
+    status === "incomplete" ? "heuristic" : "numerical",
     provenance: { source, operation: { type: "graph2d.intervals", algorithm: "critical-cuts-and-multi-probe-signs",
       algorithmVersion: GRAPH2D_INTERVAL_ALGORITHM_VERSION,
       parameters: { objectId: object.id, interval, gridCells: GRAPH2D_INTERVAL_GRID_CELLS } },
@@ -122,7 +137,7 @@ export const analyzeGraph2DIntervals = (input: Readonly<{
       engine: { name: "math3d-core", version: GRAPH2D_INTERVAL_ALGORITHM_VERSION }, elapsedMs: Math.max(0, Date.now() - started) },
     summary: { interval, partitionCount: partitions.length, invalidSamples, status },
     warnings: ["Interval signs are numerical samples, not proofs; narrow changes may be missed.",
-      ...(status === "incomplete" ? ["Critical point scan reached its work limit."] : [])],
+      ...(status === "incomplete" ? ["Some intervals remain unresolved in the bounded scan."] : [])],
     diagnostics: invalidSamples ? [{ code: "invalid-samples", severity: "warning",
       message: `${invalidSamples} undefined samples isolated as unknown intervals.` }] : [], artifacts: [] });
   return { objectId: object.id, resultId, source, interval, partitions, invalidSamples, status, publication };

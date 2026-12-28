@@ -427,3 +427,9 @@ The focused study and topology run passed 35 tests across three files. The Elect
 The existing Guided planar simplification accepts a consistently wound interior fan of 3–12 triangles with a strictly convex rim. It compares rim-anchored triangulations by minimum angle and excludes diagonals already used elsewhere in the mesh. It verifies local coplanarity and affine UVs and supplied normals, retains the rim and adjacent faces, and records the complete source and replacement face groups. The preview measures bidirectional distance at patch vertices and triangle centroids.
 
 The four-face fixture reduces to two faces and preserves its adjacent crease, Euler characteristic, boundary, area and UVs. The minimum angle increases and each sampled drift is below 10⁻¹² scene units. The focused run passed 38 tests across two files. AP-06 remains partial for general nonplanar remeshing and larger feature networks.
+
+## HC-32 Graph interval branches
+
+The Function Inspector now incorporates off-grid coverage warnings from the critical-point scan when partitioning monotonicity and convexity. Disjoint suspect neighborhoods leave the intervening branch available, and a work-limited scan withholds branch evidence where coverage is unresolved. A classified interval can open the existing region integrator with the same bounds and return through the inspector's analysis history.
+
+The authored tangent fixture has no undefined grid samples and still isolates both poles, retaining the intervening sampled branches. A deliberately exhausted critical-point budget exposes a whole-range gap. The interval, critical-point, Function Inspector and Guided Graph packs passed 35 tests. The classifications remain numerical and AP-09–AP-11 retain wider multi-axis and provider qualification.
