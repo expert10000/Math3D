@@ -192,6 +192,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       slice: "triangle-plane intersections", solid: "indexed shell validity", path: "edge path and heat distance",
       volume: "section quadrature and oriented shell volume" };
     const warnings = [solid?.reason, distance?.reason, ...(distance?.rows.map(row => row.warning) ?? []),
+      distance?.rows.some(row => row.outside) ? "Some heat distance estimates fall outside their chord and edge bounds." : null,
       edit?.risky ? "The edit preview did not pass its save checks." : null,
       quality && quality.count < faces ? "Unreliable or boundary curvature estimates are masked." : null]
       .filter((warning): warning is string => !!warning);
@@ -201,6 +202,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       method: methods[result.stage], coordinateFrame: "coordinates of the input mesh buffers",
       units: { length: "scene-unit", angle: "deg", area: "scene-unit²", volume: "scene-unit³" },
       settings: { ...settings, selectedFace: face }, warnings, elapsedMs: job.elapsedMs,
+      ...(measurement?.qualification && { tolerance: { relative: measurement.qualification.residualLimit } }),
       coverage: { vertices, faces, faceBudget: 50000, vertexBudget: 150000,
         ...(issues && { findings: issues.reduce((count, item) => count + item.total, 0),
           listedFindings: issues.reduce((count, item) => count + item.items.length, 0) }),
@@ -310,6 +312,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         ["Heat estimate (u)", readout(measurement.heat)], ["Heat residual", readout(measurement.heatResidual, 3)],
         ["Poisson residual", readout(measurement.poissonResidual, 3)]]} />
       {measurement.warning && <div role="status">Heat estimate unavailable. {measurement.warning}</div>}
+      {measurement.qualification && <small>{measurement.qualification.operation} · {measurement.usedFaces} resolved heat gradients ·
+        {" "}{measurement.flatFaces} below the relative gradient floor.</small>}
       {distance.reason && <div role="status">{distance.reason}</div>}
       {!!measurement.outside && <div role="alert">{measurement.outside} heat estimates fall outside chord and edge bounds.</div>}
       {measurement.edge != null && <ProfilePlot profile={distance.profile} index={index} onPick={setStation}

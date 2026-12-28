@@ -172,8 +172,8 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshHarmonic" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
-    if(head==="M3DMeshDistance" && data && typeof data==="object" && "method" in data)
-      return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
+    if(head==="M3DMeshDistance" && data && typeof data==="object" && "method" in data && "qualification" in data)
+      return result(data,{method:data.method,convention:planeCommands.get(head)![3],qualification:data.qualification});
     if(head==="M3DMeshContour" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshAreaProfile" && data && typeof data==="object" && "method" in data)

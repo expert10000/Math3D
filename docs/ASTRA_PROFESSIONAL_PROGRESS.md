@@ -445,3 +445,9 @@ The study profile pack passed eight tests. The reverse fixture selects a non-pea
 The spline preset editor retains its in-session undo and redo with the owning native adapter when Definition unmounts. Reopening Definition checks the saved history against the current spline shape. A Smooth Curves study evaluates an incoming off-grid parameter separately, puts its marker in the viewport, and allows return to the exact full Analysis probe. The exported station grid and field integration still use the chosen fixed sampling grid. Recorded paths can also return to the Full probe while keeping Guided measurements on original vertices.
 
 The Curves study, spline and distance trim run passed 21 tests across three files. The added analytic probes verify actual coordinates and curvature between stations and refuse an excluded endpoint. The desktop scenarios now exercise a 0.731 round trip and undo/redo after leaving the spline editor. Project-wide editing history for arbitrary authoring operations remains broader than this preset workflow.
+
+## HC-35 Native Mesh distance command and Guided evidence
+
+`M3DMeshDistance[positions, indices, {source, target, timeFactor}]` and Guided Mesh now publish the same solver qualification. It records the boundary and gauge, binary64 precision, coordinate units, residual and heat-mass acceptance limits, gradient floor and iteration cap. Guided convergence retains the mesh checksum, actual iterations and used or masked gradient counts per level. Failed heat calculations retain the reason alongside available edge evidence.
+
+The focused unit command passed 14 tests across three files, including equality of the native command and Guided result for identical indexed inputs. The separate bundled CLI passed the right-triangle receipt under `test-results/hc35-cli/`. Its evidence carries the same qualification and both residuals satisfy the recorded limit. The wider AP-19 command and provider matrix remains open.

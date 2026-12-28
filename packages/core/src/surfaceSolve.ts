@@ -1,5 +1,8 @@
 import type { Surface } from "./meshPath";
 
+export const SURFACE_SOLVE_RESIDUAL_LIMIT = 1e-9;
+export const SURFACE_SOLVE_ITERATION_LIMIT = 4096;
+
 // Apply K (or K + alpha M) without forming a dense matrix. Restrict all
 // dot products to free entries. Dirichlet data enter through the initial residual.
 export function solveSurface(
@@ -54,7 +57,7 @@ export function solveSurface(
     rz = 0,
     iterations = 0;
   const history = [scale ? 1 : 0];
-  const limit = Math.min(4096, Math.max(32, 4 * free.length));
+  const limit = Math.min(SURFACE_SOLVE_ITERATION_LIMIT, Math.max(32, 4 * free.length));
   while (norm > 1e-10 && iterations < limit) {
     signal?.throwIfAborted();
     for (const i of free) z[i] = r[i] / diag[i];
@@ -81,7 +84,7 @@ export function solveSurface(
   const relative = refresh() / (scale || 1);
   if (
     !Number.isFinite(relative) ||
-    relative > 1e-9 ||
+    relative > SURFACE_SOLVE_RESIDUAL_LIMIT ||
     active.some((i) => !Number.isFinite(x[i]) || !Number.isFinite(ax[i]))
   )
     throw Error("Surface solve did not converge");

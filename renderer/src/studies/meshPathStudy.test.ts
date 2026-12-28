@@ -1,9 +1,22 @@
 import { expect, test } from "vitest";
+import { runLanguageCommand } from "@math3d/core";
 import { runMeshStudy } from "./meshStudyModel";
 
 const source = { label: "unit square", positions: Float32Array.of(0,0,0, 1,0,0, 1,1,0, 0,1,0),
   indices: Uint32Array.of(0,1,2, 0,2,3) };
 const request = { source, stage: "path" as const, start: 1, end: 3, factor: 1, levels: 0 };
+
+test("matches Guided distance values and qualification to the native command on identical indexed input", () => {
+  const command = runLanguageCommand("M3DMeshDistance[{0,0,0,1,0,0,1,1,0,0,1,0},{0,1,2,0,2,3},{1,3,1}]");
+  const result = runMeshStudy(request);
+  if (result.stage !== "path" || command.kind !== "Scientific") throw Error();
+  const { rows: [row] } = result;
+  expect(command.data).toMatchObject({ method: row.method, meshChecksum: row.checksum,
+    targetEstimate: row.heat, targetEdge: row.edge, targetChord: row.chord, qualification: row.qualification,
+    heatResidual: row.heatResidual, poissonResidual: row.poissonResidual, heatIterations: row.heatIterations,
+    poissonIterations: row.poissonIterations, flatFaces: row.flatFaces, usedFaces: row.usedFaces, total: row.heatMass });
+  expect(command.evidence).toMatchObject({ qualification: { operation: "M3DMeshDistance", residualLimit: 1e-9 } });
+});
 test("the native shortest edge route and the heat field share actual vertex stations", () => {
   const result = runMeshStudy(request);
   if (result.stage !== "path") throw Error();
