@@ -7,7 +7,7 @@ import { ProfilePlot, readout } from "./ProfilePlot";
 import type { EdgePathTransfer } from "./meshPathStudy";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { LinkedProfile, StudyProfile } from "./studyProfile";
-import { sha256Checksum, structuralHash, type Graph2DMeshStudyRecipe } from "@math3d/core";
+import { qualifyClosedMeshVolume, sha256Checksum, structuralHash, type Graph2DMeshStudyRecipe } from "@math3d/core";
 import { useStudyJob } from "./useStudyJob";
 import { studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
 
@@ -171,6 +171,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       locations, initial: initial < 0 ? null : initial });
   }
   const { source: _source, ...settings } = request ?? { source: null };
+  const volumeQualification = volume && qualifyClosedMeshVolume(volume);
   const report = result && {
     mesh: mesh?.label, fingerprint: result.fingerprint, vertices, faces, settings,
     face: result.stage === "issues" ? issueFace ?? null : face,
@@ -184,7 +185,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       uvStatus: edit.uvStatus, windingRisk: edit.windingRisk, cap: edit.cap, refinementDrift: edit.refinementDrift,
       simplification: edit.simplified, vertexSplit: edit.vertexSplit, shellRemoval: edit.shellRemoval }),
     ...(slice && { slice, pathIndex }), ...(solid && { solidResult: evidence, reason: solid.reason }),
-    ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
+    ...(volume && { volume, slabIndex: station, qualification: "diagnostic only", volumeQualification }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
       vertexIds: route?.ids, pathMethod: route?.method, reason: distance.reason }),
   };
@@ -199,12 +200,14 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     const warnings = [solid?.reason, distance?.reason, ...(distance?.rows.map(row => row.warning) ?? []),
       distance?.rows.some(row => row.outside) ? "Some heat distance estimates fall outside their chord and edge bounds." : null,
       edit?.risky ? "The edit preview did not pass its save checks." : null,
+      volumeQualification?.midpointStatus === "withheld" ? "The midpoint estimate is withheld because the section coverage or shell is unresolved." : null,
       quality && quality.count < faces ? "Unreliable or boundary curvature estimates are masked." : null]
       .filter((warning): warning is string => !!warning);
     return {
       source: studySnapshotSource(`mesh:${result.fingerprint}`, fingerprint),
       status: warnings.length || evidence?.status === "unresolved" ? "heuristic" : "numerical",
-      method: methods[result.stage], coordinateFrame: "coordinates of the input mesh buffers",
+      method: volumeQualification?.method ?? methods[result.stage],
+      coordinateFrame: volumeQualification?.coordinateFrame ?? "coordinates of the input mesh buffers",
       units: { length: "scene-unit", angle: "deg", area: "scene-unit²", volume: "scene-unit³" },
       settings: { ...settings, selectedFace: result.stage === "issues" ? issueFace ?? null : face }, warnings, elapsedMs: job.elapsedMs,
       ...(measurement?.qualification && { tolerance: { relative: measurement.qualification.residualLimit } }),
@@ -218,7 +221,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         ...(edit?.shellRemoval && { shellRemoval: edit.shellRemoval }),
         ...(slice && { paths: slice.paths.length, branched: slice.branched, coplanar: slice.coplanar }),
         ...(evidence && { solidStatus: evidence.status, unresolved: evidence.uncertain, containmentTests: evidence.probeTests }),
-        ...(distance && { computedLevels: distance.rows.length }), ...(volume && { slabCount: volume.rows.length }) },
+        ...(distance && { computedLevels: distance.rows.length }),
+        ...(volume && volumeQualification && { slabCount: volume.rows.length, volumeQualification }) },
     };
   } : undefined;
   return <StudyDialog module="Mesh" title="Mesh inspection" steps={steps} index={step} change={change}

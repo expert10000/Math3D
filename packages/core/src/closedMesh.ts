@@ -208,3 +208,20 @@ export function closedMeshVolume(mesh: SliceMesh, normal: SectionVector, slabs: 
     relativeDifference: volume === null || shell.volume === null ? null : Math.abs(volume-shell.volume)/shell.volume };
 }
 export type ClosedMeshVolume = ReturnType<typeof closedMeshVolume>;
+
+/** Shared command and viewer qualification. Keep archived volume payloads unchanged. */
+export function qualifyClosedMeshVolume(report: ClosedMeshVolume) {
+  return {
+    operation: "M3DClosedMeshVolume",
+    method: report.method,
+    precision: "binary64",
+    coordinateFrame: "offsets from the first indexed vertex along a unit normal",
+    lengthUnit: "scene-unit",
+    volumeUnit: "scene-unit³",
+    requestedSlabs: report.slabs,
+    resolvedSlabs: report.rows.filter(row => row.contribution !== null && Number.isFinite(row.contribution) && row.contribution >= 0).length,
+    shellStatus: report.shell.volume === null ? "withheld" : "oriented",
+    midpointStatus: report.volume === null ? "withheld" : "numerical",
+    selfIntersectionsChecked: false,
+  } as const;
+}

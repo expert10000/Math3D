@@ -1,4 +1,5 @@
 import { planeCommands, planeCommand } from "./planeCommands";
+import { qualifyClosedMeshVolume } from "./closedMesh";
 import { ringSliceStudy } from "./ringSlices";
 import * as sections from "./sectionAnalysis";
 import * as journeys from "./journeyStudies";
@@ -192,7 +193,10 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
         convention: "zero-based faces and components, bounded search, no solid certification",
       });
     }
-    return { ...result(data, head === "M3DMeshGeometry" ? { convention: "zero-based faces; bounded nonadjacent numerical search; no solid certification" } : head === "M3DClosedMeshVolume" ? { convention: "unit normal, offset relative to mesh origin; zero-based indices; self-intersections not checked" } : { segments: 32, convention: "unit normal, signed distance" }),
+    if (head === "M3DClosedMeshVolume" && data && typeof data === "object" && "shell" in data && "method" in data && data.method === "oriented-shell-midpoint/1")
+      return result(data, { method: data.method, qualification: qualifyClosedMeshVolume(data),
+        convention: "unit normal, offset relative to mesh origin; zero-based indices; self-intersections not checked" });
+    return { ...result(data, head === "M3DMeshGeometry" ? { convention: "zero-based faces; bounded nonadjacent numerical search; no solid certification" } : { segments: 32, convention: "unit normal, signed distance" }),
       ...(Array.isArray(data) ? { display: data.length + (head==="M3DSectionSweep" ? " plane samples" : " contour paths") } : {}) };
   }
   switch (head) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closedMeshVolume, exampleBox, inspectShell, runLanguageCommand } from "@math3d/core";
+import { closedMeshVolume, exampleBox, inspectShell, qualifyClosedMeshVolume, runLanguageCommand } from "@math3d/core";
+import { runMeshStudy } from "../studies/meshStudyModel";
 describe("closed triangular shell", () => {
   it("MK-N147/148 detects boundary, bad winding, non-manifold and invalid indices", () => {
     const b = exampleBox();
@@ -36,5 +37,19 @@ describe("closed triangular shell", () => {
     const b=exampleBox();
     const cmd=`M3DClosedMeshVolume[{${b.positions}},{${b.indices}},{0,0,1},32]`;
     expect(runLanguageCommand(cmd)).toMatchObject({kind:"Scientific",data:{shell:{volume:24},volume:24}});
+  });
+  it.each([true, false])("shares Guided and native qualification with a closed source of %s", closed => {
+    const box = exampleBox();
+    const indices = closed ? box.indices : box.indices.slice(3);
+    const source = { label: "Indexed source", positions: Float32Array.from(box.positions), indices: Uint32Array.from(indices) };
+    const guided = runMeshStudy({ stage: "volume", source, axis: "z", slabs: 16 });
+    if (guided.stage !== "volume") throw Error("Missing Guided section result");
+    const native = runLanguageCommand(`M3DClosedMeshVolume[{${box.positions}},{${indices}},{0,0,1},16]`);
+    expect(native).toMatchObject({ kind: "Scientific", data: guided.volume, evidence: {
+      method: guided.volume.method, qualification: qualifyClosedMeshVolume(guided.volume),
+    } });
+    expect(qualifyClosedMeshVolume(guided.volume)).toMatchObject({ requestedSlabs: 16,
+      resolvedSlabs: closed ? 16 : 0, midpointStatus: closed ? "numerical" : "withheld", selfIntersectionsChecked: false,
+    });
   });
 });
