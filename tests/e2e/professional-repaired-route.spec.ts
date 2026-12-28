@@ -48,9 +48,11 @@ test("a repaired connection compares physical stations and retains its exact Gra
     await expect(comparison).toContainText(/Matched (outer|inner) wall · bend/);
     const length = comparison.getByRole("row").filter({ hasText: "Length (u)" });
     const lengths = await length.getByRole("cell").allTextContents();
-    const [oldLength, newLength] = lengths.map(Number);
+    const [oldLength, newLength, lengthChange] = lengths.map(Number);
     expect(oldLength).toBeGreaterThan(0);
     expect(newLength).not.toBeCloseTo(oldLength, 4);
+    expect(lengthChange).toBeCloseTo(newLength - oldLength, 3);
+    await expect(comparison.getByRole("rowheader", { name: "Relative station (%)" })).toBeVisible();
     const recorded = await comparison.innerText();
 
     const comparedWall = (await comparison.innerText()).includes("Matched inner wall") ? "Inner" : "Outer";
@@ -58,6 +60,22 @@ test("a repaired connection compares physical stations and retains its exact Gra
     await expect(page.getByRole("button", { name: new RegExp(`Select ${comparedWall} wall before repair`) }).first()).toBeVisible();
     const link = page.getByTestId("study-profile-return");
     const firstReading = await link.getByRole("status").innerText();
+    await link.getByRole("button", { name: "Open profile in Kernel Lab" }).click();
+    const notebook = page.getByRole("region", { name: "Linked Graph profile" });
+    await expect(notebook.getByRole("rowheader", { name: /before repair.*historical grid/ })).toBeVisible();
+    await expect(notebook).toContainText("independent station grid");
+    await page.evaluate(() => {
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download !== "linked-study-profile.json") return click.call(this);
+        HTMLAnchorElement.prototype.click = click;
+        void fetch(this.href).then(response => response.text()).then(text => sessionStorage.setItem("repaired-route-report", text));
+      };
+    });
+    await notebook.getByRole("button", { name: "Download profile evidence" }).click();
+    await page.waitForFunction(() => sessionStorage.getItem("repaired-route-report"));
+    const archive = await page.evaluate(() => sessionStorage.getItem("repaired-route-report")!);
+    await notebook.getByRole("button", { name: "Return to Graph" }).click();
     await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
     await expect(comparison).toHaveText(recorded, { useInnerText: true });
     const routeProfile = analysis.getByTestId("route-profile");
@@ -72,15 +90,25 @@ test("a repaired connection compares physical stations and retains its exact Gra
 
     await page.getByTestId("projects-toggle").click();
     const projects = page.getByTestId("project-explorer-panel");
-    await projects.getByTestId("project-new-geometry-mesh").click();
+    await projects.getByTestId("project-new").click();
     await projects.getByTestId("project-title").fill("Repaired route evidence");
     await projects.getByTestId("project-save").click();
     await expect(projects.getByTestId("project-message")).toContainText("Saved");
+    await page.context().setOffline(true);
     await page.reload();
     await openLastSavedProject(page);
     await page.getByTestId("workspace-nav-geometry").click();
     await page.getByRole("button", { name: "Resume Mesh analysis", exact: true }).click();
     await expect(comparison).toHaveText(recorded, { useInnerText: true });
+    await page.getByTestId("workspace-nav-graphs").click();
+    await link.getByRole("button", { name: "Open profile in Kernel Lab" }).click();
+    await expect(notebook.getByRole("rowheader", { name: /before repair.*historical grid/ })).toBeVisible();
+    const lab = page.getByRole("region", { name: "Kernel Lab workspace" });
+    await lab.getByLabel("Open profile evidence").setInputFiles({ name: "route-comparison.json", mimeType: "application/json",
+      buffer: Buffer.from(archive) });
+    const snapshot = lab.getByRole("region", { name: "Offline profile snapshot" });
+    await expect(snapshot.getByRole("rowheader", { name: /before repair.*historical grid/ })).toBeVisible();
+    await expect(snapshot).toContainText("independent station grid");
   } finally {
     await closeSurfaceApp(ctx);
   }

@@ -53,12 +53,12 @@ test("GGL06 all gallery scenes preserve portable source and match real worker ge
       worker.onerror=()=>{clearTimeout(timeout);worker.terminate();reject(new Error("Gallery worker failed"));};worker.postMessage({jobId:"gallery-oracle",request});
     }),{url,request});
     comparePortable(actual,sampleGraph2DScene(request),preset.id);
-    await page.getByTestId("main-viewer").screenshot({path:`output/graph2d-gallery/${info.project.name}-${preset.id}.png`});
+    await page.getByTestId("main-viewer").screenshot({path:info.outputPath(`${info.project.name}-${preset.id}.png`)});
   }
-  await page.getByTestId("graph-gallery-open").click();await page.screenshot({path:`output/graph2d-gallery/${info.project.name}-gallery.png`});
+  await page.getByTestId("graph-gallery-open").click();await page.screenshot({path:info.outputPath(`${info.project.name}-gallery.png`)});
   await page.setViewportSize({width:390,height:740});await expect.poll(async()=>(await workerState(page)).active).toBe(0);
   expect(await gallery.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-  await page.screenshot({path:`output/graph2d-gallery/${info.project.name}-narrow.png`});
+  await page.screenshot({path:info.outputPath(`${info.project.name}-narrow.png`)});
   await page.context().setOffline(true);await gallery.getByRole("button",{name:"All scenes",exact:true}).click();
   await expect(gallery.locator("article")).toHaveCount(getGraph2DPresetCatalog().entries.length);
   await page.keyboard.press("Escape");await expect.poll(async()=>(await workerState(page)).active).toBe(0);

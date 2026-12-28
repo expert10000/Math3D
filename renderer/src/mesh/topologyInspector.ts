@@ -37,6 +37,13 @@ export type MeshTopologyNonManifoldEdge = Readonly<{
   incidentPositions: Float32Array;
 }>;
 
+type MeshTopologyIssueExamples = Readonly<{
+  duplicateFaces: readonly number[];
+  windingEdges: readonly { vertices: readonly [number, number]; faces: readonly number[] }[];
+  nonManifoldVertices: readonly { vertex: number; faces: readonly number[]; incidentCount: number }[];
+  boundaryFaces: readonly (number | null)[];
+}>;
+
 const NON_MANIFOLD_EDGE_LIMIT = 32;
 const INCIDENT_TRIANGLE_LIMIT = 8;
 
@@ -70,6 +77,7 @@ export type MeshTopologyInspectorDetails = {
   readonly faceAdjacencyRows: readonly MeshTopologyListRow[];
   readonly edgeIncidenceRows: readonly MeshTopologyListRow[];
   readonly boundaryLoops: readonly MeshTopologyBoundaryLoop[];
+  readonly issueExamples?: MeshTopologyIssueExamples;
   readonly flags: readonly MeshTopologyFlag[];
 };
 
@@ -77,6 +85,7 @@ export type MeshTopologyInspectorOptions = {
   readonly rowLimit?: number;
   readonly itemLimit?: number;
   readonly includeNonManifoldEdgeExamples?: boolean;
+  readonly includeIssueExamples?: boolean;
 };
 
 type Tri = readonly [number, number, number];
@@ -298,7 +307,7 @@ export const computeMeshTopologyInspector = (
   const rowLimit = Math.max(4, Math.floor(options.rowLimit ?? 18));
   const itemLimit = Math.max(4, Math.floor(options.itemLimit ?? 12));
   const vertexCount = Math.floor(mesh.positions.length / 3);
-  const sourceFaceOrdinals: number[] | undefined = options.includeNonManifoldEdgeExamples ? [] : undefined;
+  const sourceFaceOrdinals: number[] | undefined = options.includeNonManifoldEdgeExamples || options.includeIssueExamples ? [] : undefined;
   const triangles = readTriangles(mesh, sourceFaceOrdinals);
   const faceCount = triangles.length;
   const vertexNeighbors = Array.from({ length: vertexCount }, () => new Set<number>());
@@ -308,6 +317,7 @@ export const computeMeshTopologyInspector = (
   const faceEdges: string[][] = [];
   const edgeMap = new Map<string, EdgeRecord>();
   const faceKeys = new Set<string>();
+  const duplicateFaces: number[] = [];
   let duplicateFaceCount = 0;
 
   const linkEdge = (faceIndex: number, from: number, to: number): string => {
@@ -328,7 +338,11 @@ export const computeMeshTopologyInspector = (
 
   triangles.forEach(([a, b, c], faceIndex) => {
     const key = [a, b, c].sort((x, y) => x - y).join("/");
-    if (faceKeys.has(key)) duplicateFaceCount++;
+    if (faceKeys.has(key)) {
+      duplicateFaceCount++;
+      if (options.includeIssueExamples && duplicateFaces.length < rowLimit)
+        duplicateFaces.push(sourceFaceOrdinals![faceIndex]);
+    }
     faceKeys.add(key);
     vertexNeighbors[a]?.add(b);
     vertexNeighbors[a]?.add(c);
@@ -359,7 +373,7 @@ export const computeMeshTopologyInspector = (
     y: mesh.positions[index * 3 + 1],
     z: mesh.positions[index * 3 + 2],
   });
-  const nonManifoldEdgeExamples = sourceFaceOrdinals
+  const nonManifoldEdgeExamples = options.includeNonManifoldEdgeExamples && sourceFaceOrdinals
     ? nonManifoldEdges.slice(0, NON_MANIFOLD_EDGE_LIMIT).map<MeshTopologyNonManifoldEdge>(({ a, b, faces }) => {
         // These indices address the validated triangle table, so the displayed
         // patch stays correct even if invalid input faces were skipped.
@@ -392,8 +406,23 @@ export const computeMeshTopologyInspector = (
   const hasBoundary = boundaryKeys.length > 0;
   const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && duplicateFaceCount === 0 &&
     isolatedVertexCount === 0 && faceCount > 0;
-  const windingConflictEdgeCount = edgeRows.reduce((count, edge) =>
-    count + Number(edge.orientedFaces.length === 2 && edge.orientedFaces[0].direction === edge.orientedFaces[1].direction), 0);
+  const isWindingConflict = (edge: EdgeRecord) => edge.orientedFaces.length === 2 &&
+    edge.orientedFaces[0].direction === edge.orientedFaces[1].direction;
+  const windingConflictEdgeCount = edgeRows.reduce((count, edge) => count + Number(isWindingConflict(edge)), 0);
+  const issueExamples = options.includeIssueExamples && sourceFaceOrdinals ? {
+    duplicateFaces,
+    windingEdges: edgeRows.filter(isWindingConflict).slice(0, rowLimit).map(({ a, b, faces }) => ({
+      vertices: [a, b] as const, faces: faces.map(face => sourceFaceOrdinals[face]),
+    })),
+    nonManifoldVertices: [...nonManifoldVertices].slice(0, rowLimit).map(vertex => ({
+      vertex, faces: [...vertexFaces[vertex]].slice(0, itemLimit).map(face => sourceFaceOrdinals[face]),
+      incidentCount: vertexFaces[vertex].size,
+    })),
+    boundaryFaces: boundaryLoops.slice(0, rowLimit).map(loop => {
+      const face = edgeMap.get(loop.edges[0])?.faces[0];
+      return face === undefined ? null : sourceFaceOrdinals[face];
+    }),
+  } : undefined;
   const orientationConsistent = !manifold ? null : windingConflictEdgeCount === 0;
   const watertight = !hasBoundary && manifold;
   const closed = watertight;
@@ -509,6 +538,7 @@ export const computeMeshTopologyInspector = (
     faceAdjacencyRows,
     edgeIncidenceRows,
     boundaryLoops,
+    ...(issueExamples && { issueExamples }),
     flags,
   };
 };

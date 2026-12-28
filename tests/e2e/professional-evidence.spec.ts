@@ -44,6 +44,11 @@ test("Guided Mesh, Graph and Curves download native evidence with explicit cover
     await study.getByRole("slider", { name: "Curve station", exact: true }).fill("72");
     await study.getByRole("button", { name: "Inspect station in Curves" }).click();
     await expect(page.getByRole("slider", { name: "Curve probe position", exact: true })).toHaveValue("0.75");
+    await page.getByRole("slider", { name: "Curve probe position", exact: true }).fill("0.731");
+    await open.click();
+    await expect(study.getByText("Retained probe t", { exact: true })).toBeVisible();
+    await study.getByRole("button", { name: "Return to exact Curves probe" }).click();
+    await expect(page.getByRole("slider", { name: "Curve probe position", exact: true })).toHaveValue("0.731");
 
     await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
     await page.getByRole("button", { name: "Mesh presets", exact: true }).first().click();

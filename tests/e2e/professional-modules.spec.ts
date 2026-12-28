@@ -122,11 +122,12 @@ test("Curves links an exact station to Graph and a swept snapshot to Mesh and ba
     await expect(study).toContainText("2304");
     await study.getByRole("button", { name: /Solid check/ }).click();
     await expect(study).toContainText(/Solid statusvalid/);
-    const { evidence } = await exportStudy(page);
-    expect(evidence.shells[0].genus).toBe(1);
+    const { evidence, solidResult } = await exportStudy(page);
+    expect(solidResult.shells[0].genus).toBe(1);
+    expect(evidence.summary.coverage.solidStatus).toBe("valid");
     // A 12-sided section swept along a regular 96-gon has two polygonal area factors.
     const polygonVolume = 96 * Math.sin(2 * Math.PI / 96) * 6 * Math.sin(2 * Math.PI / 12) * .08 ** 2;
-    expect(evidence.volume).toBeCloseTo(polygonVolume, 5);
+    expect(solidResult.volume).toBeCloseTo(polygonVolume, 5);
     await study.getByRole("navigation", { name: "Mesh study steps" }).getByRole("button", { name: /Sections/ }).click();
     await study.getByRole("slider", { name: "Height (%)" }).press("ArrowRight");
     await expect(study).toContainText("Loop area");

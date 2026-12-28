@@ -92,6 +92,13 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Tube repairs can show the previous and repaired wall peaks on their own arc-length grids and select an existing Graph row from a repaired Mesh station. Guided Curves can open the same station in the full Analysis probe.
 - Guided Mesh withholds scientific results for a fast-load display proxy. The [AP acceptance matrix](ASTRA_PROFESSIONAL_PROGRESS.md#hc-01-recovery-and-traceability) records covered fixtures, viewport measurements and the remaining native and release requirements.
 
+### Astra professional modules · HC-29–HC-38
+
+- Guided Mesh opens exact indexed findings and repair previews. Same-winding duplicate cleanup and bounded convex planar remeshing preserve face ancestry, and native convergence reports carry the solver qualification used by `M3DMeshDistance`.
+- The Graph Function Inspector separates unresolved neighborhoods from classified intervals. A branch can open the same region calculator. Repaired-tube comparisons retain separate historical and current station grids through Project replay and Kernel Lab export. Reverse selection uses the picked triangle’s wall and its exact sampled station.
+- Guided Curves retains off-grid probes from the Full workspace. The spline preset editor keeps its in-session undo and redo across viewer navigation.
+- The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-29-surface-solver-scale-and-conditioning) records the verified scope, local qualification and open AP and release requirements.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.

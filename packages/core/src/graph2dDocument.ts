@@ -278,6 +278,14 @@ export type Graph2DStudyProfileOrigin = Readonly<{
   sourceRevision: number;
   revisionKey: string;
   axes?: Readonly<{ x: string; yUnit: string }>;
+  historical?: Readonly<{
+    id: string;
+    sourceId: string;
+    revision: number;
+    fingerprint: string;
+    previewFingerprint: string;
+    table: Graph2DPointTableReference;
+  }>;
   locations: readonly (number | null)[];
   initial: number | null;
 }>;
@@ -941,7 +949,7 @@ export const validGraph2DStudyProfileOrigin = (origin: unknown, id: string, coun
   record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
     "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"]),
     ...(origin.tubeStudy === undefined ? [] : ["tubeStudy"]),
-    ...(origin.axes === undefined ? [] : ["axes"])]) &&
+    ...(origin.axes === undefined ? [] : ["axes"]), ...(origin.historical === undefined ? [] : ["historical"])]) &&
   origin.schema === "math3d.study-profile/v1" &&
   (origin.meshStudy === undefined || (origin.source === "Mesh analysis" && validMeshStudy(origin.meshStudy, count))) &&
   (origin.tubeStudy === undefined || (origin.source === "Mesh analysis" && origin.meshStudy === undefined &&
@@ -951,6 +959,13 @@ export const validGraph2DStudyProfileOrigin = (origin: unknown, id: string, coun
     bounded(origin.axes.x, 160) && bounded(origin.axes.yUnit, 160))) &&
   isStableDocumentId(origin.documentId) && Array.isArray(origin.ids) && integerWithin(origin.ids.length, 1, 2) &&
   origin.ids.every(objectId) && origin.ids.includes(id) && new Set(origin.ids).size === origin.ids.length &&
+  (origin.historical === undefined || (origin.tubeStudy !== undefined && origin.ids.length === 1 &&
+    record(origin.historical) && exact(origin.historical, ["id", "sourceId", "revision", "fingerprint", "previewFingerprint", "table"]) &&
+    objectId(origin.historical.id) && !origin.ids.includes(origin.historical.id) &&
+    bounded(origin.historical.sourceId, 512) && origin.historical.sourceId !== origin.sourceId &&
+    integerWithin(origin.historical.revision, 0, Number.MAX_SAFE_INTEGER) &&
+    isStructuralHash(origin.historical.fingerprint) && isStructuralHash(origin.historical.previewFingerprint) &&
+    validPointTableReference(origin.historical.table) && origin.historical.table.rowCount <= 2048)) &&
   isStructuralHash(origin.hash) && isStructuralHash(origin.revisionKey) && bounded(origin.sourceId, 512) &&
   integerWithin(origin.sourceRevision, 0, Number.MAX_SAFE_INTEGER) &&
   (origin.source === "Curves" || origin.source === "Mesh analysis") &&

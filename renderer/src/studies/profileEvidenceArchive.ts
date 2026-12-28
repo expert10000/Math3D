@@ -14,23 +14,33 @@ export function readProfileEvidence(raw: string): LinkedProfileEvidence {
     throw Error("Choose a linked Graph profile evidence file.");
   const { evidenceHash, ...content } = parsed;
   if (evidenceHash !== undefined && evidenceHash !== structuralHash(content)) throw Error("The profile evidence checksum does not match.");
-  const { origin, series, selection } = parsed;
+  const { origin, series, selection, historical } = parsed;
   const first = series[0];
   if (!record(first) || typeof first.id !== "string" || !validPointTableReference(first.table) ||
       !validGraph2DStudyProfileOrigin(origin, first.id, first.table.rowCount) || origin.ids.length !== series.length)
     throw Error("The profile source metadata is invalid.");
   const tables = new Graph2DPointTableStore();
-  const verified = series.map((column, i) => {
-    if (!record(column) || column.id !== origin.ids[i] || typeof column.label !== "string" || !column.label.trim() ||
+  const verifyColumn = (column: unknown, id: string, count: number) => {
+    if (!record(column) || column.id !== id || typeof column.label !== "string" || !column.label.trim() ||
         column.label.length > 160 || !["points", "line"].some(mode => column.mode === mode) ||
-        !validPointTableReference(column.table) || !Array.isArray(column.rows) || column.rows.length !== origin.locations.length ||
+        !validPointTableReference(column.table) || !Array.isArray(column.rows) || column.rows.length !== count ||
         !column.rows.every(row => record(row) && Object.keys(row).length === 3 && typeof row.id === "string" &&
           finite(row.x) && (row.y === null || finite(row.y)))) throw Error("A profile table or its rows are invalid.");
     const table = tables.publish(column.rows as Graph2DPointRow[]);
     if (table.checksum !== column.table.checksum || table.rowCount !== column.table.rowCount)
       throw Error("A profile table checksum or row count does not match.");
-    return column.rows as Graph2DPointRow[];
-  });
+    return { table, rows: column.rows as Graph2DPointRow[] };
+  };
+  const verified = series.map((column, i) => verifyColumn(column, origin.ids[i], origin.locations.length).rows);
+  if (origin.historical) {
+    const reference = origin.historical;
+    if (!historical || typeof evidenceHash !== "string") throw Error("The checked historical comparison is missing.");
+    const { rows, table } = verifyColumn(historical, reference.id, reference.table.rowCount);
+    if (table.checksum !== reference.table.checksum || rows.some((row, i) => row.x < 0 ||
+      (row.y !== null && row.y < 0) || (i > 0 && row.x <= rows[i - 1].x))) {
+      throw Error("The historical comparison does not match its saved route table.");
+    }
+  } else if (historical !== undefined) throw Error("The historical comparison source metadata is missing.");
   if (verified.some(rows => rows.some((row, i) => row.id !== verified[0][i].id || row.x !== verified[0][i].x)))
     throw Error("The profile series use different station coordinates.");
   const chosen = typeof selection.objectId === "string" ? origin.ids.indexOf(selection.objectId) : -1;

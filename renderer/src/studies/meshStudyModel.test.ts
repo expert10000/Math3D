@@ -52,6 +52,26 @@ describe("Indexed mesh study", () => {
     expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/normal field/);
   });
 
+  it("retriangulates a convex four-face fan with its sharp neighbor and affine UVs intact", () => {
+    const source = { label: "Quad and crease", positions: Float32Array.of(0,0,0, 4,0,0, 4,2,0, 0,2,0, 1,1,0, 4,2,2),
+      indices: Uint32Array.of(4,0,1, 4,1,2, 4,2,3, 4,3,0, 2,1,5),
+      uvs: Float32Array.of(0,0, 1,0, 1,1, 0,1, .25,.5, 1,1) };
+    const original = structuredClone(source);
+    const result = runMeshStudy({ ...planarEdit, source, vertex: 4 });
+    if (result.stage !== "edit" || !result.simplified) throw Error();
+    expect(result).toMatchObject({ risky: false, parents: [null, null, 4], uvStatus: "preserved",
+      simplified: { removedVertex: 4, sourceFaces: [0,1,2,3], replacementFaces: [0,1], rim: [0,1,2,3] },
+      after: { faces: 3, euler: result.before.euler, boundaryEdgeCount: result.before.boundaryEdgeCount },
+      output: { indices: Uint32Array.of(0,1,2, 0,2,3, 2,1,4), uvs: Float32Array.of(0,0, 1,0, 1,1, 0,1, 1,1) } });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(result.after.metrics.minimumAngleDeg.min!).toBeGreaterThan(result.before.metrics.minimumAngleDeg.min!);
+    expect(result.simplified.sourceToPreview).toBeLessThan(1e-12);
+    expect(result.simplified.previewToSource).toBeLessThan(1e-12);
+    expect(source).toEqual(original);
+    source.uvs[6] = .25;
+    expect(() => runMeshStudy({ ...planarEdit, source, vertex: 4 })).toThrow(/texture mapping/);
+  });
+
   it("reuses indexed nonmanifold repair and blocks removal that leaves equal edge directions", () => {
     const source = { label: "Three-face edge", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
       indices: Uint32Array.of(0,1,2, 1,0,3, 0,1,4), uvs: Float32Array.from({ length: 10 }, (_, i) => i / 10) };
@@ -77,6 +97,38 @@ describe("Indexed mesh study", () => {
       output: { indices: Uint32Array.of(0,1,2), uvs: source.uvs.slice(0, 6) } });
     expect(source).toEqual(original);
     expect(() => runMeshStudy({ ...request, source: { ...source, indices: source.indices.slice(0, 3) } })).toThrow(/no surface/);
+  });
+
+  it("lists original issue ordinals and previews a same-winding duplicate cleanup", () => {
+    const source = openBox();
+    const original = source.indices.slice();
+    source.indices = Uint32Array.of(...original, original[1], original[2], original[0]);
+    const result = runMeshStudy({ stage: "issues", source });
+    if (result.stage !== "issues") throw Error();
+    expect(result.groups.find(group => group.label === "Duplicate faces")).toMatchObject({
+      total: 1, items: [{ faces: [10], repair: "duplicate" }],
+    });
+    expect(result.groups.find(group => group.label === "Boundary loops and chains")).toMatchObject({
+      total: 1, items: [{ repair: "cap" }],
+    });
+    const edit = { stage: "edit", operation: "duplicate", face: 10, ring: false } as const;
+    expect(runMeshStudy({ ...edit, source })).toMatchObject({
+      affected: 1, risky: false, parents: [0,1,2,3,4,5,6,7,8,9],
+      before: { duplicateFaceCount: 1 }, after: { duplicateFaceCount: 0, boundaryEdgeCount: 4 },
+    });
+    expect(source.indices).toHaveLength(33);
+    const reversed = Uint32Array.of(...original, original[2], original[1], original[0]);
+    expect(() => runMeshStudy({ ...edit, source: { ...source, indices: reversed } })).toThrow(/opposite winding/);
+  });
+
+  it("uses source ordinals after degenerate faces and validates an explicit repair edge", () => {
+    const source = { label: "Incidence", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
+      indices: Uint32Array.of(0,0,1, 0,1,2, 1,0,3, 0,1,4) };
+    const result = runMeshStudy({ stage: "issues", source });
+    if (result.stage !== "issues") throw Error();
+    expect(result.groups[0].items).toMatchObject([{ edge: "0-1", faces: [1,2,3], repair: "nonmanifold" }]);
+    expect(() => runMeshStudy({ stage: "edit", operation: "nonmanifold", source, ring: false, face: 3,
+      issueEdge: "1-2" })).toThrow(/shared by three/);
   });
 
   it.each([1, 1 / 64, 64])("caps one selected indexed boundary at scale %s as a detached candidate", scale => {

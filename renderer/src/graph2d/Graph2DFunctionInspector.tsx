@@ -130,9 +130,10 @@ function PointInspector({ model, derivativeVisible, onDerivative, onLine, linesV
   </>;
 }
 
-function RangeResults({ result, domain, onFocus }: {
+function RangeResults({ result, domain, onFocus, measureBranch }: {
   result: Graph2DFunctionRangeInspection; domain: Graph2DDomain;
   onFocus: (part: Graph2DIntervalPartition) => void;
+  measureBranch: (part: Graph2DIntervalPartition) => void;
 }) {
   const { min, max } = result.interval;
   const interval = bounds(min, max, domain);
@@ -180,11 +181,14 @@ function RangeResults({ result, domain, onFocus }: {
     <details className="graph2d-inspector-more" open>
       <summary>Monotonicity and convexity table</summary>
       {partitions.partitions.length ? <table className="graph2d-function-inspector-table">
-        <thead><tr><th>x range</th><th>Trend</th><th>Shape</th></tr></thead>
+        <thead><tr><th>x range</th><th>Trend</th><th>Shape</th><th>Area</th></tr></thead>
         <tbody>{partitions.partitions.map(part => <tr key={part.intervalId}>
           <th scope="row"><button type="button" onClick={() => onFocus(part)}
             title="Highlight this interval on the plot">{number(part.min)} to {number(part.max)}</button></th>
           <td>{part.monotonicity}</td><td>{part.concavity === "up" ? "Convex" : part.concavity === "down" ? "Concave" : part.concavity}</td>
+          <td>{part.confidence === "numerical" && <button type="button"
+            aria-label={`Measure area from ${number(part.min)} to ${number(part.max)}`}
+            onClick={() => measureBranch(part)}>Measure</button>}</td>
         </tr>)}</tbody>
       </table> : <p>No partitions resolved.</p>}
     </details>
@@ -258,7 +262,11 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
         {model.running && <p role="status">Analyzing…</p>}
         {model.error && <p role="alert">{model.error}</p>}
         {shared&&<p>Last committed bounds [{shared.interval.min}, {shared.interval.max}] · {shared.secondObjectId?("second function "+shared.secondObjectId):shared.mode}</p>}
-        {range && <RangeResults result={range} domain={domain} onFocus={onFocus} />}
+        {range && <RangeResults result={range} domain={domain} onFocus={onFocus} measureBranch={part => {
+          model.setMode("region");
+          model.choose("");
+          model.analyze({ mode: "region", objectId: object.id, interval: { min: part.min, max: part.max } });
+        }} />}
       </>}
   </section>;
 }

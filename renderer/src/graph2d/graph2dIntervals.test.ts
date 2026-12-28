@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeGraph2DIntervals, applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocument,
+import { analyzeGraph2DCriticalPoints, analyzeGraph2DIntervals, applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocument,
   isGraph2DIntervalAnalysisCurrent, type Graph2DDocument } from "@math3d/core";
 
 const documentFor = (expression: string): Graph2DDocument => {
@@ -49,5 +49,24 @@ describe("Graph2D interval diagnostics", () => {
     const result = analyzeGraph2DIntervals({ document, objectId: "function_1", interval: { min: 11, max: 12 } });
     expect(result.status).toBe("unavailable");
     expect(result.partitions).toHaveLength(0);
+  });
+
+  it("keeps distinct branches between off-grid poles in an authored tangent", () => {
+    const result = analyze("tan(x)");
+    expect(result.invalidSamples).toBe(0);
+    expect(result.status).toBe("incomplete");
+    for (const pole of [-Math.PI / 2, Math.PI / 2])
+      expect(at(result, pole)).toMatchObject({ confidence: "unknown", monotonicity: "unknown" });
+    for (const x of [-1.9, -.25, .25, 1.9])
+      expect(at(result, x)).toMatchObject({ confidence: "numerical", monotonicity: "increasing" });
+  });
+
+  it("withholds smooth branches across a scan that ran out of budget", () => {
+    const document = documentFor("x^2");
+    const input = { document, objectId: "function_1", interval: { min: -2, max: 2 } };
+    const criticalPoints = analyzeGraph2DCriticalPoints({ ...input, maxEvaluations: 4 });
+    const result = analyzeGraph2DIntervals({ ...input, criticalPoints });
+    expect(result.publication.status).toBe("heuristic");
+    expect(result.partitions).toMatchObject([{ min: -2, max: 2, confidence: "unknown" }]);
   });
 });

@@ -6,7 +6,7 @@ import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh } from "../curveAnalysis/curveMesh";
 import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { curveProfile, curveStudy, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
+import { curveProfile, curveStudy, curveStudyProbe, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
 import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
@@ -33,7 +33,7 @@ const hints = [
   "Move along the curve by distance and inspect the accumulated curvature and signed torsion at each station.",
 ];
 
-export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
+export function CurvesStudy({ curve, definition, preset, choose, probe: incomingProbe, pick: onProbeChange, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
   initialStep?: number;
   initialDivisions?: number;
   geometry: (value: SurfaceMeshData) => void;
@@ -49,6 +49,12 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
   const [showCircle, setShowCircle] = useState(false);
   const [tolerance, setTolerance] = useState(1e-4), [error, setError] = useState("");
+  const [picked, setPicked] = useState<{ source: string; incoming: number; value: number } | null>(null);
+  const probe = picked?.source === definition.fingerprint && picked.incoming === incomingProbe ? picked.value : incomingProbe;
+  const pick = (value: number) => {
+    setPicked({ source: definition.fingerprint, incoming: incomingProbe, value });
+    onProbeChange(value);
+  };
   const unit = definition.units.position;
   const recorded = useMemo(() => {
     if (curve || definition.representation !== "polyline") return null;
@@ -64,12 +70,21 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const index = rows?.reduce((best, row, i) =>
     Math.abs(row.normalizedParameter - probe) < Math.abs(rows[best].normalizedParameter - probe) ? i : best, 0) ?? 0;
   const point = rows?.[index];
+  const betweenStations = !!point && Math.abs(point.normalizedParameter - probe) > 16 * Number.EPSILON;
+  const retainedProbe = useMemo(() => curve && betweenStations ? curveStudyProbe(curve, probe) : null,
+    [curve, betweenStations, probe]);
   const circle = point?.evidence.osculatingCircle;
   const glyphs = useMemo(() => rows?.map((row): CurveViewerGlyph => ({
     point: row.position, tangent: row.tangent,
     normal: frame === "bishop" ? row.bishopNormal : row.frenetNormal,
     binormal: frame === "bishop" ? row.bishopBinormal : row.frenetBinormal,
   })), [rows, frame]);
+  const frameGlyphs = useMemo(() => glyphs?.filter((_, i) => i % Math.ceil(glyphs.length / frameCount) === 0),
+    [glyphs, frameCount]);
+  const markers = useMemo(() => result?.singular.map(i => ({ point: result.samples[i], color: 0xc2410c })),
+    [result]);
+  const curvatureComb = useMemo(() => comb ? rows?.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : undefined,
+    [comb, rows]);
   const triad = frameQuality(glyphs?.[index]);
   const contacts = useMemo(() => {
     if (step !== 1 || !curve || curve.kind === "polyline") return null;
@@ -113,6 +128,8 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       controls={<>
         <StudyRange label="Vertex" min={1} max={points.length} value={station + 1} change={i => visit(i - 1)} />
         <button onClick={() => { visit(station); workspace("analysis"); }}>Inspect vertex in Curves</button>
+        {Math.abs(fractions[station] - probe) > 16 * Number.EPSILON &&
+          <button onClick={() => workspace("analysis")}>Return to exact Curves probe</button>}
         <button onClick={() => workspace("curvemesh")}>CurveMesh tools</button>
         <button className="primary" disabled={!turns.some(v => v !== null)}
           onClick={() => { try { publish(turning); } catch (e) { setError((e as Error).message); } }}>Plot turns in Graph</button>
@@ -158,7 +175,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     }} evidence={evidence}
     controls={<>
       <label>Curve source<select value={examples.some(([id]) => preset === id) ? preset : ""}
-        onChange={e => { if (e.target.value) { choose(e.target.value); setError(""); } }}>
+        onChange={e => { if (e.target.value) { setPicked(null); choose(e.target.value); setError(""); } }}>
         <option value="" disabled>{curve?.name ?? "Select an example"}</option>
         {examples.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
       </select></label>
@@ -188,6 +205,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       </>}
       <button onClick={() => workspace("definition")}>Edit source / spline</button>
       <button disabled={!point} onClick={() => { select(index); workspace("analysis"); }}>Inspect station in Curves</button>
+      {betweenStations && <button onClick={() => workspace("analysis")}>Return to exact Curves probe</button>}
       <button onClick={() => workspace(step === 1 ? "scene" : "curvemesh")}>{step === 1 ? "Pair intersections" : "CurveMesh tools"}</button>
     </>}>
     {problem && <div role="alert">{problem}</div>}
@@ -197,14 +215,16 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
         ["Parameter t", readout(point.t)], ["Chord length s", readout(point.arcLength)], ["Speed", readout(point.speed)],
         ["Curvature κ", readout(point.curvature)], ["Torsion τ", readout(point.torsion)], ["Frenet frame", point.frenetDefined ? "Defined" : "Undefined"],
       ]} />
+      {retainedProbe && <Measures values={[["Retained probe t", readout(retainedProbe.t, 12)],
+        ["Probe curvature κ", readout(retainedProbe.curvature)], ["Probe torsion τ", readout(retainedProbe.torsion)]]} />}
       <div className="study-canvas">
         {sweep?.value ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.value} colorMode="solid"
           showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
-          closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / frameCount) === 0)}
-          probeGlyph={glyphs?.[index]} showTangent showNormal showBinormal frameScale={frameScale} onSelectSample={select}
+          closed={curve.domain.closed} frameGlyphs={frameGlyphs}
+          probeGlyph={retainedProbe ? { point: retainedProbe.position, tangent: retainedProbe.tangent } : glyphs?.[index]}
+          showTangent showNormal showBinormal frameScale={frameScale} onSelectSample={select}
           osculatingCircle={step === 1 && showCircle ? circle : null}
-          analysisMarkers={result.singular.map(i => ({ point: result.samples[i], color: 0xc2410c }))}
-          curvatureComb={comb ? rows.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : []} />}
+          analysisMarkers={markers} curvatureComb={curvatureComb} />}
       </div>
       {step === 2 && sweep?.value && <>
         <Measures values={[["Vertices", sweep.payload.vertexCount], ["Triangles", sweep.payload.faceCount],

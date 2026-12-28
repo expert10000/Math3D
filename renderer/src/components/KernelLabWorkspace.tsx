@@ -128,7 +128,7 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
 function NotebookProfile({ profile, download, onExit }: {
   profile: LinkedProfileEvidence; download?: (evidence: LinkedProfileEvidence) => void; onExit?: () => void;
 }) {
-  const { origin, selection, series } = profile;
+  const { origin, selection, series, historical } = profile;
   const row = selection.kind === "none" ? null : selection;
   const title = onExit ? "Linked Graph profile" : "Offline profile snapshot";
   return <section className="lab-card" aria-label={title}>
@@ -142,8 +142,12 @@ function NotebookProfile({ profile, download, onExit }: {
         <th scope="row">{column.label}</th><td>{column.rows.length}</td>
         <td>{column.rows.filter(sample => sample.y === null).length}</td>
         <td>{(row ? column.rows.find(sample => sample.id === row.rowId)?.y : null) ?? "—"}</td>
-      </tr>)}</tbody>
+      </tr>)}{historical && origin.historical && <tr>
+        <th scope="row">{historical.label} · historical grid</th><td>{historical.rows.length}</td>
+        <td>{historical.rows.filter(sample => sample.y === null).length}</td><td>—</td>
+      </tr>}</tbody>
     </table>
+    {origin.historical && <p>Historical source {origin.historical.sourceId} · r{origin.historical.revision} · independent station grid</p>}
     <div className="architecture-nav-actions">
       {download && <button type="button" onClick={() => download(profile)}>Download profile evidence</button>}
       {onExit && <button type="button" onClick={onExit}>Return to Graph</button>}

@@ -40,13 +40,22 @@ export type SplineCurveEditorProps = {
   onCommitDefinition?: (definition: CanonicalSplineDefinition) => void;
   onCommitControlSelection?: (index: number) => void;
   showSelfJoin?: boolean;
+  savedHistory?: SplineHistory;
+  onHistoryChange?: (history: SplineHistory) => void;
 };
 
 const point3 = (point: CurvePoint): CurveViewerVec3 => ({ x: point.x, y: point.y, z: "z" in point ? point.z : 0 });
 const fixtureFor = (presetId: string) => cloneSplineFixture(presetId === "bezierCubic" ? DEFAULT_BEZIER_CURVE : presetId === "bSplineDemo" ? DEFAULT_BSPLINE_CURVE : presetId === "nurbs-circle" ? RATIONAL_NURBS_CIRCLE : DEFAULT_NURBS_QUARTER_ARC);
+const shape = (definition: CanonicalSplineDefinition) => JSON.stringify([definition.kind, definition.dimension,
+  definition.degree, definition.controlPoints, definition.knotVector, definition.weights, definition.domain,
+  definition.closed, definition.periodic, definition.clamped]);
 
-export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, initialDefinition, parameter, onChange, onCommitDefinition, onCommitControlSelection, showSelfJoin=true }) => {
-  const [history, setHistory] = useState<SplineHistory>(() => createSplineHistory(initialDefinition ?? fixtureFor(presetId)));
+function initializeHistory(definition: CanonicalSplineDefinition, saved?: SplineHistory) {
+  return saved && shape(currentSplineRevision(saved)) === shape(definition) ? saved : createSplineHistory(definition);
+}
+
+export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, initialDefinition, parameter, onChange, onCommitDefinition, onCommitControlSelection, showSelfJoin=true, savedHistory, onHistoryChange }) => {
+  const [history, setHistory] = useState<SplineHistory>(() => initializeHistory(initialDefinition ?? fixtureFor(presetId), savedHistory));
   const [selectionMode, setSelectionMode] = useState<SplineSelectionMode>("control-point");
   const [selectedControl, setSelectedControl] = useState(0);
   const [selectedKnot, setSelectedKnot] = useState(0);
@@ -57,11 +66,14 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
   const [message, setMessage] = useState("Ready");
   const definition = currentSplineRevision(history);
   useEffect(()=>{
-    const shape=(d:CanonicalSplineDefinition)=>JSON.stringify([d.degree,d.controlPoints,d.knotVector,d.weights,d.domain]);
-    if(initialDefinition&&shape(initialDefinition)!==shape(currentSplineRevision(history)))setHistory(createSplineHistory(initialDefinition));
+    if (initialDefinition && shape(initialDefinition) !== shape(currentSplineRevision(history))) {
+      const current = createSplineHistory(initialDefinition);
+      setHistory(current);
+      onHistoryChange?.(current);
+    }
   },[initialDefinition]);
 
-  useEffect(() => { setHistory(createSplineHistory(initialDefinition ?? fixtureFor(presetId))); setSelectedControl(0); setSelectedKnot(0); setEditKnot(0.5); setMessage("Ready"); }, [presetId]);
+  useEffect(() => { setHistory(initializeHistory(initialDefinition ?? fixtureFor(presetId), savedHistory)); setSelectedControl(0); setSelectedKnot(0); setEditKnot(0.5); setMessage("Ready"); }, [presetId]);
   useEffect(() => {
     const point = definition.controlPoints[Math.min(selectedControl, definition.controlPoints.length - 1)];
     setEditPoint(point3(point)); setEditWeight(definition.weights[Math.min(selectedControl, definition.weights.length - 1)] ?? 1);
@@ -82,11 +94,12 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
   const apply = (next: CanonicalSplineDefinition | null, success: string, failure = "Edit is not mathematically valid at the current tolerance.") => {
     if (!next) { setMessage(failure); return; }
     onCommitDefinition?.(next);
-    setHistory((current) => pushSplineHistory(current, next)); setMessage(success);
+    const updated = pushSplineHistory(history, next);
+    setHistory(updated); onHistoryChange?.(updated); setMessage(success);
   };
   const run = (action: () => CanonicalSplineDefinition | null, success: string) => { try { apply(action(), success); } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); } };
   const navigateHistory = (next: SplineHistory, label: string) => {
-    try { onCommitDefinition?.(currentSplineRevision(next)); setHistory(next); setMessage(label); }
+    try { onCommitDefinition?.(currentSplineRevision(next)); setHistory(next); onHistoryChange?.(next); setMessage(label); }
     catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
   };
 

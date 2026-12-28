@@ -99,14 +99,14 @@ test("Euler, sphere and volume identity checks", () => {
 
 import { computeVertexNormals } from "../mesh/meshOps";
 import { measureBody } from "../geometry/viewerMeasurements";
-test("all stages replay using the Math3D renderer's normals and body metrics", () => {
-  const nativePlan = (input, edge) => plan(input, edge, computeVertexNormals, measureBody);
-  for (const study of studies) {
-    for (let stage = 0; stage <= study.steps.length; stage++) {
+const nativePlan = (input, edge) => plan(input, edge, computeVertexNormals, measureBody);
+for (const study of studies) {
+  for (let stage = 0; stage <= study.steps.length; stage++) {
+    test("native renderer replay / " + study.id + " / " + stage, () => {
       const input = { ...begin(study.id), stage };
       const result = nativePlan(input, 0);
       assert.equal(result.error, undefined, study.id + " " + stage + " " + result.error);
       assert.deepEqual(replay(checkpoint(study.title, result), 2, nativePlan).input, input);
-    }
+    });
   }
-});
+}

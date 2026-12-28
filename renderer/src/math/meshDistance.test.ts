@@ -45,6 +45,21 @@ it("MK-N193 isolates disconnected components and avoids the dense mode limit", (
   expect(Math.abs(grid.targetEstimate! - Math.hypot(8, 8))).toBeLessThan(1);
   expect(grid.total).toBeCloseTo(1, 7);
 });
+it("keeps the heat and Poisson residuals resolved across dyadic scales", () => {
+  for (const exponent of [-280, -24, 0, 24]) {
+    const scale = 2 ** exponent;
+    const mesh = {
+      ...triangle,
+      positions: triangle.positions.map((coordinate) => (coordinate + 2) * scale),
+    };
+    const result = meshDistance(mesh, [0, 1, 1]);
+    expect(result.targetEstimate! / scale).toBeCloseTo(Math.SQRT1_2, 10);
+    expect(result.targetEdge! / scale).toBe(1);
+    expect(result.total).toBeCloseTo(1, 10);
+    expect(result.heatResidual).toBeLessThan(1e-9);
+    expect(result.poissonResidual).toBeLessThan(1e-9);
+  }
+});
 it("MK-N194 withholds invalid or unresolved heat solves", () => {
   for (const settings of [
     [0, 1, 0],

@@ -19,6 +19,7 @@ function solve(mesh: IndexedMesh, settings: RouteSettings) {
       ...edge, edge: edge.distance, targetEdge: edge.length, targetEstimate: null,
       estimate: edge.ids.map(() => null), reason: (error as Error).message,
       heatResidual: null, poissonResidual: null, outside: null, time: null,
+      qualification: null, heatIterations: null, poissonIterations: null, flatFaces: null, usedFaces: null, total: null,
     };
   }
 }
@@ -42,7 +43,9 @@ export function studyMeshPath(input: IndexedMesh, settings: RouteSettings) {
       const d = solve(mesh, settings);
       rows.push({ level, vertices: mesh.positions.length / 3, faces: mesh.indices.length / 3,
         method: d.method, checksum: d.meshChecksum, chord: d.targetChord, edge: d.targetEdge, heat: d.targetEstimate,
-        heatResidual: d.heatResidual, poissonResidual: d.poissonResidual, time: d.time, outside: d.outside, warning: d.reason });
+        heatResidual: d.heatResidual, poissonResidual: d.poissonResidual, time: d.time, outside: d.outside, warning: d.reason,
+        qualification: d.qualification, heatIterations: d.heatIterations, poissonIterations: d.poissonIterations,
+        flatFaces: d.flatFaces, usedFaces: d.usedFaces, heatMass: d.total });
       if (!d.path.length) { reason = "The selected vertices are on disconnected components."; break; }
       if (settings.levels) continue;
       const byId = new Map(d.ids.map((id, i) => [id, i]));

@@ -127,6 +127,70 @@ function drawSectionFill(group: THREE.Group, fill: CurveSectionAreaFill | null) 
   group.add(mesh);
 }
 
+type ProbeOverlay = {
+  glyph: CurveViewerProps["probeGlyph"];
+  circle: CurveViewerProps["osculatingCircle"];
+};
+
+function createProbeOverlay(scene: THREE.Scene, frameScale: number, showTangent: boolean, showNormal: boolean, showBinormal: boolean) {
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.015, frameScale * 0.08), 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25 }));
+  const length = Math.max(frameScale * 1.35, 0.08);
+  const axes = ([
+    ["tangent", showTangent, TANGENT_COLOR], ["normal", showNormal, NORMAL_COLOR], ["binormal", showBinormal, BINORMAL_COLOR],
+  ] as const).filter(([, visible]) => visible).map(([field, , color]) => ({
+    field, arrow: new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), length,
+      color.getHex(), length * 0.25, length * 0.14),
+  }));
+  const circleGeometry = new THREE.BufferGeometry();
+  const positions = new THREE.BufferAttribute(new Float32Array(65 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  circleGeometry.setAttribute("position", positions);
+  const circleLine = new THREE.Line(circleGeometry, new THREE.LineBasicMaterial({ color: 0xf59e0b }));
+  scene.add(marker, ...axes.map(({ arrow }) => arrow), circleLine);
+
+  let probePoints: THREE.Vector3[] = [];
+  let last: ProbeOverlay | undefined;
+  return {
+    points: () => probePoints,
+    update(next: ProbeOverlay) {
+      const { glyph, circle } = next;
+      if (!last || glyph !== last.glyph) {
+        marker.visible = finiteVec(glyph?.point);
+        if (marker.visible && glyph) marker.position.copy(vecFrom(glyph.point));
+        probePoints = marker.visible ? [marker.position.clone()] : [];
+        for (const { field, arrow } of axes) {
+          const direction = marker.visible ? safeUnit(glyph?.[field]) : null;
+          arrow.visible = direction !== null;
+          if (!direction) continue;
+          arrow.position.copy(marker.position);
+          arrow.setDirection(direction);
+          probePoints.push(marker.position.clone().addScaledVector(direction, length));
+        }
+      }
+      if (!last || circle !== last.circle) {
+        const normal = safeUnit(circle?.normal);
+        circleLine.visible = false;
+        if (circle && normal && finiteVec(circle.center) && Number.isFinite(circle.radius) && circle.radius > 0) {
+          const reference = Math.abs(normal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+          const axisA = new THREE.Vector3().crossVectors(reference, normal).normalize();
+          const axisB = new THREE.Vector3().crossVectors(normal, axisA).normalize();
+          const center = vecFrom(circle.center), point = new THREE.Vector3();
+          for (let index = 0; index < positions.count; index++) {
+            const angle = Math.PI * 2 * index / (positions.count - 1);
+            point.copy(center).addScaledVector(axisA, Math.cos(angle) * circle.radius)
+              .addScaledVector(axisB, Math.sin(angle) * circle.radius);
+            positions.setXYZ(index, point.x, point.y, point.z);
+          }
+          positions.needsUpdate = true;
+          circleGeometry.computeBoundingSphere();
+          circleLine.visible = true;
+        }
+      }
+      last = next;
+    },
+  };
+}
+
 export const CurveViewer: React.FC<CurveViewerProps> = ({
   otherCurves = EMPTY_OVERLAY,
   onSelectCurve,
@@ -181,6 +245,9 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   const sectionFillGroup = useRef<THREE.Group | null>(null);
   const currentSectionFill = useRef(sectionFill);
   currentSectionFill.current = sectionFill;
+  const probeOverlay = useRef<ReturnType<typeof createProbeOverlay> | null>(null);
+  const currentProbe = useRef<ProbeOverlay>({ glyph: probeGlyph, circle: osculatingCircle });
+  currentProbe.current = { glyph: probeGlyph, circle: osculatingCircle };
   const [viewerRevision, setViewerRevision] = useState(0);
   const [viewMode, setViewMode] = useState<"free" | CameraOrientation>("free");
   const [orbitLocked, setOrbitLocked] = useState(false);
@@ -352,21 +419,6 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       ));
     }
 
-    if (osculatingCircle && finiteVec(osculatingCircle.center) && finiteVec(osculatingCircle.normal) && Number.isFinite(osculatingCircle.radius)) {
-      const normal = safeUnit(osculatingCircle.normal);
-      if (normal && osculatingCircle.radius > 0) {
-        const reference = Math.abs(normal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
-        const axisA = new THREE.Vector3().crossVectors(reference, normal).normalize();
-        const axisB = new THREE.Vector3().crossVectors(normal, axisA).normalize();
-        const center = vecFrom(osculatingCircle.center);
-        const points = Array.from({ length: 65 }, (_, index) => {
-          const angle = Math.PI * 2 * index / 64;
-          return center.clone().addScaledVector(axisA, Math.cos(angle) * osculatingCircle.radius).addScaledVector(axisB, Math.sin(angle) * osculatingCircle.radius);
-        });
-        visualGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0xf59e0b })));
-      }
-    }
-
     for (const plane of evidencePlanes) {
       if (!finiteVec(plane.point) || !finiteVec(plane.normal)) continue;
       const normal = safeUnit(plane.normal);
@@ -406,57 +458,20 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       if (showBinormal) addGlyphSegment(origin, glyph.binormal, BINORMAL_COLOR);
     }
 
-    if (probeGlyph && finiteVec(probeGlyph.point)) {
-      const origin = vecFrom(probeGlyph.point);
-      fitPoints.push(origin.clone());
-      const markerGeometry = new THREE.SphereGeometry(Math.max(0.015, frameScale * 0.08), 16, 12);
-      const markerMaterial = new THREE.MeshStandardMaterial({
-        color: 0xf59e0b,
-        emissive: 0x78350f,
-        emissiveIntensity: 0.25,
-      });
-      const marker = new THREE.Mesh(markerGeometry, markerMaterial);
-      marker.position.copy(origin);
-      visualGroup.add(marker);
-
-      const arrowLength = Math.max(frameScale * 1.35, 0.08);
-      if (showTangent) {
-        const tangent = safeUnit(probeGlyph.tangent);
-        if (tangent) {
-          const tangentArrow = new THREE.ArrowHelper(tangent, origin, arrowLength, TANGENT_COLOR.getHex(), arrowLength * 0.25, arrowLength * 0.14);
-          visualGroup.add(tangentArrow);
-          fitPoints.push(origin.clone().addScaledVector(tangent, arrowLength));
-        }
+    const overlay = createProbeOverlay(scene, frameScale, showTangent, showNormal, showBinormal);
+    probeOverlay.current = overlay;
+    overlay.update(currentProbe.current);
+    const staticBounds = new THREE.Box3().setFromPoints(fitPoints);
+    const fitBounds = () => {
+      const box = staticBounds.clone();
+      for (const point of overlay.points()) box.expandByPoint(point);
+      if (box.isEmpty()) {
+        box.min.set(-1, -1, -1);
+        box.max.set(1, 1, 1);
       }
-      if (showNormal) {
-        const normal = safeUnit(probeGlyph.normal);
-        if (normal) {
-          const normalArrow = new THREE.ArrowHelper(normal, origin, arrowLength, NORMAL_COLOR.getHex(), arrowLength * 0.25, arrowLength * 0.14);
-          visualGroup.add(normalArrow);
-          fitPoints.push(origin.clone().addScaledVector(normal, arrowLength));
-        }
-      }
-      if (showBinormal) {
-        const binormal = safeUnit(probeGlyph.binormal);
-        if (binormal) {
-          const binormalArrow = new THREE.ArrowHelper(binormal, origin, arrowLength, BINORMAL_COLOR.getHex(), arrowLength * 0.25, arrowLength * 0.14);
-          visualGroup.add(binormalArrow);
-          fitPoints.push(origin.clone().addScaledVector(binormal, arrowLength));
-        }
-      }
-    }
-
-    const fallbackRadius = 1.5;
-    const fitBox = new THREE.Box3();
-    if (fitPoints.length) {
-      fitBox.setFromPoints(fitPoints);
-    } else {
-      fitBox.min.set(-1, -1, -1);
-      fitBox.max.set(1, 1, 1);
-    }
-    const fitCenter = fitBox.getCenter(new THREE.Vector3());
-    const fitSize = fitBox.getSize(new THREE.Vector3());
-    const fitRadius = Math.max(fallbackRadius, fitSize.length() * 0.5);
+      return { fitCenter: box.getCenter(new THREE.Vector3()), fitRadius: Math.max(1.5, box.getSize(new THREE.Vector3()).length() * 0.5) };
+    };
+    const { fitRadius } = fitBounds();
 
     if (showAxes) {
       const axisHelper = new THREE.AxesHelper(fitRadius * 0.85);
@@ -470,11 +485,15 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     }
     if (showGrid) visualGroup.add(grid);
 
-    camera.near = Math.max(0.001, fitRadius / 150);
-    camera.far = Math.max(100, fitRadius * 80);
-    camera.updateProjectionMatrix();
+    const updateClipping = (radius: number) => {
+      camera.near = Math.max(0.001, radius / 150);
+      camera.far = Math.max(100, radius * 80);
+      camera.updateProjectionMatrix();
+    };
 
     const refitCamera = () => {
+      const { fitCenter, fitRadius } = fitBounds();
+      updateClipping(fitRadius);
       if (dimension === 2) {
         camera.position.set(fitCenter.x, fitCenter.y, fitCenter.z + fitRadius * 2.6);
         camera.up.set(0, 1, 0);
@@ -488,6 +507,8 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     };
     refitCamera();
     fitSceneRef.current = () => {
+      const { fitCenter, fitRadius } = fitBounds();
+      updateClipping(fitRadius);
       const viewDirection = camera.position.clone().sub(controls.target);
       if (viewDirection.lengthSq() < 1e-8) viewDirection.set(1, 0.85, 1.12);
       viewDirection.normalize();
@@ -563,6 +584,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       fitSceneRef.current = null;
       contactGroup.current = null;
       sectionFillGroup.current = null;
+      probeOverlay.current = null;
       disposeOrbitControls(controls);
       disposeSceneObjects(scene);
       renderer.dispose();
@@ -576,7 +598,6 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     dimension,
     closed,
     frameGlyphs,
-    probeGlyph,
     showTangent,
     showNormal,
     showBinormal,
@@ -588,7 +609,6 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     showGrid,
     curvatureComb,
     evolutePoints,
-    osculatingCircle,
     evidencePlanes,
     controlPoints,
     constructionLevels,
@@ -598,6 +618,10 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     tubePreview?.radius,
     tubePreview?.color,
   ]);
+
+  useEffect(() => {
+    probeOverlay.current?.update({ glyph: probeGlyph, circle: osculatingCircle });
+  }, [probeGlyph, osculatingCircle]);
 
   useEffect(() => {
     // Keep the current camera when the user selects a different candidate.

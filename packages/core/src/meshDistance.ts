@@ -1,9 +1,11 @@
 import { meshInput } from "./closedMesh";
 import { surfaceOperators } from "./discreteSurface";
 import { edgeDistances } from "./meshPath";
-import { solveSurface } from "./surfaceSolve";
+import { solveSurface, SURFACE_SOLVE_ITERATION_LIMIT, SURFACE_SOLVE_RESIDUAL_LIMIT } from "./surfaceSolve";
 import type { SliceMesh } from "./planeSlice";
 export const distanceMethod = "heat-distance-neumann-pcg/1" as const;
+const HEAT_MASS_LIMIT = 1e-7;
+const RELATIVE_GRADIENT_FLOOR = 1e-12;
 
 // One implicit diffusion step followed by a least-squares gradient fit.
 // The heat field is solved on the source component only. Neither the
@@ -29,7 +31,7 @@ export function meshDistance(input: SliceMesh, settings: number[], signal?: Abor
   const rhs = mass.map((_, i) => (i === source ? alpha : 0));
   const heat = solveSurface(surface, component, rhs, new Map(), alpha, signal);
   const total = ids.reduce((sum, i) => sum + mass[i] * heat.x[i], 0);
-  if (!Number.isFinite(total) || Math.abs(total - 1) > 1e-7)
+  if (!Number.isFinite(total) || Math.abs(total - 1) > HEAT_MASS_LIMIT)
     throw Error("Heat step failed mass conservation");
   const load = mass.map(() => 0);
   const peak = Math.max(...heat.x.map(Math.abs));
@@ -52,7 +54,7 @@ export function meshDistance(input: SliceMesh, settings: number[], signal?: Abor
       gy = (heat.x[c] - heat.x[a] - gx * u) / v;
     const norm = Math.hypot(gx, gy);
     if (!Number.isFinite(norm)) throw Error("Invalid heat gradient");
-    if (norm * h <= peak * 1e-12) {
+    if (norm * h <= peak * RELATIVE_GRADIENT_FLOOR) {
       flatFaces++;
       continue;
     }
@@ -75,6 +77,17 @@ export function meshDistance(input: SliceMesh, settings: number[], signal?: Abor
   ).length;
   return {
     method: distanceMethod,
+    qualification: {
+      operation: "M3DMeshDistance",
+      boundaryCondition: "zero normal flux",
+      gauge: "source vertex distance fixed to zero",
+      distanceUnits: "input coordinate units",
+      precisionBits: 53,
+      residualLimit: SURFACE_SOLVE_RESIDUAL_LIMIT,
+      heatMassErrorLimit: HEAT_MASS_LIMIT,
+      relativeGradientFloor: RELATIVE_GRADIENT_FLOOR,
+      maximumIterationsPerSolve: SURFACE_SOLVE_ITERATION_LIMIT,
+    },
     meshChecksum: topology.meshChecksum,
     ids,
     source,

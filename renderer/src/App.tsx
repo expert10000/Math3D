@@ -123,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type LinkedProfile, type LinkedProfileEvidence, type StudyProfile } from "./studies/studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type HistoricalStudyProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
@@ -1021,7 +1021,7 @@ import { ScalarColorLegend } from "./components/ScalarColorLegend";
 import { CURVE_COLOR_LABELS, curveScalarColors, type CurveColorMetric } from "./curveAnalysis/curveScalarColors";
 import { CurveScalarPlots } from "./components/CurveScalarPlots";
 import { DerivedCurvePanel } from "./components/DerivedCurvePanel";
-import { SplineCurveEditor, type SplineVisualState } from "./components/SplineCurveEditor";
+import { SplineCurveEditor, type SplineCurveEditorProps, type SplineVisualState } from "./components/SplineCurveEditor";
 import { CurveInteroperabilityPanel } from "./components/CurveInteroperabilityPanel";
 import { CurveMeshPanel } from "./components/CurveMeshPanel";
 import { CurveBackendPanel } from "./components/CurveBackendPanel";
@@ -12773,6 +12773,7 @@ const App: React.FC = () => {
     setCurveAnalysisWorkspaceDocument(next);
   }, []);
   const curveKernelAdaptersRef = useRef<Map<string, CurveDocumentAdapter>>(new Map());
+  const curveSplineHistories = useRef(new WeakMap<CurveDocumentAdapter, NonNullable<SplineCurveEditorProps["savedHistory"]>>());
   const curveConstructionRealizerRef = useRef(new CurveConstructionRealizer());
   const [openedCurveConstruction, setOpenedCurveConstruction] = useState<{ record: CurveConstructionRecord; geometry: CurveConstructionGeometry } | null>(null);
   const activeCurveKernelAdapter = useMemo(() => {
@@ -83315,6 +83316,14 @@ case "mobius":
   };
   const lastGeometryView=useRef<"guided"|"full">("guided");
   const [moduleStudy, setModuleStudy] = useState<StudyModule | null>(null);
+  // Station moves belong to the modal until it transfers control to a workspace.
+  const pendingGuidedCurveProbe = useRef<{ value: number; source: string; incoming: number } | null>(null);
+  const commitGuidedCurveProbe = () => {
+    const probe = pendingGuidedCurveProbe.current;
+    pendingGuidedCurveProbe.current = null;
+    if (probe?.source === activeCanonicalCurveDefinition.fingerprint && probe.incoming === curveProbeU)
+      setLinkedCurveProbe(probe.value, "plot");
+  };
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
   const [initialStudyStep, setInitialStudyStep] = useState(0);
   const [meshStudyResume, setMeshStudyResume] = useState<MeshStudyResume>();
@@ -83346,7 +83355,10 @@ case "mobius":
     setModuleStudy(item.module);
   };
   useEffect(() => {
-    if (moduleStudy && moduleStudy !== studyModule) setModuleStudy(null);
+    if (moduleStudy && moduleStudy !== studyModule) {
+      if (moduleStudy === "Curves") commitGuidedCurveProbe();
+      setModuleStudy(null);
+    }
   }, [moduleStudy, studyModule]);
   const studySelection = moduleStudy === "Graph" && !graph2dDocument.source.variables.length
     ? graph2dDocument.source.objects.find(o => o.id === graph2dDocument.selection.objectId) : undefined;
@@ -83408,7 +83420,7 @@ case "mobius":
     setCurveWorkspaceTab("analysis");
     setMode("curves");
   };
-  const publishStudyProfile = (profile: LinkedProfile, historical?: StudyProfile): void => {
+  const publishStudyProfile = (profile: LinkedProfile, historical?: HistoricalStudyProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
     const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision }
       : profile.meshStudy ? nativeStudyMesh : meshFlow.source;
@@ -92300,7 +92312,10 @@ case "mobius":
         source={{ Graph: graph2dDocument.metadata.title, Curves: activeCanonicalCurveDefinition.identity.label,
           Mesh: meshDataset?.mesh.label ?? "Open a Mesh preset or dataset to start",
           Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
-      {moduleStudy && <BrowseStudies.Provider value={() => { setStudyGallery(moduleStudy); setModuleStudy(null); }}>
+      {moduleStudy && <BrowseStudies.Provider value={() => {
+        if (moduleStudy === "Curves") commitGuidedCurveProbe();
+        setStudyGallery(moduleStudy); setModuleStudy(null);
+      }}>
       <React.Suspense fallback={<div role="status">Loading {moduleStudy} study...</div>}>
       {moduleStudy === "Mesh" && studyModule === "Mesh" && <MeshStudy initialStep={initialStudyStep} resume={meshStudyResume}
         mesh={surfaceMeshData} fullSourceFaces={retainedFullMesh ? surfaceMeshTriangleCount(retainedFullMesh) : undefined}
@@ -92346,7 +92361,7 @@ case "mobius":
         commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
       {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy initialStep={initialStudyStep}
-        geometry={saveStudyGeometry}
+        geometry={snapshot => { saveStudyGeometry(snapshot); commitGuidedCurveProbe(); }}
         initialDivisions={studyProfileLink?.source === "Curves" &&
           studyProfileLink.sourceId === activeCanonicalCurveDefinition.identity.curveId &&
           activeCanonicalCurveDefinition.representation !== "polyline" &&
@@ -92355,6 +92370,7 @@ case "mobius":
         curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition}
         preset={activeSceneCurve || curveActiveIsImported ? undefined : activeCurvePreset?.id}
         choose={id => {
+          pendingGuidedCurveProbe.current = null;
           setCurveAnalysisWorkspaceDocument(state => ({ ...state, scene: { ...state.scene, activeId: null } }));
           setCurveImportedSection(null);
           setCurvePresetCategoryFilter("all");
@@ -92362,18 +92378,22 @@ case "mobius":
           setCurveWorkspaceTab("analysis");
           setLinkedCurveProbe(.5, "parameter-slider");
         }}
-        probe={curveProbeU} pick={u => setLinkedCurveProbe(u, "plot")}
-        publish={profile => { publishStudyProfile(profile); setModuleStudy(null); }}
+        probe={curveProbeU} pick={u => {
+          pendingGuidedCurveProbe.current = { value: u, source: activeCanonicalCurveDefinition.fingerprint, incoming: curveProbeU };
+        }}
+        publish={profile => { publishStudyProfile(profile); commitGuidedCurveProbe(); setModuleStudy(null); }}
         mesh={snapshot => {
           setMeshDataset(snapshot, "curve-mesh:snapshot");
+          commitGuidedCurveProbe();
           setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces"); setModuleStudy(null);
         }}
         workspace={tab => {
+          commitGuidedCurveProbe();
           setCurveWorkspaceTab(tab);
           if (tab === "analysis") setCurveInspectorTab("probe");
           setModuleStudy(null);
         }}
-        close={() => setModuleStudy(null)} />}
+        close={() => { commitGuidedCurveProbe(); setModuleStudy(null); }} />}
       </React.Suspense></BrowseStudies.Provider>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId}
@@ -101318,7 +101338,11 @@ case "mobius":
                         <div data-testid="curve-kernel-document">Kernel CurveDocument: {activeCurveKernelAdapter.document().identity.id} · revision {activeCurveKernelAdapter.document().identity.revision} · committed controls {activeCurveKernelAdapter.document().selection.controlIds.length}</div>
                         <button type="button" onClick={() => setCurvePresetId("custom2d")}>Open editable custom curve</button>
                         {activeCurvePreset && ["bezier", "bspline", "nurbs"].includes(activeCurvePreset.category) && (
-                          <SplineCurveEditor key={activeCurvePreset.id} presetId={activeCurvePreset.id} initialDefinition={activeCurveSplineSeed ?? undefined} parameter={curveProbeU} onChange={handleCurveSplineChange} onCommitDefinition={(next) => {
+                          <SplineCurveEditor key={activeCurvePreset.id} presetId={activeCurvePreset.id}
+                            initialDefinition={activeCurveSplineSeed ? splineDefinitionFromCurveDocument(activeCurveKernelAdapter.document(), activeCurveSplineSeed) : undefined}
+                            savedHistory={curveSplineHistories.current.get(activeCurveKernelAdapter)}
+                            onHistoryChange={history => curveSplineHistories.current.set(activeCurveKernelAdapter, history)}
+                            parameter={curveProbeU} onChange={handleCurveSplineChange} onCommitDefinition={(next) => {
                             persistCurveKernelDocument(activeCurveKernelAdapter.commitSplineDefinition(next));
                           }} onCommitControlSelection={(index) => {
                             persistCurveKernelDocument(activeCurveKernelAdapter.commitSelection([`control:${index}`]));

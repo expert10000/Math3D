@@ -23,3 +23,11 @@ test("the offline report retains its existing values and checks the exact source
   expect(readGuidedStudyReport({ ...saved, values: [0, 1, 2] }, source)).toBeNull();
   expect(readGuidedStudyReport({ ...saved, evidence: { ...saved.evidence, status: "certified" } }, source)).toBeNull();
 });
+
+test("keeps solid findings and the scientific envelope available after an archive read", () => {
+  const solidResult = { status: "valid", volume: 24, shells: [{ genus: 0 }] };
+  expect(() => encodeGuidedStudyReport("Mesh", "Solid check", { evidence: solidResult }, input)).toThrow(/reserved/);
+  const saved = JSON.parse(encodeGuidedStudyReport("Mesh", "Solid check", { solidResult }, input));
+  expect(readGuidedStudyReport(saved, null)?.details.solidResult).toEqual(solidResult);
+  expect(readGuidedStudyReport({ ...saved, solidResult: { ...solidResult, volume: 25 } }, null)).toBeNull();
+});
