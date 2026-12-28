@@ -7,6 +7,7 @@ import type { MeshTopologyBoundaryLoop } from "./topologyInspector";
 // Diagnostics already retains the first 12 edges of a loop.
 export const MAX_BOUNDARY_CAP_EDGES = 12;
 const TOLERANCE = 1e-6;
+export const MAX_BOUNDARY_CAP_RELATIVE_WARP = 0.1;
 
 const edgeKey = (a: number, b: number) => a < b ? `${a}-${b}` : `${b}-${a}`;
 const turn = (a: Vector2, b: Vector2, c: Vector2) =>
@@ -43,10 +44,20 @@ export type PlanarBoundaryCap = {
   outline: Vector3[];
   patch: Float32Array;
   viewDirection: Vector3;
+  relativeWarp: number;
 };
 
 /** Qualify one indexed loop and build a patch using its existing vertices. */
 export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopologyBoundaryLoop): PlanarBoundaryCap {
+  return prepareBoundaryCap(mesh, loop, false);
+}
+
+/** Permit a shallow convex rim to be capped as a graph over its projection plane. */
+export function prepareShallowBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopologyBoundaryLoop): PlanarBoundaryCap {
+  return prepareBoundaryCap(mesh, loop, true);
+}
+
+function prepareBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopologyBoundaryLoop, allowWarp: boolean): PlanarBoundaryCap {
   const { indices, positions } = mesh;
   const ring = loop.vertices;
   if (!indices || indices.length % 3 !== 0 || !loop.closed || ring.length !== loop.edgeCount ||
@@ -72,15 +83,25 @@ export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopolo
     .reduce((a, b) => a.lengthSq() > b.lengthSq() ? a : b);
   if (normal.lengthSq() <= TOLERANCE ** 2) throw new Error("The boundary loop has no usable plane.");
   normal.normalize();
-  if (unitOffsets.some(point => !Number.isFinite(point.lengthSq()) || Math.abs(point.dot(normal)) > TOLERANCE)) {
+  const relativeWarp = Math.max(...unitOffsets.map(point => Math.abs(point.dot(normal))));
+  if (!Number.isFinite(relativeWarp) || (!allowWarp && relativeWarp > TOLERANCE)) {
     throw new Error("The boundary loop is not planar.");
   }
+  if (relativeWarp > MAX_BOUNDARY_CAP_RELATIVE_WARP) {
+    throw new Error("The boundary warp exceeds 10% of the loop scale.");
+  }
+  const warped = relativeWarp > TOLERANCE;
   const v = new Vector3().crossVectors(normal, u);
   const project = (point: Vector3) => new Vector2(point.dot(u), point.dot(v));
   const projected = unitOffsets.map(project);
   if (!isSimplePolygon(projected)) throw new Error("The boundary loop crosses or overlaps itself.");
   const area = ShapeUtils.area(projected);
   if (Math.abs(area) <= TOLERANCE ** 2) throw new Error("The boundary loop has no usable area.");
+  if (warped && projected.some((point, i) => projected.some((other, j) =>
+    j !== i && j !== (i + 1) % ring.length &&
+    side(point, projected[(i + 1) % ring.length], other) !== Math.sign(area)))) {
+    throw new Error("A warped cap needs a strictly convex projected boundary.");
+  }
 
   const ringSet = new Set(ring);
   const rim = new Map(ring.map((a, i) => [edgeKey(a, ring[(i + 1) % ring.length]), i]));
@@ -122,6 +143,12 @@ export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopolo
   for (const [a, b, c] of triangles) {
     const twiceArea = turn(projected[a], projected[b], projected[c]);
     if (Math.abs(twiceArea) <= TOLERANCE ** 2) throw new Error("The cap contains a degenerate triangle.");
+    if (warped) {
+      const lifted = unitOffsets[b].clone().sub(unitOffsets[a]).cross(unitOffsets[c].clone().sub(unitOffsets[a]));
+      if (Math.abs(lifted.dot(normal)) < Math.SQRT1_2 * lifted.length()) {
+        throw new Error("The projected cap contains a triangle tilted more than 45°.");
+      }
+    }
     for (const [from, to] of [[a, b], [b, c], [c, a]]) {
       const key = edgeKey(ring[from], ring[to]);
       if (!rim.has(key) && existing.has(key)) throw new Error("A cap diagonal would reuse an existing mesh edge.");
@@ -139,7 +166,7 @@ export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopolo
   capIndices.forEach((index, i) => patch.set(positions.subarray(index * 3, index * 3 + 3), i * 3));
   const viewDirection = normal.multiplyScalar(Math.sign(area) * (capFollowsRing ? 1 : -1))
     .addScaledVector(u, 0.38).addScaledVector(v, 0.24).normalize();
-  return { indices: Uint32Array.from(capIndices), outline: [...outline, outline[0]], patch, viewDirection };
+  return { indices: Uint32Array.from(capIndices), outline: [...outline, outline[0]], patch, viewDirection, relativeWarp };
 }
 
 function indicesWithCap(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): Uint32Array {

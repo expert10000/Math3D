@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { SurfaceViewer } from "../components/SurfaceViewer";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import WorkerFactory from "../workers/meshInspectionWorker.ts?worker&inline";
-import { sectionPath, type MeshStudyPath, type MeshStudyRequest, type MeshStudyResult } from "./meshStudyModel";
+import { isShellCrossingFinding, sectionPath, type MeshStudyPath, type MeshStudyRequest, type MeshStudyResult } from "./meshStudyModel";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import type { EdgePathTransfer } from "./meshPathStudy";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
@@ -61,10 +61,11 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [step, setStep] = useState(savedPath ? savedPath.levels ? 5 : 4 : savedCut ? 6 : initialStep);
   const [selected, select] = useState<number | null>(resume?.recipe.stage === "quality" ? resume.location : null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
+  const [allowShallowCap, setAllowShallowCap] = useState(false);
   const [issueGroup, setIssueGroup] = useState("");
   const [issueIndex, setIssueIndex] = useState(0);
   const [issueEdge, setIssueEdge] = useState<string>();
-  const [simplifyVertex, setSimplifyVertex] = useState(0);
+  const [editVertex, setEditVertex] = useState(0);
   const [axis, setAxis] = useState<"z" | "y">(savedCut?.axis ?? "z"), [percent, setPercent] = useState(50);
   const [pathIndex, setPath] = useState(0), [budget, setBudget] = useState(100000);
   const [wire, setWire] = useState(true), [compare, showSource] = useState(false);
@@ -77,7 +78,9 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
-  const editFace = step === 1 && !["seams", "degenerate", "duplicate", "planar-simplify"].includes(operation) ? sourceFace : 0;
+  const simplify = operation === "planar-simplify" || operation === "crease-simplify";
+  const vertexOperation = simplify || operation === "split-vertex";
+  const editFace = step === 1 && !vertexOperation && !["seams", "degenerate", "duplicate"].includes(operation) ? sourceFace : 0;
   const blocked = fullSourceFaces !== undefined
     ? `This display preview has ${faces.toLocaleString()} of ${fullSourceFaces.toLocaleString()} source faces. Open the full mesh source before running a scientific study.`
     : !mesh || !faces ? "Open a preset, a file or a Geometry object in Mesh to begin."
@@ -86,9 +89,10 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (!mesh || blocked) return null;
     const source = { label: mesh.label, positions: mesh.positions, indices: mesh.indices };
     if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace,
-      ...(operation === "planar-simplify" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, vertex: simplifyVertex }),
+      ...(vertexOperation && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, vertex: editVertex }),
       ...(operation === "duplicate" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals } }),
-      ...(operation === "cap" && { capBudget: budget, issueEdge }),
+      ...(operation === "cap" && { capBudget: budget, issueEdge, allowShallowCap }),
+      ...(operation === "remove-crossing-shell" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, capBudget: budget }),
       ...(operation === "nonmanifold" && { issueEdge }) };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
@@ -96,7 +100,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (step === 7) return { source, stage: "issues" };
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, simplifyVertex, issueEdge]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
@@ -178,7 +182,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     ...(result.stage === "issues" && { groups: result.groups, selection: { group: group?.label, issue: issue?.label, face: issueFace } }),
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents,
       uvStatus: edit.uvStatus, windingRisk: edit.windingRisk, cap: edit.cap, refinementDrift: edit.refinementDrift,
-      simplification: edit.simplified }),
+      simplification: edit.simplified, vertexSplit: edit.vertexSplit, shellRemoval: edit.shellRemoval }),
     ...(slice && { slice, pathIndex }), ...(solid && { solidResult: evidence, reason: solid.reason }),
     ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
@@ -211,6 +215,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         ...(edit?.cap && { checkedPairs: edit.cap.coverage.checkedPairs, totalPairs: edit.cap.coverage.totalPairs,
           finishedCrossingCheck: edit.cap.coverage.complete }),
         ...(edit?.simplified && { removedVertex: edit.simplified.removedVertex, replacedFaces: edit.simplified.sourceFaces.length }),
+        ...(edit?.shellRemoval && { shellRemoval: edit.shellRemoval }),
         ...(slice && { paths: slice.paths.length, branched: slice.branched, coplanar: slice.coplanar }),
         ...(evidence && { solidStatus: evidence.status, unresolved: evidence.uncertain, containmentTests: evidence.probeTests }),
         ...(distance && { computedLevels: distance.rows.length }), ...(volume && { slabCount: volume.rows.length }) },
@@ -218,8 +223,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   } : undefined;
   return <StudyDialog module="Mesh" title="Mesh inspection" steps={steps} index={step} change={change}
     close={close} report={report} evidence={reportEvidence} hint={hints[step]} controls={<>
-      {step <= 1 && !blocked && (step === 1 && operation === "planar-simplify" ?
-        <StudyRange label="Interior vertex" min={0} max={vertices - 1} value={simplifyVertex} change={setSimplifyVertex} /> :
+      {step <= 1 && !blocked && (step === 1 && vertexOperation ?
+        <StudyRange label={simplify ? "Interior vertex" : "Pinched vertex"} min={0} max={vertices - 1} value={editVertex} change={setEditVertex} /> :
         <StudyRange label="Source face" min={0} max={faces - 1} value={face} change={value => { setIssueEdge(undefined); select(value); }} />)}
       {step === 0 && quality && <div className="study-actions">
         <button disabled={quality.worst < 0} onClick={() => select(quality.worst)}>Smallest angle</button>
@@ -236,17 +241,26 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           <option value="degenerate">Remove degenerate faces</option>
           <option value="duplicate">Remove same-winding duplicate faces</option>
           <option value="nonmanifold">Remove selected nonmanifold face</option>
+          <option value="remove-crossing-shell">Remove selected crossing shell</option>
+          <option value="split-vertex">Split pinched vertex</option>
           <option value="planar-simplify">Simplify planar vertex</option>
+          <option value="crease-simplify">Simplify straight crease vertex</option>
         </select></label>
         {operation === "refine" && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
+        {operation === "cap" && <label><input type="checkbox" checked={allowShallowCap} onChange={e => setAllowShallowCap(e.target.checked)} />Allow a shallow nonplanar boundary</label>}
         <label><input type="checkbox" checked={compare} onChange={e => showSource(e.target.checked)} />Show original</label>
         <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
           operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
-          operation === "cap" ? "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale." :
+          operation === "cap" ? (allowShallowCap
+            ? "Pick a closed boundary of 3–12 edges with a strictly convex projection and a warp within 10% of the loop scale."
+            : "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale.") :
           operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
           operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
+          operation === "remove-crossing-shell" ? "Pick a face on the shell to remove. Every crossing or overlap must involve that shell, and the retained mesh must pass the Solid check." :
+          operation === "split-vertex" ? "Choose a vertex shared by two closed triangle fans. The second fan receives a coincident indexed vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
+          operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
@@ -263,7 +277,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           onClick={() => path && act(() => section(path))}>Open path in Curves</button>
         <button onClick={() => change(6)}>Integrate parallel sections</button>
       </>}
-      {(step === 3 || (step === 1 && operation === "cap")) && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
+      {(step === 3 || (step === 1 && (operation === "cap" || operation === "remove-crossing-shell"))) && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
         {[1000, 10000, 100000, 500000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
       </select></label>}
       {step === 6 && !blocked && <>
@@ -360,6 +374,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         {issue.faces.map(ordinal => <button key={ordinal} aria-pressed={ordinal === issueFace} onClick={() => select(ordinal)}>Face {ordinal}</button>)}
       </div>}
       {issue.repair && issueFace !== undefined ? <button onClick={() => {
+        if (issue.repair === "split-vertex" && issue.vertices) setEditVertex(issue.vertices[0]);
         select(issueFace); setIssueEdge(issue.edge); setOperation(issue.repair!); change(1);
       }}>Open repair preview</button> : <p>This finding is available for inspection.</p>}
     </>}
@@ -399,18 +414,26 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       <button onClick={() => act(() => publish(quality.distribution, { stage: "quality" }))}>Plot distribution in Graph</button>
     </>}
     {edit && <>
-      <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "planar-simplify" ? "interior vertex removed" : operation === "winding" ? "faces reversed" :
-        operation === "cap" ? "cap faces added" : ["degenerate", "duplicate", "nonmanifold"].includes(operation) ? "faces removed" : "source faces selected"}.</p>
+      <p>{edit.affected} {operation === "seams" ? "vertices merged" : simplify ? "interior vertex removed" : operation === "winding" ? "faces reversed" :
+        operation === "cap" ? "cap faces added" : operation === "split-vertex" ? "faces moved to the new index" :
+          ["degenerate", "duplicate", "nonmanifold", "remove-crossing-shell"].includes(operation) ? "faces removed" : "source faces selected"}.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
+      {edit.vertexSplit && <p>Source vertex {edit.vertexSplit.vertex} and preview vertex {edit.vertexSplit.duplicate} occupy the same position.
+        Faces {edit.vertexSplit.movedFaces.join(", ")} keep their original face IDs.</p>}
+      {edit.shellRemoval && <Measures values={[["Removed shell starts at face", edit.shellRemoval.firstFace],
+        ["Resolved source pairs", edit.shellRemoval.sourcePairs], ["Retained solid volume (u³)", readout(edit.shellRemoval.retainedVolume)]]} />}
       {edit.simplified && <>
         <p>Source faces {edit.simplified.sourceFaces.join(", ")} map to preview faces {edit.simplified.replacementFaces.join(", ")}.</p>
+        {edit.simplified.crease && <p>Preserved crease between source vertices {edit.simplified.crease.sourceVertices.join(" and ")}
+          {" · "}{readout(edit.simplified.crease.dihedralDegrees)}°.</p>}
         <Measures values={[["Original → preview maximum sampled distance (u)", readout(edit.simplified.sourceToPreview)],
           ["Preview → original maximum sampled distance (u)", readout(edit.simplified.previewToSource)]]} />
         <p>Distances sample the patch vertices and triangle centroids.</p>
       </>}
       {edit.cap && <div role={edit.risky ? "alert" : "status"}>
         {edit.cap.coverage.checkedPairs} / {edit.cap.coverage.totalPairs} cap and source face pairs checked.
+        {edit.cap.relativeWarp > 1e-6 && ` Relative rim warp ${readout(100 * edit.cap.relativeWarp)}%.`}
         {!edit.cap.coverage.complete && " Increase the search budget to finish the check."}
         {!!edit.cap.coverage.count && " The cap crosses the source."}
         {!!edit.cap.coverage.coplanarOverlap.count && " The cap overlaps a coplanar source face."}
@@ -457,6 +480,10 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       {evidence.findings.slice(0, 10).map((row, i) => <div key={i} className="study-actions">
         {row.reason} {[row.faceA, row.faceB].map((f, j) => f !== null && f >= 0 && <button key={j} onClick={() => select(f)}>Face {f}</button>)}
       </div>)}
+      {selected !== null && evidence.findings.some(row => isShellCrossingFinding(row.reason) &&
+        (row.faceA === selected || row.faceB === selected)) && <button onClick={() => {
+        setOperation("remove-crossing-shell"); change(1);
+      }}>Preview removing selected crossing shell</button>}
       {!!evidence.shells.length && <table><thead><tr><th>Shell</th><th>Role</th><th>Faces</th><th>Genus</th><th>Depth</th></tr></thead>
         <tbody>{evidence.shells.slice(0, 12).map(s => <tr key={s.id}>
           <td><button onClick={() => select(s.firstFace)}>{s.id}</button></td><td>{s.role}</td><td>{s.faces}</td>

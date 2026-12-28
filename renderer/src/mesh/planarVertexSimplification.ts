@@ -4,8 +4,8 @@ import type { SurfaceMeshData } from "./surfaceMesh";
 const MAX_RIM_VERTICES = 12;
 const edgeKey = (a: number, b: number) => a < b ? `${a}-${b}` : `${b}-${a}`;
 
-/** Retriangulate one flat, strictly convex fan without moving its rim or changing its affine fields. */
-export function simplifyPlanarVertex(source: SurfaceMeshData, vertex: number) {
+/** Retriangulate a convex fan, optionally preserving one straight interior crease. */
+export function simplifyPlanarVertex(source: SurfaceMeshData, vertex: number, preserveCrease = false) {
   const { indices, positions, uvs, normals } = source;
   const vertexCount = positions.length / 3;
   if (!indices || !Number.isInteger(vertex) || vertex < 0 || vertex >= vertexCount)
@@ -44,40 +44,71 @@ export function simplifyPlanarVertex(source: SurfaceMeshData, vertex: number) {
   points.forEach(point => point.divideScalar(scale));
   center.divideScalar(scale);
   const tolerance = 64 * Number.EPSILON;
-  const normal = new Vector3().crossVectors(points[1], points[2]);
-  if (normal.length() <= tolerance) throw Error("The rim has no usable plane.");
-  normal.normalize();
-  if ([center, ...points].some(point => !Number.isFinite(point.lengthSq()) || Math.abs(point.dot(normal)) > tolerance))
-    throw Error("The triangles are not coplanar at the recorded relative tolerance.");
-  const signedTurn = (a: Vector3, b: Vector3, c: Vector3) =>
-    b.clone().sub(a).cross(c.clone().sub(a)).dot(normal);
-  for (const [i, a] of points.entries()) {
-    const j = (i + 1) % points.length, b = points[j];
-    if (points.some((point, k) => k !== i && k !== j && signedTurn(a, b, point) <= tolerance))
-      throw Error("The rim must be a strictly convex, consistently oriented polygon.");
-    if (signedTurn(a, b, center) <= tolerance) throw Error("The selected vertex lies outside or on the rim.");
+  const original = points.map((point, i) => new Triangle(center, point, points[(i + 1) % points.length]));
+  const order = points.map((_, i) => i);
+  let sectors = [order];
+  let crease: { sourceVertices: [number, number]; dihedralDegrees: number } | undefined;
+  if (preserveCrease) {
+    const normals = original.map(triangle => triangle.getNormal(new Vector3()));
+    if (normals.some(normal => normal.lengthSq() === 0)) throw Error("The crease fan contains a degenerate triangle.");
+    const turns = order.filter(i => normals[i].distanceTo(normals[(i + order.length - 1) % order.length]) > tolerance);
+    if (turns.length !== 2) throw Error("Choose one interior vertex on a single straight crease between two flat patches.");
+    const [a, b] = turns;
+    const axis = points[b].clone().sub(points[a]), offset = center.clone().sub(points[a]);
+    const length = axis.length(), fraction = offset.dot(axis) / length ** 2;
+    if (!(length > tolerance && fraction > tolerance && fraction < 1 - tolerance) ||
+        offset.cross(axis).length() > tolerance * length) {
+      throw Error("The crease vertex must lie between its two rim neighbors on the crease line.");
+    }
+    const dihedralDegrees = normals[a].angleTo(normals[b]) * 180 / Math.PI;
+    if (!(dihedralDegrees >= 1 && dihedralDegrees <= 150))
+      throw Error("The crease angle must be between 1° and 150°.");
+    sectors = [order.slice(a, b + 1), [...order.slice(b), ...order.slice(0, a + 1)]];
+    crease = { sourceVertices: [rim[a], rim[b]], dihedralDegrees };
   }
 
-  const samplePoints = [...points.slice(3), center];
-  const barycentric = samplePoints.map(point => Triangle.getBarycoord(point, points[0], points[1], points[2], new Vector3()));
+  if (uvs && uvs.length !== vertexCount * 2) throw Error("Removing the vertex would change the texture mapping.");
+  if (normals && normals.length !== vertexCount * 3) throw Error("Removing the vertex would change the supplied normal field.");
 
-  function preservesAttributes(values: Float32Array, stride: number) {
-    if (values.length !== vertexCount * stride) return false;
-    return [...rim.slice(3), vertex].every((index, i) => {
-      const weights = barycentric[i];
-      if (!weights) return false;
-      for (let offset = 0; offset < stride; offset++) {
-        const actual = values[index * stride + offset];
-        const expected = Math.fround(weights.x * values[rim[0] * stride + offset] +
-          weights.y * values[rim[1] * stride + offset] + weights.z * values[rim[2] * stride + offset]);
-        if (!Number.isFinite(actual) || actual !== expected) return false;
-      }
-      return true;
+  function verifySector(sector: number[]) {
+    if (sector.length < 3) throw Error("Each side of the crease needs a convex patch.");
+    const [a, b, c] = sector.map(i => points[i]);
+    const normal = b.clone().sub(a).cross(c.clone().sub(a));
+    if (normal.length() <= tolerance) throw Error("The rim has no usable plane.");
+    normal.normalize();
+    if ([center, ...sector.map(i => points[i])].some(point =>
+      !Number.isFinite(point.lengthSq()) || Math.abs(point.clone().sub(a).dot(normal)) > tolerance)) {
+      throw Error("The triangles are not coplanar at the recorded relative tolerance.");
+    }
+    const signedTurn = (i: number, j: number, point: Vector3) =>
+      points[j].clone().sub(points[i]).cross(point.clone().sub(points[i])).dot(normal);
+    sector.forEach((i, k) => {
+      const j = sector[(k + 1) % sector.length];
+      if (sector.some(other => other !== i && other !== j && signedTurn(i, j, points[other]) <= tolerance))
+        throw Error("The rim must be a strictly convex, consistently oriented polygon.");
+      if ((!crease || k + 1 < sector.length) && signedTurn(i, j, center) <= tolerance)
+        throw Error("The selected vertex lies outside or on the rim.");
     });
-  }
-  if (uvs && !preservesAttributes(uvs, 2)) throw Error("Removing the vertex would change the texture mapping.");
-  if (normals && !preservesAttributes(normals, 3)) throw Error("Removing the vertex would change the supplied normal field.");
 
+    const anchors = sector.slice(0, 3).map(i => rim[i]);
+    function preservesAttributes(values: Float32Array, stride: number) {
+      return [...sector.slice(3).map(i => [rim[i], points[i]] as const), [vertex, center] as const].every(([index, point]) => {
+        const weights = Triangle.getBarycoord(point, a, b, c, new Vector3());
+        if (!weights) return false;
+        for (let k = 0; k < stride; k++) {
+          const actual = values[index * stride + k];
+          const expected = Math.fround(weights.x * values[anchors[0] * stride + k] +
+            weights.y * values[anchors[1] * stride + k] + weights.z * values[anchors[2] * stride + k]);
+          if (!Number.isFinite(actual) || actual !== expected) return false;
+        }
+        return true;
+      });
+    }
+    if (uvs && !preservesAttributes(uvs, 2)) throw Error("Removing the vertex would change the texture mapping.");
+    if (normals && !preservesAttributes(normals, 3)) throw Error("Removing the vertex would change the supplied normal field.");
+  }
+
+  sectors.forEach(verifySector);
   const removed = new Set(incident);
   const boundary = new Set(rim.map((index, i) => edgeKey(index, rim[(i + 1) % rim.length])));
   const existingDiagonals = new Set<string>();
@@ -90,25 +121,29 @@ export function simplifyPlanarVertex(source: SurfaceMeshData, vertex: number) {
     });
   }
 
-  // Compare all rim-anchored fans and keep the feasible one with the largest minimum angle.
-  let chosen: number[][] = [], bestAngle = 0;
-  for (let anchor = 0; anchor < rim.length; anchor++) {
-    const order = points.map((_, i) => (anchor + i) % rim.length);
-    if (order.slice(2, -1).some(i => existingDiagonals.has(edgeKey(rim[anchor], rim[i])))) continue;
-    const faces = order.slice(1, -1).map((b, i) => [anchor, b, order[i + 2]]);
-    const minimum = Math.min(...faces.flatMap(face => face.map((a, i) => {
-      const u = points[face[(i + 1) % 3]].clone().sub(points[a]);
-      const v = points[face[(i + 2) % 3]].clone().sub(points[a]);
-      return Math.atan2(u.clone().cross(v).length(), u.dot(v));
-    })));
-    if (minimum > bestAngle + tolerance) {
-      chosen = faces;
-      bestAngle = minimum;
-    }
-  }
-  if (!chosen.length) throw Error("No rim triangulation avoids the existing mesh diagonals.");
+  if (crease && existingDiagonals.has(edgeKey(...crease.sourceVertices)))
+    throw Error("The preserved crease would reuse an existing mesh edge.");
 
-  const original = points.map((point, i) => new Triangle(center, point, points[(i + 1) % points.length]));
+  // Compare the rim-anchored fans inside each flat patch.
+  const chosen = sectors.flatMap(sector => {
+    let best: number[][] = [], bestAngle = 0;
+    for (let anchor = 0; anchor < sector.length; anchor++) {
+      const order = sector.map((_, i) => sector[(anchor + i) % sector.length]);
+      if (order.slice(2, -1).some(i => existingDiagonals.has(edgeKey(rim[order[0]], rim[i])))) continue;
+      const faces = order.slice(1, -1).map((b, i) => [order[0], b, order[i + 2]]);
+      const minimum = Math.min(...faces.flatMap(face => face.map((a, i) => {
+        const u = points[face[(i + 1) % 3]].clone().sub(points[a]);
+        const v = points[face[(i + 2) % 3]].clone().sub(points[a]);
+        return Math.atan2(u.clone().cross(v).length(), u.dot(v));
+      })));
+      if (minimum > bestAngle + tolerance) {
+        best = faces;
+        bestAngle = minimum;
+      }
+    }
+    if (!best.length) throw Error("No rim triangulation avoids the existing mesh diagonals.");
+    return best;
+  });
   const remeshed = chosen.map(([a, b, c]) => new Triangle(points[a], points[b], points[c]));
   const centroid = new Vector3(), closest = new Vector3();
   const drift = (from: Triangle[], to: Triangle[]) => scale * Math.max(...from.flatMap(triangle =>
@@ -133,11 +168,11 @@ export function simplifyPlanarVertex(source: SurfaceMeshData, vertex: number) {
     output.set(attribute.subarray((vertex + 1) * stride), vertex * stride);
     return output;
   };
-  const packed = { ...source, label: source.label + " · planar fan simplified", positions: removeTuple(positions, 3),
+  const packed = { ...source, label: source.label + (crease ? " · crease fan simplified" : " · planar fan simplified"), positions: removeTuple(positions, 3),
     indices: replacement.map(index => index > vertex ? index - 1 : index), uvs: uvs ? removeTuple(uvs, 2) : uvs,
     normals: normals ? removeTuple(normals, 3) : normals, adjacency: null, meanEdgeLength: null, validation: null };
   return { mesh: packed, parents, simplified: { removedVertex: vertex, sourceFaces: incident,
     replacementFace: incident[0], replacementFaces: chosen.map((_, i) => incident[0] + i), rim,
     sourceToPreview: drift(original, remeshed), previewToSource: drift(remeshed, original),
-    relativePlanarityTolerance: tolerance } };
+    relativePlanarityTolerance: tolerance, crease } };
 }
