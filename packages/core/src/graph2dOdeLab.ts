@@ -14,6 +14,7 @@ export type Graph2DOdeLabRequest = {
   tolerance: number;
   level: number;
   direction: Graph2DTimeOdeEventDirection;
+  maxEvaluations?: number;
 };
 export type Graph2DOdeLabResult = {
   fingerprint: string;
@@ -52,9 +53,12 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   const object = document.source.objects.find(item => item.id === request.objectId);
   if (object?.kind !== "time-ode") throw new TypeError("Select a time-dependent ODE in Graphs.");
   if (!Number.isFinite(request.level)) throw new TypeError("Enter a finite event level.");
+  const maxEvaluations = request.maxEvaluations ?? 12000;
+  if (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1 || maxEvaluations > 12000)
+    throw new RangeError("Choose a work budget from 1 to 12,000 evaluations.");
   const variables = Object.fromEntries(document.source.variables.map(item => [item.name, item.value]));
   const viewport = { ...document.display.viewport, xScale: undefined, yScale: undefined };
-  const solver = { object, variables, viewport, maxSamples: 12000, tolerance: request.tolerance };
+  const solver = { object, variables, viewport, maxSamples: maxEvaluations, tolerance: request.tolerance };
   const rk4 = sampleGraph2DTimeOde(solver);
   const backwardEuler = sampleGraph2DTimeOde({ ...solver, method: "backward-euler" });
   const explicit = trajectory(rk4), implicit = trajectory(backwardEuler);
@@ -88,7 +92,7 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   const decay = fastest > 0 && Number.isFinite(1 / fastest) && Number.isFinite(observedSpan * fastest)
     ? { fastestTime: 1 / fastest, spanRatio: observedSpan * fastest, samples } : null;
   const events = analyzeGraph2DTimeOdeEvents({ document, objectId: object.id, interval: object.domain,
-    level: request.level, direction: request.direction, maxEvents: 32 });
+    level: request.level, direction: request.direction, maxEvaluations, maxEvents: 32 });
   return { fingerprint: graph2DOdeLabFingerprint(document, request), rk4, backwardEuler, comparison, decay, events };
 }
 

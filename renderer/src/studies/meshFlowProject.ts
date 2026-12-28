@@ -37,16 +37,17 @@ export type FlowRecord = {
 
 function validCamera(value: unknown) {
   if (value === null) return null;
-  const { position, target, up } = value as CameraSyncState;
+  const { position, target, up, fov } = value as CameraSyncState;
   const vectors = [position, target, up];
   if (
     !vectors.every((p) => p && [p.x, p.y, p.z].every(Number.isFinite)) ||
+    (fov !== undefined && (!Number.isFinite(fov) || fov <= 0 || fov >= 180)) ||
     !Math.hypot(up.x, up.y, up.z) ||
     !Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z)
   )
     throw Error("Invalid saved camera.");
   const [a, b, c] = vectors.map(({ x, y, z }) => ({ x, y, z }));
-  return { position: a, target: b, up: c };
+  return { position: a, target: b, up: c, ...(fov !== undefined && { fov }) };
 }
 export function readFlow(saved: unknown): FlowRecord | null {
   if (!saved || typeof saved !== "object" || !("meshFlow" in saved) || !saved.meshFlow) return null;

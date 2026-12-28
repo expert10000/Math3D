@@ -1,5 +1,7 @@
 import type { SurfaceMeshData } from "./surfaceMesh";
 
+type IndexedMesh = SurfaceMeshData & { indices: Uint32Array };
+
 export type MeshFaceComponent = {
   firstFace: number;
   faceCount: number;
@@ -67,7 +69,7 @@ export function computeMeshFaceComponents(indices: Uint32Array, vertexCount: num
   return { components, faces };
 }
 
-export function copyMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array, label: string): SurfaceMeshData {
+export function copyMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array, label: string): IndexedMesh {
   const sourceIndices = mesh.indices;
   if (!sourceIndices || !faces.length) throw new Error("Select an indexed face component first.");
   const remap = new Map<number, number>();
@@ -106,7 +108,7 @@ export function copyMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array,
 }
 
 /** Remove a component's source-ordered face ordinals and retain the other faces in source order. */
-export function removeMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array): SurfaceMeshData {
+export function removeMeshFaceComponent(mesh: SurfaceMeshData, faces: Uint32Array): IndexedMesh {
   const { indices } = mesh;
   if (!indices || indices.length % 3 !== 0 || !faces.length) throw new Error("Select an indexed face component first.");
   const faceCount = indices.length / 3;

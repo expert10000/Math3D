@@ -128,13 +128,14 @@ test("B46 checkpoints hold a recipe and cameras, reject damaged picks and stale 
     preview: true,
     step: "mesh",
     camera: null,
-    meshCamera: { position: { x: 2, y: 4, z: 6 }, target: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } },
+    meshCamera: { position: { x: 2, y: 4, z: 6 }, target: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fov: 36 },
   };
   const restored = readFlow(JSON.parse(JSON.stringify({ meshFlow: record })))!;
   expect(restored).toEqual(record);
   expect(JSON.stringify(restored)).not.toContain("indices");
   checkSource(restored, s);
   expect(() => readFlow({ meshFlow: { ...record, meshCamera: {} } })).toThrow();
+  expect(() => readFlow({ meshFlow: { ...record, meshCamera: { ...record.meshCamera, fov: 180 } } })).toThrow(/camera/);
   expect(() => readFlow({ meshFlow: { ...record, face: -2 } })).toThrow();
   expect(() => checkSource({ ...record, face: 12 }, s)).toThrow();
   src.mesh.positions[0] += 0.01;

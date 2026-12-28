@@ -1,7 +1,7 @@
 import { memo, useId } from "react";
 import {
   createGraph2DProjection, graph2DHasLogScale, type Graph2DDisplay, type Graph2DSamplingArtifact,
-  clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
+  clipGraph2DLineOverlay, clipGraph2DPublicationLine, projectGraph2DConstructionVector, type Graph2DLineOverlay,
   type Graph2DProbe, type Graph2DScreenSize,
   type Graph2DParameterRoot,
   type Graph2DSampledSeries,
@@ -93,8 +93,25 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
     }
     return path;
   };
-  const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">): string =>
-    segments.map(segment => pathFromPoints(segment.points)).join("");
+  const clippedStroke = (points: readonly Graph2DCalculusPoint[]) => {
+    let path = "", end = "";
+    let previous: ReturnType<typeof worldToScreen> | null = null;
+    for (const point of points) {
+      const current = worldToScreen(point);
+      const line = previous && clipGraph2DPublicationLine(previous, current, size);
+      previous = current;
+      if (!line) { end = ""; continue; }
+      const start = `${line.x1.toFixed(2)},${line.y1.toFixed(2)}`;
+      if (end !== start) path += `M${start}`;
+      end = `${line.x2.toFixed(2)},${line.y2.toFixed(2)}`;
+      path += `L${end}`;
+    }
+    return path;
+  };
+  // Clip solid strokes in displayed coordinates so each axis uses its own transform.
+  // Keep the entire dashed path to preserve its phase and leave closed fills intact.
+  const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">, clip = false): string =>
+    segments.map(segment => clip ? clippedStroke(segment.points) : pathFromPoints(segment.points)).join("");
   const mappedPath = (item: Graph2DPlotSeries, mapping: GraphCurveColor) => {
     const scale = mapping.scale;
     if (!scale) return null;
@@ -267,7 +284,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
             strokeLinejoin="round" strokeLinecap="round" />) :
           [<path key={item.objectId} data-graph2d-path={item.objectId}
             d={isPointSeries(item.artifact) && item.artifact.mode === "points" ? "" :
-              pathFor({ segments: item.displaySegments ?? item.artifact.segments })}
+              pathFor({ segments: item.displaySegments ?? item.artifact.segments }, item.style.lineStyle === "solid")}
             fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />];

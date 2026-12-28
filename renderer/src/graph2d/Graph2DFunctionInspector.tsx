@@ -144,6 +144,7 @@ function RangeResults({ result, domain, onFocus, measureBranch }: {
         <p>Requested {c.requested.min} to {c.requested.max} · common domain {c.includeMin?"[":"("}{min}, {max}{c.includeMax?"]":")"}</p>
         <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>
         <p>Absolute area {number(value)} ± {error(errorEstimate)}</p>
+        {c.sides && <p>Area with first above {number(c.sides.firstAbove)} · second above {number(c.sides.secondAbove)} · estimated error ± {error(c.sides.errorEstimate)}</p>}
         <p>Sampled split points {c.splits.map(number).join(", ")||"none resolved"}</p>
         <p>Adaptive Simpson · {evaluations}/{c.maxEvaluations} evaluations</p>
         {diagnostics.map(d=><p key={d.code}>{d.message}</p>)}

@@ -42,6 +42,22 @@ describe("Graph2D render projection", () => {
     expect(svg).toContain('600.00,100.00');
     expect(svg).toContain('clipPath');
   });
+  it("clips solid strokes in both displayed axes and leaves log-domain gaps open", () => {
+    const display = { ...createEmptyGraph2DDocument("mixed-scale-plot").display,
+      viewport: { xMin: 0, xMax: 4, yMin: 1, yMax: 100, aspect: "free" as const, yScale: "log10" as const } };
+    const points = [
+      { x: -1, y: 10 }, { x: 1, y: 10 }, { x: 1.5, y: 0 },
+      { x: 2, y: 1000 }, { x: 3, y: 10 }, { x: 5, y: 10 },
+    ];
+    const artifact = { kind: "point-series" as const, mode: "line" as const, state: "ready" as const,
+      points: [], segments: [{ points, openStart: false, openEnd: false }],
+      samplerVersion: 1 as const, converged: true, samplesEvaluated: points.length, diagnostics: [] };
+    const style = { objectId: "clipped", visible: true, color: "#2563eb", lineWidth: 2, lineStyle: "solid" as const };
+    const svg = renderToStaticMarkup(<Graph2DPlot display={display} size={{ width: 200, height: 100 }}
+      series={[{ objectId: "clipped", artifact, style }]} />);
+    expect(svg).toContain('data-graph2d-path="clipped" d="M0.00,50.00L50.00,50.00M125.00,0.00L150.00,50.00L200.00,50.00"');
+  });
+
   it("renders a smoothing spline without requesting polynomial confidence-band coordinates", () => {
     const rows = Array.from({ length: 40 }, (_, i) => ({ id: `row_${i + 1}`, x: i / 39, y: Math.sin(i / 39) }));
     const table = new Graph2DPointTableStore().publish(rows);

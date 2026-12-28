@@ -22,6 +22,31 @@ describe("Indexed mesh study", () => {
     normals: Float32Array.of(0,0,1, 0,0,1, 0,0,1, 0,0,1, 1,0,0, 0,0,1),
   });
   const planarEdit = { stage: "edit", operation: "planar-simplify", ring: false, face: 0, vertex: 3 } as const;
+  it("retriangulates both sides of a straight crease without moving its rim or UV field", () => {
+    const source = {
+      label: "Folded fan", positions: Float32Array.of(0, 0, 0, 2, -2, 0, 4, 0, 0, 2, 2, 2, 2, 0, 0),
+      indices: Uint32Array.of(4, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0),
+      uvs: Float32Array.of(0, .5, .5, 0, 1, .5, .5, 1, .5, .5),
+    };
+    const original = structuredClone(source);
+    const request = { ...planarEdit, operation: "crease-simplify", vertex: 4 } as const;
+    const result = runMeshStudy({ ...request, source });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, uvStatus: "preserved", parents: [null, null],
+      before: { faces: 4, boundaryEdgeCount: 4, euler: 1 }, after: { faces: 2, boundaryEdgeCount: 4, euler: 1 },
+      simplified: { sourceFaces: [0, 1, 2, 3], replacementFaces: [0, 1], crease: { sourceVertices: [0, 2], dihedralDegrees: expect.closeTo(45, 10) } },
+    });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(result.simplified!.sourceToPreview).toBeLessThan(1e-12);
+    expect(result.simplified!.previewToSource).toBeLessThan(1e-12);
+    expect(result.output.indices).toEqual(Uint32Array.of(0, 1, 2, 2, 3, 0));
+    expect(result.output.uvs).toEqual(original.uvs.slice(0, 8));
+    expect(source).toEqual(original);
+    source.uvs[8] = .25;
+    expect(() => runMeshStudy({ ...request, source })).toThrow(/texture mapping/);
+    source.positions[13] = .2;
+    expect(() => runMeshStudy({ ...request, source })).toThrow(/single straight crease|crease line/);
+  });
   it("simplifies a flat fan while preserving its rim, adjacent crease, UVs and authored normals", () => {
     const source = planarFan();
     const result = runMeshStudy({ ...planarEdit, source });
@@ -151,6 +176,96 @@ describe("Indexed mesh study", () => {
     expect(withUV).toEqual(original);
     expect(runMeshStudy({ stage: "solid", source: result.output, budget: 1000 }))
       .toMatchObject({ report: { status: "valid", volume: expect.closeTo(24 * scale ** 3, 8) } });
+  });
+
+  it("previews an opted-in shallow warped cap with complete crossing coverage", () => {
+    const source = { ...openBox(), uvs: Float32Array.from({ length: 16 }, (_, i) => i / 16) };
+    source.positions[3 * 7 + 2] += .2;
+    const original = structuredClone(source);
+    const request = { source, stage: "edit", operation: "cap", ring: false, face: 3 } as const;
+    expect(() => runMeshStudy(request)).toThrow(/not planar/);
+    const result = runMeshStudy({ ...request, allowShallowCap: true });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, uvStatus: "preserved", affected: 2,
+      after: { faces: 12, boundaryEdgeCount: 0, euler: 2 }, cap: { coverage: { complete: true, count: 0 } },
+      parents: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, null, null],
+    });
+    expect(result.cap?.relativeWarp).toBeGreaterThan(1e-6);
+    expect(result.output.positions).toEqual(original.positions);
+    expect(result.output.uvs).toEqual(original.uvs);
+    expect(source).toEqual(original);
+    expect(runMeshStudy({ ...request, allowShallowCap: true, capBudget: 1 })).toMatchObject({ risky: true });
+    const crossing = {
+      label: source.label,
+      positions: Float32Array.of(...source.positions, .25, .375, 3.75, .5, .375, 3.75, .25, .75, 3.75, .3125, .5, 4.35),
+      indices: Uint32Array.of(...source.indices, 8, 10, 9, 8, 9, 11, 9, 10, 11, 10, 8, 11),
+    };
+    const rejected = runMeshStudy({ ...request, source: crossing, allowShallowCap: true });
+    expect(rejected).toMatchObject({ risky: true, cap: { coverage: { complete: true, count: expect.any(Number) } } });
+    if (rejected.stage !== "edit") throw Error();
+    expect(rejected.cap!.coverage.count).toBeGreaterThan(0);
+    source.positions[3 * 7 + 2] += 2;
+    expect(() => runMeshStudy({ ...request, allowShallowCap: true })).toThrow(/warp exceeds/);
+  });
+
+  it("routes a pinched vertex finding to the native two-fan split and keeps face ordinals", () => {
+    const source = {
+      label: "Pinched tetrahedra",
+      positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0, 0, -1, 0, 0, 0, -1),
+      indices: Uint32Array.of(0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3, 0, 4, 5, 0, 6, 4, 0, 5, 6, 4, 6, 5),
+      uvs: Float32Array.from({ length: 14 }, (_, i) => i / 16),
+      normals: Float32Array.from({ length: 21 }, (_, i) => i / 32),
+    };
+    expect(runMeshStudy({ source, stage: "issues" })).toMatchObject({ groups: expect.arrayContaining([
+      { label: "Nonmanifold vertices", total: 1, items: [expect.objectContaining({ vertices: [0], repair: "split-vertex" })] },
+    ]) });
+    const request = { stage: "edit", operation: "split-vertex", face: 0, ring: false, vertex: 0 } as const;
+    const split = runMeshStudy({ ...request, source });
+    expect(split).toMatchObject({ risky: false, parents: [0, 1, 2, 3, 4, 5, 6, 7],
+      before: { nonManifoldVertexCount: 1 }, after: { nonManifoldVertexCount: 0, boundaryEdgeCount: 0 },
+      vertexSplit: { vertex: 0, duplicate: 7, movedFaces: [4, 5, 6] },
+    });
+    if (split.stage !== "edit") throw Error();
+    expect(split.output.uvs?.slice(-2)).toEqual(source.uvs.slice(0, 2));
+    expect(split.output.normals?.slice(-3)).toEqual(source.normals.slice(0, 3));
+    expect(() => runMeshStudy({ ...request, source: { ...source, indices: source.indices.slice(3) } })).toThrow(/two closed triangle fans/);
+  });
+
+  it("removes a selected crossing shell only after complete source and retained Solid checks", () => {
+    const retained = box();
+    const obstacle = [.25, .375, 3.75, .5, .375, 3.75, .25, .75, 3.75, .3125, .5, 4.35];
+    const tetrahedron = [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3];
+    const source = {
+      label: "Box with a crossing shell and a separate shell",
+      positions: Float32Array.of(...retained.positions, ...obstacle,
+        ...obstacle.map((value, i) => i % 3 === 0 ? value + 10 : value)),
+      indices: Uint32Array.of(...retained.indices, ...tetrahedron.map(i => i + 8), ...tetrahedron.map(i => i + 12)),
+      uvs: Float32Array.from({ length: 32 }, (_, i) => i / 32),
+      normals: Float32Array.from({ length: 48 }, (_, i) => i / 48),
+    };
+    const original = structuredClone(source);
+    const request = { source, stage: "edit", operation: "remove-crossing-shell", face: 12, ring: false } as const;
+    const result = runMeshStudy(request);
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, affected: 4, uvStatus: "preserved",
+      parents: Array.from({ length: 12 }, (_, i) => i).concat([16, 17, 18, 19]),
+      shellRemoval: { firstFace: 12, retainedShells: 2, retainedVolume: expect.closeTo(24.009375, 5) },
+    });
+    expect(result.shellRemoval!.sourcePairs).toBeGreaterThan(0);
+    expect(result.output.positions).toHaveLength(36);
+    result.output.indices!.forEach((vertex, offset) => {
+      const parent = result.parents![Math.floor(offset / 3)]!;
+      const originalVertex = source.indices[3 * parent + offset % 3];
+      expect(result.output.positions.slice(3 * vertex, 3 * vertex + 3))
+        .toEqual(source.positions.slice(3 * originalVertex, 3 * originalVertex + 3));
+      expect(result.output.uvs?.slice(2 * vertex, 2 * vertex + 2))
+        .toEqual(source.uvs.slice(2 * originalVertex, 2 * originalVertex + 2));
+      expect(result.output.normals?.slice(3 * vertex, 3 * vertex + 3))
+        .toEqual(source.normals.slice(3 * originalVertex, 3 * originalVertex + 3));
+    });
+    expect(source).toEqual(original);
+    expect(() => runMeshStudy({ ...request, face: 16 })).toThrow(/selected shell and a retained shell/);
+    expect(() => runMeshStudy({ ...request, capBudget: 1 })).toThrow(/Solid check is incomplete/);
   });
 
   it("blocks incomplete cap coverage and reports a verified crossing separately", () => {

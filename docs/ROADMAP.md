@@ -99,6 +99,13 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Guided Curves retains off-grid probes from the Full workspace. The spline preset editor keeps its in-session undo and redo across viewer navigation.
 - The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-29-surface-solver-scale-and-conditioning) records the verified scope, local qualification and open AP and release requirements.
 
+### Astra professional modules · HC-43–HC-50
+
+- Mesh has independent sphere and torus reference tests for area, volume and curvature. Guided repair supports shallow convex nonplanar rims, a split for a vertex shared by two closed fans and removal of a selected crossing shell when the retained solid passes validation. Simplification preserves a straight crease between two flat patches. More general intersection and nonmanifold repair remains open.
+- Graph clips solid series in their displayed axes and preserves discontinuities. The Function Inspector reports which function lies above the other by measured area. The Differential Equations Lab applies the selected work budget and can cancel an active request.
+- Guided Mesh and the native language share volume qualification. Curves keeps authored source edits reversible within a session, discards obsolete offset previews, and uses a cancellable worker for portable sweeps.
+- Tube comparisons retain independent physical clearance grids and threshold annotations through offline replay. Pending Mesh flows retain the camera field of view. The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-43-curved-mesh-references) records the measured viewport results, test coverage and outstanding acceptance requirements.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.

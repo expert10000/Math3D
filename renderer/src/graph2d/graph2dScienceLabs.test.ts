@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeGraph2DOdeLab, analyzeGraph2DParameterSlice, analyzeGraph2DParameterSpace, applyGraph2DAuthoring,
+  graph2DOdeLabFingerprint,
   compileComplexExpressionAstPreview, createEmptyGraph2DDocument,
   createGraphComplexLabDocument, createLorenzDynamicsLab, evaluateGraph2DExpression, graph2DComplexContourSourceStatus,
   integrateVectorField3DTrajectories, liftGraph2DDynamics, refreshGraph2DComplexContour, reviewGraph2DComplexContour,
@@ -33,6 +34,21 @@ describe("Differential Equations Lab", () => {
     expect(result.decay).toMatchObject({ fastestTime: .0125, spanRatio: 480 });
     expect(result.events.events.map(event => event.direction)).toEqual(["falling", "rising"]);
     expect(result.events.events[0].t).toBeCloseTo(Math.PI / 3, 2);
+  });
+
+  it("keeps solver and event work within their requested budget and binds it to the result", () => {
+    const document = authored([{ type: "create-time-ode", draft: {
+      label: "Slow decay", expression: "-x", domain: domain(0, 6), stateDomain: domain(0, 2), seed: { t: 0, x: 1 }, style,
+    } }]);
+    const request = { objectId: document.selection.objectId!, tolerance: .0001, level: .5, direction: "both" as const, maxEvaluations: 8 };
+    const sparse = analyzeGraph2DOdeLab(document, request);
+    expect(sparse.rk4.forward?.stop).toBe("sample-limit");
+    for (const solver of [sparse.rk4, sparse.backwardEuler]) expect(solver.samplesEvaluated).toBeLessThanOrEqual(8);
+    expect(sparse.events).toMatchObject({ status: "incomplete", events: [] });
+    expect(sparse.events.evaluations).toBeLessThanOrEqual(8);
+    expect(sparse.fingerprint).toBe(graph2DOdeLabFingerprint(document, request));
+    expect(sparse.fingerprint).not.toBe(graph2DOdeLabFingerprint(document, { ...request, maxEvaluations: 512 }));
+    expect(() => analyzeGraph2DOdeLab(document, { ...request, maxEvaluations: 12001 })).toThrow(/work budget/);
   });
 
   it("lifts a parameterized planar field with its initial conditions and runs native 3D trajectories", () => {

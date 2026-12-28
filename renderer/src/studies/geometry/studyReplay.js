@@ -6,6 +6,7 @@ import { readVariant } from "./tubeVariants.js";
 import { readPath } from "./tubePath.js";
 import { validate } from "./studyCatalog.js";
 import { section } from "./studyProfile.js";
+import { blockers } from "./tubeClearance.js";
 const near = (x, y) => Math.abs(x - y) <= 1e-6 * Math.max(1e-7, Math.abs(x), Math.abs(y));
 export function checkpoint(name, r) {
   return {
@@ -18,10 +19,43 @@ export function checkpoint(name, r) {
     ...(r.clearance ? { clearance: readClearance(r.input, r.clearance) } : {}),
     ...(r.inspection?.checks ? { review: routeEvidence(r.input, r.inspection) } : {}),
     ...(r.pair
-      ? { pairMetrics: r.pair.map((v) => [v.volume, v.ideal, v.minimum, v.wall, v.radius, v.length]) }
+      ? { pairMetrics: r.pair.map((v) => [v.volume, v.ideal, v.minimum, v.wall, v.radius, v.length]),
+          pairClearance: r.pair.map(v => v.clearanceEvidence) }
       : {}),
     finding: r.finding,
   };
+}
+
+function readPairClearance(value, lengths, obstacle) {
+  if (!Array.isArray(value) || value.length !== 2) throw Error("Missing paired clearance evidence.");
+  const expected = obstacle ? blockers(obstacle) : [];
+  return value.map((row, i) => {
+    const length = lengths[i];
+    const { kind, status, firstKnownContact, lower, obstacles, samples } = row;
+    if (kind !== (obstacle ? "obstacles" : "plane") || !["clear", "contact", "unresolved"].includes(status) ||
+        (!obstacle && status === "unresolved") || (status === "clear" && firstKnownContact !== null) ||
+        (status === "contact" && firstKnownContact === null) ||
+        (firstKnownContact !== null && (!Number.isFinite(firstKnownContact) || firstKnownContact < 0 || firstKnownContact > length)) ||
+        (obstacle && status !== "clear" ? lower !== null : !Number.isFinite(lower)) ||
+        !Array.isArray(obstacles) || obstacles.length !== expected.length ||
+        obstacles.some((source, j) => source?.id !== expected[j].id || source?.gap !== expected[j].gap ||
+          !/^sha256:[0-9a-f]{64}$/.test(source?.revision)) ||
+        !Array.isArray(samples) || samples.length !== 41 || samples.some((sample, j) =>
+          !Array.isArray(sample) || sample.length !== 2 || !sample.every(Number.isFinite) ||
+          !near(sample[0], length * j / 40) || (obstacle && sample[1] < 0))) {
+      throw Error("Invalid paired clearance evidence.");
+    }
+    return { kind, status, firstKnownContact, lower,
+      obstacles: obstacles.map(({ id, revision, gap }) => ({ id, revision, gap })), samples: samples.map(sample => [...sample]) };
+  });
+}
+
+function matchesClearance(saved, current) {
+  const sameMeasure = (a, b) => a === null || b === null ? a === b : near(a, b);
+  return current && saved.kind === current.kind && saved.status === current.status &&
+    sameMeasure(saved.firstKnownContact, current.firstKnownContact) && sameMeasure(saved.lower, current.lower) &&
+    JSON.stringify(saved.obstacles) === JSON.stringify(current.obstacles) &&
+    saved.samples.every(([s, value], i) => near(s, current.samples[i][0]) && near(value, current.samples[i][1]));
 }
 export function read(c) {
   try {
@@ -54,6 +88,9 @@ export function read(c) {
     )
       return null;
     if (!pairMetrics && c.pairMetrics !== undefined) return null;
+    if (!pairMetrics && c.pairClearance !== undefined) return null;
+    const pairClearance = c.pairClearance === undefined ? undefined :
+      readPairClearance(c.pairClearance, c.pairMetrics.map(row => row[5]), c.input.path.obstacle);
     const { id, sketch, stage, values, closed } = c.input;
     if (!closed) return null;
     section(sketch, ...(id === "bend" ? values : [1, 0.05]));
@@ -73,6 +110,7 @@ export function read(c) {
         sketch: sketch.map(([x, y]) => [x, y]),
       },
       ...(pairMetrics ? { pairMetrics: c.pairMetrics.map((row) => [...row]) } : {}),
+      ...(pairClearance && { pairClearance }),
       ...(id === "ports" && stage >= 2 ? { clearance: readClearance(c.input, c.clearance) } : {}),
       count: c.count,
       volume: c.volume,
@@ -110,6 +148,8 @@ export function replay(record, edge, build) {
   if (r.error) throw Error(r.error);
   if (c.review && c.review.digest !== routeEvidence(c.input, r.inspection)?.digest)
     throw Error("Stale route evidence. Recheck the route to preserve the saved result.");
+  if (c.pairClearance && !c.pairClearance.every((saved, i) => matchesClearance(saved, r.pair?.[i]?.clearanceEvidence)))
+    throw Error("The rebuilt study disagrees with the saved paired clearance.");
   if (
     (c.pairMetrics &&
       !checkpoint(c.name, r).pairMetrics?.every((row, i) =>

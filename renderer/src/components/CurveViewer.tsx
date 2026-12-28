@@ -72,7 +72,7 @@ const safeUnit = (value: CurveViewerVec3 | null | undefined) => {
   return v.multiplyScalar(1 / len);
 };
 
-const disposeSceneObjects = (root: THREE.Object3D) => {
+const disposeSceneObjects = (root: THREE.Object3D, retained?: ReadonlySet<THREE.Material>) => {
   root.traverse((node) => {
     const withGeometry = node as THREE.Object3D & { geometry?: THREE.BufferGeometry };
     if (withGeometry.geometry) withGeometry.geometry.dispose();
@@ -80,13 +80,22 @@ const disposeSceneObjects = (root: THREE.Object3D) => {
     const withMaterial = node as THREE.Object3D & {
       material?: THREE.Material | THREE.Material[] | null;
     };
-    if (Array.isArray(withMaterial.material)) {
-      withMaterial.material.forEach((material) => material.dispose());
-    } else if (withMaterial.material) {
-      withMaterial.material.dispose();
-    }
+    const materials = Array.isArray(withMaterial.material) ? withMaterial.material : [withMaterial.material];
+    for (const material of materials) if (material && !retained?.has(material)) material.dispose();
   });
 };
+
+function createCurveMaterials() {
+  const line = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.95 });
+  const coloredLine = new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.95 });
+  const marker = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25 });
+  const glyph = {
+    tangent: new THREE.LineBasicMaterial({ color: TANGENT_COLOR, transparent: true, opacity: 0.85 }),
+    normal: new THREE.LineBasicMaterial({ color: NORMAL_COLOR, transparent: true, opacity: 0.85 }),
+    binormal: new THREE.LineBasicMaterial({ color: BINORMAL_COLOR, transparent: true, opacity: 0.85 }),
+  };
+  return { line, coloredLine, marker, glyph, all: new Set<THREE.Material>([line, coloredLine, marker, ...Object.values(glyph)]) };
+}
 
 const hasContactGap = ({ a, b }: ContactPoints) => a.x !== b.x || a.y !== b.y || a.z !== b.z;
 
@@ -132,9 +141,9 @@ type ProbeOverlay = {
   circle: CurveViewerProps["osculatingCircle"];
 };
 
-function createProbeOverlay(scene: THREE.Scene, frameScale: number, showTangent: boolean, showNormal: boolean, showBinormal: boolean) {
-  const marker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.015, frameScale * 0.08), 16, 12),
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25 }));
+function createProbeOverlay(scene: THREE.Scene, frameScale: number, showTangent: boolean, showNormal: boolean, showBinormal: boolean,
+  markerMaterial: THREE.MeshStandardMaterial) {
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.015, frameScale * 0.08), 16, 12), markerMaterial);
   const length = Math.max(frameScale * 1.35, 0.08);
   const axes = ([
     ["tangent", showTangent, TANGENT_COLOR], ["normal", showNormal, NORMAL_COLOR], ["binormal", showBinormal, BINORMAL_COLOR],
@@ -236,6 +245,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   const onSelectCurveRef = useRef(onSelectCurve);onSelectCurveRef.current=onSelectCurve;
   useEffect(() => { onSelectSampleRef.current = onSelectSample; }, [onSelectSample]);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const renderResources = useRef<{ renderer: THREE.WebGLRenderer; materials: ReturnType<typeof createCurveMaterials> } | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const fitSceneRef = useRef<(() => void) | null>(null);
@@ -277,15 +287,28 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-
-    const width = Math.max(2, host.clientWidth);
-    const height = Math.max(2, host.clientHeight);
-
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
+    renderer.setSize(Math.max(2, host.clientWidth), Math.max(2, host.clientHeight));
     renderer.setClearColor(0xf8fafc, 1);
     host.appendChild(renderer.domElement);
+    const materials = createCurveMaterials();
+    renderResources.current = { renderer, materials };
+    return () => {
+      renderResources.current = null;
+      for (const material of materials.all) material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const host = hostRef.current, resources = renderResources.current;
+    if (!host || !resources) return;
+    const { renderer, materials } = resources;
+    const width = Math.max(2, host.clientWidth);
+    const height = Math.max(2, host.clientHeight);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf8fafc);
@@ -382,9 +405,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
         });
         curveGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
       }
-      visualGroup.add(new THREE.Line(curveGeometry, new THREE.LineBasicMaterial({
-        color: colored ? 0xffffff : 0x1d4ed8, vertexColors: colored, transparent: true, opacity: 0.95,
-      })));
+      visualGroup.add(new THREE.Line(curveGeometry, colored ? materials.coloredLine : materials.line));
     }
 
     if (showSamples && curvePoints.length) {
@@ -432,20 +453,12 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       visualGroup.add(mesh);
     }
 
-    const addGlyphSegment = (origin: THREE.Vector3, direction: CurveViewerVec3 | null | undefined, color: THREE.Color) => {
+    const addGlyphSegment = (origin: THREE.Vector3, direction: CurveViewerVec3 | null | undefined, material: THREE.LineBasicMaterial) => {
       const dir = safeUnit(direction);
       if (!dir) return;
       const tip = origin.clone().addScaledVector(dir, Math.max(1e-6, frameScale));
       const geometry = new THREE.BufferGeometry().setFromPoints([origin, tip]);
-      const line = new THREE.Line(
-        geometry,
-        new THREE.LineBasicMaterial({
-          color,
-          transparent: true,
-          opacity: 0.85,
-        })
-      );
-      visualGroup.add(line);
+      visualGroup.add(new THREE.Line(geometry, material));
       fitPoints.push(tip);
     };
 
@@ -453,12 +466,12 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       if (!finiteVec(glyph.point)) continue;
       const origin = vecFrom(glyph.point);
       fitPoints.push(origin.clone());
-      if (showTangent) addGlyphSegment(origin, glyph.tangent, TANGENT_COLOR);
-      if (showNormal) addGlyphSegment(origin, glyph.normal, NORMAL_COLOR);
-      if (showBinormal) addGlyphSegment(origin, glyph.binormal, BINORMAL_COLOR);
+      if (showTangent) addGlyphSegment(origin, glyph.tangent, materials.glyph.tangent);
+      if (showNormal) addGlyphSegment(origin, glyph.normal, materials.glyph.normal);
+      if (showBinormal) addGlyphSegment(origin, glyph.binormal, materials.glyph.binormal);
     }
 
-    const overlay = createProbeOverlay(scene, frameScale, showTangent, showNormal, showBinormal);
+    const overlay = createProbeOverlay(scene, frameScale, showTangent, showNormal, showBinormal, materials.marker);
     probeOverlay.current = overlay;
     overlay.update(currentProbe.current);
     const staticBounds = new THREE.Box3().setFromPoints(fitPoints);
@@ -557,13 +570,18 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     };
     renderLoop();
 
-    const resizeObserver = new ResizeObserver(() => {
+    const currentSize = renderer.getSize(new THREE.Vector2());
+    const resize = () => {
       const nextWidth = Math.max(2, host.clientWidth);
       const nextHeight = Math.max(2, host.clientHeight);
+      if (currentSize.x === nextWidth && currentSize.y === nextHeight) return;
+      currentSize.set(nextWidth, nextHeight);
       renderer.setSize(nextWidth, nextHeight);
       camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
-    });
+    };
+    resize();
+    const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(host);
     const capture = (event: Event) => {
       const request = event as CustomEvent<{ onCapture: (image: string | null) => void }>;
@@ -586,10 +604,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       sectionFillGroup.current = null;
       probeOverlay.current = null;
       disposeOrbitControls(controls);
-      disposeSceneObjects(scene);
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      disposeSceneObjects(scene, materials.all);
     };
   }, [
     otherCurves,

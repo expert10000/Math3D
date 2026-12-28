@@ -210,6 +210,10 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
   await expect(id("tube-b-wall")).toHaveText("0.15");
   await label("Link Bend radius").check();
   await expect(id("tube-a-radius")).toHaveText("1.6");
+  const threshold = panel.getByRole("button", { name: /Locate A threshold/ });
+  await expect(threshold).toBeVisible();
+  await threshold.click();
+  await expect(id("tube-station")).toContainText(/Section (?!50%)\d/);
   await btn("Plot both in Graph").click();
   await expect(panel).toContainText("Added A and B to Graph.");
   await label("Comparison metric").selectOption("volume");
@@ -240,6 +244,7 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
     for (const action of ["Path", "Bend", "Compare"]) await advance(action);
     await expect(label("Link Bend radius")).toBeChecked();
     await expect(id("tube-b-volume")).toHaveText(old);
+    await expect(threshold).toBeVisible();
   };
   await edit();
   await label("Bend radius B").fill("1.9");

@@ -1,5 +1,13 @@
 import { analyzeCurveDifferentialGeometry, curveSamplingBounds, type AnyCurve } from "@math3d/core";
+import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
+import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh, type CurveMeshSettings } from "../curveAnalysis/curveMesh";
 import type { LinkedProfile } from "./studyProfile";
+
+export function buildGuidedCurveSweep(curve: AnyCurve, definition: CanonicalCurveDefinition, settings: Partial<CurveMeshSettings>) {
+  const payload = createDerivedCurveMesh({ definition, curve, state: "frozen-snapshot", settings });
+  const record = createCurveMeshRecord(payload, `${curve.name} ${settings.outputMode === "ribbon" ? "ribbon" : "tube"}`);
+  return { mesh: curveMeshToSurfaceMesh(record, "snapshot"), payload };
+}
 
 /** A section is a chain of measured chords. Its vertex turning angles are
  * discrete observations and do not imply a differentiable interpolant. */

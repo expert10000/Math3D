@@ -3,15 +3,19 @@ import type { AnyCurve } from "@math3d/core";
 import { CurveViewer, type CurveViewerGlyph } from "../components/CurveViewer";
 import { SurfaceViewer } from "../components/SurfaceViewer";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
-import { createCurveMeshRecord, createDerivedCurveMesh, curveMeshToSurfaceMesh } from "../curveAnalysis/curveMesh";
+import type { CurveMeshSettings } from "../curveAnalysis/curveMesh";
+import { captureCurveReportSource } from "../curveAnalysis/curveReportSource";
 import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { curveProfile, curveStudy, curveStudyProbe, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
+import { buildGuidedCurveSweep, curveProfile, curveStudy, curveStudyProbe, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
 import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
 import type { LinkedProfile } from "./studyProfile";
 import { studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
+import SweepWorker from "../workers/guidedCurveSweepWorker.ts?worker";
+import type { GuidedCurveSweepRequest } from "../workers/guidedCurveSweepWorker";
+import { useStudyJob } from "./useStudyJob";
 
 type TimedStudy<T> = { value: T; elapsedMs: number; error?: never } | { error: string; value?: never; elapsedMs?: never };
 
@@ -90,19 +94,26 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
     if (step !== 1 || !curve || curve.kind === "polyline") return null;
     return timedStudy(() => analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }));
   }, [curve, step, tolerance]);
-  const sweep = useMemo(() => {
-    if (step !== 2 || !curve || !result) return null;
-    try {
-      const start = performance.now();
-      if (result.singular.length && curve.kind !== "polyline") throw Error("Resolve singular stations before sweeping.");
-      const payload = createDerivedCurveMesh({ definition, curve, state: "frozen-snapshot", settings: {
-        longitudinalResolution: divisions, radialResolution: sides, framePolicy: frame, tubeRadius: radius,
-        ribbonWidth: 2 * radius, outputMode: ribbon ? "ribbon" : "tube",
-      } });
-      const record = createCurveMeshRecord(payload, curve.name + (ribbon ? " ribbon" : " tube"));
-      return { value: curveMeshToSurfaceMesh(record, "snapshot"), payload, elapsedMs: performance.now() - start };
-    } catch (e) { return { error: (e as Error).message }; }
-  }, [step, curve, result, definition, divisions, sides, frame, radius, ribbon]);
+  const evaluator = useMemo(() => {
+    if (!curve || curve.kind === "polyline") return null;
+    try { return captureCurveReportSource(curve, []); }
+    catch { return null; }
+  }, [curve]);
+  const sweepBlocked = step === 2 && !!curve && curve.kind !== "polyline" && !!result?.singular.length;
+  const sweepSettings = useMemo<Partial<CurveMeshSettings> | null>(() => step === 2 && result && !sweepBlocked ? {
+    longitudinalResolution: divisions, radialResolution: sides, framePolicy: frame, tubeRadius: radius,
+    ribbonWidth: 2 * radius, outputMode: ribbon ? "ribbon" : "tube",
+  } : null, [step, result, sweepBlocked, divisions, sides, frame, radius, ribbon]);
+  const sweepRequest = useMemo<GuidedCurveSweepRequest | null>(() => evaluator && sweepSettings
+    ? { definition, evaluator, settings: sweepSettings } : null, [definition, evaluator, sweepSettings]);
+  const sweepJob = useStudyJob<ReturnType<typeof buildGuidedCurveSweep>>(SweepWorker, sweepRequest);
+  const localSweep = useMemo(() => curve && !evaluator && sweepSettings
+    ? timedStudy(() => buildGuidedCurveSweep(curve, definition, sweepSettings)) : null,
+  [curve, definition, evaluator, sweepSettings]);
+  const sweepSource = sweepJob.result?.payload.identity;
+  const staleSweep = sweepSource && (sweepSource.sourceCurveFingerprint !== definition.fingerprint ||
+    sweepSource.sourceCurveRevision !== definition.identity.curveRevision);
+  const sweep = staleSweep ? undefined : sweepJob.result ?? localSweep?.value;
   const select = (i: number) => { if (rows?.[i]) pick(rows[i].normalizedParameter); };
   const sourceEvidence = () => studySnapshotSource(`curve:${definition.identity.curveId}`, definition.fingerprint,
     Math.max(1, definition.identity.curveRevision));
@@ -144,7 +155,8 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
         <p>Open endpoints and zero-length edges have no defined turn. A closed path repeats the seam at its total length.</p></>}
     </StudyDialog>;
   }
-  const problem = recorded?.error || study.error || sweep?.error || contacts?.error || error;
+  const problem = recorded?.error || study.error || (sweepBlocked && "Resolve singular stations before sweeping.") ||
+    (staleSweep && "The sweep returned a different source revision.") || sweepJob.error || localSweep?.error || contacts?.error || error;
   const evidence = result && rows ? (): GuidedStudyEvidence => ({
     source: sourceEvidence(), status: problem || !result.completeLength || contacts?.value?.samplingLimited ? "heuristic" : "numerical",
     method: ["fixed-grid differential fields", "moving frames and sampled contacts", "transported indexed sweep",
@@ -161,18 +173,18 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
       ...(sweep?.payload && { generatedVertices: sweep.payload.vertexCount, generatedFaces: sweep.payload.faceCount }) },
     warnings: [...definition.warnings, ...result.field.warnings, ...(contacts?.value?.warnings ?? []),
       ...(sweep?.payload?.warnings ?? []), ...(problem ? [problem] : [])],
-    elapsedMs: (study.elapsedMs ?? 0) + (contacts?.elapsedMs ?? 0) + (sweep?.elapsedMs ?? 0),
+    elapsedMs: (study.elapsedMs ?? 0) + (contacts?.elapsedMs ?? 0) + (localSweep?.elapsedMs ?? sweepJob.elapsedMs),
     ...(contacts?.value && { tolerance: { absolute: contacts.value.tolerance } }),
   }) : undefined;
   return <StudyDialog module="Curves" title="Curve geometry" steps={steps} index={step} change={setStep}
-    close={close} hint={hints[step]} report={result && {
+    close={close} hint={hints[step]} report={result && !(step === 2 && (sweepJob.pending || sweepJob.cancelled)) ? {
       source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, divisions, frame,
       frameQuality: triad, selectedIndex: index, ...(step === 3 && { quadrature: "trapezoids on chord length" }),
       provenance: result.field.provenance, selected: point, profile, singular: result.singular,
       length: result.completeLength ? result.length : null, measuredChordLength: result.length,
       reference: result.reference, absoluteErrors: result.errors, warnings: result.field.warnings,
       selfContacts: contacts?.value, sweep: sweep?.payload?.identity, issue: problem,
-    }} evidence={evidence}
+    } : undefined} evidence={evidence}
     controls={<>
       <label>Curve source<select value={examples.some(([id]) => preset === id) ? preset : ""}
         onChange={e => { if (e.target.value) { setPicked(null); choose(e.target.value); setError(""); } }}>
@@ -209,6 +221,10 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
       <button onClick={() => workspace(step === 1 ? "scene" : "curvemesh")}>{step === 1 ? "Pair intersections" : "CurveMesh tools"}</button>
     </>}>
     {problem && <div role="alert">{problem}</div>}
+    {sweepJob.pending && <div className="study-actions"><p role="status">Building sweep…</p>
+      <button onClick={sweepJob.cancel}>Cancel sweep</button></div>}
+    {sweepJob.cancelled && <div className="study-actions"><p role="status">Sweep cancelled.</p>
+      <button onClick={sweepJob.retry}>Rebuild sweep</button></div>}
     {curve && result && point && rows && profile && <>
       <h3>{curve.name} · {definition.representation} · r{definition.identity.curveRevision}</h3>
       <Measures values={[
@@ -218,7 +234,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
       {retainedProbe && <Measures values={[["Retained probe t", readout(retainedProbe.t, 12)],
         ["Probe curvature κ", readout(retainedProbe.curvature)], ["Probe torsion τ", readout(retainedProbe.torsion)]]} />}
       <div className="study-canvas">
-        {sweep?.value ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.value} colorMode="solid"
+        {sweep ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.mesh} colorMode="solid"
           showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
           closed={curve.domain.closed} frameGlyphs={frameGlyphs}
           probeGlyph={retainedProbe ? { point: retainedProbe.position, tangent: retainedProbe.tangent } : glyphs?.[index]}
@@ -226,13 +242,13 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
           osculatingCircle={step === 1 && showCircle ? circle : null}
           analysisMarkers={markers} curvatureComb={curvatureComb} />}
       </div>
-      {step === 2 && sweep?.value && <>
+      {step === 2 && sweep && <>
         <Measures values={[["Vertices", sweep.payload.vertexCount], ["Triangles", sweep.payload.faceCount],
           ["Source mapping", sweep.payload.correspondence.state]]} />
         <p>{sweep.payload.warnings.join(" ")} The preview has no solid qualification.</p>
-        <button className="primary" onClick={() => mesh(sweep.value)}>Open snapshot in Mesh</button>
+        <button className="primary" onClick={() => mesh(sweep.mesh)}>Open snapshot in Mesh</button>
         <button onClick={() => {
-          try { geometry(sweep.value); } catch (e) { setError((e as Error).message); }
+          try { geometry(sweep.mesh); } catch (e) { setError((e as Error).message); }
         }}>Save sweep in Geometry</button>
       </>}
       {step !== 2 && <>

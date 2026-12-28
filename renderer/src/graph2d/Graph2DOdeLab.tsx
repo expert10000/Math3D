@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   analyzeGraph2DOdeLab, graph2DOdeLabFingerprint, type Graph2DDocument, type Graph2DOdeLabResult,
   type Graph2DTimeOdeDirection, type Graph2DTimeOdeEventDirection,
@@ -14,22 +14,26 @@ function runLab(job: OdeLabJob, accept: (reply: OdeLabReply) => void) {
   let active = true;
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const finish = (reply: OdeLabReply) => {
+    if (!active) return;
+    active = false;
+    worker?.terminate();
+    accept(reply);
+  };
   const fallback = () => {
+    if (!active || timer !== undefined) return;
     worker?.terminate();
     timer = setTimeout(() => {
       if (!active) return;
-      try { accept({ result: analyzeGraph2DOdeLab(job.document, job.request) }); }
-      catch (error) { accept({ error: error instanceof Error ? error.message : String(error) }); }
+      try { finish({ result: analyzeGraph2DOdeLab(job.document, job.request) }); }
+      catch (error) { finish({ error: error instanceof Error ? error.message : String(error) }); }
     }, 0);
   };
   try {
     if (typeof Worker === "undefined") fallback();
     else {
       worker = new Worker(new URL("./graph2dOdeLabWorker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = (event: MessageEvent<OdeLabReply>) => {
-        worker?.terminate();
-        if (active) accept(event.data);
-      };
+      worker.onmessage = (event: MessageEvent<OdeLabReply>) => finish(event.data);
       worker.onerror = fallback;
       worker.postMessage(job);
     }
@@ -80,20 +84,31 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
   const [level, setLevel] = useState("0.5");
   const [tolerance, setTolerance] = useState("0.0001");
   const [direction, setDirection] = useState<Graph2DTimeOdeEventDirection>("both");
-  const [settings, setSettings] = useState({ tolerance: 1e-4, level: .5, direction: "both" as Graph2DTimeOdeEventDirection });
+  const [budget, setBudget] = useState(12000);
+  const [settings, setSettings] = useState({ tolerance: 1e-4, level: .5, direction: "both" as Graph2DTimeOdeEventDirection, maxEvaluations: 12000 });
   const [response, setResponse] = useState<{ key: string; reply: OdeLabReply } | null>(null);
+  const [cancelledKey, setCancelledKey] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const cancelCurrent = useRef<() => void>(() => {});
   const [localError, setLocalError] = useState("");
   const object = document.source.objects.find(item => item.id === document.selection.objectId);
   const source = object?.kind === "time-ode" ? object : null;
   const request = source ? { objectId: source.id, ...settings } : null;
   const key = request ? graph2DOdeLabFingerprint(document, request) : null;
-  const reply = response?.key === key ? response.reply : null;
+  const cancelled = !!key && cancelledKey === key;
+  const reply = !cancelled && response?.key === key ? response.reply : null;
   const result = reply && "result" in reply ? reply.result : null;
   useEffect(() => {
-    if (!key || !request) return;
-    return runLab({ document, request }, reply => setResponse({ key, reply }));
+    if (!key || !request || cancelled) return;
+    const stop = runLab({ document, request }, next => {
+      if ("result" in next && next.result.fingerprint !== key) {
+        setResponse({ key, reply: { error: "The calculation returned a different source or work budget." } });
+      } else setResponse({ key, reply: next });
+    });
+    cancelCurrent.current = stop;
+    return stop;
     // The fingerprint covers the IVP, parameters and comparison settings.
-  }, [key]);
+  }, [key, cancelled, attempt]);
   const safely = (action: () => void) => {
     try { action(); setLocalError(""); }
     catch (error) { setLocalError(error instanceof Error ? error.message : String(error)); }
@@ -126,16 +141,26 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
         if (!level.trim() || !Number.isFinite(nextLevel) || !tolerance.trim() || !(nextTolerance >= 1e-10 && nextTolerance <= .1)) {
           setLocalError("Enter a finite event level and a tolerance from 1e−10 to 0.1."); return;
         }
-        setLocalError(""); setSettings({ tolerance: nextTolerance, level: nextLevel, direction });
+        cancelCurrent.current();
+        setLocalError(""); setCancelledKey(null); setResponse(null);
+        setSettings({ tolerance: nextTolerance, level: nextLevel, direction, maxEvaluations: budget });
+        setAttempt(value => value + 1);
       }}>
         <label>Tolerance<input type="number" step="any" value={tolerance} onChange={event => setTolerance(event.currentTarget.value)} /></label>
         <label>Event level<input type="number" step="any" value={level} onChange={event => setLevel(event.currentTarget.value)} /></label>
         <label>Crossing direction<select value={direction} onChange={event => setDirection(event.currentTarget.value as Graph2DTimeOdeEventDirection)}>
           <option value="both">Both</option><option value="rising">Rising</option><option value="falling">Falling</option>
         </select></label>
+        <label>Evaluation budget<select value={budget} onChange={event => setBudget(Number(event.currentTarget.value))}>
+          <option value={512}>512</option><option value={2048}>2,048</option><option value={12000}>12,000</option>
+        </select></label>
         <button type="submit">Run analysis</button>
       </form>
-      {!reply && <p role="status">Comparing solvers and locating events…</p>}
+      {cancelled && <p role="status">Calculation cancelled.</p>}
+      {!reply && !cancelled && <div className="graph2d-science-lab__actions">
+        <p role="status">Comparing solvers and locating events…</p>
+        <button type="button" onClick={() => { cancelCurrent.current(); setCancelledKey(key); }}>Cancel calculation</button>
+      </div>}
       {result && <>
         <OdeComparisonPlot result={result} />
         <table aria-label="ODE solver comparison">
