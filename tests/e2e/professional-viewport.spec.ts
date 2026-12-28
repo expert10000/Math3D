@@ -58,6 +58,23 @@ async function recordFrames(page: Page, info: TestInfo, fixture: object, sampleW
   }, null, 2)) });
 }
 
+async function profileGuided(page: Page, info: TestInfo, module: "mesh" | "curves", operation: () => Promise<void>) {
+  if (process.env.MATH3D_PROFILE_GUIDED !== module) return operation();
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("Profiler.enable");
+    const before = await session.send("Runtime.getHeapUsage");
+    await session.send("Profiler.start");
+    try { await operation(); }
+    finally {
+      const { profile } = await session.send("Profiler.stop");
+      const after = await session.send("Runtime.getHeapUsage");
+      await info.attach(`guided-${module}-workload.json`, { contentType: "application/json",
+        body: Buffer.from(JSON.stringify({ before, after, profile })) });
+    }
+  } finally { await session.detach(); }
+}
+
 test("records frame delivery while Guided Mesh opens and analyzes 49,928 triangles", async ({}, info) => {
   test.setTimeout(150000);
   const ctx = await launchSurfaceApp();
@@ -65,12 +82,17 @@ test("records frame delivery while Guided Mesh opens and analyzes 49,928 triangl
     const { page } = ctx;
     await resetSurfaceAppState(page);
     await openSheet(page, 158);
-    await recordFrames(page, info, sheetCounts(158), "open Guided Mesh through current quality result", async () => {
+    await profileGuided(page, info, "mesh", () => recordFrames(page, info, sheetCounts(158), "open Guided Mesh through current quality result", async () => {
       await page.getByTestId("open-module-study").click();
       const study = page.getByTestId("module-study");
       await expect(study.getByRole("button", { name: "Export report" })).toBeVisible({ timeout: 90000 });
       await expect(study.getByText("Vertices / faces", { exact: true }).locator("..").locator("dd")).toHaveText("25281 / 49928");
-    });
+    }));
+    const study = page.getByTestId("module-study");
+    const canvas = study.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    await canvas.evaluate(element => { element.setAttribute("data-mesh-capture", "initial"); });
+    await study.getByRole("slider", { name: "Source face", exact: true }).press("End");
+    await expect(canvas).toHaveAttribute("data-mesh-capture", "initial");
   } finally { await closeSurfaceApp(ctx); }
 });
 
@@ -128,14 +150,14 @@ test("records Curves frame delivery while sampling and probing a helix", async (
     const profiler = process.env.MATH3D_PROFILE_CURVES === "1" ? await page.context().newCDPSession(page) : null;
     if (profiler) await profiler.send("Profiler.enable");
     try {
-      await recordFrames(page, info, { source: "Circular helix", intervals: 256 }, "Curves source and grid change through six station moves", async () => {
+      await profileGuided(page, info, "curves", () => recordFrames(page, info, { source: "Circular helix", intervals: 256 }, "Curves source and grid change through six station moves", async () => {
+        const canvas = study.getByTestId("curve-viewer-canvas").locator("canvas");
+        await canvas.evaluate(element => { element.setAttribute("data-station-capture", "initial"); });
         await study.getByLabel("Curve source").selectOption("helix3d");
         await study.getByRole("slider", { name: "Intervals", exact: true }).fill("256");
         await expect(study.getByText(/257 stations/)).toBeVisible();
         const station = study.getByRole("slider", { name: "Curve station", exact: true });
-        const canvas = study.getByTestId("curve-viewer-canvas").locator("canvas");
         const workspaceCanvas = page.getByTestId("curve-viewer-shell").getByTestId("curve-viewer-canvas").locator("canvas");
-        await canvas.evaluate(element => { element.setAttribute("data-station-capture", "initial"); });
         await workspaceCanvas.evaluate(element => { element.setAttribute("data-station-capture", "initial"); });
         if (profiler) await profiler.send("Profiler.start");
         try {
@@ -150,7 +172,7 @@ test("records Curves frame delivery while sampling and probing a helix", async (
             await info.attach("guided-curves-station.cpuprofile", { body: Buffer.from(JSON.stringify(profile)), contentType: "application/json" });
           }
         }
-      });
+      }));
     } finally { await profiler?.detach(); }
   } finally { await closeSurfaceApp(ctx); }
 });

@@ -35961,11 +35961,13 @@ const App: React.FC = () => {
         derivedRegion: update.link } : object;
     }));
   }, [geometryDatasetMeshObjects, geometryObjectRevisionById, meshDerivedRegionLinks]);
-  const currentSdfSignEvidence = qualifySdfSignEvidence(
-    volumeDataset.sdf?.sign ?? volumeSdfDiagnostics,
-    volumeDataset.sdf?.sourceMeshFingerprint ?? volumeSdfDiagnosticsFingerprint,
-    surfaceMeshData ? fingerprintSdfSourceMesh(surfaceMeshData) : null,
-    volumeDataset.sdf?.sourceEvidence ?? "live",
+  const volumeSign = volumeDataset.sdf?.sign ?? volumeSdfDiagnostics;
+  const volumeSignSource = volumeDataset.sdf?.sourceMeshFingerprint ?? volumeSdfDiagnosticsFingerprint;
+  const volumeSignOrigin = volumeDataset.sdf?.sourceEvidence ?? "live";
+  const currentSdfSignEvidence = qualifySdfSignEvidence(volumeSign, volumeSignSource,
+    mode === "surfaces" && datasetKind === "volume" && volumeSign && volumeSignSource && volumeSignOrigin === "live" && surfaceMeshData
+      ? fingerprintSdfSourceMesh(surfaceMeshData) : null,
+    volumeSignOrigin,
   );
   const beginMeshPromotionTrace = useCallback(
     (sourceObjectId: string, sourceObjectName: string, meshLabel: string, mesh: SurfaceMeshData, sourceRevision = 0) => {
