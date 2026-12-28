@@ -634,7 +634,7 @@ function WallPlot({ flow }: { flow: Flow }) {
   const picked = route && flow.output && pickedFace !== undefined
     ? routeWallStation(route, flow.output.parents[pickedFace]) : null;
   const wall = wallChoice ?? picked?.wall ?? "Outer";
-  const station = picked?.wall === wall ? picked.index : null;
+  const station = picked?.index ?? null;
   const profile = useMemo(() => report && route && flow.output && flow.revisionKey ?
     tubeWallProfile(route, flow.output.parents, report.mean, wall, flow.revisionKey, null) : null,
   [flow.output, flow.revisionKey, report, route, wall]);

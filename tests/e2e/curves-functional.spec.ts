@@ -413,7 +413,8 @@ test.describe("Curves canonical workspace", () => {
       await expect(workflow).toBeVisible();
       await expect(ctx.page.getByTestId("curve-derived-source")).toContainText("circle2d");
       await ctx.page.getByTestId("curve-derived-preview").click();
-      await expect(ctx.page.getByTestId("curve-derived-preview-result")).toContainText("ready · 1 branch");
+      await expect(ctx.page.getByTestId("curve-derived-preview-result")).toContainText("warning · 1 branch");
+      await expect(ctx.page.getByTestId("curve-derived-preview-result")).toContainText("offset-contact-coverage");
       await expect(ctx.page.getByTestId("curve-derived-preview-result")).toContainText("Correspondence:");
       await ctx.page.getByTestId("curve-derived-commit").click();
       await expect(ctx.page.getByTestId("curve-derived-records")).toContainText("Committed dependencies (1)");

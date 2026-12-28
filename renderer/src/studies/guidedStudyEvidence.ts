@@ -28,6 +28,7 @@ export function studySnapshotSource(key: string, fingerprint: string, revision =
 export function encodeGuidedStudyReport(module: "Mesh" | "Graph" | "Curves", stage: string, report: object,
   input: GuidedStudyEvidence): string {
   // Keep the existing download fields and bind their JSON representation, including explicit null gaps.
+  if (Object.hasOwn(report, "evidence")) throw new TypeError("Study report evidence is reserved for the scientific envelope.");
   const details = JSON.parse(JSON.stringify({ schema: "math3d.study-report/v1", module, provider: "Math3D native", stage, ...report }));
   const detailHash = structuralHash(details);
   const operation = { type: "guided." + module.toLowerCase(), algorithm: input.method, algorithmVersion: "1",

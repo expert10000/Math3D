@@ -79,7 +79,7 @@ test("a repaired connection compares physical stations and retains its exact Gra
 
     await page.getByTestId("projects-toggle").click();
     const projects = page.getByTestId("project-explorer-panel");
-    await projects.getByTestId("project-new-geometry-mesh").click();
+    await projects.getByTestId("project-new").click();
     await projects.getByTestId("project-title").fill("Repaired route evidence");
     await projects.getByTestId("project-save").click();
     await expect(projects.getByTestId("project-message")).toContainText("Saved");

@@ -168,7 +168,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   }
   const { source: _source, ...settings } = request ?? { source: null };
   const report = result && {
-    mesh: mesh?.label, fingerprint: result.fingerprint, vertices, faces, settings, face,
+    mesh: mesh?.label, fingerprint: result.fingerprint, vertices, faces, settings,
+    face: result.stage === "issues" ? issueFace ?? null : face,
     units: { length: "scene-unit", angle: "deg", volume: "scene-unit³" },
     ...(quality && { summary: quality.summary, angles: quality.distribution, integratedK: quality.integratedK,
       gaussBonnetResidual: check, usableFaces: quality.count, maximumMeanFace: quality.peak,
@@ -178,7 +179,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents,
       uvStatus: edit.uvStatus, windingRisk: edit.windingRisk, cap: edit.cap, refinementDrift: edit.refinementDrift,
       simplification: edit.simplified }),
-    ...(slice && { slice, pathIndex }), ...(solid && { evidence, reason: solid.reason }),
+    ...(slice && { slice, pathIndex }), ...(solid && { solidResult: evidence, reason: solid.reason }),
     ...(volume && { volume, slabIndex: station, qualification: "diagnostic only" }),
     ...(distance && { distances: distance.rows, profile: distance.profile, station: index,
       vertexIds: route?.ids, pathMethod: route?.method, reason: distance.reason }),
@@ -201,7 +202,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       status: warnings.length || evidence?.status === "unresolved" ? "heuristic" : "numerical",
       method: methods[result.stage], coordinateFrame: "coordinates of the input mesh buffers",
       units: { length: "scene-unit", angle: "deg", area: "scene-unit²", volume: "scene-unit³" },
-      settings: { ...settings, selectedFace: face }, warnings, elapsedMs: job.elapsedMs,
+      settings: { ...settings, selectedFace: result.stage === "issues" ? issueFace ?? null : face }, warnings, elapsedMs: job.elapsedMs,
       ...(measurement?.qualification && { tolerance: { relative: measurement.qualification.residualLimit } }),
       coverage: { vertices, faces, faceBudget: 50000, vertexBudget: 150000,
         ...(issues && { findings: issues.reduce((count, item) => count + item.total, 0),
