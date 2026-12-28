@@ -1,7 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
-type FrameWindow = Window & { stopMeshFrameCapture?: () => { frameIntervals: number[]; elapsedMs: number } };
+type FrameWindow = Window & { stopProfessionalFrameCapture?: () => {
+  frameIntervals: number[]; elapsedMs: number; heapBeforeBytes: number | null; heapAfterBytes: number | null;
+  firstFrameDelayMs: number | null; trailingWindowMs: number | null;
+} };
+
+const sheetCounts = (side: number) => ({ vertices: (side + 1) ** 2, faces: side * side * 2 });
 
 async function openSheet(page: Page, side: number) {
   await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
@@ -23,26 +28,32 @@ async function openSheet(page: Page, side: number) {
   await expect(page.getByTestId("mesh-workspace-source-summary")).toContainText(/viewport.sheet/i);
 }
 
-async function recordFrames(page: Page, info: TestInfo, side: number, sampleWindow: string, operation: () => Promise<void>) {
+async function recordFrames(page: Page, info: TestInfo, fixture: object, sampleWindow: string, operation: () => Promise<void>) {
   await page.evaluate(() => {
     const frames: number[] = [];
+    const heapBytes = () => (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null;
+    const heapBeforeBytes = heapBytes();
     const start = performance.now();
     let frame = requestAnimationFrame(function tick(time) {
       frames.push(time);
       frame = requestAnimationFrame(tick);
     });
-    (window as FrameWindow).stopMeshFrameCapture = () => {
+    (window as FrameWindow).stopProfessionalFrameCapture = () => {
       cancelAnimationFrame(frame);
-      return { frameIntervals: frames.slice(1).map((current, i) => current - frames[i]), elapsedMs: performance.now() - start };
+      const end = performance.now();
+      return { frameIntervals: frames.slice(1).map((current, i) => current - frames[i]),
+        elapsedMs: end - start, heapBeforeBytes, heapAfterBytes: heapBytes(),
+        firstFrameDelayMs: frames.length ? Math.max(0, frames[0] - start) : null,
+        trailingWindowMs: frames.length ? Math.max(0, end - frames.at(-1)!) : null };
     };
   });
   await operation();
-  const capture = await page.evaluate(() => (window as FrameWindow).stopMeshFrameCapture!());
+  const capture = await page.evaluate(() => (window as FrameWindow).stopProfessionalFrameCapture!());
   expect(capture.frameIntervals.length).toBeGreaterThan(0);
   const sorted = [...capture.frameIntervals].sort((a, b) => a - b);
   const quantile = (fraction: number) => sorted[Math.ceil(sorted.length * fraction) - 1];
-  await info.attach("mesh-workbench-frame-delivery.json", { contentType: "application/json", body: Buffer.from(JSON.stringify({
-    vertices: (side + 1) ** 2, faces: side * side * 2, sampleWindow,
+  await info.attach("professional-frame-delivery.json", { contentType: "application/json", body: Buffer.from(JSON.stringify({
+    fixture, sampleWindow, repetition: info.repeatEachIndex + 1,
     ...capture, p50Ms: quantile(.5), p95Ms: quantile(.95), maximumMs: sorted.at(-1),
   }, null, 2)) });
 }
@@ -54,7 +65,7 @@ test("records frame delivery while Guided Mesh opens and analyzes 49,928 triangl
     const { page } = ctx;
     await resetSurfaceAppState(page);
     await openSheet(page, 158);
-    await recordFrames(page, info, 158, "open Guided Mesh through current quality result", async () => {
+    await recordFrames(page, info, sheetCounts(158), "open Guided Mesh through current quality result", async () => {
       await page.getByTestId("open-module-study").click();
       const study = page.getByTestId("module-study");
       await expect(study.getByRole("button", { name: "Export report" })).toBeVisible({ timeout: 90000 });
@@ -74,13 +85,54 @@ test("records frame delivery while Full Mesh analyzes 100,352 triangles", async 
     const study = page.getByTestId("module-study");
     await expect(study.getByRole("alert")).toContainText(/100[\s,]?352 source faces/);
     await expect(study.getByRole("button", { name: "Export report" })).toHaveCount(0);
-    await recordFrames(page, info, 224, "open Full Mesh Analysis through the full indexed topology result", async () => {
+    await recordFrames(page, info, sheetCounts(224), "open Full Mesh Analysis through the full indexed topology result", async () => {
       await study.getByRole("button", { name: "Full analysis" }).click();
       await page.getByTestId("shared-inspector-tab-diagnostics").click();
       await page.getByTestId("mesh-topology-request-full-comparison").click();
       const report = page.getByTestId("mesh-topology-full-indexed-source");
       await expect(report).toContainText("Vertices 50625 · Faces 100352", { timeout: 90000 });
       await expect(report).toContainText(/Boundary edges 896/);
+    });
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("records Graph frame delivery from an authored oscillating function through probe changes", async ({}, info) => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-graphs").click();
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    await study.getByLabel("Function model").selectOption("custom");
+    const expression = "sin(75*x)";
+    await recordFrames(page, info, { expression, samplingBudget: 4096 }, "Graph expression edit through six probe moves", async () => {
+      await study.getByLabel("Expression in x").fill(expression);
+      await expect(study.getByRole("heading", { name: `f(x) = ${expression}`, exact: true })).toBeVisible();
+      await expect(study.getByRole("button", { name: "Export report" })).toBeVisible();
+      const probe = study.getByRole("slider", { name: "Probe x", exact: true });
+      for (let i = 0; i < 6; i++) await probe.press("ArrowRight");
+      await expect(probe).toHaveValue("0.06");
+    });
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("records Curves frame delivery while sampling and probing a helix", async ({}, info) => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    await recordFrames(page, info, { source: "Circular helix", intervals: 256 }, "Curves source and grid change through six station moves", async () => {
+      await study.getByLabel("Curve source").selectOption("helix3d");
+      await study.getByRole("slider", { name: "Intervals", exact: true }).fill("256");
+      await expect(study.getByText(/257 stations/)).toBeVisible();
+      const station = study.getByRole("slider", { name: "Curve station", exact: true });
+      await station.press("Home");
+      for (let i = 0; i < 6; i++) await station.press("ArrowRight");
+      await expect(station).toHaveValue("6");
     });
   } finally { await closeSurfaceApp(ctx); }
 });
