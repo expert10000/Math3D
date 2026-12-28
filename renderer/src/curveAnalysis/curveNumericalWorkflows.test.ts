@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildSplineCurve, createSplineDefinition, type AnyCurve } from "@math3d/core";
 import { analyzeCurveContacts, analyzeArcLengthWorkflow, invertWorkflowDistance } from "./curveNumericalWorkflows";
+import { inspectDerivedCurvePreview } from "./curveDerivedPreview";
 const curve = (evalFn: (t: number) => {
     x: number;
     y: number;
@@ -13,6 +14,17 @@ const piecewiseLine = (vertices: [number, number][]) => buildSplineCurve(createS
 }));
 
 describe("adaptive contact evidence", () => {
+    it("distinguishes an independent signed offset from a coincident zero offset", () => {
+        const source = curve(t => ({ x: t, y: 0 }));
+        const build = (distance: number) => inspectDerivedCurvePreview({ id: "signed-line", operation: "offset",
+            sources: [{ curve: source, curveId: source.id, revision: 1 }], parameters: { distance, tolerance: 1e-5 } });
+        const offset = build(-.25);
+        expect(offset.branches[0].eval(.317)).toEqual({ x: .317, y: -.25 });
+        expect(offset.warnings.some(warning => warning.code === "offset-contact")).toBe(false);
+        const coincident = build(0);
+        expect(coincident.branches[0].eval(.317)).toEqual(source.eval(.317));
+        expect(coincident.warnings).toContainEqual({ code: "offset-contact", message: "A zero offset coincides with the source at regular parameters." });
+    });
     it("labels stationary contacts and rejects malformed analysis budgets", () => {
         const point = curve(() => ({ x: .5, y: 0 })), line = curve(t => ({ x: t, y: 0 })), r = analyzeCurveContacts(point, line, { tolerance: 1e-5, budget: 128 });
         expect(r.contacts.some(c => c.kind === "singular-contact")).toBe(true);

@@ -59,6 +59,13 @@ test("Curves measures area, centroid and principal moments of edited sections an
         await expect(viewer).toHaveAttribute("data-section-fill-triangles", "8");
 
         await setPoints(holeName, smallHole);
+        const undo = scene.getByRole("button", { name: "Undo source edit", exact: true });
+        const redo = scene.getByRole("button", { name: "Redo source edit", exact: true });
+        const recordedPoints = scene.getByLabel("Scene curve points", { exact: true });
+        await undo.click();
+        await expect.poll(async () => JSON.parse(await recordedPoints.inputValue())).toEqual(hole);
+        await redo.click();
+        await expect.poll(async () => JSON.parse(await recordedPoints.inputValue())).toEqual(smallHole);
         await expect(result).toHaveCount(0);
         await expect(properties).toHaveCount(0);
         await expect(viewer).not.toHaveAttribute("data-section-fill-triangles", /.+/);

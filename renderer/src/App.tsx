@@ -1056,7 +1056,7 @@ import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./c
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
 import { CurveReportsPanel } from "./components/CurveReportsPanel";
 import { recordSceneChange } from "./curveAnalysis/curveSceneEvidence";
-import { CurveScenePanel } from "./components/CurveScenePanel";
+import { CurveScenePanel, type CurveSceneSourceHistory } from "./components/CurveScenePanel";
 import { visibleCurveContact, type CurveContactInspection } from "./curveAnalysis/curveContactInspection";
 import { visibleCurveSectionArea, type CurveSectionAreaResult } from "./curveAnalysis/curveSectionArea";
 import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, curveSceneNavigationTarget, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
@@ -12761,6 +12761,7 @@ const App: React.FC = () => {
       ? "analytic"
       : "numerical-derivatives";
   const curveAnalysisWorkspaceRef = useRef(curveAnalysisWorkspaceDocument);
+  const curveSceneSourceHistories = useRef(new Map<string, CurveSceneSourceHistory>());
   curveAnalysisWorkspaceRef.current = curveAnalysisWorkspaceDocument;
   const persistCurveKernelDocument = useCallback((document: ReturnType<CurveDocumentAdapter["document"]>) => {
     const workspace = curveAnalysisWorkspaceRef.current;
@@ -85847,6 +85848,7 @@ case "mobius":
     const resolved = verifyMixedWorkspaceReplay(workspace);
     const restoredCurves = workspace.curveWorkspace ? parseCurveAnalysisWorkspace(JSON.stringify(workspace.curveWorkspace.payload)) : createCurveAnalysisWorkspaceDocument({scene:sceneFromNativeDocuments(workspace.entries.filter(entry=>entry.module==="curve").map(entry=>resolved.get(entry.expected.id) as import("@math3d/core").CurveDocument))});
     curveAnalysisWorkspaceRef.current = restoredCurves;
+    curveSceneSourceHistories.current.clear();
     setCurveImportedSection(null);
     setCurveDerivedPreviewCurve(null);
     curveKernelAdaptersRef.current.clear();
@@ -101325,7 +101327,7 @@ case "mobius":
                               : "Build a polyline, tube, ribbon, or sweep while retaining Curve provenance."}
                       </div>
                     </div>
-                    {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve}
+                    {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve} histories={curveSceneSourceHistories.current}
                       onChange={next=>{curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);if(next.scene.activeId)setCurveImportedSection(null);}}
                       onProbe={u=>setLinkedCurveProbe(u,"parameter-slider")} onInspectContact={setCurveContact} onInspectSectionArea={setCurveSectionArea}
                       onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}

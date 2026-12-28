@@ -33,7 +33,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
   const [distance, setDistance] = useState(0.25);
   const [parameter, setParameter] = useState(0.5);
   const [tolerance, setTolerance] = useState(1e-5);
-  const [preview, setPreview] = useState<DerivedCurvePreview | null>(null);
+  const [candidate, setPreview] = useState<DerivedCurvePreview | null>(null);
   const [records, setRecords] = useState<DerivedCurveRecord[]>([]);
   const [selectedBranch, setSelectedBranch] = useState(0);
 
@@ -46,6 +46,15 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
   const normalizedParameter = useMemo(() => sourceCurve
     ? sourceCurve.domain.tMin + Math.min(1, Math.max(0, parameter)) * (sourceCurve.domain.tMax - sourceCurve.domain.tMin)
     : parameter, [parameter, sourceCurve]);
+  const candidateSource = candidate?.request.sources[0];
+  const candidateSettings = candidate?.request.parameters;
+  const preview = candidateSource?.curve === sourceCurve && candidateSource?.curveId === sourceId &&
+    candidateSource?.revision === sourceRevision && candidate?.request.operation === operation &&
+    candidateSettings?.distance === distance && candidateSettings.tolerance === tolerance &&
+    candidateSettings.parameter === normalizedParameter ? candidate : null;
+  useEffect(() => {
+    if (candidate && !preview) { setPreview(null); onPreviewCurve?.(null); }
+  }, [candidate, preview, onPreviewCurve]);
 
   const buildPreview = () => {
     if (!sourceCurve) return;
@@ -83,7 +92,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
     <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button data-testid="curve-derived-preview" type="button" onClick={buildPreview} disabled={!sourceCurve}>Preview</button><button data-testid="curve-derived-commit" type="button" onClick={commit} disabled={!preview || preview.status === "error" || preview.status === "capability-required"}>Commit curve</button></div>
     {preview && <div data-testid="curve-derived-preview-result" style={{ border: "1px solid #bfdbfe", background: "#eff6ff", borderRadius: 7, padding: 7, display: "grid", gap: 4 }}>
       <strong>{preview.status} · {preview.branches.length} branch{preview.branches.length === 1 ? "" : "es"}</strong>
-      {preview.request.operation === "offset" && <p>The contact scan samples the offset and can miss narrow features.</p>}
+      {preview.request.operation === "offset" && <p>The contact scans sample the offset and its source and can miss narrow features.</p>}
       {preview.branches.length > 1 && <div style={{ display: "flex", gap: 4 }}>{preview.branches.map((branch, index) => <button key={branch.id} type="button" aria-pressed={selectedBranch === index} onClick={() => { setSelectedBranch(index); onPreviewCurve?.(branch); }}>Branch {index + 1}</button>)}</div>}
       {preview.warnings.map((warning, index) => <div key={`${warning.code}-${index}`} style={{ color: "#92400e" }}>{warning.code}: {warning.message}</div>)}
       {preview.branches[selectedBranch] && <div>Correspondence: {preview.branches[selectedBranch].derived.correspondenceId}</div>}

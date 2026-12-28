@@ -33,3 +33,44 @@ test("the guided Curves viewer shows the native osculating radius and masks it a
     await closeSurfaceApp(ctx);
   }
 });
+
+test("Guided Curves cancels a held sweep and keeps the replacement result", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    await study.getByLabel("Curve source").selectOption("helix3d");
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const request = message as { evaluator?: object; settings?: { outputMode?: string } };
+        if (request?.evaluator && request.settings?.outputMode === "tube") {
+          Worker.prototype.postMessage = post;
+          const receive = this.onmessage;
+          this.onmessage = event => {
+            window.addEventListener("deliver-cancelled-sweep", () => receive?.call(this, event), { once: true });
+            document.documentElement.dataset.heldSweep = "true";
+          };
+        }
+        Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+      };
+    });
+    await study.getByRole("navigation", { name: "Curves study steps" }).getByRole("button", { name: /Sweep/ }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-held-sweep", "true");
+    await study.getByRole("button", { name: "Cancel sweep" }).click();
+    await expect(study.getByText("Sweep cancelled.")).toBeVisible();
+    const handoff = study.getByRole("button", { name: "Open snapshot in Mesh" });
+    await expect(handoff).toHaveCount(0);
+    await study.getByLabel("Ribbon", { exact: true }).check();
+    await expect(handoff).toBeVisible();
+    const faces = study.getByText("Triangles", { exact: true }).locator("..").locator("dd");
+    const before = await faces.innerText();
+    await page.evaluate(() => window.dispatchEvent(new Event("deliver-cancelled-sweep")));
+    await expect(faces).toHaveText(before);
+    await handoff.click();
+    await expect(study).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
