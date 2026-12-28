@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { discreteSurface, inspectShell } from "@math3d/core";
 import { describe, expect, it } from "vitest";
 import {
   MESH_CURVATURE_WARNING,
@@ -210,10 +211,87 @@ describe("mesh differential geometry", () => {
     expect(result.directionValidMask[inner]).toBe(1);
   });
 
-  it("improves Gaussian curvature under sphere refinement", () => {
-    const coarse = computeMeshDifferentialGeometry(makeIcosphere(1))!;
-    const fine = computeMeshDifferentialGeometry(makeIcosphere(3))!;
-    expect(meanAbsoluteError(fine.K, 1, fine.validMask)).toBeLessThan(meanAbsoluteError(coarse.K, 1, coarse.validMask));
+  it("converges to independent sphere area, volume and curvature references", () => {
+    const radius = 2;
+    const exactArea = 4 * Math.PI * radius ** 2;
+    const exactVolume = 4 * Math.PI * radius ** 3 / 3;
+    const errors = [1, 2, 3].map(level => {
+      const sphere = makeIcosphere(level);
+      const positions = sphere.positions.map(value => radius * value);
+      const shape = { positions, indices: sphere.indices! };
+      const nativeField = discreteSurface(shape);
+      const { area } = nativeField;
+      const shell = inspectShell(shape);
+      expect(shell.problems).toEqual([]);
+      const field = computeMeshDifferentialGeometry({ ...sphere, positions })!;
+      expect(field.validMask.filter(Boolean).length).toBe(level === 1 ? 12 : field.validMask.length);
+      return [
+        Math.abs(area / exactArea - 1),
+        Math.abs(shell.volume! / exactVolume - 1),
+        meanAbsoluteError(field.H, 1 / radius, field.validMask) * radius,
+        meanAbsoluteError(field.K, 1 / radius ** 2, field.validMask) * radius ** 2,
+        nativeField.vertices.reduce((sum, vertex) => sum + vertex.area * Math.abs(vertex.meanMagnitude! * radius - 1), 0) / area,
+        nativeField.vertices.reduce((sum, vertex) => sum + vertex.area * Math.abs(vertex.gaussian! * radius ** 2 - 1), 0) / area,
+      ];
+    });
+    const finalTolerances = [0.006, 0.01, 0.006, 0.007, 0.006, 0.006];
+    for (const [quantity, tolerance] of finalTolerances.entries()) {
+      expect(errors[1][quantity]).toBeLessThan(errors[0][quantity]);
+      expect(errors[2][quantity]).toBeLessThan(errors[1][quantity]);
+      expect(errors[2][quantity]).toBeLessThan(tolerance);
+    }
+  });
+
+  it("preserves normalized torus area, volume and signed fields across scales", () => {
+    const major = 2, minor = 0.5, columns = 48, rows = 24;
+    const source = makeGrid("Torus", columns, rows, (u, v) => {
+      const theta = 2 * Math.PI * u, phi = 2 * Math.PI * v;
+      const radial = major + minor * Math.cos(phi);
+      return [radial * Math.cos(theta), radial * Math.sin(theta), minor * Math.sin(phi)];
+    }, true, true);
+    const exactArea = 4 * Math.PI ** 2 * major * minor;
+    const exactVolume = 2 * Math.PI ** 2 * major * minor ** 2;
+    const reference = [0, rows / 2 * columns].map((vertex, index) => {
+      const circumferential = (index === 0 ? 1 : -1) / (major + (index === 0 ? minor : -minor));
+      return { vertex, H: (1 / minor + circumferential) / 2, K: circumferential / minor };
+    });
+    const baseline = [1, 2 ** -16, 2 ** 16].map(scale => {
+      const positions = source.positions.map((value, i) => scale * (value + [8, -4, 2][i % 3]));
+      const shape = { positions, indices: source.indices! };
+      const discrete = discreteSurface(shape);
+      const shell = inspectShell(shape);
+      expect(shell.problems).toEqual([]);
+      const field = computeMeshDifferentialGeometry({ ...source, positions })!;
+      expect(Math.abs(discrete.area / scale ** 2 / exactArea - 1)).toBeLessThan(0.01);
+      expect(Math.abs(shell.volume! / scale ** 3 / exactVolume - 1)).toBeLessThan(0.02);
+      expect(Math.abs(discrete.checks[0].interior)).toBeLessThan(1e-10);
+      return reference.map(({ vertex, H, K }) => {
+        expect(field.validMask[vertex]).toBe(1);
+        const normalizedH = field.H[vertex] * scale, normalizedK = field.K[vertex] * scale ** 2;
+        expect(Math.abs(normalizedH - H)).toBeLessThan(0.02);
+        expect(Math.abs(normalizedK - K)).toBeLessThan(0.04);
+        return [normalizedH, normalizedK];
+      });
+    });
+    for (const scaled of baseline.slice(1)) {
+      scaled.forEach(([h, k], index) => {
+        expect(h).toBeCloseTo(baseline[0][index][0], 5);
+        expect(k).toBeCloseTo(baseline[0][index][1], 5);
+      });
+    }
+  });
+
+  it("rejects a near-collinear face at the same relative threshold across scales", () => {
+    for (const scale of [2 ** -40, 1, 2 ** 28]) {
+      const sliver = (height: number) => ({
+        positions: [0, 0, 0, scale, 0, 0, 0.5 * scale, height * scale, 0],
+        indices: [0, 1, 2],
+      });
+      const accepted = discreteSurface(sliver(2e-12));
+      expect(accepted.area / (scale ** 2 * 1e-12)).toBeCloseTo(1, 12);
+      expect(accepted.vertices.every(vertex => vertex.gaussian === null && vertex.meanMagnitude === null)).toBe(true);
+      expect(() => discreteSurface(sliver(2e-14))).toThrow(/ill-conditioned face 0/);
+    }
   });
 
   it("keeps noisy-sphere outputs finite while exposing uncertainty", () => {
