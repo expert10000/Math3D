@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument } from "@math3d/core";
+import { createEmptyGraph2DDocument, Graph2DPointTableStore, normalizeGraph2DDocument, structuralHash } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import { BoxGeometry } from "three";
 import { routeWallStation, type RouteInfo } from "./flowAnalysis";
@@ -42,13 +42,16 @@ test("repair comparison keeps separate physical grids and selects only a current
   const prior = adapter.commitMathInput("f(x)=x^2");
   const profile = tubeWallProfile(route, parents, mean, "Outer", "preview", 0);
   const repaired = { ...profile, series: [profile.series[0]], tubeStudy: { face: 2, ring: false } };
-  const historical = { ...repaired, x: [1,2.5,4], series: [{ ...profile.series[0], label: "Before repair" }] };
+  const historical = { axis: repaired.axis, unit: repaired.unit, x: [1,2.5,4,5.5],
+    source: { sourceId: "previousTube", revision: 2, fingerprint: structuralHash("original"),
+      previewFingerprint: structuralHash("original preview") },
+    series: [{ ...profile.series[0], label: "Before repair", values: [.75, null, .4, .3] }] };
   const command = linkedProfileScene(prior, repaired, "tube", 3, store, historical);
   const after = adapter.commitScene(command.scene, command.operation);
   const [before, current] = after.source.objects.slice(-2);
   if (before.kind !== "point-series" || current.kind !== "point-series") throw Error();
   expect(before.studyOrigin).toBeUndefined();
-  expect(store.resolve(before.table)?.map(row => row.x)).toEqual([1,2.5,4]);
+  expect(store.resolve(before.table)?.map(row => row.x)).toEqual([1,2.5,4,5.5]);
   expect(store.resolve(current.table)?.map(row => row.x)).toEqual([1,3,5]);
   expect(after.selection.objectId).toBe(current.id);
   expect(selectLinkedTubeStation(after, repaired, { id: "tube", revision: 3 }, 2, store)?.probe).toMatchObject({ x: 5, rowId: "row_3" });
@@ -61,6 +64,28 @@ test("repair comparison keeps separate physical grids and selects only a current
     .toMatchObject({ x: 1, rowId: "row_1", y: .75 });
   expect(routeWallStation(route, parents[8])).toEqual({ index: 0, wall: "Inner" });
   expect(routeWallStation(route, parents[9])).toBeNull();
+  const parsed = normalizeGraph2DDocument(JSON.parse(JSON.stringify(after)));
+  if (!parsed.ok) throw Error();
+  const restored = parsed.value;
+  expect(restored).toEqual(after);
+  const coldTables = new Graph2DPointTableStore();
+  coldTables.publish(store.resolve(before.table)!);
+  coldTables.publish(store.resolve(current.table)!);
+  const evidence = linkedProfileEvidence(restored, selectedProfile(restored)!, "preview", coldTables, null)!;
+  expect(evidence.origin.historical).toMatchObject(historical.source);
+  const archived = readProfileEvidence(JSON.stringify(evidence));
+  expect(archived.historical?.rows.map(row => [row.x, row.y])).toEqual([[1,.75],[2.5,null],[4,.4],[5.5,.3]]);
+  expect(archived.selection).toMatchObject({ kind: "exact", rowId: "row_1", location: 1 });
+  expect(linkedProfileEvidenceCsv(archived)).toContain("historical-sample");
+  const { evidenceHash, ...content } = evidence;
+  const damaged = { ...content, historical: { ...content.historical!, rows: content.historical!.rows.slice(1) } };
+  expect(() => readProfileEvidence(JSON.stringify({ ...damaged, evidenceHash: structuralHash(damaged) })))
+    .toThrow(/table or its rows are invalid/);
+  const currentTableOnly = new Graph2DPointTableStore();
+  currentTableOnly.publish(store.resolve(current.table)!);
+  const link = selectedProfile(restored)!;
+  expect(profileCursor(restored, link, "preview", currentTableOnly)).toMatchObject({ location: 1 });
+  expect(linkedProfileEvidence(restored, link, "preview", currentTableOnly, null)).toBeNull();
   expect(adapter.undo()?.source).toEqual(prior.source);
 });
 

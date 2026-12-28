@@ -27,6 +27,9 @@ export type LinkedProfile = StudyProfile & {
   locations: readonly (number | null)[];
   initial: number | null;
 };
+export type HistoricalStudyProfile = StudyProfile & {
+  source: Omit<NonNullable<Graph2DStudyProfileOrigin["historical"]>, "table" | "id">;
+};
 
 export function profileAction(profile: StudyProfile, store: Graph2DPointTableStore): Graph2DAuthoringAction {
   const drafts = profile.series.map((series, column): Graph2DPointSeriesDraft => {
@@ -53,23 +56,28 @@ export function matchesProfileSource(link: ProfileLink, source: { id: string; re
 
 /** Bind only the newly allocated IDs, in the same undo transaction as the point tables. */
 export function linkedProfileScene(document: Graph2DDocument, profile: LinkedProfile,
-  sourceId: string, sourceRevision: number, store: Graph2DPointTableStore, historical?: StudyProfile) {
+  sourceId: string, sourceRevision: number, store: Graph2DPointTableStore, historical?: HistoricalStudyProfile) {
   let action = profileAction(profile, store);
   if (historical) {
     const previous = profileAction(historical, store);
-    if (action.type !== "create-point-series" || previous.type !== "create-point-series" || historical.unit !== profile.unit)
-      throw Error("Compare two single series measured in the same units.");
+    if (!profile.tubeStudy || action.type !== "create-point-series" || previous.type !== "create-point-series" ||
+        historical.unit !== profile.unit || historical.axis !== profile.axis || historical.x.length > 2048)
+      throw Error("Compare two route series on the same physical axes with at most 2,048 historical rows.");
     // The historical comparison is authored in the same undo transaction but has no live return.
     action = { type: "create-point-series-pair", drafts: [{ ...previous.draft,
       style: { ...previous.draft.style, lineStyle: "dashed" } }, action.draft] };
   }
   const scene = applyGraph2DAuthoring(document, action);
   const objects = scene.source.objects.slice(document.source.objects.length + (historical ? 1 : 0));
+  const companion = historical && scene.source.objects[document.source.objects.length];
   const binding = {
     schema: "math3d.study-profile/v1" as const, documentId: document.identity.id,
     ids: objects.map(o => o.id), source: profile.source, sourceId, sourceRevision,
     ...(profile.meshStudy && { meshStudy: profile.meshStudy }),
     ...(profile.tubeStudy && { tubeStudy: profile.tubeStudy }),
+    ...(historical && companion?.kind === "point-series" && { historical: {
+      ...historical.source, id: companion.id, table: companion.table,
+    } }),
     axes: { x: profile.axis, yUnit: profile.unit },
     revisionKey: structuralHash(profile.revisionKey), locations: profile.locations, initial: profile.initial,
   };
@@ -164,11 +172,19 @@ export function linkedProfileEvidence(document: Graph2DDocument, link: ProfileLi
     kind: row.y === null || link.locations[index] === null ? "gap" as const : "exact" as const,
     objectId, rowId: row.id, x: row.x, y: row.y, location: row.y === null ? null : link.locations[index],
   };
+  const reference = link.historical;
+  const historical = reference && document.source.objects.find(object => object.id === reference.id);
+  const historicalRows = reference && store.resolve(reference.table);
+  if (reference && (!historical || historical.kind !== "point-series" || !historicalRows ||
+      historical.table.checksum !== reference.table.checksum || historical.table.rowCount !== reference.table.rowCount)) return null;
   const evidence = {
     schema: "math3d.linked-study-evidence/v1" as const,
     origin: link,
     selection,
     series: objects.map(({ id, label, mode, table }, i) => ({ id, label, mode, table, rows: tables[i] })),
+    ...(reference && historical?.kind === "point-series" && historicalRows && { historical: {
+      id: historical.id, label: historical.label, mode: historical.mode, table: reference.table, rows: historicalRows,
+    } }),
   };
   return { ...evidence, evidenceHash: structuralHash(evidence) };
 }
@@ -185,7 +201,12 @@ export function linkedProfileEvidenceCsv(evidence: LinkedProfileEvidence) {
     row.y === null ? "gap" : origin.locations[i] === null ? "unlinked-sample" : "sample",
     selection.kind !== "none" && selection.objectId === column.id && selection.rowId === row.id ? selection.kind : null,
   ]));
-  return [header, ...rows].map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n") + "\r\n";
+  const previous = evidence.historical;
+  const source = origin.historical;
+  const historical = previous && source ? previous.rows.map(row => [origin.source, source.sourceId, source.revision,
+    source.previewFingerprint, origin.hash, previous.id, previous.label, origin.axes?.x ?? null, origin.axes?.yUnit ?? null,
+    row.id, row.x, row.y, null, row.y === null ? "gap" : "historical-sample", null]) : [];
+  return [header, ...rows, ...historical].map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n") + "\r\n";
 }
 
 /** Group child triangles by physical section and wall, excluding both annular caps. */

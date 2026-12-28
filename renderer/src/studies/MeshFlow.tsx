@@ -10,14 +10,14 @@ import { SurfaceViewer, type CameraSyncState, type CameraFitCommand } from "../c
 import { meshFingerprint, handoff, compatibleCamera, type SourceBody, type Handoff } from "./meshHandoff";
 import { displayValue as fmt } from "../geometry/viewerMeasurements";
 import { inspectPatch, refine, selection } from "./meshRefinement";
-import { tubeWallProfile, type LinkedProfile, type StudyProfile } from "./studyProfile";
+import { tubeWallProfile, type HistoricalStudyProfile, type LinkedProfile } from "./studyProfile";
 import { ProfilePlot } from "./ProfilePlot";
 import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
 import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
 type Options = {
-  publishProfile?: (profile: LinkedProfile, historical?: StudyProfile) => void;
+  publishProfile?: (profile: LinkedProfile, historical?: HistoricalStudyProfile) => void;
   openProfileStation?: (profile: LinkedProfile, index: number) => boolean;
   geometryView: ViewerMode;
   replacement: (id: string) => string | undefined;
@@ -673,8 +673,11 @@ function WallPlot({ flow }: { flow: Flow }) {
         const history = comparison.previousWall!;
         const current = tubeWallProfile(route, flow.output!.parents, report.mean, repairWall, profile.revisionKey,
           picked?.wall === repairWall ? picked.index : comparison.repaired.station);
+        const previous = comparison.previous;
         const before = { axis: current.axis, unit: current.unit, x: history.x,
-          series: [{ label: `${repairWall} wall before repair · r${comparison.previous.revision}`, color: "#a5532a", values: history.values }] };
+          source: { sourceId: previous.id, revision: previous.revision, fingerprint: previous.fingerprint,
+            previewFingerprint: previous.previewFingerprint },
+          series: [{ label: `${repairWall} wall before repair · r${previous.revision}`, color: "#a5532a", values: history.values }] };
         setWall(repairWall);
         flow.publishProfile!({ ...current, tubeStudy: recipe,
           series: [{ ...current.series[0], label: `${repairWall} wall repaired · r${comparison.repaired.revision}` }] }, before);

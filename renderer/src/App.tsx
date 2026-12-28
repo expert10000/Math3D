@@ -123,7 +123,7 @@ import { SavedMeshModuleFrame } from "./workspace/SavedMeshModuleFrame";
 import { DocumentWorkspaceHost } from "./workspace/DocumentWorkspaceHost";
 import { checkedLinkedStudy,linkedCopy } from "./studies/meshFlowProject";
 import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/detachedCopyHistory";
-import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type LinkedProfile, type LinkedProfileEvidence, type StudyProfile } from "./studies/studyProfile";
+import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type HistoricalStudyProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
 import { transferGraphStudy } from "./studies/graphStudyTransfer";
@@ -83409,7 +83409,7 @@ case "mobius":
     setCurveWorkspaceTab("analysis");
     setMode("curves");
   };
-  const publishStudyProfile = (profile: LinkedProfile, historical?: StudyProfile): void => {
+  const publishStudyProfile = (profile: LinkedProfile, historical?: HistoricalStudyProfile): void => {
     const curve = activeCanonicalCurveDefinition.identity;
     const source = profile.source === "Curves" ? { id: curve.curveId, revision: curve.curveRevision }
       : profile.meshStudy ? nativeStudyMesh : meshFlow.source;
