@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Curve3D } from "@math3d/core";
+import { checkSolid } from "@math3d/core";
+import { polylineCurve } from "./curveInteroperability";
+import { adaptCoreCurveDefinition } from "./adapters";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
+import { checkedCurveMeshStations } from "./curveMeshStationBinding";
 import { adaptCurveDefinition } from "./infrastructure";
 import {
   DEFAULT_CURVE_MESH_SETTINGS,
@@ -41,6 +46,33 @@ const quadMesh: SurfaceMeshData = {
 };
 
 describe("provenance-linked CurveMesh workflows", () => {
+  it("orients the tube outward with consistent caps and honors either open setting", () => {
+    const curve: Curve3D = { ...helix, eval: t => ({ x: 0, y: 0, z: t }),
+      derivative: () => ({ x: 0, y: 0, z: 1 }),
+      secondDerivative: () => { throw Error("Bishop transport needs only a tangent"); } };
+    const settings = { longitudinalResolution: 8, radialResolution: 4, tubeRadius: .5 };
+    const mesh = createDerivedCurveMesh({ definition, curve, settings });
+    const report = checkSolid({ positions: mesh.geometry.positions, indices: mesh.geometry.indices! });
+    expect(report.status).toBe("valid");
+    expect(report.volume).toBeCloseTo(Math.PI, 5);
+    for (const change of [{ caps: false }, { boundaryPolicy: "open" as const }]) {
+      const open = createDerivedCurveMesh({ definition, curve, settings: { ...settings, ...change } });
+      expect(open.faceCount).toBe(64);
+      expect(open.identity.settings).toMatchObject({ caps: false, boundaryPolicy: "open" });
+    }
+  });
+
+  it("transports discrete frames around polyline corners without claiming Frenet data", () => {
+    const curve = polylineCurve({ id: "corners", name: "Corners", closed: true,
+      points: [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1},{x:0,y:0}] });
+    const def = adaptCoreCurveDefinition(curve);
+    const payload = createDerivedCurveMesh({ definition: def, curve, settings: { longitudinalResolution: 16, radialResolution: 6 } });
+    expect(payload.warnings.join(" ")).toMatch(/chord/i);
+    expect(payload.geometry.positions.every(Number.isFinite)).toBe(true);
+    expect(checkSolid({ positions: payload.geometry.positions, indices: payload.geometry.indices! }).status).toBe("valid");
+    expect(() => createDerivedCurveMesh({ definition: def, curve, settings: { framePolicy: "frenet" } })).toThrow(/Frenet/);
+  });
+
   it("generates every output variant with finite geometry and retained parameter correspondence", () => {
     const modes: CurveMeshOutputMode[] = ["points", "polyline", "tube", "ribbon", "swept-profile", "frame-glyphs"];
     for (const outputMode of modes) {
@@ -109,6 +141,30 @@ describe("provenance-linked CurveMesh workflows", () => {
     const handoff = curveMeshToSurfaceMesh(record, "live");
     expect(handoff.source).toMatchObject({ kind: "derivedCurve", role: "live", sourceCurveId: "helix", sourceCurveRevision: 7, sourceFidelity: "parametric", variant: "tube", framePolicy: "bishop" });
     expect(handoff.indices?.length).toBe(record.payload.geometry.indices?.length);
+  });
+
+  it("replays both sides of a closed seam and rejects an edited mesh with the same counts", () => {
+    const circle = { ...helix, domain: { ...helix.domain, closed: true },
+      eval: (t: number) => ({ x: Math.cos(t), y: Math.sin(t), z: 0 }),
+      derivative: (t: number) => ({ x: -Math.sin(t), y: Math.cos(t), z: 0 }),
+    };
+    const payload = createDerivedCurveMesh({ definition, curve: circle, settings: { longitudinalResolution: 8, radialResolution: 4 } });
+    const snapshot = curveMeshToSurfaceMesh(createCurveMeshRecord(payload, "Circle tube"), "snapshot");
+    const adapter = MeshDocumentAdapter.fromMesh(snapshot);
+    const document = JSON.parse(JSON.stringify(adapter.document()));
+    const reopened = MeshDocumentAdapter.restore({ document, resourceBytes: adapter.resources.bytes(document.source.resource)! }).mesh();
+    const lookup = checkedCurveMeshStations(reopened, definition.domain)!;
+    const face = payload.faceCount - 1;
+    expect(lookup(face)).toEqual([
+      { parameter: 0, fraction: 0 }, { parameter: 7 * Math.PI / 4, fraction: 7 / 8 },
+    ]);
+    expect(lookup(-1)).toEqual([]);
+    const moved = reopened.positions.slice();
+    moved[0] += .125;
+    expect(checkedCurveMeshStations({ ...reopened, positions: moved }, definition.domain)).toBeNull();
+    const reordered = reopened.indices!.slice();
+    [reordered[1], reordered[2]] = [reordered[2], reordered[1]];
+    expect(checkedCurveMeshStations({ ...reopened, indices: reordered }, definition.domain)).toBeNull();
   });
 
   it("tracks stale, regenerate, freeze, and detach transitions without losing history", () => {

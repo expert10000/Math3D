@@ -1,0 +1,51 @@
+.curve-sampling-bar :is(input[type=number], select) {
+  min-height: 26px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  border: 1px solid var(--workspace-control-border, #bccade);
+  color: var(--workspace-control-text, #243a57);
+  background: var(--workspace-control-bg, white);
+  padding: 2px 5px;
+  font-variant-numeric: tabular-nums;
+}
+.curve-sampling-bar select { max-width: 174px; }
+.curve-stage-container { container: curve-stage / inline-size; }
+.curve-stage {
+  display: grid;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: clamp(250px, 30%, 390px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.curve-stage[data-scene=true] { grid-template-columns: minmax(0, 1fr); }
+.curve-definition-toggle { display: none; }
+.curve-viewport-card, .curve-definition-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+}
+.curve-viewport-card [data-testid=curve-viewport-display-controls] label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  cursor: pointer;
+}
+.curve-workspace :is(button, summary, select, input):focus-visible {
+  outline: 2px solid #1374bd;
+  outline-offset: 2px;
+}
+/* Dock resizing can leave the viewer narrow even on a large display. */
+@container curve-stage (max-width: 840px) {
+  .curve-stage[data-scene=false] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .curve-stage:has(.curve-definition-card[data-expanded=true]) {
+    grid-template-rows: minmax(96px, 33%) minmax(0, 1fr);
+  }
+  .curve-definition-card[data-expanded=false] { display: none; }
+  .curve-definition-toggle { display: inline-flex; }
+  .curve-definition-toggle[aria-expanded=true] { background: #e3efff; color: #074386; }
+}

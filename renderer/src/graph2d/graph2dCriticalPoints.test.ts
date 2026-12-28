@@ -33,7 +33,7 @@ describe("Graph2D critical point analysis", () => {
     expect(isGraph2DCriticalPointCurrent(result.candidates[0]!, { ...document,
       identity: { ...document.identity, revision: document.identity.revision + 1 } })).toBe(false);
     expect(result.candidates.every((entry) => Number.isFinite(entry.residual) && entry.residual <= 1e-7)).toBe(true);
-    expect(result.candidates.find((entry) => entry.kind === "zero")?.quality).toBe("approximate");
+    expect(result.candidates.find((entry) => entry.kind === "zero")).toMatchObject({ quality: "approximate", multiplicity: "even-possible" });
     const dataset = createGraph2DNumericalDataset(result);
     expect(dataset).toMatchObject({ format: "math3d.graph2d-numerical.v1", operation: "critical-points",
       source: { documentId: document.identity.id, structuralHash: document.identity.structuralHash },
@@ -72,6 +72,19 @@ describe("Graph2D critical point analysis", () => {
     expect(zeros).toHaveLength(1);
     expect(zeros[0]?.x).toBe(0);
     expect(result.status).toBe("complete");
+  });
+
+  it("retains the exact requested endpoint even when adding the interval width rounds away", () => {
+    expect(-.8 + (.1 - -.8)).not.toBe(.1);
+    expect(analyze("x-0.1", -.8, .1).candidates.filter(entry => entry.kind === "zero"))
+      .toEqual([expect.objectContaining({ x: .1, residual: 0, method: "sample", multiplicity: "unknown" })]);
+  });
+
+  it("does not classify a constant near-zero function as hundreds of even roots", () => {
+    expect(analyze("0.00000001", -2, 2).candidates).toEqual([]);
+    expect(analyze("0", -2, 2).candidates).toEqual([]);
+    expect(analyze("abs(x)", -2, 2).candidates.filter(entry => entry.kind === "zero"))
+      .toEqual([expect.objectContaining({ x: 0, multiplicity: "unknown" })]);
   });
 
   it("distinguishes a stationary point from an inflection", () => {

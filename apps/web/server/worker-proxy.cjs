@@ -584,6 +584,8 @@ class PythonWorkerClient {
         suspectedPairs: number(response.selfIntersection?.suspectedPairs),
         sampledFaces: number(response.selfIntersection?.sampledFaces),
         truncated: response.selfIntersection?.truncated === true,
+        complete: response.selfIntersection?.complete === true,
+        method: typeof response.selfIntersection?.method === "string" ? response.selfIntersection.method : undefined,
       },
       diagnostics: Array.isArray(response.diagnostics) ? response.diagnostics.map(String) : [],
       warnings: Array.isArray(response.warnings) ? response.warnings.map(String) : [],

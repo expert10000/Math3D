@@ -96,3 +96,11 @@ it("GC-12 keeps repeated visits and detects a coarse grid aligned to a periodic 
   const result=prepareNativeCurveStudy(path.document).distance(0,2*Math.PI,{maxEvaluations:65537,tolerance:1e-6});
   expect(result.value).toBeCloseTo(64,5);
 });
+
+it("keeps the native and guided Frenet definition at a small physical scale", () => {
+  const document = runSpaceCurve("ParametricPlot3D[{0.000001*Cos[t],0.000001*Sin[t],0.000001*t},{t,0,2 Pi}]").document;
+  const visit = prepareNativeCurveStudy(document).visit(.7);
+  expect(visit.binormal).not.toBeNull();
+  expect(visit.curvature! * 1e-6).toBeCloseTo(.5, 10);
+  expect(visit.torsion! * 1e-6).toBeCloseTo(.5, 7);
+});

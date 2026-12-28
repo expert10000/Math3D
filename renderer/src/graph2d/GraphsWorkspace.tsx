@@ -3576,6 +3576,9 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       focusedNumericalPoint.point : null;
   // Same-source retained samples are an explicitly labelled previous observation, not current analysis evidence.
   const inspected = queryGraph2DInspector(document, parameterPreviewActive ? undefined : selectedSeries);
+  const traceCoverage = samples.ready && !parameterPreviewActive && !reprojecting &&
+    selectedObject?.kind === "explicit-cartesian" && selectedSeries?.artifact &&
+    "unresolvedIntervals" in selectedSeries.artifact ? selectedSeries.artifact : null;
   const criticalPoints = useMemo(() => {
     if (!selectedObject || selectedObject.kind !== "explicit-cartesian") return null;
     const bounds = resolveGraph2DViewport(document.display.viewport, size);
@@ -4748,6 +4751,11 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           `${inspected.sampling.samplesEvaluated.toLocaleString()} evaluations · ${inspected.sampling.segmentCount} segments`}</dd>
         <dt>Jumps</dt><dd>{inspected.sampling.suspectedJumpCount} suspected · {inspected.sampling.invalidSampleCount} invalid samples</dd>
       </dl>
+      {traceCoverage?.unresolvedIntervals?.length ? <section aria-label="Plot sampling gaps" data-testid="graph2d-trace-coverage">
+        <strong>Plot sampling</strong>
+        <Graph2DUnresolvedCoverage intervals={traceCoverage.unresolvedIntervals} />
+        {traceCoverage.unresolvedIntervalsTruncated && <small>Only the first 64 intervals are shown.</small>}
+      </section> : null}
       {inspected.sampling.diagnostics.length > 0 && <details className="graph2d-inspector-more"><summary>Sampling diagnostics</summary>
         <ul>{inspected.sampling.diagnostics.map((diagnostic) => <li key={diagnostic.code}>{diagnostic.code}: {diagnostic.count}</li>)}</ul>
       </details>}
@@ -5527,6 +5535,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
             document.display.objects.some(style => style.objectId === plotArea.objectId && style.visible) ? plotArea : null}
           derivativeCurve={plotLayers.derivatives && showDerivativeCurve && !parameterPreviewActive && derivativeCurve?.sourceHash === document.identity.structuralHash ? derivativeCurve : null}
           unresolvedIntervals={parameterPreviewActive ? [] : [
+            ...(traceCoverage?.unresolvedIntervals ?? []),
             ...(plotLayers.critical ? plotCriticalPoints?.unresolvedIntervals ?? [] : []),
             ...(plotLayers.intersections && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}

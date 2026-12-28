@@ -50,6 +50,7 @@ test("Recorded Curve self-intersections locate a narrow crossing and reopen the 
         };
         await importSource("Narrow return", points, false);
         await importSource("Square", [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]], true);
+        await importSource("Backtrack", [[0, 0, 0], [3, 0, 0], [3, 0, 0], [1, 0, 0]], false);
         await lab.getByRole("button", { name: "Contacts", exact: true }).click();
         const contacts = lab.getByTestId("curve-scene-contacts");
         await scene.getByRole("button", { name: "Clear curve selection", exact: true }).click();
@@ -62,6 +63,14 @@ test("Recorded Curve self-intersections locate a narrow crossing and reopen the 
         await analyze.click();
         await expect(contacts).toContainText("recorded edges 4");
         await expect(contacts).toContainText("No candidates");
+        await scene.getByRole("button", { name: "Backtrack", exact: true }).click();
+        await analyze.click();
+        const retrace = contacts.getByRole("row").filter({ hasText: "overlap" });
+        await expect(retrace).toContainText("A 0.111111 → 0.333333 · B 1.00000 → 0.666667");
+        await retrace.getByRole("button", { name: "Inspect candidate 1" }).click();
+        const overlay = page.getByTestId("curve-viewer-contact");
+        await expect(overlay).toHaveAttribute("data-point-a", "2,0,0");
+        await expect(overlay).toHaveAttribute("data-point-b", "2,0,0");
         await scene.getByRole("button", { name: "Narrow return", exact: true }).click();
         await expect(contacts.getByLabel("contacts sample budget", { exact: true })).toHaveCount(0);
         await analyze.click();
@@ -69,16 +78,15 @@ test("Recorded Curve self-intersections locate a narrow crossing and reopen the 
         const inspect = contacts.getByRole("button", { name: /^Inspect candidate/ });
         await expect(inspect).toHaveCount(1);
         await inspect.first().click();
-        const overlay = page.getByTestId("curve-viewer-contact");
         await expect(overlay).toBeVisible();
         for (const point of ["a", "b"]) {
             const xyz = (await overlay.getAttribute(`data-point-${point}`))!.split(",").map(Number);
             expect(xyz).toEqual([expect.closeTo(510.25, 9), expect.closeTo(.5, 9), 0]);
         }
         const saved = await journal();
-        expect(saved).toHaveLength(2);
+        expect(saved).toHaveLength(3);
         const crossing = saved.find(study => study.sources[0].name === "Narrow return")!;
-        expect(crossing.method).toContain("nonadjacent recorded polyline edges");
+        expect(crossing.method).toContain("only when their edges overlap over an interval");
         expect(crossing.settings).toMatchObject({ geometry: "recorded-edges", mode: "self" });
         expect(crossing.sources).toEqual([expect.objectContaining({ name: "Narrow return", revision: 1 })]);
         expect(crossing.rows[0].slice(0, 4)).toEqual([
@@ -109,13 +117,13 @@ test("Recorded Curve self-intersections locate a narrow crossing and reopen the 
         await page.getByTestId("projects-toggle").click();
         await openScene();
         const reopened = page.getByTestId("curve-scene-panel");
-        await expect(reopened.getByTestId("curve-scene-entry")).toHaveCount(2);
+        await expect(reopened.getByTestId("curve-scene-entry")).toHaveCount(3);
         await expect.poll(journal).toEqual(saved);
         await reopened.getByText("Curve laboratory · contacts, distance, spline, exchange", { exact: true }).click();
         await reopened.getByRole("button", { name: "Evidence", exact: true }).click();
         await reopened.getByLabel("Retained Curve workflow", { exact: true }).selectOption(crossing.id);
         const evidence = reopened.getByTestId("curve-scene-workflow-evidence");
         await expect(evidence.getByRole("cell", { name: "crossing", exact: true })).toHaveCount(2);
-        await expect(evidence).toContainText("nonadjacent recorded polyline edges");
+        await expect(evidence).toContainText("only when their edges overlap over an interval");
     } finally { await closeSurfaceApp(app); }
 });

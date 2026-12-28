@@ -5,9 +5,64 @@ import { inspectProjectCompatibility } from "./projectTransfer";
 import { GeometryDocumentAdapter } from "../geometry/geometryDocumentAdapter";
 import { decodeGeometryMeshTrace, encodeGeometryMeshTrace } from "../geometry/geometryMeshTraceCodec";
 import { GeometryMeshTraceMap } from "../geometry/geometryMeshTraceMap";
+import { parseMath3DProject, serializeMath3DProject, type GeometryDocument } from "@math3d/core";
+import { restoreViewer, viewerEdit } from "../geometry/viewportEdit";
+import { restoreGeometryStudy } from "../geometry/geometryStudy";
+import { SAVE_STUDY_COPY, restoreCopyHistory, saveCopyHistory, type DetachedMeshSnapshot } from "../studies/detachedCopyHistory";
+import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 const fixture = (id = "project-geometry") => geometryDocumentFromSceneDocument({ id, title: "Saved construction", createdAt: 0, updatedAt: 0, objects: [{ id: "box", type: "box", name: "Research box", params: { width: 2, height: 3, depth: 4 }, visible: true, material: { color: 0x3366ff, opacity: 1 }, transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }], extensions: { [LIVE_GEOMETRY_CONSTRUCTIONS]: [{ id: "center", type: "object-centroid", sourceKind: "object", sourceObjectId: "box", dependent: true }], "research.extra": { retained: 7 } } });
 const workspace = (document = fixture()) => createMixedWorkspaceDocument({ entries: [{ module: "geometry", checkpoint: document, expected: document.identity, replay: null }], activeDocumentIds: [document.identity.id], constructions: [{ kind: "scene-script", source: "box = box(2, 3, 4)", normalizedSceneScript: "box = box(2, 3, 4)" }], results: [], relations: [], artifacts: [], committedSelection: null });
 describe("native Geometry project restore", () => {
+  it("recovers a detached insertion and a pending redo through two project saves", () => {
+    const base = fixture(), objects = geometryEditorSeed(base).objects;
+    const item = (id: string) => ({ id, name: id, mesh: {
+      label: id, positions: new Float32Array([0,0,0, 1,0,0, 0,1,0]), indices: new Uint32Array([0,1,2]),
+      uvs: new Float32Array([0,0, 1,0, 0,1]), source: { kind: "detachedMesh" as const },
+    } });
+    const encode = (mesh: SurfaceMeshData) => ({ label: mesh.label, source: mesh.source,
+      positions: Array.from(mesh.positions), indices: Array.from(mesh.indices!), uvs: Array.from(mesh.uvs!) });
+    const source = item("input"), copy = item("branch");
+    copy.mesh.positions[3] = 2;
+    const step = viewerEdit({ objects, datasets: [source], selectedObjectId: source.id, camera: null },
+      { objects, datasets: [copy, source], selectedObjectId: copy.id }, SAVE_STUDY_COPY, copy.name);
+    function reopen(command: typeof step, undone: boolean, current: typeof source[]) {
+      const detachedCopy = saveCopyHistory(command, undone, objects, current, encode)!;
+      expect(!!detachedCopy.redo).toBe(undone);
+      const doc = createGeometryDocument({ source: { ...base.source, extensions: { ...base.source.extensions,
+        [GEOMETRY_DATASET_MESH_OBJECTS]: current.map(d => ({ ...d, mesh: encode(d.mesh) })) } },
+        display: { ...base.display, study: JSON.parse(JSON.stringify({
+          schema: "math3d.geometry-study/v1", viewerStudies: { detachedCopy },
+        })) } });
+      const project = createMath3DProject(workspace(doc), { stableKey: "copy-reopen" });
+      const saved = parseMath3DProject(serializeMath3DProject(project)).workspace.entries[0].checkpoint as GeometryDocument;
+      const seed = geometryEditorSeed(saved), studies = restoreGeometryStudy(saved.display.study)!.viewerStudies;
+      const decode = (id: string, mesh: DetachedMeshSnapshot) => ({
+        ...item(id), mesh: { ...item(id).mesh, positions: Float32Array.from(mesh.positions),
+          indices: Uint32Array.from(mesh.indices!), uvs: Float32Array.from(mesh.uvs!) },
+      });
+      const datasets = seed.datasetMeshObjects.map(d => decode(d.id, d.mesh));
+      const result = restoreCopyHistory(studies, seed.objects, datasets, encode, decode)!;
+      expect(result.undone).toBe(undone);
+      expect(restoreCopyHistory(studies, seed.objects, [...datasets, item("extra")], encode, decode)).toBeNull();
+      if (detachedCopy.redo) {
+        detachedCopy.redo.indices![0] = 100;
+        expect(restoreCopyHistory({ detachedCopy }, objects, datasets, encode, decode)).toBeNull();
+      }
+      return { ...result, datasets };
+    }
+    const first = reopen(step, false, [copy, source]);
+    expect(() => restoreViewer(first.step, "before", objects, first.datasets, new Set(["branch"]), [])).toThrow();
+    const undo = restoreViewer(first.step, "before", objects, first.datasets, new Set(), []);
+    expect(undo.datasets).toEqual([source]);
+    expect(undo.selectedObjectId).toBe("input");
+    const second = reopen(first.step, true, undo.datasets);
+    const redo = restoreViewer(second.step, "after", objects, second.datasets, new Set(), []);
+    expect(redo.selectedObjectId).toBe("branch");
+    expect(redo.datasets).toEqual([copy, source]);
+    expect(redo.datasets[1]).toBe(second.datasets[0]);
+    expect(redo.objects).toEqual(objects);
+    expect(restoreViewer(second.step, "before", objects, redo.datasets, new Set(), []).datasets).toEqual([source]);
+  });
   it("limits standalone Kernel restore to self-contained primitive scenes", () => {
     const projectScene = fixture();
     const primitiveScene = createGeometryDocument({

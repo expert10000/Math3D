@@ -21,7 +21,7 @@ export const frenetFrame = (curve: Curve3D, t: number): FrenetFrame => {
   const speed = lengthPoint(d1);
   const tangent = Number.isFinite(speed) && speed > speedTolerance ? normalizePoint(d1) : null;
   const bending = curveBending(d1,d2);
-  const binormal = bending.defined ? normalizePoint(bending.cross) : null;
+  const binormal = bending.defined ? bending.binormal : null;
   const normal = binormal && tangent ? normalizePoint(crossPoint3(binormal, tangent)) : null;
   return {
     tangent, normal, binormal,

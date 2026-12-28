@@ -66,6 +66,7 @@ export type MeshQualityReport = {
     domain: "triangle faces";
     invalidValue: "NaN";
     idealEquilateral: "aspect ratio = edge ratio = radius ratio = scaled Jacobian = 1; angles = 60 deg";
+    relativeDoubleAreaTolerance?: number;
   };
   topology: { boundaryEdgeCount: number; nonManifoldEdgeCount: number; degenerateFaceCount: number };
   defects: { degenerateFaces: MeshQualityFaceDefect[]; highAspectFaces: MeshQualityFaceDefect[]; nonManifoldEdges: MeshQualityEdgeDefect[] };
@@ -86,8 +87,9 @@ type FaceRecord = { faceIndex: number; area: number; aspectRatio: number; centro
 type EdgeRecord = { a: number; b: number; pointA: MeshQualityPoint3; pointB: MeshQualityPoint3; length: number; incidentFaces: number[] };
 const RAD_TO_DEG = 180 / Math.PI;
 const SQRT_3 = Math.sqrt(3);
-const EPSILON_LENGTH = 1e-12;
-const EPSILON_AREA_X2 = 1e-18;
+// Evaluate the area relative to the longest edge so a change of scene units
+// cannot change the validity of the same represented triangle.
+const RELATIVE_DOUBLE_AREA_TOLERANCE = 32 * Number.EPSILON;
 
 const summary = (values: ArrayLike<number>): MeshQualityNumericSummary => {
   let min = Infinity, max = -Infinity, sum = 0, count = 0;
@@ -104,12 +106,6 @@ const asPoint = (positions: ArrayLike<number>, vertexIndex: number): MeshQuality
 };
 const edgeKey = (a: number, b: number): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const safeAcosDeg = (dot: number): number => Math.acos(Math.max(-1, Math.min(1, dot))) * RAD_TO_DEG;
-const angleDeg = (origin: MeshQualityPoint3, first: MeshQualityPoint3, second: MeshQualityPoint3): number => {
-  const ax = first.x - origin.x, ay = first.y - origin.y, az = first.z - origin.z;
-  const bx = second.x - origin.x, by = second.y - origin.y, bz = second.z - origin.z;
-  const denom = Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz);
-  return denom > EPSILON_LENGTH ? safeAcosDeg((ax * bx + ay * by + az * bz) / denom) : 0;
-};
 const triangleFromIndex = (indices: ArrayLike<number> | null, triangleIndex: number, vertexCount: number): { a: number; b: number; c: number } | null => {
   if (indices && indices.length >= 3) {
     const base = triangleIndex * 3, a = Number(indices[base]), b = Number(indices[base + 1]), c = Number(indices[base + 2]);
@@ -170,10 +166,15 @@ export const computeMeshQualityReport = (mesh: Pick<SurfaceMeshData, "positions"
     const maxEdge = Math.max(ab,bc,ca), minEdge = Math.min(ab,bc,ca), perimeter = ab+bc+ca;
     const ux=pB.x-pA.x, uy=pB.y-pA.y, uz=pB.z-pA.z, vx=pC.x-pA.x, vy=pC.y-pA.y, vz=pC.z-pA.z;
     const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx, areaX2=Math.hypot(nx,ny,nz), area=0.5*areaX2;
-    const normal = areaX2 > EPSILON_AREA_X2 ? {x:nx/areaX2,y:ny/areaX2,z:nz/areaX2} : null;
     const centroid = {x:(pA.x+pB.x+pC.x)/3,y:(pA.y+pB.y+pC.y)/3,z:(pA.z+pB.z+pC.z)/3};
-    const degenerate = tri.a===tri.b || tri.b===tri.c || tri.c===tri.a || !Number.isFinite(area) || areaX2<=EPSILON_AREA_X2 || minEdge<=EPSILON_LENGTH;
-    const angleA=degenerate?NaN:angleDeg(pA,pB,pC), angleB=degenerate?NaN:angleDeg(pB,pC,pA), angleC=degenerate?NaN:Math.max(0,180-angleA-angleB);
+    const degenerate = !Number.isFinite(area) || !(areaX2 > RELATIVE_DOUBLE_AREA_TOLERANCE * maxEdge ** 2);
+    const normal = degenerate ? null : {x:nx/areaX2,y:ny/areaX2,z:nz/areaX2};
+    const dot = ux * vx + uy * vy + uz * vz;
+    // The cross-product magnitude is the same at every corner. atan2 keeps
+    // acute angles that would round to zero through a cosine.
+    const angleA = degenerate ? NaN : Math.atan2(areaX2, dot) * RAD_TO_DEG;
+    const angleB = degenerate ? NaN : Math.atan2(areaX2, ux * (ux - vx) + uy * (uy - vy) + uz * (uz - vz)) * RAD_TO_DEG;
+    const angleC = degenerate ? NaN : Math.atan2(areaX2, vx * (vx - ux) + vy * (vy - uy) + vz * (vz - uz)) * RAD_TO_DEG;
     const maxEdgeProduct=Math.max(ab*bc,bc*ca,ca*ab);
     faceFields.triangleArea[faceIndex]=degenerate?NaN:area;
     faceFields.edgeRatio[faceIndex]=degenerate?NaN:maxEdge/minEdge;
@@ -181,7 +182,7 @@ export const computeMeshQualityReport = (mesh: Pick<SurfaceMeshData, "positions"
     faceFields.minimumAngleDeg[faceIndex]=degenerate?NaN:Math.min(angleA,angleB,angleC);
     faceFields.maximumAngleDeg[faceIndex]=degenerate?NaN:Math.max(angleA,angleB,angleC);
     faceFields.radiusRatio[faceIndex]=degenerate?NaN:(0.25*ab*bc*ca*perimeter)/(areaX2*areaX2);
-    faceFields.scaledJacobian[faceIndex]=degenerate||maxEdgeProduct<=EPSILON_LENGTH?NaN:((2/SQRT_3)*areaX2)/maxEdgeProduct;
+    faceFields.scaledJacobian[faceIndex]=degenerate?NaN:((2/SQRT_3)*areaX2)/maxEdgeProduct;
     faceValidMask[faceIndex]=degenerate?0:1;
     faceCentroids.set([centroid.x,centroid.y,centroid.z],faceIndex*3);
     const aspectRatio=faceFields.aspectRatio[faceIndex]; faces.set(faceIndex,{faceIndex,area,aspectRatio,centroid,normal,degenerate});
@@ -219,7 +220,8 @@ export const computeMeshQualityReport = (mesh: Pick<SurfaceMeshData, "positions"
     generatedAt:new Date().toISOString(),vertexCount,faceCount:faces.size,
     metrics:{edgeLength:summary(edgeLength),triangleArea:summary(faceFields.triangleArea),aspectRatio:summary(faceFields.aspectRatio),edgeRatio:summary(faceFields.edgeRatio),minimumAngleDeg:summary(faceFields.minimumAngleDeg),maximumAngleDeg:summary(faceFields.maximumAngleDeg),radiusRatio:summary(faceFields.radiusRatio),scaledJacobian:summary(faceFields.scaledJacobian),vertexValence:summary(vertexValence),dihedralAngleDeg:summary(dihedralAngleDeg)},
     fields:{face:faceFields,faceValidMask,faceCentroids,vertexValence,edgeLength,dihedralAngleDeg},
-    conventions:{backend:"Math3D VTK/Verdict-compatible",domain:"triangle faces",invalidValue:"NaN",idealEquilateral:"aspect ratio = edge ratio = radius ratio = scaled Jacobian = 1; angles = 60 deg"},
+    conventions:{backend:"Math3D VTK/Verdict-compatible",domain:"triangle faces",invalidValue:"NaN",idealEquilateral:"aspect ratio = edge ratio = radius ratio = scaled Jacobian = 1; angles = 60 deg",
+      relativeDoubleAreaTolerance: RELATIVE_DOUBLE_AREA_TOLERANCE},
     topology:{boundaryEdgeCount,nonManifoldEdgeCount:nonManifoldEdges.length,degenerateFaceCount:degenerateFaces.length},
     defects:{degenerateFaces:degenerateFaces.sort((a,b)=>a.faceIndex-b.faceIndex).slice(0,maxListedDefects),highAspectFaces:highAspectFaces.slice(0,maxListedDefects),nonManifoldEdges:nonManifoldEdges.sort((a,b)=>b.incidentFaceCount-a.incidentFaceCount).slice(0,maxListedDefects)},
   };

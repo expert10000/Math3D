@@ -49,6 +49,8 @@ export type MeshTopologyInspectorDetails = {
   readonly nonManifoldEdgeExamples?: readonly MeshTopologyNonManifoldEdge[];
   readonly nonManifoldVertexCount: number;
   readonly nonManifoldVertexOrdinals: readonly number[];
+  readonly duplicateFaceCount: number;
+  readonly windingConflictEdgeCount: number;
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
   readonly hasBoundary: boolean;
@@ -204,45 +206,51 @@ const computeBoundaryLoops = (
   const loops: MeshTopologyBoundaryLoop[] = [];
 
   const orderedComponent = (component: readonly string[]): { edges: string[]; vertices: number[]; closed: boolean } => {
-    const componentSet = new Set(component);
     const vertexToKeys = new Map<number, string[]>();
+    const addIncident = (vertex: number, key: string) => {
+      const keys = vertexToKeys.get(vertex);
+      if (keys) keys.push(key);
+      else vertexToKeys.set(vertex, [key]);
+    };
     for (const key of component) {
       const edge = edgeMap.get(key);
       if (!edge) continue;
-      vertexToKeys.set(edge.a, [...(vertexToKeys.get(edge.a) ?? []), key]);
-      vertexToKeys.set(edge.b, [...(vertexToKeys.get(edge.b) ?? []), key]);
+      addIncident(edge.a, key);
+      addIncident(edge.b, key);
     }
-    const endpoints = [...vertexToKeys.entries()]
-      .filter(([, keys]) => keys.length === 1)
-      .map(([vertex]) => vertex);
-    const closed = endpoints.length === 0 && [...vertexToKeys.values()].every((keys) => keys.length === 2);
-    const startVertex = endpoints[0] ?? [...vertexToKeys.keys()].sort((a, b) => a - b)[0] ?? null;
-    if (startVertex == null) return { edges: [...component], vertices: [], closed: false };
+    let firstEndpoint: number | undefined, lowestVertex = Infinity, closed = true;
+    for (const [vertex, keys] of vertexToKeys) {
+      if (keys.length === 1 && firstEndpoint === undefined) firstEndpoint = vertex;
+      if (keys.length !== 2) closed = false;
+      lowestVertex = Math.min(lowestVertex, vertex);
+    }
+    const startVertex = firstEndpoint ?? lowestVertex;
+    if (!Number.isFinite(startVertex)) return { edges: [...component], vertices: [], closed: false };
 
     const orderedEdges: string[] = [];
     const orderedVertices: number[] = [startVertex];
+    const usedEdges = new Set<string>();
     let currentVertex = startVertex;
-    let previousKey: string | null = null;
     for (let guard = 0; guard < component.length; guard += 1) {
       const nextKey = (vertexToKeys.get(currentVertex) ?? [])
-        .filter((key) => componentSet.has(key) && key !== previousKey && !orderedEdges.includes(key))
+        .filter((key) => !usedEdges.has(key))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
       if (!nextKey) break;
       const edge = edgeMap.get(nextKey);
       if (!edge) break;
       orderedEdges.push(nextKey);
+      usedEdges.add(nextKey);
       const nextVertex = edge.a === currentVertex ? edge.b : edge.a;
       if (!closed || nextVertex !== startVertex || orderedEdges.length < component.length) {
         orderedVertices.push(nextVertex);
       }
-      previousKey = nextKey;
       currentVertex = nextVertex;
       if (closed && currentVertex === startVertex && orderedEdges.length === component.length) break;
     }
 
     if (orderedEdges.length !== component.length) {
       for (const key of component) {
-        if (!orderedEdges.includes(key)) orderedEdges.push(key);
+        if (!usedEdges.has(key)) orderedEdges.push(key);
       }
     }
     return { edges: orderedEdges, vertices: orderedVertices, closed };
@@ -299,6 +307,8 @@ export const computeMeshTopologyInspector = (
   const faceNeighbors = Array.from({ length: faceCount }, () => new Set<number>());
   const faceEdges: string[][] = [];
   const edgeMap = new Map<string, EdgeRecord>();
+  const faceKeys = new Set<string>();
+  let duplicateFaceCount = 0;
 
   const linkEdge = (faceIndex: number, from: number, to: number): string => {
     const a = Math.min(from, to);
@@ -317,6 +327,9 @@ export const computeMeshTopologyInspector = (
   };
 
   triangles.forEach(([a, b, c], faceIndex) => {
+    const key = [a, b, c].sort((x, y) => x - y).join("/");
+    if (faceKeys.has(key)) duplicateFaceCount++;
+    faceKeys.add(key);
     vertexNeighbors[a]?.add(b);
     vertexNeighbors[a]?.add(c);
     vertexNeighbors[b]?.add(a);
@@ -377,11 +390,11 @@ export const computeMeshTopologyInspector = (
   const nonManifoldVertexCount = nonManifoldVertices.size;
   const orientable = computeOrientable(faceCount, edgeMap, faceEdges);
   const hasBoundary = boundaryKeys.length > 0;
-  const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && isolatedVertexCount === 0 && faceCount > 0;
-  const orientationConsistent =
-    !manifold || faceCount <= 0
-      ? null
-      : edgeRows.every((edge) => edge.orientedFaces.length !== 2 || edge.orientedFaces[0].direction !== edge.orientedFaces[1].direction);
+  const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && duplicateFaceCount === 0 &&
+    isolatedVertexCount === 0 && faceCount > 0;
+  const windingConflictEdgeCount = edgeRows.reduce((count, edge) =>
+    count + Number(edge.orientedFaces.length === 2 && edge.orientedFaces[0].direction === edge.orientedFaces[1].direction), 0);
+  const orientationConsistent = !manifold ? null : windingConflictEdgeCount === 0;
   const watertight = !hasBoundary && manifold;
   const closed = watertight;
   const open = hasBoundary && manifold;
@@ -445,6 +458,11 @@ export const computeMeshTopologyInspector = (
       tone: nonManifoldVertexCount === 0 ? "good" : "warn",
     },
     {
+      label: "Duplicate faces",
+      value: String(duplicateFaceCount),
+      tone: duplicateFaceCount === 0 ? "good" : "warn",
+    },
+    {
       label: "Orientable",
       value: orientabilityLabel,
       tone: orientable === false ? "warn" : orientable === true ? "good" : "neutral",
@@ -470,6 +488,8 @@ export const computeMeshTopologyInspector = (
     nonManifoldEdgeExamples,
     nonManifoldVertexCount,
     nonManifoldVertexOrdinals: [...nonManifoldVertices],
+    duplicateFaceCount,
+    windingConflictEdgeCount,
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,
     hasBoundary,

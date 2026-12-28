@@ -27,6 +27,7 @@ export function CurveSceneRecipesPanel({ workspace, onChange, onPreview }: {
     {operation === "offset" && <label>Offset distance<input aria-label="Recipe offset distance" type="number" step="0.01" value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>}
     <label>Operation tolerance<input aria-label="Recipe tolerance" type="number" min="0.000000001" step="0.00001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
     <p>Trim/split use the original parameter domain. Join uses the two selected sources in order. Other operations use the active source.</p>
+    {operation === "offset" && <p>The contact scan samples the offset and can miss narrow features.</p>}
     <div className="curve-scene-actions"><button onClick={() => run(() => {
         onPreview(null);
         const p = scenePreview(selection(), operation, parameters());

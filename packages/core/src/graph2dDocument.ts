@@ -259,6 +259,28 @@ export type Graph2DLinkedVectorRegionOrigin = Readonly<{
 export type Graph2DLinkedOverlayOrigin = Graph2DLinkedLineOrigin |
   Graph2DLinkedRegionOrigin | Graph2DLinkedCombinedRegionOrigin |
   Graph2DLinkedVectorRegionOrigin;
+export type Graph2DMeshStudyRecipe =
+  | Readonly<{ stage: "quality" }>
+  | Readonly<{ stage: "volume"; axis: "y" | "z"; slabs: number }>
+  | Readonly<{ stage: "path"; start: number; end: number; factor: number; levels: number }>;
+export type Graph2DTubeStudyRecipe = Readonly<{ face: number; ring: boolean }>;
+
+/** Station correspondence travels with the point series, including through command replay. */
+export type Graph2DStudyProfileOrigin = Readonly<{
+  schema: "math3d.study-profile/v1";
+  documentId: string;
+  ids: readonly string[];
+  hash: string;
+  source: "Curves" | "Mesh analysis";
+  meshStudy?: Graph2DMeshStudyRecipe;
+  tubeStudy?: Graph2DTubeStudyRecipe;
+  sourceId: string;
+  sourceRevision: number;
+  revisionKey: string;
+  axes?: Readonly<{ x: string; yUnit: string }>;
+  locations: readonly (number | null)[];
+  initial: number | null;
+}>;
 export type Graph2DPointSeriesObject = Readonly<{
   id: string;
   kind: "point-series";
@@ -267,6 +289,7 @@ export type Graph2DPointSeriesObject = Readonly<{
   mode: "points" | "line";
   missing: "gap";
   domain: Graph2DDomain;
+  studyOrigin?: Graph2DStudyProfileOrigin;
   origin?: Graph2DScientificDatasetOrigin;
   analyticOrigin?: Graph2DAnalyticFieldOrigin;
   derivedOrigin?: Graph2DDerivedFieldOrigin;
@@ -905,8 +928,40 @@ export const validGraph2DLinkedOverlayOrigin = (value: unknown): value is Graph2
     return field.kind === "expressions" ? value.vectorSamples.length === 0 : value.vectorSamples.length === 3;
   } catch { return false; }
 };
+const validMeshStudy = (recipe: unknown, count: number) => record(recipe) && (
+  (recipe.stage === "quality" && exact(recipe, ["stage"]) && count === 12) ||
+  (recipe.stage === "volume" && exact(recipe, ["stage", "axis", "slabs"]) &&
+    (recipe.axis === "y" || recipe.axis === "z") && recipe.slabs === count && [16,32,64].includes(count)) ||
+  (recipe.stage === "path" && exact(recipe, ["stage", "start", "end", "factor", "levels"]) &&
+    integerWithin(recipe.start, 0, 9999) && integerWithin(recipe.end, 0, 9999) && recipe.start !== recipe.end &&
+    integerWithin(recipe.levels, 0, 3) && (!recipe.levels || count <= recipe.levels + 1) &&
+    finite(recipe.factor) && recipe.factor >= .25 && recipe.factor <= 4));
+
+export const validGraph2DStudyProfileOrigin = (origin: unknown, id: string, count: number): origin is Graph2DStudyProfileOrigin =>
+  record(origin) && exact(origin, ["schema", "documentId", "ids", "hash", "source", "sourceId",
+    "sourceRevision", "revisionKey", "locations", "initial", ...(origin.meshStudy === undefined ? [] : ["meshStudy"]),
+    ...(origin.tubeStudy === undefined ? [] : ["tubeStudy"]),
+    ...(origin.axes === undefined ? [] : ["axes"])]) &&
+  origin.schema === "math3d.study-profile/v1" &&
+  (origin.meshStudy === undefined || (origin.source === "Mesh analysis" && validMeshStudy(origin.meshStudy, count))) &&
+  (origin.tubeStudy === undefined || (origin.source === "Mesh analysis" && origin.meshStudy === undefined &&
+    record(origin.tubeStudy) && exact(origin.tubeStudy, ["face", "ring"]) &&
+    integerWithin(origin.tubeStudy.face, 0, 49_999) && typeof origin.tubeStudy.ring === "boolean")) &&
+  (origin.axes === undefined || (record(origin.axes) && exact(origin.axes, ["x", "yUnit"]) &&
+    bounded(origin.axes.x, 160) && bounded(origin.axes.yUnit, 160))) &&
+  isStableDocumentId(origin.documentId) && Array.isArray(origin.ids) && integerWithin(origin.ids.length, 1, 2) &&
+  origin.ids.every(objectId) && origin.ids.includes(id) && new Set(origin.ids).size === origin.ids.length &&
+  isStructuralHash(origin.hash) && isStructuralHash(origin.revisionKey) && bounded(origin.sourceId, 512) &&
+  integerWithin(origin.sourceRevision, 0, Number.MAX_SAFE_INTEGER) &&
+  (origin.source === "Curves" || origin.source === "Mesh analysis") &&
+  (origin.initial === null || integerWithin(origin.initial, 0, count - 1)) &&
+  Array.isArray(origin.locations) && origin.locations.length === count &&
+  origin.locations.every((n: unknown) => n === null || (origin.source === "Curves"
+    ? finite(n) && n >= 0 && n <= 1 : integerWithin(n, 0, Number.MAX_SAFE_INTEGER)));
+
 const validPointSeriesObject = (value: unknown): value is Graph2DPointSeriesObject => record(value) &&
   exact(value, ["id", "kind", "label", "table", "mode", "missing", "domain",
+    ...(value.studyOrigin === undefined ? [] : ["studyOrigin"]),
     ...(value.origin === undefined ? [] : ["origin"]),
     ...(value.analyticOrigin === undefined ? [] : ["analyticOrigin"]),
     ...(value.derivedOrigin === undefined ? [] : ["derivedOrigin"]),
@@ -919,12 +974,13 @@ const validPointSeriesObject = (value: unknown): value is Graph2DPointSeriesObje
     ...(value.linkedOrigin === undefined ? [] : ["linkedOrigin"])]) && objectId(value.id) &&
   value.kind === "point-series" && bounded(value.label, 160) && validPointTableReference(value.table) &&
   ["points", "line"].includes(String(value.mode)) && value.missing === "gap" && validDomain(value.domain) &&
-  [value.origin, value.analyticOrigin, value.derivedOrigin, value.linkedOrigin,
+  [value.studyOrigin, value.origin, value.analyticOrigin, value.derivedOrigin, value.linkedOrigin,
     value.projectProfileOrigin, value.comparisonProfileOrigin, value.temporalSpectrumOrigin,
     value.temporalFtleOrigin,
     value.poincareOrigin,
     value.parameterStudyOrigin].filter(item => item !== undefined).length <= 1 &&
   (value.origin === undefined || validGraph2DScientificDatasetOrigin(value.origin)) &&
+  (value.studyOrigin === undefined || validGraph2DStudyProfileOrigin(value.studyOrigin, value.id, value.table.rowCount)) &&
   (value.analyticOrigin === undefined || validGraph2DAnalyticFieldOrigin(value.analyticOrigin)) &&
   (value.derivedOrigin === undefined || validGraph2DDerivedFieldOrigin(value.derivedOrigin)) &&
   (value.projectProfileOrigin === undefined || validGraph2DProjectProfileOrigin(value.projectProfileOrigin)) &&

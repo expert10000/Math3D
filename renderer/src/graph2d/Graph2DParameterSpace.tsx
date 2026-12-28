@@ -26,17 +26,23 @@ export type ParameterSpacePlotSlice = {
 };
 
 function runJob(job: ParameterSpaceJob, onReply: (reply: ParameterSpaceReply) => void) {
+  let active = true;
+  const finish = (reply: ParameterSpaceReply) => {
+    if (!active) return;
+    active = false;
+    onReply(reply);
+  };
   if (typeof Worker !== "undefined") {
     try {
       const worker = new Worker(new URL("./graph2dParameterSpaceWorker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = (event: MessageEvent<ParameterSpaceReply>) => { worker.terminate(); onReply(event.data); };
-      worker.onerror = () => { worker.terminate(); onReply({ kind: "error", message: "The parameter-space worker could not finish." }); };
+      worker.onmessage = (event: MessageEvent<ParameterSpaceReply>) => { worker.terminate(); finish(event.data); };
+      worker.onerror = () => { worker.terminate(); finish({ kind: "error", message: "The parameter-space worker could not finish." }); };
       worker.postMessage(job);
-      return () => worker.terminate();
+      return () => { active = false; worker.terminate(); };
     } catch { /* Fall back to the same bounded analysis when workers are unavailable. */ }
   }
-  const timer = setTimeout(() => onReply(analyzeParameterSpaceJob(job)), 0);
-  return () => clearTimeout(timer);
+  const timer = setTimeout(() => finish(analyzeParameterSpaceJob(job)), 0);
+  return () => { active = false; clearTimeout(timer); };
 }
 
 function BranchPlot({ sweep, value, parameter, current, onChoose }: {

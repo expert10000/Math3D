@@ -11,6 +11,7 @@ import {
 } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { bindCurveMeshStations } from "./curveMeshStationBinding";
 
 export type CurveMeshOutputMode = "points" | "polyline" | "tube" | "ribbon" | "swept-profile" | "frame-glyphs";
 export type CurveFramePolicy = "frenet" | "bishop";
@@ -38,6 +39,7 @@ export type DerivedCurveMeshIdentity = {
   meshRevision: number;
   sourceCurveId: string;
   sourceCurveRevision: number;
+  sourceCurveFingerprint?: string;
   sourceRepresentation: string;
   sourceFidelity: "exact" | "parametric" | "sampled";
   sourceUnits: CanonicalCurveDefinition["units"];
@@ -106,11 +108,24 @@ type FrameSample = { t: number; point: V3; tangent: V3; normal: V3; binormal: V3
 const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number, omitClosedEndpoint = false): FrameSample[] => {
   const sampled = sampleUniform(curve, omitClosedEndpoint ? count + 1 : count);
   const rows = omitClosedEndpoint ? sampled.slice(0, -1) : sampled; const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
+  const discrete = curve.kind === "polyline";
+  if (discrete && policy === "frenet") throw Error("Frenet frames are undefined at polyline corners. Choose Bishop transport.");
+  const chordTangent = (i: number) => {
+    const point = p3(rows[i].point);
+    const a = rows[i - 1] ?? (curve.domain.closed ? rows[rows.length - (omitClosedEndpoint ? 1 : 2)] : undefined);
+    const b = rows[i + 1] ?? (curve.domain.closed ? rows[omitClosedEndpoint ? 0 : 1] : undefined);
+    const incoming = a && norm(sub(point, p3(a.point)));
+    const outgoing = b && norm(sub(p3(b.point), point));
+    return incoming && outgoing ? norm(add(incoming, outgoing)) : (incoming ?? outgoing!);
+  };
   rows.forEach((row, sampleIndex) => {
-    const tangent = norm(p3(derivative(curve as never, row.t)));
-    const second = p3(secondDerivative(curve as never, row.t));
-    let normal = policy === "frenet" ? norm(sub(second, scale(tangent, dot(second, tangent)))) : previousNormal ? norm(sub(previousNormal, scale(tangent, dot(previousNormal, tangent)))) : { x: 0, y: 0, z: 0 };
+    const tangent = discrete ? chordTangent(sampleIndex) : norm(p3(derivative(curve as never, row.t)));
+    if (!(Math.hypot(tangent.x, tangent.y, tangent.z) > EPS))
+      throw Error(`No regular sweep tangent at parameter ${row.t}. Split the path at the stationary point or reversal.`);
+    const referenceNormal = policy === "frenet" ? p3(secondDerivative(curve as never, row.t)) : previousNormal;
+    let normal = referenceNormal ? norm(sub(referenceNormal, scale(tangent, dot(referenceNormal, tangent)))) : { x: 0, y: 0, z: 0 };
     if (Math.hypot(normal.x, normal.y, normal.z) <= EPS) {
+      if (policy === "frenet") throw Error(`Frenet normal unavailable at parameter ${row.t}. Choose Bishop transport.`);
       const reference = Math.abs(tangent.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 };
       normal = norm(cross(reference, tangent));
     }
@@ -131,12 +146,15 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
   const settings: CurveMeshSettings = { ...DEFAULT_CURVE_MESH_SETTINGS, ...(args.settings ?? {}), profile: args.settings?.profile ? [...args.settings.profile] : DEFAULT_CURVE_MESH_SETTINGS.profile };
   settings.longitudinalResolution = Math.max(2, Math.min(4096, Math.round(settings.longitudinalResolution)));
   settings.radialResolution = Math.max(3, Math.min(256, Math.round(settings.radialResolution)));
+  settings.caps = settings.caps && settings.boundaryPolicy === "cap";
+  settings.boundaryPolicy = settings.caps ? "cap" : "open";
   settings.tubeRadius = Math.max(1e-6, settings.tubeRadius); settings.ribbonWidth = Math.max(1e-6, settings.ribbonWidth);
   const frameCount = args.curve.domain.closed && settings.seamPolicy === "weld" ? settings.longitudinalResolution : settings.longitudinalResolution + 1;
   const frames = buildFrames(args.curve, frameCount, settings.framePolicy, settings.twist, Boolean(args.curve.domain.closed) && settings.seamPolicy === "weld");
   const positions: number[] = []; const normals: number[] = []; const indices: number[] = []; const parameters: number[] = []; const samples: number[] = []; const profiles: number[] = [];
   let primitive: CurveMeshPrimitive = "triangles"; const warnings: string[] = [];
   const closed = Boolean(args.curve.domain.closed);
+  if (args.curve.kind === "polyline") warnings.push("Discrete Bishop transport uses sampled chord bisectors at polyline corners.");
 
   if (settings.outputMode === "points" || settings.outputMode === "polyline") {
     primitive = settings.outputMode === "points" ? "points" : "lines";
@@ -158,22 +176,40 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
     if (profile.length < 2) throw new Error("Swept profile requires at least two points.");
     frames.forEach((frame) => profile.forEach(([x, y], profileIndex) => {
       const axisA = settings.outputMode === "ribbon" && settings.ribbonOrientation === "binormal" ? frame.binormal : frame.normal;
-      const axisB = settings.outputMode === "ribbon" ? frame.binormal : frame.binormal;
-      const radial = add(scale(axisA, x), scale(axisB, y)); pushVertex(positions, normals, add(frame.point, radial), norm(radial), parameters, samples, profiles, frame, profileIndex);
+      const radial = add(scale(axisA, x), scale(frame.binormal, y));
+      const normal = settings.outputMode === "ribbon" ? cross(frame.tangent, axisA) : norm(radial);
+      pushVertex(positions, normals, add(frame.point, radial), normal, parameters, samples, profiles, frame, profileIndex);
     }));
     const rings = frames.length; const width = profile.length; const ringPairs = closed && settings.seamPolicy === "weld" ? rings : rings - 1; const profileClosed = settings.outputMode !== "ribbon";
+    const ccw = profile.reduce((area, [x, y], i) => {
+      const next = profile[(i + 1) % width];
+      return area + x * next[1] - y * next[0];
+    }, 0) > 0;
     for (let ring = 0; ring < ringPairs; ring += 1) {
       const nextRing = (ring + 1) % rings; const segments = profileClosed ? width : width - 1;
-      for (let side = 0; side < segments; side += 1) { const nextSide = (side + 1) % width; const a = ring * width + side; const b = nextRing * width + side; const c = nextRing * width + nextSide; const d = ring * width + nextSide; indices.push(a, b, c, a, c, d); }
+      for (let side = 0; side < segments; side += 1) {
+        const nextSide = (side + 1) % width;
+        const a = ring * width + side, b = nextRing * width + side;
+        const c = nextRing * width + nextSide, d = ring * width + nextSide;
+        if (profileClosed && ccw) indices.push(a, c, b, a, d, c);
+        else indices.push(a, b, c, a, c, d);
+      }
     }
-    const cap = settings.caps || settings.boundaryPolicy === "cap";
-    if (!closed && profileClosed && cap) {
-      [0, rings - 1].forEach((ring, capIndex) => { const frame = frames[ring]; const center = positions.length / 3; const capNormal = scale(frame.tangent, capIndex ? 1 : -1); pushVertex(positions, normals, frame.point, capNormal, parameters, samples, profiles, frame, width); for (let side = 0; side < width; side += 1) { const next = (side + 1) % width; if (capIndex) indices.push(center, ring * width + side, ring * width + next); else indices.push(center, ring * width + next, ring * width + side); } });
+    if (!closed && profileClosed && settings.caps) {
+      [0, rings - 1].forEach((ring, capIndex) => {
+        const frame = frames[ring], center = positions.length / 3;
+        pushVertex(positions, normals, frame.point, scale(frame.tangent, capIndex ? 1 : -1), parameters, samples, profiles, frame, width);
+        for (let side = 0; side < width; side++) {
+          const a = ring * width + side, b = ring * width + (side + 1) % width;
+          if (Boolean(capIndex) === ccw) indices.push(center, a, b);
+          else indices.push(center, b, a);
+        }
+      });
     }
   }
   const now = args.now ?? Date.now(); const meshRevision = args.meshRevision ?? 1;
   const meshId = args.meshId ?? `curve-mesh:${args.definition.identity.curveId}:${settings.outputMode}:${hash(settings)}`;
-  const identity: DerivedCurveMeshIdentity = { version: 1, meshId, meshRevision, sourceCurveId: args.definition.identity.curveId, sourceCurveRevision: args.definition.identity.curveRevision, sourceRepresentation: args.definition.representation, sourceFidelity: args.fidelity ?? (args.definition.representation === "polyline" ? "sampled" : "parametric"), sourceUnits: { ...args.definition.units }, variant: settings.outputMode, state: args.state ?? "live-current", createdAt: now, settings };
+  const identity: DerivedCurveMeshIdentity = { version: 1, meshId, meshRevision, sourceCurveId: args.definition.identity.curveId, sourceCurveRevision: args.definition.identity.curveRevision, sourceCurveFingerprint: args.definition.fingerprint, sourceRepresentation: args.definition.representation, sourceFidelity: args.fidelity ?? (args.definition.representation === "polyline" ? "sampled" : "parametric"), sourceUnits: { ...args.definition.units }, variant: settings.outputMode, state: args.state ?? "live-current", createdAt: now, settings };
   const correspondence: CurveMeshCorrespondence = { correspondenceId: `${meshId}:map:${meshRevision}`, state: parameters.length === positions.length / 3 ? "complete" : parameters.length ? "partial" : "unavailable", sourceParameters: Float64Array.from(parameters), sourceSampleIndices: Uint32Array.from(samples), profileIndices: Uint32Array.from(profiles), confidence: new Float32Array(parameters.length).fill(1), explanation: "Every generated vertex retains its Curve parameter, longitudinal sample, and profile index." };
   return { kind: "derived-curve-mesh", identity, geometry: { primitive, positions: Float32Array.from(positions), indices: indices.length ? Uint32Array.from(indices) : null, normals: normals.length ? Float32Array.from(normals) : null }, correspondence, navigation: { openCurveSource: { curveId: identity.sourceCurveId, curveRevision: identity.sourceCurveRevision }, openMeshAnalysis: { meshId: identity.meshId, meshRevision: identity.meshRevision } }, vertexCount: positions.length / 3, faceCount: primitive === "triangles" ? indices.length / 3 : 0, warnings };
 };
@@ -195,7 +231,25 @@ export type CurveMeshSelectionMapping = { state: "complete" | "partial" | "unava
 export const mapCurveSelectionToMesh = (correspondence: CurveMeshCorrespondence, parameters: ArrayLike<number>, tolerance = 1e-5): CurveMeshSelectionMapping => { const vertices: number[] = []; const mapped: number[] = []; for (let targetIndex = 0; targetIndex < parameters.length; targetIndex += 1) { const target = Number(parameters[targetIndex]); let best = -1; let error = Infinity; correspondence.sourceParameters.forEach((parameter, vertex) => { const next = Math.abs(parameter - target); if (next < error) { best = vertex; error = next; } }); if (best >= 0 && error <= tolerance) { vertices.push(best); mapped.push(correspondence.sourceParameters[best]); } } return { state: vertices.length === parameters.length ? "complete" : vertices.length ? "partial" : "unavailable", curveParameters: Float64Array.from(mapped), meshVertexIndices: Uint32Array.from(vertices), explanation: vertices.length ? "Mapped to generated vertices through retained Curve parameters." : "No generated vertex lies within the parameter tolerance." }; };
 export const mapMeshSelectionToCurve = (correspondence: CurveMeshCorrespondence, vertices: ArrayLike<number>): CurveMeshSelectionMapping => { const mapped: number[] = []; const valid: number[] = []; for (let index = 0; index < vertices.length; index += 1) { const vertex = Number(vertices[index]); const parameter = correspondence.sourceParameters[vertex]; if (parameter == null) continue; valid.push(vertex); mapped.push(parameter); } return { state: valid.length === vertices.length ? "complete" : valid.length ? "partial" : "unavailable", curveParameters: Float64Array.from(mapped), meshVertexIndices: Uint32Array.from(valid), explanation: valid.length ? "Mapped through retained Curve parameters." : "Selected mesh vertices have no Curve correspondence." }; };
 
-export const curveMeshToSurfaceMesh = (record: DerivedCurveMeshRecord, role: "live" | "snapshot" | "detached"): SurfaceMeshData => ({ label: record.label, positions: record.payload.geometry.positions, indices: record.payload.geometry.primitive === "triangles" ? record.payload.geometry.indices : null, normals: record.payload.geometry.normals, source: { kind: "derivedCurve", role, state: record.identity.state, meshId: record.identity.meshId, meshRevision: record.identity.meshRevision, sourceCurveId: record.identity.sourceCurveId, sourceCurveRevision: record.identity.sourceCurveRevision, sourceRepresentation: record.identity.sourceRepresentation, sourceFidelity: record.identity.sourceFidelity, sourceUnits: record.identity.sourceUnits, variant: record.identity.variant, framePolicy: record.identity.settings.framePolicy, generationSettings: { longitudinalResolution: record.identity.settings.longitudinalResolution, radialResolution: record.identity.settings.radialResolution, tubeRadius: record.identity.settings.tubeRadius, caps: record.identity.settings.caps, twist: record.identity.settings.twist, ribbonWidth: record.identity.settings.ribbonWidth, ribbonOrientation: record.identity.settings.ribbonOrientation, seamPolicy: record.identity.settings.seamPolicy, boundaryPolicy: record.identity.settings.boundaryPolicy }, correspondenceId: record.payload.correspondence.correspondenceId, createdAt: record.identity.createdAt } });
+export const curveMeshToSurfaceMesh = (record: DerivedCurveMeshRecord, role: "live" | "snapshot" | "detached"): SurfaceMeshData => {
+  const { identity, payload } = record;
+  const { positions, indices, normals, primitive } = payload.geometry;
+  const stationBinding = primitive === "triangles" && identity.sourceCurveFingerprint && identity.state !== "stale"
+    ? bindCurveMeshStations(identity.sourceCurveFingerprint, { positions, indices }, payload.correspondence.sourceParameters)
+    : undefined;
+  return { label: record.label, positions, indices: primitive === "triangles" ? indices : null, normals, source: {
+    kind: "derivedCurve", role, state: identity.state, meshId: identity.meshId, meshRevision: identity.meshRevision,
+    sourceCurveId: identity.sourceCurveId, sourceCurveRevision: identity.sourceCurveRevision,
+    ...(stationBinding && { stationBinding }), sourceRepresentation: identity.sourceRepresentation,
+    sourceFidelity: identity.sourceFidelity, sourceUnits: identity.sourceUnits, variant: identity.variant,
+    framePolicy: identity.settings.framePolicy, generationSettings: {
+      longitudinalResolution: identity.settings.longitudinalResolution, radialResolution: identity.settings.radialResolution,
+      tubeRadius: identity.settings.tubeRadius, caps: identity.settings.caps, twist: identity.settings.twist,
+      ribbonWidth: identity.settings.ribbonWidth, ribbonOrientation: identity.settings.ribbonOrientation,
+      seamPolicy: identity.settings.seamPolicy, boundaryPolicy: identity.settings.boundaryPolicy,
+    }, correspondenceId: payload.correspondence.correspondenceId, createdAt: identity.createdAt,
+  } };
+};
 
 export type MeshCurveExtractionKind = "boundary-loops" | "feature-edge-chains" | "selected-edge-chain" | "cross-section" | "polylines";
 export type ExtractedMeshCurve = { id: string; kind: MeshCurveExtractionKind; branch: number; points: V3[]; sourceMeshLabel: string; sourceVertexIndices: Uint32Array; sourceFaceIndices: Uint32Array; fidelity: "polyline-approximation"; warnings: string[] };

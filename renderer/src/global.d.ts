@@ -65,6 +65,8 @@ declare global {
           suspectedPairs: number;
           sampledFaces: number;
           truncated: boolean;
+          complete?: boolean;
+          method?: string;
         };
         diagnostics: string[];
         warnings: string[];

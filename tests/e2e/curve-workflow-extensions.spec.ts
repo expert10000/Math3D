@@ -27,6 +27,41 @@ test("editable recipes retain exact evaluators, lifecycle and regeneration after
   }finally{await closeSurfaceApp(ctx);}
 });
 
+test("a crossing inward offset retains its bounded contact warning after reopen", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1440, 1000);
+    const openScene = async () => {
+      await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+      await page.getByTestId("curve-panel-scene").click();
+    };
+    await openScene();
+    const scene = page.getByTestId("curve-scene-panel");
+    await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    await scene.getByLabel("Scene curve y expression").fill("(2*t-1)^2");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    const recipes = page.getByTestId("curve-scene-recipes");
+    await recipes.getByLabel("Scene recipe operation").selectOption("offset");
+    await recipes.getByLabel("Recipe offset distance").fill("0.15");
+    await recipes.getByRole("button", { name: "Preview recipe", exact: true }).click();
+    await expect(recipes.getByRole("status")).toContainText("Possible offset crossing between t =");
+    await recipes.getByRole("button", { name: "Commit evaluator recipe", exact: true }).click();
+    await expect(scene.getByTestId("curve-scene-entry")).toHaveCount(2);
+
+    await page.reload();
+    await openScene();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
+    expect(saved.scene.entries[1].definition.warnings).toEqual(expect.arrayContaining([
+      expect.stringContaining("Possible offset crossing between t ="),
+    ]));
+    expect(saved.scene.entries[0].definition.source.expressions.y).toBe("(2*t-1)^2");
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
 test("fits point data, drags native spline handles, constrains real source pairs and exports evidence",async({},info)=>{
   test.setTimeout(240_000);let ctx:LaunchedSurfaceApp|null=null;
   try{

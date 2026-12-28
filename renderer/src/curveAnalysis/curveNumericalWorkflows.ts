@@ -154,12 +154,14 @@ function recordedSegmentClosest(a: Segment, b: Segment) {
 }
 
 function boxDistance(a: Segment, b: Segment) {
-    let sum = 0;
+    let sum = 0, largestGap = 0;
     for (const axis of ["x", "y", "z"] as const) {
         const gap = Math.max(0, Math.min(a.a.p[axis], a.b.p[axis]) - Math.max(b.a.p[axis], b.b.p[axis]), Math.min(b.a.p[axis], b.b.p[axis]) - Math.max(a.a.p[axis], a.b.p[axis]));
+        largestGap = Math.max(largestGap, gap);
         sum += gap * gap;
     }
-    return Math.sqrt(sum);
+    // Squaring a finite gap can overflow. The largest axis gap is still a safe lower bound.
+    return Number.isFinite(sum) ? Math.sqrt(sum) : largestGap;
 }
 function tangent(curve: AnyCurve, t: number): Point3 {
     const h = (curve.domain.tMax - curve.domain.tMin) * 1e-6, lo = clamp(t - h, curve.domain.tMin, curve.domain.tMax), hi = clamp(t + h, curve.domain.tMin, curve.domain.tMax);
@@ -263,15 +265,15 @@ const recordedContactGrid = (path: readonly (readonly number[])[], { tMin, tMax 
 });
 
 export function analyzeRecordedPairContacts(a: AnyCurve, b: AnyCurve,
-    aPath: readonly (readonly number[])[], bPath: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
+    aPath: readonly (readonly number[])[], bPath: readonly (readonly number[])[], tolerance: number,
+    mode: "pair" | "closest" = "pair"): CurveContactStudy {
     checkRecordedContactInputs(tolerance, (aPath.length - 1) * (bPath.length - 1));
-    return scanCurveContacts(a, b, recordedContactGrid(aPath, a.domain), recordedContactGrid(bPath, b.domain), tolerance, "pair", true);
+    return scanCurveContacts(a, b, recordedContactGrid(aPath, a.domain), recordedContactGrid(bPath, b.domain), tolerance, mode, true);
 }
 
 export function analyzeRecordedSelfContacts(curve: AnyCurve, path: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
     const edgeCount = path.length - 1;
-    // Each unordered pair is compared once, excluding adjacent edges.
-    checkRecordedContactInputs(tolerance, (edgeCount - 1) * (edgeCount - 2) / 2);
+    checkRecordedContactInputs(tolerance, edgeCount * (edgeCount - 1) / 2);
     const grid = recordedContactGrid(path, curve.domain);
     return scanCurveContacts(curve, curve, grid, grid, tolerance, "self", true);
 }
@@ -305,18 +307,18 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
     const overlapIntervals: CurveContact[] = [];
     let overlapsLimited = false;
     for (const [indexA, sa] of aseg.entries())
-        for (let indexB = recordedSelf ? indexA + 2 : 0; indexB < bseg.length; indexB++) {
+        for (let indexB = recordedSelf ? indexA + 1 : 0; indexB < bseg.length; indexB++) {
             const sb = bseg[indexB];
-            if (recordedSelf && selfDomain.closed && indexA === 0 && indexB === bseg.length - 1)
-                continue;
+            const adjacent = recordedSelf && (indexB === indexA + 1 ||
+                selfDomain.closed && indexA === 0 && indexB === bseg.length - 1);
             if (mode === "self" && !recordedSelf && (sb.index <= sa.index + 1 || a.domain.closed && sa.index === 0 && sb.index >= as.nodes.length - 2))
                 continue;
-            if (boxDistance(sa, sb) > Math.max(tolerance, best?.d ?? Infinity))
+            if (boxDistance(sa, sb) > Math.max(mode === "closest" ? 0 : tolerance, best?.d ?? Infinity))
                 continue;
             const seed = solveClosest(sa, sb);
             if (recordedEdges && !Number.isFinite(seed.d))
                 throw new Error("The separation between recorded edges exceeds the supported coordinate range.");
-            if (!best || seed.d < best.d)
+            if (!adjacent && (!best || seed.d < best.d))
                 best = { a: sa, b: sb, ...seed };
             if (seed.d > tolerance * 1.5 || mode === "closest")
                 continue;
@@ -341,6 +343,8 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
                 const other = recordedEdges ? edgePoint(sb, q).p : safeEval(b, tB);
                 const candidate: CurveContact = { kind: "overlap", tA, tB, a: p, b: other, residual: recordedEdges ? distance(p, other) : seed.d, iterations: 0,
                     intervalA: [sa.a.t + lo * (sa.b.t - sa.a.t), sa.a.t + hi * (sa.b.t - sa.a.t)], intervalB: [sb.a.t + bFraction(lo) * (sb.b.t - sb.a.t), sb.a.t + bFraction(hi) * (sb.b.t - sb.a.t)] };
+                if (adjacent && (!best || candidate.residual < best.d))
+                    best = { a: sa, b: sb, s: fraction, t: q, d: candidate.residual };
                 const matchingEnd = (end: number, start: number) => Math.abs(end - start)
                     <= parameterRoundoff(end, start);
                 const touching = recordedEdges ? matchingEnd : (end: number, start: number) => Math.abs(end - start) < 1e-9;
@@ -355,6 +359,7 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
                 else overlapsLimited = true;
                 continue;
             }
+            if (adjacent) continue;
             const hit = locate(sa, sb, seed.s, seed.t);
             if (!Number.isFinite(hit.residual) || hit.residual > tolerance)
                 continue;
@@ -392,10 +397,14 @@ function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: Contac
         || recordedEdges && overlaps.length + filtered.length > 256;
     return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length, samplingLimited: as.samplingLimited || bs.samplingLimited,
         ...(recordedEdges ? { recordedEdges: true as const } : {}),
-        method: recordedEdges
-            ? `Compared ${recordedSelf ? "nonadjacent " : ""}recorded polyline edges with segment bounds and linear closest-point parameters. Duplicate and overlap checks use both source parameters.`
+        method: recordedEdges && mode === "closest"
+            ? "Minimized 3D separation over recorded edge pairs using segment bounds and linear closest-point parameters. Tolerances classify the same minimum."
+            : recordedEdges
+            ? `Compared recorded polyline edges with segment bounds and linear closest-point parameters. Duplicate and overlap checks use both source parameters.${recordedSelf ? " Adjacent pairs and the closed seam contribute only when their edges overlap over an interval." : ""}`
             : "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Duplicate and overlap checks use both source parameters. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
-        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), recordedEdges
+        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), recordedEdges && mode === "closest"
+            ? "One minimizing pair is shown. Tied minima may exist. The distance describes the stored polylines at floating-point precision."
+            : recordedEdges
             ? "Contact classes use the requested tolerance and floating-point edge geometry. Vertex contacts carry no smooth tangent classification."
             : "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.",
             ...(contacts.some(({ contact }) => contact.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []),

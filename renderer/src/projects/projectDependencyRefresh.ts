@@ -1,7 +1,7 @@
 import { createMixedWorkspaceDocument, regenerateGraph2DPromotion, replaceMath3DProjectWorkspace,
   analyzeGraph2DDerivative, createDocumentRelation, viewerSourceFromDocument,
   analyzeGraph2DIntegral, analyzeGraph2DArcLength, analyzeGraph2DCriticalPoints, analyzeGraph2DIntersections,
-  GRAPH2D_CRITICAL_POINT_MAX_EVALUATIONS, GRAPH2D_INTERSECTION_MAX_EVALUATIONS,
+  GRAPH2D_CRITICAL_POINT_ALGORITHM_VERSION, GRAPH2D_CRITICAL_POINT_MAX_EVALUATIONS, GRAPH2D_INTERSECTION_MAX_EVALUATIONS,
   createSurfaceDocument, canonicalJsonStringify,
   setProjectDocumentMetadata, type Math3DProject, type Graph2DAnyPromotion, type SurfaceDocument,
   type AnalysisResultEnvelope, type DocumentRelation, type KernelWorkspaceDocument } from "@math3d/core";
@@ -90,7 +90,7 @@ const supportedAnalysisVersions = new Map<string, ReadonlySet<string>>([
   ["graph2d.derivative", new Set(["1", "2"])],
   ["graph2d.integral", new Set(["1"])],
   ["graph2d.arc-length", new Set(["1"])],
-  ["graph2d.critical-points", new Set(["1", "2", "3", "4", "5"])],
+  ["graph2d.critical-points", new Set(["1", "2", "3", "4", "5", GRAPH2D_CRITICAL_POINT_ALGORITHM_VERSION])],
   ["graph2d.intersections", new Set(["1", "2", "3", "4", "5"])],
 ]);
 const analysisPlan = (previous: AnalysisResultEnvelope, graph: KernelWorkspaceDocument | undefined): (() => AnalysisResultEnvelope) => {

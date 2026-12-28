@@ -14,6 +14,7 @@ import { booleanSolid, solidOperations } from "./solidBoolean";
 import { checkSolid } from "./solidValidity";
 import { diagnoseMeshGeometry, diagnoseMeshGeometryAdvanced } from "./meshGeometry";
 import { closedMeshVolume } from "./closedMesh";
+import { createCurveMeshFaceStationLookup, CURVE_MESH_FACE_STATION_METHOD, type CurveMeshStationRun } from "./curveMeshFaceStations";
 import { adaptiveVolume } from "./adaptiveVolume";
 import { sectionProfile, sectionVolume } from "./sectionVolume";
 import { parseLanguage, type SyntaxNode } from "./languageParser";
@@ -22,6 +23,9 @@ import { measurePlane, sectionSurface, sectionSweep } from "./planeStudy";
 import type { SectionVector } from "./obliqueSection";
 
 export const planeCommands = new Map<string, [string, string, number, string]>([
+  ["M3DMeshFaceStations", ["indices,vertexCount,stationRuns,face,{tMin,tMax}",
+    "{0,2,4,0,4,3},5,{{0,0},{2,3/4},{4,0}},0,{0,1}", 5,
+    "Distinct stored Curve parameters of the three zero-based face vertices. Each run is {firstVertex,parameter}. No interpolation or source verification."]],
   ["M3DMeshTopology", ["positions,indices","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}",2,"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."]],
   ["M3DMeshCurvature", ["positions,indices","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}",2,"Barycentric area, interior Gaussian and mean magnitude, boundary turning in radians."]],
   ["M3DMeshHeat", ["positions,indices,{vertex,time}","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0.25}",3,"Mass-normalized cotangent eigenmodes and unit heat impulse with zero normal flux."]],
@@ -129,6 +133,28 @@ export function planeCommand(source: string, signal?: AbortSignal) {
   const { tokens, root } = parseLanguage(source),
     n = root.args[0];
   const node = n.args.length === 1 ? n.args[0] : n;
+  if (n.text === "M3DMeshFaceStations") {
+    if (root.args.length !== 1 || n.kind !== "call" || n.args.length !== 5)
+      throw new Error("Expected indices, vertex count, station runs, face and Curve domain.");
+    const number = (a: SyntaxNode) => constant(tokens.filter(t => t.start >= a.span.start && t.end <= a.span.end).map(t => t.text));
+    const entries = (a: SyntaxNode) => {
+      if (a.kind !== "list") throw new Error("Use lists for indices, station runs and Curve domain.");
+      return a.args;
+    };
+    const [indices, vertexCount, runs, face, domain] = n.args;
+    const bounds = entries(domain).map(number);
+    if (bounds.length !== 2) throw new Error("Use the Curve domain {tMin,tMax}.");
+    const stationRuns = entries(runs).map(run => {
+      const pair = entries(run).map(number);
+      if (pair.length !== 2) throw new Error("Use station runs {firstVertex,parameter}.");
+      const station: CurveMeshStationRun = [pair[0], pair[1]];
+      return station;
+    });
+    const ordinal = number(face);
+    const stations = createCurveMeshFaceStationLookup(entries(indices).map(number), number(vertexCount), stationRuns,
+      { min: bounds[0], max: bounds[1] })(ordinal);
+    return { method: CURVE_MESH_FACE_STATION_METHOD, face: ordinal, stations };
+  }
   const meshStudies = ["M3DMeshMirror","M3DMeshExtract","M3DMeshSplit","M3DMeshBands","M3DMeshAreaProfile","M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
   if(meshStudies.includes(n.text)){
     if(root.args.length!==1||n.kind!=="call"||n.args.length!==planeCommands.get(n.text)![2])throw Error("Expected indexed mesh study arguments");

@@ -84,6 +84,7 @@ export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definitio
   };
   const update = <K extends keyof CurveMeshSettings>(key: K, value: CurveMeshSettings[K]) => {
     const next = { ...settings, [key]: value };
+    if (key === "caps") next.boundaryPolicy = next.caps ? "cap" : "open";
     setSettings(next);
     if (record) setRecord(markCurveMeshStale(record, definition, next));
   };
@@ -118,7 +119,8 @@ export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definitio
       <label>Seam<select aria-label="Seam policy" value={settings.seamPolicy} onChange={(event) => update("seamPolicy", event.target.value as CurveMeshSettings["seamPolicy"])} style={fieldStyle}><option value="weld">Weld</option><option value="duplicate">Duplicate</option></select></label>
       <label>Profile<select aria-label="Sweep profile" value={settings.profile.length === 3 ? "triangle" : settings.profile.length === 4 && settings.profile[0]?.[0] === 1 ? "diamond" : "square"} onChange={(event) => update("profile", event.target.value === "triangle" ? [[0, 1], [-0.866, -0.5], [0.866, -0.5]] : event.target.value === "square" ? [[-1, -1], [1, -1], [1, 1], [-1, 1]] : [[1, 0], [0, 1], [-1, 0], [0, -1]])} style={fieldStyle}><option value="diamond">Diamond</option><option value="square">Square</option><option value="triangle">Triangle</option></select></label>
     </div>
-    <div style={{ display: "flex", gap: 6 }}><label><input type="checkbox" checked={settings.caps} onChange={(event) => update("caps", event.target.checked)} /> end caps</label><label><input type="checkbox" checked={settings.boundaryPolicy === "cap"} onChange={(event) => update("boundaryPolicy", event.target.checked ? "cap" : "open")} /> cap boundary</label></div>
+    <label><input type="checkbox" checked={settings.caps && settings.boundaryPolicy === "cap"}
+      onChange={(event) => update("caps", event.target.checked)} /> End caps on open sweeps</label>
     <button data-testid="curve-mesh-generate" type="button" disabled={!curve} onClick={generate}>Generate CurveMesh</button>
     {record && <div data-testid="curve-mesh-result" style={{ border: "1px solid #bfdbfe", background: "#eff6ff", borderRadius: 6, padding: 6, display: "grid", gap: 2 }}>
       <strong>{record.identity.variant} · {record.identity.state} · mesh r{record.identity.meshRevision}</strong>

@@ -62,6 +62,8 @@ export type DerivedCurveParameters = {
 export type DerivedCurveWarningCode =
   | "cusp"
   | "offset-singularity"
+  | "offset-contact"
+  | "offset-contact-coverage"
   | "ambiguous-join"
   | "join-endpoint-gap"
   | "incompatible-dimension"
@@ -272,10 +274,17 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
         return addPoint(source.eval(t), scalePoint(normal, distance));
       };
       for (const t of sampleParameters(source, 65)) {
-        if (lengthPoint(derivative(source as Curve2D, t)) <= 1e-8) warnings.push({ code: "cusp", message: "Offset is undefined at a source cusp; the source position is retained.", parameter: t });
-        const cv = curvatureVector(source, t);
-        if (cv && Math.abs(1 - Math.abs(distance) * lengthPoint(cv) / Math.max(EPS, dotPoint(derivative(source as Curve2D, t), derivative(source as Curve2D, t)))) < 1e-3) {
-          warnings.push({ code: "offset-singularity", message: "Offset distance reaches the local radius of curvature.", parameter: t });
+        const velocity = derivative(source as Curve2D, t);
+        const speed = lengthPoint(velocity);
+        if (speed <= 1e-8) {
+          warnings.push({ code: "cusp", message: "Offset is undefined at a source cusp; the source position is retained.", parameter: t });
+        } else if (source.dimension === 2) {
+          const acceleration = secondDerivative(source, t);
+          const normal = { x: -velocity.y / speed, y: velocity.x / speed };
+          const signedCurvature = dotPoint(acceleration, normal) / (speed * speed);
+          if (Math.abs(1 - distance * signedCurvature) < 1e-3) {
+            warnings.push({ code: "offset-singularity", message: "The planar offset is near zero speed at this station (1 − distance × signed curvature ≈ 0).", parameter: t });
+          }
         }
       }
       break;

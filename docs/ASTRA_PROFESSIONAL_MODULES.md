@@ -87,10 +87,8 @@ npm run profile:curves:v1
 ```
 Broader qualification: mesh backend verification and curves worker smoke have Windows-specific worker prerequisites; do not substitute mocks for actual VTK/CGAL availability. Where applicable, use test:graph2d:professional:acceptance on a fully configured environment and existing native/web relevant scenario packs. Add precise regressions for every AP defect. Record platform/device/installer gates separately.
 
-## Invocation and credits
-Use GPT-6.3 Astra Extra High (API ID gpt-6.3-astra; reasoning xhigh where available), Standard speed; check actual model and account entitlement. Five separate runs, one bounded batch each, not five parallel agents. If the $70 are promotional API credits, use local Codex CLI authenticated with a project API key from the credited API org; regular ChatGPT/Codex cloud sign-in consumes a separate subscription/credit allowance. See https://learn.chatgpt.com/docs/auth and https://platform.openai.com/usage. Never commit credentials. This is a suggested allocation, NOT a hard spending cap. Check balance/expiration before starting and after each run; $4 reserve. Stop or interrupt a costly run before starting the next. No model substitution without approval.
+## Active continuation and acceptance
 
-**Copy into Codex at each stage:**
-> Read docs/ASTRA_PROFESSIONAL_MODULES.md and current docs/ROADMAP.md. Check exact main and existing work. Execute AP-A (AP-01–03) only in this isolated branch. Implement real changes and tests in actual Math3D; commit logically and update progress. Stop after this batch with evidence and remaining risks. Do not push to main, create PRs, run extra paid agents, or change CI configuration. Do not wait idly for CI.
+Use ChatGPT-authenticated Codex and the local repository-intelligence MCP. Apply bounded local Qwen analysis where it helps and verify findings against current source and test results. The active continuation uses no paid API or managed agents. The earlier independent audit and API pilots are historical context in [ASTRA_IMPLEMENTATION_ROADMAP.md](ASTRA_IMPLEMENTATION_ROADMAP.md).
 
-Then explicitly request AP-M (AP-04–08), AP-G (AP-09–13), AP-C (AP-14–18), AP-I (AP-19–24), one at a time after checking budget and evidence. If baseline has changed, reconcile; do not reimplement or renumber existing roadmap series.
+The [AP acceptance matrix and receipts](ASTRA_PROFESSIONAL_PROGRESS.md) track each requirement against current implementation and identify the remaining verification. Work on the existing Astra branch, reconcile current main without rewriting Astra history, and use one integration pull request. Required checks and mandatory acceptance must pass before merging that pull request.

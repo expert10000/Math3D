@@ -1022,7 +1022,9 @@ html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
 .graph2d-hover-actions .graph2d-primary-pin { order:-1;background:#2563eb;color:#fff;border-color:#1d4ed8;min-height:40px; }
 .graph2d-phase-hover-row { padding:8px 0;border-bottom:1px solid var(--border); }
 .graph2d-phase-hover-row > .graph2d-hover-actions { order:-1; }
-.graph2d-probe-comparison { padding:12px;border:1px solid var(--border);border-radius:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+.graph2d-probe-comparison { padding:10px;border:1px solid var(--border);border-radius:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 136px),1fr));gap:8px; }
+.graph2d-probes-panel, .graph2d-probe-comparison label { min-width:0; overflow-wrap:anywhere; }
+.graph2d-probes-panel :is(select,input) { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
 .graph2d-probe-comparison p { grid-column:1/-1;font-variant-numeric:tabular-nums; }
 .graph2d-critical-points,.graph2d-intervals,.graph2d-result-evidence { border:1px solid var(--border);border-radius:10px;padding:12px; }
 .graph2d-series-legend { max-height:80px;gap:6px; }

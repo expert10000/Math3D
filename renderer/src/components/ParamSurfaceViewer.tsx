@@ -3942,7 +3942,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
         prepareAnalysisSamples();
       }, 0);
     });
-    let samplePreparationTimeout: ReturnType<typeof setTimeout> | null = null;
+    let samplePreparationTimeout: number | null = null;
 
       return () => {
         if (samplePreparationFrame) cancelAnimationFrame(samplePreparationFrame);

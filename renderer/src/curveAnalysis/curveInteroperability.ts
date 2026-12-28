@@ -69,7 +69,12 @@ const distance = (a: CurvePoint, b: CurvePoint) => { const aa = point3(a); const
 export const polylineCurve = (args: { id: string; name: string; points: readonly CurvePoint[]; closed?: boolean; dimension?: 2 | 3 }): AnyCurve => {
   if (args.points.length < 2) throw new Error("A polyline curve requires at least two points.");
   const dimension = args.dimension ?? (args.points.some((point) => "z" in point) ? 3 : 2);
-  const segments = args.closed ? args.points.length : args.points.length - 1;
+  const first = point3(args.points[0]), last = point3(args.points[args.points.length - 1]);
+  // Uniform sampling of a closed evaluator commonly includes its endpoint.
+  // Do not introduce an additional stationary interval at that seam.
+  const seam = Math.hypot(last.x - first.x, last.y - first.y, last.z - first.z);
+  const roundoff = 8 * Number.EPSILON * Math.max(Math.hypot(first.x, first.y, first.z), Math.hypot(last.x, last.y, last.z));
+  const segments = args.closed && seam > roundoff ? args.points.length : args.points.length - 1;
   const evaluate = (uRaw: number) => {
     const u = Math.min(1, Math.max(0, uRaw)); const scaled = u * segments;
     const index = Math.min(segments - 1, Math.floor(scaled)); const alpha = u >= 1 ? 1 : scaled - index;

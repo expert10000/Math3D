@@ -50,6 +50,28 @@ describe("computeMeshQualityReport", () => {
     expect(report.topology.degenerateFaceCount).toBe(1);
   });
 
+  it.each([1e-12, 1, 1e12])("keeps shape metrics invariant under uniform scale %s", scale => {
+    const mesh = equilateralMesh();
+    mesh.positions = mesh.positions.map((value, i) => (value + (i % 3 + 1) * 2) * scale);
+    const report = computeMeshQualityReport(mesh);
+    expect(report.fields.faceValidMask).toEqual(Uint8Array.of(1));
+    for (const key of ["aspectRatio", "edgeRatio", "radiusRatio", "scaledJacobian"] as const)
+      expect(report.fields.face[key][0]).toBeCloseTo(1, 5);
+    expect(report.fields.face.minimumAngleDeg[0]).toBeCloseTo(60, 4);
+    expect(report.fields.face.triangleArea[0] / (scale ** 2)).toBeCloseTo(Math.sqrt(3) / 4, 5);
+  });
+
+  it("measures a resolved acute angle and masks a numerically collinear face", () => {
+    const mesh = {
+      positions: Float32Array.of(0,0,0, 1,0,0, .5,1e-8,0, .5,1e-16,0),
+      indices: Uint32Array.of(0,1,2, 0,1,3),
+    };
+    const report = computeMeshQualityReport(mesh);
+    expect(report.fields.faceValidMask).toEqual(Uint8Array.of(1, 0));
+    expect(report.fields.face.minimumAngleDeg[0] * Math.PI / 180).toBeCloseTo(2e-8, 15);
+    expect(report.fields.face.minimumAngleDeg[1]).toBeNaN();
+  });
+
   it("detects non-manifold edges with incident count greater than two", () => {
     const mesh = {
       positions: new Float32Array([0,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1]),

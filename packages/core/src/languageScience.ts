@@ -168,6 +168,8 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
       return result(data,{method:data.method,convention:"Barycentric area, interior Gaussian and mean magnitude, boundary turning in radians."});
     if(head==="M3DMeshPath" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
+    if(head==="M3DMeshFaceStations" && data && typeof data==="object" && "method" in data)
+      return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshHarmonic" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshDistance" && data && typeof data==="object" && "method" in data)

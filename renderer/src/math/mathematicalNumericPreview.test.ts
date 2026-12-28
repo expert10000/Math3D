@@ -61,7 +61,8 @@ describe("MK-C01 native preview rollout", () => {
     expect(compileGraph2DNumericPreview(parse("x^0"), ["x"])?.evaluate({ x: 0 })).toMatchObject({ status: "invalid", code: "singularity" });
   });
   it("does not bridge a quarter-point hole observed at the subdivision depth limit", () => {
-    const ast = parse("x^2+0/(x-0.0625)");
+    // The radical keeps this hole outside the polynomial exclusion pass so the quarter probe observes it.
+    const ast = parse("x^2+0/sqrt((x-0.0625)^2)");
     for (const nativeNumericPreview of [false, true]) {
       const result = sampleGraph2DExplicit({ ast, domain: { ...domain, min: 0, max: 4 },
         viewport: { ...viewport, xMin: 0, xMax: 4 }, width: 96, height: 300,
