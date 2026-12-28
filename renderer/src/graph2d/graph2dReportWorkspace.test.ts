@@ -35,7 +35,14 @@ describe("Graph Report workspace", () => {
     expect(error).toBeLessThanOrEqual(settings.tolerance);
     expect([min, max]).toEqual([-1, 1]);
     expect(evaluations).toBeLessThanOrEqual(settings.maxEvaluations);
-    expect(run(document, second!.id, first!.id).rows).toEqual(area.rows);
+    expect(area.publication?.publication.summary).toMatchObject({ comparison: { sides: {
+      firstAbove: expect.closeTo(1 / 6, 6), secondAbove: expect.closeTo(5 / 6, 6),
+    } } });
+    const reversed = run(document, second!.id, first!.id);
+    expect(reversed.rows).toEqual(area.rows);
+    expect(reversed.publication?.publication.summary).toMatchObject({ comparison: { sides: {
+      firstAbove: expect.closeTo(5 / 6, 6), secondAbove: expect.closeTo(1 / 6, 6),
+    } } });
     const zoomed = { ...document, display: { ...document.display, viewport: { ...document.display.viewport, xMin: 5, xMax: 7 } } };
     expect(run(zoomed, first!.id, second!.id).rows).toEqual(area.rows);
     expect(computeGraphReport(document, first!.id, "area-between", { ...settings, secondObjectId: first!.id }).status).toBe("unsupported");
@@ -53,6 +60,7 @@ describe("Graph Report workspace", () => {
       expect(area.rows[0]!.slice(0, 2)).toEqual([null, null]);
       expect(area.rows[0]![4]).toBeLessThanOrEqual(maxEvaluations);
       expect(area.publication?.publication.diagnostics[0]?.code).toBe(diagnostic);
+      expect(area.publication?.publication.summary).toMatchObject({ comparison: { sides: null } });
     }
   });
 
@@ -86,6 +94,9 @@ describe("Graph Report workspace", () => {
     expect(evidence.publication?.publication.provenance.operation.parameters).toMatchObject({
       objectId: first!.id, secondObjectId: second!.id, requested: { min: -1, max: 1 }, interval: { min: 0, max: 1 },
     });
+    expect(evidence.publication?.publication.summary).toMatchObject({ comparison: { sides: {
+      firstAbove: expect.closeTo(1 / 6, 6), secondAbove: 0,
+    } } });
     expect(graphReportPublicationHtml(reopened)).toContain("Effective x min");
   });
 

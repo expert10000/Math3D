@@ -104,18 +104,27 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
   const check=forward?integrate(GRID_SHIFT,true):null;
   const signedError=forward&&check?Math.max(forward.error,check.error+Math.abs(check.value-forward.value)):Infinity;
   const signed=forward&&signedError<=tolerance?forward.value:null;
+  // The positive and negative parts are determined only when both integrals agree.
+  const sides = signed !== null && value !== null && Math.abs(signed) - value <= signedError + errorEstimate!
+    ? { firstAbove: Math.max(0, value / 2 + signed / 2), secondAbove: Math.max(0, value / 2 - signed / 2),
+        errorEstimate: signedError / 2 + errorEstimate! / 2 }
+    : null;
   const splits:number[]=[];
   if(value!==null){
     const points=[...samples.entries()].sort(([a],[b])=>a-b);
     for(let i=1;i<points.length&&splits.length<64;i++){
       const [x,y]=points[i]!,[a,b]=points[i-1]!;
       if(y===null||b===null)continue;
-      if(y*b<0)splits.push(a+(x-a)*(b/(b-y)));
+      if (y !== 0 && b !== 0 && Math.sign(y) !== Math.sign(b)) {
+        const height = Math.max(Math.abs(y), Math.abs(b));
+        const left = Math.abs(b) / height, right = Math.abs(y) / height;
+        splits.push(a + (x - a) * (left / (left + right)));
+      }
       else if(y===0&&b!==0&&x<interval.max)splits.push(x);
     }
   }
   const comparison={requested,interval,includeMin:!excludes(interval.min),includeMax:!excludes(interval.max),
-    objectId,secondObjectId,signed,signedError:signed===null?null:signedError,splits,maxEvaluations,
+    objectId,secondObjectId,signed,signedError:signed===null?null:signedError,sides,splits,maxEvaluations,
     unresolved:value===null||signed===null?[interval]:[]};
   const publication = createAnalysisResultEnvelope({ resultId, status: status === "complete" ? "numerical" : "heuristic",
     provenance: { source, operation: { type: "graph2d.area-between", algorithm: METHOD, algorithmVersion: VERSION, parameters },

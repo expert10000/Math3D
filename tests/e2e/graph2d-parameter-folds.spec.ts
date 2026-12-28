@@ -174,6 +174,28 @@ test("an authored scalar ODE crosses its saddle-node and locates a falling event
     const event = lab.getByRole("table", { name: "ODE level events" }).getByRole("row").nth(1);
     await expect(event.getByRole("cell", { name: "falling", exact: true })).toBeVisible();
     expect(Number(await event.getByRole("button").innerText())).toBeCloseTo(1, 3);
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const request = (message as { request?: { maxEvaluations?: number } } | null)?.request;
+        if (request?.maxEvaluations === 512) {
+          Worker.prototype.postMessage = post;
+          const receive = this.onmessage;
+          this.onmessage = event => {
+            window.addEventListener("deliver-cancelled-ode", () => receive?.call(this, event), { once: true });
+            document.documentElement.dataset.heldOde = "true";
+          };
+        }
+        Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+      };
+    });
+    await lab.getByLabel("Evaluation budget").selectOption("512");
+    await lab.getByRole("button", { name: "Run analysis", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-held-ode", "true");
+    await lab.getByRole("button", { name: "Cancel calculation" }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event("deliver-cancelled-ode")));
+    await expect(lab.getByRole("status")).toHaveText("Calculation cancelled.");
+    await expect(lab.getByRole("table", { name: "ODE level events" })).toHaveCount(0);
     await lab.getByLabel("Crossing direction").selectOption("rising");
     await lab.getByRole("button", { name: "Run analysis", exact: true }).click();
     await expect(lab.getByText("No matching sampled crossings.")).toBeVisible();
