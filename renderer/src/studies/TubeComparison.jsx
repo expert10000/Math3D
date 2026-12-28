@@ -70,6 +70,15 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
             strokeDasharray={i ? undefined : "5 3"}
           />
         ))}
+        {metric === "clearance" && pair.map((variant, i) => {
+          const { firstKnownContact } = variant.clearanceEvidence;
+          if (firstKnownContact === null) return null;
+          const x = 56 + 214 * firstKnownContact / variant.length;
+          return <line key={`contact-${i}`} x1={x} x2={x} y1={12} y2={86}
+            stroke={i ? "#087e78" : "#c1571b"} strokeDasharray="2 3">
+            <title>{`${i ? "B" : "A"} · first recorded threshold at ${fmt(firstKnownContact)} u`}</title>
+          </line>;
+        })}
         <line
           x1={56 + 214 * station}
           x2={56 + 214 * station}
@@ -221,6 +230,15 @@ export function TubeComparison({ input, result, change, plot, graph, locate }) {
                   ))}
                 </tr>
               ))}
+              <tr><th scope="row">Clearance status</th>{pair.map(({ clearanceEvidence }, i) => <td key={i}>{clearanceEvidence.status}</td>)}</tr>
+              <tr><th scope="row">Clearance lower bound (u)</th>{pair.map(({ clearanceEvidence }, i) =>
+                <td key={i}>{clearanceEvidence.lower === null ? "—" : fmt(clearanceEvidence.lower)}</td>)}</tr>
+              <tr><th scope="row">First recorded threshold (u)</th>{pair.map(({ clearanceEvidence, length }, i) => {
+                const distance = clearanceEvidence.firstKnownContact;
+                return <td key={i}>{distance === null ? "—" : <button type="button"
+                  aria-label={`Locate ${i ? "B" : "A"} threshold at ${fmt(distance)} scene units`}
+                  onClick={() => change({ ...input, path: { ...input.path, station: distance / length } })}>{fmt(distance)}</button>}</td>;
+              })}</tr>
             </tbody>
           </table>
           <small>

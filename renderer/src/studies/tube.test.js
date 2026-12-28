@@ -110,6 +110,16 @@ test("B34 A retains independent dimensions and responds only to selected links",
   expect(plan.bodies[0].position.x).toBeLessThan(plan.bodies[1].position.x);
   const saved = JSON.parse(JSON.stringify(checkpoint("pair", plan)));
   expect(replay(saved, 2, build).pair).toEqual(plan.pair);
+  expect(saved.pairClearance.map(variant => variant.samples.at(-1)[0])).toEqual(plan.pair.map(variant => variant.length));
+  expect(saved.pairClearance[0].samples[20][0]).not.toBe(saved.pairClearance[1].samples[20][0]);
+  const old = structuredClone(saved);
+  delete old.pairClearance;
+  expect(replay(old, 2, build).pair).toEqual(plan.pair);
+  expect(read({ ...saved, pairClearance: [] })).toBeNull();
+  expect(read({ ...saved, pairClearance: [null, saved.pairClearance[1]] })).toBeNull();
+  const invalid = structuredClone(saved);
+  invalid.pairClearance[0].samples[3][1] += .1;
+  expect(() => replay(invalid, 2, build)).toThrow(/saved paired clearance/);
   saved.pairMetrics[0][0] += 1;
   expect(() => replay(saved, 2, build)).toThrow(/disagrees/);
   saved.input.variant.links = ["unknown"];

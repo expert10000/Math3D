@@ -84,6 +84,14 @@ export function variantReport(plan) {
     minimum: r.minimum,
     status: r.status,
     clearances: r.samples,
+    clearanceEvidence: {
+      kind: r.status ? "obstacles" : "plane",
+      status: r.status ?? (r.first === null ? "clear" : "contact"),
+      firstKnownContact: r.first,
+      lower: r.status ? (r.status === "clear" ? r.lower : null) : r.minimum,
+      obstacles: (r.checks ?? []).map(({ id, revision, gap }) => ({ id, revision, gap })),
+      samples: r.samples.map((gap, i) => [r.length * i / (r.samples.length - 1), gap]),
+    },
   };
 }
 export function combineVariants(a, b, input) {

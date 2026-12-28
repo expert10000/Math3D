@@ -4263,6 +4263,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const prev = lastCameraSyncRef.current;
       if (
         prev &&
+        prev.fov === next.fov &&
         Math.abs(prev.position.x - next.position.x) < 1e-4 &&
         Math.abs(prev.position.y - next.position.y) < 1e-4 &&
         Math.abs(prev.position.z - next.position.z) < 1e-4 &&
@@ -11393,6 +11394,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     cam.position.set(cameraOverride.position.x, cameraOverride.position.y, cameraOverride.position.z);
     cam.up.set(cameraOverride.up.x, cameraOverride.up.y, cameraOverride.up.z);
+    if (cameraOverride.fov !== undefined && cameraOverride.fov > 0 && cameraOverride.fov < 180) cam.fov = cameraOverride.fov;
     ctrls.target.set(cameraOverride.target.x, cameraOverride.target.y, cameraOverride.target.z);
     if (planarView) {
       const distance = Math.max(0.001, cam.position.distanceTo(ctrls.target));
