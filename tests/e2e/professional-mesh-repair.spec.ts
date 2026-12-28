@@ -63,17 +63,19 @@ test("guided nonmanifold repair rejects a bad winding and saves only the safe fa
 
     await page.getByTestId("open-module-study").click();
     const study = page.getByTestId("module-study");
-    await study.getByTestId("study-next").click();
-    await study.getByLabel("Operation").selectOption("nonmanifold");
-    const face = study.getByRole("spinbutton", { name: "Source face value" });
-    await face.fill("1");
-    await face.press("Enter");
+    const issues = study.getByRole("navigation", { name: "Mesh study steps" }).getByRole("button", { name: /Topology issues/ });
+    await issues.click();
+    await expect(study.getByLabel("Issue type")).toHaveValue("Nonmanifold edges");
+    const incident = study.getByRole("group", { name: "Incident source faces" });
+    await incident.getByRole("button", { name: "Face 1", exact: true }).click();
+    await study.getByRole("button", { name: "Open repair preview" }).click();
     const save = study.getByRole("button", { name: "Save copy in Geometry" });
     await expect(study.getByRole("alert")).toHaveText("The preview introduces an inconsistent shared-edge winding.");
     await expect(save).toBeDisabled();
 
-    await face.fill("2");
-    await face.press("Enter");
+    await issues.click();
+    await incident.getByRole("button", { name: "Face 2", exact: true }).click();
+    await study.getByRole("button", { name: "Open repair preview" }).click();
     const counts = study.getByRole("row").filter({ has: page.getByRole("cell", { name: "Nonmanifold edges", exact: true }) });
     await expect(counts.getByRole("cell").nth(1)).toHaveText("1");
     await expect(counts.getByRole("cell").nth(2)).toHaveText("0");

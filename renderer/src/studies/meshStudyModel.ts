@@ -23,14 +23,60 @@ import { studyMeshPath, type RouteSettings } from "./meshPathStudy";
 type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs" | "normals">;
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "nonmanifold" | "planar-simplify";
-      face: number; ring: boolean; capBudget?: number; vertex?: number }
+  | { stage: "issues" }
+  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "planar-simplify";
+      face: number; ring: boolean; capBudget?: number; vertex?: number; issueEdge?: string }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
   | { stage: "volume"; axis: "z" | "y"; slabs: number }
 );
 type Indexed = SurfaceMeshData & { indices: Uint32Array };
+type EditOperation = Extract<MeshStudyRequest, { stage: "edit" }>["operation"];
+type MeshStudyIssue = {
+  label: string;
+  faces: readonly number[];
+  incidentCount?: number;
+  vertices?: readonly number[];
+  edge?: string;
+  repair?: EditOperation;
+};
+
+const issueLimit = 32;
+
+function inspectIssues(mesh: Indexed) {
+  const topology = computeMeshTopologyInspector(mesh, {
+    rowLimit: issueLimit, includeIssueExamples: true, includeNonManifoldEdgeExamples: true,
+  })!;
+  const examples = topology.issueExamples!;
+  const quality = computeMeshQualityReport(mesh, { maxListedDefects: issueLimit });
+  const groups: { label: string; total: number; items: MeshStudyIssue[] }[] = [
+    { label: "Nonmanifold edges", total: topology.nonManifoldEdgeCount,
+      items: topology.nonManifoldEdgeExamples!.map(item => ({
+        label: `Edge ${item.a}–${item.b}`, faces: item.incidentFaceOrdinals, incidentCount: item.incidentFaceCount,
+        vertices: [item.a, item.b], edge: `${item.a}-${item.b}`,
+        repair: item.incidentFaceCount === 3 ? "nonmanifold" : undefined,
+      })) },
+    { label: "Nonmanifold vertices", total: topology.nonManifoldVertexCount,
+      items: examples.nonManifoldVertices.map(item => ({ label: `Vertex ${item.vertex}`, faces: item.faces,
+        incidentCount: item.incidentCount })) },
+    { label: "Winding conflicts", total: topology.windingConflictEdgeCount,
+      items: examples.windingEdges.map(item => ({ label: `Edge ${item.vertices.join("–")}`, faces: item.faces,
+        vertices: item.vertices, repair: topology.orientable === true ? "winding" : undefined })) },
+    { label: "Boundary loops and chains", total: topology.boundaryLoops.length,
+      items: topology.boundaryLoops.slice(0, issueLimit).map((loop, i) => ({
+        label: `${loop.label} (${loop.edgeCount} edges)`, faces: examples.boundaryFaces[i] == null ? [] : [examples.boundaryFaces[i]!],
+        vertices: loop.closed && loop.edgeCount <= MAX_BOUNDARY_CAP_EDGES
+          ? [...loop.vertices, loop.vertices[0]] : loop.vertices,
+        edge: loop.edges[0], repair: loop.closed && loop.edgeCount <= MAX_BOUNDARY_CAP_EDGES ? "cap" : undefined,
+      })) },
+    { label: "Duplicate faces", total: topology.duplicateFaceCount,
+      items: examples.duplicateFaces.map(face => ({ label: `Face ${face}`, faces: [face], repair: "duplicate" })) },
+    { label: "Degenerate faces", total: quality.topology.degenerateFaceCount,
+      items: quality.defects.degenerateFaces.map(({ faceIndex }) => ({ label: `Face ${faceIndex}`, faces: [faceIndex], repair: "degenerate" })) },
+  ];
+  return groups;
+}
 
 function indexed(source: Source): Indexed {
   const { positions, indices, label } = source;
@@ -120,14 +166,15 @@ function editMetrics(mesh: Indexed) {
     duplicateFaceCount: topology.duplicateFaceCount, windingConflictEdgeCount: topology.windingConflictEdgeCount, orientedVolume };
 }
 
-function previewCap(mesh: Indexed, face: number, budget?: number) {
+function previewCap(mesh: Indexed, face: number, budget?: number, issueEdge?: string) {
   const triangle = mesh.indices.subarray(face * 3, face * 3 + 3);
   const edges = Array.from(triangle, (a, i) => {
     const b = triangle[(i + 1) % 3];
     return `${Math.min(a, b)}-${Math.max(a, b)}`;
   });
   const topology = computeMeshTopologyInspector(mesh, { itemLimit: MAX_BOUNDARY_CAP_EDGES })!;
-  const loops = topology.boundaryLoops.filter(loop => loop.edges.some(edge => edges.includes(edge)));
+  const loops = topology.boundaryLoops.filter(loop => issueEdge === undefined
+    ? loop.edges.some(edge => edges.includes(edge)) : edges.includes(issueEdge) && loop.edges.includes(issueEdge));
   if (loops.length !== 1) throw Error("Pick a source triangle touching exactly one listed boundary loop.");
   const cap = preparePlanarBoundaryCap(mesh, loops[0]);
   const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
@@ -140,6 +187,32 @@ function previewCap(mesh: Indexed, face: number, budget?: number) {
   };
 }
 
+function removeDuplicateFaces(mesh: Indexed) {
+  const firstWinding = new Map<string, number>();
+  const removed: number[] = [], parents: number[] = [];
+  for (let offset = 0; offset < mesh.indices.length; offset += 3) {
+    const [a, b, c] = mesh.indices.subarray(offset, offset + 3);
+    if (a === b || b === c || a === c) {
+      parents.push(offset / 3);
+      continue;
+    }
+    const sorted = [a, b, c].sort((x, y) => x - y);
+    const key = sorted.join("/");
+    const orientation = a === sorted[0] ? b : b === sorted[0] ? c : a;
+    const first = firstWinding.get(key);
+    if (first === undefined) {
+      firstWinding.set(key, orientation);
+      parents.push(offset / 3);
+    } else {
+      if (first !== orientation) throw Error("Coincident faces with opposite winding require an explicit surface choice.");
+      removed.push(offset / 3);
+    }
+  }
+  if (!removed.length) throw Error("No duplicate indexed faces share the same winding.");
+  const output = removeMeshFaceComponent(mesh, Uint32Array.from(removed));
+  return { mesh: { ...output, label: mesh.label + " · duplicate faces removed" }, affected: removed.length, parents };
+}
+
 function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }): {
   mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
   refinementDrift?: ReturnType<typeof sampleRefinementDrift>;
@@ -148,16 +221,18 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
   const { operation, face, ring } = settings;
   if (operation === "planar-simplify") return { ...simplifyPlanarVertex(mesh, settings.vertex ?? -1), affected: 1 };
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
-  if (operation === "cap") return previewCap(mesh, face, settings.capBudget);
+  if (operation === "cap") return previewCap(mesh, face, settings.capBudget, settings.issueEdge);
   if (operation === "nonmanifold") {
     const topology = computeMeshTopologyInspector(mesh, { includeNonManifoldEdgeExamples: true });
-    const edges = topology?.nonManifoldEdgeExamples?.filter(edge => edge.incidentFaceOrdinals.includes(face)) ?? [];
+    const edges = topology?.nonManifoldEdgeExamples?.filter(edge => edge.incidentFaceOrdinals.includes(face) &&
+      (settings.issueEdge === undefined || settings.issueEdge === `${edge.a}-${edge.b}`)) ?? [];
     if (edges.length !== 1 || edges[0].incidentFaceCount !== 3)
       throw Error("Pick a triangle on exactly one listed edge shared by three faces.");
     const output = removeNonManifoldIncidentFace(mesh, edges[0], face);
     const parents = Array.from({ length: mesh.indices.length / 3 - 1 }, (_, i) => i < face ? i : i + 1);
     return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · face removed" }), affected: 1, parents };
   }
+  if (operation === "duplicate") return removeDuplicateFaces(mesh);
   if (operation === "degenerate") {
     const { faceValidMask } = computeMeshQualityReport(mesh).fields;
     const removed: number[] = [], parents: number[] = [];
@@ -212,6 +287,10 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
       const metrics = quality(mesh, progress);
       progress?.("Estimating curvature");
       return { stage: settings.stage, fingerprint, ...metrics, ...curvature(mesh) };
+    }
+    case "issues": {
+      progress?.("Finding indexed topology issues");
+      return { stage: settings.stage, fingerprint, groups: inspectIssues(mesh) };
     }
     case "edit": {
       progress?.("Preparing edit preview");

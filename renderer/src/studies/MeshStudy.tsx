@@ -11,7 +11,7 @@ import { sha256Checksum, structuralHash, type Graph2DMeshStudyRecipe } from "@ma
 import { useStudyJob } from "./useStudyJob";
 import { studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
 
-const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence", "Volume by sections"];
+const steps = ["Quality & curvature", "Refine & repair", "Sections", "Solid check", "Geodesic distances", "Convergence", "Volume by sections", "Topology issues"];
 const hints = [
   "Pick a triangle, a minimum-angle bin or a curvature peak. All measurements use the original indices.",
   "Compare a proposed edit with the source. Save a detached copy to Geometry to keep both.",
@@ -20,6 +20,7 @@ const hints = [
   "Choose two vertex IDs. Compare the straight chord, constrained edge route and heat estimate. Probe a route station.",
   "Hold both vertices fixed and split every triangle into four. Inspect changes in distance with each subdivision.",
   "Sample parallel cuts at slab midpoints. Compare their integral with the oriented shell sum, then inspect an individual cut.",
+  "Inspect indexed topology findings, select a source triangle and open an available repair preview.",
 ];
 type Operation = Extract<MeshStudyRequest, { stage: "edit" }>["operation"];
 
@@ -60,6 +61,9 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [step, setStep] = useState(savedPath ? savedPath.levels ? 5 : 4 : savedCut ? 6 : initialStep);
   const [selected, select] = useState<number | null>(resume?.recipe.stage === "quality" ? resume.location : null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
+  const [issueGroup, setIssueGroup] = useState("");
+  const [issueIndex, setIssueIndex] = useState(0);
+  const [issueEdge, setIssueEdge] = useState<string>();
   const [simplifyVertex, setSimplifyVertex] = useState(0);
   const [axis, setAxis] = useState<"z" | "y">(savedCut?.axis ?? "z"), [percent, setPercent] = useState(50);
   const [pathIndex, setPath] = useState(0), [budget, setBudget] = useState(100000);
@@ -73,7 +77,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [error, setError] = useState("");
   const vertices = (mesh?.positions.length ?? 0) / 3, faces = (mesh?.indices?.length ?? vertices) / 3;
   const sourceFace = Math.min(Math.max(0, faces - 1), selected ?? 0);
-  const editFace = step === 1 && operation !== "seams" && operation !== "degenerate" && operation !== "planar-simplify" ? sourceFace : 0;
+  const editFace = step === 1 && !["seams", "degenerate", "duplicate", "planar-simplify"].includes(operation) ? sourceFace : 0;
   const blocked = fullSourceFaces !== undefined
     ? `This display preview has ${faces.toLocaleString()} of ${fullSourceFaces.toLocaleString()} source faces. Open the full mesh source before running a scientific study.`
     : !mesh || !faces ? "Open a preset, a file or a Geometry object in Mesh to begin."
@@ -83,16 +87,23 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     const source = { label: mesh.label, positions: mesh.positions, indices: mesh.indices };
     if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace,
       ...(operation === "planar-simplify" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, vertex: simplifyVertex }),
-      ...(operation === "cap" && { capBudget: budget }) };
+      ...(operation === "duplicate" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals } }),
+      ...(operation === "cap" && { capBudget: budget, issueEdge }),
+      ...(operation === "nonmanifold" && { issueEdge }) };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
     if (step === 6) return { source, stage: "volume", axis, slabs };
+    if (step === 7) return { source, stage: "issues" };
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, simplifyVertex]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, simplifyVertex, issueEdge]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
+  const issues = result?.stage === "issues" ? result.groups.filter(group => group.total) : null;
+  const group = issues?.find(item => item.label === issueGroup) ?? issues?.[0];
+  const issue = group?.items[issueIndex] ?? group?.items[0];
+  const issueFace = selected != null && issue?.faces.includes(selected) ? selected : issue?.faces[0];
   const edit = result?.stage === "edit" ? result : null;
   const slice = result?.stage === "slice" ? result : null;
   const solid = result?.stage === "solid" ? result : null;
@@ -109,6 +120,15 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const preview = edit && !compare ? edit.output : null;
   const marked = useMemo(() => {
     if (!mesh || blocked) return null;
+    if (step === 7) {
+      const line = issue?.vertices?.map(vertex => ({
+        x: mesh.positions[3 * vertex], y: mesh.positions[3 * vertex + 1], z: mesh.positions[3 * vertex + 2],
+      }));
+      return [
+        { lines: issueFace === undefined ? [] : [outline(mesh, issueFace)], color: 0xed5b25, opacity: 1, renderOrder: 950, widthPixels: 4 },
+        { lines: line ? [line] : [], color: 0x0087ff, opacity: 1, renderOrder: 951, widthPixels: 5 },
+      ];
+    }
     if (step >= 4) {
       if (!route) return null;
       const segment = Math.min(index, route.points.length - 2);
@@ -125,7 +145,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     }))] : step === 2 ? path ? [path.points] : [] :
       step === 3 && selected === null ? [] : [outline(mesh, face)];
     return [{ lines, color: 0xed5b25, opacity: 1, renderOrder: 950, widthPixels: 4 }];
-  }, [step, mesh, blocked, face, path, selected, route, index, edit?.cap, edit?.simplified]);
+  }, [step, mesh, blocked, face, path, selected, route, index, edit?.cap, edit?.simplified, issue, issueFace]);
   const check = quality?.integratedK != null && quality.summary.euler != null ?
     Math.abs(quality.integratedK - 2 * Math.PI * quality.summary.euler) : null;
   function change(i: number) {
@@ -154,6 +174,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       gaussBonnetResidual: check, usableFaces: quality.count, maximumMeanFace: quality.peak,
       minimumGaussianFace: quality.minK, maximumGaussianFace: quality.maxK,
       probe: { minimumAngleDeg: quality.angles[face], meanAbsoluteH: quality.H[face], meanK: quality.K[face] } }),
+    ...(result.stage === "issues" && { groups: result.groups, selection: { group: group?.label, issue: issue?.label, face: issueFace } }),
     ...(edit && { before: edit.before, after: edit.after, affected: edit.affected, risky: edit.risky, parents: edit.parents,
       uvStatus: edit.uvStatus, windingRisk: edit.windingRisk, cap: edit.cap, refinementDrift: edit.refinementDrift,
       simplification: edit.simplified }),
@@ -167,7 +188,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     const hash = (values: Float32Array | null | undefined) => values ?
       sha256Checksum(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)) : null;
     const fingerprint = uvs || normals ? structuralHash({ geometry: result.fingerprint, uv: hash(uvs), normal: hash(normals) }) : result.fingerprint;
-    const methods = { quality: "indexed mesh quality and discrete curvature", edit: "indexed mesh edit preview",
+    const methods = { quality: "indexed mesh quality and discrete curvature", edit: "indexed mesh edit preview", issues: "indexed topology and face quality",
       slice: "triangle-plane intersections", solid: "indexed shell validity", path: "edge path and heat distance",
       volume: "section quadrature and oriented shell volume" };
     const warnings = [solid?.reason, distance?.reason, ...(distance?.rows.map(row => row.warning) ?? []),
@@ -181,6 +202,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       units: { length: "scene-unit", angle: "deg", area: "scene-unit²", volume: "scene-unit³" },
       settings: { ...settings, selectedFace: face }, warnings, elapsedMs: job.elapsedMs,
       coverage: { vertices, faces, faceBudget: 50000, vertexBudget: 150000,
+        ...(issues && { findings: issues.reduce((count, item) => count + item.total, 0),
+          listedFindings: issues.reduce((count, item) => count + item.items.length, 0) }),
         ...(quality && { usableCurvatureFaces: quality.count }),
         ...(edit?.cap && { checkedPairs: edit.cap.coverage.checkedPairs, totalPairs: edit.cap.coverage.totalPairs,
           finishedCrossingCheck: edit.cap.coverage.complete }),
@@ -194,7 +217,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     close={close} report={report} evidence={reportEvidence} hint={hints[step]} controls={<>
       {step <= 1 && !blocked && (step === 1 && operation === "planar-simplify" ?
         <StudyRange label="Interior vertex" min={0} max={vertices - 1} value={simplifyVertex} change={setSimplifyVertex} /> :
-        <StudyRange label="Source face" min={0} max={faces - 1} value={face} change={select} />)}
+        <StudyRange label="Source face" min={0} max={faces - 1} value={face} change={value => { setIssueEdge(undefined); select(value); }} />)}
       {step === 0 && quality && <div className="study-actions">
         <button disabled={quality.worst < 0} onClick={() => select(quality.worst)}>Smallest angle</button>
         <button disabled={quality.peak < 0} onClick={() => select(quality.peak)}>Peak |H|</button>
@@ -202,12 +225,13 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         <button disabled={quality.maxK < 0} onClick={() => select(quality.maxK)}>Maximum K</button>
       </div>}
       {step === 1 && <>
-        <label>Operation<select value={operation} onChange={e => { setOperation(e.target.value as Operation); setError(""); }}>
+        <label>Operation<select value={operation} onChange={e => { setOperation(e.target.value as Operation); setIssueEdge(undefined); setError(""); }}>
           <option value="refine">Conforming split</option>
           <option value="winding">Repair shell winding</option>
           <option value="seams">Join identical vertices</option>
           <option value="cap">Cap planar boundary</option>
           <option value="degenerate">Remove degenerate faces</option>
+          <option value="duplicate">Remove same-winding duplicate faces</option>
           <option value="nonmanifold">Remove selected nonmanifold face</option>
           <option value="planar-simplify">Simplify planar vertex</option>
         </select></label>
@@ -217,6 +241,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
           operation === "cap" ? "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale." :
           operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
+          operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
           operation === "planar-simplify" ? "Choose a flat interior vertex shared by three triangles. The rim and its texture coordinates stay in place." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
@@ -317,7 +342,24 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         {volume.volume == null && <div role="alert">Incomplete integration. Inspect the unresolved cuts before interpreting volume.</div>}
       </>}
     </>}
-    {mesh && !blocked && step < 5 && <div className="study-canvas">
+    {group && issue && <>
+      <label>Issue type<select value={group.label} onChange={e => { setIssueGroup(e.target.value); setIssueIndex(0); select(null); }}>
+        {issues?.map(item => <option key={item.label} value={item.label}>{item.label} ({item.total})</option>)}
+      </select></label>
+      <label>Finding<select value={group.items.indexOf(issue)} onChange={e => { setIssueIndex(Number(e.target.value)); select(null); }}>
+        {group.items.map((item, i) => <option key={i} value={i}>{item.label}</option>)}
+      </select></label>
+      <p>Showing {group.items.length} of {group.total} findings. {issue.incidentCount !== undefined &&
+        `${issue.faces.length} of ${issue.incidentCount} incident faces are available for inspection.`}</p>
+      {issue.faces.length > 0 && <div className="study-actions" role="group" aria-label="Incident source faces">
+        {issue.faces.map(ordinal => <button key={ordinal} aria-pressed={ordinal === issueFace} onClick={() => select(ordinal)}>Face {ordinal}</button>)}
+      </div>}
+      {issue.repair && issueFace !== undefined ? <button onClick={() => {
+        select(issueFace); setIssueEdge(issue.edge); setOperation(issue.repair!); change(1);
+      }}>Open repair preview</button> : <p>This finding is available for inspection.</p>}
+    </>}
+    {issues?.length === 0 && <p>No indexed topology issues in the inspected categories.</p>}
+    {mesh && !blocked && (step < 5 || step === 7) && <div className="study-canvas">
       <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={preview ?? mesh} colorMode="solid"
         showOverlayControls={false} wireframe={wire} inspectEnabled={step <= 1 || step === 4}
         onInspectPick={info => {
@@ -333,7 +375,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           const i = info.faceIndex;
           if (i !== undefined && i >= 0 && i < (preview ? edit!.after.faces : faces)) {
             const parent = preview && edit?.parents ? edit.parents[i] : i;
-            if (parent != null) select(parent);
+            if (parent != null) { setIssueEdge(undefined); select(parent); }
           }
         }} overlayPolylineGroups={marked} />
     </div>}
@@ -353,7 +395,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     </>}
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : operation === "planar-simplify" ? "interior vertex removed" : operation === "winding" ? "faces reversed" :
-        operation === "cap" ? "cap faces added" : operation === "degenerate" || operation === "nonmanifold" ? "faces removed" : "source faces selected"}.</p>
+        operation === "cap" ? "cap faces added" : ["degenerate", "duplicate", "nonmanifold"].includes(operation) ? "faces removed" : "source faces selected"}.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
       {edit.simplified && <p>Source faces {edit.simplified.sourceFaces.join(", ")} map to preview face {edit.simplified.replacementFace}.</p>}

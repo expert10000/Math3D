@@ -79,6 +79,38 @@ describe("Indexed mesh study", () => {
     expect(() => runMeshStudy({ ...request, source: { ...source, indices: source.indices.slice(0, 3) } })).toThrow(/no surface/);
   });
 
+  it("lists original issue ordinals and previews a same-winding duplicate cleanup", () => {
+    const source = openBox();
+    const original = source.indices.slice();
+    source.indices = Uint32Array.of(...original, original[1], original[2], original[0]);
+    const result = runMeshStudy({ stage: "issues", source });
+    if (result.stage !== "issues") throw Error();
+    expect(result.groups.find(group => group.label === "Duplicate faces")).toMatchObject({
+      total: 1, items: [{ faces: [10], repair: "duplicate" }],
+    });
+    expect(result.groups.find(group => group.label === "Boundary loops and chains")).toMatchObject({
+      total: 1, items: [{ repair: "cap" }],
+    });
+    const edit = { stage: "edit", operation: "duplicate", face: 10, ring: false } as const;
+    expect(runMeshStudy({ ...edit, source })).toMatchObject({
+      affected: 1, risky: false, parents: [0,1,2,3,4,5,6,7,8,9],
+      before: { duplicateFaceCount: 1 }, after: { duplicateFaceCount: 0, boundaryEdgeCount: 4 },
+    });
+    expect(source.indices).toHaveLength(33);
+    const reversed = Uint32Array.of(...original, original[2], original[1], original[0]);
+    expect(() => runMeshStudy({ ...edit, source: { ...source, indices: reversed } })).toThrow(/opposite winding/);
+  });
+
+  it("uses source ordinals after degenerate faces and validates an explicit repair edge", () => {
+    const source = { label: "Incidence", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
+      indices: Uint32Array.of(0,0,1, 0,1,2, 1,0,3, 0,1,4) };
+    const result = runMeshStudy({ stage: "issues", source });
+    if (result.stage !== "issues") throw Error();
+    expect(result.groups[0].items).toMatchObject([{ edge: "0-1", faces: [1,2,3], repair: "nonmanifold" }]);
+    expect(() => runMeshStudy({ stage: "edit", operation: "nonmanifold", source, ring: false, face: 3,
+      issueEdge: "1-2" })).toThrow(/shared by three/);
+  });
+
   it.each([1, 1 / 64, 64])("caps one selected indexed boundary at scale %s as a detached candidate", scale => {
     const source = openBox();
     source.positions = source.positions.map((value, i) => (value + (i % 3 + 1) * 7) * scale);
