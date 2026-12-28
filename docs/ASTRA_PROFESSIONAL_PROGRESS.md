@@ -439,3 +439,9 @@ The authored tangent fixture has no undefined grid samples and still isolates bo
 The before/after route table shows physical and relative station coordinates with signed changes. Reverse selection resolves the picked preview triangle through its parent to the actual inner or outer wall, regardless of the visible wall profile. A cap has no wall station. A valid row represents the sampled peak face for that exact station and wall. The viewer states that correspondence before opening Graph.
 
 The study profile pack passed eight tests. The reverse fixture selects a non-peak outer triangle and resolves the exact existing peak row. It also checks the inner wall, cap exclusion, gaps, stale generations and comparison undo. The Electron journey now checks the reported length change. AP-20 retains continuous clearance and the wider viewport matrix.
+
+## HC-34 Curves editing and viewer probe interoperability
+
+The spline preset editor retains its in-session undo and redo with the owning native adapter when Definition unmounts. Reopening Definition checks the saved history against the current spline shape. A Smooth Curves study evaluates an incoming off-grid parameter separately, puts its marker in the viewport, and allows return to the exact full Analysis probe. The exported station grid and field integration still use the chosen fixed sampling grid. Recorded paths can also return to the Full probe while keeping Guided measurements on original vertices.
+
+The Curves study, spline and distance trim run passed 21 tests across three files. The added analytic probes verify actual coordinates and curvature between stations and refuse an excluded endpoint. The desktop scenarios now exercise a 0.731 round trip and undo/redo after leaving the spline editor. Project-wide editing history for arbitrary authoring operations remains broader than this preset workflow.

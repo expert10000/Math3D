@@ -1021,7 +1021,7 @@ import { ScalarColorLegend } from "./components/ScalarColorLegend";
 import { CURVE_COLOR_LABELS, curveScalarColors, type CurveColorMetric } from "./curveAnalysis/curveScalarColors";
 import { CurveScalarPlots } from "./components/CurveScalarPlots";
 import { DerivedCurvePanel } from "./components/DerivedCurvePanel";
-import { SplineCurveEditor, type SplineVisualState } from "./components/SplineCurveEditor";
+import { SplineCurveEditor, type SplineCurveEditorProps, type SplineVisualState } from "./components/SplineCurveEditor";
 import { CurveInteroperabilityPanel } from "./components/CurveInteroperabilityPanel";
 import { CurveMeshPanel } from "./components/CurveMeshPanel";
 import { CurveBackendPanel } from "./components/CurveBackendPanel";
@@ -12773,6 +12773,7 @@ const App: React.FC = () => {
     setCurveAnalysisWorkspaceDocument(next);
   }, []);
   const curveKernelAdaptersRef = useRef<Map<string, CurveDocumentAdapter>>(new Map());
+  const curveSplineHistories = useRef(new WeakMap<CurveDocumentAdapter, NonNullable<SplineCurveEditorProps["savedHistory"]>>());
   const curveConstructionRealizerRef = useRef(new CurveConstructionRealizer());
   const [openedCurveConstruction, setOpenedCurveConstruction] = useState<{ record: CurveConstructionRecord; geometry: CurveConstructionGeometry } | null>(null);
   const activeCurveKernelAdapter = useMemo(() => {
@@ -101318,7 +101319,11 @@ case "mobius":
                         <div data-testid="curve-kernel-document">Kernel CurveDocument: {activeCurveKernelAdapter.document().identity.id} · revision {activeCurveKernelAdapter.document().identity.revision} · committed controls {activeCurveKernelAdapter.document().selection.controlIds.length}</div>
                         <button type="button" onClick={() => setCurvePresetId("custom2d")}>Open editable custom curve</button>
                         {activeCurvePreset && ["bezier", "bspline", "nurbs"].includes(activeCurvePreset.category) && (
-                          <SplineCurveEditor key={activeCurvePreset.id} presetId={activeCurvePreset.id} initialDefinition={activeCurveSplineSeed ?? undefined} parameter={curveProbeU} onChange={handleCurveSplineChange} onCommitDefinition={(next) => {
+                          <SplineCurveEditor key={activeCurvePreset.id} presetId={activeCurvePreset.id}
+                            initialDefinition={activeCurveSplineSeed ? splineDefinitionFromCurveDocument(activeCurveKernelAdapter.document(), activeCurveSplineSeed) : undefined}
+                            savedHistory={curveSplineHistories.current.get(activeCurveKernelAdapter)}
+                            onHistoryChange={history => curveSplineHistories.current.set(activeCurveKernelAdapter, history)}
+                            parameter={curveProbeU} onChange={handleCurveSplineChange} onCommitDefinition={(next) => {
                             persistCurveKernelDocument(activeCurveKernelAdapter.commitSplineDefinition(next));
                           }} onCommitControlSelection={(index) => {
                             persistCurveKernelDocument(activeCurveKernelAdapter.commitSelection([`control:${index}`]));

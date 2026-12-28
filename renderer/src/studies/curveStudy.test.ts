@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Curve3D } from "@math3d/core";
-import { curveStudy, curveProfile, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
+import { curveStudy, curveStudyProbe, curveProfile, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
 
 test("links section vertices by distance including one closing edge and masks undefined turns", () => {
   const box = recordedStations([[0,0], [2,0], [2,1], [0,1], [0,0]], true);
@@ -21,6 +21,12 @@ test.each([0, .2])("compares analytic circular and helical frames at pitch %s", 
     secondDerivative: t => ({ x: -Math.cos(t), y: -Math.sin(t), z: 0 }),
   };
   const result = curveStudy(curve, 128, pitch ? "helix3d" : "circle2d");
+  const probe = curveStudyProbe(curve, .731)!;
+  expect(probe.t).toBeCloseTo(.731 * 2 * Math.PI, 14);
+  expect(probe.position.z).toBeCloseTo(pitch * probe.t, 14);
+  expect(probe.curvature).toBeCloseTo(1 / (1 + pitch * pitch), 12);
+  expect(result.field.points.some(row => row.t === probe.t)).toBe(false);
+  expect(curveStudyProbe({ ...curve, domain: { ...curve.domain, includeMin: false } }, 0)).toBeNull();
   expect(result.errors!.curvature).toBeLessThan(1e-10);
   expect(result.errors!.torsion).toBeLessThan(1e-3);
   expect(result.errors!.length).toBeLessThan(.001);

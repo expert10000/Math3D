@@ -362,6 +362,10 @@ test.describe("Curves canonical workspace", () => {
       await ctx.page.getByTestId("curve-spline-apply-control").click();
       await expect(ctx.page.getByTestId("curve-spline-contract")).toContainText("revision 2");
       await expect.poll(kernelRevision).toBe(initialKernelRevision + 1);
+      await ctx.page.getByTestId("curve-panel-analysis").click();
+      await expect(editor).toHaveCount(0);
+      await ctx.page.getByTestId("curve-panel-definition").click();
+      await expect(editor).toBeVisible();
       await ctx.page.getByTestId("curve-spline-undo").click();
       await expect(ctx.page.getByTestId("curve-spline-contract")).toContainText("revision 1");
       await expect.poll(kernelRevision).toBe(initialKernelRevision + 2);

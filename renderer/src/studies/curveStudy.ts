@@ -61,6 +61,14 @@ export function curveStudy(curve: AnyCurve, divisions: number, preset?: string) 
   } };
 }
 
+/** Probe an explicit parameter without inserting a row into the archived station grid. */
+export function curveStudyProbe(curve: AnyCurve, normalized: number) {
+  if (!Number.isFinite(normalized) || normalized < 0 || normalized > 1) return null;
+  const { tMin, tMax } = curve.domain;
+  const parameter = normalized === 1 ? tMax : tMin + (tMax - tMin) * normalized;
+  return analyzeCurveDifferentialGeometry(curve, { parameters: [parameter] }).points[0] ?? null;
+}
+
 export function curveProfile(result: ReturnType<typeof curveStudy>, revisionKey: string, unit: string): LinkedProfile {
   const points = result.field.points;
   return {
