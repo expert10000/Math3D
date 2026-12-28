@@ -243,7 +243,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
           operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
-          operation === "planar-simplify" ? "Choose a flat interior vertex shared by three triangles. The rim and its texture coordinates stay in place." :
+          operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
@@ -398,7 +398,12 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         operation === "cap" ? "cap faces added" : ["degenerate", "duplicate", "nonmanifold"].includes(operation) ? "faces removed" : "source faces selected"}.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
-      {edit.simplified && <p>Source faces {edit.simplified.sourceFaces.join(", ")} map to preview face {edit.simplified.replacementFace}.</p>}
+      {edit.simplified && <>
+        <p>Source faces {edit.simplified.sourceFaces.join(", ")} map to preview faces {edit.simplified.replacementFaces.join(", ")}.</p>
+        <Measures values={[["Original → preview maximum sampled distance (u)", readout(edit.simplified.sourceToPreview)],
+          ["Preview → original maximum sampled distance (u)", readout(edit.simplified.previewToSource)]]} />
+        <p>Distances sample the patch vertices and triangle centroids.</p>
+      </>}
       {edit.cap && <div role={edit.risky ? "alert" : "status"}>
         {edit.cap.coverage.checkedPairs} / {edit.cap.coverage.totalPairs} cap and source face pairs checked.
         {!edit.cap.coverage.complete && " Increase the search budget to finish the check."}

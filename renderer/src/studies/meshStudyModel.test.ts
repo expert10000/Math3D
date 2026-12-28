@@ -52,6 +52,26 @@ describe("Indexed mesh study", () => {
     expect(() => runMeshStudy({ ...planarEdit, source })).toThrow(/normal field/);
   });
 
+  it("retriangulates a convex four-face fan with its sharp neighbor and affine UVs intact", () => {
+    const source = { label: "Quad and crease", positions: Float32Array.of(0,0,0, 4,0,0, 4,2,0, 0,2,0, 1,1,0, 4,2,2),
+      indices: Uint32Array.of(4,0,1, 4,1,2, 4,2,3, 4,3,0, 2,1,5),
+      uvs: Float32Array.of(0,0, 1,0, 1,1, 0,1, .25,.5, 1,1) };
+    const original = structuredClone(source);
+    const result = runMeshStudy({ ...planarEdit, source, vertex: 4 });
+    if (result.stage !== "edit" || !result.simplified) throw Error();
+    expect(result).toMatchObject({ risky: false, parents: [null, null, 4], uvStatus: "preserved",
+      simplified: { removedVertex: 4, sourceFaces: [0,1,2,3], replacementFaces: [0,1], rim: [0,1,2,3] },
+      after: { faces: 3, euler: result.before.euler, boundaryEdgeCount: result.before.boundaryEdgeCount },
+      output: { indices: Uint32Array.of(0,1,2, 0,2,3, 2,1,4), uvs: Float32Array.of(0,0, 1,0, 1,1, 0,1, 1,1) } });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(result.after.metrics.minimumAngleDeg.min!).toBeGreaterThan(result.before.metrics.minimumAngleDeg.min!);
+    expect(result.simplified.sourceToPreview).toBeLessThan(1e-12);
+    expect(result.simplified.previewToSource).toBeLessThan(1e-12);
+    expect(source).toEqual(original);
+    source.uvs[6] = .25;
+    expect(() => runMeshStudy({ ...planarEdit, source, vertex: 4 })).toThrow(/texture mapping/);
+  });
+
   it("reuses indexed nonmanifold repair and blocks removal that leaves equal edge directions", () => {
     const source = { label: "Three-face edge", positions: Float32Array.of(-1,0,0, 1,0,0, 0,1,0, 0,-1,0, 0,0,1),
       indices: Uint32Array.of(0,1,2, 1,0,3, 0,1,4), uvs: Float32Array.from({ length: 10 }, (_, i) => i / 10) };

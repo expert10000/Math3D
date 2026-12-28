@@ -421,3 +421,9 @@ The focused Mesh distance, discrete surface, harmonic, path and study model run 
 Guided Mesh lists bounded examples for nonmanifold edges and vertices, winding conflicts, boundary loops and chains, duplicate faces and degenerate faces. It shows category totals, highlights the selected original face and related edge or loop, and opens an existing repair for eligible findings. The selected edge is checked against the exact index buffer before a three-face removal or cap. Duplicate cleanup retains the first triangle of each same-winding group, records every retained face ordinal and refuses opposite-winding duplicates. All previews keep the original and retain the established detached save and winding checks.
 
 The focused study and topology run passed 35 tests across three files. The Electron repair case now exercises the navigator to select both a rejected and an accepted removal, then uses Geometry undo and redo. Electron qualification is reserved for the integration build. This covers a scoped AP-05 and AP-08 workflow.
+
+## HC-31 Feature-preserving planar remeshing
+
+The existing Guided planar simplification accepts a consistently wound interior fan of 3–12 triangles with a strictly convex rim. It compares rim-anchored triangulations by minimum angle and excludes diagonals already used elsewhere in the mesh. It verifies local coplanarity and affine UVs and supplied normals, retains the rim and adjacent faces, and records the complete source and replacement face groups. The preview measures bidirectional distance at patch vertices and triangle centroids.
+
+The four-face fixture reduces to two faces and preserves its adjacent crease, Euler characteristic, boundary, area and UVs. The minimum angle increases and each sampled drift is below 10⁻¹² scene units. The focused run passed 38 tests across two files. AP-06 remains partial for general nonplanar remeshing and larger feature networks.
