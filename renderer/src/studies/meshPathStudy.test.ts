@@ -36,3 +36,22 @@ test("coincident unjoined boundaries stay disconnected, and invalid endpoints ar
     route: null, reason: expect.stringContaining("disconnected"), rows: [{ edge: null, heat: null }] });
   expect(() => runMeshStudy({ ...request, end: 77 })).toThrow(/vertex/);
 });
+
+test("reports the same normalized convergence sequence on translated Float32 squares", () => {
+  const baseline = runMeshStudy({ ...request, levels: 2 });
+  if (baseline.stage !== "path") throw Error();
+  for (const scale of [2 ** -18, 2 ** 18]) {
+    const result = runMeshStudy({ ...request, levels: 2, source: {
+      ...source, positions: source.positions.map(value => (value + 32) * scale),
+    } });
+    if (result.stage !== "path") throw Error();
+    for (const [level, row] of result.rows.entries()) {
+      expect(row.faces).toBe(baseline.rows[level].faces);
+      expect(row.chord! / scale).toBeCloseTo(Math.SQRT2, 10);
+      expect(row.edge! / scale).toBeCloseTo(2, 10);
+      expect(row.heat! / scale).toBeCloseTo(baseline.rows[level].heat!, 9);
+      expect(row.heatResidual).toBeLessThan(1e-9);
+      expect(row.poissonResidual).toBeLessThan(1e-9);
+    }
+  }
+});

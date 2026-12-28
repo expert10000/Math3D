@@ -47,12 +47,15 @@ export function solveSurface(
   };
   const scale = refresh();
   if (!Number.isFinite(scale)) throw Error("Invalid surface load");
-  let norm = scale,
+  // Solve the free correction in units of the initial residual so its dot
+  // products do not square the physical load scale. The pins stay fixed.
+  if (scale) for (const i of free) r[i] /= scale;
+  let norm = scale ? 1 : 0,
     rz = 0,
     iterations = 0;
   const history = [scale ? 1 : 0];
   const limit = Math.min(4096, Math.max(32, 4 * free.length));
-  while (norm > 1e-10 * scale && iterations < limit) {
+  while (norm > 1e-10 && iterations < limit) {
     signal?.throwIfAborted();
     for (const i of free) z[i] = r[i] / diag[i];
     const next = dot(r, z);
@@ -71,8 +74,9 @@ export function solveSurface(
     }
     norm = Math.sqrt(dot(r, r));
     iterations++;
-    history.push(norm / scale);
+    history.push(norm);
   }
+  for (const i of free) x[i] *= scale;
   // Recompute with the original operator. Recursion can understate the error.
   const relative = refresh() / (scale || 1);
   if (
