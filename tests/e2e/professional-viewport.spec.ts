@@ -125,14 +125,32 @@ test("records Curves frame delivery while sampling and probing a helix", async (
     await page.getByRole("button", { name: "Curves", exact: true }).first().click();
     await page.getByTestId("open-module-study").click();
     const study = page.getByTestId("module-study");
-    await recordFrames(page, info, { source: "Circular helix", intervals: 256 }, "Curves source and grid change through six station moves", async () => {
-      await study.getByLabel("Curve source").selectOption("helix3d");
-      await study.getByRole("slider", { name: "Intervals", exact: true }).fill("256");
-      await expect(study.getByText(/257 stations/)).toBeVisible();
-      const station = study.getByRole("slider", { name: "Curve station", exact: true });
-      await station.press("Home");
-      for (let i = 0; i < 6; i++) await station.press("ArrowRight");
-      await expect(station).toHaveValue("6");
-    });
+    const profiler = process.env.MATH3D_PROFILE_CURVES === "1" ? await page.context().newCDPSession(page) : null;
+    if (profiler) await profiler.send("Profiler.enable");
+    try {
+      await recordFrames(page, info, { source: "Circular helix", intervals: 256 }, "Curves source and grid change through six station moves", async () => {
+        await study.getByLabel("Curve source").selectOption("helix3d");
+        await study.getByRole("slider", { name: "Intervals", exact: true }).fill("256");
+        await expect(study.getByText(/257 stations/)).toBeVisible();
+        const station = study.getByRole("slider", { name: "Curve station", exact: true });
+        const canvas = study.getByTestId("curve-viewer-canvas").locator("canvas");
+        const workspaceCanvas = page.getByTestId("curve-viewer-shell").getByTestId("curve-viewer-canvas").locator("canvas");
+        await canvas.evaluate(element => { element.setAttribute("data-station-capture", "initial"); });
+        await workspaceCanvas.evaluate(element => { element.setAttribute("data-station-capture", "initial"); });
+        if (profiler) await profiler.send("Profiler.start");
+        try {
+          await station.press("Home");
+          for (let i = 0; i < 6; i++) await station.press("ArrowRight");
+          await expect(station).toHaveValue("6");
+          expect(await canvas.getAttribute("data-station-capture")).toBe("initial");
+          expect(await workspaceCanvas.getAttribute("data-station-capture")).toBe("initial");
+        } finally {
+          if (profiler) {
+            const { profile } = await profiler.send("Profiler.stop");
+            await info.attach("guided-curves-station.cpuprofile", { body: Buffer.from(JSON.stringify(profile)), contentType: "application/json" });
+          }
+        }
+      });
+    } finally { await profiler?.detach(); }
   } finally { await closeSurfaceApp(ctx); }
 });

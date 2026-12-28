@@ -29,11 +29,17 @@ it("distinguishes discovery from admissibility", () => {
   expect(() => planCommand({ head: "Plot", arity: 2, options: { Fake: 1 } })).toThrow(/LANG003/);
   expect(planCommand({ head: "Plot", arity: 2 }).options).toEqual({});
 });
-it("every live example reaches its handler without context or an external engine", () => {
-  for (const entry of commandRegistry.filter((e) => e.handler)) {
-    expect(entry.example).toBeTruthy();
-    expect(() => runNativeCommand(entry.example), entry.head).not.toThrow();
-  }
+// Give each executable example its own timeout so the full command catalog
+// does not share one budget on the Windows renderer test worker.
+it.each(commandRegistry.filter((entry) => entry.handler))(
+  "runs the $head example ($id) without context or an external engine",
+  ({ example }) => {
+    expect(example).toBeTruthy();
+    expect(() => runNativeCommand(example)).not.toThrow();
+  },
+);
+
+it("keeps numeric command results and validation on the native path", () => {
   expect(runNativeCommand("Total[Range[5]]")).toBe(15);
   expect(runNativeCommand("Plus[Power[2,3],Times[2,4]]")).toBe(16);
   expect(runNativeCommand("Log[Exp[Abs[-1]]]")).toBeCloseTo(1);

@@ -33,7 +33,7 @@ const hints = [
   "Move along the curve by distance and inspect the accumulated curvature and signed torsion at each station.",
 ];
 
-export function CurvesStudy({ curve, definition, preset, choose, probe, pick, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
+export function CurvesStudy({ curve, definition, preset, choose, probe: incomingProbe, pick: onProbeChange, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
   initialStep?: number;
   initialDivisions?: number;
   geometry: (value: SurfaceMeshData) => void;
@@ -49,6 +49,12 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
   const [ribbon, setRibbon] = useState(false), [comb, setComb] = useState(false);
   const [showCircle, setShowCircle] = useState(false);
   const [tolerance, setTolerance] = useState(1e-4), [error, setError] = useState("");
+  const [picked, setPicked] = useState<{ source: string; incoming: number; value: number } | null>(null);
+  const probe = picked?.source === definition.fingerprint && picked.incoming === incomingProbe ? picked.value : incomingProbe;
+  const pick = (value: number) => {
+    setPicked({ source: definition.fingerprint, incoming: incomingProbe, value });
+    onProbeChange(value);
+  };
   const unit = definition.units.position;
   const recorded = useMemo(() => {
     if (curve || definition.representation !== "polyline") return null;
@@ -73,6 +79,12 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     normal: frame === "bishop" ? row.bishopNormal : row.frenetNormal,
     binormal: frame === "bishop" ? row.bishopBinormal : row.frenetBinormal,
   })), [rows, frame]);
+  const frameGlyphs = useMemo(() => glyphs?.filter((_, i) => i % Math.ceil(glyphs.length / frameCount) === 0),
+    [glyphs, frameCount]);
+  const markers = useMemo(() => result?.singular.map(i => ({ point: result.samples[i], color: 0xc2410c })),
+    [result]);
+  const curvatureComb = useMemo(() => comb ? rows?.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : undefined,
+    [comb, rows]);
   const triad = frameQuality(glyphs?.[index]);
   const contacts = useMemo(() => {
     if (step !== 1 || !curve || curve.kind === "polyline") return null;
@@ -163,7 +175,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
     }} evidence={evidence}
     controls={<>
       <label>Curve source<select value={examples.some(([id]) => preset === id) ? preset : ""}
-        onChange={e => { if (e.target.value) { choose(e.target.value); setError(""); } }}>
+        onChange={e => { if (e.target.value) { setPicked(null); choose(e.target.value); setError(""); } }}>
         <option value="" disabled>{curve?.name ?? "Select an example"}</option>
         {examples.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
       </select></label>
@@ -208,12 +220,11 @@ export function CurvesStudy({ curve, definition, preset, choose, probe, pick, pu
       <div className="study-canvas">
         {sweep?.value ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.value} colorMode="solid"
           showOverlayControls={false} wireframe /> : <CurveViewer samples={result.samples} dimension={curve.dimension}
-          closed={curve.domain.closed} frameGlyphs={glyphs?.filter((_, i) => i % Math.ceil(rows.length / frameCount) === 0)}
+          closed={curve.domain.closed} frameGlyphs={frameGlyphs}
           probeGlyph={retainedProbe ? { point: retainedProbe.position, tangent: retainedProbe.tangent } : glyphs?.[index]}
           showTangent showNormal showBinormal frameScale={frameScale} onSelectSample={select}
           osculatingCircle={step === 1 && showCircle ? circle : null}
-          analysisMarkers={result.singular.map(i => ({ point: result.samples[i], color: 0xc2410c }))}
-          curvatureComb={comb ? rows.flatMap(row => row.evidence.curvatureComb ? [row.evidence.curvatureComb] : []) : []} />}
+          analysisMarkers={markers} curvatureComb={curvatureComb} />}
       </div>
       {step === 2 && sweep?.value && <>
         <Measures values={[["Vertices", sweep.payload.vertexCount], ["Triangles", sweep.payload.faceCount],

@@ -18,9 +18,17 @@ test("the guided Curves viewer shows the native osculating radius and masks it a
     await expect(study.getByTestId("curve-viewer-canvas")).toBeVisible();
 
     await source.selectOption("semicubicalCusp");
+    await study.getByRole("slider", { name: "Curve station", exact: true }).press("Home");
+    await expect(study.getByText(/^Osculating radius/)).toBeVisible();
+    const canvas = study.getByTestId("curve-viewer-canvas").locator("canvas");
+    await canvas.evaluate(element => { element.setAttribute("data-cusp-probe", "initial"); });
     await study.getByRole("button", { name: "Next singular station" }).click();
     await expect(study.getByRole("status")).toContainText("No finite osculating circle at this station.");
     await expect(study.getByText(/^Osculating radius/)).toHaveCount(0);
+    expect(await canvas.getAttribute("data-cusp-probe")).toBe("initial");
+    await study.getByRole("slider", { name: "Curve station", exact: true }).press("End");
+    await study.getByTestId("study-full-workspace").click();
+    await expect(page.getByRole("slider", { name: "Curve probe position", exact: true })).toHaveValue("1");
   } finally {
     await closeSurfaceApp(ctx);
   }

@@ -92,7 +92,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | 20 | PARTIAL | HC-05 checks physical arc length and straight and bent curvature. HC-25 retains the independent before/after wall grids. HC-33 resolves a picked triangle’s wall and its exact representative Graph sample. HC-36 checks both archived grids. PR #287 tests offline camera restoration in B49. | Comparative clearance and annotations, and the broader camera and zoom matrix. |
 | 21 | PARTIAL | HC-05 verifies the sampled circle sweep, Graph slab return and measured section transfer. HC-12 qualifies the cold welded seam. HC-20 verifies the 2,328-face capped Helix, native curvature `1/1.04`, Euler characteristic 2, and the exact Graph quality bin → Mesh face → Curve station 50 journey. | Integrated sweep cancellation and stale-source coverage across other supported constructions. |
 | 22 | PARTIAL | PR #287 covers offline recovery of pending Mesh edits and applied Geometry copies. HC-27 verifies standalone Guided report recovery. HC-36 retains both source generations and independent wall tables in the Graph document and Kernel Lab archive, and rejects an incomplete pair. | Pending-preview restoration and paired report replay across other combinations, native OS dialogs and optional providers. |
-| 23 | PARTIAL | HC-14 records paired Mesh boundary-inspection gains of 37% and 58% at p95. HC-37 repeats four Electron viewport workloads with consistent frame delivery counts and exposes stalls in Guided Mesh and Curves. | Paired before/after performance comparisons for the affected viewport workloads and broader platform coverage. |
+| 23 | PARTIAL | HC-14 records paired Mesh boundary-inspection gains of 37% and 58% at p95. HC-37 repeats four Electron viewport workloads. HC-40 lowers the median p95 frame interval by 47% in paired Guided Curves runs. | Remaining Guided Mesh and Curves stalls, and broader platform coverage. |
 | 24 | PARTIAL | The HC-38 checkpoint records production builds, source and Project checks, broad Electron and Chromium regression coverage and scoped fixes on the PR #287 follow-up. | Open native product requirements and independent release sign-off. Hosted CI, signed installers, physical devices and live provider qualification are separate gates. |
 
 ## HC-02 Mesh repair checkpoint
@@ -493,3 +493,23 @@ The initial gallery run refreshed 28 pre-existing screenshot timestamps and chan
 | Repeated viewport qualification | All 12 cases passed. The frame intervals also record Guided Mesh and Curves stalls. | `hc37-viewport.{log,json}`, `hc37-viewport-summary.json` |
 
 The local session reported `gpt-6.2-sol` with `high` reasoning effort. The installed CLI verified ChatGPT authentication. Local Qwen used the existing index for targeted search and bounded analysis and summarized test logs. Token and cost receipts are unavailable. The integration branch remains local, with a single PR draft in `test-results/hc38-integration-pr.md`.
+
+## HC-39 Windows language registry test
+
+The live language catalog previously executed every example inside one Vitest test and shared its timeout. Each of the 146 executable descriptors now has a named case and its own default timeout. The numeric result and validation assertions run separately. No registry entries, commands, timeout configuration or scientific results changed.
+
+The original aggregate test passed locally on Windows, so the reported timeout was not reproduced in this environment. The revised registry pack passed all 149 cases and the targeted language and Curves study pack passed 172 cases. Receipts under `test-results/` are `hc39-language-control.log`, `hc39-language-registry.{log,json}` and `hc39-hc40-targeted-unit.log`.
+
+## HC-40 Guided Curves viewport
+
+The 256-interval helix control confirmed that probing replaced the canvas. A Windows Electron CPU profile around station moves recorded 2,951 ms of elapsed time, including approximately 319 ms sampled in `getProgramInfoLog`, 58 ms in `getContext` and 28 ms in `loseContext`. The scene effect was creating a new WebGL renderer and controls on each probe change. Guided Curves also rebuilt static frame, singularity and comb arrays on those changes.
+
+Guided Curves now retains those static arrays. The viewport updates its marker, directions and osculating circle in place, keeping the canvas and camera through station changes. Explicit Fit includes the current probe and frame arrows. A second capture exposed work in the Full workspace behind the modal. Station moves now update local Guided state. Closing, browsing studies or handing off to another workspace transfers the exact normalized probe through the existing native selection path when the source and incoming probe still match. The sampled grid, differential fields, arc integrals and report values use the existing calculations.
+
+Three runs of the same Windows Electron workload tracked the source and grid changes through six station moves. The median p95 frame interval fell from 250.1 ms to 133.3 ms (47%). The median elapsed time fell from 3,593.1 ms to 1,581.5 ms (56%). The final p95 range was 116.7–133.3 ms and the longest final interval was 300 ms. A separate profile around only the station sequence took 977 ms and recorded zero direct samples in the three WebGL functions named above. Both the Guided and Full workspace canvases survived all station moves in the final runs. The baseline replaced the Guided canvas and the intermediate build still replaced the Full canvas.
+
+Receipts under `test-results/` are `hc40-curves-baseline.{log,json}`, `hc40-curves-baseline-profile.{log,json}`, `hc40-curves-final.{log,json}`, `hc40-curves-final-profile.{log,json}` and `hc40-curves-summary.json`.
+
+## HC-41 Targeted integration regressions
+
+Seven Windows Electron cases passed against the rebuilt production renderer. They covered cusp masking and an exact Guided-to-Full probe transfer, native evidence export, Curves-to-Graph station transfer, swept Mesh handoff and section return, revision-safe result cards, Geometry and Surface curve round trips, and spline undo. The Curves unit pack passed 356 tests across 50 files and the full source TypeScript gate passed. Receipts under `test-results/` include `hc41-final-curves-desktop.{log,json}`, `hc41-curve-unit.log`, `hc41-final-typecheck.log` and `hc40-final-renderer-build.log`.
