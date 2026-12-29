@@ -2,6 +2,7 @@ import { C } from "./complexArithmetic";
 import { structuralHash } from "./documentIdentity";
 import { RH_MAX_TERMS, rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
 import { RH_BINARY_BITS, rhComplexPower, rhExactReal, rhRealPower, rhUnavailable, type RHSample } from "./rhPowers";
+import { rhDiscrepancy, rhEta, rhOrdinaryTail, rhPlanTail, rhZeta, RH_ZETA_METHOD } from "./rhZeta";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -12,6 +13,12 @@ export const RH_STUDIES = {
     scope: "Each sample is one integer n. Decay of the terms alone gives no convergence test." },
   "RH-S04": { title: "Dirichlet partial sums", equation: "Sₙ(s) = Σ n⁻ˢ", method: "dirichlet-neumaier-v1",
     scope: "These are finite sums. The ordinary infinite Dirichlet series represents ζ for Re(s) > 1." },
+  "RH-S05": { title: "Convergence and truncation", equation: "|ζ(s) − Sₙ(s)| ≤ N¹⁻σ/(σ−1)", method: "dirichlet-integral-tail-v1",
+    scope: "The ordinary-series tail bound applies for σ > 1. Comparisons use binary64 evaluations." },
+  "RH-S06": { title: "Dirichlet eta", equation: "η(s) = (1 − 2¹⁻ˢ) ζ(s)", method: "eta-euler-64-v1",
+    scope: "Eta converges for σ > 0. The quotient requires a safely nonzero denominator." },
+  "RH-S07": { title: "Zeta continuation", equation: "ζ(s)", method: RH_ZETA_METHOD,
+    scope: "Euler–Maclaurin continuation with a simple pole at s = 1. Numerical values have no verified enclosure." },
 } as const;
 export type RHStudyId = keyof typeof RH_STUDIES;
 export type RHStudyState = Readonly<{
@@ -33,7 +40,7 @@ export type RHStudyState = Readonly<{
 }>;
 
 export function defaultRHStudy(id: RHStudyId): RHStudyState {
-  return { version: 1, id, a: "2", b: id === "RH-S02" ? "0" : "3", sigma: id === "RH-S02" ? "1" : "2",
+  return { version: 1, id, a: "2", b: id === "RH-S02" ? "0" : id === "RH-S05" ? ".01" : "3", sigma: id === "RH-S02" ? "1" : "2",
     t: id === "RH-S02" || id === "RH-S03" ? "3" : "0", branch: 0, start: id === "RH-S03" ? 1 : 0,
     end: 100, selected: id === "RH-S01" ? 2 : 3, display: "linear", phase: "principal",
     view: "guided", sweep: "base", connect: false };
@@ -60,6 +67,8 @@ export type RHStudyRow = Readonly<{
   sample: RHSample;
   term?: RHSample | null;
   cancellation?: number | null;
+  comparison?: RHSample;
+  bound?: number | null;
 }>;
 export type RHStudyResult = Readonly<{
   rows: readonly RHStudyRow[];
@@ -121,11 +130,46 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     });
     return finish(rows);
   }
-  const sums = rhPartialSums(z, s.end);
-  const rows = sums.rows.map(({ n, sum, term, cancellation }) => ({ key: n, x: n, sample: sum, term, cancellation }));
+  if (s.id === "RH-S07") {
+    const zeta = rhZeta(z, { budget: s.end });
+    const rows = Array.from({ length: 81 }, (_, i) => {
+      const offset = (i - 40) / 10;
+      const point = s.sweep === "base" ? C(z.re, z.im + offset) : C(z.re + offset, z.im);
+      return { key: i, x: offset, sample: i === 40 ? zeta.sample : rhZeta(point, { budget: s.end }).sample };
+    });
+    return finish(rows, rows[40], null, { "Analytic truncation bound (binary64)": zeta.truncationBound,
+      "Explicit series terms": zeta.terms, "Numerical enclosure": zeta.numericEnclosure,
+      "Difference from eta quotient": rhDiscrepancy(zeta.sample, rhEta(z).quotient) }, zeta.sample.status);
+  }
+  const alternating = s.id === "RH-S06";
+  const sums = rhPartialSums(z, s.end, { alternating });
+  const ordinary = alternating ? rhPartialSums(z, s.end) : null;
+  const rows = sums.rows.map(({ n, sum, term, cancellation }) => ({ key: n, x: n, sample: sum, term, cancellation,
+    ...(ordinary?.rows[n] ? { comparison: ordinary.rows[n].sum } : {}),
+    ...(s.id === "RH-S05" ? { bound: rhOrdinaryTail(z.re, n).bound } : {}) }));
   const visible = rows.filter(row => row.key >= s.start);
   const probe = visible.find(row => row.key === s.selected) ?? null;
-  return finish(visible, probe, probe ? rows[probe.key - 1] ?? null : null, {}, sums.status);
+  const details: Record<string, string | number | boolean | null> = {};
+  if (s.id === "RH-S05") {
+    const planned = rhPlanTail(z.re, b, s.end);
+    const tail = rhOrdinaryTail(z.re, probe?.key ?? s.end);
+    details["Tail applicability"] = tail.status.toUpperCase();
+    details["Absolute truncation bound"] = tail.bound;
+    details["Measured ζ difference"] = z.re > 1 && probe ? rhDiscrepancy(probe.sample, rhZeta(z).sample) : null;
+    details["Target tolerance"] = b;
+    details["Planned N"] = planned.n;
+    details["Planning status"] = planned.status.toUpperCase();
+  }
+  if (alternating) {
+    const eta = rhEta(z);
+    details["Eta denominator magnitude"] = eta.denominator;
+    details["Quotient status"] = eta.quotient.status.toUpperCase();
+    details["Euler transform Re eta"] = eta.eta.status === "ok" ? eta.eta.value.re : null;
+    details["Euler transform Im eta"] = eta.eta.status === "ok" ? eta.eta.value.im : null;
+    details["48 vs 64 Euler levels difference"] = eta.empiricalDifference;
+    details["Accuracy"] = "empirical";
+  }
+  return finish(visible, probe, probe ? rows[probe.key - 1] ?? null : null, details, sums.status);
 }
 
 export function rhStudyExpression(s: RHStudyState): string | null {
@@ -135,8 +179,11 @@ export function rhStudyExpression(s: RHStudyState): string | null {
     case "RH-S02": return "M3DComplexPower[{" + s.a + "," + s.b + "}," + z + "," + s.branch + "]";
     case "RH-S03": return s.selected >= Math.max(1, s.start) && s.selected <= s.end
       ? "M3DDirichletTerm[" + s.selected + "," + z + "]" : null;
-    case "RH-S04": return s.selected >= s.start && s.selected <= s.end
+    case "RH-S04":
+    case "RH-S05": return s.selected >= s.start && s.selected <= s.end
       ? "M3DDirichletPartialSum[" + s.selected + "," + z + "]" : null;
+    case "RH-S06": return "M3DDirichletEta[" + z + "," + s.selected + "]";
+    case "RH-S07": return "M3DZeta[" + z + "," + s.end + "]";
   }
 }
 
@@ -149,7 +196,7 @@ export function createRHStudyReport(state: RHStudyState, result: RHStudyResult) 
 
 function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
   if (state.id === "RH-S01") return valueOf(state.sweep === "base" ? state.a : state.b);
-  if (state.id === "RH-S02") return 40;
+  if (state.id === "RH-S02" || state.id === "RH-S07") return 40;
   return result.rows.some(row => row.key === state.selected) ? state.selected : undefined;
 }
 

@@ -109,7 +109,10 @@ export default function RHStudy({ id, close, command }: {
   const study = RH_STUDIES[state.id];
   const expression = rhStudyExpression(state);
   const real = state.id === "RH-S01", power = state.id === "RH-S02";
-  const partial = state.id === "RH-S04";
+  const convergence = state.id === "RH-S05", eta = state.id === "RH-S06", zeta = state.id === "RH-S07";
+  const partial = state.id === "RH-S04" || convergence || eta;
+  const slice = power || zeta;
+  const discrete = !real && !slice;
   const set = <K extends keyof RHStudyState>(key: K, value: RHStudyState[K]) =>
     setState(current => current[key] === value ? current : { ...current, [key]: value });
   useEffect(() => {
@@ -128,7 +131,7 @@ export default function RHStudy({ id, close, command }: {
     if (real) {
       const key = state.sweep === "base" ? "a" : "b";
       if (rhExactReal(state[key])?.value !== row.x) set(key, String(row.x));
-    } else if (power) {
+    } else if (slice) {
       const key = state.sweep === "base" ? "t" : "sigma";
       set(key, String(rhExactReal(state[key])!.value + row.x));
     } else set("selected", row.key);
@@ -180,17 +183,23 @@ export default function RHStudy({ id, close, command }: {
       </select></label>
     </>}
     {power && <IntegerInput label="Logarithm sheet k" value={state.branch} min={-1000} max={1000} change={v => set("branch", v)} />}
-    {(real || power) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
-      <option value="base">{real ? "Base a" : "Imaginary exponent"}</option>
-      <option value="exponent">{real ? "Exponent b" : "Real exponent"}</option>
+    {(real || slice) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
+      <option value="base">{real ? "Base a" : power ? "Imaginary exponent" : "Vary t"}</option>
+      <option value="exponent">{real ? "Exponent b" : power ? "Real exponent" : "Vary σ"}</option>
     </select></label>}
-    {!real && !power && <>
+    {discrete && <>
       <IntegerInput label="First displayed n" value={state.start} min={partial ? 0 : 1} max={state.end} change={v => set("start", v)} />
       <IntegerInput label="Last computed n" value={state.end} min={state.start} max={RH_MAX_TERMS} change={v => set("end", v)} />
       <IntegerInput label="Selected n" value={state.selected} min={0} max={RH_MAX_TERMS} change={v => { set("selected", v); setPage(null); }} />
       <label><input type="checkbox" checked={state.connect} onChange={e => set("connect", e.target.checked)} /> Connect discrete points</label>
     </>}
-    {(real && state.sweep === "base" || !real && !power) && <label>Horizontal scale
+    {zeta && <IntegerInput label="Continuation work budget" value={state.end} min={1} max={RH_MAX_TERMS} change={v => set("end", v)} />}
+    {convergence && <>
+      <Literal label="Absolute tolerance" literal={state.b} change={v => set("b", v)} />
+      {typeof result?.details["Planned N"] === "number" && result.details["Planning status"] === "BOUNDED" &&
+        <button type="button" onClick={() => set("selected", result.details["Planned N"] as number)}>Select planned N</button>}
+    </>}
+    {(real && state.sweep === "base" || discrete) && <label>Horizontal scale
       <select value={state.display} onChange={e => set("display", e.target.value as RHStudyState["display"])}>
         <option value="linear">Linear</option><option value="log">Logarithmic</option>
       </select></label>}
@@ -214,16 +223,17 @@ export default function RHStudy({ id, close, command }: {
   const stride = Math.max(1, Math.ceil(rows.length / 1200));
   const displayRows = rows.filter((row, i) => i % stride === 0 || i === rows.length - 1 || row.key === probe?.key ||
     row.sample.status !== "ok" || rows[i - 1]?.sample.status !== "ok");
-  const log = state.display === "log" && (real && state.sweep === "base" || !real && !power);
+  const log = state.display === "log" && (real && state.sweep === "base" || discrete);
   const plotted = log ? displayRows.filter(row => row.x > 0) : displayRows;
   const profile = {
-    axis: log ? (real ? "log₁₀ a" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" : power ? "Exponent offset" : "n",
+    axis: log ? (real ? "log₁₀ a" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" :
+      power ? "Exponent offset" : zeta ? state.sweep === "base" ? "t offset" : "σ offset" : "n",
     unit: real ? "aᵇ" : "Complex value",
     x: plotted.map(row => log ? Math.log10(row.x) : row.x),
     series: (real ? ["re"] as const : ["re", "im", "modulus", state.phase === "principal" ? "phase" : "unwrappedPhase"] as const)
       .map((field, i) => ({
         label: ["Re", "Im", "Modulus", "Phase (rad)"][i], color: colors[i],
-        pointsOnly: !real && !power && !state.connect,
+        pointsOnly: discrete && !state.connect,
         values: plotted.map(row => component(row.sample, field)),
       })),
   };
@@ -231,9 +241,19 @@ export default function RHStudy({ id, close, command }: {
     {plotted.length > 0 && <ProfilePlot profile={profile} label="Study components"
       index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />}
     {!real && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
-      connect={power || state.connect && stride === 1} pick={pick} />}
+      connect={slice || state.connect && stride === 1} pick={pick} />}
     {stride > 1 && <small>Plot marks are thinned. The table and export retain every computed index.</small>}
   </div>;
+  const comparison = plotted.length > 0 && (eta || convergence) && <ProfilePlot
+    profile={{ ...profile, unit: eta ? "Real component" : "Convergence evidence",
+      series: eta ? [
+        { label: "Alternating sum Re", color: colors[0], values: plotted.map(row => component(row.sample, "re")) },
+        { label: "Ordinary sum Re", color: colors[1], values: plotted.map(row => component(row.comparison, "re")) },
+      ] : [
+        { label: "Absolute tail bound", color: colors[0], values: plotted.map(row => row.bound ?? null) },
+        { label: "Cancellation ratio", color: colors[1], values: plotted.map(row => row.cancellation ?? null) },
+      ] }} label={eta ? "Ordinary and alternating sums" : "Tail bound and cancellation"}
+    index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const measure = (label: string, value: number | null): readonly [string, ReactNode] => [label, readout(value, 12)];
   const inspector = <>
     {probe ? <Measures values={[
@@ -289,7 +309,7 @@ export default function RHStudy({ id, close, command }: {
     {job.cancelled && <p role="status">Calculation cancelled.</p>}
     {job.error && <p role="alert">{job.error}</p>}
     {result && <>
-      {(step === 0 || state.view === "full") && graph}
+      {(step === 0 || state.view === "full") && <>{graph}{comparison}</>}
       {(step !== 2 || state.view === "full") && inspector}
       {(step === 1 || state.view === "full") && table}
       {(step === 2 || state.view === "full") && report}

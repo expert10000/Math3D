@@ -10,6 +10,7 @@ export type { Complex } from "./complexArithmetic";
 export * from "./rhPowers";
 export * from "./rhDirichlet";
 export * from "./rhStudy";
+export * from "./rhZeta";
 export * from "./complexExpressionEvaluation";
 export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";

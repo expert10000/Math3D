@@ -4,12 +4,15 @@ import type { ScientificValue } from "./languageValues";
 import { C } from "./complexArithmetic";
 import { RH_BINARY_BITS, rhComplexPower, rhRealPower, type RHSample } from "./rhPowers";
 import { rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
+import { rhEta, rhZeta } from "./rhZeta";
 
 export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DRealPower", ["a,b", "2,3", 2]],
   ["M3DComplexPower", ["{a,b},{x,y},k", "{-1,0},{1/2,0},0", 3]],
   ["M3DDirichletTerm", ["n,{sigma,t}", "2,{1,Pi/Log[2]}", 2]],
   ["M3DDirichletPartialSum", ["n,{sigma,t}", "3,{2,0}", 2]],
+  ["M3DDirichletEta", ["{sigma,t},n", "{1,0},100", 2]],
+  ["M3DZeta", ["{sigma,t},budget", "{2,0},100", 2]],
 ]);
 
 export function rhStudyCommand(source: string, signal?: AbortSignal): ScientificValue {
@@ -36,6 +39,16 @@ export function rhStudyCommand(source: string, signal?: AbortSignal): Scientific
   } else if (n.text === "M3DDirichletTerm") {
     sample = rhDirichletTerm(coordinate(a), pair(b));
     data = sample;
+  } else if (n.text === "M3DDirichletEta") {
+    const point = pair(a);
+    const eta = rhEta(point);
+    const partial = rhPartialSums(point, coordinate(b), { alternating: true, signal });
+    data = { ...eta, partialStatus: partial.status, selected: partial.rows.at(-1) ?? null };
+    sample = partial.result;
+  } else if (n.text === "M3DZeta") {
+    const result = rhZeta(pair(a), { budget: coordinate(b), signal });
+    data = result;
+    sample = result.sample;
   } else {
     const result = rhPartialSums(pair(b), coordinate(a), { signal });
     data = { status: result.status, selected: result.rows.at(-1) ?? null, predecessor: result.rows.at(-2) ?? null };
