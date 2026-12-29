@@ -334,3 +334,34 @@
     overflow-x: auto;
   }
 }
+
+/* On short screens the Full controls wrap. Keep the native slot tall
+   enough to draw and let the workspace scroll to the viewer. */
+@media (max-width: 1179px), (max-height: 740px) {
+  [data-testid="module-workspace"]:has(> .native-flow[data-journey]) {
+    scroll-padding-bottom: 106px;
+    overflow-y: auto !important;
+  }
+  .native-flow[data-journey] + div {
+    min-height: 420px !important;
+  }
+  .body-flow.native-flow[data-docked="true"] aside {
+    max-height: min(128px, 18dvh);
+  }
+  .native-flow[data-journey] + div [data-testid="mesh-viewer-controls-strip"] {
+    max-height: 88px;
+  }
+}
+@media (min-width: 880px) and (max-width: 1179px) {
+  .native-flow[data-journey] + div > :is([data-testid="surface-left-panel"], [data-testid="surface-right-panel"]) {
+    max-width: 22% !important;
+    min-width: 0 !important;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 879px) {
+  [data-testid="app-shell"]:has(> [data-testid="module-workspace"] > .native-flow[data-journey]) > [data-testid="workspace-header"] {
+    max-height: 15dvh;
+    overflow-y: auto !important;
+  }
+}
