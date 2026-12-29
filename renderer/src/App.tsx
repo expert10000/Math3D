@@ -12762,6 +12762,7 @@ const App: React.FC = () => {
       : "numerical-derivatives";
   const curveAnalysisWorkspaceRef = useRef(curveAnalysisWorkspaceDocument);
   const curveSceneSourceHistories = useRef(new Map<string, CurveSceneSourceHistory>());
+  const curveSceneSplineHistories = useRef(new Map<string, NonNullable<SplineCurveEditorProps["savedHistory"]>>());
   curveAnalysisWorkspaceRef.current = curveAnalysisWorkspaceDocument;
   const persistCurveKernelDocument = useCallback((document: ReturnType<CurveDocumentAdapter["document"]>) => {
     const workspace = curveAnalysisWorkspaceRef.current;
@@ -85851,6 +85852,7 @@ case "mobius":
     const restoredCurves = workspace.curveWorkspace ? parseCurveAnalysisWorkspace(JSON.stringify(workspace.curveWorkspace.payload)) : createCurveAnalysisWorkspaceDocument({scene:sceneFromNativeDocuments(workspace.entries.filter(entry=>entry.module==="curve").map(entry=>resolved.get(entry.expected.id) as import("@math3d/core").CurveDocument))});
     curveAnalysisWorkspaceRef.current = restoredCurves;
     curveSceneSourceHistories.current.clear();
+    curveSceneSplineHistories.current.clear();
     setCurveImportedSection(null);
     setCurveDerivedPreviewCurve(null);
     curveKernelAdaptersRef.current.clear();
@@ -101329,7 +101331,7 @@ case "mobius":
                               : "Build a polyline, tube, ribbon, or sweep while retaining Curve provenance."}
                       </div>
                     </div>
-                    {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve} histories={curveSceneSourceHistories.current}
+                    {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve} histories={curveSceneSourceHistories.current} splineHistories={curveSceneSplineHistories.current}
                       onChange={next=>{curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);if(next.scene.activeId)setCurveImportedSection(null);}}
                       onProbe={u=>setLinkedCurveProbe(u,"parameter-slider")} onInspectContact={setCurveContact} onInspectSectionArea={setCurveSectionArea}
                       onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}
@@ -101695,6 +101697,7 @@ case "mobius":
                       aria-label={curveReportOpen ? "Curves report and linked viewer" : undefined}
                       style={{ border: "1px solid #dce5f1", borderRadius: 10, overflow: "hidden", minHeight: 280 }}>
                       <CurveViewer
+                        renderingPaused={moduleStudy === "Curves"}
                         otherCurves={sceneOtherCurves} onSelectCurve={id=>setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:id,selectedIds:state.scene.selectedIds.includes(id)?state.scene.selectedIds:[...state.scene.selectedIds,id]}}))}
                         samples={activeSceneCurve?.visible === false ? [] : curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
                         sampleColors={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? undefined : curveColorField?.colors}

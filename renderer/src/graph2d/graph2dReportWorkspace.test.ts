@@ -23,6 +23,45 @@ const snapshot = (): ProjectGraphReport => {
     layout: { title: "Integral study", annotation: "Approximate result", orientation: "portrait", resultIds: [result.id] } };
 };
 describe("Graph Report workspace", () => {
+  it("retains three-function envelope evidence independently of display scales", () => {
+    const base = areaScene("-x");
+    const make = (expression: string) => {
+      const authored = applyGraph2DAuthoring(base, { type: "create", draft: { label: "Third function", expression,
+        domain: { min: -2, max: 2, includeMin: true, includeMax: true },
+        style: { color: "#004466", visible: true, lineWidth: 2, lineStyle: "solid" },
+      } });
+      const document = createGraph2DDocument({ ...authored, stableKey: "envelope" });
+      return { ...document, display: { ...document.display,
+        axes: { ...document.display.axes, axisLabels: { x: "x", y: "y", xUnit: "m", yUnit: "N" } },
+        viewport: { ...document.display.viewport, xMin: .1, xMax: 10, xScale: "log10" as const },
+      } };
+    };
+    const document = make("0.5");
+    const [first, second, third] = document.source.objects;
+    const options = { ...settings, secondObjectId: second.id, thirdObjectId: third.id };
+    const area = computeGraphReport(document, first.id, "area-between", options);
+    expect(area.status).toBe("complete");
+    expect(area.rows[0][0]).toBeCloseTo(2.25, 6);
+    expect(area.publication?.publication.provenance.operation.parameters).toMatchObject({
+      thirdObjectId: third.id, coordinateFrame: "authored Cartesian x and y", xUnit: "m", yUnit: "N",
+    });
+    const inspector = inspectGraph2DFunctionRange(document, { mode: "region", objectId: first.id,
+      secondObjectId: second.id, thirdObjectId: third.id, interval: { min: -1, max: 1 } });
+    if (inspector.mode !== "region" || !inspector.pair) throw Error();
+    expect(inspector.pair.value).toBe(area.rows[0][0]);
+    expect(inspector.pair.comparison.unresolved).toEqual([]);
+    for (const x of [-.5, 0, .5]) expect(inspector.pair.comparison.envelopeChanges?.some(b => b.min <= x && x <= b.max)).toBe(true);
+    const report = { ...snapshot(), source: document.identity, settings: options,
+      plan: { scope: "selected" as const, objectIds: [first.id], operations: ["area-between" as const] },
+      results: [area], layout: { ...snapshot().layout, resultIds: [area.id] } };
+    expect(parseProjectGraphReport(JSON.parse(JSON.stringify(report))).results[0].rows).toEqual(area.rows);
+    const pole = computeGraphReport(make("1/(x-0.123)"), first.id, "area-between", options);
+    expect(pole).toMatchObject({ status: "incomplete", rows: [[null, null, -1, 1, expect.any(Number)]] });
+    const exhausted = computeGraphReport(document, first.id, "area-between", { ...options, maxEvaluations: 32 });
+    expect(exhausted.rows[0][0]).toBeNull();
+    expect(exhausted.rows[0][4]).toBeLessThanOrEqual(32);
+  });
+
   it("measures absolute area between functions independently of source order and viewport", () => {
     const document = areaScene(), [first, second] = document.source.objects;
     const run = (doc: typeof document, objectId: string, secondObjectId: string) =>

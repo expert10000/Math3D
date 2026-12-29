@@ -16,16 +16,19 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
   document: Graph2DDocument;
   objectId: string;
   secondObjectId: string;
+  thirdObjectId?: string;
   requested: { min: number; max: number };
   interval: { min: number; max: number };
   tolerance: number;
   maxEvaluations: number;
 }) {
-  const { document, objectId, secondObjectId, requested, interval, tolerance, maxEvaluations } = input;
-  const first = graph2DCalculusSource(document, objectId), second = graph2DCalculusSource(document, secondObjectId);
+  const { document, objectId, secondObjectId, thirdObjectId, requested, interval, tolerance, maxEvaluations } = input;
   if (objectId === secondObjectId) throw new TypeError("Choose two distinct explicit functions.");
-  const width = validateGraph2DCalculusInterval(interval, first.object.domain);
-  validateGraph2DCalculusInterval(interval, second.object.domain);
+  const ids = thirdObjectId ? [objectId, secondObjectId, thirdObjectId] : [objectId, secondObjectId];
+  if (new Set(ids).size !== ids.length) throw new TypeError("Choose distinct functions for the envelope.");
+  const sources = ids.map(id => graph2DCalculusSource(document, id));
+  for (const { object } of sources) validateGraph2DCalculusInterval(interval, object.domain);
+  const width = interval.max - interval.min;
   validateGraph2DCalculusTolerance(tolerance);
   if (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1 || maxEvaluations > GRAPH2D_INTEGRAL_MAX_EVALUATIONS)
     throw new RangeError("Choose 1–12000 function evaluations.");
@@ -33,21 +36,31 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
   const started = Date.now(), diagnostics: AnalysisDiagnostic[] = [];
   const source: ScientificSourceGeneration = { documentId: document.identity.id, revision: document.identity.revision,
     structuralHash: document.identity.structuralHash, generation: document.identity.revision };
-  const parameters = { objectId, secondObjectId, requested, interval, tolerance, maxEvaluations,
+  const version = thirdObjectId ? "3" : VERSION;
+  const units = document.display.axes.axisLabels;
+  const parameters = { objectId, secondObjectId, ...(thirdObjectId && { thirdObjectId,
+    coordinateFrame: "authored Cartesian x and y", xUnit: units?.xUnit || null, yUnit: units?.yUnit || null }),
+    requested, interval, tolerance, maxEvaluations,
     baseCells: CELLS, gridShift: GRID_SHIFT, budgetUnit: "individual function evaluations" };
-  const resultId = "graph2d.area-between." + structuralHash({ source, parameters, version: VERSION }).slice(7);
-  const excludes = (x: number) => [first, second].some(({ object: { domain } }) =>
+  const resultId = "graph2d.area-between." + structuralHash({ source, parameters, version }).slice(7);
+  const excludes = (x: number) => sources.some(({ object: { domain } }) =>
     x === domain.min && !domain.includeMin || x === domain.max && !domain.includeMax);
   const openEndpoint = excludes(interval.min) || excludes(interval.max);
   const samples = new Map<number, number | null>();
+  const envelopeSamples = new Map<number, { lower: number; upper: number }>();
   let evaluations = 0, budgetReached = false, domainIssue = openEndpoint;
   const differenceAt = (x: number) => {
     const cached = samples.get(x);
     if (cached !== undefined) return cached;
-    if (evaluations + 2 > maxEvaluations) { budgetReached = true; return null; }
-    evaluations += 2;
-    const a = first.at(x), b = second.at(x);
-    const difference = a === null || b === null ? NaN : a - b;
+    if (evaluations + sources.length > maxEvaluations) { budgetReached = true; return null; }
+    evaluations += sources.length;
+    const values = sources.map(entry => entry.at(x) ?? NaN);
+    let difference = values[0] - values[1];
+    if (thirdObjectId) {
+      const lower = Math.min(...values), upper = Math.max(...values);
+      difference = upper - lower;
+      if (Number.isFinite(difference)) envelopeSamples.set(x, { lower: values.indexOf(lower), upper: values.indexOf(upper) });
+    }
     const value = Number.isFinite(difference) ? difference : null;
     if (value === null) domainIssue = true;
     samples.set(x, value);
@@ -68,7 +81,7 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
     for (let i = 1; i < grid.length; i++) {
       const left = grid[i - 1]!, right = grid[i]!, middle = left + (right - left) / 2;
       if (!(left < middle && middle < right)) return null;
-      if ([first, second].some(entry => graph2DExpressionPossibleDomainBoundary(
+      if (sources.some(entry => graph2DExpressionPossibleDomainBoundary(
         entry.object.expression.ast, [left, right], entry.variables))) {
         domainIssue = true;
         return null;
@@ -93,14 +106,14 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
   const errorEstimate = status === "complete" ? candidateError : null;
   if (status === "incomplete") {
     const issue = openEndpoint
-      ? { code: "excluded-endpoint", message: "An effective endpoint is excluded by an authored domain. Choose bounds inside both domains." }
+      ? { code: "excluded-endpoint", message: "An effective endpoint is excluded by an authored domain. Choose bounds inside the common domain." }
       : domainIssue ? { code: "domain-boundary", message: "An undefined value or possible domain boundary interrupted the measurement." }
       : budgetReached ? { code: "evaluation-limit", message: `The shared evaluation budget was exhausted after ${evaluations} function evaluations.` }
       : { code: "quadrature-unresolved", message: "Quadrature did not resolve or the two sample grids disagreed beyond tolerance." };
     diagnostics.push({ ...issue, severity: "warning" });
   }
   // Reuse cached signed heights. Both passes debit the same evaluation budget.
-  const forward=value===null?null:integrate(0,true);
+  const forward=value===null||thirdObjectId?null:integrate(0,true);
   const check=forward?integrate(GRID_SHIFT,true):null;
   const signedError=forward&&check?Math.max(forward.error,check.error+Math.abs(check.value-forward.value)):Infinity;
   const signed=forward&&signedError<=tolerance?forward.value:null;
@@ -110,7 +123,7 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
         errorEstimate: signedError / 2 + errorEstimate! / 2 }
     : null;
   const splits:number[]=[];
-  if(value!==null){
+  if(value!==null&&!thirdObjectId){
     const points=[...samples.entries()].sort(([a],[b])=>a-b);
     for(let i=1;i<points.length&&splits.length<64;i++){
       const [x,y]=points[i]!,[a,b]=points[i-1]!;
@@ -123,15 +136,25 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
       else if(y===0&&b!==0&&x<interval.max)splits.push(x);
     }
   }
+  const changes: { min: number; max: number }[] = [];
+  if (thirdObjectId && value !== null) {
+    const samples = [...envelopeSamples].sort(([a], [b]) => a - b);
+    for (let i = 1; i < samples.length && changes.length < 64; i++) {
+      const [min, a] = samples[i - 1], [max, b] = samples[i];
+      if (a.lower !== b.lower || a.upper !== b.upper) changes.push({ min, max });
+    }
+  }
   const comparison={requested,interval,includeMin:!excludes(interval.min),includeMax:!excludes(interval.max),
     objectId,secondObjectId,signed,signedError:signed===null?null:signedError,sides,splits,maxEvaluations,
-    unresolved:value===null||signed===null?[interval]:[]};
+    ...(thirdObjectId && { thirdObjectId, envelopeChanges: changes }),
+    unresolved:value===null||(!thirdObjectId&&signed===null)?[interval]:[]};
   const publication = createAnalysisResultEnvelope({ resultId, status: status === "complete" ? "numerical" : "heuristic",
-    provenance: { source, operation: { type: "graph2d.area-between", algorithm: METHOD, algorithmVersion: VERSION, parameters },
+    provenance: { source, operation: { type: "graph2d.area-between", algorithm: METHOD, algorithmVersion: version, parameters },
       numericContext: { precision: { binaryBits: 53 }, tolerance: { absolute: tolerance } },
-      engine: { name: "math3d-core", version: VERSION }, elapsedMs: Math.max(0, Date.now() - started) },
+      engine: { name: "math3d-core", version }, elapsedMs: Math.max(0, Date.now() - started) },
     summary: { comparison, requested, interval, status, value, errorEstimate, evaluations, gridDiscrepancy: discrepancy },
-    warnings: ["Area integrates the absolute vertical gap on the common authored x interval.",
+    warnings: [thirdObjectId ? "Envelope area integrates the highest minus lowest authored ordinate. Display scales do not change the result." :
+      "Area integrates the absolute vertical gap on the common authored x interval.",
       "Quadrature agreement estimates error. Finite sampling can miss narrow features."],
     diagnostics, artifacts: [] });
   return { status, value, errorEstimate, evaluations, diagnostics, publication,comparison };

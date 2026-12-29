@@ -12124,6 +12124,13 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
                     <div>
                       <strong>{meshSelectedScientificFields.target.kind}</strong> · vertices {meshSelectedScientificFields.vertexIndices.join(", ") || "n/a"}
                     </div>
+                    {meshSelectedScientificFields.faceCurvature && <div>
+                      <strong>Qualified face curvature</strong>{" · "}
+                      {meshSelectedScientificFields.faceCurvature.value ? <>
+                        Mean |H| {meshSelectedScientificFields.faceCurvature.value.meanAbsoluteH.toPrecision(6)} {meshSelectedScientificFields.faceCurvature.qualification.meanAbsoluteHUnit}
+                        {" · "}Mean K {meshSelectedScientificFields.faceCurvature.value.meanK.toPrecision(6)} {meshSelectedScientificFields.faceCurvature.qualification.meanKUnit}
+                      </> : "Withheld for this neighborhood"}
+                    </div>}
                     <details open>
                       <summary style={{ cursor: "pointer", fontWeight: 850 }}>Scalar fields · {meshSelectedScientificFields.scalars.length}</summary>
                       <div style={{ display: "grid", gap: 3, paddingTop: 5 }}>

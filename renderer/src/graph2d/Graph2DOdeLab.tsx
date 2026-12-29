@@ -85,7 +85,9 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
   const [tolerance, setTolerance] = useState("0.0001");
   const [direction, setDirection] = useState<Graph2DTimeOdeEventDirection>("both");
   const [budget, setBudget] = useState(12000);
-  const [settings, setSettings] = useState({ tolerance: 1e-4, level: .5, direction: "both" as Graph2DTimeOdeEventDirection, maxEvaluations: 12000 });
+  const [eventLimit, setEventLimit] = useState(32);
+  const [settings, setSettings] = useState({ tolerance: 1e-4, level: .5, direction: "both" as Graph2DTimeOdeEventDirection,
+    maxEvaluations: 12000, maxEvents: 32 });
   const [response, setResponse] = useState<{ key: string; reply: OdeLabReply } | null>(null);
   const [cancelledKey, setCancelledKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -143,7 +145,7 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
         }
         cancelCurrent.current();
         setLocalError(""); setCancelledKey(null); setResponse(null);
-        setSettings({ tolerance: nextTolerance, level: nextLevel, direction, maxEvaluations: budget });
+        setSettings({ tolerance: nextTolerance, level: nextLevel, direction, maxEvaluations: budget, maxEvents: eventLimit });
         setAttempt(value => value + 1);
       }}>
         <label>Tolerance<input type="number" step="any" value={tolerance} onChange={event => setTolerance(event.currentTarget.value)} /></label>
@@ -153,6 +155,9 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
         </select></label>
         <label>Evaluation budget<select value={budget} onChange={event => setBudget(Number(event.currentTarget.value))}>
           <option value={512}>512</option><option value={2048}>2,048</option><option value={12000}>12,000</option>
+        </select></label>
+        <label>Maximum events<select value={eventLimit} onChange={event => setEventLimit(Number(event.currentTarget.value))}>
+          {[1, 8, 32].map(limit => <option key={limit}>{limit}</option>)}
         </select></label>
         <button type="submit">Run analysis</button>
       </form>

@@ -13,7 +13,8 @@ import { meshHomology } from "./meshHomology";
 import { booleanSolid, solidOperations } from "./solidBoolean";
 import { checkSolid } from "./solidValidity";
 import { diagnoseMeshGeometry, diagnoseMeshGeometryAdvanced } from "./meshGeometry";
-import { closedMeshVolume } from "./closedMesh";
+import { closedMeshVolume, meshInput } from "./closedMesh";
+import { computeMeshDifferentialGeometry, estimateMeshFaceCurvature, MESH_FACE_CURVATURE_QUALIFICATION } from "./meshDifferentialGeometry";
 import { createCurveMeshFaceStationLookup, CURVE_MESH_FACE_STATION_METHOD, type CurveMeshStationRun } from "./curveMeshFaceStations";
 import { adaptiveVolume } from "./adaptiveVolume";
 import { sectionProfile, sectionVolume } from "./sectionVolume";
@@ -28,6 +29,8 @@ export const planeCommands = new Map<string, [string, string, number, string]>([
     "Distinct stored Curve parameters of the three zero-based face vertices. Each run is {firstVertex,parameter}. No interpolation or source verification."]],
   ["M3DMeshTopology", ["positions,indices","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}",2,"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."]],
   ["M3DMeshCurvature", ["positions,indices","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3}",2,"Barycentric area, interior Gaussian and mean magnitude, boundary turning in radians."]],
+  ["M3DMeshFaceCurvature", ["positions,indices,face", "{0,0,0,1,0,0,0,1,0},{0,1,2},0", 3,
+    "Viewer-compatible mean absolute H and mean K at a zero-based indexed triangle. Unreliable faces are withheld."]],
   ["M3DMeshHeat", ["positions,indices,{vertex,time}","{0,0,0,1,0,0,0,1,0,0,0,1},{0,2,1,0,1,3,1,2,3,2,0,3},{0,0.25}",3,"Mass-normalized cotangent eigenmodes and unit heat impulse with zero normal flux."]],
   ["M3DMeshPath", ["positions,indices,{source,target}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}",3,"Shortest distance along triangle edges in mesh units, with straight chord and unreachable vertices."]],
   ["M3DMeshHarmonic", ["positions,indices,{zeroPin,unitPin}","{0,0,0,1,0,0,0,1,0},{0,1,2},{1,2}",3,"Cotangent harmonic potential with zero and unit pins, natural boundary and integrated vertex flux."]],
@@ -155,7 +158,7 @@ export function planeCommand(source: string, signal?: AbortSignal) {
       { min: bounds[0], max: bounds[1] })(ordinal);
     return { method: CURVE_MESH_FACE_STATION_METHOD, face: ordinal, stations };
   }
-  const meshStudies = ["M3DMeshMirror","M3DMeshExtract","M3DMeshSplit","M3DMeshBands","M3DMeshAreaProfile","M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshTopology"];
+  const meshStudies = ["M3DMeshMirror","M3DMeshExtract","M3DMeshSplit","M3DMeshBands","M3DMeshAreaProfile","M3DMeshContour","M3DMeshDistance","M3DMeshHarmonic","M3DMeshPath","M3DMeshHeat","M3DMeshCurvature","M3DMeshFaceCurvature","M3DMeshTopology"];
   if(meshStudies.includes(n.text)){
     if(root.args.length!==1||n.kind!=="call"||n.args.length!==planeCommands.get(n.text)![2])throw Error("Expected indexed mesh study arguments");
     const list=(a:SyntaxNode)=>{
@@ -164,6 +167,17 @@ export function planeCommand(source: string, signal?: AbortSignal) {
     };
     const input={positions:list(n.args[0]),indices:list(n.args[1])};
     if(n.text==="M3DMeshCurvature")return discreteSurface(input,signal);
+    if (n.text === "M3DMeshFaceCurvature") {
+      const { positions, indices } = meshInput(input);
+      const selector = n.args[2];
+      const face = constant(tokens.filter(t => t.start >= selector.span.start && t.end <= selector.span.end).map(t => t.text));
+      if (!Number.isSafeInteger(face) || face < 0 || face >= indices.length / 3) throw Error("Choose an existing zero-based face index.");
+      signal?.throwIfAborted();
+      const vertices = indices.slice(3 * face, 3 * face + 3);
+      const field = computeMeshDifferentialGeometry({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) });
+      const curvature = field && estimateMeshFaceCurvature(field, vertices);
+      return { face, vertices, curvature, status: curvature ? "numerical" : "withheld", qualification: MESH_FACE_CURVATURE_QUALIFICATION };
+    }
     if(n.text==="M3DMeshHeat")return meshHeat(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshPath")return meshPath(input,list(n.args[2]),signal);
     if(n.text==="M3DMeshHarmonic")return meshHarmonic(input,list(n.args[2]),signal);

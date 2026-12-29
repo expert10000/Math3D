@@ -139,7 +139,7 @@ export function inspectGraph2DFunctionPoint(document: Graph2DDocument, objectId:
 }
 
 export type Graph2DFunctionPointInspection = NonNullable<ReturnType<typeof inspectGraph2DFunctionPoint>>;
-export type Graph2DFunctionRangeRequest = Readonly<{ objectId: string; secondObjectId?:string } & (
+export type Graph2DFunctionRangeRequest = Readonly<{ objectId: string; secondObjectId?: string; thirdObjectId?: string } & (
   { mode: "global" } | { mode: "interval" | "region"; interval: Interval }
 )>;
 
@@ -158,8 +158,12 @@ export function inspectGraph2DFunctionRange(document: Graph2DDocument, request: 
     if(request.secondObjectId){
       const other=document.source.objects.find(o=>o.id===request.secondObjectId);
       if(other?.kind!=="explicit-cartesian")throw Error("Choose a second function.");
-      const overlap={min:Math.max(min,other.domain.min),max:Math.min(max,other.domain.max)};
-      const pair=analyzeGraph2DAreaBetweenFunctions({...input,interval:overlap,requested:interval,secondObjectId:other.id,tolerance:1e-6,maxEvaluations:12000});
+      const third = document.source.objects.find(o => o.id === request.thirdObjectId);
+      if (request.thirdObjectId && third?.kind !== "explicit-cartesian") throw Error("Choose a third function.");
+      const domains = [other.domain, ...(third?.kind === "explicit-cartesian" ? [third.domain] : [])];
+      const overlap = { min: Math.max(min, ...domains.map(domain => domain.min)), max: Math.min(max, ...domains.map(domain => domain.max)) };
+      const pair=analyzeGraph2DAreaBetweenFunctions({...input,interval:overlap,requested:interval,secondObjectId:other.id,
+        thirdObjectId:request.thirdObjectId,tolerance:1e-6,maxEvaluations:12000});
       return {mode,interval:overlap,pair,area:null,signedArea:null} as const;
     }
     return { mode, interval, pair:null, area: analyzeGraph2DIntegral({ ...input, mode: "absolute" }),

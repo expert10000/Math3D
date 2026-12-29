@@ -32,6 +32,7 @@ export type CurveViewerProps = {
   showBinormal?: boolean;
   frameScale?: number;
   resetToken?: number;
+  renderingPaused?: boolean;
   showCurve?: boolean;
   showSamples?: boolean;
   showAxes?: boolean;
@@ -214,6 +215,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   showBinormal = true,
   frameScale = 0.5,
   resetToken = 0,
+  renderingPaused = false,
   showCurve = true,
   showSamples = false,
   showAxes = true,
@@ -246,6 +248,8 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   useEffect(() => { onSelectSampleRef.current = onSelectSample; }, [onSelectSample]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const renderResources = useRef<{ renderer: THREE.WebGLRenderer; materials: ReturnType<typeof createCurveMaterials> } | null>(null);
+  const invalidateView = useRef<(() => void) | null>(null);
+  const paused = useRef(renderingPaused);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const fitSceneRef = useRef<(() => void) | null>(null);
@@ -283,6 +287,11 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     setViewMode("free");
     setOrbitLocked(false);
   }, [resetToken]);
+
+  useEffect(() => {
+    paused.current = renderingPaused;
+    if (!renderingPaused) invalidateView.current?.();
+  }, [renderingPaused]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -563,12 +572,19 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     renderer.domElement.addEventListener("click", handleClick);
 
     let animationFrame = 0;
-    const renderLoop = () => {
-      animationFrame = window.requestAnimationFrame(renderLoop);
-      controls.update();
-      renderer.render(scene, camera);
+    const invalidate = () => {
+      if (animationFrame || paused.current) return;
+      animationFrame = window.requestAnimationFrame(() => {
+        animationFrame = 0;
+        if (paused.current) return;
+        controls.update();
+        renderer.render(scene, camera);
+      });
     };
-    renderLoop();
+    invalidateView.current = invalidate;
+    // Damping schedules the next frame through the controls' change event.
+    controls.addEventListener("change", invalidate);
+    invalidate();
 
     const currentSize = renderer.getSize(new THREE.Vector2());
     const resize = () => {
@@ -579,6 +595,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       renderer.setSize(nextWidth, nextHeight);
       camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
+      invalidate();
     };
     resize();
     const resizeObserver = new ResizeObserver(resize);
@@ -593,10 +610,12 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     return () => {
       host.removeEventListener("math3d:capture-curve-report", capture);
       window.cancelAnimationFrame(animationFrame);
+      if (invalidateView.current === invalidate) invalidateView.current = null;
       resizeObserver.disconnect();
       disposeTouchGestures();
       renderer.domElement.removeEventListener("click", handleClick);
       controls.removeEventListener("start", handleControlsStart);
+      controls.removeEventListener("change", invalidate);
       if (cameraRef.current === camera) cameraRef.current = null;
       if (controlsRef.current === controls) controlsRef.current = null;
       fitSceneRef.current = null;
@@ -636,16 +655,19 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
 
   useEffect(() => {
     probeOverlay.current?.update({ glyph: probeGlyph, circle: osculatingCircle });
+    invalidateView.current?.();
   }, [probeGlyph, osculatingCircle]);
 
   useEffect(() => {
     // Keep the current camera when the user selects a different candidate.
     if (contactGroup.current) drawContact(contactGroup.current, contact, frameScale);
+    invalidateView.current?.();
     if (!contact) setContactViewControls(false);
   }, [contact, frameScale]);
 
   useEffect(() => {
     if (sectionFillGroup.current) drawSectionFill(sectionFillGroup.current, sectionFill);
+    invalidateView.current?.();
   }, [sectionFill]);
 
   return (

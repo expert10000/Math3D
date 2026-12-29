@@ -77,23 +77,40 @@ export function selection(data: PatchInspection, face: number, ring: boolean) {
 
 // Split selected triangles into four, and split every adjacent triangle on
 // precisely the shared marked edges. No hanging nodes at the patch boundary.
-export function refine(data: PatchInspection, face: number | "all", ring: boolean) {
+export function refine(data: PatchInspection, face: number | "all", ring: boolean, splitAbove?: number) {
   if (data.degenerate || data.nonmanifold || data.winding)
     throw Error("Repair degenerate faces, winding or non-manifold edges before refining.");
   const patch = face === "all" ? data.faces.map((_, i) => i) : selection(data, face, ring);
+  if (splitAbove !== undefined && (!Number.isFinite(splitAbove) || splitAbove <= 0))
+    throw Error("Enter a positive edge length in scene units.");
   const inputUVs = vertexUVs(data.mesh);
   const uvs = inputUVs && Array.from(inputUVs);
+  const sourceNormals = splitAbove === undefined ? null : data.mesh.normals;
+  if (sourceNormals && (sourceNormals.length !== data.mesh.positions.length || !sourceNormals.every(Number.isFinite)))
+    throw Error("The mesh needs one finite normal tuple per vertex.");
+  const normals = sourceNormals && Array.from(sourceNormals);
   const points = Array.from(data.mesh.positions),
     mid = new Map<string, number>(),
     triangles: number[] = [],
     parents: number[] = [];
-  const marked = new Set(patch.flatMap(i => data.physicalEdges[i]));
+  const marked = new Set<string>();
+  for (const i of patch) {
+    data.physicalEdges[i].forEach((edge, corner) => {
+      const a = 3 * data.faces[i][corner], b = 3 * data.faces[i][(corner + 1) % 3];
+      if (splitAbove === undefined || Math.hypot(points[a] - points[b], points[a + 1] - points[b + 1], points[a + 2] - points[b + 2]) > splitAbove)
+        marked.add(edge);
+    });
+  }
+  if (!marked.size) throw Error("No edge in the selected patch exceeds the split length.");
   function midpoint(a: number, b: number) {
     const edge = key(a, b);
     const existing = mid.get(edge);
     if (existing !== undefined) return existing;
     const index = points.length / 3;
-    for (let d = 0; d < 3; d++) points.push((points[3 * a + d] + points[3 * b + d]) / 2);
+    for (let d = 0; d < 3; d++) {
+      points.push((points[3 * a + d] + points[3 * b + d]) / 2);
+      if (normals) normals.push((normals[3 * a + d] + normals[3 * b + d]) / 2);
+    }
     if (uvs) uvs.push((uvs[2 * a] + uvs[2 * b]) / 2, (uvs[2 * a + 1] + uvs[2 * b + 1]) / 2);
     mid.set(edge, index);
     return index;
@@ -101,7 +118,7 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
   // Keep the existing midpoint order for saved previews and add chart copies as needed.
   for (const i of patch) {
     const t = data.faces[i];
-    t.forEach((a, j) => midpoint(a, t[(j + 1) % 3]));
+    t.forEach((a, j) => { if (marked.has(data.physicalEdges[i][j])) midpoint(a, t[(j + 1) % 3]); });
   }
   data.faces.forEach((t, i) => {
     function add(a: number, b: number, c: number) {
@@ -138,13 +155,14 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
     add(a, u, v);
     add(a, v, c);
   });
-  const mesh = computeVertexNormals({
+  const output = {
     positions: Float32Array.from(points),
     indices: Uint32Array.from(triangles),
     uvs: uvs && Float32Array.from(uvs),
     source: data.mesh.source,
     label: data.mesh.label + " · refined",
-  });
+  };
+  const mesh = normals ? { ...output, normals: Float32Array.from(normals) } : computeVertexNormals(output);
   const inspection = inspectPatch(mesh, data.joinSeams);
   if (inspection.degenerate || inspection.nonmanifold || inspection.winding)
     throw Error("Resolution is insufficient for this split.");
