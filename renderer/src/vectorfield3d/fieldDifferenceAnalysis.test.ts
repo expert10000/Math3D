@@ -15,6 +15,8 @@ it("counts strict exceedance, conserves bins and produces a decreasing sensitivi
 it("uses B as reference and vector norms for dimensionless errors", () => {
   const a = [3, 0, 0], b = [0, 4, 0], z = [0, 0, 0];
   expect(errorSample("absolute", -3, a, b)).toBe(3);
+  expect(errorSample("vector", -3, a, b)).toBe(5);
+  expect(errorSample("vector", 0, a, b)).toBe(5);
   expect(errorSample("relative", -3, a, b)).toBe(1.25);
   expect(errorSample("normalized", 0, a, b)).toBeCloseTo(5 / 7, 14);
   expect(errorSample("normalized", 0, a, z)).toBe(1);

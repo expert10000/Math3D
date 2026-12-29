@@ -53,5 +53,5 @@ export function verifiedVectorFieldSampler(document: VectorField3DDocument,
     const vector = [valueAt(0), valueAt(1), valueAt(2)];
     return vector.every(value => value !== null) ? vector as [number, number, number] : null;
   };
-  return { sample, shape, unit: field.componentUnits[0] };
+  return { sample, shape, axes, unit: field.componentUnits[0] };
 }

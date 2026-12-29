@@ -269,6 +269,7 @@ export * from "./temporalSurfaceIdentity";
 export * from "./projectTensorGlyphs";
 export * from "./projectPoincareGraph";
 export * from "./vectorField3DComparison";
+export * from "./fieldRegionStudy";
 export * from "./derivedFieldDocument";
 export * from "./advancedTensorMeasures";
 export * from "./derivedFieldEvaluation";
