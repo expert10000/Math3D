@@ -87,3 +87,56 @@ test("Body analysis uses the live Mesh adapter, forks and resumes in a saved Geo
   await expect(flow).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("Construction Journey preserves the plane intersection, mirror side and measured volume", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const id = (key: string) => page.getByTestId(key);
+  await id("workspace-nav-geometry").click();
+  await id("geometry-viewer-box-study").click();
+  const strip = id("study-strip");
+  await strip.getByText("Start Journey").click();
+  await id("geometry-box-study").getByLabel("Width").fill("2");
+  await strip.getByRole("button", { name: "Split", exact: true }).click();
+  await id("study-next").click();
+  const panel = id("geometry-viewport-split-panel");
+  await expect(panel).toHaveAttribute("data-construction-dock", "true");
+  await panel.getByRole("button", { name: "¼" }).click();
+  await panel.getByLabel("Half to mirror").selectOption("negative");
+  await strip.getByText("Guided").click();
+  await expect(panel.getByLabel("Half to mirror")).toHaveValue("negative");
+  await page.screenshot({ path: info.outputPath("intersection.png") });
+  await id("study-next").click();
+  await strip.getByText("Native", { exact: true }).click();
+  await id("study-next").click();
+  await expect(id("geometry-body-volume")).toContainText("0.6");
+  await id("study-next").click();
+  await id("study-next").click();
+  await expect(id("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").first())
+    .toHaveAttribute("data-rendered-mesh-count", "1");
+});
+
+test("Calculus Journey compares a pole without replacing the working model", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-graphs").click();
+  await page.getByTestId("open-module-study").click();
+  const study = page.getByTestId("module-study");
+  await study.getByLabel("Function model").selectOption("cubic");
+  await study.getByText("Start calculus Journey").click();
+  await study.getByLabel("Probe x value").fill("1");
+  const next = study.getByTestId("study-next");
+  await next.click();
+  await expect(study).toContainText("First derivative");
+  await next.click();
+  await expect(study).toContainText(/Signed integral0/);
+  await study.getByLabel("Integrate |f|").check();
+  await expect(study.getByText("Absolute area", { exact: true })).toBeVisible();
+  await next.click();
+  await expect(study).toContainText("Integral unresolved");
+  await page.screenshot({ path: info.outputPath("pole.png") });
+  await study.getByRole("navigation", { name: "Graph study steps" }).getByText("Integral").click();
+  await expect(study.getByLabel("Function model")).toHaveValue("cubic");
+  await expect(study.getByLabel("Probe x value")).toHaveValue("1");
+  await expect(study.getByText("Absolute area", { exact: true })).toBeVisible();
+});
