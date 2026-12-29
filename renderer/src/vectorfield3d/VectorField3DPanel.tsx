@@ -3164,6 +3164,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         data-testid="vector-field3d-viewer-error">{error}</div>}
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
         document={document} baseline={baseline} project={project}
+        onRegionChange={setOverlayRegion}
         camera={{ zoom: workspace.viewZoom[plane], center: workspace.viewCenter[plane],
           onZoomChange: zoom => setViewZoom(plane, zoom), onCenterChange: center => setViewCenter(plane, center) }}
         onProbeSelect={point => void selectProbe(point)}

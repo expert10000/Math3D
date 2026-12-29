@@ -55,6 +55,16 @@ test("native Field Explorer configures, probes, pins, compares and cold-reopens 
     await comparison.getByRole("button", { name: "Save comparison in Project" }).click();
     await expect(comparison).toContainText("Saved comparisons (1)");
     const pair = explorer.getByRole("region", { name: "Linked A/B field views" });
+    await explorer.getByRole("button", { name: "A / B / Δ" }).click();
+    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await pair.getByRole("button", { name: "Select rectangle" }).click();
+    await pair.locator('[data-difference-cell="0-0"]').click();
+    await pair.locator('[data-difference-cell="2-2"]').click();
+    await expect(pair.getByTestId("fex-statistics")).toContainText("Valid 9 ");
+    await expect(pair.locator('[data-exceeds=true]')).toHaveCount(9);
+    await pair.getByLabel("Error measure").selectOption("relative");
+    await pair.getByLabel("Threshold (1)").fill("2");
+    await expect(pair.locator('[data-exceeds=true]')).toHaveCount(0);
     const live = pair.getByRole("region", { name: "Live field A" });
     await live.getByRole("img", { name: /^magnitude map/ }).locator('rect[style*="crosshair"]').nth(100).click();
     await expect(pair.getByRole("region", { name: "Line profile through probe" })).toHaveCount(2);
@@ -79,6 +89,8 @@ test("native Field Explorer configures, probes, pins, compares and cold-reopens 
     app = await launchSurfaceApp({}, profileDir); page = app.page;
     await openLastSavedProject(page);
     explorer = await openExplorer(page);
+    await expect(explorer.getByLabel("Threshold (1)")).toHaveValue("2");
+    await expect(explorer.getByTestId("fex-statistics")).toContainText("Valid 9 ");
     const reopenedComparison = explorer.getByTestId("gf18-field-comparison");
     await expect(reopenedComparison.getByLabel("Second saved field")).toHaveValue(pin.id);
     await expect(reopenedComparison.getByLabel("Points per axis")).toHaveValue("5");

@@ -1,8 +1,10 @@
 import type { VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
+import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 import { slicePlot } from "./sliceSeedPlacement";
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1 }: {
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis }: {
+  analysis?: ReturnType<typeof analyzeDifference> | null;
   zoom?: number; center?: readonly [number, number]; opacity?: number;
   document: VectorField3DDocument; slice: FieldExplorerDifferenceSlice;
   probe: readonly [number, number, number] | null; clipBounds: VectorField3DClipBounds;
@@ -57,12 +59,16 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
         {slice.values.map((value, index) => {
           const x = Math.floor(index / slice.shape[1]), y = index % slice.shape[1];
           const point = pointAt(x, y), outside = clipped(point);
-          return <rect key={index} data-difference-cell={`${x}-${y}`} data-value={value}
+          const cell = analysis?.cells[index];
+          return <rect key={index} data-exceeds={cell?.exceeds}
+            stroke={cell?.exceeds ? "#111827" : undefined} strokeWidth={Math.min(1.6, dx / 4, dy / 4)}
+            data-difference-cell={`${x}-${y}`} data-value={value}
             x={left + x * dx} y={top + (slice.shape[1] - 1 - y) * dy}
-            width={dx + .3} height={dy + .3} fill={color(value)} opacity={opacity * (outside ? .2 : 1)}
+            width={dx + .3} height={dy + .3} fill={color(value)} opacity={opacity * (outside || analysis && !cell ? .2 : 1)}
             style={{ cursor: outside ? "default" : "crosshair" }} onClick={() => select(x, y)}>
             <title>{point.map((v, i) => `${document.source.axes[i]!.label}=${v} ${document.source.axes[i]!.unit}`).join(", ")};
-              {" "}{title} = {value.toPrecision(6)} {slice.unit}</title>
+              {" "}{title} = {value.toPrecision(6)} {slice.unit}
+              {cell && ` · error ${cell.error?.toPrecision(6) ?? "undefined"} ${analysis?.unit}`}</title>
           </rect>;
         })}
         {hasProbe && <g data-testid="field-difference-probe" stroke="#fde047" strokeWidth="2" pointerEvents="none">

@@ -4,7 +4,7 @@ import type { FieldExplorerDifferenceSettings, VectorField3DSliceArtifact } from
 export function fieldExplorerDifferenceSlice(a: VectorField3DSliceArtifact,
   b: VectorField3DSliceArtifact, channel: FieldExplorerDifferenceSettings["channel"]) {
   if (a.normalAxis !== b.normalAxis || a.fixedCoordinate !== b.fixedCoordinate ||
-      a.unit !== b.unit || JSON.stringify(a.coordinates) !== JSON.stringify(b.coordinates) ||
+      a.fixedUnit !== b.fixedUnit || a.unit !== b.unit || JSON.stringify(a.coordinates) !== JSON.stringify(b.coordinates) ||
       JSON.stringify(a.planeAxes) !== JSON.stringify(b.planeAxes) ||
       JSON.stringify(a.shape) !== JSON.stringify(b.shape))
     throw new TypeError("Difference views require matching physical planes, sample lattices and units.");
@@ -13,7 +13,7 @@ export function fieldExplorerDifferenceSlice(a: VectorField3DSliceArtifact,
     throw new TypeError("Difference values withheld: complete finite vector coverage is required.");
   const vectors = a.vectors.map((vector, index) => {
     const other = b.vectors![index];
-    if (!vector || !other || ![...vector, ...other].every(Number.isFinite))
+    if (!vector || !other || vector.length !== 3 || other.length !== 3 || ![...vector, ...other].every(Number.isFinite))
       throw new TypeError("Difference values withheld: a source sample is unavailable.");
     const delta = vector.map((value, component) => value - other[component]!) as [number, number, number];
     if (!delta.every(Number.isFinite)) throw new TypeError("Difference values withheld: numerical overflow.");
@@ -24,7 +24,7 @@ export function fieldExplorerDifferenceSlice(a: VectorField3DSliceArtifact,
   if (!values.every(Number.isFinite)) throw new TypeError("Difference values withheld: numerical overflow.");
   return { normalAxis: a.normalAxis, fixedCoordinate: a.fixedCoordinate, fixedUnit: a.fixedUnit,
     planeAxes: a.planeAxes, coordinates: a.coordinates, shape: a.shape, channel, unit: a.unit,
-    sources: [a.source, b.source] as const, vectors, values,
+    live: a.vectors, baseline: b.vectors, sources: [a.source, b.source] as const, vectors, values,
     min: Math.min(...values), max: Math.max(...values) };
 }
 

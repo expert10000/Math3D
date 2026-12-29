@@ -69,6 +69,10 @@ test("scientific Field Explorer transfers a Project package to a fresh profile a
     await pair.getByRole("region", { name: "Pinned baseline B" }).getByRole("img", { name: /^magnitude map/ })
       .locator('rect[style*="crosshair"]').nth(200).click();
     await expect(pair.getByRole("region", { name: "Line profile through probe" })).toHaveCount(2);
+    await explorer.getByRole("button", { name: "A / B / Δ" }).click();
+    await pair.getByLabel("Error measure").selectOption("angular");
+    await pair.getByLabel("Threshold (rad)").fill("0.125");
+    await expect(pair.getByTestId("fex-statistics")).toContainText("RMS 0 rad");
     let comparison = explorer.getByTestId("gf18-field-comparison");
     await comparison.getByLabel("Points per axis").selectOption("5");
     await comparison.getByRole("button", { name: "Compare fields", exact: true }).click();
@@ -119,6 +123,8 @@ test("scientific Field Explorer transfers a Project package to a fresh profile a
     explorer = await openExplorer(ctx.page);
     let reopenedPair = explorer.getByRole("region", { name: "Linked A/B field views" });
     await expect(reopenedPair).toContainText("Both scientific sources verified");
+    await expect(reopenedPair.getByLabel("Threshold (rad)")).toHaveValue("0.125");
+    await expect(reopenedPair.getByTestId("fex-statistics")).toContainText("RMS 0 rad");
     comparison = explorer.getByTestId("gf18-field-comparison");
     await expect(comparison.getByLabel("Second saved field")).toHaveValue(pin.id);
     await expect(comparison.getByLabel("Points per axis")).toHaveValue("5");

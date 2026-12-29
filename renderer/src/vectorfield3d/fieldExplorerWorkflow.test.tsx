@@ -32,6 +32,17 @@ const policy = { frame: "cartesian-identical" as const, grid: [5, 5, 5] as const
   coverage: "complete-or-withhold" as const };
 
 describe("native Field Explorer workflow", () => {
+  it("recovers display and analysis recipes without changing the source pair", () => {
+    const pin = pinProjectFieldExplorerBaseline(project(), initial, "analysis-B");
+    const differenceView = { visible: true, channel: "q", opacity: [70, 0, 100],
+      analysis: { metric: "relative", threshold: .33 } } as const;
+    const edited = reviseFieldExplorerWorkflow(pin.document, { differenceView });
+    const recovered = parseMath3DProject(serializeMath3DProject(checkpointProjectFieldExplorerDocument(pin.project, edited)));
+    const live = recovered.workspace.entries.find(e => e.expected.id === initial.identity.id)!.checkpoint as VectorField3DDocument;
+    expect(live.identity).toEqual(initial.identity);
+    expect(fieldExplorerWorkflow(live).differenceView).toEqual(differenceView);
+    expect(resolveFieldExplorerBaseline(recovered, live)).toEqual(pin.baseline);
+  });
   it("records a selected dataset A for portable fallback without activating ordinary checkpoints", () => {
     const pin = pinProjectFieldExplorerBaseline(project(), initial, "selected-run-B");
     expect(checkpointProjectFieldExplorerDocument(pin.project, pin.baseline).workspace.activeDocumentIds)

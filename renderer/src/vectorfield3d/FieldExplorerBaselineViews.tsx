@@ -5,11 +5,14 @@ import { VectorField3DSliceView } from "./VectorField3DSliceView";
 import { fieldExplorerBaselineSlices } from "./fieldExplorerBaselineSlices";
 import { loadVerifiedVectorFieldTransfer, SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 import { fieldExplorerDifferenceSlice, fieldExplorerDifferenceProbe } from "./fieldExplorerDifferenceSlice";
+import { analyzeDifference, defaultPolicy } from "./fieldDifferenceAnalysis";
+import { DifferenceControls } from "./DifferenceControls";
 import { FieldExplorerDifferenceView } from "./FieldExplorerDifferenceView";
 
 type SliceProps = ComponentProps<typeof VectorField3DSliceView>;
 export function FieldExplorerBaselineViews({ document, baseline, project, onProbeSelect, onClose,
-  onSendLineToGraphs, onSendDerivedLineToGraphs, onDifferenceChange, camera }: {
+  onSendLineToGraphs, onSendDerivedLineToGraphs, onDifferenceChange, camera, onRegionChange }: {
+  onRegionChange?: SliceProps["onOverlayRegionChange"];
   camera?: Pick<SliceProps, "zoom" | "center" | "onZoomChange" | "onCenterChange">;
   document: VectorField3DDocument; baseline: VectorField3DDocument | null;
   project?: Math3DProject | null;
@@ -59,6 +62,22 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
   } catch (cause) { return { slices: null, difference: null, error: (cause as Error).message }; }
   }, [pairKey, view.selectedLayer, view.sliceChannel, document.source.display.colorBy,
     view.sliceCoordinates.join(","), currentVerification, scientific, differenceSettings.visible, differenceSettings.channel]);
+  const policy = differenceSettings.analysis ?? defaultPolicy;
+  const analysis = sampled.difference ? analyzeDifference(sampled.difference, policy, view.clipBounds, view.overlayRegion) : null;
+  const [selection, setSelection] = useState<{ key: string; first?: readonly [number, number, number] } | null>(null);
+  const selectionKey = JSON.stringify([pairKey, view.selectedLayer, sampled.difference?.fixedCoordinate]);
+  const selecting = selection?.key === selectionKey;
+  const select: typeof onProbeSelect = point => {
+    if (!selecting || !sampled.difference || !onRegionChange) return onProbeSelect(point);
+    if (!selection.first) return setSelection({ key: selectionKey, first: point });
+    const bounds = sampled.difference.planeAxes.map(axis =>
+      [Math.min(selection.first![axis], point[axis]), Math.max(selection.first![axis], point[axis])]) as
+      [[number, number], [number, number]];
+    if (bounds.some(([lo, hi]) => lo >= hi || lo < -1e9 || hi > 1e9)) return;
+    onRegionChange({ normalAxis: sampled.difference.normalAxis, fixedCoordinate: sampled.difference.fixedCoordinate,
+      visible: true, bounds, vectorChannel: view.overlayRegion?.vectorChannel ?? "speed" });
+    setSelection(null);
+  };
   const differenceProbe = sampled.difference && sampled.slices ?
     fieldExplorerDifferenceProbe(sampled.difference, sampled.slices.a, sampled.slices.b, view.probe) : null;
   return <section className="field-explorer-baseline-views" aria-label="Linked A/B field views">
@@ -71,7 +90,8 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         onChange={event => onDifferenceChange?.({ ...differenceSettings, visible: event.target.checked })} /> Show A−B difference</label>
       <label>Difference channel <select aria-label="Difference channel" value={differenceSettings.channel}
         disabled={!differenceSettings.visible} onChange={event => onDifferenceChange?.({ ...differenceSettings,
-          channel: event.target.value as FieldExplorerDifferenceSettings["channel"] })}>
+          channel: event.target.value as FieldExplorerDifferenceSettings["channel"],
+          analysis: defaultPolicy })}>
         <option value="magnitude">Vector-difference magnitude ‖A−B‖</option>
         <option value="p">Signed p component · A−B</option>
         <option value="q">Signed q component · A−B</option>
@@ -93,6 +113,15 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         sampled.error ? "Scientific views withheld." : "Verifying both scientific sources…"}</p>
       <button type="button" onClick={() => window.dispatchEvent(new Event(SCIENTIFIC_FIELD_REVERIFY_EVENT))}>Reverify A/B sources</button>
     </div>}
+    {analysis && <DifferenceControls analysis={analysis} policy={policy}
+      disabled={!onDifferenceChange} onChange={analysis => onDifferenceChange?.({ ...differenceSettings, analysis })}>
+      <button type="button" aria-pressed={selecting} disabled={!onRegionChange}
+        onClick={() => setSelection(selecting ? null : { key: selectionKey })}>
+        {selecting ? "Cancel rectangle" : "Select rectangle"}</button>
+      {selecting && <span role="status">{selection.first ? "Choose opposite corner on a different row and column" :
+        "Choose first corner"} in A, B or Δ.</span>}
+      {view.overlayRegion?.visible && <button type="button" onClick={() => onRegionChange?.(null)}>Clear linked rectangle</button>}
+    </DifferenceControls>}
     {sampled.error && <p role="alert">{sampled.error}</p>}
     {sampled.slices && baseline && <div className="field-explorer-baseline-grid" data-difference={differenceSettings.visible}>
       {([document, baseline] as const).map((source, i) => <section key={source.identity.id} hidden={!opacity[i]} style={{ "--map-alpha": opacity[i]! / 100 } as React.CSSProperties}
@@ -101,12 +130,12 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         <small>Revision {source.identity.revision} · {source.identity.structuralHash.slice(0, 20)}…</small>
         <VectorField3DSliceView {...camera} document={source} slice={i === 0 ? sampled.slices!.a : sampled.slices!.b}
           sharedValueRange={sampled.slices!.range} probe={view.probe}
-          clipBounds={view.clipBounds} onProbeSelect={onProbeSelect}
+          clipBounds={view.clipBounds} overlayRegion={view.overlayRegion} onProbeSelect={select}
           onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
           onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
       </section>)}
       {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
-        probe={view.probe} clipBounds={view.clipBounds} onProbeSelect={onProbeSelect} />}
+        probe={view.probe} clipBounds={view.clipBounds} analysis={analysis} onProbeSelect={select} />}
     </div>}
     {sampled.difference && <div className="field-explorer-difference-probe" data-testid="field-difference-probe-readout">
       {differenceProbe ? <table aria-label="A/B difference probe">

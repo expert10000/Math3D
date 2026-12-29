@@ -9,6 +9,7 @@ import { browserScientificBundle } from "../../../tests/fixtures/graph-field/bro
 import { VerifiedProjectResources } from "../projects/projectResources";
 import { fieldExplorerBaselineSlices } from "./fieldExplorerBaselineSlices";
 import { fieldExplorerDifferenceSlice, fieldExplorerDifferenceProbe } from "./fieldExplorerDifferenceSlice";
+import { analyzeDifference } from "./fieldDifferenceAnalysis";
 import { FieldExplorerDifferenceView } from "./FieldExplorerDifferenceView";
 import { FieldExplorerBaselineViews } from "./FieldExplorerBaselineViews";
 
@@ -24,6 +25,23 @@ const pair = (channel: "magnitude" | "p" | "q" | "r" = "magnitude") =>
   fieldExplorerBaselineSlices(a.document, b.document, { a: a.transfer, b: b.transfer }, channel);
 
 describe("verified native A−B difference view", () => {
+  it("intersects an inclusive physical rectangle with clipping and refuses off-plane statistics", () => {
+    const slices = pair("p"), delta = fieldExplorerDifferenceSlice(slices.a, slices.b, "p");
+    const [x, y] = delta.coordinates;
+    const region = { normalAxis: delta.normalAxis, fixedCoordinate: delta.fixedCoordinate, visible: true,
+      vectorChannel: "speed", bounds: [[x[0]!, x[1]!], [y[0]!, y[1]!]] } as const;
+    // Bundle values differ by .5 up to binary rounding. Exact ties use the integer oracle.
+    const policy = { metric: "absolute", threshold: .51 } as const;
+    const clip = a.document.workspace!.clipBounds;
+    const report = analyzeDifference(delta, policy, clip, region);
+    expect(report.summary).toMatchObject({ count: 4, rms: .5, exceed: 0 });
+    expect(analyzeDifference(delta, policy, [[x[1]!, x.at(-1)!], clip[1], clip[2]], region).summary?.count).toBe(2);
+    expect(analyzeDifference(delta, policy, clip, { ...region, fixedCoordinate: 123 }).summary).toBeNull();
+    for (const analysis of [{ metric: "angular", threshold: -1 }, { metric: "other", threshold: 1 },
+      { metric: "relative", threshold: Infinity }, { metric: "absolute", threshold: 0, values: [] }])
+      expect(() => reviseFieldExplorerWorkflow(a.document, {
+        differenceView: { visible: true, channel: "p", analysis } as never })).toThrow();
+  });
   it("renders exact zero for independently identified identical runs", () => {
     const same = run("another-identical-run");
     expect(same.document.identity.id).not.toBe(a.document.identity.id);

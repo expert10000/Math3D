@@ -57,9 +57,14 @@ export type VectorField3DOverlayRegion = Readonly<{
   bounds: readonly [readonly [number, number], readonly [number, number]];
   vectorChannel: "speed" | "p" | "q" | "r"; visible: boolean }>;
 export type FieldExplorerInspectorSection = "all" | "layer" | "probe" | "analyze" | "provenance";
+export type FieldErrorPolicy = Readonly<{
+  metric: "absolute" | "relative" | "angular" | "normalized";
+  threshold: number;
+}>;
 export type FieldExplorerDifferenceSettings = Readonly<{
   visible: boolean; channel: "magnitude" | "p" | "q" | "r";
   opacity?: readonly number[];
+  analysis?: FieldErrorPolicy;
 }>;
 export type FieldExplorerWorkflow = Readonly<{
   inspectorSection: FieldExplorerInspectorSection;
@@ -277,7 +282,14 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
           Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") &&
             (!record(workspace.explorer.differenceView) ||
               !exact(workspace.explorer.differenceView, ["visible", "channel",
+                ...("analysis" in workspace.explorer.differenceView ? ["analysis"] : []),
                 ...("opacity" in workspace.explorer.differenceView ? ["opacity"] : [])]) ||
+              "analysis" in workspace.explorer.differenceView &&
+                (!record(workspace.explorer.differenceView.analysis) ||
+                  !exact(workspace.explorer.differenceView.analysis, ["metric", "threshold"]) ||
+                  !["absolute", "relative", "angular", "normalized"].includes(workspace.explorer.differenceView.analysis.metric as string) ||
+                  !finite(workspace.explorer.differenceView.analysis.threshold) ||
+                  workspace.explorer.differenceView.analysis.threshold < 0) ||
               "opacity" in workspace.explorer.differenceView &&
                 (!Array.isArray(workspace.explorer.differenceView.opacity) ||
                   workspace.explorer.differenceView.opacity.length !== 3 ||
