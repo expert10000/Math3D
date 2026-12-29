@@ -1,5 +1,5 @@
-import { C } from "./complexArithmetic";
-import { structuralHash } from "./documentIdentity";
+import { C, type Complex } from "./complexArithmetic";
+import { canonicalJsonStringify, sha256Checksum, structuralHash } from "./documentIdentity";
 import { RH_MAX_TERMS, rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
 import { RH_BINARY_BITS, rhComplexPower, rhExactReal, rhRealPower, rhSample, rhUnavailable, type RHSample } from "./rhPowers";
 import { rhDiscrepancy, rhEta, rhOrdinaryTail, rhPlanTail, rhZeta, RH_ZETA_METHOD } from "./rhZeta";
@@ -63,7 +63,7 @@ export type RHStudyState = Readonly<{
   display: "linear" | "log";
   phase: "principal" | "unwrapped";
   view: "guided" | "full";
-  sweep: "base" | "exponent";
+  sweep: "base" | "exponent" | "cut";
   connect: boolean;
   field?: RHFieldSettings;
 }>;
@@ -102,7 +102,8 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
       s.selected < 0 || s.selected > RH_MAX_TERMS ||
       (s.display !== "linear" && s.display !== "log") || (s.phase !== "principal" && s.phase !== "unwrapped") ||
-      (s.view !== "guided" && s.view !== "full") || (s.sweep !== "base" && s.sweep !== "exponent") ||
+      (s.view !== "guided" && s.view !== "full") ||
+      (s.sweep !== "base" && s.sweep !== "exponent" && !(s.id === "RH-S02" && s.sweep === "cut")) ||
       typeof s.connect !== "boolean") return null;
   return s;
 }
@@ -121,6 +122,7 @@ export type RHStudyRow = Readonly<{
   primeIndex?: number;
   primePi?: number;
   primeTheta?: number;
+  baseCoordinate?: Complex;
 }>;
 export type RHStudyResult = Readonly<{
   rows: readonly RHStudyRow[];
@@ -134,6 +136,7 @@ export type RHStudyResult = Readonly<{
   field?: RHDomainGrid;
   candidates?: readonly RHRootCandidate[];
   unresolved?: readonly RHRootCandidate[];
+  family?: readonly { exponent: string; values: readonly (number | null)[] }[];
 }>;
 
 const valueOf = (literal: string) => rhExactReal(literal)!.value;
@@ -144,7 +147,8 @@ export function rhStudyRevision(s: RHStudyState) {
     width: s.field.width, height: s.field.height, size: s.field.size } : null;
   return structuralHash({ id: s.id, method: RH_STUDIES[s.id].method, a: s.a, b: s.b,
     sigma: s.sigma, t: s.t, branch: s.branch, start: s.start, end: s.end, sweep: s.sweep,
-    positiveAxis: s.id === "RH-S01" && s.display === "log", ...(field ? { field } : {}) });
+    positiveAxis: s.id === "RH-S01" && s.display === "log", ...(field ? { field } : {}),
+    ...(s.sweep === "cut" ? { continueSheet: s.connect } : {}) });
 }
 
 export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
@@ -165,12 +169,40 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     const rows = grid.map(x => realPowerRow(x, byBase ? rhRealPower(x, s.b).sample :
       a < 0 && x !== b ? rhUnavailable("domain", "Continuous exponent sweep requires a nonnegative base.") :
         rhRealPower(a, x === b ? s.b : String(x)).sample));
-    return finish(rows, realPowerRow(x, power.sample), null, { logBase: power.logBase,
+    const result = finish(rows, realPowerRow(x, power.sample), null, { logBase: power.logBase,
       baseDerivative: power.baseDerivative, exponentDerivative: power.exponentDerivative });
+    if (!byBase) return result;
+    return { ...result, family: ["-2", "-1", "0", "1/2", "1", "2", "3"].map(exponent => ({
+      exponent, values: rows.map(row => {
+        const value = rhRealPower(row.x, exponent).sample;
+        return value.status === "ok" ? value.value.re : null;
+      }),
+    })) };
   }
   if (s.id === "RH-S02") {
     const base = C(a, b);
     const sample = rhComplexPower(base, z, s.branch);
+    if (s.sweep === "cut") {
+      const radius = Math.hypot(a, b);
+      if (radius === 0 || !Number.isFinite(radius))
+        return finish([{ key: 40, x: 0, sample }], { key: 40, x: 0, sample }, null, { "Branch path": "Use a finite nonzero base." });
+      const direction = b === 0 && a < 0 ? Math.PI : Math.atan2(b, a);
+      let previousArg = direction - 4;
+      const rows = Array.from({ length: 81 }, (_, i) => {
+        const offset = (i - 40) / 10;
+        const angle = direction + offset;
+        const point = i === 40 ? base : C(radius * Math.cos(angle), radius * Math.sin(angle));
+        const arg = point.im === 0 && point.re < 0 ? Math.PI : Math.atan2(point.im, point.re);
+        const crossed = i > 0 && Math.abs(arg - previousArg) > Math.PI;
+        previousArg = arg;
+        const cut = crossed && !s.connect && !(z.im === 0 && Number.isSafeInteger(z.re));
+        return { key: i, x: offset, baseCoordinate: point, sample: cut ?
+          rhUnavailable("branch_cut", "A principal-cut crossing splits the displayed path.") :
+          rhComplexPower(point, z, s.branch, "logarithm-sheet", s.connect ? angle : undefined) };
+      });
+      return finish(rows, { key: 40, x: 0, sample }, null,
+        { branch: s.branch, "Cut crossing": s.connect ? "Tracked continuous argument" : "Masked principal crossing" });
+    }
     const rows = Array.from({ length: 81 }, (_, i) => {
       const offset = (i - 40) / 10;
       const w = s.sweep === "base" ? C(z.re, z.im + offset) : C(z.re + offset, z.im);
@@ -310,26 +342,43 @@ export function rhStudyExpression(s: RHStudyState): string | null {
     case "RH-S02": return "M3DComplexPower[{" + s.a + "," + s.b + "}," + z + "," + s.branch + "]";
     case "RH-S03": return s.selected >= Math.max(1, s.start) && s.selected <= s.end
       ? "M3DDirichletTerm[" + s.selected + "," + z + "]" : null;
-    case "RH-S04":
-    case "RH-S05": return s.selected >= s.start && s.selected <= s.end
+    case "RH-S04": return s.selected >= s.start && s.selected <= s.end
       ? "M3DDirichletPartialSum[" + s.selected + "," + z + "]" : null;
+    case "RH-S05": return s.selected >= s.start && s.selected <= s.end
+      ? "M3DDirichletTail[" + s.selected + "," + z + "," + s.b + "," + s.end + "]" : null;
     case "RH-S06": return "M3DDirichletEta[" + z + "," + s.selected + "]";
     case "RH-S07": return "M3DZeta[" + z + "," + s.end + "]";
-    case "RH-S08": return null;
+    case "RH-S08": return "M3DComplexSample[" + JSON.stringify(s.field!.expression) + "," + z + "]";
     case "RH-S09": return "M3DZeta[" + z + "," + s.end + "]";
     case "RH-S10": return "M3DHardyZ[" + s.t + "," + s.end + "]";
     case "RH-S11": return "M3DZetaZeroCandidate[" + s.a + "," + s.b + ",128," + s.end + "]";
-    case "RH-S12": return "M3DEulerProduct[" + z + "," + s.end + "]";
+    case "RH-S12": return "M3DEulerProduct[" + z + "," + s.end + "," + s.selected + "]";
     case "RH-S13": return "M3DZetaSymmetry[" + z + "," + s.end + "]";
     case "RH-S14": return "M3DPrimeChebyshev[" + s.a + "]";
   }
 }
 
-export function createRHStudyReport(state: RHStudyState, result: RHStudyResult) {
+const reportChecksum = (value: unknown) => sha256Checksum(new TextEncoder().encode(canonicalJsonStringify(value)));
+export const RH_NATIVE_PROVIDER = Object.freeze({ id: "math3d-native", version: 1, binaryBits: 53,
+  arbitraryPrecision: false, verifiedEnclosures: false } as const);
+
+export function createRHStudyReport(state: RHStudyState, result: RHStudyResult, options: {
+  buildRevision?: string; elapsedMs?: number;
+} = {}) {
   if (result.revision !== rhStudyRevision(state) || result.probe?.key !== evaluateProbeKey(state, result))
     throw Error("The study result is stale.");
-  return { format: "math3d.rh-study", version: 1, state, result, inputHash: structuralHash(state),
-    source: rhStudyExpression(state), evidence: "binary64 numerical experiment" } as const;
+  const buildRevision = /^[a-f0-9]{7,64}$/i.test(options.buildRevision ?? "") ? options.buildRevision! : null;
+  const elapsedMs = Number.isFinite(options.elapsedMs) && options.elapsedMs! >= 0 ? options.elapsedMs! : null;
+  const body = { format: "math3d.rh-study", version: 2, state, result, inputHash: structuralHash(state),
+    source: rhStudyExpression(state), evidence: { provider: RH_NATIVE_PROVIDER, buildRevision, elapsedMs,
+      method: result.method, requestedBinaryBits: 53, achievedBinaryBits: result.binaryBits,
+      verification: "NOT_CERTIFIED", evidenceKind: "numerical_experiment",
+      absoluteErrorGoal: state.id === "RH-S05" ? valueOf(state.b) : null,
+      errorKind: state.id === "RH-S05" || state.id === "RH-S07" ? "analytic_truncation_only" :
+        state.id === "RH-S06" || state.id === "RH-S11" || state.id === "RH-S13" ? "empirical" : "not_estimated",
+    },
+  } as const;
+  return { ...body, checksum: reportChecksum(body) };
 }
 
 function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
@@ -343,9 +392,22 @@ function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
 
 export function readRHStudyReport(value: unknown): RHStudyState | null {
   if (!value || typeof value !== "object") return null;
-  const report = value as ReturnType<typeof createRHStudyReport>;
-  if (report.format !== "math3d.rh-study" || report.version !== 1) return null;
-  const state = normalizeRHStudy(report.state);
-  if (!state || report.inputHash !== structuralHash(state) || report.source !== rhStudyExpression(state)) return null;
-  return state;
+  try {
+    const report = value as Omit<ReturnType<typeof createRHStudyReport>, "version"> & { version: number };
+    if (report.format !== "math3d.rh-study" || (report.version !== 1 && report.version !== 2)) return null;
+    const state = normalizeRHStudy(report.state);
+    if (!state || report.inputHash !== structuralHash(state) || report.source !== rhStudyExpression(state) ||
+        report.result?.revision !== rhStudyRevision(state) || report.result.method !== RH_STUDIES[state.id].method) return null;
+    if (report.version === 1) {
+      return structuralHash(report.result) === structuralHash(evaluateRHStudy(state)) ? state : null;
+    }
+    if (report.evidence?.verification !== "NOT_CERTIFIED" || report.evidence.method !== report.result.method ||
+        report.evidence.achievedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
+        report.evidence.requestedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
+        structuralHash(report.evidence.provider) !== structuralHash(RH_NATIVE_PROVIDER)) return null;
+    const { checksum, ...body } = report;
+    return checksum === reportChecksum(body) ? state : null;
+  } catch {
+    return null;
+  }
 }

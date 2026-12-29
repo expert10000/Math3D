@@ -1806,11 +1806,11 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       if (candidate.inputKind === "Independent starter project") { setHighlightedSavedId(prepared.project.identity.id); setCollection("All projects"); setQuery(""); setModuleFilter("All modules"); }
       if (openWorkspace) {
         stagedBackup.current = null; backupStageSequence.current++;
-        const first = { id: choice!.selected.expected.id, module: choice!.selected.module };
-        setViewingDocumentId(first.id);
+        const documentId = choice?.selected.expected.id ?? null;
+        setViewingDocumentId(documentId);
         setHasOpenProject(true);
         setResumeStatus(choice?.recovery ?? null);
-        rememberProjectDocument(localStorage, prepared.project, first.id);
+        if (documentId) rememberProjectDocument(localStorage, prepared.project, documentId);
         placeProject("left");
         onOpenChange(true);
       }

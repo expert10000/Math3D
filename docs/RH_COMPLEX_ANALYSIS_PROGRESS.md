@@ -59,3 +59,40 @@ Started at `d9b117abe`. The native calculations are in `rhPrimes.ts` and `rhSymm
 | RH-S14 | IMPLEMENTED | Exact sieve counts and integer prime-power events feed right-continuous π, θ and ψ plots. Each event preserves its exact prime and exponent with left and right limits. The export retains these rows. The optional explicit-formula approximation remains outside this implementation. |
 
 `npm --prefix renderer test -- src/math/rhStudy.test.ts src/math/rhZeta.test.ts src/math/rhDomain.test.ts src/math/rhPrimes.test.ts` exited 0 with 15 tests passing across 4 files. Euler-product fixtures compare direct and log methods to 13 decimal places. The independently evaluated ξ(0.4+3i) uses mpmath 1.3.0 at 50 decimal digits with an absolute tolerance of 1e-12. Prime-power events through 10 are independently enumerated in the fixture.
+
+## RH-B05 · Evidence and Project handoff
+
+Started at `0e6cf1b22`.
+
+| Study | Status | Implementation and evidence |
+|---|---|---|
+| RH-S15 | IMPLEMENTED | Versioned report envelope with native provider/version, binary64 precision, source text, method, structural revision, build revision when available, elapsed worker time, evidence class and SHA-256 integrity check. Import recomputes from the retained exact inputs. Native command receipts identify the shared method. Vitest checks analytic and independent mpmath fixtures, excluding optional providers that were never run. |
+| RH-S16 | PARTIAL | `rhManifest.ts` and `rhProject.ts` provide source-pinned local manifests, preset links, portable native Project packages, and attachment to a named Project. The common Project importer accepts a validated RH-only Project. Formal statuses describe the supplied fixture and Lean stays NOT_RUN. The external research repository is unavailable under the worktree-only scope, so a repository-backed theorem link and real Lean output remain blocked. |
+
+Foundation follow-up adds the real exponent family, a positive-base surface command, fixed-sheet versus tracked cut crossing, step controls, exact Graph row and recorded Curves handoffs, and an arrow for the selected increment. Graph uses its standard row IDs and stores exact n in x. Curves receives (n, Re, Im) with the selected station. The return action restores the original RH probe. Graph limits transfers to 10,000 rows as required by its existing table contract. The unit test initially exposed that contract’s required row ID convention. The handoff now uses that convention, and the fixture passes.
+
+`npm --prefix renderer test -- src/math/rhStudy.test.ts src/math/rhZeta.test.ts src/math/rhDomain.test.ts src/math/rhPrimes.test.ts src/projects/rhProject.test.ts src/core/mixedWorkspace.test.ts src/studies/studyProfile.test.ts` exited 0 with 30 tests passing across 7 files. `npm run test:graph2d:desktop:unit` exited 0 with 980 tests across 155 files. `npm run test:curves:v1:unit` exited 0 with 358 tests across 51 files. The Graph suite rewrote line endings in one snapshot, which was restored. The first combined browser run passed the foundational and domain/candidate journeys. It exposed a Project compatibility guard for an RH-only package, corrected in the Project import and navigation path.
+
+### Local performance sample
+
+`node scripts/rh-lab-qualification.mjs` exited 0 on Windows build 26200, Node 24.19.0, Intel i9-12900K with 24 logical CPUs and 137,167,683,584 bytes of system memory. Every row uses five warmups and 20 measurements on the native binary64 implementation. Serialized size is the UTF-8 output size and the heap column is the largest observed heap delta during an individual call under ordinary garbage collection. It is not a process memory limit. Pre-execution cancellation returned `cancelled`.
+
+| Profile | p50 ms | p95 ms | Serialized bytes | Largest heap delta, bytes |
+|---|---:|---:|---:|---:|
+| Dirichlet 100 terms | 0.040 | 0.082 | 39,016 | 112,272 |
+| Dirichlet 1,000 terms | 0.148 | 0.468 | 394,733 | 883,040 |
+| Dirichlet 10,000 terms | 1.600 | 2.893 | 3,897,635 | 5,504,896 |
+| ζ field 33 × 33 | 3.765 | 4.505 | 234,117 | 16,603,984 |
+| ζ field 65 × 65 | 13.563 | 13.982 | 907,367 | 62,587,616 |
+| ζ field 129 × 129 | 51.190 | 52.876 | 3,594,478 | 48,889,448 |
+
+### Provider and formal evidence matrix
+
+| Source | Status | Scope |
+|---|---|---|
+| Math3D native binary64 | PASS | Exercised S01–S14 with analytic fixtures, independent numerical references and explicit singular or unresolved statuses. |
+| Python mpmath 1.3.0 | PASS, fixed reference fixtures | Evaluated ζ, η, Hardy θ and Z, first positive zero ordinates and ξ at independent 50-digit reference settings. Eta denominator root comparison uses the 75-digit side probes recorded above. |
+| Wolfram and Sage | NOT_RUN | No real reference sessions were used. |
+| Verified interval arithmetic | NOT_RUN | No provider supplied directed enclosures. |
+| Lean | NOT_RUN | Local fixture statuses have no Lean build receipt. |
+| Installed Windows, mobile devices, hosted CI | NOT_RUN | Separate acceptance categories. |

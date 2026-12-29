@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import {
+  createMath3DProject, createMixedWorkspaceDocument, createRHManifest, createRHStudyReport, defaultRHStudy,
+  evaluateRHStudy, parseProjectPackage, readRHManifest, rhLocalPreset,
+} from "@math3d/core";
+import { attachRHProject, exportRHProject, readRHProject } from "./rhProject";
+import { previewProjectImport } from "./projectTransfer";
+
+describe("RH Laboratory Project and local Proof Explorer handoff", () => {
+  it("cold replays a pinned exact study and preserves unrelated Project data", () => {
+    const preset = rhLocalPreset("dirichlet-series")!;
+    const manifest = createRHManifest({ ...preset.state, sigma: "7/4", t: "3/2", selected: 19, end: 321, view: "full" },
+      "dirichlet-series");
+    const packageText = exportRHProject(manifest);
+    expect(previewProjectImport(packageText).canOpenWorkspace).toBe(true);
+    const reopened = readRHProject(packageText)!;
+    expect(reopened).toEqual(manifest);
+    expect(reopened.theoremId).toBe("fixture:ordinary-series");
+    expect(reopened.state).toMatchObject({ sigma: "7/4", t: "3/2", selected: 19, end: 321, view: "full" });
+    expect(createRHStudyReport(reopened.state, evaluateRHStudy(reopened.state)).result)
+      .toEqual(createRHStudyReport(manifest.state, evaluateRHStudy(manifest.state)).result);
+    const scratch = { kind: "scratch", source: { content: "untouched" }, normalizedSceneScript: "Box[]" } as const;
+    const base = createMath3DProject(createMixedWorkspaceDocument({
+      entries: [], activeDocumentIds: [], artifacts: [], results: [], relations: [], committedSelection: null, constructions: [scratch],
+    }), { stableKey: "rh-project-retention-fixture", title: "Existing research Project" });
+    const attached = attachRHProject(manifest, base);
+    expect(attached.identity.id).toBe(base.identity.id);
+    expect(attached.metadata.title).toBe(base.metadata.title);
+    expect(attached.workspace.constructions).toEqual([scratch]);
+    expect(base.workspace.rhLaboratory).toBeUndefined();
+  });
+
+  it("refuses a missing source, malformed attachment, unsupported version and forged proof status", () => {
+    const manifest = rhLocalPreset("first-zero-neighborhood")!;
+    expect(manifest).toMatchObject({ formalStatus: "unverified", leanEvidence: "NOT_RUN" });
+    expect(rhLocalPreset("dirichlet-series")).toMatchObject({ formalStatus: "conditional", leanEvidence: "NOT_RUN" });
+    expect(createRHManifest(defaultRHStudy("RH-S01"))).toMatchObject({ formalStatus: "unsupported", leanEvidence: "NOT_RUN" });
+    expect(rhLocalPreset("nonexistent")).toBeNull();
+    expect(readRHManifest({ ...manifest, version: 2 })).toBeNull();
+    expect(readRHManifest({ ...manifest, source: { ...manifest.source, revision: "missing" } })).toBeNull();
+    expect(readRHManifest({ ...manifest, formalStatus: "verified" })).toBeNull();
+    expect(readRHManifest({ ...manifest, state: { ...manifest.state, t: "17" } })).toBeNull();
+    expect(readRHManifest({ ...manifest, preset: "dirichlet-series" })).toBeNull();
+    const raw = JSON.parse(exportRHProject(manifest));
+    raw.project.workspace.rhLaboratory.theoremId = "fixture:tampered";
+    expect(() => parseProjectPackage(JSON.stringify(raw))).toThrow();
+  });
+});

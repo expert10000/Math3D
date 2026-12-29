@@ -3,6 +3,7 @@ import {
   complexArithmetic, compileRHDomain, defaultRHStudy, evaluateRHStudy, rhCompareDomainGrids, rhDomainGrid,
   rhHardy, rhRefineBracket, rhRefineComplexCandidate, rhScanHardy, rhZeta, rhZetaPointKind, type RHRegion, type RHSample,
 } from "@math3d/core";
+import { createLanguageSession } from "../../../packages/core/src/languageSession";
 const { C, add, mul, sub } = complexArithmetic;
 
 function xy(sample: RHSample) {
@@ -44,6 +45,8 @@ describe("RH Laboratory domain, critical line and candidates", () => {
     const updated = evaluateRHStudy({ ...source, field: { ...source.field!, overlays: false } });
     expect(updated.field?.revision).toBe(slice.field?.revision);
     expect(updated.rows).toEqual(slice.rows);
+    const receipt = createLanguageSession().run('M3DComplexSample["z^2",{1,1}]');
+    expect(receipt).toMatchObject({ value: { data: slice.probe?.sample } });
   });
 
   it("RH-S09 distinguishes the pole, known nonzero region, trivial zeros and a rounded nontrivial ordinate", () => {

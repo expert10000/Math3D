@@ -131,6 +131,9 @@ import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
 import { StudyGallery } from "./studies/StudyGallery";
+import { createRHManifest, rhLocalPreset, type RHManifest, type RHStudyResult, type RHStudyState } from "@math3d/core";
+import { attachRHProject } from "./projects/rhProject";
+import { rhCurveHandoff, rhGraphHandoff } from "./studies/rhHandoff";
 import type { GalleryModule, GalleryStudy } from "./studies/studyGalleryModel";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
@@ -1748,7 +1751,7 @@ type CurveImportedSection = {
   area: number;
   segmentCount: number;
   createdAt: number;
-  sourceModule?: "geometry" | "surfaces" | "mesh";
+  sourceModule?: "geometry" | "surfaces" | "mesh" | "curves";
   sourceRevision?: string;
   sourceRelation?: string;
 };
@@ -83329,7 +83332,9 @@ case "mobius":
       setLinkedCurveProbe(probe.value, "plot");
   };
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
-  const [rhStudyOpen, setRHStudyOpen] = useState(false);
+  const [rhInitialManifest, setRHInitialManifest] = useState(() => rhLocalPreset(new URLSearchParams(location.search).get("rhPreset")));
+  const [rhStudyOpen, setRHStudyOpen] = useState(!!rhInitialManifest);
+  const [rhReturn, setRHReturn] = useState<{ manifest: RHManifest; viewer: "graphs" | "curves"; id: string } | null>(null);
   const [initialStudyStep, setInitialStudyStep] = useState(0);
   const [meshStudyResume, setMeshStudyResume] = useState<MeshStudyResume>();
   const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
@@ -83346,6 +83351,7 @@ case "mobius":
     setStudyGallery(null);
     if ("laboratory" in item) {
       setMode("graphs");
+      setRHInitialManifest(restoredProjectRef.current?.workspace.rhLaboratory ?? null);
       setRHStudyOpen(true);
       return;
     }
@@ -85970,9 +85976,74 @@ case "mobius":
           setVectorField3DRegionStatuses(current => ({ ...current, [result.resultId]: "error" })); });
     }
     if (owner) activeNotebookProjectRef.current = owner;
+    if (workspace.rhLaboratory) {
+      setRHInitialManifest(workspace.rhLaboratory);
+      setRHStudyOpen(true);
+    }
     const firstGraph = graphs.values().next().value;
     if (firstGraph) { graph2dAdapterRef.current = firstGraph; setGraph2dDocument(firstGraph.document()); }
     setAdditionalActiveId(null);
+  };
+
+  const saveRHProject = async (manifest: RHManifest, attach: boolean) => {
+    const owner = attach ? activeNotebookProjectRef.current : null;
+    if (attach && !owner) throw Error("Open an existing Project before attaching a study.");
+    const base = owner ? replaceMath3DProjectWorkspace(owner, captureMixedKernelWorkspace()) : undefined;
+    const project = attachRHProject(manifest, base);
+    const key = projectPayloadKey(project.identity.id);
+    const savedBytes = localStorage.getItem(key);
+    const previousResources = owner ? await loadProjectResources(owner) : null;
+    const resources = await captureProjectResourcesAsync(project, item =>
+      previousResources?.bytes(item) ?? (owner ? readCurrentProjectResource(item) : null));
+    const verifyActive = () => {
+      if ((owner && activeNotebookProjectRef.current !== owner) || localStorage.getItem(key) !== savedBytes)
+        throw Error("The Project changed. Reopen it before saving the study.");
+    };
+    verifyActive();
+    await commitProjectResources(project, resources, () => saveLibraryProject(localStorage, project, Date.now(), undefined,
+      { activate: !!owner, ...(savedBytes === null ? {} : { expectedBytes: savedBytes }) }),
+    undefined, undefined, { validateBeforeCommit: verifyActive });
+    if (owner) {
+      activeNotebookProjectRef.current = project;
+      activeNotebookProjectResourcesRef.current = resources;
+      if (restoredProjectRef.current?.owner?.identity.id === owner.identity.id) {
+        restoredProjectRef.current.workspace = project.workspace;
+        restoredProjectRef.current.owner = project;
+        restoredProjectRef.current.resources = resources;
+      }
+    }
+    window.dispatchEvent(new CustomEvent("math3d:project-saved-externally"));
+    return "Saved in Projects · " + project.metadata.title;
+  };
+
+  const openRHStudyHandoff = (target: "graph" | "curves", result: RHStudyResult, state: RHStudyState) => {
+    const manifest = createRHManifest(state);
+    if (target === "graph") {
+      const adapter = graph2dAdapterRef.current!;
+      const { action, scene } = rhGraphHandoff(adapter.document(), result, pointTableStore);
+      setGraph2dDocument(adapter.commitScene(scene, action));
+      setAdditionalActiveId(null);
+      setActiveGraph2DTargetId(null);
+      setMode("graphs");
+      setRHReturn({ manifest, viewer: "graphs", id: scene.selection.objectId ?? "" });
+    } else {
+      const curve = rhCurveHandoff(result);
+      if (!curve) throw Error("The selected Dirichlet sample has no available adjacent sample.");
+      const id = makeId();
+      const title = "Discrete Dirichlet embedding " + curve.coordinates;
+      setCurveAnalysisWorkspaceDocument(current => ({ ...current, scene: { ...current.scene, activeId: null } }));
+      setRestoredCurveAdapter(null);
+      setAdditionalActiveId(null);
+      setActiveGraph2DTargetId(null);
+      setCurveImportedSection({ id, name: title, objectName: state.id, points: curve.points,
+        closed: false, curveLength: curve.length, area: 0, segmentCount: curve.points.length - 1, createdAt: Date.now(),
+        sourceModule: "curves", sourceRevision: curve.revision, sourceRelation: "rh-discrete-n" });
+      setLinkedCurveProbe(curve.fraction, "parameter-slider");
+      setCurveWorkspaceTab("definition");
+      setMode("curves");
+      setRHReturn({ manifest, viewer: "curves", id });
+    }
+    setRHStudyOpen(false);
   };
 
   const loadGraphTorusProfile = () => {
@@ -89714,6 +89785,12 @@ case "mobius":
                   </div>
                 </div>
                 {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
+                  {rhReturn && rhReturn.viewer === mode && (mode === "graphs"
+                    ? graph2dDocument.selection.objectId === rhReturn.id : curveImportedSection?.id === rhReturn.id) &&
+                    <button type="button" className="study-launch" onClick={() => {
+                      setRHInitialManifest(rhReturn.manifest);
+                      setRHStudyOpen(true);
+                    }}>Return to the RH probe</button>}
                   {galleryModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(galleryModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch study-gallery-launch"
                     aria-haspopup="dialog" data-testid="open-study-gallery" title={"Browse " + galleryModule + " studies"}
@@ -92324,7 +92401,8 @@ case "mobius":
           Mesh: meshDataset?.mesh.label ?? "Open a Mesh preset or dataset to start",
           Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
       {rhStudyOpen && <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
-        <RHStudy id="RH-S01" close={() => setRHStudyOpen(false)}
+        <RHStudy id="RH-S01" initialManifest={rhInitialManifest} close={() => setRHStudyOpen(false)}
+          saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={openRHStudyHandoff}
           command={source => { setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
       </React.Suspense>}
       {moduleStudy && <BrowseStudies.Provider value={() => {

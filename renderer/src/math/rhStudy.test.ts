@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  complexArithmetic, createRHStudyReport, defaultRHStudy, evaluateRHStudy, readRHStudyReport,
+  complexArithmetic, createEmptyGraph2DDocument, createRHStudyReport, defaultRHStudy, evaluateRHStudy,
+  Graph2DPointTableStore, readRHStudyReport, rhStudyRevision,
   rhComplexPower, rhDirichletTerm, rhPartialSums, rhRealPower, rhStudyExpression, type RHSample,
 } from "@math3d/core";
 import { createLanguageSession } from "../../../packages/core/src/languageSession";
+import { Graph2DCommandAdapter } from "../../../packages/kernel/src/graph2dCommandAdapter";
+import { rhCurveHandoff, rhGraphHandoff } from "../studies/rhHandoff";
 
 const { C } = complexArithmetic;
 
@@ -36,6 +39,11 @@ describe("RH Laboratory foundations", () => {
     expect(rhComplexPower(C(), C(-1)).status).toBe("domain");
     expect(rhComplexPower(C(), C(1, 1)).status).toBe("domain");
     expect(rhComplexPower(C(-1, 2), C(3), 15)).toEqual(rhComplexPower(C(-1, 2), C(3), 0));
+    const masked = { ...defaultRHStudy("RH-S02"), a: "-1", sigma: "1/2", t: "0", sweep: "cut" } as const;
+    expect(evaluateRHStudy(masked).rows.some(row => row.sample.status === "branch_cut")).toBe(true);
+    const tracked = { ...masked, connect: true };
+    expect(evaluateRHStudy(tracked).rows.every(row => row.sample.status === "ok")).toBe(true);
+    expect(rhStudyRevision(tracked)).not.toBe(rhStudyRevision(masked));
   });
 
   it("RH-S03 preserves exact indices, reference phases, conjugation and amplitude", () => {
@@ -88,6 +96,10 @@ describe("RH Laboratory foundations", () => {
     expect(replay).toEqual(state);
     expect(evaluateRHStudy(replay!)).toEqual(result);
     expect(readRHStudyReport({ ...report, state: { ...state, t: "4" } })).toBeNull();
+    expect(readRHStudyReport({ ...report, result: { ...result, rows: [] } })).toBeNull();
+    expect(readRHStudyReport({ ...report, evidence: { ...report.evidence, achievedBinaryBits: 128 } })).toBeNull();
+    expect(readRHStudyReport({ ...report, checksum: "sha256:" + "0".repeat(64) })).toBeNull();
+    expect(report.evidence).toMatchObject({ verification: "NOT_CERTIFIED", achievedBinaryBits: 53 });
     expect(() => createRHStudyReport({ ...state, t: "4" }, result)).toThrow(/stale/i);
   });
 
@@ -95,11 +107,31 @@ describe("RH Laboratory foundations", () => {
     for (const id of ["RH-S01", "RH-S02", "RH-S03", "RH-S04"] as const) {
       const state = defaultRHStudy(id);
       const result = createLanguageSession().run(rhStudyExpression(state)!);
-      expect(result).toMatchObject({ value: { kind: "Scientific", precision: "binary64" } });
+      expect(result).toMatchObject({ value: { kind: "Scientific", precision: "binary64",
+        evidence: { method: evaluateRHStudy(state).method, verification: "NOT_CERTIFIED" } } });
       const value = (result as unknown as { value: { data: Record<string, unknown> } }).value;
       const selected = id === "RH-S01" ? value.data.sample : id === "RH-S04"
         ? (value.data.selected as { sum: RHSample }).sum : value.data;
       expect(selected).toEqual(evaluateRHStudy(state).probe?.sample);
     }
+  });
+
+  it("passes the exact discrete row to the native Graph and recorded Curves handoffs", () => {
+    const state = { ...defaultRHStudy("RH-S04"), selected: 11, start: 5, end: 30 };
+    const result = evaluateRHStudy(state);
+    const document = createEmptyGraph2DDocument("rh-graph-handoff");
+    const adapter = new Graph2DCommandAdapter(document);
+    const { action, scene } = rhGraphHandoff(document, result, new Graph2DPointTableStore());
+    const current = adapter.commitScene(scene, action);
+    expect(current.selection.probe).toMatchObject({ x: 11, rowId: "row_7" });
+    expect(current.source.objects).toHaveLength(document.source.objects.length + 2);
+    const curve = rhCurveHandoff(result)!;
+    expect(curve.n).toBe(11);
+    expect(curve.points[0].x).toBe(5);
+    expect(curve.points.at(-1)?.x).toBe(30);
+    expect(curve.points[6].x).toBe(11);
+    expect(curve.fraction).toBeGreaterThan(0);
+    expect(curve.fraction).toBeLessThan(1);
+    expect(rhCurveHandoff(evaluateRHStudy({ ...state, start: 12 }))).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHStudyReport, RH_MAX_TERMS, RH_STUDIES,
-  rhExactReal, rhStudyExpression, rhStudyRevision, type Complex, type RHFieldSettings, type RHSample,
-  type RHStudyId, type RHStudyResult, type RHStudyRow, type RHStudyState,
+  createRHManifest, createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHManifest, readRHStudyReport,
+  RH_LOCAL_PRESETS, RH_MAX_TERMS, RH_STUDIES, rhExactReal, rhLocalPreset, rhStudyExpression, rhStudyRevision,
+  type Complex, type RHFieldSettings, type RHManifest, type RHSample, type RHStudyId, type RHStudyResult,
+  type RHStudyRow, type RHStudyState,
 } from "@math3d/core";
 import { planeDownload } from "../graph2d/PlaneActions";
 import Worker from "../workers/rhStudyWorker?worker";
@@ -10,6 +11,8 @@ import { Measures, StudyDialog } from "./StudyDialog";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { useStudyJob } from "./useStudyJob";
 import { RHDomainPlot } from "./RHDomainPlot";
+import { exportRHProject, readRHProject } from "../projects/rhProject";
+import { rhCurveHandoff } from "./rhHandoff";
 import "./rhStudy.css";
 
 const storageKey = "math3d.rh-lab.v1.";
@@ -67,6 +70,7 @@ function Plane({ rows, probe, predecessor, connect, pick }: {
   rows: readonly RHStudyRow[]; probe: RHStudyRow | null; predecessor: RHStudyRow | null;
   connect: boolean; pick: (row: RHStudyRow) => void;
 }) {
+  const arrowId = useId();
   const maximum = rows.reduce((bound, { sample }) =>
     sample.status === "ok" ? Math.max(bound, Math.abs(sample.value.re), Math.abs(sample.value.im)) : bound, 0);
   const bound = maximum || 1;
@@ -85,23 +89,33 @@ function Plane({ rows, probe, predecessor, connect, pick }: {
   return <figure className="rh-plane">
     <figcaption>Argand plane · axes ±{readout(bound)}</figcaption>
     <svg viewBox="0 0 400 400" role="img" aria-label="Complex values on the Argand plane">
+      <defs><marker id={arrowId} markerWidth="5" markerHeight="5" refX="5" refY="2.5" orient="auto">
+        <path d="M0,0L5,2.5L0,5Z" fill={colors[1]} />
+      </marker></defs>
       <path d="M12,200H386M200,12V386" stroke="currentColor" opacity=".35" />
       <text x="371" y="192">Re</text><text x="207" y="20">Im</text>
       {connect && <path d={path} fill="none" stroke={colors[0]} opacity=".4" />}
       {dots}
-      {from && p && <path d={`M${from.join(",")}L${p.join(",")}`} stroke={colors[1]} strokeWidth="4" />}
+      {from && p && <path d={`M${from.join(",")}L${p.join(",")}`} stroke={colors[1]} strokeWidth="3"
+        markerEnd={`url(#${arrowId})`} />}
       {p && <circle cx={p[0]} cy={p[1]} r="6" fill={colors[1]} stroke="white" pointerEvents="none" />}
     </svg>
   </figure>;
 }
 
-export default function RHStudy({ id, close, command }: {
+export default function RHStudy({ id, initialManifest, close, command, saveProject, canAttach, handoff }: {
   id: RHStudyId; close: () => void; command: (expression: string) => void;
+  initialManifest?: RHManifest | null;
+  saveProject?: (manifest: RHManifest, attach: boolean) => Promise<string>;
+  canAttach?: boolean;
+  handoff?: (view: "graph" | "curves", result: RHStudyResult, state: RHStudyState) => void;
 }) {
-  const [state, setState] = useState(() => openStudy(id));
+  const [state, setState] = useState(() => initialManifest?.state ?? openStudy(id));
+  const [manifest, setManifest] = useState<RHManifest | null>(initialManifest ?? null);
   const [step, setStep] = useState(0);
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
   const revision = rhStudyRevision(state);
@@ -110,6 +124,8 @@ export default function RHStudy({ id, close, command }: {
   const result = job.result;
   const probe = result?.probe ?? null;
   const study = RH_STUDIES[state.id];
+  const boundManifest = manifest?.state.id === state.id ? manifest : null;
+  const experiment = () => createRHManifest(state, boundManifest?.preset ?? null);
   const expression = rhStudyExpression(state);
   const real = state.id === "RH-S01", power = state.id === "RH-S02";
   const convergence = state.id === "RH-S05", eta = state.id === "RH-S06", zeta = state.id === "RH-S07";
@@ -128,6 +144,7 @@ export default function RHStudy({ id, close, command }: {
   useEffect(() => () => { importAttempt.current++; }, []);
   function chooseStudy(next: RHStudyId) {
     setState(openStudy(next));
+    setManifest(null);
     setStep(0);
     setPage(null);
     setNotice("");
@@ -137,7 +154,8 @@ export default function RHStudy({ id, close, command }: {
     if (real) {
       const key = state.sweep === "base" ? "a" : "b";
       if (rhExactReal(state[key])?.value !== row.x) set(key, String(row.x));
-    } else if (primes) set("a", String(row.x));
+    } else if (row.baseCoordinate) setState(current => ({ ...current, a: String(row.baseCoordinate!.re), b: String(row.baseCoordinate!.im) }));
+    else if (primes) set("a", String(row.x));
     else if (field) set("sigma", String(row.x));
     else if (hardy) set("t", String(row.x));
     else if (slice) {
@@ -159,7 +177,9 @@ export default function RHStudy({ id, close, command }: {
   function exportReport() {
     if (!result) return;
     try {
-      planeDownload(`math3d-${state.id.toLowerCase()}.json`, JSON.stringify(createRHStudyReport(state, result)));
+      const report = createRHStudyReport(state, result,
+        { buildRevision: import.meta.env.VITE_MATH3D_BUILD_REVISION, elapsedMs: job.elapsedMs });
+      planeDownload(`math3d-${state.id.toLowerCase()}.json`, JSON.stringify(report));
       setNotice("");
     } catch (error) { setNotice((error as Error).message); }
   }
@@ -167,19 +187,38 @@ export default function RHStudy({ id, close, command }: {
     const attempt = ++importAttempt.current;
     try {
       if (file.size > maxReportBytes) throw Error("The study exceeds the import limit.");
-      const next = readRHStudyReport(JSON.parse(await file.text()));
+      const raw = await file.text();
+      const value = JSON.parse(raw);
+      const incoming = value?.format === "math3d.project-package" ? readRHProject(raw) : readRHManifest(value);
+      const next = incoming?.state ?? readRHStudyReport(value);
       if (!next) throw Error("Invalid or incompatible RH study report.");
       if (attempt !== importAttempt.current) return;
       setState(next);
+      setManifest(incoming);
       setPage(null);
       setNotice("Study opened. Recomputing results from the saved inputs.");
     } catch (error) {
       if (attempt === importAttempt.current) setNotice((error as Error).message);
     }
   }
+  async function saveToLibrary(attach: boolean) {
+    if (!saveProject || saving) return;
+    setSaving(true);
+    try { setNotice(await saveProject(experiment(), attach)); }
+    catch (error) { setNotice((error as Error).message); }
+    finally { setSaving(false); }
+  }
   const controls = <>
     <label>Study <select value={state.id} onChange={e => chooseStudy(e.target.value as RHStudyId)}>
       {Object.entries(RH_STUDIES).map(([id, definition]) => <option key={id} value={id}>{definition.title}</option>)}
+    </select></label>
+    <label>Research preset <select value={boundManifest?.preset ?? ""} onChange={e => {
+      const preset = rhLocalPreset(e.target.value);
+      if (preset) { setManifest(preset); setState(preset.state); setPage(null); }
+      else setManifest(null);
+    }}>
+      <option value="">Custom study</option>
+      {Object.entries(RH_LOCAL_PRESETS).map(([id, preset]) => <option key={id} value={id}>{preset.chapter}</option>)}
     </select></label>
     {(real || power) && <Literal label={power ? "Base real part" : "Base a"} literal={state.a}
       change={v => set("a", v)} slider={[-4, 4, .1]} />}
@@ -193,6 +232,9 @@ export default function RHStudy({ id, close, command }: {
         const next = openStudy("RH-S02");
         setState({ ...next, a: state.a, b: "0", sigma: state.b, t: "0", branch: 0, view: state.view });
       }}>Open as a complex power</button>
+      <button type="button" onClick={() => command("Plot3D[a^b,{a,0.1,4},{b,-2,3}]")}>
+        Open positive-base 3D surface
+      </button>
     </>}
     {power && <Literal label="Base imaginary part" literal={state.b} change={v => set("b", v)} slider={[-4, 4, .1]} />}
     {!real && !primes && <>
@@ -241,7 +283,10 @@ export default function RHStudy({ id, close, command }: {
     {(real || slice) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
       <option value="base">{real ? "Base a" : power ? "Imaginary exponent" : "Vary t"}</option>
       <option value="exponent">{real ? "Exponent b" : power ? "Real exponent" : "Vary σ"}</option>
+      {power && <option value="cut">Circle around the origin</option>}
     </select></label>}
+    {power && state.sweep === "cut" && <label><input type="checkbox" checked={state.connect}
+      onChange={e => set("connect", e.target.checked)} /> Track the logarithm sheet across the cut</label>}
     {discrete && <>
       <IntegerInput label={euler ? "First displayed prime" : "First displayed n"} value={state.start}
         min={partial ? 0 : euler ? 0 : 1} max={state.end} change={v => set("start", v)} />
@@ -250,6 +295,12 @@ export default function RHStudy({ id, close, command }: {
       <IntegerInput label={euler ? "Selected prime" : "Selected n"} value={state.selected} min={0} max={RH_MAX_TERMS}
         change={v => { set("selected", v); setPage(null); }} />
       <label><input type="checkbox" checked={state.connect} onChange={e => set("connect", e.target.checked)} /> Connect discrete points</label>
+      {!euler && <div className="rh-presets" aria-label="Step through the sequence">
+        <button type="button" disabled={state.selected <= (partial ? state.start : Math.max(1, state.start))}
+          onClick={() => set("selected", state.selected - 1)}>Previous n</button>
+        <button type="button" disabled={state.selected >= state.end}
+          onClick={() => set("selected", state.selected + 1)}>Next n</button>
+      </div>}
     </>}
     {(zeta || state.id === "RH-S09" || hardy || symmetry) && <IntegerInput label="Continuation work budget"
       value={state.end} min={1} max={RH_MAX_TERMS} change={v => set("end", v)} />}
@@ -266,7 +317,7 @@ export default function RHStudy({ id, close, command }: {
       {job.pending && <button type="button" onClick={job.cancel}>Cancel calculation</button>}
       {(job.cancelled || job.error) && <button type="button" onClick={job.retry}>Run again</button>}
       <button type="button" onClick={() => upload.current?.click()}>Open study file</button>
-      <input ref={upload} type="file" accept=".json,application/json" hidden onChange={e => {
+      <input ref={upload} type="file" accept=".json,.m3dproject,application/json" hidden onChange={e => {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (file) void importReport(file);
@@ -284,6 +335,7 @@ export default function RHStudy({ id, close, command }: {
     row.sample.status !== "ok" || rows[i - 1]?.sample.status !== "ok");
   const log = state.display === "log" && (real && state.sweep === "base" || discrete);
   const plotted = log ? displayRows.filter(row => row.x > 0) : displayRows;
+  const family = result?.family;
   const profile = {
     axis: log ? (real ? "log₁₀ a" : euler ? "log₁₀ p" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" :
       power ? "Exponent offset" : zeta || symmetry ? state.sweep === "base" ? "t offset" : "σ offset" :
@@ -330,6 +382,11 @@ export default function RHStudy({ id, close, command }: {
       ] }} label={eta ? "Ordinary and alternating sums" : hardy ? "Zeta and Hardy diagnostics" :
         euler ? "Prime product and Dirichlet sum" : symmetry ? "Reflected completed zeta" : "Tail bound and cancellation"}
     index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
+  const familyPlot = family && plotted.length > 0 && <ProfilePlot
+    profile={{ ...profile, series: family.map((series, i) => ({ label: "b = " + series.exponent,
+      color: [...colors, "#845893", "#1a7587", "#a13453"][i],
+      values: series.values.filter((_, j) => !log || rows[j].x > 0) })) }} label="Real exponent family"
+    index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const measure = (label: string, value: number | null): readonly [string, ReactNode] => [label, readout(value, 12)];
   const inspector = <>
     {probe ? <Measures values={[
@@ -356,6 +413,14 @@ export default function RHStudy({ id, close, command }: {
       ] : []),
     ]} /> : <p role="status">The selected sample is outside the available results.</p>}
     {partial && <p>The cancellation ratio describes the vector sum. It carries no error bound.</p>}
+    {handoff && result && (state.id === "RH-S03" || state.id === "RH-S04") && <div className="study-actions">
+      <button type="button" disabled={sample?.status !== "ok"} onClick={() => {
+        try { handoff("graph", result, state); } catch (error) { setNotice((error as Error).message); }
+      }}>Open exact rows in Graph</button>
+      <button type="button" disabled={!rhCurveHandoff(result)} onClick={() => {
+        try { handoff("curves", result, state); } catch (error) { setNotice((error as Error).message); }
+      }}>Open discrete embedding in Curves</button>
+    </div>}
   </>;
   const table = <div className="rh-table">
     <table><caption>Computed samples</caption><thead><tr><th>Coordinate</th><th>{primes ? "ψ" : "Re"}</th>{!real && !primes && <th>Im</th>}<th>Status</th></tr></thead>
@@ -385,13 +450,36 @@ export default function RHStudy({ id, close, command }: {
   const report = <div className="rh-report">
     <Measures values={[["Method", result?.method], ["Precision", "binary64 · 53 bits"],
       ["Source revision", result?.revision], ["Coverage", String(rows.length) + " displayed source rows"],
-      ["Result status", result?.status], ["Evidence", "Numerical experiment"]]} />
+      ["Result status", result?.status], ["Evidence", "Numerical experiment · NOT_CERTIFIED"],
+      ["Compute time", readout(job.elapsedMs, 4) + " ms"]]}/>
     {expression && <code>{expression}</code>}
+    <details>
+      <summary>Proof Explorer handoff</summary>
+      <Measures values={[
+        ["Research source", boundManifest?.source.revision ?? "Local experiment"],
+        ["Theorem", boundManifest?.theoremId ?? "Unbound"],
+        ["Formal status", boundManifest?.formalStatus ?? "unsupported"],
+        ["Lean evidence", boundManifest?.leanEvidence ?? "NOT_RUN"],
+      ]} />
+      {boundManifest && <><p>{boundManifest.statement}</p>
+        {boundManifest.assumptions.length > 0 && <p>Assumptions · {boundManifest.assumptions.join(", ")}</p>}
+        <p>{boundManifest.unresolved.join(" ")}</p>
+        {boundManifest.preset && <a href={"?rhPreset=" + boundManifest.preset}>Open the reference preset</a>}
+      </>}
+    </details>
     <div className="study-actions">
       <button type="button" disabled={!result} onClick={exportReport}>Export study report</button>
       <button type="button" disabled={!result || !expression} onClick={() => { if (expression) command(expression); }}>
         Open native command
       </button>
+      <button type="button" onClick={() => planeDownload("math3d-rh-handoff.json", JSON.stringify(experiment()))}>Export handoff</button>
+      <button type="button" onClick={() => {
+        try { planeDownload("math3d-rh-project.m3dproject", exportRHProject(experiment())); }
+        catch (error) { setNotice((error as Error).message); }
+      }}>Export Project</button>
+      {saveProject && <button type="button" disabled={saving} onClick={() => { void saveToLibrary(false); }}>Save Project</button>}
+      {saveProject && canAttach && <button type="button" disabled={saving}
+        onClick={() => { void saveToLibrary(true); }}>Attach to open Project</button>}
     </div>
   </div>;
   return <StudyDialog module="Graph" title={"Complex Analysis · " + study.title} steps={steps} index={step}
@@ -403,7 +491,7 @@ export default function RHStudy({ id, close, command }: {
     {job.cancelled && <p role="status">Calculation cancelled.</p>}
     {job.error && <p role="alert">{job.error}</p>}
     {result && <>
-      {(step === 0 || state.view === "full") && <>{graph}{comparison}</>}
+      {(step === 0 || state.view === "full") && <>{graph}{familyPlot}{comparison}</>}
       {(step !== 2 || state.view === "full") && inspector}
       {(step === 1 || state.view === "full") && <>{candidates}{table}</>}
       {(step === 2 || state.view === "full") && report}
