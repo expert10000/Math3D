@@ -256,13 +256,13 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
         <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
           operation === "seams" ? "Joins exactly coincident positions. Separate shells can become connected." :
           operation === "cap" ? (allowShallowCap
-            ? "Pick a closed boundary of 3–12 edges with a strictly convex projection and a warp within 10% of the loop scale."
+            ? "Pick a closed boundary of 3–12 edges with a simple projection and a warp within 10% of the loop scale."
             : "Pick a face touching a closed boundary of 3–12 edges. Planarity is checked within one millionth of the loop scale.") :
           operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
           operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
           operation === "remove-crossing-shell" ? "Pick a face on the shell to remove. Every crossing or overlap must involve that shell, and the retained mesh must pass the Solid check." :
-          operation === "split-vertex" ? "Choose a vertex shared by two closed triangle fans. The second fan receives a coincident indexed vertex with the same attributes." :
+          operation === "split-vertex" ? "Choose a vertex shared by two closed fans or two open boundary fans. The second fan receives a coincident indexed vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>

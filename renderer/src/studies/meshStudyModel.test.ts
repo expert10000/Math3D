@@ -268,6 +268,28 @@ describe("Indexed mesh study", () => {
     expect(() => runMeshStudy({ ...request, capBudget: 1 })).toThrow(/Solid check is incomplete/);
   });
 
+  it("separates two open fans at a pinched boundary with retained source face ordinals", () => {
+    const source = {
+      label: "Pinched open sheets",
+      positions: Float32Array.of(0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -1, 0, 0, -1, -1, 0, 0, -1, 0),
+      indices: Uint32Array.of(0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 6),
+      uvs: Float32Array.from({ length: 14 }, (_, i) => i / 16),
+    };
+    const request = { stage: "edit", operation: "split-vertex", face: 0, vertex: 0, ring: false } as const;
+    const result = runMeshStudy({ ...request, source });
+    expect(result).toMatchObject({ risky: false, parents: [0, 1, 2, 3], uvStatus: "preserved",
+      before: { nonManifoldVertexCount: 1, boundaryEdgeCount: 8 },
+      after: { nonManifoldVertexCount: 0, boundaryEdgeCount: 8 },
+      vertexSplit: { fanKind: "boundary", duplicate: 7, movedFaces: [2, 3] },
+      output: { indices: Uint32Array.of(0, 1, 2, 0, 2, 3, 7, 4, 5, 7, 5, 6) },
+    });
+    if (result.stage !== "edit") throw Error();
+    expect(result.output.uvs?.slice(-2)).toEqual(source.uvs.slice(0, 2));
+    expect(() => runMeshStudy({ ...request, source: { ...source,
+      indices: Uint32Array.of(...source.indices, 0, 2, 6),
+    } })).toThrow(/two closed triangle fans/);
+  });
+
   it("blocks incomplete cap coverage and reports a verified crossing separately", () => {
     const source = openBox();
     const request = { stage: "edit", operation: "cap", ring: false, face: 3 } as const;
