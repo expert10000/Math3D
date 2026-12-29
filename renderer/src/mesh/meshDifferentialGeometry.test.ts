@@ -281,6 +281,70 @@ describe("mesh differential geometry", () => {
     }
   });
 
+  it.each([2 ** -14, 1, 2 ** 14])("converges on a translated catenoid at coordinate scale %s", scale => {
+    const halfHeight = 0.75;
+    const exactArea = 2 * Math.PI * (halfHeight + Math.sinh(2 * halfHeight) / 2);
+    const errors = [16, 32, 64].map(columns => {
+      const rows = columns / 2;
+      const source = makeGrid("Catenoid", columns, rows, (u, v) => {
+        const theta = 2 * Math.PI * u;
+        const z = (2 * v - 1) * halfHeight;
+        return [scale * (4 + Math.cosh(z) * Math.cos(theta)),
+          scale * (-3 + Math.cosh(z) * Math.sin(theta)), scale * (2 + z)];
+      }, true);
+      const shape = { positions: source.positions, indices: source.indices! };
+      const native = discreteSurface(shape);
+      const field = computeMeshDifferentialGeometry(source)!;
+      expect(native.boundaryVertices).toBe(2 * columns);
+      expect(native.checks[0].expected).toBe(0);
+      expect(Math.abs(native.checks[0].residual)).toBeLessThan(1e-10);
+      expect(inspectShell(shape).volume).toBeNull();
+      expect(native.vertices[0]).toMatchObject({ boundary: true, gaussian: null, meanMagnitude: null });
+      expect(field.directionValidMask[0]).toBe(0);
+      const totals = [0, 0, 0, 0, 0];
+      for (const row of [rows / 4, rows / 2, 3 * rows / 4]) {
+        const z = (2 * row / rows - 1) * halfHeight;
+        const principal = 1 / Math.cosh(z) ** 2;
+        const vertex = row * columns;
+        expect(field.validMask[vertex]).toBe(1);
+        expect(field.directionValidMask[vertex]).toBe(1);
+        totals[0] += Math.abs(field.H[vertex] * scale);
+        totals[1] += Math.abs(field.K[vertex] * scale ** 2 + principal ** 2);
+        totals[2] += Math.max(Math.abs(field.k1[vertex] * scale - principal), Math.abs(field.k2[vertex] * scale + principal));
+        totals[3] += native.vertices[vertex].meanMagnitude! * scale;
+        totals[4] += Math.abs(native.vertices[vertex].gaussian! * scale ** 2 + principal ** 2);
+      }
+      return [Math.abs(native.area / (exactArea * scale ** 2) - 1), ...totals.map(total => total / 3)];
+    });
+    [0.002, 0.008, 0.008, 0.012, 0.008, 0.008].forEach((tolerance, field) => {
+      expect(errors[1][field]).toBeLessThan(errors[0][field]);
+      expect(errors[2][field]).toBeLessThan(errors[1][field]);
+      expect(errors[2][field]).toBeLessThan(tolerance);
+    });
+  });
+
+  it.each([2 ** -12, 1, 2 ** 12])("recovers prolate spheroid area and volume at scale %s", scale => {
+    const radial = 2, axial = 3;
+    const eccentricity = Math.sqrt(1 - (radial / axial) ** 2);
+    const area = 2 * Math.PI * radial ** 2 * (1 + axial * Math.asin(eccentricity) / (radial * eccentricity));
+    const volume = 4 * Math.PI * radial ** 2 * axial / 3;
+    const errors = [1, 2, 3].map(level => {
+      const source = makeIcosphere(level);
+      const positions = source.positions.map((value, i) => scale * (value * (i % 3 === 2 ? axial : radial) + 4));
+      const shape = { positions, indices: source.indices! };
+      const shell = inspectShell(shape);
+      expect(shell.problems).toEqual([]);
+      const field = discreteSurface(shape);
+      expect(Math.abs(field.checks[0].residual)).toBeLessThan(1e-10);
+      return [Math.abs(field.area / (area * scale ** 2) - 1), Math.abs(shell.volume! / (volume * scale ** 3) - 1)];
+    });
+    [0.006, 0.01].forEach((tolerance, quantity) => {
+      expect(errors[1][quantity]).toBeLessThan(errors[0][quantity]);
+      expect(errors[2][quantity]).toBeLessThan(errors[1][quantity]);
+      expect(errors[2][quantity]).toBeLessThan(tolerance);
+    });
+  });
+
   it("rejects a near-collinear face at the same relative threshold across scales", () => {
     for (const scale of [2 ** -40, 1, 2 ** 28]) {
       const sliver = (height: number) => ({
