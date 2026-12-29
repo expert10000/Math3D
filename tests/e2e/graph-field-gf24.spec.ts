@@ -63,6 +63,9 @@ test("GF-24 verified two-source comparison exports a guarded Graph profile", asy
     const reopened = page.locator(".graph2d-compact-panels > details:has(> summary:text-is('Inspector'))");
     if (await reopened.isVisible()) await reopened.locator(":scope > summary").click();
     await expect(reopened.getByTestId("gf24-graph-profile-status")).toContainText("current");
+    await reopened.getByRole("button", { name: "Return to Field Explorer" }).click();
+    await expect(reopenedExplorer).toBeVisible();
+    await expect(reopenedExplorer.getByTestId("gf18-field-comparison")).toContainText("Saved comparisons (1)");
   } finally {
     await closeSurfaceApp(app);
     if (!root.startsWith(resolve(tmpdir()) + sep) || !root.includes("m3d-gf24-comparison-"))

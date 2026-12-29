@@ -2373,6 +2373,10 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           (record.status === "current" || ["not-computed", "source-unverified"].includes(record.reason ?? "")) &&
           !!project && !!findProjectProfileSelection(project, record.profileId))}>Refresh profile row</button>
   </section>;
+  const comparisonSourceId = selectedComparisonProfile && project?.workspace.results.find(
+    result => result.resultId === selectedComparisonProfile.resultId)?.provenance.source.documentId;
+  const comparisonCheckpoint = comparisonSourceId && project?.workspace.entries.find(
+    entry => entry.module === "vector3d" && entry.expected.id === comparisonSourceId)?.checkpoint;
   const comparisonGraphInspector = selectedComparisonProfile && <section
     aria-label="Saved field comparison profile" data-testid="gf24-graph-profile-status">
     <h3>Field comparison profile · {comparisonProfileStates[selectedObject!.id]?.status ===
@@ -2383,6 +2387,19 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       selectedComparisonProfile.axis.name} {selectedComparisonProfile.axis.min}…{
       selectedComparisonProfile.axis.max} {selectedComparisonProfile.axis.unit} · {
       selectedComparisonProfile.unit}</p>
+    {comparisonCheckpoint && comparisonCheckpoint.format === "math3d.vector-field3d-document" &&
+      <button type="button" disabled={comparisonProfileStates[selectedObject!.id]?.status !== "current"}
+        onClick={() => {
+          const active = vectorField3DDocument?.identity;
+          const source = active && active.id === comparisonCheckpoint.identity.id &&
+            active.revision === comparisonCheckpoint.identity.revision &&
+            active.structuralHash === comparisonCheckpoint.identity.structuralHash ?
+            vectorField3DDocument! : comparisonCheckpoint;
+          setExplorerFieldLayer(null);
+          setLinkedExplorerProbe(source.workspace?.linkedProbe ?? null);
+          setVectorField3DDocument(source);
+          setVectorField3DOpen(true);
+        }}>Return to Field Explorer</button>}
   </section>;
   const refreshTemporalSpectrum = async () => {
     if (!project || !selectedSpectrum || !onAuthoringCommit) return;
