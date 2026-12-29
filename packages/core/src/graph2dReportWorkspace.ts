@@ -158,7 +158,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
       const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, thirdObjectId: third?.id, requested, interval: overlap });
       const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
       const pair=analysis.comparison;
-      if (third) {
+      if (third?.kind === "explicit-cartesian") {
         result.warnings.push(`Third source ${describeSource(third)}`,
           `Sampled envelope changes (up to 64) · ${pair.envelopeChanges?.map(change => `[${change.min}, ${change.max}]`).join(", ") || "none resolved"}`);
         result.label = `Envelope area · ${[object, second, third].map(source => shortLabel(source.label)).join(", ")}`;
