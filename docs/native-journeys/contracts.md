@@ -1,5 +1,7 @@
 # Native Journey contracts
 
+See [authoring, command history, Project recovery and paired reports](lifecycle.md) for JN-10–13.
+
 **Proposed API.** Source locations refer to the [pinned roadmap](../ASTRA_NATIVE_JOURNEYS_ROADMAP.md). App means `renderer/src/App.tsx`. A run coordinates existing documents. Native adapters retain control over their rendering, computation and undo. One App host owns visible activation. No module imports the coordinator into a numerical kernel.
 
 ## JN-03 / JN-04 · State and commands
