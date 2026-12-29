@@ -84,7 +84,8 @@ and [handoff](project-handoff-contract.md). Rows describe gates, not release cla
 ## Desktop contracts delivered in this branch
 
 * The workspace retains the existing preview actions. A/B/Δ requires a resolvable
-  Project pair and identical physical lattices. The two sides share a scale.
+  Project pair and defaults to identical physical lattices. Verified bundles
+  can opt into the physical overlap policy described below. The two sides share a scale.
   Signed Δ remains centered at zero and the magnitude scale starts at zero.
   Opacity zero hides a map. Panel widths and collapse flags are local UI preferences.
   Cameras, display settings, clip, probe and linked rectangle are Project state.
@@ -97,17 +98,20 @@ and [handoff](project-handoff-contract.md). Rows describe gates, not release cla
   the candidate and Enter accepts each corner. The existing overlayRegion bounds
   are shared with the Inspector. A rectangle on another plane withholds statistics.
   Only sample centers within the inclusive rectangle and physical clip participate.
-  There is no area weighting or extrapolation.
+  These sample counts are unweighted. Region evidence separately integrates area.
 * A strict greater-than test uses the stored binary64 values before display rounding.
-  Absolute means |selected channel| in field units. The other modes use full vectors
+  Absolute means |selected Δ channel| in field units. The independent vector
+  measure always uses ‖A−B‖. On the magnitude map the two measures coincide.
+  On the p map, A=(0,3,0) and B=(0,1,0) give absolute p error 0 and vector error 2. The other modes use full vectors
   independently of the displayed channel. Relative = ‖A−B‖/‖B‖, normalized =
   ‖A−B‖/(‖A‖+‖B‖), angular = angle between nonzero vectors in radians using
   the half-angle formula. Undefined ratios and angles are counted separately.
   Empty support yields no metrics. RMS and mean scale by the maximum before
   reduction. Histogram bins include their lower boundary and the last includes
   its upper boundary. Sensitivity rows are selectable and use the same predicate.
-* Changing the measure or channel resets the threshold. Only the recipe travels
-  with the Project. Edits to A recompute the display against the exact saved B.
+* Changing the measure resets the threshold. Changing the map preserves
+  the measure and threshold. The Project stores the view recipe. Saving a region
+  additionally records a pinned result. Edits to A recompute the display against the exact saved B.
   The existing GF-24 Graph operation is the saved grid's central x profile of the
   vector-difference norm. It does not claim to plot a rectangle, signed channel
   or normalized sample series. Return navigation checks the current result and
@@ -116,7 +120,96 @@ and [handoff](project-handoff-contract.md). Rows describe gates, not release cla
   analysis, opacity and camera fields. Unedited legacy checkpoints retain their
   original representation. No migration of shared Journey or HC infrastructure.
 
-## Local qualification record
+## FEX-17–28 workflow and numerical contracts
+
+1. Save both fields in a Project. In A/B/Δ choose a measure and a rectangle.
+   Edit either physical endpoint or reverse the transect. Save region study
+   creates a versioned analysis result and ordered analysis-of relation, then
+   save the Project. Restore saved region lists current studies for that pair.
+   Identical recipes reuse the same result. Source revision, structural hash,
+   verified transfer, plane, clip, policy, line and summary participate in replay.
+2. In Project results choose Create verified region Workbook. The reference
+   retains the result identity. Publication and card rendering recompute against
+   both Project checkpoints. Losing a required transfer or changing B withholds
+   values. Focus changes and scientific re-verification invalidate loaded evidence.
+3. Open transect in Graphs sends 16 evenly spaced physical distances, including
+   both endpoints, through GF-24. The ordinate is the selected nonnegative error.
+   Analytic sources use direct evaluation. Bundles use verified trilinear samples.
+   Outside-domain, clipped and undefined samples become gaps. The transect can
+   extend outside the rectangle. Both in-plane axes must use the same unit.
+   Drag the profile or use its distance sliders in either Inspector. The interval
+   is session state keyed by result. Return restores the plane and shows that
+   segment in the native Δ map. Saved recipes retain the whole line.
+4. For nonmatching verified bundles explicitly choose physical overlap. GF-34
+   checks the frame, units and overlap. A retains its sampled plane. B is
+   evaluated at those A nodes inside common support, without extrapolation.
+   The reported counts classify native and interpolated B samples separately.
+   For each off-grid axis compare the fine interpolation with a stencil widened
+   by one adjacent node on either side where possible. Sum the directional
+   vector discrepancies. Native nodes have zero resampling spread. An off-grid
+   two-node axis lacks an independent estimate. Propagate this empirical radius
+   through the error measure, then reduce lower and upper RMS and strict counts.
+   Ratios vary numerator and denominator conservatively. Angular sensitivity uses
+   asin(radius/‖B‖) when defined. Missing sensitivity stays unavailable.
+   This diagnostic cannot guarantee field accuracy or quantify instrument noise.
+5. The integral sums error times nodal control area. Midpoints partition each
+   axis, truncated at the sampled domain and clipped to the selected rectangle
+   and workspace bounds. A node outside a cut can contribute a partial cell.
+   Undefined support contributes neither mass nor area. Compare covered area
+   with requested area before interpreting the weighted mean. Compare saved
+   regions reports preview minus saved mean on compatible overlapping rectangles
+   in one plane. Each mean uses its own support.
+6. In Temporal source contract select a saved GF-27 source, choose reference B
+   and inspect exact frame counts and fractions. The graph uses physical times.
+   A missing reference prevents all pairs. Other missing frames leave gaps.
+   Select a different frame A to open the pair. A linked GF-28 path uses its
+   saved fixed-step RK4 polyline at the frame time, with no extrapolation past
+   its stopping time. The comparison plane stays fixed. GF-52 labels refer to
+   intervals ending at the plotted times. They never imply material identity
+   or interpolation across a topology change.
+
+The field-only Journey boundary consists of fieldJourney, returnToRegion and
+frameWorkspace. The existing host owns navigation, cancellation and history.
+JN-15–34 can adopt these adapters independently. Shared Journey files are
+unchanged. [FE-ST01–10](field-explorer-scientific-studies.md) remain separate.
+
+## FEX-17–28 qualification on 2026-12-29
+
+The measured worktree interval ran from 13:56:42 to 14:26:01 CET (29m19s),
+excluding this record and publication. The existing session was retained.
+No runtime model, authentication or token meter was available for independent
+verification. Cloud and local token consumption are unknown. Local Qwen MCP
+usage comprised one repository status check, one advisory search and two
+bounded analyses covering file ownership, sampling and temporal verification.
+The shared Astra index remained unchanged. Current source inspection and
+executable references determined the implementation.
+
+* Production build passed (Vite 3m25s, existing chunk and browser-data warnings).
+  Full no-emit passed during implementation. Subsequent targeted diagnostics
+  passed on 30 renderer/core and 38 acceptance files. Supplemental unit diagnostics
+  used the renderer Vitest declarations. The final irregular-time test ran in Vitest.
+* Renderer vectorfield3d passed 169 tests in 30 files. Six focused suites passed
+  20 tests. The references include nonuniform clipped area, a constant integral
+  of 32 within 1e-11, linear and quadratic stencil sensitivity, reversed lines,
+  verified Workbook bytes, stale B, irregular frame gaps, RK4 and topology changes.
+* Chromium passed four tests in 1.8 minutes with playwright.field-explorer.config.ts.
+  Folder and ZIP imports exercise zero and 0.5 offsets, portable study recovery
+  and resource loss. The corrected test re-enters Explorer after package export.
+* Electron passed nine tests in 4.4 minutes. The six cases listed below were
+  joined by graph-field-gf26-gf28, graph-field-gf52 and scientific-workbook-json-audit.
+  This covers Graph interval round-trip, physical frame navigation, saved pathline
+  selection, event labels and the existing SCI-19 audit. New region Workbook
+  evidence was exercised in the Project resource round-trip test.
+* On PR #291 at 89f995033 eight hosted workflows passed, including native Field
+  Explorer and build/worker smoke. Unified Projects and Graph2D acceptance were
+  running at the cutoff. [Workbook audit job](https://github.com/expert10000/Math3D/actions/runs/52523061574/job/162497110865)
+  timed out at the publication click on line 82. The content panel intercepted
+  input. A local baseline rerun passed, suggesting layout-dependent behavior.
+  The Inspector now scrolls the publication control into view on a new proposal.
+  The normal click passed locally without a forced action. Hosted confirmation
+  requires the updated head.
+
+## FEX-01–16 local qualification record
 
 Windows worktree C:\Math3D-FieldExplorer, Node 24.19.0, npm 11.14.0.
 Dependencies copied locally with package junctions targeting this checkout.
