@@ -2,7 +2,8 @@ import type { VectorField3DClipBounds, VectorField3DDocument } from "@math3d/cor
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import { slicePlot } from "./sliceSeedPlacement";
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect }: {
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1 }: {
+  zoom?: number; center?: readonly [number, number]; opacity?: number;
   document: VectorField3DDocument; slice: FieldExplorerDifferenceSlice;
   probe: readonly [number, number, number] | null; clipBounds: VectorField3DClipBounds;
   onProbeSelect: (point: readonly [number, number, number]) => void;
@@ -42,7 +43,7 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
       <figcaption>{xAxis.label.toUpperCase()}{yAxis.label.toUpperCase()} plane ·
         {" "}{document.source.axes[slice.normalAxis].label} = {slice.fixedCoordinate} {slice.fixedUnit} ·
         {" "}{slice.shape.join(" × ")} matching samples</figcaption>
-      <svg viewBox="0 0 650 555" role="img" tabIndex={0}
+      <svg viewBox={`${640 * center[0] - 320 / zoom} ${560 * center[1] - 280 / zoom} ${640 / zoom} ${560 / zoom}`} role="img" tabIndex={0}
         aria-label={`${title} map from ${slice.min.toPrecision(4)} to ${slice.max.toPrecision(4)} ${slice.unit}. Arrow keys move the linked probe.`}
         onKeyDown={event => {
           const steps: Record<string, readonly [number, number]> = {
@@ -58,7 +59,7 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
           const point = pointAt(x, y), outside = clipped(point);
           return <rect key={index} data-difference-cell={`${x}-${y}`} data-value={value}
             x={left + x * dx} y={top + (slice.shape[1] - 1 - y) * dy}
-            width={dx + .3} height={dy + .3} fill={color(value)} opacity={outside ? .2 : 1}
+            width={dx + .3} height={dy + .3} fill={color(value)} opacity={opacity * (outside ? .2 : 1)}
             style={{ cursor: outside ? "default" : "crosshair" }} onClick={() => select(x, y)}>
             <title>{point.map((v, i) => `${document.source.axes[i]!.label}=${v} ${document.source.axes[i]!.unit}`).join(", ")};
               {" "}{title} = {value.toPrecision(6)} {slice.unit}</title>

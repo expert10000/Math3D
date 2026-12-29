@@ -1,0 +1,29 @@
+.scientific-field-explorer .scientific-field-explorer-header {
+  flex-wrap: wrap; gap: 6px; max-height: 34vh; overflow: auto;
+}
+.scientific-field-explorer-header > [aria-label="Field workspace tools"] {
+  flex: 1 1 620px; justify-content: flex-start; align-items: center;
+}
+.fex-panels, .fex-panels > div, .fex-maps { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.fex-panels input[type=range], .fex-maps input[type=range] { width: 76px; min-width: 0; }
+.scientific-field-explorer :focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+.scientific-field-explorer [aria-pressed=true] { border-color: var(--accent); font-weight: 700; }
+.scientific-field-explorer [data-sources=false] #fex-sources,
+.scientific-field-explorer [data-inspector=false] #fex-inspector { display: none !important; }
+@media (min-width: 961px) {
+  .scientific-field-explorer .scientific-field-explorer-content[data-sources] {
+    grid-template-columns: min(var(--sources), 31%) minmax(0, 1fr) min(var(--inspector), 31%);
+  }
+  .scientific-field-explorer .scientific-field-explorer-content[data-sources] .scientific-field-explorer-viewer { grid-column: 2; }
+  .scientific-field-explorer #fex-inspector { grid-column: 3; }
+}
+@media (max-width: 960px) {
+  .scientific-field-explorer .scientific-field-explorer-content[data-sources] {
+    display: flex; flex-direction: column; overflow: auto;
+  }
+  .scientific-field-explorer-content[data-sources] > * { flex: none; }
+  .scientific-field-explorer-content[data-sources] > .scientific-field-explorer-viewer { height: 65vh; order: 1; }
+  .scientific-field-explorer #fex-inspector { max-height: 45vh; }
+  .fex-panels input[type=range] { display: none; }
+}
+.field-explorer-baseline-grid [data-probe-cell] { fill-opacity: var(--map-alpha, 1); }

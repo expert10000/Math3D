@@ -9,7 +9,8 @@ import { FieldExplorerDifferenceView } from "./FieldExplorerDifferenceView";
 
 type SliceProps = ComponentProps<typeof VectorField3DSliceView>;
 export function FieldExplorerBaselineViews({ document, baseline, project, onProbeSelect, onClose,
-  onSendLineToGraphs, onSendDerivedLineToGraphs, onDifferenceChange }: {
+  onSendLineToGraphs, onSendDerivedLineToGraphs, onDifferenceChange, camera }: {
+  camera?: Pick<SliceProps, "zoom" | "center" | "onZoomChange" | "onCenterChange">;
   document: VectorField3DDocument; baseline: VectorField3DDocument | null;
   project?: Math3DProject | null;
   onProbeSelect: NonNullable<SliceProps["onProbeSelect"]>; onClose: () => void;
@@ -19,6 +20,8 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
 }) {
   const view = document.workspace ?? defaultVectorField3DWorkspace(document.source);
   const differenceSettings = fieldExplorerWorkflow(document).differenceView ?? { visible: false, channel: "magnitude" };
+  const opacity = differenceSettings.opacity ?? [100, 100, 100];
+  const setOpacity = (opacity: number[]) => onDifferenceChange?.({ ...differenceSettings, opacity });
   const scientific = document.source.field.kind === "scientific-bundle" || baseline?.source.field.kind === "scientific-bundle";
   const pairKey = JSON.stringify([project?.identity, document.identity, baseline?.identity]);
   const [verification, setVerification] = useState<{ key: string; transfers: VectorField3DComparisonTransfers | null; error: string } | null>(null);
@@ -75,6 +78,14 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         <option value="r">Signed r component · A−B</option>
       </select></label>
     </fieldset>
+    <fieldset className="fex-maps" disabled={!onDifferenceChange}><legend>Map layers · shared A/B scale</legend>
+      {["Live A", "Baseline B", "Difference Δ"].slice(0, differenceSettings.visible ? 3 : 2).map((label, index) =>
+        <label key={label}><input type="checkbox" checked={!!opacity[index]}
+          onChange={event => setOpacity(opacity.map((v, i) => i === index ? Number(event.target.checked) * 100 : v))} />
+          {label} <input aria-label={label + " opacity"} type="range" min={0} max={100} value={opacity[index]}
+            onChange={event => setOpacity(opacity.map((v, i) => i === index ? event.target.valueAsNumber : v))} />
+          {opacity[index]}%</label>)}
+    </fieldset>
     {differenceSettings.visible && <p>A and B show the chosen vector channel with a shared color range.
       Difference uses its own range starting at zero for magnitude, or centered on zero for signed components.</p>}
     {scientific && <div>
@@ -84,17 +95,17 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
     </div>}
     {sampled.error && <p role="alert">{sampled.error}</p>}
     {sampled.slices && baseline && <div className="field-explorer-baseline-grid" data-difference={differenceSettings.visible}>
-      {([document, baseline] as const).map((source, i) => <section key={source.identity.id}
+      {([document, baseline] as const).map((source, i) => <section key={source.identity.id} hidden={!opacity[i]} style={{ "--map-alpha": opacity[i]! / 100 } as React.CSSProperties}
         aria-label={i === 0 ? "Live field A" : "Pinned baseline B"}>
         <h4>{i === 0 ? "A · live" : "B · frozen"} · {source.metadata.title}</h4>
         <small>Revision {source.identity.revision} · {source.identity.structuralHash.slice(0, 20)}…</small>
-        <VectorField3DSliceView document={source} slice={i === 0 ? sampled.slices!.a : sampled.slices!.b}
+        <VectorField3DSliceView {...camera} document={source} slice={i === 0 ? sampled.slices!.a : sampled.slices!.b}
           sharedValueRange={sampled.slices!.range} probe={view.probe}
           clipBounds={view.clipBounds} onProbeSelect={onProbeSelect}
           onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
           onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
       </section>)}
-      {sampled.difference && <FieldExplorerDifferenceView document={document} slice={sampled.difference}
+      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
         probe={view.probe} clipBounds={view.clipBounds} onProbeSelect={onProbeSelect} />}
     </div>}
     {sampled.difference && <div className="field-explorer-difference-probe" data-testid="field-difference-probe-readout">

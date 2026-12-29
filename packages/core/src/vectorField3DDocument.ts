@@ -59,6 +59,7 @@ export type VectorField3DOverlayRegion = Readonly<{
 export type FieldExplorerInspectorSection = "all" | "layer" | "probe" | "analyze" | "provenance";
 export type FieldExplorerDifferenceSettings = Readonly<{
   visible: boolean; channel: "magnitude" | "p" | "q" | "r";
+  opacity?: readonly number[];
 }>;
 export type FieldExplorerWorkflow = Readonly<{
   inspectorSection: FieldExplorerInspectorSection;
@@ -275,7 +276,12 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
           typeof workspace.explorer.comparisonVisible !== "boolean" ||
           Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") &&
             (!record(workspace.explorer.differenceView) ||
-              !exact(workspace.explorer.differenceView, ["visible", "channel"]) ||
+              !exact(workspace.explorer.differenceView, ["visible", "channel",
+                ...("opacity" in workspace.explorer.differenceView ? ["opacity"] : [])]) ||
+              "opacity" in workspace.explorer.differenceView &&
+                (!Array.isArray(workspace.explorer.differenceView.opacity) ||
+                  workspace.explorer.differenceView.opacity.length !== 3 ||
+                  !workspace.explorer.differenceView.opacity.every(n => finite(n) && n >= 0 && n <= 100)) ||
               typeof workspace.explorer.differenceView.visible !== "boolean" ||
               !["magnitude", "p", "q", "r"].includes(workspace.explorer.differenceView.channel as string)) ||
           workspace.explorer.comparisonSource !== null &&
