@@ -214,6 +214,7 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
   await expect(threshold).toBeVisible();
   await threshold.click();
   await expect(id("tube-station")).toContainText(/Section (?!50%)\d/);
+  await expect(id("tube-comparison-station-reading")).toContainText(/A .* u · B .* u/);
   await btn("Plot both in Graph").click();
   await expect(panel).toContainText("Added A and B to Graph.");
   await label("Comparison metric").selectOption("volume");
@@ -245,6 +246,8 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
     await expect(label("Link Bend radius")).toBeChecked();
     await expect(id("tube-b-volume")).toHaveText(old);
     await expect(threshold).toBeVisible();
+    await expect(label("Comparison metric")).toHaveValue("volume");
+    await expect(id("tube-comparison-station-reading")).toContainText("B − A");
   };
   await edit();
   await label("Bend radius B").fill("1.9");

@@ -85,7 +85,7 @@ test("B33 resolve first plane contact on an arc and on the outlet tangent", () =
 });
 
 import { retainTube, setLink } from "./geometry/tubeVariants.js";
-import { tubeComparisonAction, tubeSeries } from "../graph2d/tubeComparison";
+import { tubeComparisonAction, tubeComparisonStation, tubeSeries } from "../graph2d/tubeComparison";
 import { applyGraph2DAuthoring, Graph2DPointTableStore, createEmptyGraph2DDocument } from "@math3d/core";
 import { Graph2DCommandAdapter } from "../graph2d/Graph2DCommandAdapter";
 
@@ -105,15 +105,24 @@ test("B34 A retains independent dimensions and responds only to selected links",
   expect(linked.pair[0]).toEqual(linked.pair[1]);
   x = setLink(x, "radius", false);
   x.path.radius = 2;
+  x.comparisonMetric = "volume";
   const plan = build(x);
   expect(plan.pair.map((v) => v.radius)).toEqual([1.7, 2]);
   expect(plan.bodies[0].position.x).toBeLessThan(plan.bodies[1].position.x);
   const saved = JSON.parse(JSON.stringify(checkpoint("pair", plan)));
   expect(replay(saved, 2, build).pair).toEqual(plan.pair);
+  expect(replay(saved, 2, build).input.comparisonMetric).toBe("volume");
+  expect(read({ ...saved, input: { ...saved.input, comparisonMetric: "invalid" } })).toBeNull();
+  const lines = plan.pair.map(variant => tubeSeries(variant, "volume"));
+  expect(tubeComparisonStation(lines, .5)).toEqual({ exact: true, nearest: 20, values: plan.pair.map(v => v.ideal / 2) });
+  const intermediate = tubeComparisonStation(lines, .51);
+  expect(intermediate).toMatchObject({ exact: false, nearest: 20 });
+  intermediate.values.forEach((value, i) => expect(value).toBeCloseTo(plan.pair[i].ideal * .51, 10));
   expect(saved.pairClearance.map(variant => variant.samples.at(-1)[0])).toEqual(plan.pair.map(variant => variant.length));
   expect(saved.pairClearance[0].samples[20][0]).not.toBe(saved.pairClearance[1].samples[20][0]);
   const old = structuredClone(saved);
   delete old.pairClearance;
+  delete old.input.comparisonMetric;
   expect(replay(old, 2, build).pair).toEqual(plan.pair);
   expect(read({ ...saved, pairClearance: [] })).toBeNull();
   expect(read({ ...saved, pairClearance: [null, saved.pairClearance[1]] })).toBeNull();
@@ -247,6 +256,7 @@ import {
   refreshTubeAction,
   tubeLink,
   tubeSourceHash,
+  tubePhysicalHash,
   tubeBinding,
   readTubeLinks,
 } from "../graph2d/tubeComparison";
@@ -265,6 +275,13 @@ test.each(["volume", "clearance"])(
     const saved = JSON.parse(JSON.stringify(checkpoint("route", build(x))));
     expect(replay(saved, 4, build).input.graphs).toEqual(x.graphs);
     expect(tubeBinding(doc, link)).toBe("matched");
+    expect(tubePhysicalHash(pair, metric)).toBe(link.physicalHash);
+    const changedDistance = pair.map(variant => ({ ...variant, length: variant.length * 2 }));
+    expect(tubeSourceHash(changedDistance, metric)).toBe(link.sourceHash);
+    expect(tubePhysicalHash(changedDistance, metric)).not.toBe(link.physicalHash);
+    const legacy = { ...link };
+    delete legacy.physicalHash;
+    expect(readTubeLinks({ [metric]: legacy })).toEqual({ [metric]: legacy });
     x.path.station = 0.2;
     expect(tubeSourceHash(build(x).pair, metric)).toBe(link.sourceHash);
     x.path.radius = 1.6;
