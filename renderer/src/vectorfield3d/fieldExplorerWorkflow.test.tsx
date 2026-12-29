@@ -36,11 +36,13 @@ describe("native Field Explorer workflow", () => {
     const pin = pinProjectFieldExplorerBaseline(project(), initial, "analysis-B");
     const differenceView = { visible: true, channel: "q", opacity: [70, 0, 100],
       analysis: { metric: "relative", threshold: .33 } } as const;
-    const edited = reviseFieldExplorerWorkflow(pin.document, { differenceView });
+    const edited = reviseFieldExplorerWorkflow(pin.document, { differenceView, linkSliceCameras: true });
+    expect(() => reviseFieldExplorerWorkflow(edited, { linkSliceCameras: 1 as never })).toThrow();
     const recovered = parseMath3DProject(serializeMath3DProject(checkpointProjectFieldExplorerDocument(pin.project, edited)));
     const live = recovered.workspace.entries.find(e => e.expected.id === initial.identity.id)!.checkpoint as VectorField3DDocument;
     expect(live.identity).toEqual(initial.identity);
     expect(fieldExplorerWorkflow(live).differenceView).toEqual(differenceView);
+    expect(fieldExplorerWorkflow(live).linkSliceCameras).toBe(true);
     expect(resolveFieldExplorerBaseline(recovered, live)).toEqual(pin.baseline);
   });
   it("records a selected dataset A for portable fallback without activating ordinary checkpoints", () => {
@@ -128,7 +130,8 @@ describe("native Field Explorer workflow", () => {
     expect(html).toContain('aria-label="Live field A"');
     expect(html).toContain('aria-label="Pinned baseline B"');
     expect(html.match(/Color legend/g)).toHaveLength(2);
-    expect(html).toContain("Shared physical plane, probe and color range");
+    expect(html).toContain("Linked plane, camera and probe");
+    expect(html).toContain("shared A/B scale");
     const qField = reviseVectorField3DDocument(document, { ...document.source,
       display: { ...document.source.display, colorBy: "q" } });
     const qSlices = fieldExplorerBaselineSlices(qField, pin.baseline);

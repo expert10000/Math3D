@@ -791,8 +791,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       const center = view.viewCenter[layer].map(value => Math.max(edge, Math.min(1 - edge, value))) as
         [number, number];
       return reviseVectorField3DWorkspace(current, { ...view,
+        ...(view.explorer?.linkSliceCameras ? { viewZoom: { xy: bounded, xz: bounded, yz: bounded },
+          viewCenter: { xy: center, xz: center, yz: center } } : {
         viewZoom: { ...view.viewZoom, [layer]: bounded },
-        viewCenter: { ...view.viewCenter, [layer]: center } }); });
+        viewCenter: { ...view.viewCenter, [layer]: center } }) }); });
   };
   const setViewCenter = (layer: "xy" | "xz" | "yz", center: readonly [number, number]) => {
     setDocument(current => { const view = current.workspace ?? defaultVectorField3DWorkspace(current.source);
@@ -800,7 +802,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       const bounded = center.map(value => Math.max(edge, Math.min(1 - edge, value))) as
         [number, number];
       return reviseVectorField3DWorkspace(current, { ...view,
-        viewCenter: { ...view.viewCenter, [layer]: bounded } }); });
+        viewCenter: view.explorer?.linkSliceCameras ? { xy: bounded, xz: bounded, yz: bounded } :
+          { ...view.viewCenter, [layer]: bounded } }); });
   };
   const setLayout = (layout: typeof workspace.layout) => {
     setDocument(current => reviseVectorField3DWorkspace(current,
@@ -2129,6 +2132,14 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       onClick={() => setLayout("split")}>Split views</button>
     {" "}<button type="button" disabled={busy || !!fieldLayer} aria-pressed={!comparing && workspace.layout === "quad"}
       onClick={() => setLayout("quad")}>Quad views</button>
+    {workspace.layout === "quad" && !comparing && !fieldLayer &&
+      <button type="button" aria-pressed={!!workspace.explorer?.linkSliceCameras}
+        title="Synchronize zoom and normalized map centers on all orthogonal slices"
+        onClick={() => {
+          const linked = !workspace.explorer?.linkSliceCameras;
+          setDocument(current => reviseFieldExplorerWorkflow(current, { linkSliceCameras: linked }));
+          if (linked) setViewZoom(plane, workspace.viewZoom[plane]);
+        }}>Link slice cameras</button>}
     {(multiView || comparing) && <button type="button" disabled={busy} onClick={() => setLayout("three-pane")}>Single view</button>}
     {!fieldLayer && <button type="button" disabled={!baseline || busy || lineBusy}
       title="Pin a baseline to compare native slices" aria-pressed={comparing && !!fieldExplorerWorkflow(document).differenceView?.visible}

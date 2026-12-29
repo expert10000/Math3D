@@ -1,9 +1,11 @@
+import { useState } from "react";
 import type { VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 import { slicePlot } from "./sliceSeedPlacement";
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis }: {
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false }: {
+  selecting?: boolean;
   analysis?: ReturnType<typeof analyzeDifference> | null;
   zoom?: number; center?: readonly [number, number]; opacity?: number;
   document: VectorField3DDocument; slice: FieldExplorerDifferenceSlice;
@@ -31,7 +33,9 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
   const probeIndices = probe && Math.abs(probe[slice.normalAxis] - slice.fixedCoordinate) < 1e-9 ?
     slice.planeAxes.map((axis, local) => slice.coordinates[local]!
       .findIndex(value => Math.abs(value - probe[axis]!) < 1e-9)) : [-1, -1];
+  const [cursor, setCursor] = useState<readonly [number, number] | null>(null);
   const hasProbe = probeIndices.every(index => index >= 0);
+  const keyboardPoint = selecting && cursor && cursor.every((n, i) => n < slice.shape[i]!) ? cursor : null;
   const color = (value: number) => {
     const t = extent ? Math.min(1, Math.abs(value) / extent) : 0;
     const target = !magnitude && value < 0 ? [47, 114, 219] : [220, 65, 70];
@@ -48,13 +52,21 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
       <svg viewBox={`${640 * center[0] - 320 / zoom} ${560 * center[1] - 280 / zoom} ${640 / zoom} ${560 / zoom}`} role="img" tabIndex={0}
         aria-label={`${title} map from ${slice.min.toPrecision(4)} to ${slice.max.toPrecision(4)} ${slice.unit}. Arrow keys move the linked probe.`}
         onKeyDown={event => {
+          if (selecting && event.key === "Enter") {
+            event.preventDefault();
+            const p = keyboardPoint ?? (hasProbe ? probeIndices : slice.shape.map(n => Math.floor(n / 2)));
+            select(p[0]!, p[1]!);
+            return;
+          }
           const steps: Record<string, readonly [number, number]> = {
             ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
           const step = steps[event.key]; if (!step) return;
           event.preventDefault(); event.stopPropagation();
-          const current = hasProbe ? probeIndices : slice.shape.map(n => Math.floor(n / 2));
-          select(Math.max(0, Math.min(slice.shape[0] - 1, current[0]! + step[0])),
-            Math.max(0, Math.min(slice.shape[1] - 1, current[1]! + step[1])));
+          const current = keyboardPoint ?? (hasProbe ? probeIndices : slice.shape.map(n => Math.floor(n / 2)));
+          const x = Math.max(0, Math.min(slice.shape[0] - 1, current[0]! + step[0]));
+          const y = Math.max(0, Math.min(slice.shape[1] - 1, current[1]! + step[1]));
+          if (selecting) setCursor([x, y]);
+          else select(x, y);
         }}>
         {slice.values.map((value, index) => {
           const x = Math.floor(index / slice.shape[1]), y = index % slice.shape[1];
@@ -71,6 +83,9 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
               {cell && ` · error ${cell.error?.toPrecision(6) ?? "undefined"} ${analysis?.unit}`}</title>
           </rect>;
         })}
+        {keyboardPoint && <rect x={left + keyboardPoint[0] * dx}
+          y={top + (slice.shape[1] - 1 - keyboardPoint[1]) * dy} width={dx} height={dy}
+          pointerEvents="none" fill="none" stroke="#06b6d4" strokeWidth="4" />}
         {hasProbe && <g data-testid="field-difference-probe" stroke="#fde047" strokeWidth="2" pointerEvents="none">
           <line x1={left + (probeIndices[0]! + .5) * dx} x2={left + (probeIndices[0]! + .5) * dx} y1={top} y2={top + height} />
           <line x1={left} x2={left + width} y1={top + (slice.shape[1] - probeIndices[1]! - .5) * dy}

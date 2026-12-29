@@ -73,6 +73,7 @@ export type FieldExplorerWorkflow = Readonly<{
   comparisonVisible: boolean;
   /** Optional display state; legacy documents keep their original canonical bytes. */
   differenceView?: FieldExplorerDifferenceSettings;
+  linkSliceCameras?: boolean;
 }>;
 export type VectorField3DWorkspace = Readonly<{
   /** Optional display state. Omitted on legacy documents to retain their canonical bytes. */
@@ -275,10 +276,12 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
       Object.prototype.hasOwnProperty.call(workspace, "explorer") &&
         (!record(workspace.explorer) || !exact(workspace.explorer,
           ["inspectorSection", "comparisonSource", "comparisonResolution", "comparisonVisible",
+            ...("linkSliceCameras" in workspace.explorer ? ["linkSliceCameras"] : []),
             ...(Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") ? ["differenceView"] : [])]) ||
           !["all", "layer", "probe", "analyze", "provenance"].includes(workspace.explorer.inspectorSection as string) ||
           ![5, 9, 13, 16].includes(workspace.explorer.comparisonResolution as number) ||
           typeof workspace.explorer.comparisonVisible !== "boolean" ||
+          "linkSliceCameras" in workspace.explorer && typeof workspace.explorer.linkSliceCameras !== "boolean" ||
           Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") &&
             (!record(workspace.explorer.differenceView) ||
               !exact(workspace.explorer.differenceView, ["visible", "channel",

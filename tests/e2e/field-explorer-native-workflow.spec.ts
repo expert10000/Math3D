@@ -56,6 +56,19 @@ test("native Field Explorer configures, probes, pins, compares and cold-reopens 
     await expect(comparison).toContainText("Saved comparisons (1)");
     const pair = explorer.getByRole("region", { name: "Linked A/B field views" });
     await explorer.getByRole("button", { name: "A / B / Δ" }).click();
+    const map = pair.getByTestId("field-difference-view").getByRole("img");
+    const aMap = pair.getByRole("region", { name: "Live field A" });
+    await aMap.getByRole("button", { name: "Zoom xy in" }).click();
+    const zoomed = await map.getAttribute("viewBox");
+    expect(zoomed).not.toBe("0 0 640 560");
+    for (const layer of ["Live field A", "Pinned baseline B"])
+      await expect(pair.getByRole("region", { name: layer }).getByRole("img", { name: /^magnitude map/ }))
+        .toHaveAttribute("viewBox", zoomed!);
+    await aMap.getByRole("button", { name: "Reset xy zoom" }).click();
+    await pair.getByRole("button", { name: "Select rectangle" }).click();
+    for (const key of ["ArrowLeft", "Enter", "ArrowRight", "ArrowUp", "Enter"]) await map.press(key);
+    await expect(pair.getByTestId("fex-statistics")).toContainText("Valid 4 ");
+    await pair.getByRole("button", { name: "Clear linked rectangle" }).click();
     await pair.getByLabel("Threshold (m/s)").fill("0.25");
     await pair.getByRole("button", { name: "Select rectangle" }).click();
     await pair.locator('[data-difference-cell="0-0"]').click();

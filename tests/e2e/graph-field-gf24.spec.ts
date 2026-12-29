@@ -31,10 +31,12 @@ test("GF-24 verified two-source comparison exports a guarded Graph profile", asy
     { stableKey: "gf24-desktop", title: "Two verified sources" });
     await page.getByTestId("projects-toggle").click();
     const projects = page.getByTestId("project-explorer-panel");
+    await expect(projects.getByTestId("project-message")).toContainText("Current workspace documents.");
     await projects.getByTestId("project-import-file").setInputFiles({
       name: "gf24.math3d.project.json", mimeType: "application/json",
       buffer: Buffer.from(serializeMath3DProject(project)) });
     await projects.getByTestId("project-import-open").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Opened supported project workspace");
     await page.getByTestId("workspace-nav-graphs").click();
     const explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (!await explorer.isVisible()) {
@@ -52,10 +54,12 @@ test("GF-24 verified two-source comparison exports a guarded Graph profile", asy
     if (await inspector.isVisible()) await inspector.locator(":scope > summary").click();
     await expect(inspector.getByTestId("gf24-graph-profile-status")).toContainText("current");
     await page.getByTestId("projects-toggle").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Current workspace documents.");
     await projects.getByTestId("project-save").click();
     await expect(projects.getByTestId("project-message")).toContainText("Saved");
     await page.reload();
     await openLastSavedProject(page);
+    await expect(projects.getByTestId("project-message")).toContainText("Opened supported project workspace");
     await page.getByTestId("workspace-nav-graphs").click();
     const reopenedExplorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (await reopenedExplorer.isVisible())

@@ -65,7 +65,7 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
   const policy = differenceSettings.analysis ?? defaultPolicy;
   const analysis = sampled.difference ? analyzeDifference(sampled.difference, policy, view.clipBounds, view.overlayRegion) : null;
   const [selection, setSelection] = useState<{ key: string; first?: readonly [number, number, number] } | null>(null);
-  const selectionKey = JSON.stringify([pairKey, view.selectedLayer, sampled.difference?.fixedCoordinate]);
+  const selectionKey = JSON.stringify([pairKey, view.selectedLayer, sampled.difference?.fixedCoordinate, differenceSettings.visible]);
   const selecting = selection?.key === selectionKey;
   const select: typeof onProbeSelect = point => {
     if (!selecting || !sampled.difference || !onRegionChange) return onProbeSelect(point);
@@ -81,8 +81,8 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
   const differenceProbe = sampled.difference && sampled.slices ?
     fieldExplorerDifferenceProbe(sampled.difference, sampled.slices.a, sampled.slices.b, view.probe) : null;
   return <section className="field-explorer-baseline-views" aria-label="Linked A/B field views">
-    <header><div><strong>Live A / pinned B</strong><p>Shared physical plane, probe and color range.
-      Select a cell in either view to update both profiles. Profiles use native sampled grid points.</p></div>
+    <header><div><strong>Live A / pinned B</strong>
+      <span> · Linked plane, camera and probe</span></div>
       <button type="button" onClick={onClose}>Return to single field</button></header>
     <fieldset className="field-explorer-difference-controls" disabled={!onDifferenceChange}>
       <legend>Difference view</legend>
@@ -98,9 +98,23 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         <option value="r">Signed r component · A−B</option>
       </select></label>
     </fieldset>
+    {sampled.slices && baseline && <div className="field-explorer-baseline-grid" data-difference={differenceSettings.visible}>
+      {([document, baseline] as const).map((source, i) => <section key={source.identity.id} hidden={!opacity[i]} style={{ "--map-alpha": opacity[i]! / 100 } as React.CSSProperties}
+        aria-label={i === 0 ? "Live field A" : "Pinned baseline B"}>
+        <h4>{i === 0 ? "A · live" : "B · frozen"} · {source.metadata.title}</h4>
+        <small>Revision {source.identity.revision} · {source.identity.structuralHash.slice(0, 20)}…</small>
+        <VectorField3DSliceView {...camera} document={source} slice={i === 0 ? sampled.slices!.a : sampled.slices!.b}
+          sharedValueRange={sampled.slices!.range} probe={view.probe}
+          clipBounds={view.clipBounds} overlayRegion={view.overlayRegion} onProbeSelect={select}
+          onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
+          onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
+      </section>)}
+      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView selecting={selecting} zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
+        probe={view.probe} clipBounds={view.clipBounds} analysis={analysis} onProbeSelect={select} />}
+    </div>}
     <fieldset className="fex-maps" disabled={!onDifferenceChange}><legend>Map layers · shared A/B scale</legend>
       {["Live A", "Baseline B", "Difference Δ"].slice(0, differenceSettings.visible ? 3 : 2).map((label, index) =>
-        <label key={label}><input type="checkbox" checked={!!opacity[index]}
+        <label key={label}><input type="checkbox" aria-label={`Show ${label} map`} checked={!!opacity[index]}
           onChange={event => setOpacity(opacity.map((v, i) => i === index ? Number(event.target.checked) * 100 : v))} />
           {label} <input aria-label={label + " opacity"} type="range" min={0} max={100} value={opacity[index]}
             onChange={event => setOpacity(opacity.map((v, i) => i === index ? event.target.valueAsNumber : v))} />
@@ -119,24 +133,10 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         onClick={() => setSelection(selecting ? null : { key: selectionKey })}>
         {selecting ? "Cancel rectangle" : "Select rectangle"}</button>
       {selecting && <span role="status">{selection.first ? "Choose opposite corner on a different row and column" :
-        "Choose first corner"} in A, B or Δ.</span>}
+        "Choose first corner"} in A, B or Δ. On Δ use arrows and Enter.</span>}
       {view.overlayRegion?.visible && <button type="button" onClick={() => onRegionChange?.(null)}>Clear linked rectangle</button>}
     </DifferenceControls>}
     {sampled.error && <p role="alert">{sampled.error}</p>}
-    {sampled.slices && baseline && <div className="field-explorer-baseline-grid" data-difference={differenceSettings.visible}>
-      {([document, baseline] as const).map((source, i) => <section key={source.identity.id} hidden={!opacity[i]} style={{ "--map-alpha": opacity[i]! / 100 } as React.CSSProperties}
-        aria-label={i === 0 ? "Live field A" : "Pinned baseline B"}>
-        <h4>{i === 0 ? "A · live" : "B · frozen"} · {source.metadata.title}</h4>
-        <small>Revision {source.identity.revision} · {source.identity.structuralHash.slice(0, 20)}…</small>
-        <VectorField3DSliceView {...camera} document={source} slice={i === 0 ? sampled.slices!.a : sampled.slices!.b}
-          sharedValueRange={sampled.slices!.range} probe={view.probe}
-          clipBounds={view.clipBounds} overlayRegion={view.overlayRegion} onProbeSelect={select}
-          onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
-          onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
-      </section>)}
-      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
-        probe={view.probe} clipBounds={view.clipBounds} analysis={analysis} onProbeSelect={select} />}
-    </div>}
     {sampled.difference && <div className="field-explorer-difference-probe" data-testid="field-difference-probe-readout">
       {differenceProbe ? <table aria-label="A/B difference probe">
         <caption>Linked probe ({view.probe!.map(value => value.toPrecision(6)).join(", ")}) ·

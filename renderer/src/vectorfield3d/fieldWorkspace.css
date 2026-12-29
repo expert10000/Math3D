@@ -33,3 +33,18 @@
 .fex-distribution { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
 .fex-distribution td, .fex-distribution th { padding: 3px 6px; text-align: right; }
 .fex-distribution meter { accent-color: #22d3ee; }
+.field-explorer-baseline-views { box-sizing: border-box; }
+.field-explorer-baseline-views > header { align-items: center; margin-bottom: 4px; flex-wrap: wrap; }
+.field-explorer-baseline-views > header span { color: #a4c0db; font-size: 12px; }
+.field-explorer-baseline-views > fieldset { border: 1px solid #40546b; border-radius: 6px; padding: 6px 10px; margin: 8px 0; min-width: 0; }
+.field-explorer-baseline-views > fieldset legend { color: #9dcce7; padding: 0 5px; font-size: 12px; }
+.field-explorer-baseline-views .field-explorer-difference-controls label,
+.field-explorer-baseline-views .fex-maps label { display: flex; flex-direction: row; align-items: center; width: auto; gap: 5px; flex-wrap: wrap; }
+.field-explorer-baseline-views .fex-maps { gap: 10px; }
+.field-explorer-baseline-views input[type=checkbox] { width: auto; }
+.field-explorer-baseline-views .field-explorer-baseline-grid[data-difference=true] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.field-explorer-baseline-grid .vector-field3d-slice { padding: 4px; box-sizing: border-box; }
+.field-explorer-baseline-grid .vector-field3d-slice-camera button { padding: 2px 5px; min-height: 24px; }
+.field-explorer-baseline-grid > section[hidden] { display: none; }
