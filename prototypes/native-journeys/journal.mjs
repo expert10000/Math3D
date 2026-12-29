@@ -27,7 +27,7 @@ export function head(run) { const b = branch(run); return b.history[b.cursor] }
 
 export function change(run, event, live) {
   check(equal(live,run.source), 'stale source')
-  check(run.events.length < 512 && Object.hasOwn(fields,event.type) && exact(event,fields[event.type]), 'invalid event')
+  check(run.events.length < 512 && typeof event?.type === 'string' && Object.hasOwn(fields,event.type) && exact(event,fields[event.type]), 'invalid event')
   const next = structuredClone(run)
   const steps = compile(next.definition)
   const task = steps.find(s => s.id === event.step)

@@ -19,3 +19,11 @@ test('JN-01 roadmap anchors resolve to the named owners at the pin', () => {
   }
   assert.deepEqual(mismatches, [])
 })
+
+test('JN-14 every implementation gate and route has an acceptance entry', () => {
+  const matrix = read('docs/native-journeys/acceptance.md')
+  const ids = Array.from({length:16},(_,i) => 'A'+String(i+1).padStart(2,'0'))
+  for (const gate of [...ids,'R1','R2','R3','R4'])
+    assert.equal(matrix.split('| '+gate+' ·').length,2,gate)
+  for (let i=1; i<=14; i++) assert.ok(matrix.includes('JN-'+String(i).padStart(2,'0')))
+})

@@ -1,5 +1,7 @@
 # JN-02 / JN-04 · One navigator, three presentations
 
+Try the [interactive schematic](../../prototypes/native-journeys/README.md) to exercise the three presentations with a linked bent-tube sample.
+
 Proposed interaction design. Values illustrate a fixture. The global Journey strip occupies the viewer header above the active module and below Project tabs. Host it once in App. Supply a portal target inside StudyDialog when modal so the same actions remain keyboard reachable in its focus scope. Return the strip to the header before releasing the dialog. Use StudySlot for in-panel actions. Suppress the duplicate module strip only while this run owns it.
 
 ## Guided · keep current teaching views
@@ -10,8 +12,8 @@ Project  Lab 4      Bent tube  /  main                  Source  elbow · r7
 [Guided ✓] [Native] [Split]        Why this step?    Save step    Exit
 ┌─ Compare the two curvatures ──────────┬─ Guided Graph ─────────────┐
 │ Outer wall ▾   Segment  8 of 16      │ |H| and κ (1/u)             │
-│ Peak |H| at s = 2.5 u                │           ● row_8           │
-│ Row 8  ·  face 27  ·  parent 19      │   ·  ·  ·   ·  ·   gap   · │
+│ Peak |H| at s = 2.5 u                │           ● row_3           │
+│ Row 3  ·  face 27  ·  parent 19      │   ·  ·  ·   ·  ·   gap   · │
 │ [‹ Previous sample] [Next sample ›]  │                 s (u)       │
 │ [Open in workspace] [Show in Mesh]   │ [View table] [Evidence]     │
 └───────────────────────────────────────┴─────────────────────────────┘
@@ -30,7 +32,7 @@ Keep existing Geometry focus, MeshFlowViewer, ProfilePlot and module guidance. A
 │ Topology Edit    │    orange triangle outline    │ outer / seg 8  │
 │ Outliner         │    section ring and axes      │ s = 2.5 u      │
 │ Snapshots        │                               │ [Focus section]│
-│ Reports          │  [quality] [mean curvature]   │ [Show row 8]   │
+│ Reports          │  [quality] [mean curvature]   │ [Show row 3]   │
 └──────────────────┴───────────────────────────────┴────────────────┘
 Status    Synced · 18 valid stations    [Open evidence]    [Branch…]
 ```

@@ -145,3 +145,28 @@ test('JN-09 welded seam needs a branch choice', () => {
   assert.throws(() => select(refs,{ ...event,seq:2,choice:'missing' }),/choice/)
   assert.equal(select(refs,{ ...event,seq:3,choice:'q' }).selection.curve.t,0)
 })
+
+test('JN-03 adapter replacement with unchanged generation prevents publication', async () => {
+  const { host, dataset, run, original } = fixture()
+  host.ready = token => { dataset.adapter = {history:[]}; return token }
+  await assert.rejects(run.open(request),/adapter replaced/)
+  assert.equal(host.scene,original)
+  assert.equal(run.active,null)
+})
+
+test('JN-03 direct supersession aborts slow preparation without disturbing later handoff', async () => {
+  const { host, run, original } = fixture()
+  const slow = Promise.withResolvers()
+  let signal
+  host.prepare = (_,s) => { signal = s; return slow.promise }
+  const first = run.open(request)
+  host.prepare = () => {}
+  await run.open({ ...request,task:'topology' })
+  assert.ok(signal.aborted)
+  slow.resolve()
+  await assert.rejects(first,/superseded/)
+  assert.equal(host.mounts,1)
+  assert.equal(host.scene.inspector,'topology')
+  run.close()
+  assert.equal(host.scene,original)
+})

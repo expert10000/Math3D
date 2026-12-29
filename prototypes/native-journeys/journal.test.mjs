@@ -88,7 +88,7 @@ test('JN-12 reject corrupt inventory, future version, command injection, definit
   const { raw,hash } = save(run)
   assert.throws(() => restore(raw+' ',hash,routes[0],ref,store),/bad checkpoint/)
   assert.throws(() => restore(raw,hash,routes[1],ref,store),/unsupported/)
-  for (const patch of [{format:'future'},{events:[{type:'execute'}]},{events:Array(513).fill({})}]) {
+  for (const patch of [{format:'future'},{events:[{type:'execute'}]},{events:[{type:['undo']}]},{events:Array(513).fill({})}]) {
     const body = JSON.stringify({...JSON.parse(raw),...patch})
     assert.throws(() => restore(body,digest(body),routes[0],ref,store))
   }
