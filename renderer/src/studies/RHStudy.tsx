@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   createRHManifest, createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHManifest, readRHStudyReport,
-  RH_LOCAL_PRESETS, RH_MAX_TERMS, RH_STUDIES, rhExactReal, rhLocalPreset, rhStudyExpression, rhStudyRevision,
+  RH_LOCAL_PRESETS, RH_MAX_TERMS, RH_STUDIES, rhCompareDomainGrids, rhExactReal, rhLocalPreset, rhStudyExpression, rhStudyRevision,
   type Complex, type RHFieldSettings, type RHManifest, type RHSample, type RHStudyId, type RHStudyResult,
   type RHStudyRow, type RHStudyState,
 } from "@math3d/core";
@@ -103,12 +103,13 @@ function Plane({ rows, probe, predecessor, connect, pick }: {
   </figure>;
 }
 
-export default function RHStudy({ id, initialManifest, close, command, saveProject, canAttach, handoff }: {
+export default function RHStudy({ id, initialManifest, close, command, saveProject, canAttach, handoff, notebook }: {
   id: RHStudyId; close: () => void; command: (expression: string) => void;
   initialManifest?: RHManifest | null;
   saveProject?: (manifest: RHManifest, attach: boolean) => Promise<string>;
   canAttach?: boolean;
   handoff?: (view: "graph" | "curves", result: RHStudyResult, state: RHStudyState) => void;
+  notebook?: (source: string, manifest: RHManifest) => void;
 }) {
   const [state, setState] = useState(() => initialManifest?.state ?? openStudy(id));
   const [manifest, setManifest] = useState<RHManifest | null>(initialManifest ?? null);
@@ -116,12 +117,15 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [baseline, setBaseline] = useState<RHStudyResult["field"]>();
   const upload = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
   const revision = rhStudyRevision(state);
   const request = useMemo(() => state, [revision, state.selected]);
   const job = useStudyJob<RHStudyResult>(Worker, request);
   const result = job.result;
+  const comparisonField = useMemo(() => baseline && result?.field ? rhCompareDomainGrids(baseline, result.field) : undefined,
+    [baseline, result?.field]);
   const probe = result?.probe ?? null;
   const study = RH_STUDIES[state.id];
   const boundManifest = manifest?.state.id === state.id ? manifest : null;
@@ -145,6 +149,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
   function chooseStudy(next: RHStudyId) {
     setState(openStudy(next));
     setManifest(null);
+    setBaseline(undefined);
     setStep(0);
     setPage(null);
     setNotice("");
@@ -262,6 +267,8 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
         <option value="phase">Domain coloring</option><option value="re">Real</option><option value="im">Imaginary</option>
         <option value="modulus">Modulus</option><option value="log-modulus">Log modulus</option>
       </select></label>
+      <label><input type="checkbox" checked={field.adaptive ?? false}
+        onChange={e => fieldOption("adaptive", e.target.checked)} /> Refine cells with sharp variation</label>
       <div className="rh-presets">
         <button type="button" onClick={() => set("field", { ...field, width: Math.max(2e-8, field.width / 2),
           height: Math.max(2e-8, field.height / 2), centerRe: Math.max(-400, Math.min(400, rhExactReal(state.sigma)!.value)),
@@ -270,6 +277,8 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       </div>
       {state.id === "RH-S09" && <label><input type="checkbox" checked={field.overlays}
         onChange={e => fieldOption("overlays", e.target.checked)} /> Critical boundaries and line</label>}
+      {state.id === "RH-S09" && <label><input type="checkbox" checked={field.candidates ?? false}
+        onChange={e => fieldOption("candidates", e.target.checked)} /> Numerical candidate markers</label>}
     </>}
     {hardy && <>
       <Literal label="First t" literal={state.a} change={v => set("a", v)} />
@@ -359,8 +368,19 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />}
     {!real && !field && !hardy && !primes && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
       connect={slice || state.connect && stride === 1} pick={pick} />}
-    {field && result?.field && <RHDomainPlot grid={result.field} settings={field}
-      point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }} strip={state.id === "RH-S09"} pick={pickField} />}
+    {field && result?.field && <div>
+      <RHDomainPlot grid={result.field} settings={field}
+        point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }} strip={state.id === "RH-S09"}
+        candidates={result.candidates} pick={pickField} />
+      <div className="study-actions">
+        <button type="button" onClick={() => setBaseline(result.field)}>Pin grid for comparison</button>
+        {baseline && <button type="button" onClick={() => setBaseline(undefined)}>Clear grid comparison</button>}
+      </div>
+      {comparisonField === null && <p role="status">Comparison requires the same coordinates and resolution.</p>}
+      {comparisonField && <p role="status">{comparisonField.filter(value => value !== null).length} compatible values ·
+        {" maximum modulus difference " + readout(comparisonField.reduce<number>((maximum, value) =>
+          value === null ? maximum : Math.max(maximum, value), -Infinity), 8)}</p>}
+    </div>}
     {stride > 1 && <small>Plot marks are thinned. The table and export retain every computed index.</small>}
   </div>;
   const comparison = plotted.length > 0 && (eta || convergence || hardy || euler || symmetry) && <ProfilePlot
@@ -439,7 +459,8 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
     <table><caption>Numerical root candidates</caption>
       <thead><tr><th>Selected t</th><th>Bracket</th><th>Residual</th><th>Iterations</th><th>Termination</th></tr></thead>
       <tbody>{result.candidates.map(item => <tr key={item.t}>
-        <td><button type="button" aria-pressed={item.t === probe?.x} onClick={() => set("t", String(item.t))}>{item.t}</button></td>
+        <td><button type="button" aria-pressed={item.t === (field ? rhExactReal(state.t)?.value : probe?.x)}
+          onClick={() => field ? pickField({ re: .5, im: item.t! }) : set("t", String(item.t))}>{item.t}</button></td>
         <td>[{item.lo}, {item.hi}]</td><td>{item.residual}</td><td>{item.iterations}</td><td>{item.termination}</td>
       </tr>)}</tbody>
     </table>
@@ -472,6 +493,9 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       <button type="button" disabled={!result || !expression} onClick={() => { if (expression) command(expression); }}>
         Open native command
       </button>
+      {notebook && <button type="button" disabled={!result || !expression} onClick={() => {
+        if (expression) notebook(expression, experiment());
+      }}>Open in Notebook</button>}
       <button type="button" onClick={() => planeDownload("math3d-rh-handoff.json", JSON.stringify(experiment()))}>Export handoff</button>
       <button type="button" onClick={() => {
         try { planeDownload("math3d-rh-project.m3dproject", exportRHProject(experiment())); }

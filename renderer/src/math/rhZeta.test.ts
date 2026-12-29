@@ -46,6 +46,9 @@ describe("RH Laboratory series and continuation", () => {
     const result = evaluateRHStudy({ ...defaultRHStudy("RH-S06"), sigma: ".5", t: "8", selected: 2 });
     expect(result.probe?.comparison).toEqual(rhPartialSums(C(.5, 8), 2).result);
     expect(result.probe?.sample).toEqual(rhPartialSums(C(.5, 8), 2, { alternating: true }).result);
+    expect(result.details).toMatchObject({ "Selected eta pair": "1 and 2", "Pair status": "computed" });
+    expect(evaluateRHStudy({ ...defaultRHStudy("RH-S06"), selected: 5, end: 5 }).details)
+      .toMatchObject({ "Selected eta pair": "5 and 6", "Pair status": "incomplete" });
   });
 
   it("RH-S07 qualifies Euler–Maclaurin at independent points and distinguishes singularities", () => {

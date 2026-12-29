@@ -77,9 +77,20 @@ export type RHDomainGrid = Readonly<{
   cells: readonly RHDomainCell[];
   valid: number;
   masked: number;
+  refined?: readonly RHDomainCell[];
+  unresolvedRefinements?: number;
 }>;
 
-export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal): RHDomainGrid {
+function variation(a: RHSample, b: RHSample) {
+  if (a.status !== "ok" || b.status !== "ok") return a.status === b.status ? 0 : 10;
+  if (a.modulus <= 1e-12 || b.modulus <= 1e-12)
+    return a.modulus === b.modulus ? 0 : 10;
+  const delta = a.phase! - b.phase!;
+  return Math.max(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))),
+    Math.abs(Math.log(a.modulus) - Math.log(b.modulus)));
+}
+
+export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal, adaptive = false): RHDomainGrid {
   const { minRe, maxRe, minIm, maxIm, size } = region;
   if (![minRe, maxRe, minIm, maxIm, maxRe - minRe, maxIm - minIm].every(Number.isFinite) ||
       minRe >= maxRe || minIm >= maxIm || ![33, 65, 129].includes(size)) throw Error("Invalid complex sampling region.");
@@ -96,8 +107,25 @@ export function rhDomainGrid(source: string, region: RHRegion, budget = 300, sig
       cells.push({ index: cells.length, coordinate, sample });
     }
   }
-  return { source, region, revision: structuralHash({ source, region, budget, algorithm: "rh-domain-v1" }),
+  const grid = { source, region, revision: structuralHash({ source, region, budget, algorithm: "rh-domain-v1",
+    ...(adaptive ? { adaptive: true } : {}) }),
     cells, valid, masked: cells.length - valid };
+  if (!adaptive) return grid;
+  const flagged: { index: number; score: number }[] = [];
+  for (let i = 0; i < size * (size - 1); i++) {
+    if (i % size === size - 1) continue;
+    const [a, b, c, d] = [cells[i], cells[i + 1], cells[i + size], cells[i + size + 1]].map(cell => cell.sample);
+    const score = Math.max(variation(a, b), variation(a, c), variation(c, d), variation(b, d));
+    if (score > 1) flagged.push({ index: i, score });
+  }
+  flagged.sort((a, b) => b.score - a.score || a.index - b.index);
+  const refined = flagged.slice(0, 512).map(({ index }) => {
+    if (signal?.aborted) throw Error("Complex grid calculation cancelled.");
+    const a = cells[index].coordinate, b = cells[index + size + 1].coordinate;
+    const coordinate = C((a.re + b.re) / 2, (a.im + b.im) / 2);
+    return { index, coordinate, sample: point(coordinate) };
+  });
+  return { ...grid, refined, unresolvedRefinements: flagged.length - refined.length };
 }
 
 export function rhCompareDomainGrids(left: RHDomainGrid, right: RHDomainGrid): readonly (number | null)[] | null {

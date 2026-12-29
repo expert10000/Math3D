@@ -38,6 +38,11 @@ describe("RH Laboratory domain, critical line and candidates", () => {
     expect(rhCompareDomainGrids(grid, grid)?.every(value => value === 0 || value === null)).toBe(true);
     expect(rhCompareDomainGrids(grid, rhDomainGrid("1/z", { ...region, maxRe: 2 }))).toBeNull();
     expect(() => rhDomainGrid("z", region, 300, AbortSignal.abort())).toThrow(/cancelled/);
+    const refined = rhDomainGrid("1/z", region, 300, undefined, true);
+    expect(refined.cells).toEqual(grid.cells);
+    expect(refined.refined!.length).toBeGreaterThan(0);
+    expect(refined.refined!.length).toBeLessThanOrEqual(512);
+    expect(refined.revision).not.toBe(grid.revision);
     const source = { ...defaultRHStudy("RH-S08"), sigma: "1", t: "1" } as const;
     const slice = evaluateRHStudy(source);
     expect(slice.probe?.x).toBe(1);
@@ -61,6 +66,10 @@ describe("RH Laboratory domain, critical line and candidates", () => {
     const mirror = xy(rhZeta(C(.5, -14.1347251417)).sample);
     expect(mirror.re).toBeCloseTo(near.value.re, 14);
     expect(mirror.im).toBeCloseTo(-near.value.im, 14);
+    const source = defaultRHStudy("RH-S09");
+    const view = evaluateRHStudy({ ...source, field: { ...source.field!, centerIm: 14.5, height: 1, candidates: true } });
+    expect(view.candidates).toHaveLength(1);
+    expect(view.candidates?.[0].t).toBeCloseTo(14.134725141734694, 9);
   });
 
   it("RH-S10 qualifies continuous theta, Hardy Z and leakage against mpmath", () => {

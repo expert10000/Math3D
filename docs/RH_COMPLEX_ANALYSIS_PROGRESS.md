@@ -28,7 +28,7 @@ Started at `37a60f492`. `packages/core/src/rhZeta.ts` provides the three numeric
 | Study | Status | Implementation and evidence |
 |---|---|---|
 | RH-S05 | IMPLEMENTED | For σ > 1, integrate x⁻σ from N to infinity for the absolute tail bound. A bounded integer search finds the first N meeting the requested absolute tolerance. The inspector separates that bound, a measured difference from native continuation and cancellation. The bound is NOT_APPLICABLE at σ ≤ 1 and its binary64 evaluation is not an interval enclosure. |
-| RH-S06 | PARTIAL | The viewer compares ordinary and alternating finite sums. The accelerated profile applies the Euler transform to positive-base terms and compares 48 with 64 levels. The result is empirical. It supports 0.1 ≤ σ ≤ 16 and \|t\| ≤ 24. The stable prefactor uses expm1 and a half-angle identity. Division is refused when its magnitude is below 1e-8. Interactive grouped-pair inspection remains open. |
+| RH-S06 | IMPLEMENTED | The viewer compares ordinary and alternating finite sums and reports the selected odd/even pair and its complex contribution. The accelerated profile applies the Euler transform to positive-base terms and compares 48 with 64 levels. The result is empirical. It supports 0.1 ≤ σ ≤ 16 and \|t\| ≤ 24. The stable prefactor uses expm1 and a half-angle identity. Division is refused when its magnitude is below 1e-8. |
 | RH-S07 | IMPLEMENTED | Euler–Maclaurin uses the finite series to N−1, the integrated tail N^(1−s)/(s−1), the half-endpoint term and ten Bernoulli corrections. The periodic Bernoulli Fourier majorant integrated against the derivative gives an analytic truncation bound. Binary64 rounding and cancellation are outside that bound. The supported input box is −8 ≤ σ ≤ 16 and \|t\| ≤ 200, with magnitude-dependent work and an explicit budget. The box is an evaluation limit. The recorded fixture tolerance applies to the tested well-conditioned points. |
 
 `npm --prefix renderer test -- src/math/rhStudy.test.ts src/math/rhZeta.test.ts` exited 0 with 8 tests across 2 files. The absolute tolerance is 1e-10 for ordinary eta and zeta fixtures. mpmath 1.3.0 at 50 decimal digits supplied independent complex reference values. A direct mpmath call at the eta denominator zero gave unstable digits, so that fixture uses the average of values at tₖ ± 1e-12 at 75 decimal digits. The test also checks conjugation, η/ζ overlap, the real-axis pole limit, cancellation before execution and work exhaustion. [DLMF §25.2](https://dlmf.nist.gov/25.2)
@@ -39,8 +39,8 @@ Started at `bc9db2c71`. `packages/core/src/rhDomain.ts` reuses the controlled co
 
 | Study | Status | Implementation and evidence |
 |---|---|---|
-| RH-S08 | PARTIAL | Controlled expressions, 33²/65²/129² grids, independent signed and magnitude scales, masking, keyboard grid selection, linked slices, zoom and exact-grid comparison in the kernel. Adaptive refinement, contour tools, linked 3D surfaces and Field Explorer handoff remain open. |
-| RH-S09 | PARTIAL | Critical strip and line overlays, viewport presets, exact probes, coverage counts, ζ classifications and masked poles. The standard view offers center, width and height controls. Linked 3D surfaces and a marker overlay for imported candidates remain open. |
+| RH-S08 | PARTIAL | Controlled expressions, 33²/65²/129² grids, independent signed and magnitude scales, masking, keyboard grid selection, linked slices, zoom, exact-grid comparison and up to 512 additional samples in cells flagged for variation. Contour tools, linked 3D surfaces and Field Explorer handoff remain open. |
+| RH-S09 | PARTIAL | Critical strip and line overlays, viewport presets, exact probes, coverage counts, ζ classifications, masked poles and optional numerical Hardy Z candidate markers at exact ordinates. The standard view offers center, width and height controls. Linked 3D surfaces and imported external candidates remain open. |
 | RH-S10 | IMPLEMENTED | Log Γ uses eight Stirling corrections after shifting Re upward to at least 12, then recurrence through the right half-plane. The resulting continuous θ and the paired ζ, Z and leakage share exact t. Fixtures check t = 0, 3, 14 and 30 and conjugate symmetry. The native command is `M3DHardyZ`. [DLMF §5.11](https://dlmf.nist.gov/5.11) |
 | RH-S11 | IMPLEMENTED | Bounded numerical sign-change scans report candidates, residual, bracket width, iterations and unavailable intervals. Explicitly no certified count. Tests cover two synthetic complex roots, a repeated real root, a pole, a singular derivative, exhausted budget and the first three positive Hardy Z candidates. Sign-change ordinates are within 1e-10 of mpmath references. A rigorous contour workflow was outside the delivered scope. [DLMF §25.10](https://dlmf.nist.gov/25.10) |
 
@@ -91,8 +91,12 @@ Foundation follow-up adds the real exponent family, a positive-base surface comm
 | Source | Status | Scope |
 |---|---|---|
 | Math3D native binary64 | PASS | Exercised S01–S14 with analytic fixtures, independent numerical references and explicit singular or unresolved statuses. |
-| Python mpmath 1.3.0 | PASS, fixed reference fixtures | Evaluated ζ, η, Hardy θ and Z, first positive zero ordinates and ξ at independent 50-digit reference settings. Eta denominator root comparison uses the 75-digit side probes recorded above. |
+| Python mpmath 1.3.0 | PASS, live fixed corpus | `node scripts/rh-lab-qualification.mjs --reference` ran all 14 studies locally against 200-bit mpmath or independent prime enumeration. Largest absolute difference 1.7341e-11, tolerance 1e-10. Additional η, Hardy θ and Z fixtures use 50 digits. The eta denominator root fixture uses the 75-digit side probes recorded above. |
 | Wolfram and Sage | NOT_RUN | No real reference sessions were used. |
 | Verified interval arithmetic | NOT_RUN | No provider supplied directed enclosures. |
 | Lean | NOT_RUN | Local fixture statuses have no Lean build receipt. |
 | Installed Windows, mobile devices, hosted CI | NOT_RUN | Separate acceptance categories. |
+
+### Integration follow-up
+
+The RH Laboratory now seeds an editable native command in Kernel Lab’s existing Notebook session, with a return link to the same selected study. The grid viewer can pin a comparison grid and rejects mismatched coordinates or resolution. The second Chromium run passed the Graph/Curves handoffs and the critical-domain journey. The RH-only Project reached the importer’s later document-choice path and exposed a second document-only check. That path now skips document selection when the Project has only an RH manifest.

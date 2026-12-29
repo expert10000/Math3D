@@ -81803,6 +81803,9 @@ case "mobius":
   const [barRequest,setBarRequest]=useState<BarRequest|null>(null);
   const [kernelHome, setKernelHome] = useState<"architecture" | "kernel-lab" | null>(null);
   const [notebookProfile, setNotebookProfile] = useState<LinkedProfileEvidence>();
+  const [rhNotebookProgram, setRHNotebookProgram] = useState<{
+    source: string; id: number; returnToStudy: () => void;
+  }>();
   useEffect(() => {
     if (kernelHome !== "kernel-lab") setNotebookProfile(undefined);
   }, [kernelHome]);
@@ -91871,6 +91874,7 @@ case "mobius":
       </CollapsibleWorkspaceHeader>
       <KernelLabWorkspace bar={barRequest} closeBar={()=>setBarRequest(null)} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
+        notebookProgram={rhNotebookProgram}
         profile={notebookProfile} downloadProfile={profile => downloadTextFile(JSON.stringify(profile, null, 2),
           "linked-study-profile.json", "application/json")}
           geometry={{
@@ -92403,6 +92407,13 @@ case "mobius":
       {rhStudyOpen && <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
         <RHStudy id="RH-S01" initialManifest={rhInitialManifest} close={() => setRHStudyOpen(false)}
           saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={openRHStudyHandoff}
+          notebook={(source, manifest) => {
+            setRHNotebookProgram(previous => ({ source, id: (previous?.id ?? 0) + 1,
+              returnToStudy: () => { setKernelHome(null); setRHInitialManifest(manifest); setRHStudyOpen(true); },
+            }));
+            setRHStudyOpen(false);
+            openKernelHome("kernel-lab");
+          }}
           command={source => { setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
       </React.Suspense>}
       {moduleStudy && <BrowseStudies.Provider value={() => {

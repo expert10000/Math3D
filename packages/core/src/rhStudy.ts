@@ -48,6 +48,8 @@ export type RHFieldSettings = Readonly<{
   size: 33 | 65 | 129;
   mode: "phase" | "re" | "im" | "modulus" | "log-modulus";
   overlays: boolean;
+  adaptive?: boolean;
+  candidates?: boolean;
 }>;
 export type RHStudyState = Readonly<{
   version: 1;
@@ -91,7 +93,9 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
   if (s.version !== 1 || typeof s.id !== "string" || !Object.hasOwn(RH_STUDIES, s.id)) return null;
   const fieldStudy = s.id === "RH-S08" || s.id === "RH-S09";
   const f = s.field;
-  if (fieldStudy && (!f || Object.keys(f).length !== 8 || typeof f.expression !== "string" ||
+  if (fieldStudy && (!f || Object.keys(f).length !== 8 + Number(f.adaptive !== undefined) + Number(f.candidates !== undefined) ||
+      (f.adaptive !== undefined && typeof f.adaptive !== "boolean") ||
+      (f.candidates !== undefined && (s.id !== "RH-S09" || typeof f.candidates !== "boolean")) || typeof f.expression !== "string" ||
       f.expression.length === 0 || f.expression.length > 256 || ![f.centerRe, f.centerIm, f.width, f.height].every(Number.isFinite) ||
       Math.abs(f.centerRe) > 400 || Math.abs(f.centerIm) > 400 || f.width <= 1e-8 || f.width > 400 ||
       f.height <= 1e-8 || f.height > 400 || ![33, 65, 129].includes(f.size) ||
@@ -144,7 +148,8 @@ const realPowerRow = (x: number, sample: RHSample): RHStudyRow => ({ key: x, x, 
 
 export function rhStudyRevision(s: RHStudyState) {
   const field = s.field ? { expression: s.field.expression, centerRe: s.field.centerRe, centerIm: s.field.centerIm,
-    width: s.field.width, height: s.field.height, size: s.field.size } : null;
+    width: s.field.width, height: s.field.height, size: s.field.size,
+    ...(s.field.adaptive ? { adaptive: true } : {}), ...(s.field.candidates ? { candidates: true } : {}) } : null;
   return structuralHash({ id: s.id, method: RH_STUDIES[s.id].method, a: s.a, b: s.b,
     sigma: s.sigma, t: s.t, branch: s.branch, start: s.start, end: s.end, sweep: s.sweep,
     positiveAxis: s.id === "RH-S01" && s.display === "log", ...(field ? { field } : {}),
@@ -235,14 +240,21 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     const region = { minRe: f.centerRe - f.width / 2, maxRe: f.centerRe + f.width / 2,
       minIm: f.centerIm - f.height / 2, maxIm: f.centerIm + f.height / 2, size: f.size };
     const strip = s.id === "RH-S09";
-    const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end);
+    const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end, undefined, f.adaptive);
     const evaluate = strip ? (point: typeof z) => rhZeta(point, { budget: s.end }).sample : compileRHDomain(f.expression);
     const xs = [...new Set([...field.cells.slice(0, f.size).map(cell => cell.coordinate.re), z.re])].sort((a, b) => a - b);
     const rows = xs.map(x => ({ key: x, x, sample: evaluate(C(x, z.im)) }));
     const probe = rows.find(row => row.key === z.re)!;
+    const lo = Math.max(-200, region.minIm), hi = Math.min(200, region.maxIm);
+    const scan = strip && f.candidates && region.minRe <= .5 && region.maxRe >= .5 && lo < hi
+      ? rhScanHardy(lo, hi, 128, s.end) : null;
     return { ...finish(rows, probe, null, { "Grid revision": field.revision, "Valid grid points": field.valid,
       "Masked grid points": field.masked, "Slice imaginary coordinate": z.im,
-      "Point classification": strip ? rhZetaPointKind(z) : probe.sample.status }), field };
+      "Refinement points": field.refined?.length ?? 0, "Flagged cells beyond refinement budget": field.unresolvedRefinements ?? 0,
+      "Point classification": strip ? rhZetaPointKind(z) : probe.sample.status,
+      ...(f.candidates ? { "Numerical plane markers": scan?.candidates.length ?? 0,
+        "Unresolved marker intervals": scan?.unresolved.length ?? null } : {}) }), field,
+      ...(scan ? { candidates: scan.candidates, unresolved: scan.unresolved } : {}) };
   }
   if (s.id === "RH-S10" || s.id === "RH-S11") {
     if (!(a < b) || a < -200 || b > 200)
@@ -331,6 +343,16 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     details["Euler transform Im eta"] = eta.eta.status === "ok" ? eta.eta.value.im : null;
     details["48 vs 64 Euler levels difference"] = eta.empiricalDifference;
     details["Accuracy"] = "empirical";
+    if (probe && probe.key > 0) {
+      const odd = probe.key % 2 === 0 ? probe.key - 1 : probe.key;
+      const firstTerm = sums.rows[odd]?.term, secondTerm = sums.rows[odd + 1]?.term;
+      details["Selected eta pair"] = odd + " and " + (odd + 1);
+      details["Pair status"] = firstTerm?.status === "ok" && secondTerm?.status === "ok" ? "computed" : "incomplete";
+      details["Pair contribution Re"] = firstTerm?.status === "ok" && secondTerm?.status === "ok"
+        ? firstTerm.value.re + secondTerm.value.re : null;
+      details["Pair contribution Im"] = firstTerm?.status === "ok" && secondTerm?.status === "ok"
+        ? firstTerm.value.im + secondTerm.value.im : null;
+    }
   }
   return finish(visible, probe, probe ? rows[probe.key - 1] ?? null : null, details, sums.status);
 }

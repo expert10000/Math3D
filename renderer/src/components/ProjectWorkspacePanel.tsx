@@ -1768,7 +1768,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
         entry.expected.id === preferredVectorDocumentId && entry.module === "vector3d" &&
         !prepared.project.metadata.documents?.[entry.expected.id]?.archived) : null;
       if (preferredVectorDocumentId && !preferred) throw new Error("Saved 3D field is unavailable in this Project.");
-      const choice = openWorkspace ? preferred ? { selected: preferred, recovery: null } :
+      const choice = openWorkspace && prepared.project.workspace.entries.length ? preferred ? { selected: preferred, recovery: null } :
         selectProjectDocument(prepared.project, localStorage.getItem(PROJECT_RESUME_KEY)) : null;
       const rollback = () => { rollbackTables?.(); if (hostRestored && previous && onRestoreWorkspace) onRestoreWorkspace(previous, previousResources, previousOwner ?? undefined); };
       const commitStart = performance.now();

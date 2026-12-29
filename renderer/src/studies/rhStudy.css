@@ -22,3 +22,4 @@
 .rh-domain-image { position: relative; width: min(100%, 38rem); }
 .rh-domain-image canvas { display: block; width: 100%; aspect-ratio: 1.4; image-rendering: pixelated; cursor: crosshair; }
 .rh-domain-image svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rh-domain-marker { pointer-events: auto; cursor: pointer; }

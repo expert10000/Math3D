@@ -59,6 +59,13 @@ test("RH-B01 links exact probes through Guided, Full, cold reopen and report rep
   await lab.getByRole("button", { name: "Open discrete embedding in Curves" }).click();
   await page.getByRole("button", { name: "Return to the RH probe" }).click();
   await expect(lab.getByLabel("Selected n")).toHaveValue("11");
+  await lab.getByRole("button", { name: "Open in Notebook" }).click();
+  const command = page.getByRole("region", { name: "RH Laboratory command editor" });
+  await expect(command.getByRole("textbox", { name: "RH Laboratory command", exact: true })).toHaveValue("M3DDirichletPartialSum[11,{1/2,0}]");
+  await command.getByRole("button", { name: "Run native command" }).click();
+  await expect(command.getByLabel("Command result")).toHaveText(report.result.probe.sample.value.re + " + 0i");
+  await page.getByRole("button", { name: "Return to RH Laboratory", exact: true }).click();
+  await expect(lab.getByLabel("Selected n")).toHaveValue("11");
 });
 
 test("RH-S08 and RH-S11 share field probes, cancellation and candidate data", async ({ page }, info) => {
@@ -74,6 +81,10 @@ test("RH-S08 and RH-S11 share field probes, cancellation and candidate data", as
   await expect(lab.getByText("Slice imaginary coordinate", { exact: true })).toBeVisible();
   await lab.getByRole("button", { name: "1/z", exact: true }).click();
   await expect(lab.getByText("33 × 33 · 1 masked")).toBeVisible();
+  await lab.getByRole("button", { name: "Pin grid for comparison" }).click();
+  await expect(lab.getByText(/1088 compatible values · maximum modulus difference 0/)).toBeVisible();
+  await lab.getByRole("combobox", { name: "Grid resolution" }).selectOption("65");
+  await expect(lab.getByText("Comparison requires the same coordinates and resolution.")).toBeVisible();
   await page.screenshot({ path: info.outputPath("rh-complex-domain.png") });
   await study.selectOption("RH-S09");
   await lab.getByRole("combobox", { name: "Grid resolution" }).selectOption("129");
