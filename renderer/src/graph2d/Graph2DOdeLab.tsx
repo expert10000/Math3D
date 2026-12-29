@@ -95,7 +95,7 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
   const [localError, setLocalError] = useState("");
   const object = document.source.objects.find(item => item.id === document.selection.objectId);
   const source = object?.kind === "time-ode" ? object : null;
-  const request = source ? { objectId: source.id, ...settings } : null;
+  const request = source ? { objectId: source.id, ...settings, budgetScope: "total" as const } : null;
   const key = request ? graph2DOdeLabFingerprint(document, request) : null;
   const cancelled = !!key && cancelledKey === key;
   const reply = !cancelled && response?.key === key ? response.reply : null;
@@ -168,6 +168,8 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
       </div>}
       {result && <>
         <OdeComparisonPlot result={result} />
+        <p data-testid="graph2d-ode-lab-work">{result.work.total}/{result.work.limit} evaluations total · RK4 {result.work.rk4} ·
+          {" "}backward Euler {result.work.backwardEuler} · events {result.work.events} · stiffness {result.work.decay}</p>
         <table aria-label="ODE solver comparison">
           <thead><tr><th>Solver</th><th>Accepted</th><th>Rejected</th><th>Forward stop</th></tr></thead>
           <tbody>{([["Adaptive RK4", result.rk4], ["Backward Euler", result.backwardEuler]] as const).map(([label, run]) => (
@@ -197,7 +199,7 @@ export function Graph2DOdeLab({ document, onClose, onDemo, onBifurcations, onFie
                 onClick={() => onSelectEvent?.({ x: event.t, y: event.state })}>{number(event.t)}</button></th>
               <td>{event.direction}</td><td>{number(event.bracket.min)} to {number(event.bracket.max)}</td>
             </tr>)}</tbody>
-          </table> : <p>No matching sampled crossings.</p>}
+          </table> : <p>No matching sampled crossings.{result.events.status === "incomplete" && " Some requested times remain unverified."}</p>}
           <small>The RK4 event search uses its own tolerance and reports sampled brackets.</small>
         </section>
       </>}
