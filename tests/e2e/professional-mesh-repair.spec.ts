@@ -177,6 +177,11 @@ test("Guided Mesh removes a selected crossing shell through the Solid check", as
     await study.getByRole("button", { name: "Preview removing selected crossing shell" }).click();
     await expect(study.getByLabel("Operation")).toHaveValue("remove-crossing-shell");
     await expect(study.getByText("4 faces removed.", { exact: true })).toBeVisible();
+    const keep = study.getByRole("checkbox", { name: "Keep selected shell and remove its crossing neighbors" });
+    await keep.check();
+    await expect(study.getByText("12 faces removed.", { exact: true })).toBeVisible();
+    await keep.uncheck();
+    await expect(study.getByText("4 faces removed.", { exact: true })).toBeVisible();
     await study.getByRole("button", { name: "Save copy in Geometry" }).click();
     const summary = page.getByTestId("geometry-inspector-summary");
     await expect(summary).toContainText("crossing shell removed");

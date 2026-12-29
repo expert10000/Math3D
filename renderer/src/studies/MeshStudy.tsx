@@ -62,6 +62,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [selected, select] = useState<number | null>(resume?.recipe.stage === "quality" ? resume.location : null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
   const [allowShallowCap, setAllowShallowCap] = useState(false);
+  const [retainCrossingSelection, setRetainCrossingSelection] = useState(false);
   const [splitAbove, setSplitAbove] = useState("1");
   const [issueGroup, setIssueGroup] = useState("");
   const [issueIndex, setIssueIndex] = useState(0);
@@ -94,7 +95,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       ...(operation === "duplicate" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals } }),
       ...(operation === "adaptive-refine" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, splitAbove: Number(splitAbove) }),
       ...(operation === "cap" && { capBudget: budget, issueEdge, allowShallowCap }),
-      ...(operation === "remove-crossing-shell" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, capBudget: budget }),
+      ...(operation === "remove-crossing-shell" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, capBudget: budget, retainCrossingSelection }),
       ...(operation === "nonmanifold" && { issueEdge }) };
     if (step === 2) return { source, stage: "slice", axis, fraction: percent / 100 };
     if (step === 3) return { source, stage: "solid", budget };
@@ -102,7 +103,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (step === 7) return { source, stage: "issues" };
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap, splitAbove]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap, splitAbove, retainCrossingSelection]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
@@ -265,7 +266,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "degenerate" ? "Removes faces whose double area is at most 32 × machine epsilon × longest edge squared." :
           operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
-          operation === "remove-crossing-shell" ? "Pick a face on the shell to remove. Every crossing or overlap must involve that shell, and the retained mesh must pass the Solid check." :
+          operation === "remove-crossing-shell" ? "Pick a face on the shell involved in every crossing or overlap. The retained mesh must pass the Solid check." :
           operation === "split-vertex" ? "Choose a vertex shared by two closed fans or two open boundary fans. The second fan receives a coincident indexed vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
@@ -289,6 +290,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       {(step === 3 || (step === 1 && (operation === "cap" || operation === "remove-crossing-shell"))) && <label>Search budget<select value={budget} onChange={e => setBudget(+e.target.value)}>
         {[1000, 10000, 100000, 500000].map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
       </select></label>}
+      {step === 1 && operation === "remove-crossing-shell" && <label><input type="checkbox" checked={retainCrossingSelection}
+        onChange={e => setRetainCrossingSelection(e.target.checked)} />Keep selected shell and remove its crossing neighbors</label>}
       {step === 6 && !blocked && <>
         <label>Slabs<select value={slabs} onChange={e => { setSlabs(+e.target.value); setStation(0); }}>
           {[16, 32, 64].map(n => <option key={n}>{n}</option>)}
@@ -430,7 +433,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
       {edit.vertexSplit && <p>Source vertex {edit.vertexSplit.vertex} and preview vertex {edit.vertexSplit.duplicate} occupy the same position.
         Faces {edit.vertexSplit.movedFaces.join(", ")} keep their original face IDs.</p>}
-      {edit.shellRemoval && <Measures values={[["Removed shell starts at face", edit.shellRemoval.firstFace],
+      {edit.shellRemoval && <Measures values={[["Removed shell first faces", edit.shellRemoval.removedShellFirstFaces.join(", ")],
         ["Resolved source pairs", edit.shellRemoval.sourcePairs], ["Retained solid volume (u³)", readout(edit.shellRemoval.retainedVolume)]]} />}
       {edit.simplified && <>
         <p>Source faces {edit.simplified.sourceFaces.join(", ")} map to preview faces {edit.simplified.replacementFaces.join(", ")}.</p>
@@ -491,7 +494,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       </div>)}
       {selected !== null && evidence.findings.some(row => isShellCrossingFinding(row.reason) &&
         (row.faceA === selected || row.faceB === selected)) && <button onClick={() => {
-        setOperation("remove-crossing-shell"); change(1);
+        setRetainCrossingSelection(false); setOperation("remove-crossing-shell"); change(1);
       }}>Preview removing selected crossing shell</button>}
       {!!evidence.shells.length && <table><thead><tr><th>Shell</th><th>Role</th><th>Faces</th><th>Genus</th><th>Depth</th></tr></thead>
         <tbody>{evidence.shells.slice(0, 12).map(s => <tr key={s.id}>

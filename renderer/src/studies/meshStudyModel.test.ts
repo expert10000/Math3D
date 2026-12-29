@@ -266,6 +266,32 @@ describe("Indexed mesh study", () => {
     expect(source).toEqual(original);
     expect(() => runMeshStudy({ ...request, face: 16 })).toThrow(/selected shell and a retained shell/);
     expect(() => runMeshStudy({ ...request, capBudget: 1 })).toThrow(/Solid check is incomplete/);
+    expect(runMeshStudy({ ...request, retainCrossingSelection: true })).toMatchObject({ risky: false, affected: 12,
+      parents: [12, 13, 14, 15, 16, 17, 18, 19],
+      shellRemoval: { retainedSelection: true, removedShellFirstFaces: [0], retainedShells: 2 },
+    });
+    const secondCrossing = {
+      ...source,
+      positions: Float32Array.of(...source.positions, ...obstacle.map((value, i) => i % 3 === 0 ? value + 1 : value)),
+      indices: Uint32Array.of(...source.indices, ...tetrahedron.map(i => i + 16)),
+      uvs: Float32Array.from({ length: 40 }, (_, i) => i / 40),
+      normals: Float32Array.from({ length: 60 }, (_, i) => i / 60),
+    };
+    const kept = runMeshStudy({ ...request, source: secondCrossing, face: 0, retainCrossingSelection: true });
+    expect(kept).toMatchObject({ risky: false, affected: 8, uvStatus: "preserved",
+      parents: result.parents,
+      shellRemoval: { retainedSelection: true, removedShellFirstFaces: [12, 20], retainedShells: 2 },
+    });
+    if (kept.stage !== "edit") throw Error();
+    expect(kept.output.positions).toEqual(result.output.positions);
+    expect(kept.output.indices).toEqual(result.output.indices);
+    kept.output.indices!.forEach((vertex, offset) => {
+      const sourceVertex = secondCrossing.indices[3 * kept.parents![Math.floor(offset / 3)]! + offset % 3];
+      expect(kept.output.uvs?.slice(2 * vertex, 2 * vertex + 2))
+        .toEqual(secondCrossing.uvs.slice(2 * sourceVertex, 2 * sourceVertex + 2));
+      expect(kept.output.normals?.slice(3 * vertex, 3 * vertex + 3))
+        .toEqual(secondCrossing.normals.slice(3 * sourceVertex, 3 * sourceVertex + 3));
+    });
   });
 
   it("separates two open fans at a pinched boundary with retained source face ordinals", () => {

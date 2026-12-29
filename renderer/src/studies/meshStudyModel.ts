@@ -26,7 +26,7 @@ export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
   | { stage: "issues" }
   | { stage: "edit"; operation: "refine" | "adaptive-refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "split-vertex" | "planar-simplify" | "crease-simplify" | "remove-crossing-shell";
-      face: number; ring: boolean; splitAbove?: number; capBudget?: number; allowShallowCap?: boolean; vertex?: number; issueEdge?: string }
+      face: number; ring: boolean; splitAbove?: number; capBudget?: number; allowShallowCap?: boolean; retainCrossingSelection?: boolean; vertex?: number; issueEdge?: string }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -217,26 +217,36 @@ export function isShellCrossingFinding(reason: string) {
   return reason === "crossing" || reason === "coplanar-overlap";
 }
 
-function previewCrossingShellRemoval(mesh: Indexed, face: number, budget?: number) {
+function previewCrossingShellRemoval(mesh: Indexed, face: number, budget?: number, retainSelection = false) {
   const { components, faces } = computeMeshFaceComponents(mesh.indices, mesh.positions.length / 3);
-  const ordinal = faces.indexOf(face);
-  const selected = components.find(({ offset, faceCount }) => ordinal >= offset && ordinal < offset + faceCount);
-  if (!selected || components.length < 2) throw Error("Choose a face on a separate intersecting shell.");
-  const removed = faces.subarray(selected.offset, selected.offset + selected.faceCount);
-  const removing = new Set(removed);
+  if (components.length < 2) throw Error("Choose a face on a separate intersecting shell.");
+  const componentByFace = new Uint32Array(faces.length);
+  components.forEach(({ offset, faceCount }, index) => {
+    for (let i = offset; i < offset + faceCount; i++) componentByFace[faces[i]] = index;
+  });
+  const selected = componentByFace[face];
   const source = checkSolid(mesh, budget);
   if (!source.search.complete || source.uncertain || source.findings.length < source.invalid)
     throw Error("The source Solid check is incomplete. Increase the search budget or inspect the unresolved findings.");
-  if (!source.findings.length || source.findings.some(({ reason, faceA, faceB }) =>
-    !isShellCrossingFinding(reason) || faceB === null || removing.has(faceA) === removing.has(faceB)))
-    throw Error("Every finding must be a crossing or overlap between the selected shell and a retained shell.");
+  if (!source.findings.length) throw Error("No crossing or overlap was found for the selected shell.");
+  const counterparts = new Set<number>();
+  for (const { reason, faceA, faceB } of source.findings) {
+    const a = componentByFace[faceA], b = faceB === null ? null : componentByFace[faceB];
+    if (!isShellCrossingFinding(reason) || b === null || (a === selected) === (b === selected))
+      throw Error("Every finding must be a crossing or overlap between the selected shell and a retained shell.");
+    counterparts.add(a === selected ? b : a);
+  }
 
+  const removing = retainSelection ? counterparts : new Set([selected]);
+  const removed = faces.filter(face => removing.has(componentByFace[face])).sort();
   const output = removeMeshFaceComponent(mesh, removed);
   const retained = checkSolid(output, budget);
   if (retained.status !== "valid") throw Error("The retained shells did not pass the complete Solid check.");
-  const parents = Array.from({ length: mesh.indices.length / 3 }, (_, i) => i).filter(i => !removing.has(i));
-  return { mesh: { ...output, label: mesh.label + " · crossing shell removed" }, affected: removed.length, parents,
-    shellRemoval: { firstFace: selected.firstFace, sourcePairs: source.findings.length,
+  const parents = Array.from({ length: faces.length }, (_, i) => i).filter(i => !removing.has(componentByFace[i]));
+  const removedShellFirstFaces = [...removing].map(index => components[index].firstFace).sort((a, b) => a - b);
+  const label = mesh.label + (removing.size === 1 ? " · crossing shell removed" : " · crossing shells removed");
+  return { mesh: { ...output, label }, affected: removed.length, parents,
+    shellRemoval: { firstFace: removedShellFirstFaces[0], removedShellFirstFaces, retainedSelection: retainSelection, sourcePairs: source.findings.length,
       retainedVolume: retained.volume, retainedShells: retained.shells.length, budget: retained.budget } };
 }
 
@@ -258,7 +268,7 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
       vertexSplit: { vertex: plan.vertex, duplicate: mesh.positions.length / 3, movedFaces, fanKind: plan.fanKind } };
   }
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
-  if (operation === "remove-crossing-shell") return previewCrossingShellRemoval(mesh, face, settings.capBudget);
+  if (operation === "remove-crossing-shell") return previewCrossingShellRemoval(mesh, face, settings.capBudget, settings.retainCrossingSelection);
   if (operation === "cap") return previewCap(mesh, face, settings.capBudget, settings.issueEdge, settings.allowShallowCap);
   if (operation === "nonmanifold") {
     const topology = computeMeshTopologyInspector(mesh, { includeNonManifoldEdgeExamples: true });
