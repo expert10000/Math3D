@@ -1,10 +1,12 @@
 import { C } from "./complexArithmetic";
 import { structuralHash } from "./documentIdentity";
 import { RH_MAX_TERMS, rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
-import { RH_BINARY_BITS, rhComplexPower, rhExactReal, rhRealPower, rhUnavailable, type RHSample } from "./rhPowers";
+import { RH_BINARY_BITS, rhComplexPower, rhExactReal, rhRealPower, rhSample, rhUnavailable, type RHSample } from "./rhPowers";
 import { rhDiscrepancy, rhEta, rhOrdinaryTail, rhPlanTail, rhZeta, RH_ZETA_METHOD } from "./rhZeta";
 import { compileRHDomain, rhDomainGrid, rhZetaPointKind, type RHDomainGrid } from "./rhDomain";
 import { rhHardy, rhScanHardy, type RHRootCandidate } from "./rhHardy";
+import { rhEulerProduct, rhPrimeFunctions, type RHPrimeEvent } from "./rhPrimes";
+import { rhSymmetry } from "./rhSymmetry";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -29,6 +31,12 @@ export const RH_STUDIES = {
     scope: "Hardy Z is real for real t. The sampled imaginary component measures numerical leakage." },
   "RH-S11": { title: "Zero candidates", equation: "Z(t) ≈ 0", method: "hardy-numerical-bisection-v1",
     scope: "Finite sign-change searches may miss even-multiplicity zeros. Every bracket and residual is numerical." },
+  "RH-S12": { title: "Euler product", equation: "∏ₚ (1 − p⁻ˢ)⁻¹", method: "finite-prime-log-product-v1",
+    scope: "This product has a finite cutoff. The infinite-product identity holds for σ > 1." },
+  "RH-S13": { title: "Functional equation and ξ", equation: "ξ(s) = ξ(1 − s)", method: "zeta-xi-stirling-v1",
+    scope: "Paired evaluations measure numerical symmetry. A reflected evaluation shares the identity it uses." },
+  "RH-S14": { title: "Prime-counting functions", equation: "π(x), θ(x), ψ(x)", method: "prime-power-totals-v1",
+    scope: "Counts and prime powers are discrete. Values at jumps use the right-continuous convention." },
 } as const;
 export type RHStudyId = keyof typeof RH_STUDIES;
 export type RHFieldSettings = Readonly<{
@@ -69,6 +77,8 @@ export function defaultRHStudy(id: RHStudyId): RHStudyState {
   }
   if (id === "RH-S10" || id === "RH-S11") return { ...defaultRHStudy("RH-S07"), id, a: "12", b: "28",
     t: "14.1347251417", end: 300 };
+  if (id === "RH-S13") return { ...defaultRHStudy("RH-S07"), id, sigma: "0.4", t: "3", end: 300 };
+  if (id === "RH-S14") return { ...defaultRHStudy("RH-S07"), id, a: "10", end: 100 };
   return { version: 1, id, a: "2", b: id === "RH-S02" ? "0" : id === "RH-S05" ? ".01" : "3", sigma: id === "RH-S02" ? "1" : "2",
     t: id === "RH-S02" || id === "RH-S03" ? "3" : "0", branch: 0, start: id === "RH-S03" ? 1 : 0,
     end: 100, selected: id === "RH-S01" ? 2 : 3, display: "linear", phase: "principal",
@@ -107,6 +117,10 @@ export type RHStudyRow = Readonly<{
   bound?: number | null;
   theta?: number | null;
   leakage?: number | null;
+  prime?: RHPrimeEvent;
+  primeIndex?: number;
+  primePi?: number;
+  primeTheta?: number;
 }>;
 export type RHStudyResult = Readonly<{
   rows: readonly RHStudyRow[];
@@ -216,6 +230,48 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
       "Numerical candidates": scan.candidates.length, "Formal zero count": "Unavailable" }),
       candidates: scan.candidates, unresolved: scan.unresolved };
   }
+  if (s.id === "RH-S12") {
+    const product = rhEulerProduct(z, s.end);
+    const partial = rhPartialSums(z, s.end);
+    const rows = product.rows.filter(row => row.p >= s.start).map(row => ({ key: row.p, x: row.p,
+      sample: row.product, term: row.factor, comparison: partial.rows[row.p]?.sum, primeIndex: row.index }));
+    const detail = product.rows.find(row => row.p === s.selected && row.p >= s.start);
+    return finish(rows, rows.find(row => row.key === s.selected) ?? null, null,
+      { "Finite product status": product.product.status, "Requested primes": product.requestedPrimes,
+        "Computed prime rows": product.publishedPrimes, "Infinite identity domain": product.infiniteIdentityDomain,
+        "Reference difference at cutoff": product.referenceDifference,
+        "Direct versus log method": detail ? rhDiscrepancy(detail.product, detail.direct) : null,
+        "Sum of principal factor log phases": detail?.summedLog?.im ?? null }, product.product.status);
+  }
+  if (s.id === "RH-S13") {
+    const center = rhSymmetry(z, s.end);
+    const rows = Array.from({ length: 81 }, (_, i) => {
+      const offset = (i - 40) / 10;
+      const point = s.sweep === "base" ? C(z.re, z.im + offset) : C(z.re + offset, z.im);
+      const pair = i === 40 ? center : rhSymmetry(point, s.end);
+      return { key: i, x: offset, sample: pair.xi.sample, comparison: pair.reflectedXi.sample };
+    });
+    return finish(rows, rows[40], null, { "Reflected Re": center.reflected.re, "Reflected Im": center.reflected.im,
+      "Conjugate Re": center.conjugate.re, "Conjugate Im": center.conjugate.im,
+      "ζ reflection absolute residual": center.absolute, "ζ reflection scaled residual": center.scaled,
+      "ζ conjugation residual": center.conjugation, "ξ symmetry residual": center.xiResidual,
+      "ξ method": center.xi.method, "Reflected ξ method": center.reflectedXi.method,
+      "Independent ξ paths": center.independentXiPaths }, center.xi.sample.status);
+  }
+  if (s.id === "RH-S14") {
+    if (a > 10_000) return finish([], null, null, { "Input": "Use x ≤ 10000." }, "domain");
+    const selected = rhPrimeFunctions(a), plot = rhPrimeFunctions(s.end);
+    const rows: RHStudyRow[] = [{ key: 0, x: 0, sample: rhSample(C()), primePi: 0, primeTheta: 0 },
+      ...plot.rows.map(prime => ({ key: prime.at, x: prime.at, sample: rhSample(C(prime.right.psi)), prime,
+        primePi: prime.right.pi, primeTheta: prime.right.theta }))];
+    if (rows.at(-1)!.x < s.end) rows.push({ key: s.end, x: s.end, sample: rhSample(C(plot.totals.psi)),
+      primePi: plot.totals.pi, primeTheta: plot.totals.theta });
+    const probe = { key: a, x: a, sample: rhSample(C(selected.totals.psi)), ...(selected.jump ? { prime: selected.jump } : {}) };
+    return finish(rows, probe, null, { "π(x)": selected.totals.pi, "θ(x)": selected.totals.theta,
+      "ψ(x)": selected.totals.psi, "ψ(x) − x": selected.totals.psi - a, "Jump convention": selected.convention,
+      "Prime at jump": selected.jump?.p ?? null, "Power at jump": selected.jump?.exponent ?? null,
+      "ψ left limit": selected.jump?.left.psi ?? selected.totals.psi });
+  }
   const alternating = s.id === "RH-S06";
   const sums = rhPartialSums(z, s.end, { alternating });
   const ordinary = alternating ? rhPartialSums(z, s.end) : null;
@@ -263,6 +319,9 @@ export function rhStudyExpression(s: RHStudyState): string | null {
     case "RH-S09": return "M3DZeta[" + z + "," + s.end + "]";
     case "RH-S10": return "M3DHardyZ[" + s.t + "," + s.end + "]";
     case "RH-S11": return "M3DZetaZeroCandidate[" + s.a + "," + s.b + ",128," + s.end + "]";
+    case "RH-S12": return "M3DEulerProduct[" + z + "," + s.end + "]";
+    case "RH-S13": return "M3DZetaSymmetry[" + z + "," + s.end + "]";
+    case "RH-S14": return "M3DPrimeChebyshev[" + s.a + "]";
   }
 }
 
@@ -275,9 +334,10 @@ export function createRHStudyReport(state: RHStudyState, result: RHStudyResult) 
 
 function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
   if (state.id === "RH-S01") return valueOf(state.sweep === "base" ? state.a : state.b);
-  if (state.id === "RH-S02" || state.id === "RH-S07") return 40;
+  if (state.id === "RH-S02" || state.id === "RH-S07" || state.id === "RH-S13") return 40;
   if (state.field) return valueOf(state.sigma);
   if (state.id === "RH-S10" || state.id === "RH-S11") return result.rows.length ? valueOf(state.t) : undefined;
+  if (state.id === "RH-S14") return result.rows.length ? valueOf(state.a) : undefined;
   return result.rows.some(row => row.key === state.selected) ? state.selected : undefined;
 }
 

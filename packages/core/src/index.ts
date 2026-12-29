@@ -13,6 +13,8 @@ export * from "./rhStudy";
 export * from "./rhZeta";
 export * from "./rhDomain";
 export * from "./rhHardy";
+export * from "./rhPrimes";
+export * from "./rhSymmetry";
 export * from "./complexExpressionEvaluation";
 export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";

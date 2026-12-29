@@ -11,6 +11,7 @@ export type StudySeries = {
   color: string;
   values: readonly (number | null)[];
   pointsOnly?: boolean;
+  step?: boolean;
 };
 export type StudyProfile = {
   axis: string;

@@ -6,6 +6,8 @@ import { RH_BINARY_BITS, rhComplexPower, rhRealPower, type RHSample } from "./rh
 import { rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
 import { rhEta, rhZeta } from "./rhZeta";
 import { rhHardy, rhScanHardy } from "./rhHardy";
+import { rhEulerProduct, rhPrimeFunctions } from "./rhPrimes";
+import { rhSymmetry } from "./rhSymmetry";
 
 export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DRealPower", ["a,b", "2,3", 2]],
@@ -16,6 +18,9 @@ export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DZeta", ["{sigma,t},budget", "{2,0},100", 2]],
   ["M3DHardyZ", ["t,budget", "14,100", 2]],
   ["M3DZetaZeroCandidate", ["lo,hi,intervals,budget", "12,28,128,300", 4]],
+  ["M3DEulerProduct", ["{sigma,t},cutoff", "{2,0},10", 2]],
+  ["M3DZetaSymmetry", ["{sigma,t},budget", "{0.4,3},300", 2]],
+  ["M3DPrimeChebyshev", ["x", "10", 1]],
 ]);
 
 export function rhStudyCommand(source: string, signal?: AbortSignal): ScientificValue {
@@ -61,6 +66,20 @@ export function rhStudyCommand(source: string, signal?: AbortSignal): Scientific
     return { kind: "Scientific", head: n.text, precision: "binary64", data: scan,
       display: scan.candidates.length + " numerical candidates in " + scan.intervals + " intervals",
       evidence: { provider: "math3d-native", binaryBits: RH_BINARY_BITS, method: "hardy-numerical-bisection-v1", source } };
+  } else if (n.text === "M3DEulerProduct") {
+    const result = rhEulerProduct(pair(a), coordinate(b));
+    const { rows, ...summary } = result;
+    data = { ...summary, last: rows.at(-1) ?? null };
+    sample = result.product;
+  } else if (n.text === "M3DZetaSymmetry") {
+    const result = rhSymmetry(pair(a), coordinate(b));
+    data = result;
+    sample = result.xi.sample;
+  } else if (n.text === "M3DPrimeChebyshev") {
+    const { x, totals, jump, convention } = rhPrimeFunctions(coordinate(a));
+    return { kind: "Scientific", head: n.text, precision: "binary64", data: { x, totals, jump, convention },
+      display: "π = " + totals.pi + " · θ = " + totals.theta + " · ψ = " + totals.psi,
+      evidence: { provider: "math3d-native", binaryBits: RH_BINARY_BITS, method: "prime-power-totals-v1", source } };
   } else {
     const result = rhPartialSums(pair(b), coordinate(a), { signal });
     data = { status: result.status, selected: result.rows.at(-1) ?? null, predecessor: result.rows.at(-2) ?? null };

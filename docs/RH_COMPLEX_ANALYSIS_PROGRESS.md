@@ -47,3 +47,15 @@ Started at `bc9db2c71`. `packages/core/src/rhDomain.ts` reuses the controlled co
 `npm --prefix renderer test -- src/math/rhStudy.test.ts src/math/rhZeta.test.ts src/math/rhDomain.test.ts` exited 0 with 12 tests passing across 3 files. An S08 fixture initially caught a mistaken AST property in the pole mask. It was corrected and the suite passed. `npm run typecheck:noemit` exited 0 on the foundations snapshot.
 
 The first RH-B01 browser run reached the laboratory but timed out on a form locator. The test now uses the accessible combobox role. Chromium passed the rerun in 6.0 seconds on the B01 build, including the Guided and Full views, invalid selection, narrow display, exact literal persistence and report replay. The checked-in `playwright.rh.config.ts` uses preview port 4189 without the shared worker proxy.
+
+## RH-B04 · Prime functions and functional equation
+
+Started at `d9b117abe`. The native calculations are in `rhPrimes.ts` and `rhSymmetry.ts`. Graph and Notebook use them through the shared study and command modules.
+
+| Study | Status | Implementation and evidence |
+|---|---|---|
+| RH-S12 | IMPLEMENTED | Bounded deterministic sieve, per-prime denominator checks and separate Neumaier sums of log factors. The viewer reports the exact prime and ordinal, finite product status, direct/log comparison and difference from the native ζ value where σ > 1. No exterior convergence or truncation certificate is assigned. |
+| RH-S13 | IMPLEMENTED | Regular reflection combines factors in logarithmic form. ξ uses right-half-plane log-gamma and analytic values ½ at 0 and 1. Shared reflection paths are identified and excluded from the independent ξ residual. Tests include numerical conjugation, normalized and absolute residuals, and exclusions near singular factors. [DLMF §25.4](https://dlmf.nist.gov/25.4) |
+| RH-S14 | IMPLEMENTED | Exact sieve counts and integer prime-power events feed right-continuous π, θ and ψ plots. Each event preserves its exact prime and exponent with left and right limits. The export retains these rows. The optional explicit-formula approximation remains outside this implementation. |
+
+`npm --prefix renderer test -- src/math/rhStudy.test.ts src/math/rhZeta.test.ts src/math/rhDomain.test.ts src/math/rhPrimes.test.ts` exited 0 with 15 tests passing across 4 files. Euler-product fixtures compare direct and log methods to 13 decimal places. The independently evaluated ξ(0.4+3i) uses mpmath 1.3.0 at 50 decimal digits with an absolute tolerance of 1e-12. Prime-power events through 10 are independently enumerated in the fixture.

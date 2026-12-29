@@ -113,11 +113,12 @@ export default function RHStudy({ id, close, command }: {
   const expression = rhStudyExpression(state);
   const real = state.id === "RH-S01", power = state.id === "RH-S02";
   const convergence = state.id === "RH-S05", eta = state.id === "RH-S06", zeta = state.id === "RH-S07";
+  const euler = state.id === "RH-S12", symmetry = state.id === "RH-S13", primes = state.id === "RH-S14";
   const hardy = state.id === "RH-S10" || state.id === "RH-S11";
   const field = state.field;
   const partial = state.id === "RH-S04" || convergence || eta;
-  const slice = power || zeta;
-  const discrete = !real && !slice && !field && !hardy;
+  const slice = power || zeta || symmetry;
+  const discrete = !real && !slice && !field && !hardy && !primes;
   const set = <K extends keyof RHStudyState>(key: K, value: RHStudyState[K]) =>
     setState(current => current[key] === value ? current : { ...current, [key]: value });
   useEffect(() => {
@@ -136,7 +137,8 @@ export default function RHStudy({ id, close, command }: {
     if (real) {
       const key = state.sweep === "base" ? "a" : "b";
       if (rhExactReal(state[key])?.value !== row.x) set(key, String(row.x));
-    } else if (field) set("sigma", String(row.x));
+    } else if (primes) set("a", String(row.x));
+    else if (field) set("sigma", String(row.x));
     else if (hardy) set("t", String(row.x));
     else if (slice) {
       const key = state.sweep === "base" ? "t" : "sigma";
@@ -193,7 +195,7 @@ export default function RHStudy({ id, close, command }: {
       }}>Open as a complex power</button>
     </>}
     {power && <Literal label="Base imaginary part" literal={state.b} change={v => set("b", v)} slider={[-4, 4, .1]} />}
-    {!real && <>
+    {!real && !primes && <>
       {!hardy && <Literal label={power ? "Exponent real part" : "σ"} literal={state.sigma} change={v => set("sigma", v)} slider={[-4, 4, .05]} />}
       <Literal label={power ? "Exponent imaginary part" : "t"} literal={state.t} change={v => set("t", v)} slider={[-40, 40, .1]} />
       <label>Phase <select value={state.phase} onChange={e => set("phase", e.target.value as RHStudyState["phase"])}>
@@ -231,18 +233,25 @@ export default function RHStudy({ id, close, command }: {
       <Literal label="First t" literal={state.a} change={v => set("a", v)} />
       <Literal label="Last t" literal={state.b} change={v => set("b", v)} />
     </>}
+    {primes && <>
+      <Literal label="Probe x" literal={state.a} change={v => set("a", v)} />
+      <IntegerInput label="Prime search cutoff" value={state.end} min={2} max={RH_MAX_TERMS} change={v => set("end", v)} />
+    </>}
     {power && <IntegerInput label="Logarithm sheet k" value={state.branch} min={-1000} max={1000} change={v => set("branch", v)} />}
     {(real || slice) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
       <option value="base">{real ? "Base a" : power ? "Imaginary exponent" : "Vary t"}</option>
       <option value="exponent">{real ? "Exponent b" : power ? "Real exponent" : "Vary σ"}</option>
     </select></label>}
     {discrete && <>
-      <IntegerInput label="First displayed n" value={state.start} min={partial ? 0 : 1} max={state.end} change={v => set("start", v)} />
-      <IntegerInput label="Last computed n" value={state.end} min={state.start} max={RH_MAX_TERMS} change={v => set("end", v)} />
-      <IntegerInput label="Selected n" value={state.selected} min={0} max={RH_MAX_TERMS} change={v => { set("selected", v); setPage(null); }} />
+      <IntegerInput label={euler ? "First displayed prime" : "First displayed n"} value={state.start}
+        min={partial ? 0 : euler ? 0 : 1} max={state.end} change={v => set("start", v)} />
+      <IntegerInput label={euler ? "Prime cutoff" : "Last computed n"} value={state.end}
+        min={state.start} max={RH_MAX_TERMS} change={v => set("end", v)} />
+      <IntegerInput label={euler ? "Selected prime" : "Selected n"} value={state.selected} min={0} max={RH_MAX_TERMS}
+        change={v => { set("selected", v); setPage(null); }} />
       <label><input type="checkbox" checked={state.connect} onChange={e => set("connect", e.target.checked)} /> Connect discrete points</label>
     </>}
-    {(zeta || state.id === "RH-S09" || hardy) && <IntegerInput label="Continuation work budget"
+    {(zeta || state.id === "RH-S09" || hardy || symmetry) && <IntegerInput label="Continuation work budget"
       value={state.end} min={1} max={RH_MAX_TERMS} change={v => set("end", v)} />}
     {convergence && <>
       <Literal label="Absolute tolerance" literal={state.b} change={v => set("b", v)} />
@@ -270,17 +279,23 @@ export default function RHStudy({ id, close, command }: {
   const selectedIndex = probe ? rows.findIndex(row => row.key === probe.key) : -1;
   const currentPage = Math.min(page ?? Math.floor(Math.max(0, selectedIndex) / 20), Math.max(0, Math.ceil(rows.length / 20) - 1));
   // Keep the full exact table. Thin plotted marks only, retaining the probe and gaps.
-  const stride = Math.max(1, Math.ceil(rows.length / 1200));
+  const stride = primes ? 1 : Math.max(1, Math.ceil(rows.length / 1200));
   const displayRows = rows.filter((row, i) => i % stride === 0 || i === rows.length - 1 || row.key === probe?.key ||
     row.sample.status !== "ok" || rows[i - 1]?.sample.status !== "ok");
   const log = state.display === "log" && (real && state.sweep === "base" || discrete);
   const plotted = log ? displayRows.filter(row => row.x > 0) : displayRows;
   const profile = {
-    axis: log ? (real ? "log₁₀ a" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" :
-      power ? "Exponent offset" : zeta ? state.sweep === "base" ? "t offset" : "σ offset" : field ? "Re(s)" : hardy ? "t" : "n",
-    unit: real ? "aᵇ" : "Complex value",
+    axis: log ? (real ? "log₁₀ a" : euler ? "log₁₀ p" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" :
+      power ? "Exponent offset" : zeta || symmetry ? state.sweep === "base" ? "t offset" : "σ offset" :
+        field ? "Re(s)" : hardy ? "t" : euler ? "p" : primes ? "x" : "n",
+    unit: real ? "aᵇ" : primes ? "Prime functions" : "Complex value",
     x: plotted.map(row => log ? Math.log10(row.x) : row.x),
-    series: (real ? ["re"] as const : ["re", "im", "modulus", state.phase === "principal" ? "phase" : "unwrappedPhase"] as const)
+    series: primes ? [
+      { label: "π", color: colors[0], step: true, values: plotted.map(row => row.primePi ?? null) },
+      { label: "θ", color: colors[1], step: true, values: plotted.map(row => row.primeTheta ?? null) },
+      { label: "ψ", color: colors[2], step: true, values: plotted.map(row => component(row.sample, "re")) },
+      { label: "x", color: colors[3], values: plotted.map(row => row.x) },
+    ] : (real ? ["re"] as const : ["re", "im", "modulus", state.phase === "principal" ? "phase" : "unwrappedPhase"] as const)
       .map((field, i) => ({
         label: ["Re", "Im", "Modulus", "Phase (rad)"][i], color: colors[i],
         pointsOnly: discrete && !state.connect,
@@ -290,39 +305,48 @@ export default function RHStudy({ id, close, command }: {
   const graph = <div className="rh-charts">
     {plotted.length > 0 && <ProfilePlot profile={profile} label="Study components"
       index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />}
-    {!real && !field && !hardy && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
+    {!real && !field && !hardy && !primes && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
       connect={slice || state.connect && stride === 1} pick={pick} />}
     {field && result?.field && <RHDomainPlot grid={result.field} settings={field}
       point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }} strip={state.id === "RH-S09"} pick={pickField} />}
     {stride > 1 && <small>Plot marks are thinned. The table and export retain every computed index.</small>}
   </div>;
-  const comparison = plotted.length > 0 && (eta || convergence || hardy) && <ProfilePlot
+  const comparison = plotted.length > 0 && (eta || convergence || hardy || euler || symmetry) && <ProfilePlot
     profile={{ ...profile, unit: eta ? "Real component" : hardy ? "Hardy Z diagnostics" : "Convergence evidence",
       series: hardy ? [
         { label: "ζ real", color: colors[0], values: plotted.map(row => component(row.comparison, "re")) },
         { label: "ζ imaginary", color: colors[1], values: plotted.map(row => component(row.comparison, "im")) },
         { label: "Continuous θ", color: colors[2], values: plotted.map(row => row.theta ?? null) },
         { label: "Imaginary leakage", color: colors[3], values: plotted.map(row => row.leakage ?? null) },
+      ] : euler || symmetry ? [
+        { label: euler ? "Finite prime product Re" : "ξ(s) Re", color: colors[0], values: plotted.map(row => component(row.sample, "re")) },
+        { label: euler ? "Finite Dirichlet sum Re" : "ξ(1−s) Re", color: colors[1], values: plotted.map(row => component(row.comparison, "re")) },
       ] : eta ? [
         { label: "Alternating sum Re", color: colors[0], values: plotted.map(row => component(row.sample, "re")) },
         { label: "Ordinary sum Re", color: colors[1], values: plotted.map(row => component(row.comparison, "re")) },
       ] : [
         { label: "Absolute tail bound", color: colors[0], values: plotted.map(row => row.bound ?? null) },
         { label: "Cancellation ratio", color: colors[1], values: plotted.map(row => row.cancellation ?? null) },
-      ] }} label={eta ? "Ordinary and alternating sums" : hardy ? "Zeta and Hardy diagnostics" : "Tail bound and cancellation"}
+      ] }} label={eta ? "Ordinary and alternating sums" : hardy ? "Zeta and Hardy diagnostics" :
+        euler ? "Prime product and Dirichlet sum" : symmetry ? "Reflected completed zeta" : "Tail bound and cancellation"}
     index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const measure = (label: string, value: number | null): readonly [string, ReactNode] => [label, readout(value, 12)];
   const inspector = <>
     {probe ? <Measures values={[
       ["Sample", String(probe.x)],
       ["Status", sample?.status === "ok" ? "OK" : sample?.reason],
-      measure("Real", component(sample, "re")), ...(!real ? [
+      measure(primes ? "ψ" : "Real", component(sample, "re")), ...(!real && !primes ? [
         measure("Imaginary", component(sample, "im")), measure("Modulus", component(sample, "modulus")),
         ["Phase", sample?.status === "ok" && sample.phase === null ? "Undefined at zero" :
           sample?.status === "ok" && sample.modulus <= 1e-12 ? "Unreliable near zero" :
           readout(component(sample, state.phase === "principal" ? "phase" : "unwrappedPhase"), 12)] as const,
       ] : []),
       ...Object.entries(result?.details ?? {}).map(([key, value]) => [key, String(value ?? "—")] as const),
+      ...(euler ? [
+        ["Prime index", String(probe.primeIndex ?? "—")] as const,
+        measure("Prime factor Re", component(probe.term ?? undefined, "re")),
+        measure("Prime factor Im", component(probe.term ?? undefined, "im")),
+      ] : []),
       ...(partial ? [
         measure("Term Re", component(probe.term ?? undefined, "re")),
         measure("Term Im", component(probe.term ?? undefined, "im")),
@@ -334,11 +358,11 @@ export default function RHStudy({ id, close, command }: {
     {partial && <p>The cancellation ratio describes the vector sum. It carries no error bound.</p>}
   </>;
   const table = <div className="rh-table">
-    <table><caption>Computed samples</caption><thead><tr><th>Coordinate</th><th>Re</th>{!real && <th>Im</th>}<th>Status</th></tr></thead>
+    <table><caption>Computed samples</caption><thead><tr><th>Coordinate</th><th>{primes ? "ψ" : "Re"}</th>{!real && !primes && <th>Im</th>}<th>Status</th></tr></thead>
       <tbody>{rows.slice(currentPage * 20, currentPage * 20 + 20).map(row => <tr key={row.key}>
         <th scope="row"><button type="button" aria-pressed={row.key === probe?.key} onClick={() => pick(row)}>{row.x}</button></th>
         <td>{readout(component(row.sample, "re"), 12)}</td>
-        {!real && <td>{readout(component(row.sample, "im"), 12)}</td>}
+        {!real && !primes && <td>{readout(component(row.sample, "im"), 12)}</td>}
         <td>{row.sample.status}</td>
       </tr>)}</tbody></table>
     <div className="study-actions">
