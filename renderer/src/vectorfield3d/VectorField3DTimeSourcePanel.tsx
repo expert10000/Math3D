@@ -20,6 +20,7 @@ import { createTemporalFieldSourceDocument, projectTemporalFieldSourceStatus,
   type Math3DProject, type TemporalFieldSourceDocument, type VerifiedTemporalTransfers,
   type VectorField3DDocument, type VectorField3DIsosurface,
   type VectorField3DClipBounds } from "@math3d/core";
+import { FieldTimeline } from "./FieldTimeline";
 import { loadVerifiedVectorFieldTransfer } from "./loadVerifiedVectorFieldTransfer";
 import { runTemporalMovingIsosurfaces, type TemporalMovingIsosurfaceFrame } from
   "./runTemporalMovingIsosurfaces";
@@ -27,7 +28,7 @@ import { playTemporalMovingIsosurfaces, temporalSurfaceResidentBytes } from
   "./playTemporalMovingIsosurfaces";
 import { validateTemporalSurfacePair } from "./validateTemporalSurfacePair";
 
-export function VectorField3DTimeSourcePanel({ document, project, onSave, onSavePathline,
+export function VectorField3DTimeSourcePanel({ document, project, onShowPair, onSave, onSavePathline,
   onSaveStreakline, onSaveSpectrum, onOpenSpectrum, onSaveFtLeField,
   onSaveSurfaceEvents, onSaveSurfaceLinkage, onSaveSurfaceTransport,
   onSaveSurfaceIdentity,
@@ -35,6 +36,7 @@ export function VectorField3DTimeSourcePanel({ document, project, onSave, onSave
   onPromoteMovingIsosurface,
   onPreviewMovingIsosurface }: {
   document: VectorField3DDocument; project: Math3DProject | null | undefined;
+  onShowPair?: (a: VectorField3DDocument) => void;
   onSave?: (temporal: TemporalFieldSourceDocument, transfers?: VerifiedTemporalTransfers) => void;
   onSavePathline?: (curve: CurveDocument, transfers?: VerifiedTemporalTransfers) => void;
   onSaveStreakline?: (curve: CurveDocument, transfers?: VerifiedTemporalTransfers) => void;
@@ -184,7 +186,7 @@ export function VectorField3DTimeSourcePanel({ document, project, onSave, onSave
       if (frame?.format !== "math3d.vector-field3d-document")
         throw new TypeError("A saved temporal frame is missing.");
       if (frame.source.field.kind === "scientific-bundle")
-        transfers.set(id, await loadVerifiedVectorFieldTransfer(frame));
+        transfers.set(id, await loadVerifiedVectorFieldTransfer(frame, undefined, project ? { project } : undefined));
     }
     return transfers;
   };
@@ -220,7 +222,7 @@ export function VectorField3DTimeSourcePanel({ document, project, onSave, onSave
       const transfers = await loadTransfers(temporal.source.frames.map(frame => frame.documentId));
       const firstTime = temporal.source.frames[0]!.time;
       const lastTime = temporal.source.frames.at(-1)!.time;
-      const seed = document.source.axes.map(axis => (axis.min + axis.max) / 2) as
+      const seed = document.workspace?.probe ?? document.source.axes.map(axis => (axis.min + axis.max) / 2) as
         [number, number, number];
       const curve = await computeTemporalPathline(project, temporal,
         { seed, startTime: firstTime, endTime: lastTime,
@@ -554,6 +556,8 @@ export function VectorField3DTimeSourcePanel({ document, project, onSave, onSave
       setSampleId(event.target.value)}><option value="">Choose time source</option>
       {saved.map(item => <option key={item.identity.id} value={item.identity.id}>
         {item.metadata.title} · {item.source.timeAxis.interpolation}</option>)}</select></label>
+      {project && saved.filter(t=>t.identity.id===sampleId).map(t=>
+        <FieldTimeline key={t.identity.id} temporal={t} project={project} active={document} onShowPair={onShowPair} />)}
       <label>Sample time <input type="number" step="any" value={sampleTime}
         onChange={event => setSampleTime(Number(event.target.value))} /></label>
       <button type="button" disabled={!sampleId} onClick={() => void (async () => {
@@ -570,6 +574,7 @@ export function VectorField3DTimeSourcePanel({ document, project, onSave, onSave
             `${sampleTime} ${probe.timeUnit}.`);
         } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       })()}>Sample temporal probe and slice</button>
+      <p>Seed at first time using {document.workspace?.probe ? "the physical probe" : "the domain center"}.</p>
       <button type="button" data-testid="gf28-run-pathline"
         disabled={!sampleId || !onSavePathline || pathlineBusy}
         onClick={() => void runPathline()}>Run and save pathline</button>

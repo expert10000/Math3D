@@ -75,6 +75,10 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(panel.getByTestId("gf25-sample-result")).toContainText("9 × 9");
     await panel.getByTestId("gf28-run-pathline").click();
     await expect(panel).toContainText("Saved pathlines (1)");
+    const timeline=panel.getByTestId("fex-timeline");
+    await expect(timeline.getByRole("button",{name:"A at 1 s"})).toBeEnabled();
+    await timeline.getByLabel("Follow saved pathline").selectOption({index:1});
+    await expect(timeline).toContainText("Probe ");
     await panel.getByTestId("gf29-run-streakline").click();
     await expect(panel).toContainText("Saved streaklines (1)");
     await explorer.getByTestId("gf07-open-profile-from-explorer").click();
@@ -118,7 +122,7 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(panel).toContainText("frame-1-changed");
     await explorer.getByRole("button", { name: "Back to Graphs" }).click();
     const rightToggle = page.getByRole("button", { name: "Right", exact: true });
-    if (await rightToggle.getAttribute("aria-pressed") === "true") await rightToggle.click();
+    if (await rightToggle.isVisible() && await rightToggle.getAttribute("aria-pressed") === "true") await rightToggle.click();
     const inspector = page.locator(".graph2d-compact-panels > details:has(> summary:text-is('Inspector'))");
     if (await inspector.getAttribute("open") === null)
       await inspector.locator(":scope > summary").click();
@@ -127,14 +131,16 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await inspector.getByTestId("gf07-refresh-profile").click();
     await expect(inspector.getByTestId("gf07-graph-profile-status")).toContainText("current");
     await page.getByTestId("projects-toggle").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Current workspace documents.");
     await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved");
     await page.reload();
     await openLastSavedProject(page);
     await page.getByTestId("workspace-nav-graphs").click();
     const reopenedExplorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (await reopenedExplorer.isVisible())
       await reopenedExplorer.getByRole("button", { name: "Back to Graphs" }).click();
-    if (await rightToggle.getAttribute("aria-pressed") === "true") await rightToggle.click();
+    if (await rightToggle.isVisible() && await rightToggle.getAttribute("aria-pressed") === "true") await rightToggle.click();
     const reopenedInspector = page.locator(".graph2d-compact-panels > details:has(> summary:text-is('Inspector'))");
     if (await reopenedInspector.getAttribute("open") === null)
       await reopenedInspector.locator(":scope > summary").click();

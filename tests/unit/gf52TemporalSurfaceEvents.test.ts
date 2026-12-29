@@ -1,3 +1,5 @@
+import { timelineRows, frameWorkspace } from "../../renderer/src/vectorfield3d/fieldTimelineModel";
+import { computeTemporalPathline, upsertProjectTemporalPathline } from "@math3d/core";
 import { describe, expect, it } from "vitest";
 import { classifyTemporalSurfaceEvent, computeTemporalSurfaceEvents,
   createMath3DProject, createMixedWorkspaceDocument,
@@ -59,6 +61,45 @@ const fixture = () => {
 };
 
 describe("GF-52 exact-frame topology event evidence", () => {
+  it("follows exact frame time on the RK4 curve and withholds a missing pair", async () => {
+    const {project,temporal,first,second}=fixture();
+    const curve=await computeTemporalPathline(project,temporal,{seed:[.25,0,0],startTime:0,endTime:1,
+      method:"fixed-rk4",maxSteps:64});
+    const saved=parseMath3DProject(serializeMath3DProject(upsertProjectTemporalPathline(project,curve)));
+    const rows=timelineRows(saved,temporal,first,0,new Map(),curve);
+    expect(rows[1]!.summary?.exceed).toBe(0);
+    expect(rows[1]!.point?.[0]).toBeCloseTo(Math.E/4,7);
+    const target=frameWorkspace(first,second,first,rows[1]!.point);
+    expect(target.workspace?.linkedProbe?.point).toEqual(rows[1]!.point);
+    expect(target.workspace?.explorer?.comparisonSource?.id).toBe(first.identity.id);
+    const partial=parseMath3DProject(serializeMath3DProject(replaceMath3DProjectWorkspace(project,
+      createMixedWorkspaceDocument({...project.workspace,entries:project.workspace.entries.filter(e=>
+        e.expected.id!==second.identity.id)}))));
+    expect(timelineRows(partial,temporal,first,0,new Map()).map(r=>!!r.summary)).toEqual([true,false]);
+    expect(timelineRows(partial,temporal,first,1,new Map()).every(r=>!r.summary)).toBe(true);
+  });
+
+  it("keeps irregular times and the reference direction across a missing middle frame",()=>{
+    const {project,first,second}=fixture();
+    const last=createVectorField3DDocument({...first.source,field:{kind:"expressions",
+      components:[vectorField3DExpression("x+2","m/s"),vectorField3DExpression("y","m/s"),
+        vectorField3DExpression("z","m/s")]}},{stableKey:"fex28-final"});
+    const full=replaceMath3DProjectWorkspace(project,createMixedWorkspaceDocument({...project.workspace,
+      entries:[...project.workspace.entries,{module:"vector3d",checkpoint:last,expected:last.identity,replay:null}]}));
+    const time=createTemporalFieldSourceDocument(full,[{time:0,documentId:first.identity.id},
+      {time:.125,documentId:second.identity.id},{time:2,documentId:last.identity.id}],
+      {stableKey:"irregular-series",timeUnit:"s",interpolation:"linear"});
+    const source=upsertProjectTemporalFieldSource(full,time);
+    const reopened=parseMath3DProject(serializeMath3DProject(replaceMath3DProjectWorkspace(source,
+      createMixedWorkspaceDocument({...source.workspace,entries:source.workspace.entries.filter(e=>
+        e.expected.id!==second.identity.id)}))));
+    const rows=timelineRows(reopened,time,first,0,new Map());
+    expect(rows.map(r=>r.time)).toEqual([0,.125,2]);
+    expect(rows.map(r=>r.summary && r.summary.exceed/r.summary.count)).toEqual([0,null,1]);
+    expect(rows[2]?.summary?.rms).toBeCloseTo(2,12);
+    expect(timelineRows(reopened,time,first,2,new Map())[2]?.summary?.exceed).toBe(0);
+  });
+
   it("marks merges, splits and disappearance without inventing correspondence", () => {
     const { first, second, surface } = fixture();
     const separated = surface(first, [-2, 2], .2);
@@ -87,6 +128,7 @@ describe("GF-52 exact-frame topology event evidence", () => {
       upsertProjectTemporalSurfaceEvents(project, study)));
     const result = reopened.workspace.results.find(item => item.resultId ===
       study.publication!.resultId)!;
+    expect(timelineRows(reopened,temporal,first,0,new Map())[1]?.event?.kind).toBe("possible-merge");
     expect(result.summary.interpolation).toBe("unavailable");
     expect(projectTemporalSurfaceEventsStatus(reopened, result).status).toBe("current");
     const changed = reviseVectorField3DDocument(second, { ...second.source,
@@ -96,6 +138,7 @@ describe("GF-52 exact-frame topology event evidence", () => {
         entries: reopened.workspace.entries.map(entry =>
           entry.expected.id === second.identity.id ? { ...entry,
             checkpoint: changed, expected: changed.identity } : entry) }));
+    expect(timelineRows(stale,temporal,first,0,new Map())[1]).toMatchObject({summary:null,event:undefined});
     expect(projectTemporalSurfaceEventsStatus(stale, result).reason).toBe("frame-2-changed");
     expect(buildMobileProjectExplorer(serializeMath3DProject(stale)).scientificContracts
       .find(item => item.id === result.resultId)?.spoken).toMatch(/frame-2-changed/);
