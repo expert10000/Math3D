@@ -102,13 +102,21 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
     });
   }
   if (!marked.size) throw Error("No edge in the selected patch exceeds the split length.");
+  const narrowestAngleCosine = (a: number, b: number, c: number) => {
+    const distance = (i: number, j: number) => Math.hypot(
+      points[3 * i] - points[3 * j], points[3 * i + 1] - points[3 * j + 1], points[3 * i + 2] - points[3 * j + 2],
+    );
+    const lengths = [distance(a, b), distance(b, c), distance(c, a)].sort((left, right) => left - right);
+    const [short, middle, long] = lengths.map(length => length / lengths[2]);
+    return short > 0 ? (middle ** 2 + long ** 2 - short ** 2) / (2 * middle * long) : Infinity;
+  };
   function midpoint(a: number, b: number) {
     const edge = key(a, b);
     const existing = mid.get(edge);
     if (existing !== undefined) return existing;
     const index = points.length / 3;
     for (let d = 0; d < 3; d++) {
-      points.push((points[3 * a + d] + points[3 * b + d]) / 2);
+      points.push(Math.fround((points[3 * a + d] + points[3 * b + d]) / 2));
       if (normals) normals.push((normals[3 * a + d] + normals[3 * b + d]) / 2);
     }
     if (uvs) uvs.push((uvs[2 * a] + uvs[2 * b]) / 2, (uvs[2 * a + 1] + uvs[2 * b + 1]) / 2);
@@ -152,8 +160,17 @@ export function refine(data: PatchInspection, face: number | "all", ring: boolea
     }
     const v = m[(j + 1) % 3]!;
     add(u, b, v);
-    add(a, u, v);
-    add(a, v, c);
+    // Both diagonals preserve the parent surface, marked edges and chart. For
+    // adaptive refinement favor the larger minimum angle on the rounded mesh.
+    if (splitAbove !== undefined &&
+      Math.max(narrowestAngleCosine(a, u, c), narrowestAngleCosine(u, v, c)) <
+      Math.max(narrowestAngleCosine(a, u, v), narrowestAngleCosine(a, v, c))) {
+      add(a, u, c);
+      add(u, v, c);
+    } else {
+      add(a, u, v);
+      add(a, v, c);
+    }
   });
   const output = {
     positions: Float32Array.from(points),

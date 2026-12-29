@@ -358,6 +358,19 @@ describe("Indexed mesh study", () => {
     expect(() => runMeshStudy({ ...request, source, splitAbove: 0 })).toThrow(/positive edge length/);
   });
 
+  it("uses the better interior diagonal when exactly two edges are split", () => {
+    const source = { label: "Skew triangle", positions: Float32Array.of(0,0,0, 1,3,0, 1,0,0),
+      indices: Uint32Array.of(0,1,2), uvs: Float32Array.of(0,0, 1,1, 1,0) };
+    const result = runMeshStudy({ stage: "edit", operation: "adaptive-refine", source, face: 0, ring: false, splitAbove: 2 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, parents: [0,0,0],
+      output: { indices: Uint32Array.of(3,1,4, 0,3,2, 3,4,2) },
+      refinementDrift: { sourceToPreview: expect.closeTo(0, 12), previewToSource: expect.closeTo(0, 12), nonAlignedChildren: 0 },
+    });
+    expect(result.after.metrics.minimumAngleDeg.min).toBeGreaterThan(18.4);
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+  });
+
   it("limits adaptive splitting to the selected neighborhood of an indexed cylinder", () => {
     const columns = 8;
     const source = { label: "Coarse cylinder", positions: Float32Array.from(Array.from({ length: 16 }, (_, index) => {

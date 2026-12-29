@@ -280,7 +280,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "split-vertex" ? "Choose a vertex shared by two to eight open fans or two to eight closed fans. Each additional fan receives a coincident vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
-          operation === "adaptive-refine" ? "One pass splits the selected long edges and their shared neighbors. Positions stay on the original triangulation. New vertices interpolate UVs and supplied normals." :
+          operation === "adaptive-refine" ? "One pass splits long edges across shared neighbors. When two edges split, the interior diagonal favors a larger minimum angle. Positions stay on the original triangulation. New vertices interpolate UVs and supplied normals." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>
