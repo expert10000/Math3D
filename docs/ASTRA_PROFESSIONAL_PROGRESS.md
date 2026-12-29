@@ -71,7 +71,7 @@ Windows 11 Pro, Intel i9-12900K, 127.75 GiB RAM, Node 24.19.0, npm 11.14.0, Elec
 | AP | Status | Current source and evidence | Remaining qualification |
 |---|---|---|---|
 | 01 | IMPLEMENTED | The matrix and checkpoint sections reconcile the AP charter, study and native entry points, known limits and receipts through HC-60. `docs/ROADMAP.md` records the scoped outcomes. | Release and platform evidence is listed under AP-24. |
-| 02 | PARTIAL | HC-06 records repeatable native timings. HC-08 covers scaled and near-degenerate Mesh faces. HC-23 compares translated and scaled Mesh, Graph and Curve fixtures. HC-29 verifies scale invariance of native heat distance and its Guided convergence rows. HC-43 qualifies analytic curvature and area/volume across curved mesh resolutions and coordinate scales. | Wider near-degeneracy and convergence coverage across supported models. |
+| 02 | IMPLEMENTED | HC-61 records repeated p50/p95, analytic values, error and coverage for the Mesh, Graph and Curves charter fixtures. HC-08 and HC-51 extend the Mesh samples to scaled, near-degenerate and curved references. | Wider viewport timing is tracked under AP-23. |
 | 03 | PARTIAL | Linked Graph exports check the original tables, HC-11 rejects queued messages after cancel, and HC-12 checks Curve generation and indexed Mesh bytes after project reopen. HC-21 gives Guided Mesh, Graph and Curves downloads the same versioned evidence envelope and verifies recorded details and source generation on read. HC-24 and HC-27 verify standalone offline Graph profile and Guided study report recovery. HC-46 verifies the native and Guided volume qualification and the existing archive replay path. | Broader offline coverage across the full workbenches and external providers. |
 | 04 | IMPLEMENTED | HC-02 verifies disk χ=1, tetrahedron χ=2, torus χ=0 and blocked joins that create duplicate faces or a pinched vertex. The translated box section integral returns 24 within 0.005 scene-unit³. HC-08 qualifies relative face degeneracy and stable corner angles. HC-43 and HC-51 check spherical, toroidal, prolate and saddle references across coordinate scales. HC-52 exercises boundary links and bounded Solid checks for multiple crossing shells. | General repair is tracked under AP-05. |
 | 05 | PARTIAL | HC-07 and HC-15 qualify selected cap and edge repairs. HC-30 adds a bounded indexed issue navigator, direct repair entry and same-winding duplicate cleanup with retained face mappings. HC-44 adds a shallow nonplanar cap, a Guided split for a vertex shared by two closed fans and removal of an explicitly selected crossing shell under complete Solid checks. | General intersection repair, strongly warped holes and ambiguous nonmanifold neighborhoods. |
@@ -675,3 +675,18 @@ The existing index advanced from 5,849 files and 19,912 chunks to 5,849 files an
 The first hosted Kernel web job detected the missing generated `M3DMeshFaceCurvature` entry. The follow-up regenerates the native command inventory and verifies it with `node tools/math/language/inventory.mjs --check`.
 
 The next Kernel web run passed 146 cases and found a stale routed-tube locator. The test now checks the exact endpoint handoff and an interpolated location that opens the nearest stored Graph station. The corrected B35–B37 journey passed against the production web build in 41.3 s including startup. `hc60-ci-route-final.log`
+
+## HC-61–HC-70 continuation
+
+The existing Astra checkout has the qualified source tree merged by PR #290 at `ed30eb184`. Local changes in the Graph continuity snapshot and professional-modules Electron spec remain unstaged. The repository MCP identifies this checkout as `astra` with 5,861 files and 19,947 chunks at the starting checkpoint.
+
+### HC-61 deterministic reference receipt
+
+AP-02 is implemented. The native reference mode in `scripts/astra-professional-profile.ts` measures the AP charter fixtures with three warmups and 20 timed iterations. `test-results/hc61-references.json` records p50, p95, maximum, memory samples, analytical values, residuals, coverage and status. Reproduce with the existing profile bundle command and pass `--references` to the bundled script. This measures calculation time inside Node on the Windows host.
+
+| Workload | p50 / p95 | Numeric qualification |
+|---|---:|---|
+| Box, open sheet, bow-tie | 0.524 / 0.813 ms, 0.073 / 0.134 ms, 0.083 / 0.104 ms | Box volume is exactly 24. Solid verification withholds volume on both open cases. |
+| Sphere and torus | 1.530 / 2.994 ms, 9.870 / 14.236 ms | All 162 sphere and 2,048 torus vertices qualify for comparison. Mean absolute H/K errors were 0.01773/0.02131 and 0.001361/0.001017, respectively. Worst sphere errors exceed the declared pointwise tolerance. |
+| Reciprocal, tangent, cusp and rapid oscillation | 6.215 / 9.908 ms, 7.488 / 9.328 ms, 3.155 / 4.076 ms, 31.762 / 39.408 ms | Pole intervals and work limits withhold integrals. The absolute-value cusp retains integral 2 and withholds its ordinary slope at zero. |
+| Recorded line, circle, helix and cusp | 0.001 / 0.022 ms, 0.772 / 1.251 ms, 0.747 / 1.065 ms, 1.105 / 1.508 ms | Exact recorded length is 5. Sampled circle and helix length errors are 0.000631 and 0.000619. The cusp station withholds curvature. |
