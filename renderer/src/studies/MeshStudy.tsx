@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SurfaceViewer } from "../components/SurfaceViewer";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import WorkerFactory from "../workers/meshInspectionWorker.ts?worker&inline";
@@ -104,8 +104,18 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
   }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap, splitAbove, retainCrossingSelection]);
-  const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
-  const result = job.result;
+  const [lastQuality, setLastQuality] = useState<{
+    mesh: SurfaceMeshData; result: Extract<MeshStudyResult, { stage: "quality" }>; elapsedMs: number;
+  }>();
+  const cachedQuality = request?.stage === "quality" && lastQuality?.mesh === mesh ? lastQuality : undefined;
+  const job = useStudyJob<MeshStudyResult>(WorkerFactory, cachedQuality ? null : request);
+  useEffect(() => {
+    if (mesh && job.result?.stage === "quality") setLastQuality({ mesh, result: job.result, elapsedMs: job.elapsedMs });
+  }, [mesh, job.result, job.elapsedMs]);
+  useEffect(() => {
+    setLastQuality(previous => previous?.mesh === mesh ? previous : undefined);
+  }, [mesh]);
+  const result = cachedQuality?.result ?? job.result;
   const quality = result?.stage === "quality" ? result : null;
   const issues = result?.stage === "issues" ? result.groups.filter(group => group.total) : null;
   const group = issues?.find(item => item.label === issueGroup) ?? issues?.[0];
@@ -212,7 +222,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       method: volumeQualification?.method ?? methods[result.stage],
       coordinateFrame: volumeQualification?.coordinateFrame ?? "coordinates of the input mesh buffers",
       units: { length: "scene-unit", angle: "deg", area: "scene-unit²", volume: "scene-unit³" },
-      settings: { ...settings, selectedFace: result.stage === "issues" ? issueFace ?? null : face }, warnings, elapsedMs: job.elapsedMs,
+      settings: { ...settings, selectedFace: result.stage === "issues" ? issueFace ?? null : face }, warnings, elapsedMs: cachedQuality?.elapsedMs ?? job.elapsedMs,
       ...(measurement?.qualification && { tolerance: { relative: measurement.qualification.residualLimit } }),
       coverage: { vertices, faces, faceBudget: 50000, vertexBudget: 150000,
         ...(issues && { findings: issues.reduce((count, item) => count + item.total, 0),

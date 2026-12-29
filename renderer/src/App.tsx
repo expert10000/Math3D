@@ -101697,6 +101697,7 @@ case "mobius":
                       aria-label={curveReportOpen ? "Curves report and linked viewer" : undefined}
                       style={{ border: "1px solid #dce5f1", borderRadius: 10, overflow: "hidden", minHeight: 280 }}>
                       <CurveViewer
+                        renderingPaused={moduleStudy === "Curves"}
                         otherCurves={sceneOtherCurves} onSelectCurve={id=>setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:id,selectedIds:state.scene.selectedIds.includes(id)?state.scene.selectedIds:[...state.scene.selectedIds,id]}}))}
                         samples={activeSceneCurve?.visible === false ? [] : curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
                         sampleColors={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? undefined : curveColorField?.colors}
