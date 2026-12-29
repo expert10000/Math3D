@@ -256,6 +256,7 @@ test("Curves draws a changed station and stops submitting idle WebGL draws", asy
     const before = await count();
     await study.getByRole("slider", { name: "Curve station", exact: true }).press("ArrowRight");
     await expect.poll(count).toBeGreaterThan(before);
+    expect(await count() - before).toBeLessThan(16);
     expect(await workspaceCount()).toBe(0);
     await study.getByRole("button", { name: "Full workspace" }).first().click();
     await expect.poll(workspaceCount).toBeGreaterThan(0);
