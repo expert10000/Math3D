@@ -365,3 +365,19 @@
     overflow-y: auto !important;
   }
 }
+
+[data-testid="sweep-journey"] nav {
+  max-height: 32dvh;
+  overflow: auto;
+}
+[data-testid="sweep-journey"] input {
+  width: 7em;
+  min-height: 36px;
+  font: inherit;
+}
+[data-testid="sweep-journey"] [role="group"] {
+  border-left: 1px solid #91c2ce;
+}
+[data-testid="sweep-journey"] nav button:hover {
+  text-decoration: underline;
+}

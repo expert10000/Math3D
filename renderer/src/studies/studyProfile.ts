@@ -6,6 +6,21 @@ import {
 } from "@math3d/core";
 import { routeWallStation, type RouteInfo } from "./flowAnalysis";
 
+import type { MeshStudyResult } from "./meshStudyModel";
+
+// The chosen triangle is the representative of its own histogram bin.
+// Empty bins never acquire a live source by proximity.
+export function qualityProfile(quality: Extract<MeshStudyResult, {stage: "quality"}>, face: number): LinkedProfile {
+  const locations = quality.firstFace.map(i => i < 0 ? null : i);
+  if (Number.isFinite(quality.angles[face])) {
+    const bin = Math.max(0, Math.min(11, Math.floor(quality.angles[face] / 5)));
+    if (locations[bin] !== null) locations[bin] = face;
+  }
+  const initial = locations.indexOf(face);
+  return { ...quality.distribution, source: "Mesh analysis", meshStudy: { stage: "quality" },
+    revisionKey: quality.fingerprint, locations, initial: initial < 0 ? null : initial };
+}
+
 export type StudySeries = {
   label: string;
   color: string;

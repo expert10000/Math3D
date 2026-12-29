@@ -6,7 +6,7 @@ import { isShellCrossingFinding, sectionPath, type MeshStudyPath, type MeshStudy
 import { ProfilePlot, readout } from "./ProfilePlot";
 import type { EdgePathTransfer } from "./meshPathStudy";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
-import type { LinkedProfile, StudyProfile } from "./studyProfile";
+import { qualityProfile, type LinkedProfile, type StudyProfile } from "./studyProfile";
 import { qualifyClosedMeshVolume, sha256Checksum, structuralHash, type Graph2DMeshStudyRecipe } from "@math3d/core";
 import { useStudyJob } from "./useStudyJob";
 import { studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
@@ -161,12 +161,9 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   }
   function publish(profile: StudyProfile, recipe: Graph2DMeshStudyRecipe) {
     if (!result) return;
-    const locations = quality ? quality.firstFace.map(i => i < 0 ? null : i) : profile.x.map((_, i) => i);
-    if (quality && Number.isFinite(quality.angles[face])) {
-      const bin = Math.max(0, Math.min(11, Math.floor(quality.angles[face] / 5)));
-      if (locations[bin] !== null) locations[bin] = face;
-    }
-    const initial = quality ? locations.indexOf(face) : Math.min(station, profile.x.length - 1);
+    if (quality) return plot(qualityProfile(quality, face));
+    const locations = profile.x.map((_, i) => i);
+    const initial = Math.min(station, profile.x.length - 1);
     plot({ ...profile, source: "Mesh analysis", meshStudy: recipe, revisionKey: result.fingerprint,
       locations, initial: initial < 0 ? null : initial });
   }

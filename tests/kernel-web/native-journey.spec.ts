@@ -197,3 +197,38 @@ test("A repaired tube requires explicit approval of the proposed station before 
   await id("route-repair-comparison").scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("repair.png") });
 });
+
+test("Sweep Journey returns the exact welded Curve station through native Mesh and a Graph quality bin", async ({ page }, info) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const id = (name: string) => page.getByTestId(name);
+  await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+  await id("open-module-study").click();
+  const curves = id("module-study");
+  await curves.getByLabel("Curve source").selectOption("circle2d");
+  await curves.getByRole("navigation", { name: "Curves study steps" }).getByRole("button", { name: /Sweep/ }).click();
+  await curves.getByRole("button", { name: "Start sweep Journey" }).click();
+  await expect(curves).toHaveCount(0);
+  const bar = id("sweep-journey");
+  const options = bar.getByRole("group", { name: "Original Curve stations" }).getByRole("button");
+  await bar.getByLabel("Sweep face").fill("2280");
+  await expect(id("surface-primary-viewer")).toHaveAttribute("data-sweep-face", "2280");
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toHaveText("Curve at t = 0");
+  expect(Number((await options.nth(1).innerText()).split("=")[1])).toBeCloseTo(95 * 2 * Math.PI / 96, 8);
+  await bar.getByText("Plot quality in Graph").click();
+  const link = id("study-profile-return");
+  await expect(link.getByRole("status")).toContainText("Face 2280");
+  await link.getByRole("button", { name: "Show in Mesh analysis" }).click();
+  await expect(id("surface-primary-viewer")).toHaveAttribute("data-sweep-face", "2280");
+  await expect(options).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath("sweep.png") });
+  await options.nth(1).click();
+  await expect(id("curve-viewer-canvas")).toBeVisible();
+  await id("open-module-study").click();
+  await expect(curves.getByRole("slider", { name: "Curve station", exact: true })).toHaveValue("95");
+  expect(errors).toEqual([]);
+});
