@@ -39,7 +39,19 @@ test("Body analysis uses the live Mesh adapter, forks and resumes in a saved Geo
   await button("Back").click();
   await button("Forward").click();
   await expect(id("analysis-parent")).toContainText("Triangle 0");
+  await expect.poll(() => viewport.locator("canvas").first().evaluate(node =>
+    Math.min(node.clientWidth, node.clientHeight))).toBeGreaterThan(140);
+  await expect(viewport.getByTestId("surface-viewer-canvas-host").first()).toHaveAttribute("data-rendered-mesh-count", "1");
+  await flow.locator("aside").evaluate(node => node.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath("split.png") });
+  await button("Open angles in Graph").click();
+  const profile = id("study-profile-return");
+  await expect(profile).toContainText("Face 0");
+  await profile.getByLabel("Linked study sample").press("ArrowRight");
+  await expect(profile).toContainText("Face 1");
+  await profile.getByRole("button", { name: "Show in Mesh analysis" }).click();
+  await expect(viewport).toHaveAttribute("data-study-face", "1");
+  await flow.getByLabel("Inspect triangle").fill("0");
 
   const projects = (s: string) => id("project-explorer-panel").getByTestId("project-" + s);
   await id("projects-toggle").click();

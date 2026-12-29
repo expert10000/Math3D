@@ -66,3 +66,46 @@ test("a failed compensator cannot strand older slots or repeat any cleanup", () 
   scope.restore();
   expect(calls).toEqual([3, 2, 1]);
 });
+
+import { createEmptyGraph2DDocument, Graph2DPointTableStore } from "@math3d/core";
+import { Graph2DCommandAdapter } from "@math3d/kernel";
+import { analyzePreview } from "./flowAnalysis";
+import { faceProfile, journeyReading } from "./journeyFields";
+import { readGuidedStudyReport } from "./guidedStudyEvidence";
+import { linkedProfileScene, profileCursor, selectedProfile, selectLinkedTubeStation } from "./studyProfile";
+import { tubePreviewKey } from "./tubeProfileSource";
+
+test("Graph round trip uses exact face rows at repeated world x and reuses only a matching field", () => {
+  const { body, preview } = fixture();
+  const analysis = analyzePreview(body, preview);
+  const key = tubePreviewKey(body, analysis.refs.preview);
+  const profile = faceProfile(analysis, "angle", key, 7);
+  const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("native-face-study"));
+  const store = new Graph2DPointTableStore();
+  const command = linkedProfileScene(adapter.document(), profile, body.id, body.revision, store);
+  const graph = adapter.commitScene(command.scene, command.operation);
+  const duplicate = profile.x.findIndex((x, i, xs) => xs.indexOf(x) !== i);
+  expect(duplicate).toBeGreaterThan(0);
+  expect(profile.x[duplicate]).toBeGreaterThan(7);
+  const selection = selectLinkedTubeStation(graph, profile, body, duplicate, store);
+  expect(selection?.probe?.rowId).toBe("row_" + (duplicate + 1));
+  adapter.commitSelection(selection!);
+  const cold = Graph2DCommandAdapter.restore(JSON.parse(JSON.stringify(adapter.exportReplay()))).document();
+  const cursor = profileCursor(cold, selectedProfile(cold)!, key, store);
+  expect(cursor?.location).toBe(duplicate);
+  expect(selectLinkedTubeStation(cold, faceProfile(analysis, "curvature", key, 7), body, duplicate, store)).toBeNull();
+  expect(selectLinkedTubeStation(cold, profile, body, duplicate, new Graph2DPointTableStore())).toBeNull();
+  expect(selectLinkedTubeStation(cold, { ...profile, revisionKey: key + "!" }, body, duplicate, store)).toBeNull();
+});
+
+test("exported evidence reopens with real native measurements and rejects changed lineage", () => {
+  const { body, preview, saved } = fixture();
+  const t = performance.now();
+  const analysis = analyzePreview(body, preview);
+  const report = JSON.parse(journeyReading(saved, analysis, performance.now() - t));
+  expect(readGuidedStudyReport(report, null)?.details).toMatchObject({
+    sourceFace: 5, face: 7, angle: analysis.quality.fields.face.minimumAngleDeg[7], curvature: analysis.mean[7],
+  });
+  expect(readGuidedStudyReport({ ...report, sourceFace: 0 }, null)).toBeNull();
+  expect(() => journeyReading({ ...saved, revision: 8 }, analysis, 0)).toThrow("current");
+});

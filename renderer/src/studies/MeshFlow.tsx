@@ -1,3 +1,5 @@
+import { planeDownload } from "../graph2d/PlaneActions";
+import { faceProfile, journeyReading, type Field } from "./journeyFields";
 import { draftMesh } from "./studyDraft";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { revisionState, refreshPatch } from "./studyRevision";
@@ -116,7 +118,9 @@ export function useMeshFlow(options: Options) {
   const analysis = useMemo(() => {
     if (!analyzing || !output || !source || stale) return null;
     try {
-      return { report: analyzePreview(source, output, fields) };
+      const start = performance.now();
+      const report = analyzePreview(source, output, fields);
+      return { report, elapsedMs: performance.now() - start };
     } catch (e) {
       return { error: (e as Error).message };
     }
@@ -767,6 +771,33 @@ function RepairComparison({ comparison }: { comparison: RouteRepairComparison })
     </table>
   </section>;
 }
+function FaceEvidence({ flow }: { flow: Flow }) {
+  const [error, setError] = useState("");
+  const { record, analysis, revisionKey, probe } = flow;
+  if (!record || !analysis?.report || !revisionKey || probe === null) return null;
+  function publish(field: Field) {
+    if (!analysis?.report || !revisionKey || probe === null || !flow.publishProfile) return;
+    try {
+      const profile = faceProfile(analysis.report, field, revisionKey, probe);
+      if (profile.locations[probe] === null) throw Error("This face has no qualified sample. Choose another triangle.");
+      if (!flow.openProfileStation?.(profile, probe)) flow.publishProfile(profile);
+      setError("");
+    } catch (e) { setError((e as Error).message); }
+  }
+  return <section aria-label="Face evidence">
+    <strong>Graph by centroid x (u)</strong>
+    <p>Each point represents one triangle. Faces at the same x keep separate rows.</p>
+    <button onClick={() => publish("angle")}>Open angles in Graph</button>
+    <button onClick={() => publish("curvature")}>Open curvature in Graph</button>
+    <button onClick={() => {
+      try {
+        planeDownload("journey-face.json", journeyReading(record, analysis.report!, analysis.elapsedMs!));
+        setError("");
+      } catch (e) { setError((e as Error).message); }
+    }}>Export face report</button>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
 function Analysis({ flow }: { flow: Flow }) {
   const report = flow.analysis?.report,
     output = flow.output;
@@ -826,6 +857,7 @@ function Analysis({ flow }: { flow: Flow }) {
         <button onClick={() => flow.choose(worst)}>Find smallest angle</button>
         {report.peak !== null && <button onClick={() => flow.choose(report.peak!)}>Peak |H|</button>}
       </div>
+      {flow.run && <FaceEvidence flow={flow} />}
       {c && (
         <section data-testid="route-analysis">
           <strong>Tube sections</strong>

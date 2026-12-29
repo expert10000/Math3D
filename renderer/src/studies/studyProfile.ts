@@ -93,12 +93,20 @@ export function selectLinkedTubeStation(document: Graph2DDocument, profile: Link
   const child = profile.locations[index];
   if (child == null) return null;
   for (const object of [...document.source.objects].reverse()) {
-    if (object.kind !== "point-series" || !object.studyOrigin?.tubeStudy || object.studyOrigin.ids[0] !== object.id ||
+    if (object.kind !== "point-series" || !object.studyOrigin || object.studyOrigin.ids[0] !== object.id ||
+        object.studyOrigin.source !== "Mesh analysis" || object.studyOrigin.meshStudy ||
+        !!object.studyOrigin.tubeStudy !== !!profile.tubeStudy ||
+        object.studyOrigin.axes?.x !== profile.axis || object.studyOrigin.axes?.yUnit !== profile.unit ||
         !matchesProfileSource(object.studyOrigin, source) ||
         object.studyOrigin.locations[index] !== child) continue;
     const graph = { ...document, selection: { objectId: object.id, probe: null } };
     const cursor = profileCursor(graph, object.studyOrigin, profile.revisionKey, store);
+    // Reuse an existing face plot only if its complete grid, mask and
+    // ordinate match. Distinct faces may share both centroid and angle.
     if (cursor && !("error" in cursor) && cursor.rows[index]?.x === profile.x[index]) {
+      if (!profile.tubeStudy && (cursor.rows.length !== profile.x.length ||
+          cursor.rows.some((row, i) => row.x !== profile.x[i] || row.y !== profile.series[0].values[i] ||
+            object.studyOrigin!.locations[i] !== profile.locations[i]))) continue;
       const selected = cursor.selection(index);
       if (selected) return selected;
     }

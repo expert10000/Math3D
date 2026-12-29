@@ -317,3 +317,20 @@
     width: 100%;
   }
 }
+
+/* The Full toolbar has several wrapping groups. With four columns it can
+   otherwise consume the entire height of the native drawing area. */
+.native-flow[data-journey] + div [data-testid="mesh-viewer-controls-strip"] {
+  max-height: min(140px, 19dvh);
+  flex-shrink: 0;
+  overflow: auto !important;
+  pointer-events: auto !important;
+  overscroll-behavior: contain;
+}
+@media (min-width: 1180px) {
+  .native-flow[data-docked="true"] + div > :is([data-testid="surface-left-panel"], [data-testid="surface-right-panel"]) {
+    max-width: min(24%, 310px) !important;
+    min-width: 0 !important;
+    overflow-x: auto;
+  }
+}
