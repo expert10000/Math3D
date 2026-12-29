@@ -34,6 +34,11 @@ describe("Differential Equations Lab", () => {
     expect(result.decay).toMatchObject({ fastestTime: .0125, spanRatio: 480 });
     expect(result.events.events.map(event => event.direction)).toEqual(["falling", "rising"]);
     expect(result.events.events[0].t).toBeCloseTo(Math.PI / 3, 2);
+    const limited = analyzeGraph2DOdeLab(document, {
+      objectId: document.selection.objectId!, tolerance: .0001, level: .5, direction: "both", maxEvents: 1,
+    });
+    expect(limited.events).toMatchObject({ status: "incomplete", events: [expect.objectContaining({ direction: "falling" })] });
+    expect(limited.fingerprint).not.toBe(result.fingerprint);
   });
 
   it("keeps solver and event work within their requested budget and binds it to the result", () => {

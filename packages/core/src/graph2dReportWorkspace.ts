@@ -28,6 +28,7 @@ export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "i
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
+  thirdObjectId?: string;
   regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
   eventLevel?: number; eventDirection?: "both" | "rising" | "falling"; sweepMetric?: "integral" | "arc-length" | "zero-count";
   refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number; closureTolerance?: number; singularityLoop?: GraphReportSingularityLoopLink };
@@ -69,6 +70,8 @@ export function graphReportAlgorithmWarning(result: Pick<GraphReportResult, "ope
 }
 export function validateGraphReportSettings(s: GraphReportSettings): void {
   if (s?.singularityLoop !== undefined) validateGraphReportSingularityLoopLink(s.singularityLoop);
+  if (s?.thirdObjectId !== undefined && (typeof s.thirdObjectId !== "string" || s.thirdObjectId.length > 160))
+    throw new TypeError("Choose a valid third function identifier.");
   if (s?.closureTolerance !== undefined && (!Number.isFinite(s.closureTolerance) || s.closureTolerance <= 0)) throw new TypeError("Choose a positive finite absolute closure tolerance.");
   if (s && (s.refinementLevels !== undefined && (!Number.isInteger(s.refinementLevels) || s.refinementLevels < 3 || s.refinementLevels > 6) ||
     s.mapSize !== undefined && (!Number.isInteger(s.mapSize) || s.mapSize < 2 || s.mapSize > 12) ||
@@ -142,17 +145,28 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     if (!explicit || second?.kind !== "explicit-cartesian" || second.id === objectId) {
       result.warnings.push("Choose two distinct explicit functions for a pair comparison."); return result;
     }
-    const overlap = { min: Math.max(interval.min, second.domain.min), max: Math.min(interval.max, second.domain.max) };
-    if (overlap.min >= overlap.max) { result.warnings.push("The two authored domains do not overlap this interval."); return result; }
+    const third = operation === "area-between" && settings.thirdObjectId ? document.source.objects.find(o => o.id === settings.thirdObjectId) : undefined;
+    if (operation === "area-between" && settings.thirdObjectId && (third?.kind !== "explicit-cartesian" || third.id === objectId || third.id === second.id)) {
+      result.warnings.push("Choose a distinct third explicit function for an envelope."); return result;
+    }
+    const overlap = { min: Math.max(interval.min, second.domain.min, third?.kind === "explicit-cartesian" ? third.domain.min : -Infinity),
+      max: Math.min(interval.max, second.domain.max, third?.kind === "explicit-cartesian" ? third.domain.max : Infinity) };
+    if (overlap.min >= overlap.max) { result.warnings.push("The authored domains do not share this interval."); return result; }
     result.warnings.push(`Second source ${describeSource(second)}`, `Effective pair overlap [${overlap.min}, ${overlap.max}].`);
     if (operation === "area-between") {
       const requested = { min: settings.min, max: settings.max };
-      const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, requested, interval: overlap });
+      const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, thirdObjectId: third?.id, requested, interval: overlap });
       const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
       const pair=analysis.comparison;
-      result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
-        "Sampled split points (up to 64) · "+(pair.splits.join(", ")||"none resolved"));
-      result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
+      if (third) {
+        result.warnings.push(`Third source ${describeSource(third)}`,
+          `Sampled envelope changes (up to 64) · ${pair.envelopeChanges?.map(change => `[${change.min}, ${change.max}]`).join(", ") || "none resolved"}`);
+        result.label = `Envelope area · ${[object, second, third].map(source => shortLabel(source.label)).join(", ")}`;
+      } else {
+        result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
+          "Sampled split points (up to 64) · "+(pair.splits.join(", ")||"none resolved"));
+        result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
+      }
       result.status = analysis.status;
       result.method = analysis.publication.provenance.operation.algorithm;
       result.columns = ["Area", "Estimated error", "Effective x min", "Effective x max", "Function evaluations"];
