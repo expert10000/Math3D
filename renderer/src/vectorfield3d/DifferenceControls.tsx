@@ -3,17 +3,19 @@ import type { FieldErrorPolicy } from "@math3d/core";
 import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 
 const fmt = (n: number) => Number(n.toPrecision(5)).toString();
-export function DifferenceControls({ analysis, policy, onChange, children, disabled }: {
+export function DifferenceControls({ analysis, policy, onChange, children, disabled, overlap }: {
+  overlap?: boolean;
   analysis: ReturnType<typeof analyzeDifference>; policy: FieldErrorPolicy;
   onChange: (p: FieldErrorPolicy) => void; children: ReactNode; disabled: boolean;
 }) {
   const { summary: s, unit, missing, mismatch } = analysis;
   return <fieldset className="fex-analysis" disabled={disabled}>
-    <legend>Difference analysis · native samples</legend>
+    <legend>Difference analysis · {overlap ? "physical overlap" : "native samples"}</legend>
     <div className="fex-maps">
       <label>Error measure <select value={policy.metric} onChange={e =>
         onChange({ metric: e.target.value as FieldErrorPolicy["metric"], threshold: 0 })}>
         <option value="absolute">Absolute · |selected Δ channel|</option>
+        <option value="vector">Vector magnitude · ‖A−B‖</option>
         <option value="relative">Relative · ‖Δ‖ / ‖B‖</option>
         <option value="angular">Angular · angle(A, B)</option>
         <option value="normalized">Normalized · ‖Δ‖ / (‖A‖ + ‖B‖)</option>
@@ -23,7 +25,8 @@ export function DifferenceControls({ analysis, policy, onChange, children, disab
           onChange({ ...policy, threshold: e.target.valueAsNumber }); }} /></label>
       {children}
     </div>
-    <p>Outlined Δ cells exceed the threshold. Dimmed cells are outside the selection.
+    <p>{policy.metric === "absolute" ? "Threshold uses the absolute value of the displayed channel." :
+      "Threshold uses full vectors regardless of the displayed channel."} Outlined Δ cells exceed the threshold. Dimmed cells are outside the selection.
       Zero denominators and angles involving a zero vector are undefined.</p>
     <p role="status" data-testid="fex-statistics">{mismatch ? "Rectangle belongs to another plane. Clear it or return to its slice." :
       s ? `Valid ${s.count} · min ${fmt(s.min)} · max ${fmt(s.max)} · mean ${fmt(s.mean)} · RMS ${fmt(s.rms)} ${unit} · above ${s.exceed}/${s.count} (${fmt(100 * s.exceed / s.count)}%)` :

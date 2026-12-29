@@ -1,10 +1,37 @@
+import { transectPoint } from "@math3d/core";
 import { useState } from "react";
 import type { VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 import { slicePlot } from "./sliceSeedPlacement";
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false }: {
+// Clip in physical space before mapping to the (possibly nonuniform) sample lattice.
+function clipLine(line:import("@math3d/core").FieldRegionRecipe["line"],
+  slice:FieldExplorerDifferenceSlice, clip:VectorField3DClipBounds) {
+  let lo=0,hi=1;
+  for(const j of [0,1] as const){
+    const bounds=clip[slice.planeAxes[j]];
+    const min=Math.max(bounds[0],slice.coordinates[j][0]!);
+    const max=Math.min(bounds[1],slice.coordinates[j].at(-1)!);
+    const start=line[0][j], delta=line[1][j]-start;
+    if(min>max)return null;
+    if(!delta){ if(start<min || start>max)return null; continue; }
+    const a=(min-start)/delta,b=(max-start)/delta;
+    lo=Math.max(lo,Math.min(a,b)); hi=Math.min(hi,Math.max(a,b));
+  }
+  return lo<=hi?[transectPoint(line,lo),transectPoint(line,hi)] as const:null;
+}
+
+function locationOnAxis(x: number, axis: readonly number[]) {
+  const high = axis.findIndex(v=>v>=x);
+  if (high < 0) return axis.length-1;
+  if (!high) return 0;
+  return high-1+(x-axis[high-1]!)/(axis[high]!-axis[high-1]!);
+}
+
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false, overlap = false, transect: line }: {
+  overlap?: boolean;
+  transect?: import("@math3d/core").FieldRegionRecipe["line"];
   selecting?: boolean;
   analysis?: ReturnType<typeof analyzeDifference> | null;
   zoom?: number; center?: readonly [number, number]; opacity?: number;
@@ -12,6 +39,7 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
   probe: readonly [number, number, number] | null; clipBounds: VectorField3DClipBounds;
   onProbeSelect: (point: readonly [number, number, number]) => void;
 }) {
+  const transect=line && clipLine(line,slice,clipBounds);
   const [first, second] = slice.planeAxes;
   const xAxis = document.source.axes[first]!, yAxis = document.source.axes[second]!;
   const { left, top, width, height } = slicePlot;
@@ -83,6 +111,11 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
               {cell && ` · error ${cell.error?.toPrecision(6) ?? "undefined"} ${analysis?.unit}`}</title>
           </rect>;
         })}
+        {transect && <line pointerEvents="none" stroke="#06f6dc" strokeWidth="4"
+          x1={left + dx * (.5 + locationOnAxis(transect[0][0],slice.coordinates[0]))}
+          x2={left + dx * (.5 + locationOnAxis(transect[1][0],slice.coordinates[0]))}
+          y1={top + height - dy * (.5 + locationOnAxis(transect[0][1],slice.coordinates[1]))}
+          y2={top + height - dy * (.5 + locationOnAxis(transect[1][1],slice.coordinates[1]))} />}
         {keyboardPoint && <rect x={left + keyboardPoint[0] * dx}
           y={top + (slice.shape[1] - 1 - keyboardPoint[1]) * dy} width={dx} height={dy}
           pointerEvents="none" fill="none" stroke="#06b6d4" strokeWidth="4" />}
@@ -105,7 +138,8 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
         <span>{high.toPrecision(4)} {slice.unit}</span>
       </div>
       <p role="status" data-testid="field-difference-range">{title}: {slice.min.toPrecision(6)}–{slice.max.toPrecision(6)} {slice.unit};
-        {" "}coverage {slice.values.length}/{slice.shape[0] * slice.shape[1]}. Native-grid samples; no cross-grid interpolation.</p>
+        {" "}coverage {slice.values.length}/{slice.shape[0] * slice.shape[1]}. {overlap ? "B sampled by verified trilinear interpolation on A within the overlap." :
+          "Native-grid samples; no cross-grid interpolation."}</p>
     </figure>
     <details><summary>Difference source pair</summary>{slice.sources.map((source, i) =>
       <p key={i}>{i ? "B" : "A"}: {source.documentId} · revision {source.revision} · {source.structuralHash}</p>)}</details>

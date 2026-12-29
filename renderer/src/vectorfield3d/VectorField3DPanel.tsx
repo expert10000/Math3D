@@ -159,7 +159,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   onSaveLineIntegralSelection, onSaveLineIntegralResult,
   onSaveRegionIntegralSelection, onSaveRegionIntegralResult,
   onSaveTrajectorySeeds, onPromoteTrajectoryCurve, onPromoteLocalSeparatrix,
-  onSaveComparisonResult, onOpenComparisonProfile,
+  onSaveComparisonResult, onOpenComparisonProfile, linkedBrush,
   onSaveTopologyStudy, onOpenPoincare, onSavePoincareReturn,
   onOpenPoincareReturn, onSaveLyapunov, onPromoteManifoldPatch,
   onSaveTemporalSource, onSaveTemporalPathline, onSaveTemporalStreakline,
@@ -237,6 +237,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   onSaveTrajectorySeeds?: (document: VectorField3DDocument, selection: ScientificSelection) => void;
   onPromoteTrajectoryCurve?: (promotion: import("@math3d/core").TrajectoryCurvePromotion) => void;
   onPromoteLocalSeparatrix?: (promotion: import("@math3d/core").LocalSeparatrixPromotion) => void;
+  linkedBrush?: import("./FieldTransect").BrushProps;
   onSaveComparisonResult?: (result: AnalysisResultEnvelope,
     transfers: import("@math3d/core").VectorField3DComparisonTransfers) => void;
   onOpenComparisonProfile?: (result: AnalysisResultEnvelope) => void;
@@ -680,6 +681,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       inspectorSlice.fixedCoordinate) < 1e-9 ? workspace.overlayRegion : null;
   const inspectorSubrectangle = sliceControlAxis === undefined ? undefined :
     sliceInspectorStates[sliceControlAxis];
+  const proposalKey = JSON.stringify(inspectorSubrectangle?.proposal);
+  useEffect(() => {
+    if (!inspectorSubrectangle?.proposal) return;
+    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>(
+      '[data-testid="scientific-inspector-publish-subrectangle"]')?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, [proposalKey]);
   const requestSliceInspectorAction = (kind: SliceInspectorAction["kind"]) => {
     if (sliceControlAxis === undefined) return;
     setSliceInspectorAction(previous => ({ token: (previous?.token ?? 0) + 1,
@@ -2992,6 +3000,16 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
 
       <VectorField3DFrameUnitPanel document={document} />
       <VectorField3DTimeSourcePanel document={document} project={project}
+        onShowPair={onSelectComparisonSource && !busy && !lineBusy ? next=>{
+          const live=currentDocument();
+          const saved=project?.workspace.entries.find(e=>e.expected.id===live.identity.id)?.expected;
+          if(saved?.structuralHash!==live.identity.structuralHash || saved.revision!==live.identity.revision)
+            throw new Error("Save or revert current field edits before navigating frames.");
+          if (next.identity.id === document.identity.id) {
+            setDocument(next);
+            onLinkedProbeChange?.(next.workspace?.linkedProbe ?? null);
+          } else onSelectComparisonSource(next,live);
+        } : undefined}
         onSave={onSaveTemporalSource} onSavePathline={onSaveTemporalPathline}
         onSaveStreakline={onSaveTemporalStreakline}
         onSaveSpectrum={onSaveTemporalSpectrum}
@@ -3174,7 +3192,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
-        document={document} baseline={baseline} project={project}
+        document={document} baseline={baseline} project={project} linkedBrush={linkedBrush}
+        onRestoreStudy={busy || lineBusy ? undefined : setDocument}
+        onSaveStudy={busy || lineBusy ? undefined : onSaveComparisonResult}
+        onGraphStudy={onOpenComparisonProfile}
         onRegionChange={setOverlayRegion}
         camera={{ zoom: workspace.viewZoom[plane], center: workspace.viewCenter[plane],
           onZoomChange: zoom => setViewZoom(plane, zoom), onCenterChange: center => setViewCenter(plane, center) }}
