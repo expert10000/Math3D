@@ -140,3 +140,60 @@ test("Calculus Journey compares a pole without replacing the working model", asy
   await expect(study.getByLabel("Probe x value")).toHaveValue("1");
   await expect(study.getByText("Absolute area", { exact: true })).toBeVisible();
 });
+
+test("A repaired tube requires explicit approval of the proposed station before reactivation", async ({ page }, info) => {
+  test.setTimeout(300000);
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const id = (key: string) => page.getByTestId(key);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const next = () => id("study-next").click();
+  await id("workspace-nav-geometry").click();
+  await id("geometry-viewer-box-study").click();
+  await next();
+  await click("Close Split body");
+  await id("geometry-viewer-studies").click();
+  await id("route-ports").click();
+  const panel = id("viewer-study-panel");
+  for (const [i, name] of ["Inlet", "Outlet"].entries()) {
+    await panel.getByText("By triangle ID").nth(i).click();
+    await panel.getByLabel(name + " part").selectOption({ index: i });
+    await panel.getByLabel(name + " triangle").fill("8");
+    await click("Use " + name.toLowerCase());
+  }
+  for (const stage of ["Waypoint", "Section", "Review", "Apply study"]) {
+    await expect(id("study-next")).toContainText(stage);
+    await next();
+  }
+  await id("geometry-mesh-flow").click();
+  await id("mesh-flow").getByText("Start Journey").click();
+  const advance = () => id("flow-next").click();
+  await advance();
+  await id("flow-patch").getByLabel("Source triangle").fill("27");
+  await advance();
+  await advance();
+  const analysis = id("route-analysis");
+  await analysis.getByRole("button", { name: /Straight/ }).click();
+  await expect(id("route-station")).toContainText("Centerline κ = 0 ");
+  await analysis.getByRole("button", { name: /Bend/ }).click();
+  await expect(id("route-station")).toContainText("Bend");
+  await advance();
+  await id("geometry-viewer-studies").click();
+  await id("study-browser").getByText("Move connected part").click();
+  await id("study-browser").getByLabel("Move Y").fill("0.4");
+  await click("Preview move and repair");
+  await expect(id("study-next")).toContainText("Replace result");
+  await next();
+  await page.keyboard.press("Escape");
+  await id("refresh-analysis").click();
+  await expect(id("mesh-flow")).toHaveAttribute("data-step", "geometry");
+  await expect(id("route-repair-comparison")).toContainText("Before repair");
+  await click("Cancel comparison");
+  await expect(id("route-repair-comparison")).toHaveCount(0);
+  await id("refresh-analysis").click();
+  await click("Accept repaired station");
+  await expect(id("mesh-flow")).toHaveAttribute("data-step", "analysis");
+  await expect(id("route-station")).toContainText("Bend");
+  await id("route-repair-comparison").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("repair.png") });
+});

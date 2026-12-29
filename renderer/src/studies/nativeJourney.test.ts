@@ -109,3 +109,21 @@ test("exported evidence reopens with real native measurements and rejects change
   expect(readGuidedStudyReport({ ...report, sourceFace: 0 }, null)).toBeNull();
   expect(() => journeyReading({ ...saved, revision: 8 }, analysis, 0)).toThrow("current");
 });
+
+import { faceWorkbook } from "./journeyWorkbook";
+import { parseWorkbookProject } from "../workbook/projectFormat";
+import type { Workbook } from "@math3d/workbook";
+
+test("native Workbook snapshot carries the exact verified report and face table through the bundle reader", () => {
+  const { body, preview, saved } = fixture();
+  const start = performance.now();
+  const report = analyzePreview(body, preview);
+  const elapsed = performance.now() - start;
+  const file = faceWorkbook(saved, report, elapsed);
+  const parsed = parseWorkbookProject(JSON.parse(JSON.stringify(file)))!;
+  const book = parsed.payload.workbooks[0] as Workbook;
+  expect(book.id).toBe(JSON.parse(journeyReading(saved, report, elapsed)).evidence.resultId);
+  expect(book.stages.find(s => s.id === "visualize")!.blocks[0].documentContent)
+    .toMatchObject({ kind: "table", rows: [["7", "5", expect.any(String),
+      String(report.quality.fields.face.minimumAngleDeg[7]), String(report.mean[7] ?? "Withheld")]] });
+});

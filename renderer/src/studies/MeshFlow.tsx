@@ -1,3 +1,4 @@
+import { faceWorkbook } from "./journeyWorkbook";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { faceProfile, journeyReading, type Field } from "./journeyFields";
 import { draftMesh } from "./studyDraft";
@@ -446,7 +447,9 @@ export function useMeshFlow(options: Options) {
       warn((error as Error).message);
     }
   }
-  function refreshAnalysis() {
+  const [proposal, propose] = useState<RouteRepairComparison | null>(null);
+  useEffect(() => { propose(null); }, [source, replacement, face, probe, ring]);
+  function refreshAnalysis(approved?: RouteRepairComparison) {
     if (!source?.route || !replacement) return;
     try {
       const body = options.resolve(replacement);
@@ -468,6 +471,16 @@ export function useMeshFlow(options: Options) {
       const priorReport = output && priorProbe >= 0 ? analyzePreview(source, output, fields) : null;
       const previous = output && priorReport ? routeRepairReading(source, output, priorProbe, priorReport) : null;
       const repaired = routeRepairReading(next, updated, target, currentReport);
+      if (run) {
+        if (!previous || !repaired || previous.wall !== repaired.wall || previous.region !== repaired.region)
+          throw Error("Choose matching wall sections before comparing a repair. Caps have no station.");
+        const candidate = { previous, repaired };
+        if (!approved || JSON.stringify(candidate) !== JSON.stringify(approved)) {
+          propose(candidate);
+          warn(approved ? "The repair changed. Review the new stations." : "");
+          return;
+        }
+      }
       const history = previous && priorReport && output && source.route.samples.length <= 2048 ?
         tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
       setComparison(previous && repaired ? { previous, repaired,
@@ -565,7 +578,7 @@ export function useMeshFlow(options: Options) {
     refreshNote,
     replacement,
     continueWith,
-    refreshAnalysis,
+    proposal, propose, refreshAnalysis,
     apply,
     record,
     restore,
@@ -750,18 +763,20 @@ function WallPlot({ flow }: { flow: Flow }) {
 
 function RepairComparison({ comparison }: { comparison: RouteRepairComparison }) {
   const { previous, repaired } = comparison;
+  const matched = previous.distance / previous.length === repaired.distance / repaired.length;
   const rows = [
     ["Source face", previous.parent, repaired.parent, null],
     ["Physical s (u)", previous.distance, repaired.distance, repaired.distance - previous.distance],
     ["Relative station (%)", 100 * previous.distance / previous.length, 100 * repaired.distance / repaired.length,
       100 * (repaired.distance / repaired.length - previous.distance / previous.length)],
     ["Length (u)", previous.length, repaired.length, repaired.length - previous.length],
-    ["Centerline κ (u⁻¹)", previous.curvature, repaired.curvature, repaired.curvature - previous.curvature],
-    ["Face |H| (u⁻¹)", previous.mean, repaired.mean, previous.mean === null || repaired.mean === null ? null : repaired.mean - previous.mean],
+    ["Centerline κ (u⁻¹)", previous.curvature, repaired.curvature, matched ? repaired.curvature - previous.curvature : null],
+    ["Face |H| (u⁻¹)", previous.mean, repaired.mean, !matched || previous.mean === null || repaired.mean === null ? null : repaired.mean - previous.mean],
   ] as const;
   return <section data-testid="route-repair-comparison" aria-label="Repair comparison">
     <h3>Repair comparison</h3>
     <p>Matched {repaired.wall} wall · {repaired.region}. Stations were paired by normalized distance within the same region.</p>
+    {!matched && <p>Curvature differences are withheld at unequal relative stations.</p>}
     <table><thead><tr><th scope="col">Measure</th><th scope="col" title={previous.id}>Before repair · r{previous.revision}</th>
       <th scope="col" title={repaired.id}>Repaired · r{repaired.revision}</th><th scope="col">Change</th></tr></thead>
       <tbody>{rows.map(([label, before, after, change]) => <tr key={label}>
@@ -795,6 +810,13 @@ function FaceEvidence({ flow }: { flow: Flow }) {
         setError("");
       } catch (e) { setError((e as Error).message); }
     }}>Export face report</button>
+    <button onClick={() => {
+      try {
+        const file = faceWorkbook(record, analysis.report!, analysis.elapsedMs!);
+        planeDownload("journey-face.math3d", JSON.stringify(file, null, 2));
+        setError("");
+      } catch (e) { setError((e as Error).message); }
+    }}>Export Workbook snapshot</button>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -985,6 +1007,7 @@ function JourneyPanel({ flow }: { flow: Flow }) {
       <input type="range" min={280} max={440} step={8} value={run.width}
         onChange={e => flow.setJourney({ ...run, width: e.target.valueAsNumber })} />
     </label>}
+    {flow.inMesh && <button onClick={flow.reframe}>Fit body</button>}
     <button disabled={!!draft || stale || run.parked.length >= 3} onClick={() => flow.branch()}>Fork branch</button>
     {run.parked.map(b => <button disabled={!!draft || stale} key={b.id} onClick={() => flow.branch(b.id)}>
       Restore branch {b.id} · {b.frame.step} · face {b.frame.face}
@@ -1131,8 +1154,14 @@ export function MeshFlowControls({ flow, native }: { flow: Flow; native?: Native
                   </>
                 )}
                 {flow.replacement ? (
-                  <button data-testid="refresh-analysis" onClick={flow.refreshAnalysis}>
-                    Refresh on repaired tube
+                  run && flow.proposal ? <section aria-label="Review station mapping">
+                    <p>The nearest relative station is a proposed match. Accepting starts a new run for the repaired body.
+                      Save the prior Project first to keep its branches.</p>
+                    <RepairComparison comparison={flow.proposal} />
+                    <button onClick={() => flow.refreshAnalysis(flow.proposal!)}>Accept repaired station</button>
+                    <button onClick={() => flow.propose(null)}>Cancel comparison</button>
+                  </section> : <button data-testid="refresh-analysis" onClick={() => flow.refreshAnalysis()}>
+                    {run ? "Review repaired tube" : "Refresh on repaired tube"}
                   </button>
                 ) : (
                   <button disabled={flow.revision?.state === "missing"} onClick={() => flow.start(source.id)}>
