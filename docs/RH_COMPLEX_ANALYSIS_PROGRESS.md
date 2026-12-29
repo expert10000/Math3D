@@ -10,12 +10,12 @@ The local MCP diagnostic reported `C:\Math3D-Astra`. Source discovery used Git a
 
 | Study | Status | Implementation and evidence |
 |---|---|---|
-| RH-S01 | PARTIAL | `rhPowers.ts` reduces exact decimal and rational inputs before classifying negative bases. Positive-base derivatives use binary64. Graph Studies exposes both slices, presets, a logarithmic base scale and a gap at undefined samples. The preset family currently uses individual sweeps. The 3D surface and simultaneous family view remain open. |
-| RH-S02 | PARTIAL | `rhPowers.ts` implements Arg in (−π, π], an upper negative-axis boundary and explicit logarithm sheets. The kernel supports explicitly tracked arguments. The viewer sweeps the exponent at a fixed base and includes plane, phase and component probes. Interactive base-path continuation remains open. |
-| RH-S03 | PARTIAL | `rhDirichlet.ts` evaluates one record per integer with bounded phase. `rhStudy.ts` addresses rows by exact n and detects out-of-range selection. The viewer shares the table selection with the profile and Argand views. Separate Curves handoff remains open. |
-| RH-S04 | PARTIAL | `rhDirichlet.ts` performs independent Neumaier accumulation for Re, Im and summed magnitudes. The selected term, predecessor and cancellation ratio are reported, including S₀. Finite sums are labeled separately from ζ. The worker discards superseded replies. A native Project checkpoint and separate Curves handoff remain open. |
+| RH-S01 | IMPLEMENTED | `rhPowers.ts` reduces exact decimal and rational inputs before classifying negative bases. Positive-base derivatives use binary64. Graph Studies exposes both slices, a preset family, a logarithmic base scale and gaps at undefined samples. The positive-base 3D surface opens through Math3D’s native surface command. |
+| RH-S02 | IMPLEMENTED | `rhPowers.ts` implements Arg in (−π, π], an upper negative-axis boundary and explicit logarithm sheets. The viewer can sweep the exponent at a fixed base or sample a base loop. The principal view masks cut crossings and the continuous view explicitly tracks the argument. |
+| RH-S03 | PARTIAL | `rhDirichlet.ts` evaluates one record per integer with bounded phase. `rhStudy.ts` addresses rows by exact n and detects out-of-range selection. The viewer shares the table selection with the profile and Argand views, and sends exact data to Graph and recorded Curves. The separate viewers return to the original RH selection. Live bidirectional updates between native viewers remain open. |
+| RH-S04 | PARTIAL | `rhDirichlet.ts` performs independent Neumaier accumulation for Re, Im and summed magnitudes. The selected term, predecessor and cancellation ratio are reported, including S₀. Finite sums are labeled separately from ζ. The worker discards superseded replies. Portable reports and native Projects preserve the exact state. The native Graph and Curves handoffs preserve the original probe. Live bidirectional updates between native viewers remain open. |
 
-`packages/core/src/languageRHStudy.ts` registers four commands with the native session used by Kernel Lab. `renderer/src/studies/RHStudy.tsx` uses the common Studies dialog, profile plot and cancellable worker hook. Desktop and web share the renderer. The state and source hash retain exact literals, method, selected index, branch and phase settings. Browser storage and portable report replay are implemented separately from the native Project checkpoint.
+`packages/core/src/languageRHStudy.ts` registers the commands with the native session used by Kernel Lab. `renderer/src/studies/RHStudy.tsx` uses the common Studies dialog, profile plot and cancellable worker hook. Desktop and web share the renderer. The state and source hash retain exact literals, method, selected index, branch and phase settings. Browser storage, report replay and the native Project attachment preserve these fields.
 
 `npm --prefix renderer test -- src/math/rhStudy.test.ts src/studies/studyGalleryModel.test.ts src/math/complexPlatformBaseline.test.ts` exited 0 with 24 tests passing across 3 files. Fixtures include real derivatives, cut boundaries, continued angles, conjugation, exact indices, compensated recurrence, the analytic ζ(2) tail comparison, cancellation and native command parity. The default complex tolerance is 1e-10. Recurrence and conjugation use 1e-14 and 1e-13 respectively. Additional application qualification is tracked below.
 
@@ -100,3 +100,30 @@ Foundation follow-up adds the real exponent family, a positive-base surface comm
 ### Integration follow-up
 
 The RH Laboratory now seeds an editable native command in Kernel Lab’s existing Notebook session, with a return link to the same selected study. The grid viewer can pin a comparison grid and rejects mismatched coordinates or resolution. The second Chromium run passed the Graph/Curves handoffs and the critical-domain journey. The RH-only Project reached the importer’s later document-choice path and exposed a second document-only check. That path now skips document selection when the Project has only an RH manifest.
+
+## Final local qualification
+
+| Revision | Scope |
+|---|---|
+| `37a60f492` | RH-S01–RH-S04 power and Dirichlet foundations |
+| `bc9db2c71` | RH-S05–RH-S07 tails, eta and zeta continuation |
+| `d9b117abe` | RH-S08–RH-S11 complex fields and critical-line candidates |
+| `0e6cf1b22` | RH-S12–RH-S14 prime products, ξ symmetry and prime functions |
+| `8bc22ca01` | RH-S15–RH-S16 evidence, Projects, and the local research handoff |
+| `3016c709b` | Notebook parity, bounded field refinement, live reference corpus and RH-only Project reopening |
+
+| Check | Result |
+|---|---|
+| Focused RH, mixed-workspace and profile Vitest suite | PASS, 30 tests in 7 files. |
+| `npm run test:projects:contracts` | PASS, 568 named-project tests in 122 files and 105 regression tests in 18 files, plus the portable mobile fixture TypeScript check. |
+| `npm run test:graph2d:desktop:unit` and `npm run test:curves:v1:unit` | PASS, 980 Graph tests and 358 Curves tests. |
+| `npm run typecheck:noemit` | PASS, exit 0. |
+| `npm run check:kernel:boundaries` | PASS, exit 0. The dependency check inspected 3,736 modules and 11,177 links in the earlier integration snapshot. |
+| `npm run build:web` and `npm run build:core` | PASS, both exit 0. Vite emitted chunk-size and mixed-import notices. The exported filename suffix was then aligned to the standard Projects JSON picker. |
+| `node node_modules/@playwright/test/cli.js test --config playwright.rh.config.ts` | PASS, 3 Chromium tests in 18.6 seconds. Verified narrow and full views, report replay, exact Graph/Curves and Notebook handoffs, grid comparison, cancellation, numerical candidates, and native Project import and cold reopen. |
+| `node node_modules/@playwright/test/cli.js test --config playwright.config.ts tests/e2e/rhLaboratory.spec.ts --reporter=list --timeout 45000 --output test-results/rh-electron-pw` | PASS, 1 repo-built Electron 39.2.6 test in 9.0 seconds. A separate direct two-launch check also passed. The command sandbox blocked the renderer with exit code 49. The passing tests used an isolated worktree profile outside the command sandbox. |
+| `node scripts/rh-lab-qualification.mjs --reference` | PASS, 14/14 selected probes with maximum absolute error 1.7341e-11 against the 200-bit reference. The script also records 53-bit timings at the same probe parameters for the native study workload and the reference point workload. |
+
+Screenshots are local test artifacts. See `test-results/rh-laboratory/**/rh-laboratory-compact.png`, `test-results/rh-laboratory/**/rh-complex-domain.png` and `test-results/rh-electron-pw/**/rh-electron-reopen.png`. No generated logs or screenshots are committed.
+
+The local integration is suitable for feature-branch review. Remaining scope includes live bidirectional links across separate Graph and Curves viewers, contour and Field Explorer handoffs, linked 3D views of the ζ domain, and wiring to an authorized external Proof Explorer source. Certified root enclosures, zero counts, installed-device acceptance, external Lean checks and optional Wolfram/Sage runs were not qualified. The feature branch remains based on the recorded starting revision. No push, merge, or Astra index changes were performed.

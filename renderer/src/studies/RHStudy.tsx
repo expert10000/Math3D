@@ -498,7 +498,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       }}>Open in Notebook</button>}
       <button type="button" onClick={() => planeDownload("math3d-rh-handoff.json", JSON.stringify(experiment()))}>Export handoff</button>
       <button type="button" onClick={() => {
-        try { planeDownload("math3d-rh-project.m3dproject", exportRHProject(experiment())); }
+        try { planeDownload("math3d-rh-project.resources.json", exportRHProject(experiment())); }
         catch (error) { setNotice((error as Error).message); }
       }}>Export Project</button>
       {saveProject && <button type="button" disabled={saving} onClick={() => { void saveToLibrary(false); }}>Save Project</button>}
