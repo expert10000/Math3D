@@ -1,6 +1,6 @@
 import { checkSolid, closedMeshVolume, sliceContours, type SolidReport } from "@math3d/core";
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
-import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
+import { computeMeshCurvatureWithAreas, estimateMeshFaceCurvature, MESH_FACE_CURVATURE_MASK, MESH_FACE_CURVATURE_QUALIFICATION } from "../mesh/meshDifferentialGeometry";
 import { computeMeshFaceComponents, removeMeshFaceComponent } from "../mesh/meshFaceComponents";
 import { checkMeshCapIntersections } from "../mesh/meshComponentCrossings";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
@@ -130,16 +130,15 @@ function quality(mesh: Indexed, progress?: (message: string) => void) {
 function curvature(mesh: Indexed) {
   const result = computeMeshCurvatureWithAreas(mesh);
   const field = result?.field;
-  const invalid = warning.BOUNDARY | warning.NON_MANIFOLD | warning.DEGENERATE | warning.INCONSISTENT_ORIENTATION;
   let peak = -1, count = 0, minK = -1, maxK = -1;
   const H = new Float64Array(mesh.indices.length / 3).fill(NaN);
   const K = new Float64Array(H.length).fill(NaN);
   if (field) for (let i = 0; i < H.length; i++) {
     const tri = mesh.indices.subarray(3 * i, 3 * i + 3);
-    if (tri.some(v => !field.validMask[v] || field.warningMask[v] & invalid ||
-        !Number.isFinite(field.H[v]) || !Number.isFinite(field.K[v]))) continue;
-    H[i] = tri.reduce((s, v) => s + Math.abs(field.H[v]), 0) / 3;
-    K[i] = tri.reduce((s, v) => s + field.K[v], 0) / 3;
+    const curvature = estimateMeshFaceCurvature(field, tri);
+    if (!curvature) continue;
+    H[i] = curvature.meanAbsoluteH;
+    K[i] = curvature.meanK;
     if (peak < 0 || H[peak] < H[i]) peak = i;
     if (minK < 0 || K[minK] > K[i]) minK = i;
     if (maxK < 0 || K[maxK] < K[i]) maxK = i;
@@ -149,9 +148,9 @@ function curvature(mesh: Indexed) {
   // smooth principal-curvature identity fails there. Keep face probes masked.
   let integratedK: number | null = null;
   if (field && result && field.K.every((k, v) =>
-      Number.isFinite(k) && !(field.warningMask[v] & invalid) && result.dualArea[v] > 0))
+      Number.isFinite(k) && !(field.warningMask[v] & MESH_FACE_CURVATURE_MASK) && result.dualArea[v] > 0))
     integratedK = field.K.reduce((sum, k, v) => sum + k * result.dualArea[v], 0);
-  return { H, K, peak, minK, maxK, count, integratedK };
+  return { H, K, peak, minK, maxK, count, integratedK, curvatureQualification: MESH_FACE_CURVATURE_QUALIFICATION };
 }
 
 function editMetrics(mesh: Indexed) {

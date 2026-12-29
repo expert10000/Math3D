@@ -167,6 +167,8 @@ export function scienceCommand(source: string, signal?: AbortSignal): Scientific
       return result(data,{method:data.method,convention:"Indexed triangulation over Z/2Z, unused vertices excluded, genus only on orientable manifolds."},"exact");
     if(head==="M3DMeshCurvature" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:"Barycentric area, interior Gaussian and mean magnitude, boundary turning in radians."});
+    if (head === "M3DMeshFaceCurvature" && data && typeof data === "object" && "qualification" in data)
+      return result(data, { qualification: data.qualification, convention: planeCommands.get(head)![3] });
     if(head==="M3DMeshPath" && data && typeof data==="object" && "method" in data)
       return result(data,{method:data.method,convention:planeCommands.get(head)![3]});
     if(head==="M3DMeshFaceStations" && data && typeof data==="object" && "method" in data)

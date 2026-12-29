@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { discreteSurface, inspectShell } from "@math3d/core";
+import { discreteSurface, inspectShell, runLanguageCommand } from "@math3d/core";
 import { describe, expect, it } from "vitest";
 import {
   MESH_CURVATURE_WARNING,
@@ -10,6 +10,8 @@ import {
   readMeshDifferentialGeometryProbe,
 } from "./meshDifferentialGeometry";
 import { loadSurfaceMeshFromFile, type SurfaceMeshData } from "./surfaceMesh";
+import { inspectMeshEntityScientificFields } from "./meshEntityScientificFields";
+import { runMeshStudy } from "../studies/meshStudyModel";
 
 type Point = readonly [number, number, number];
 
@@ -108,6 +110,23 @@ const meanAbsoluteError = (values: Float32Array, expected: number, mask?: Uint8A
 };
 
 describe("mesh differential geometry", () => {
+  it("agrees on indexed face evidence in Guided, Full and the native command", () => {
+    const fixtures = [makeGrid("Parabolic cylinder", 3, 3, (u, v) => [3 * u, 3 * v, (3 * u) ** 2 / 8]),
+      makeGrid("Open square", 1, 1, (u, v) => [u, v, 0])];
+    for (const [i, source] of fixtures.entries()) {
+      const guided = runMeshStudy({ stage: "quality", source });
+      if (guided.stage !== "quality") throw Error();
+      const face = i === 0 ? guided.peak : 0;
+      expect(face).toBeGreaterThanOrEqual(0);
+      const full = inspectMeshEntityScientificFields({ mesh: source, target: { kind: "face", faceIndex: face },
+        scalarFields: [], vectorFields: [], differential: computeMeshDifferentialGeometry(source) });
+      const command = `M3DMeshFaceCurvature[{${source.positions.join(",")}},{${source.indices!.join(",")}},${face}]`;
+      const value = Number.isFinite(guided.H[face]) ? { meanAbsoluteH: guided.H[face], meanK: guided.K[face] } : null;
+      expect(full.faceCurvature).toEqual({ value, qualification: guided.curvatureQualification });
+      expect(runLanguageCommand(command)).toMatchObject({ kind: "Scientific", data: { face, vertices: full.vertexIndices,
+        status: i === 0 ? "numerical" : "withheld", curvature: value, qualification: guided.curvatureQualification } });
+    }
+  });
   it("uses the pi boundary defect and marks flat plane directions as uncertain", () => {
     const plane = makeGrid("Plane", 8, 8, (u, v) => [u * 2 - 1, v * 2 - 1, 0]);
     const result = computeMeshDifferentialGeometry(plane)!;
