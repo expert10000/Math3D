@@ -164,13 +164,14 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
         result.label = `Envelope area · ${[object, second, third].map(source => shortLabel(source.label)).join(", ")}`;
       } else {
         result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
-          "Sampled split points (up to 64) · "+(pair.splits.join(", ")||"none resolved"));
+          `Sampled branch observations · ${pair.branches?.observations.length ?? 0}${pair.branches?.truncated ? " (truncated)" : ""}.`);
         result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
       }
       result.status = analysis.status;
       result.method = analysis.publication.provenance.operation.algorithm;
       result.columns = ["Area", "Estimated error", "Effective x min", "Effective x max", "Function evaluations"];
       result.rows = [[analysis.value, analysis.errorEstimate, overlap.min, overlap.max, analysis.evaluations]];
+      result.targets = [{ label: "Common authored x interval", objectId, interval: overlap }];
       result.warnings.push(...analysis.publication.warnings, ...analysis.diagnostics.map(d => d.message));
       result.publication = graph2DPublicationAnalysisTable(analysis);
       return result;

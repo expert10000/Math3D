@@ -103,6 +103,25 @@ describe("Graph Report workspace", () => {
     }
   });
 
+  it.each([
+    ["0", -1, "crossing", 0], ["x+x^2", -1, "contact", 0],
+    ["0", 0, "endpoint", 0], ["x", -1, "coincident samples", null],
+  ] as const)("reports %s on [%s, 1] as %s in authored units", (formula, min, kind, x) => {
+    const source = areaScene(formula);
+    const document = { ...source, display: { ...source.display,
+      axes: { ...source.display.axes, axisLabels: { x: "x", y: "y", xUnit: "m", yUnit: "N" } },
+      viewport: { ...source.display.viewport, xMin: .1, xMax: 10, yMin: .1, yMax: 10, xScale: "log10" as const, yScale: "log10" as const },
+    } };
+    const [first, second] = document.source.objects;
+    const result = computeGraphReport(document, first.id, "area-between", { ...settings, min, secondObjectId: second.id });
+    expect(result.status).toBe("complete");
+    expect(result.publication?.publication.summary).toMatchObject({ comparison: {
+      xUnit: "m", yUnit: "N", branches: { observations: [{ kind, x }], truncated: false },
+      splits: kind === "crossing" ? [0] : [],
+    } });
+    expect(result.targets[0]?.interval).toEqual({ min, max: 1 });
+  });
+
   it("checks the shifted grid before publishing an area for oscillations hidden on the uniform grid", () => {
     const document = areaScene("x+sin(512*pi*x)"), [first, second] = document.source.objects;
     const area = computeGraphReport(document, first!.id, "area-between", { ...settings, secondObjectId: second!.id });
