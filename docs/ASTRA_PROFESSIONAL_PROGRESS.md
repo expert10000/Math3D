@@ -673,3 +673,5 @@ Ten targeted MCP retrievals used Nomic Embed Text with 768-dimensional vectors. 
 The existing index advanced from 5,849 files and 19,912 chunks to 5,849 files and 19,918 chunks during two bounded MCP refreshes that reached the response timeout. Running the same incremental function directly processed 23 changed files without errors in 56.6 s. The next MCP status confirmed 5,861 files and 19,947 chunks. All 48 changed files within the configured size limit matched their indexed digests at that checkpoint. The receipt is `hc60-final-index.log`.
 
 The first hosted Kernel web job detected the missing generated `M3DMeshFaceCurvature` entry. The follow-up regenerates the native command inventory and verifies it with `node tools/math/language/inventory.mjs --check`.
+
+The next Kernel web run passed 146 cases and found a stale routed-tube locator. The test now checks the exact endpoint handoff and an interpolated location that opens the nearest stored Graph station. The corrected B35–B37 journey passed against the production web build in 41.3 s including startup. `hc60-ci-route-final.log`
