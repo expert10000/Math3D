@@ -5,7 +5,7 @@ export const galleryModules = ["Graph", "Curves", "Mesh", "Geometry"] as const;
 export type GalleryModule = typeof galleryModules[number];
 export type GalleryStudy = {
   id: string; title: string; category: string; description: string; stages?: string[];
-} & ({ module: StudyModule; step: number } | { module: "Geometry" });
+} & ({ module: StudyModule; step: number } | { module: "Geometry" } | { module: "Graph"; laboratory: true });
 
 const graph: GalleryStudy[] = [
   { id: "function", module: "Graph", step: 0, category: "Differential calculus", title: "Derivatives and limits",
@@ -16,6 +16,8 @@ const graph: GalleryStudy[] = [
     description: "Change the initial state and rate. Follow the numerical solution and publish the model in Graph." },
   { id: "sweep", module: "Graph", step: 3, category: "Parameter exploration", title: "Parameter sweep",
     description: "Compare values, derivatives or integrals across 13 coefficients. Publish the response as a point series." },
+  { id: "complex-analysis", module: "Graph", laboratory: true, category: "Complex analysis", title: "RH Laboratory",
+    description: "Explore real and complex powers, discrete Dirichlet terms and their finite sums." },
 ];
 const curves: GalleryStudy[] = [
   { id: "curvature", module: "Curves", step: 0, category: "Differential geometry", title: "Curvature and torsion",

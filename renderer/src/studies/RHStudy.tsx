@@ -1,0 +1,298 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHStudyReport, RH_MAX_TERMS, RH_STUDIES,
+  rhExactReal, rhStudyExpression, type RHSample, type RHStudyId, type RHStudyResult, type RHStudyRow,
+  type RHStudyState,
+} from "@math3d/core";
+import { planeDownload } from "../graph2d/PlaneActions";
+import Worker from "../workers/rhStudyWorker?worker";
+import { Measures, StudyDialog } from "./StudyDialog";
+import { ProfilePlot, readout } from "./ProfilePlot";
+import { useStudyJob } from "./useStudyJob";
+import "./rhStudy.css";
+
+const storageKey = "math3d.rh-lab.v1.";
+const maxReportBytes = 12 * 1024 * 1024;
+const colors = ["#2563aa", "#984422", "#1a7854", "#69449c"];
+const steps = ["Explore", "Inspect", "Report"];
+
+function openStudy(id: RHStudyId) {
+  try {
+    const saved = normalizeRHStudy(JSON.parse(localStorage.getItem(storageKey + id) ?? "null"));
+    if (saved?.id === id) return saved;
+  } catch { /* A project can still be imported if automatic browser storage is unavailable. */ }
+  return defaultRHStudy(id);
+}
+
+function Literal({ label, literal, change, slider }: {
+  label: string; literal: string; change: (value: string) => void; slider?: [number, number, number];
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const valid = draft === null || rhExactReal(draft) !== null;
+  const value = rhExactReal(literal)!.value;
+  return <div className="rh-literal">
+    <label>{label} <input value={draft ?? literal} maxLength={96} aria-invalid={!valid}
+      onChange={event => {
+        const next = event.target.value;
+        setDraft(next);
+        if (rhExactReal(next)) change(next);
+      }} onBlur={() => setDraft(null)} /></label>
+    {!valid && <small role="status">Enter a finite decimal or rational.</small>}
+    {slider && value >= slider[0] && value <= slider[1] && <input type="range"
+      aria-label={label + " slider"} min={slider[0]} max={slider[1]} step={slider[2]} value={value}
+      onChange={event => { setDraft(null); change(event.target.value); }} />}
+  </div>;
+}
+
+function IntegerInput({ label, value, min, max, change }: {
+  label: string; value: number; min: number; max: number; change: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <label>{label} <input type="number" value={draft ?? value} min={min} max={max}
+    onChange={event => {
+      const current = event.currentTarget;
+      const next = current.valueAsNumber;
+      setDraft(current.value);
+      if (current.validity.valid && Number.isSafeInteger(next)) change(next);
+    }} onBlur={() => setDraft(null)} /></label>;
+}
+
+function component(sample: RHSample | undefined, field: "re" | "im" | "modulus" | "phase" | "unwrappedPhase") {
+  if (sample?.status !== "ok") return null;
+  return field === "re" || field === "im" ? sample.value[field] : sample[field];
+}
+
+function Plane({ rows, probe, predecessor, connect, pick }: {
+  rows: readonly RHStudyRow[]; probe: RHStudyRow | null; predecessor: RHStudyRow | null;
+  connect: boolean; pick: (row: RHStudyRow) => void;
+}) {
+  const maximum = rows.reduce((bound, { sample }) =>
+    sample.status === "ok" ? Math.max(bound, Math.abs(sample.value.re), Math.abs(sample.value.im)) : bound, 0);
+  const bound = maximum || 1;
+  const coords = (sample: RHSample) => sample.status === "ok"
+    ? [200 + 173 * (sample.value.re / bound), 200 - 173 * (sample.value.im / bound)] : null;
+  let path = "", reset = true;
+  const dots = rows.map(row => {
+    const point = coords(row.sample);
+    if (!point) { reset = true; return null; }
+    if (connect) path += (reset ? "M" : "L") + point.join(",");
+    reset = false;
+    return <circle key={row.key} cx={point[0]} cy={point[1]} r="2.7" fill={colors[0]}
+      onClick={() => pick(row)} />;
+  });
+  const p = probe ? coords(probe.sample) : null, from = predecessor ? coords(predecessor.sample) : null;
+  return <figure className="rh-plane">
+    <figcaption>Argand plane · axes ±{readout(bound)}</figcaption>
+    <svg viewBox="0 0 400 400" role="img" aria-label="Complex values on the Argand plane">
+      <path d="M12,200H386M200,12V386" stroke="currentColor" opacity=".35" />
+      <text x="371" y="192">Re</text><text x="207" y="20">Im</text>
+      {connect && <path d={path} fill="none" stroke={colors[0]} opacity=".4" />}
+      {dots}
+      {from && p && <path d={`M${from.join(",")}L${p.join(",")}`} stroke={colors[1]} strokeWidth="4" />}
+      {p && <circle cx={p[0]} cy={p[1]} r="6" fill={colors[1]} stroke="white" pointerEvents="none" />}
+    </svg>
+  </figure>;
+}
+
+export default function RHStudy({ id, close, command }: {
+  id: RHStudyId; close: () => void; command: (expression: string) => void;
+}) {
+  const [state, setState] = useState(() => openStudy(id));
+  const [step, setStep] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [page, setPage] = useState<number | null>(null);
+  const upload = useRef<HTMLInputElement>(null);
+  const importAttempt = useRef(0);
+  const job = useStudyJob<RHStudyResult>(Worker, state);
+  const result = job.result;
+  const probe = result?.probe ?? null;
+  const study = RH_STUDIES[state.id];
+  const expression = rhStudyExpression(state);
+  const real = state.id === "RH-S01", power = state.id === "RH-S02";
+  const partial = state.id === "RH-S04";
+  const set = <K extends keyof RHStudyState>(key: K, value: RHStudyState[K]) =>
+    setState(current => current[key] === value ? current : { ...current, [key]: value });
+  useEffect(() => {
+    try { localStorage.setItem(storageKey + state.id, JSON.stringify(state)); }
+    catch { setNotice("Browser storage is unavailable. Export the study to keep this state."); }
+  }, [state]);
+  useEffect(() => () => { importAttempt.current++; }, []);
+  function chooseStudy(next: RHStudyId) {
+    setState(openStudy(next));
+    setStep(0);
+    setPage(null);
+    setNotice("");
+  }
+  function pick(row: RHStudyRow) {
+    setPage(null);
+    if (real) {
+      const key = state.sweep === "base" ? "a" : "b";
+      if (rhExactReal(state[key])?.value !== row.x) set(key, String(row.x));
+    } else if (power) {
+      const key = state.sweep === "base" ? "t" : "sigma";
+      set(key, String(rhExactReal(state[key])!.value + row.x));
+    } else set("selected", row.key);
+  }
+  function exportReport() {
+    if (!result) return;
+    try {
+      planeDownload(`math3d-${state.id.toLowerCase()}.json`, JSON.stringify(createRHStudyReport(state, result)));
+      setNotice("");
+    } catch (error) { setNotice((error as Error).message); }
+  }
+  async function importReport(file: File) {
+    const attempt = ++importAttempt.current;
+    try {
+      if (file.size > maxReportBytes) throw Error("The study exceeds the import limit.");
+      const next = readRHStudyReport(JSON.parse(await file.text()));
+      if (!next) throw Error("Invalid or incompatible RH study report.");
+      if (attempt !== importAttempt.current) return;
+      setState(next);
+      setPage(null);
+      setNotice("Study opened. Recomputing results from the saved inputs.");
+    } catch (error) {
+      if (attempt === importAttempt.current) setNotice((error as Error).message);
+    }
+  }
+  const controls = <>
+    <label>Study <select value={state.id} onChange={e => chooseStudy(e.target.value as RHStudyId)}>
+      {Object.entries(RH_STUDIES).map(([id, definition]) => <option key={id} value={id}>{definition.title}</option>)}
+    </select></label>
+    {(real || power) && <Literal label={power ? "Base real part" : "Base a"} literal={state.a}
+      change={v => set("a", v)} slider={[-4, 4, .1]} />}
+    {real && <>
+      <Literal label="Exponent b" literal={state.b} change={v => set("b", v)} slider={[-4, 4, .1]} />
+      <div className="rh-presets" aria-label="Exponent presets">
+        {["-2", "-1", "0", "1/2", "1", "2", "3"].map(b => <button key={b} type="button" aria-pressed={state.b === b}
+          onClick={() => set("b", b)}>{b}</button>)}
+      </div>
+      <button type="button" onClick={() => {
+        const next = openStudy("RH-S02");
+        setState({ ...next, a: state.a, b: "0", sigma: state.b, t: "0", branch: 0, view: state.view });
+      }}>Open as a complex power</button>
+    </>}
+    {power && <Literal label="Base imaginary part" literal={state.b} change={v => set("b", v)} slider={[-4, 4, .1]} />}
+    {!real && <>
+      <Literal label={power ? "Exponent real part" : "σ"} literal={state.sigma} change={v => set("sigma", v)} slider={[-4, 4, .05]} />
+      <Literal label={power ? "Exponent imaginary part" : "t"} literal={state.t} change={v => set("t", v)} slider={[-40, 40, .1]} />
+      <label>Phase <select value={state.phase} onChange={e => set("phase", e.target.value as RHStudyState["phase"])}>
+        <option value="principal">Principal</option><option value="unwrapped">Unwrapped</option>
+      </select></label>
+    </>}
+    {power && <IntegerInput label="Logarithm sheet k" value={state.branch} min={-1000} max={1000} change={v => set("branch", v)} />}
+    {(real || power) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
+      <option value="base">{real ? "Base a" : "Imaginary exponent"}</option>
+      <option value="exponent">{real ? "Exponent b" : "Real exponent"}</option>
+    </select></label>}
+    {!real && !power && <>
+      <IntegerInput label="First displayed n" value={state.start} min={partial ? 0 : 1} max={state.end} change={v => set("start", v)} />
+      <IntegerInput label="Last computed n" value={state.end} min={state.start} max={RH_MAX_TERMS} change={v => set("end", v)} />
+      <IntegerInput label="Selected n" value={state.selected} min={0} max={RH_MAX_TERMS} change={v => { set("selected", v); setPage(null); }} />
+      <label><input type="checkbox" checked={state.connect} onChange={e => set("connect", e.target.checked)} /> Connect discrete points</label>
+    </>}
+    {(real && state.sweep === "base" || !real && !power) && <label>Horizontal scale
+      <select value={state.display} onChange={e => set("display", e.target.value as RHStudyState["display"])}>
+        <option value="linear">Linear</option><option value="log">Logarithmic</option>
+      </select></label>}
+    <div className="study-actions">
+      {job.pending && <button type="button" onClick={job.cancel}>Cancel calculation</button>}
+      {(job.cancelled || job.error) && <button type="button" onClick={job.retry}>Run again</button>}
+      <button type="button" onClick={() => upload.current?.click()}>Open study file</button>
+      <input ref={upload} type="file" accept=".json,application/json" hidden onChange={e => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) void importReport(file);
+      }} />
+    </div>
+  </>;
+
+  const sample = probe?.sample;
+  const rows = result?.rows ?? [];
+  const selectedIndex = probe ? rows.findIndex(row => row.key === probe.key) : -1;
+  const currentPage = Math.min(page ?? Math.floor(Math.max(0, selectedIndex) / 20), Math.max(0, Math.ceil(rows.length / 20) - 1));
+  // Keep the full exact table. Thin plotted marks only, retaining the probe and gaps.
+  const stride = Math.max(1, Math.ceil(rows.length / 1200));
+  const displayRows = rows.filter((row, i) => i % stride === 0 || i === rows.length - 1 || row.key === probe?.key ||
+    row.sample.status !== "ok" || rows[i - 1]?.sample.status !== "ok");
+  const log = state.display === "log" && (real && state.sweep === "base" || !real && !power);
+  const plotted = log ? displayRows.filter(row => row.x > 0) : displayRows;
+  const profile = {
+    axis: log ? (real ? "log₁₀ a" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" : power ? "Exponent offset" : "n",
+    unit: real ? "aᵇ" : "Complex value",
+    x: plotted.map(row => log ? Math.log10(row.x) : row.x),
+    series: (real ? ["re"] as const : ["re", "im", "modulus", state.phase === "principal" ? "phase" : "unwrappedPhase"] as const)
+      .map((field, i) => ({
+        label: ["Re", "Im", "Modulus", "Phase (rad)"][i], color: colors[i],
+        pointsOnly: !real && !power && !state.connect,
+        values: plotted.map(row => component(row.sample, field)),
+      })),
+  };
+  const graph = <div className="rh-charts">
+    {plotted.length > 0 && <ProfilePlot profile={profile} label="Study components"
+      index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />}
+    {!real && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
+      connect={power || state.connect && stride === 1} pick={pick} />}
+    {stride > 1 && <small>Plot marks are thinned. The table and export retain every computed index.</small>}
+  </div>;
+  const measure = (label: string, value: number | null): readonly [string, ReactNode] => [label, readout(value, 12)];
+  const inspector = <>
+    {probe ? <Measures values={[
+      ["Sample", String(probe.x)],
+      ["Status", sample?.status === "ok" ? "OK" : sample?.reason],
+      measure("Real", component(sample, "re")), ...(!real ? [
+        measure("Imaginary", component(sample, "im")), measure("Modulus", component(sample, "modulus")),
+        ["Phase", sample?.status === "ok" && sample.phase === null ? "Undefined at zero" :
+          readout(component(sample, state.phase === "principal" ? "phase" : "unwrappedPhase"), 12)] as const,
+      ] : []),
+      ...Object.entries(result?.details ?? {}).map(([key, value]) => [key, String(value ?? "—")] as const),
+      ...(partial ? [
+        measure("Term Re", component(probe.term ?? undefined, "re")),
+        measure("Term Im", component(probe.term ?? undefined, "im")),
+        measure("Predecessor Re", component(result?.predecessor?.sample, "re")),
+        measure("Predecessor Im", component(result?.predecessor?.sample, "im")),
+        measure("Cancellation ratio", probe.cancellation ?? null),
+      ] : []),
+    ]} /> : <p role="status">The selected sample is outside the available results.</p>}
+    {partial && <p>The cancellation ratio describes the vector sum. It carries no error bound.</p>}
+  </>;
+  const table = <div className="rh-table">
+    <table><caption>Computed samples</caption><thead><tr><th>Coordinate</th><th>Re</th>{!real && <th>Im</th>}<th>Status</th></tr></thead>
+      <tbody>{rows.slice(currentPage * 20, currentPage * 20 + 20).map(row => <tr key={row.key}>
+        <th scope="row"><button type="button" aria-pressed={row.key === probe?.key} onClick={() => pick(row)}>{row.x}</button></th>
+        <td>{readout(component(row.sample, "re"), 12)}</td>
+        {!real && <td>{readout(component(row.sample, "im"), 12)}</td>}
+        <td>{row.sample.status}</td>
+      </tr>)}</tbody></table>
+    <div className="study-actions">
+      <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous samples</button>
+      <button type="button" disabled={(currentPage + 1) * 20 >= rows.length} onClick={() => setPage(currentPage + 1)}>Next samples</button>
+    </div>
+  </div>;
+  const report = <div className="rh-report">
+    <Measures values={[["Method", result?.method], ["Precision", "binary64 · 53 bits"],
+      ["Source revision", result?.revision], ["Coverage", String(rows.length) + " displayed source rows"],
+      ["Result status", result?.status], ["Evidence", "Numerical experiment"]]} />
+    {expression && <code>{expression}</code>}
+    <div className="study-actions">
+      <button type="button" disabled={!result} onClick={exportReport}>Export study report</button>
+      <button type="button" disabled={!result || !expression} onClick={() => { if (expression) command(expression); }}>
+        Open native command
+      </button>
+    </div>
+  </div>;
+  return <StudyDialog module="Graph" title={"Complex Analysis · " + study.title} steps={steps} index={step}
+    change={setStep} close={close} controls={controls} hint={study.scope} full={state.view === "full"}
+    toggleView={() => set("view", state.view === "guided" ? "full" : "guided")}>
+    <p className="rh-equation">{study.equation}</p>
+    {notice && <p role="status">{notice}</p>}
+    {job.pending && <p role="status">Calculating study…</p>}
+    {job.cancelled && <p role="status">Calculation cancelled.</p>}
+    {job.error && <p role="alert">{job.error}</p>}
+    {result && <>
+      {(step === 0 || state.view === "full") && graph}
+      {(step !== 2 || state.view === "full") && inspector}
+      {(step === 1 || state.view === "full") && table}
+      {(step === 2 || state.view === "full") && report}
+    </>}
+  </StudyDialog>;
+}

@@ -12016,6 +12016,7 @@ const resolveBlockPorts = (block: WorkbookBlock): { inputs: WorkbookPort[]; outp
 
 const MeshStudy = React.lazy(() => import("./studies/MeshStudy").then(m => ({ default: m.MeshStudy })));
 const GraphStudy = React.lazy(() => import("./studies/GraphStudy").then(m => ({ default: m.GraphStudy })));
+const RHStudy = React.lazy(() => import("./studies/RHStudy"));
 const CurvesStudy = React.lazy(() => import("./studies/CurvesStudy").then(m => ({ default: m.CurvesStudy })));
 const LazySurfacesLeftPanel = React.lazy(() => import("./surfacePanels").then(module => ({ default: module.SurfacesLeftPanel })));
 const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = props => <React.Suspense fallback={<div role="status">Loading surface controls…</div>}><LazySurfacesLeftPanel {...props} /></React.Suspense>;
@@ -83328,6 +83329,7 @@ case "mobius":
       setLinkedCurveProbe(probe.value, "plot");
   };
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
+  const [rhStudyOpen, setRHStudyOpen] = useState(false);
   const [initialStudyStep, setInitialStudyStep] = useState(0);
   const [meshStudyResume, setMeshStudyResume] = useState<MeshStudyResume>();
   const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
@@ -83342,6 +83344,11 @@ case "mobius":
   };
   const launchGalleryStudy = (item: GalleryStudy) => {
     setStudyGallery(null);
+    if ("laboratory" in item) {
+      setMode("graphs");
+      setRHStudyOpen(true);
+      return;
+    }
     setAdditionalActiveId(null);
     setActiveGraph2DTargetId(null);
     if (item.module === "Geometry") {
@@ -92316,6 +92323,10 @@ case "mobius":
         source={{ Graph: graph2dDocument.metadata.title, Curves: activeCanonicalCurveDefinition.identity.label,
           Mesh: meshDataset?.mesh.label ?? "Open a Mesh preset or dataset to start",
           Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
+      {rhStudyOpen && <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
+        <RHStudy id="RH-S01" close={() => setRHStudyOpen(false)}
+          command={source => { setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
+      </React.Suspense>}
       {moduleStudy && <BrowseStudies.Provider value={() => {
         if (moduleStudy === "Curves") commitGuidedCurveProbe();
         setStudyGallery(moduleStudy); setModuleStudy(null);

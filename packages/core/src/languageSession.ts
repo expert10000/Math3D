@@ -1,5 +1,6 @@
 import { scienceCommand, scienceCommands } from "./languageScience";
 import { studyCommands, surfaceStudy } from "./languageSurfaceStudy";
+import { rhStudyCommand, rhStudyCommands } from "./languageRHStudy";
 import { matrixCommand } from "./languageMatrices";
 import { calculus } from "./languageCalculus";
 import { algebra } from "./languageAlgebra";
@@ -208,6 +209,10 @@ function sessionFrom(definitions: Map<string, string>, stored = new Map<string, 
         if (++studyCount > 3)
           throw new LanguageError("LANG010", "Use at most three surface studies per program", n.span);
         return surfaceStudy(raw(n), policy.signal);
+      }
+      if (n.kind === "call" && rhStudyCommands.has(n.text)) {
+        if (++studyCount > 3) throw new LanguageError("LANG010", "Use at most three studies per program", n.span);
+        return rhStudyCommand(raw(n), policy.signal);
       }
       const inX = (arg: SyntaxNode) =>
         values.uses(arg)
