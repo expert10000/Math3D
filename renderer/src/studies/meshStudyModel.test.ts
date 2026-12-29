@@ -313,7 +313,24 @@ describe("Indexed mesh study", () => {
     expect(result.output.uvs?.slice(-2)).toEqual(source.uvs.slice(0, 2));
     expect(() => runMeshStudy({ ...request, source: { ...source,
       indices: Uint32Array.of(...source.indices, 0, 2, 6),
-    } })).toThrow(/two closed triangle fans/);
+    } })).toThrow(/branched link/);
+
+    const threeFans = { ...source, positions: Float32Array.of(...source.positions, 0, 0, 1, 1, 0, 1),
+      indices: Uint32Array.of(...source.indices, 0, 7, 8), uvs: Float32Array.of(...source.uvs, .75, .5, .5, .75),
+      normals: Float32Array.from({ length: 27 }, (_, i) => (i + 1) / 32),
+    };
+    const original = structuredClone(threeFans);
+    const bulk = runMeshStudy({ ...request, source: threeFans });
+    if (bulk.stage !== "edit") throw Error();
+    expect(bulk).toMatchObject({ risky: false, parents: [0, 1, 2, 3, 4], uvStatus: "preserved",
+      before: { nonManifoldVertexCount: 1, boundaryEdgeCount: 11 },
+      after: { nonManifoldVertexCount: 0, boundaryEdgeCount: 11 },
+      vertexSplit: { fanKind: "boundary", duplicates: [{ vertex: 9, faces: [2, 3] }, { vertex: 10, faces: [4] }] },
+      output: { indices: Uint32Array.of(0, 1, 2, 0, 2, 3, 9, 4, 5, 9, 5, 6, 10, 7, 8) },
+    });
+    expect(bulk.output.uvs?.slice(-4)).toEqual(Float32Array.of(...threeFans.uvs.slice(0, 2), ...threeFans.uvs.slice(0, 2)));
+    expect(bulk.output.normals?.slice(-6)).toEqual(Float32Array.of(...threeFans.normals.slice(0, 3), ...threeFans.normals.slice(0, 3)));
+    expect(threeFans).toEqual(original);
   });
 
   it("bisects a long shared crease while preserving the original field and geometry", () => {

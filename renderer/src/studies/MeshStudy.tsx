@@ -277,7 +277,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "duplicate" ? "Keeps the first indexed triangle in each same-winding group and checks the result for topology defects." :
           operation === "nonmanifold" ? "Pick which face to remove from an edge shared by three triangles." :
           operation === "remove-crossing-shell" ? "Pick a face on the shell involved in every crossing or overlap. The retained mesh must pass the Solid check." :
-          operation === "split-vertex" ? "Choose a vertex shared by two closed fans or two open boundary fans. The second fan receives a coincident indexed vertex with the same attributes." :
+          operation === "split-vertex" ? "Choose a vertex shared by two to eight open fans or two to eight closed fans. Each additional fan receives a coincident vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
           operation === "adaptive-refine" ? "One pass splits the selected long edges and their shared neighbors. Positions stay on the original triangulation. New vertices interpolate UVs and supplied normals." :
@@ -437,12 +437,13 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     </>}
     {edit && <>
       <p>{edit.affected} {operation === "seams" ? "vertices merged" : simplify ? "interior vertex removed" : operation === "winding" ? "faces reversed" :
-        operation === "cap" ? "cap faces added" : operation === "split-vertex" ? "faces moved to the new index" :
+        operation === "cap" ? "cap faces added" : operation === "split-vertex" ? "faces assigned to coincident vertices" :
           ["degenerate", "duplicate", "nonmanifold", "remove-crossing-shell"].includes(operation) ? "faces removed" : "source faces selected"}.</p>
       {edit.topologyRisk && <div role="alert">Resolve degenerate faces, duplicate faces or nonmanifold edges or vertices before saving.</div>}
       {edit.windingRisk && <div role="alert">The preview introduces an inconsistent shared-edge winding.</div>}
-      {edit.vertexSplit && <p>Source vertex {edit.vertexSplit.vertex} and preview vertex {edit.vertexSplit.duplicate} occupy the same position.
-        Faces {edit.vertexSplit.movedFaces.join(", ")} keep their original face IDs.</p>}
+      {edit.vertexSplit && <ul aria-label="Split fan source mappings">{edit.vertexSplit.duplicates.map(({ vertex, faces }) => <li key={vertex}>
+        Vertex {vertex} copies the position and attributes of source vertex {edit.vertexSplit!.vertex}. Faces {faces.join(", ")} keep their original face IDs.
+      </li>)}</ul>}
       {edit.shellRemoval && <Measures values={[["Removed shell first faces", edit.shellRemoval.removedShellFirstFaces.join(", ")],
         ["Resolved source pairs", edit.shellRemoval.sourcePairs], ["Retained solid volume (u³)", readout(edit.shellRemoval.retainedVolume)]]} />}
       {edit.simplified && <>
