@@ -39,6 +39,16 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await expect(explorer.locator(".vector-field3d-linked-cell")).toHaveCount(4);
   await tools.getByRole("button", { name: "Link slice cameras" }).click();
   await expect(tools.getByRole("button", { name: "Link slice cameras" })).toHaveAttribute("aria-pressed", "true");
+  await tools.getByRole("button", { name: "+ Inspector" }).click();
+  await explorer.getByRole("button", { name: "Preview all views", exact: true }).first().click();
+  await explorer.getByRole("button", { name: "Zoom xy in" }).click();
+  await explorer.getByRole("button", { name: "Pan xz right" }).click();
+  const maps = explorer.locator(".vector-field3d-linked-cell .vector-field3d-slice > svg");
+  await expect(maps).toHaveCount(3);
+  const boxes = await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")));
+  expect(new Set(boxes).size).toBe(1);
+  expect(boxes[0]).not.toBe("0 0 640 560");
+  await tools.getByRole("button", { name: "− Inspector" }).click();
   await tools.getByRole("button", { name: "Single view" }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.field-explorer.panels.v1")!)))
     .toMatchObject({ sources: 305, hideInspector: true });
