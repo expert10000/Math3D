@@ -468,6 +468,17 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       <ul>{result.unresolved.map(item => <li key={item.lo}>[{item.lo}, {item.hi}] · {item.termination}</li>)}</ul>
     </details>}
   </div>;
+  const enclosures = result?.zeroEnclosures && <div className="rh-table">
+    <p>FLINT Arb receipts use opposite Hardy Z signs and a strict derivative sign. Each listed segment encloses one simple critical-line zero.</p>
+    <table><caption>Verified critical-line enclosures</caption>
+      <thead><tr><th>Index</th><th>Exact lower t</th><th>Exact upper t</th><th>Provider</th></tr></thead>
+      <tbody>{result.zeroEnclosures.map(row => <tr key={row.index}>
+        <th scope="row"><button type="button" onClick={() => set("t", row.lower)}>Probe near {row.index}</button></th>
+        <td>{row.lower}</td><td>{row.upper}</td><td>{row.provider.name} {row.provider.flint} · {row.provider.bits} bits</td>
+      </tr>)}</tbody>
+    </table>
+    {result.zeroEnclosures.length === 0 && <p>No bundled enclosure fits wholly inside this interval.</p>}
+  </div>;
   const report = <div className="rh-report">
     <Measures values={[["Method", result?.method], ["Precision", "binary64 · 53 bits"],
       ["Source revision", result?.revision], ["Coverage", String(rows.length) + " displayed source rows"],
@@ -517,7 +528,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
     {result && <>
       {(step === 0 || state.view === "full") && <>{graph}{familyPlot}{comparison}</>}
       {(step !== 2 || state.view === "full") && inspector}
-      {(step === 1 || state.view === "full") && <>{candidates}{table}</>}
+      {(step === 1 || state.view === "full") && <>{enclosures}{candidates}{table}</>}
       {(step === 2 || state.view === "full") && report}
     </>}
   </StudyDialog>;

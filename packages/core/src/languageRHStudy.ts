@@ -11,6 +11,7 @@ import { rhEulerProduct, rhPrimeFunctions } from "./rhPrimes";
 import { rhSymmetry } from "./rhSymmetry";
 import { RH_NATIVE_PROVIDER, RH_STUDIES, type RHStudyId } from "./rhStudy";
 import { structuralHash } from "./documentIdentity";
+import { rhZeroEnclosures } from "./rhZeroEvidence";
 
 export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DRealPower", ["a,b", "2,3", 2]],
@@ -92,7 +93,8 @@ export function rhStudyCommand(source: string, signal?: AbortSignal): Scientific
     sample = result.hardy;
   } else if (n.text === "M3DZetaZeroCandidate") {
     const scan = rhScanHardy(coordinate(a), coordinate(b), coordinate(k), coordinate(work));
-    return { kind: "Scientific", head: n.text, precision: "binary64", data: scan,
+    const zeroEnclosures = rhZeroEnclosures(source.slice(a.span.start, a.span.end), source.slice(b.span.start, b.span.end));
+    return { kind: "Scientific", head: n.text, precision: "binary64", data: { ...scan, zeroEnclosures },
       display: scan.candidates.length + " numerical candidates in " + scan.intervals + " intervals",
       evidence };
   } else if (n.text === "M3DEulerProduct") {

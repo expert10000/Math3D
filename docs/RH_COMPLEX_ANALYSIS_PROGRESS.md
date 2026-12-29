@@ -127,3 +127,15 @@ The RH Laboratory now seeds an editable native command in Kernel Lab’s existin
 Screenshots are local test artifacts. See `test-results/rh-laboratory/**/rh-laboratory-compact.png`, `test-results/rh-laboratory/**/rh-complex-domain.png` and `test-results/rh-electron-pw/**/rh-electron-reopen.png`. No generated logs or screenshots are committed.
 
 The local integration is suitable for feature-branch review. Remaining scope includes live bidirectional links across separate Graph and Curves viewers, contour and Field Explorer handoffs, linked 3D views of the ζ domain, and wiring to an authorized external Proof Explorer source. Certified root enclosures, zero counts, installed-device acceptance, external Lean checks and optional Wolfram/Sage runs were not qualified. The feature branch remains based on the recorded starting revision. No push, merge, or Astra index changes were performed.
+
+## Continuation from `d594b36ae`
+
+The read-only MCP diagnostic confirmed `C:\Math3D-RH`, worktree `rh`, dedicated `rh.sqlite`, 5,887 files and exactly 20,003 chunks. A bounded call to Qwen Coder 1.5B responded, and `ollama ps` reported that model at 100% GPU. Its explanation incorrectly assigned certification to a numerical result. Executed tests and provider receipts supply the qualification evidence. Neither index was modified.
+
+### RH-S11 and RH-S15 · Verified critical-line segments
+
+`scripts/rh-certify-zeros.py` reproduces the six bundled intervals using Python-FLINT 0.8.0 and FLINT 3.3.1 at 128-bit working precision. It checks each indexed Arb zero against the exact decimal segment, then independently evaluates opposite Hardy Z signs and a strict derivative sign over the entire segment with ball arithmetic. Continuity and strict monotonicity certify existence and uniqueness on that critical-line segment. The receipt includes rational bounds and outward dyadic bounds for the endpoint values and derivative. It certifies neither the total count in an arbitrary scan interval nor a Lean theorem.
+
+With the optional wheel on `PYTHONPATH`, `python scripts/rh-certify-zeros.py --check` exited 0 for all six receipts. The off-root test `--bounds 14 14.0001` exited 1. The focused zero, domain and Project suite passed 8 tests in 3 files. Notebook and the laboratory expose the checks alongside the binary64 candidate scan, and the report reader rejects forged enclosure claims even when the report checksum has been recalculated. [FLINT Dirichlet documentation](https://flintlib.org/doc/acb_dirichlet/index.html)
+
+The authorized GitHub connection can read the external research repository. The pinned head's existing workflow runs returned failure, and the connector did not supply their job logs. Formal verification stays unverified. No private contents or identifiers from that repository are embedded in this branch.

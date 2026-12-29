@@ -7,6 +7,7 @@ import { compileRHDomain, rhDomainGrid, rhZetaPointKind, type RHDomainGrid } fro
 import { rhHardy, rhScanHardy, type RHRootCandidate } from "./rhHardy";
 import { rhEulerProduct, rhPrimeFunctions, type RHPrimeEvent } from "./rhPrimes";
 import { rhSymmetry } from "./rhSymmetry";
+import { rhZeroEnclosures, type RHZeroEnclosure } from "./rhZeroEvidence";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -139,6 +140,7 @@ export type RHStudyResult = Readonly<{
   details: Readonly<Record<string, string | number | boolean | null>>;
   field?: RHDomainGrid;
   candidates?: readonly RHRootCandidate[];
+  zeroEnclosures?: readonly RHZeroEnclosure[];
   unresolved?: readonly RHRootCandidate[];
   family?: readonly { exponent: string; values: readonly (number | null)[] }[];
 }>;
@@ -269,10 +271,12 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     if (s.id === "RH-S10") return finish(rows, probe, null,
       { "Continuous θ(t)": probe.theta ?? null, "Imaginary leakage": probe.leakage ?? null });
     const scan = rhScanHardy(a, b, 128, s.end);
+    const zeroEnclosures = rhZeroEnclosures(s.a, s.b);
     return { ...finish(rows, probe, null, { "Bracket search intervals": scan.intervals,
       "Same-sign intervals": scan.sameSign, "Unresolved intervals": scan.unresolved.length,
-      "Numerical candidates": scan.candidates.length, "Formal zero count": "Unavailable" }),
-      candidates: scan.candidates, unresolved: scan.unresolved };
+      "Numerical candidates": scan.candidates.length, "Bundled verified enclosures": zeroEnclosures.length,
+      "Total zeros in scan interval": "Uncertified" }),
+      candidates: scan.candidates, unresolved: scan.unresolved, zeroEnclosures };
   }
   if (s.id === "RH-S12") {
     const product = rhEulerProduct(z, s.end);
@@ -427,6 +431,10 @@ export function readRHStudyReport(value: unknown): RHStudyState | null {
         report.evidence.achievedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
         report.evidence.requestedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
         structuralHash(report.evidence.provider) !== structuralHash(RH_NATIVE_PROVIDER)) return null;
+    if (report.result.zeroEnclosures !== undefined) {
+      if (state.id !== "RH-S11" ||
+          structuralHash(report.result.zeroEnclosures) !== structuralHash(rhZeroEnclosures(state.a, state.b))) return null;
+    }
     const { checksum, ...body } = report;
     return checksum === reportChecksum(body) ? state : null;
   } catch {
