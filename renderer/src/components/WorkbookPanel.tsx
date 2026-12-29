@@ -21,6 +21,7 @@ import { ScientificSubrectangleWorkbookReport } from "./ScientificSubrectangleWo
 import { QuantumStudyWorkbookCitation } from "./QuantumStudyWorkbookCitation";
 import type { QuantumStudySelectionTarget } from "../projects/quantumStudyWorkbook";
 import { ScientificTrajectoryWorkbookReport } from "./ScientificTrajectoryWorkbookReport";
+import { FieldRegionEvidence } from "./FieldRegionEvidence";
 import { ScientificEquilibriumWorkbookReport } from "./ScientificEquilibriumWorkbookReport";
 import { WorkbookContentEditor } from "./WorkbookContentEditor";
 import { WorkbookNamedParameters } from "./WorkbookNamedParameters";
@@ -1925,6 +1926,8 @@ export const WorkbookPanel: React.FC<WorkbookPanelProps> = ({
               {block.scientificRegionReport?.kind === "scientific-trajectory-report/v1" &&
                 <ScientificTrajectoryWorkbookReport project={dependencyProject}
                   reference={block.notebookReference} />}
+              {block.scientificRegionReport?.kind === "field-region-report/v1" &&
+                <FieldRegionEvidence project={dependencyProject} reference={block.notebookReference} />}
               {block.scientificRegionReport?.kind === "scientific-equilibrium-report/v1" &&
                 <ScientificEquilibriumWorkbookReport project={dependencyProject}
                   reference={block.notebookReference} />}
