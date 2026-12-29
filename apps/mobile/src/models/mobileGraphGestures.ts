@@ -17,11 +17,16 @@ export class MobileGraphGesture {
   #anchors: readonly GraphTouch[] = [];
   #moved = false;
   #multiple = false;
-  begin(viewport: Graph2DViewport, size: Graph2DScreenSize, touches: readonly GraphTouch[]) {
+  #sourceKey: string | undefined;
+  begin(viewport: Graph2DViewport, size: Graph2DScreenSize, touches: readonly GraphTouch[], sourceKey?: string) {
     this.cancel();
-    if (!touches.length || touches.length > 2) return;
+    if (!touches.length || touches.length > 2 || touches.some(touch => !Number.isFinite(touch.x) || !Number.isFinite(touch.y))) return;
     this.#original = viewport; this.#baseline = viewport; this.#preview = viewport;
-    this.#size = size; this.#anchors = ordered(touches); this.#multiple = touches.length > 1;
+    this.#size = size; this.#anchors = ordered(touches); this.#multiple = touches.length > 1; this.#sourceKey = sourceKey;
+  }
+  /** A second pointer takes over from an uncommitted construction or seed drag. */
+  beginPinch(viewport: Graph2DViewport, size: Graph2DScreenSize, touches: readonly GraphTouch[], sourceKey?: string) {
+    this.begin(viewport, size, touches.length === 2 ? touches : [], sourceKey);
   }
   update(touches: readonly GraphTouch[]): Graph2DViewport | null {
     if (!this.#original || !this.#baseline || !touches.length) return this.#preview;
@@ -41,15 +46,16 @@ export class MobileGraphGesture {
     this.#preview = panGraph2DViewport(zoomed, this.#size, { x: to.x - from.x, y: to.y - from.y });
     return this.#preview;
   }
-  finish(): { viewport: Graph2DViewport | null; tap: Graph2DScreenPoint | null } {
-    const result = { viewport: this.#moved ? this.#preview : null,
-      tap: this.#original && !this.#moved && !this.#multiple ? center(this.#anchors) : null };
+  finish(sourceKey?: string): { viewport: Graph2DViewport | null; tap: Graph2DScreenPoint | null } {
+    const sameSource = this.#sourceKey === sourceKey;
+    const result = { viewport: sameSource && this.#moved ? this.#preview : null,
+      tap: sameSource && this.#original && !this.#moved && !this.#multiple ? center(this.#anchors) : null };
     this.cancel(); return result;
   }
   cancel(): Graph2DViewport | null {
     const original = this.#original;
     this.#original = null; this.#baseline = null; this.#preview = null; this.#anchors = [];
-    this.#moved = false; this.#multiple = false;
+    this.#moved = false; this.#multiple = false; this.#sourceKey = undefined;
     return original;
   }
 }
