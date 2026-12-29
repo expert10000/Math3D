@@ -1,8 +1,11 @@
 import { expect, test } from "vitest";
 import type { Curve3D } from "@math3d/core";
+import { BoxGeometry } from "three";
 import { buildGuidedCurveSweep, curveStudy, curveStudyProbe, curveProfile, frameQuality, integratedCurveProfile, recordedChordProbe, recordedStations } from "./curveStudy";
 import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import { restoreCurveReportSource } from "../curveAnalysis/curveReportExecution";
+import { runMeshStudy, sectionPath } from "./meshStudyModel";
+import { buildSurfaceMeshFromGeometry } from "../mesh/surfaceMesh";
 
 test("links section vertices by distance including one closing edge and masks undefined turns", () => {
   const box = recordedStations([[0,0], [2,0], [2,1], [0,1], [0,0]], true);
@@ -29,6 +32,23 @@ test("constructs a portable recorded sweep with indexed Mesh face provenance", (
   expect(swept.payload.correspondence.state).toBe("complete");
   expect(swept.mesh.indices?.length).toBeGreaterThan(16 * 8 * 2 * 3);
   expect(swept.mesh.positions.every(Number.isFinite)).toBe(true);
+});
+
+test("constructs a recorded sweep from the central section of a subdivided box", () => {
+  const box = new BoxGeometry(1.8, 1.8, 1.8, 10, 10, 10);
+  const source = buildSurfaceMeshFromGeometry(box, "Box", { kind: "polyhedronPreset", id: "mesh_box", label: "Box" }, { mergeVertices: true });
+  const slice = runMeshStudy({ stage: "slice", axis: "z", fraction: .5, source });
+  if (slice.stage !== "slice") throw Error("Expected a section result.");
+  const path = sectionPath(slice, 0)!;
+  expect(path.closed).toBe(true);
+  const definition = adaptCurveDefinition({ id: "box-section", label: "Box section", revision: 1,
+    representation: "polyline", dimension: 3, domain: { parameter: "u", min: 0, max: 1, closed: path.closed, periodic: path.closed },
+    points: path.points.map(({ x, y, z }) => [x, y, z]),
+  });
+  const curve = restoreCurveReportSource({ kind: "definition", definition })!;
+  const swept = buildGuidedCurveSweep(curve, definition, { longitudinalResolution: 96, radialResolution: 12 });
+  expect(swept.payload.correspondence.state).toBe("complete");
+  expect(swept.payload.geometry.positions.every(Number.isFinite)).toBe(true);
 });
 
 test.each([0, .2])("compares analytic circular and helical frames at pitch %s", pitch => {

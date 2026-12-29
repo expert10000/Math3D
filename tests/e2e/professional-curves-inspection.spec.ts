@@ -94,7 +94,11 @@ test("a recorded Mesh section keeps an exact Curves probe and sweeps back to Mes
     await exact.press("Enter");
     await expect(study.getByRole("button", { name: "Return to exact Curves probe" })).toBeVisible();
     await study.getByRole("navigation", { name: "Curves study steps" }).getByRole("button", { name: /Recorded sweep/ }).click();
-    await study.getByRole("button", { name: "Open snapshot in Mesh" }).click();
+    const handoff = study.getByRole("button", { name: "Open snapshot in Mesh" });
+    const error = study.getByRole("alert");
+    await expect(handoff.or(error)).toBeVisible();
+    expect(await error.allTextContents()).toEqual([]);
+    await handoff.click();
     await expect(study).toHaveCount(0);
     await page.getByTestId("open-module-study").click();
     await expect(study.getByRole("navigation", { name: "Mesh study steps" })).toBeVisible();
