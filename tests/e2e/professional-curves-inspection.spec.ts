@@ -74,3 +74,29 @@ test("Guided Curves cancels a held sweep and keeps the replacement result", asyn
     await expect(study).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("a recorded Mesh section keeps an exact Curves probe and sweeps back to Mesh", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Mesh", exact: true }).first().click();
+    await page.getByRole("button", { name: "Mesh presets", exact: true }).first().click();
+    await page.getByTestId("mesh-preset-card-mesh_box").click();
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    await study.getByRole("navigation", { name: "Mesh study steps" }).getByRole("button", { name: /Sections/ }).click();
+    await study.getByRole("button", { name: "Open path in Curves" }).click();
+    await page.getByTestId("open-module-study").click();
+    await expect(study.getByRole("heading", { name: "Recorded path" })).toBeVisible();
+    const exact = study.getByRole("spinbutton", { name: "Distance along path (%) value" });
+    await exact.fill("23.7");
+    await exact.press("Enter");
+    await expect(study.getByRole("button", { name: "Return to exact Curves probe" })).toBeVisible();
+    await study.getByRole("navigation", { name: "Curves study steps" }).getByRole("button", { name: /Recorded sweep/ }).click();
+    await study.getByRole("button", { name: "Open snapshot in Mesh" }).click();
+    await expect(study).toHaveCount(0);
+    await page.getByTestId("open-module-study").click();
+    await expect(study.getByRole("navigation", { name: "Mesh study steps" })).toBeVisible();
+  } finally { await closeSurfaceApp(ctx); }
+});

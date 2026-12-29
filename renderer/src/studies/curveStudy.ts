@@ -34,6 +34,18 @@ export function recordedStations(vertices: readonly (readonly number[])[], close
   return { points, distances, turns, total, fractions: distances.map(s => s / total) };
 }
 
+/** Read a physical station along the stored chords without snapping to a vertex. */
+export function recordedChordProbe(path: ReturnType<typeof recordedStations>, fraction: number) {
+  if (!Number.isFinite(fraction)) throw Error("Choose a finite path fraction.");
+  const distance = Math.min(1, Math.max(0, fraction)) * path.total;
+  const right = path.distances.findIndex((value, i) => i > 0 && value >= distance);
+  const left = right - 1;
+  const a = path.points[left], b = path.points[right];
+  const length = path.distances[right] - path.distances[left];
+  const u = length > 0 ? (distance - path.distances[left]) / length : 0;
+  return { distance, point: { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u } };
+}
+
 /** A fixed parameter grid keeps exported stations independent of the live probe. */
 export function curveStudy(curve: AnyCurve, divisions: number, preset?: string) {
   if (!Number.isInteger(divisions) || divisions < 8 || divisions > 512) throw Error("Choose 8 to 512 intervals.");

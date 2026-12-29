@@ -14,13 +14,15 @@ export function inspectDerivedCurvePreview(request: DerivedCurveRequest): Derive
   const check = (first: typeof source, mode: "self" | "pair", label: string) => {
     try {
       const scan = analyzeCurveContacts(first, offset, { mode, budget, tolerance });
-      const hit = scan.contacts.find(contact => contact.kind === "crossing" || contact.kind === "overlap" ||
+      const hits = scan.contacts.filter(contact => contact.kind === "crossing" || contact.kind === "overlap" ||
         contact.kind === "tangent" || contact.kind === "singular-contact");
-      if (hit) {
+      for (const hit of hits.slice(0, 3)) {
         const description = mode === "self" ? `offset ${hit.kind} between` : `source–offset ${hit.kind} at`;
         warnings.push({ code: "offset-contact", parameter: mode === "self" ? hit.tA : hit.tB,
           message: `Possible ${description} t = ${Number(hit.tA.toPrecision(8))} and ${Number(hit.tB.toPrecision(8))} (separation ${hit.residual.toExponential(3)}, tolerance ${tolerance}).` });
       }
+      if (hits.length > 3) warnings.push({ code: "offset-contact-coverage",
+        message: `${label} lists 3 of ${hits.length} contact candidates. Narrow the source interval to inspect other branches.` });
       if (scan.coverageA < 1 || scan.coverageB < 1 || scan.samplingLimited || scan.warnings.some(warning => warning.includes("candidate limit"))) {
         warnings.push({ code: "offset-contact-coverage",
           message: `${label} contact coverage is incomplete at the ${budget}-sample limit. Other contacts may remain.` });

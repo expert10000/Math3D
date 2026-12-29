@@ -1,15 +1,34 @@
 import { expect, test } from "vitest";
 import type { Curve3D } from "@math3d/core";
-import { curveStudy, curveStudyProbe, curveProfile, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
+import { buildGuidedCurveSweep, curveStudy, curveStudyProbe, curveProfile, frameQuality, integratedCurveProfile, recordedChordProbe, recordedStations } from "./curveStudy";
+import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
+import { restoreCurveReportSource } from "../curveAnalysis/curveReportExecution";
 
 test("links section vertices by distance including one closing edge and masks undefined turns", () => {
   const box = recordedStations([[0,0], [2,0], [2,1], [0,1], [0,0]], true);
   expect(box.total).toBe(6);
   expect(box.fractions[1]).toBeCloseTo(1/3);
   expect(box.turns).toEqual([90, 90, 90, 90, 90]);
+  expect(recordedChordProbe(box, .25)).toEqual({ distance: 1.5, point: { x: 1.5, y: 0, z: 0 } });
+  expect(recordedChordProbe(box, .5)).toEqual({ distance: 3, point: { x: 2, y: 1, z: 0 } });
+  expect(recordedChordProbe(box, 1).point).toEqual({ x: 0, y: 0, z: 0 });
   const open = recordedStations([[0,0], [1,0], [1,0], [1,1], [1,1,1]], false);
   expect(open.turns).toEqual([null, null, null, 90, null]);
   expect(() => recordedStations([[0,0],[0,0]], false)).toThrow(/length/);
+});
+
+test("constructs a portable recorded sweep with indexed Mesh face provenance", () => {
+  const definition = adaptCurveDefinition({ id: "recorded-bend", label: "Recorded bend", revision: 3, representation: "polyline", dimension: 3,
+    domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false }, points: [[0, 0, 0], [2, 0, 0], [2, 1, 0]],
+    units: { position: "mm", parameter: "unitless", angle: "rad" },
+  });
+  const portable = structuredClone({ kind: "definition", definition } as const);
+  const curve = restoreCurveReportSource(portable)!;
+  const swept = buildGuidedCurveSweep(curve, definition, { longitudinalResolution: 16, radialResolution: 8, framePolicy: "bishop" });
+  expect(swept.payload.identity).toMatchObject({ sourceCurveRevision: 3, sourceCurveFingerprint: definition.fingerprint, sourceFidelity: "sampled" });
+  expect(swept.payload.correspondence.state).toBe("complete");
+  expect(swept.mesh.indices?.length).toBeGreaterThan(16 * 8 * 2 * 3);
+  expect(swept.mesh.positions.every(Number.isFinite)).toBe(true);
 });
 
 test.each([0, .2])("compares analytic circular and helical frames at pitch %s", pitch => {
