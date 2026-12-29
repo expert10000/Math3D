@@ -3,6 +3,8 @@ import { structuralHash } from "./documentIdentity";
 import { RH_MAX_TERMS, rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
 import { RH_BINARY_BITS, rhComplexPower, rhExactReal, rhRealPower, rhUnavailable, type RHSample } from "./rhPowers";
 import { rhDiscrepancy, rhEta, rhOrdinaryTail, rhPlanTail, rhZeta, RH_ZETA_METHOD } from "./rhZeta";
+import { compileRHDomain, rhDomainGrid, rhZetaPointKind, type RHDomainGrid } from "./rhDomain";
+import { rhHardy, rhScanHardy, type RHRootCandidate } from "./rhHardy";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -19,8 +21,26 @@ export const RH_STUDIES = {
     scope: "Eta converges for σ > 0. The quotient requires a safely nonzero denominator." },
   "RH-S07": { title: "Zeta continuation", equation: "ζ(s)", method: RH_ZETA_METHOD,
     scope: "Euler–Maclaurin continuation with a simple pole at s = 1. Numerical values have no verified enclosure." },
+  "RH-S08": { title: "Complex domain coloring", equation: "z ↦ f(z)", method: "controlled-complex-domain-v1",
+    scope: "Color encodes phase and magnitude. Gray cells represent zero, unreliable phase or a masked sample." },
+  "RH-S09": { title: "Critical strip", equation: "0 < Re(s) < 1", method: RH_ZETA_METHOD + ":grid",
+    scope: "Grid coverage is finite. A small value is a numerical observation and carries no zero-free guarantee." },
+  "RH-S10": { title: "Hardy Z and the critical line", equation: "Z(t) = eⁱᶿ ζ(½ + it)", method: "hardy-stirling-euler-maclaurin-v1",
+    scope: "Hardy Z is real for real t. The sampled imaginary component measures numerical leakage." },
+  "RH-S11": { title: "Zero candidates", equation: "Z(t) ≈ 0", method: "hardy-numerical-bisection-v1",
+    scope: "Finite sign-change searches may miss even-multiplicity zeros. Every bracket and residual is numerical." },
 } as const;
 export type RHStudyId = keyof typeof RH_STUDIES;
+export type RHFieldSettings = Readonly<{
+  expression: string;
+  centerRe: number;
+  centerIm: number;
+  width: number;
+  height: number;
+  size: 33 | 65 | 129;
+  mode: "phase" | "re" | "im" | "modulus" | "log-modulus";
+  overlays: boolean;
+}>;
 export type RHStudyState = Readonly<{
   version: 1;
   id: RHStudyId;
@@ -37,9 +57,18 @@ export type RHStudyState = Readonly<{
   view: "guided" | "full";
   sweep: "base" | "exponent";
   connect: boolean;
+  field?: RHFieldSettings;
 }>;
 
 export function defaultRHStudy(id: RHStudyId): RHStudyState {
+  if (id === "RH-S08" || id === "RH-S09") {
+    const strip = id === "RH-S09";
+    return { ...defaultRHStudy("RH-S07"), id, sigma: "0.5", t: strip ? "14.1347251417" : "0.5", end: 300,
+      field: { expression: "z^2", centerRe: strip ? .5 : 0, centerIm: strip ? 14 : 0,
+        width: strip ? 4 : 2, height: strip ? 32 : 2, size: 33, mode: "phase", overlays: true } };
+  }
+  if (id === "RH-S10" || id === "RH-S11") return { ...defaultRHStudy("RH-S07"), id, a: "12", b: "28",
+    t: "14.1347251417", end: 300 };
   return { version: 1, id, a: "2", b: id === "RH-S02" ? "0" : id === "RH-S05" ? ".01" : "3", sigma: id === "RH-S02" ? "1" : "2",
     t: id === "RH-S02" || id === "RH-S03" ? "3" : "0", branch: 0, start: id === "RH-S03" ? 1 : 0,
     end: 100, selected: id === "RH-S01" ? 2 : 3, display: "linear", phase: "principal",
@@ -50,7 +79,14 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
   if (!value || typeof value !== "object") return null;
   const s = value as RHStudyState;
   if (s.version !== 1 || typeof s.id !== "string" || !Object.hasOwn(RH_STUDIES, s.id)) return null;
-  if (Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length ||
+  const fieldStudy = s.id === "RH-S08" || s.id === "RH-S09";
+  const f = s.field;
+  if (fieldStudy && (!f || Object.keys(f).length !== 8 || typeof f.expression !== "string" ||
+      f.expression.length === 0 || f.expression.length > 256 || ![f.centerRe, f.centerIm, f.width, f.height].every(Number.isFinite) ||
+      Math.abs(f.centerRe) > 400 || Math.abs(f.centerIm) > 400 || f.width <= 1e-8 || f.width > 400 ||
+      f.height <= 1e-8 || f.height > 400 || ![33, 65, 129].includes(f.size) ||
+      !["phase", "re", "im", "modulus", "log-modulus"].includes(f.mode) || typeof f.overlays !== "boolean")) return null;
+  if ((!fieldStudy && f !== undefined) || Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
@@ -69,6 +105,8 @@ export type RHStudyRow = Readonly<{
   cancellation?: number | null;
   comparison?: RHSample;
   bound?: number | null;
+  theta?: number | null;
+  leakage?: number | null;
 }>;
 export type RHStudyResult = Readonly<{
   rows: readonly RHStudyRow[];
@@ -79,15 +117,20 @@ export type RHStudyResult = Readonly<{
   binaryBits: 53;
   status: string;
   details: Readonly<Record<string, string | number | boolean | null>>;
+  field?: RHDomainGrid;
+  candidates?: readonly RHRootCandidate[];
+  unresolved?: readonly RHRootCandidate[];
 }>;
 
 const valueOf = (literal: string) => rhExactReal(literal)!.value;
 const realPowerRow = (x: number, sample: RHSample): RHStudyRow => ({ key: x, x, sample });
 
 export function rhStudyRevision(s: RHStudyState) {
+  const field = s.field ? { expression: s.field.expression, centerRe: s.field.centerRe, centerIm: s.field.centerIm,
+    width: s.field.width, height: s.field.height, size: s.field.size } : null;
   return structuralHash({ id: s.id, method: RH_STUDIES[s.id].method, a: s.a, b: s.b,
     sigma: s.sigma, t: s.t, branch: s.branch, start: s.start, end: s.end, sweep: s.sweep,
-    positiveAxis: s.id === "RH-S01" && s.display === "log" });
+    positiveAxis: s.id === "RH-S01" && s.display === "log", ...(field ? { field } : {}) });
 }
 
 export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
@@ -141,6 +184,38 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
       "Explicit series terms": zeta.terms, "Numerical enclosure": zeta.numericEnclosure,
       "Difference from eta quotient": rhDiscrepancy(zeta.sample, rhEta(z).quotient) }, zeta.sample.status);
   }
+  if (s.field) {
+    const f = s.field;
+    const region = { minRe: f.centerRe - f.width / 2, maxRe: f.centerRe + f.width / 2,
+      minIm: f.centerIm - f.height / 2, maxIm: f.centerIm + f.height / 2, size: f.size };
+    const strip = s.id === "RH-S09";
+    const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end);
+    const evaluate = strip ? (point: typeof z) => rhZeta(point, { budget: s.end }).sample : compileRHDomain(f.expression);
+    const xs = [...new Set([...field.cells.slice(0, f.size).map(cell => cell.coordinate.re), z.re])].sort((a, b) => a - b);
+    const rows = xs.map(x => ({ key: x, x, sample: evaluate(C(x, z.im)) }));
+    const probe = rows.find(row => row.key === z.re)!;
+    return { ...finish(rows, probe, null, { "Grid revision": field.revision, "Valid grid points": field.valid,
+      "Masked grid points": field.masked, "Slice imaginary coordinate": z.im,
+      "Point classification": strip ? rhZetaPointKind(z) : probe.sample.status }), field };
+  }
+  if (s.id === "RH-S10" || s.id === "RH-S11") {
+    if (!(a < b) || a < -200 || b > 200)
+      return finish([], null, null, { "Interval": "Use increasing bounds within [−200, 200]." }, "domain");
+    const ordinates = Array.from({ length: 129 }, (_, i) => a + (b - a) * (i / 128));
+    const ts = [...new Set([...ordinates, z.im])].sort((a, b) => a - b);
+    const rows = ts.map(t => {
+      const { hardy, zeta, theta, leakage } = rhHardy(t, s.end);
+      return { key: t, x: t, sample: hardy, comparison: zeta, theta, leakage };
+    });
+    const probe = rows.find(row => row.key === z.im)!;
+    if (s.id === "RH-S10") return finish(rows, probe, null,
+      { "Continuous θ(t)": probe.theta ?? null, "Imaginary leakage": probe.leakage ?? null });
+    const scan = rhScanHardy(a, b, 128, s.end);
+    return { ...finish(rows, probe, null, { "Bracket search intervals": scan.intervals,
+      "Same-sign intervals": scan.sameSign, "Unresolved intervals": scan.unresolved.length,
+      "Numerical candidates": scan.candidates.length, "Formal zero count": "Unavailable" }),
+      candidates: scan.candidates, unresolved: scan.unresolved };
+  }
   const alternating = s.id === "RH-S06";
   const sums = rhPartialSums(z, s.end, { alternating });
   const ordinary = alternating ? rhPartialSums(z, s.end) : null;
@@ -184,6 +259,10 @@ export function rhStudyExpression(s: RHStudyState): string | null {
       ? "M3DDirichletPartialSum[" + s.selected + "," + z + "]" : null;
     case "RH-S06": return "M3DDirichletEta[" + z + "," + s.selected + "]";
     case "RH-S07": return "M3DZeta[" + z + "," + s.end + "]";
+    case "RH-S08": return null;
+    case "RH-S09": return "M3DZeta[" + z + "," + s.end + "]";
+    case "RH-S10": return "M3DHardyZ[" + s.t + "," + s.end + "]";
+    case "RH-S11": return "M3DZetaZeroCandidate[" + s.a + "," + s.b + ",128," + s.end + "]";
   }
 }
 
@@ -197,6 +276,8 @@ export function createRHStudyReport(state: RHStudyState, result: RHStudyResult) 
 function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
   if (state.id === "RH-S01") return valueOf(state.sweep === "base" ? state.a : state.b);
   if (state.id === "RH-S02" || state.id === "RH-S07") return 40;
+  if (state.field) return valueOf(state.sigma);
+  if (state.id === "RH-S10" || state.id === "RH-S11") return result.rows.length ? valueOf(state.t) : undefined;
   return result.rows.some(row => row.key === state.selected) ? state.selected : undefined;
 }
 

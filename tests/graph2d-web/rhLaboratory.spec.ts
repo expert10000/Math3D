@@ -20,7 +20,7 @@ test("RH-B01 links exact probes through Guided, Full, cold reopen and report rep
   await expect(lab.getByText("M3DRealPower[4,1/2]", { exact: true })).toBeVisible();
   await lab.getByRole("button", { name: "Open as a complex power" }).click();
   await expect(lab.getByText("M3DComplexPower[{4,0},{1/2,0},0]", { exact: true })).toBeVisible();
-  await lab.getByLabel("Study", { exact: true }).selectOption("RH-S04");
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S04");
   if ((await lab.getByTestId("study-full-workspace").textContent()) === "Full workspace")
     await lab.getByTestId("study-full-workspace").click();
   await lab.getByLabel("σ", { exact: true }).fill("1/2");
@@ -46,7 +46,7 @@ test("RH-B01 links exact probes through Guided, Full, cold reopen and report rep
   await page.reload();
   await page.setViewportSize({ width: 1440, height: 850 });
   lab = await openLab(page);
-  await lab.getByLabel("Study", { exact: true }).selectOption("RH-S04");
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S04");
   await expect(lab.getByLabel("Selected n")).toHaveValue("11");
   await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("1/2");
   await lab.getByLabel("Selected n").fill("13");

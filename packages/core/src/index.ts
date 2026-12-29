@@ -11,6 +11,8 @@ export * from "./rhPowers";
 export * from "./rhDirichlet";
 export * from "./rhStudy";
 export * from "./rhZeta";
+export * from "./rhDomain";
+export * from "./rhHardy";
 export * from "./complexExpressionEvaluation";
 export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";

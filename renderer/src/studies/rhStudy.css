@@ -18,3 +18,7 @@
 .rh-table td, .rh-table th { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--rh-border); }
 .rh-table button[aria-pressed="true"], .rh-presets button[aria-pressed="true"] { outline: 2px solid #3884cf; }
 .rh-report { overflow-wrap: anywhere; }
+.rh-domain { display: grid; gap: .35rem; margin: 0; }
+.rh-domain-image { position: relative; width: min(100%, 38rem); }
+.rh-domain-image canvas { display: block; width: 100%; aspect-ratio: 1.4; image-rendering: pixelated; cursor: crosshair; }
+.rh-domain-image svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHStudyReport, RH_MAX_TERMS, RH_STUDIES,
-  rhExactReal, rhStudyExpression, type RHSample, type RHStudyId, type RHStudyResult, type RHStudyRow,
-  type RHStudyState,
+  rhExactReal, rhStudyExpression, rhStudyRevision, type Complex, type RHFieldSettings, type RHSample,
+  type RHStudyId, type RHStudyResult, type RHStudyRow, type RHStudyState,
 } from "@math3d/core";
 import { planeDownload } from "../graph2d/PlaneActions";
 import Worker from "../workers/rhStudyWorker?worker";
 import { Measures, StudyDialog } from "./StudyDialog";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { useStudyJob } from "./useStudyJob";
+import { RHDomainPlot } from "./RHDomainPlot";
 import "./rhStudy.css";
 
 const storageKey = "math3d.rh-lab.v1.";
@@ -103,16 +104,20 @@ export default function RHStudy({ id, close, command }: {
   const [page, setPage] = useState<number | null>(null);
   const upload = useRef<HTMLInputElement>(null);
   const importAttempt = useRef(0);
-  const job = useStudyJob<RHStudyResult>(Worker, state);
+  const revision = rhStudyRevision(state);
+  const request = useMemo(() => state, [revision, state.selected]);
+  const job = useStudyJob<RHStudyResult>(Worker, request);
   const result = job.result;
   const probe = result?.probe ?? null;
   const study = RH_STUDIES[state.id];
   const expression = rhStudyExpression(state);
   const real = state.id === "RH-S01", power = state.id === "RH-S02";
   const convergence = state.id === "RH-S05", eta = state.id === "RH-S06", zeta = state.id === "RH-S07";
+  const hardy = state.id === "RH-S10" || state.id === "RH-S11";
+  const field = state.field;
   const partial = state.id === "RH-S04" || convergence || eta;
   const slice = power || zeta;
-  const discrete = !real && !slice;
+  const discrete = !real && !slice && !field && !hardy;
   const set = <K extends keyof RHStudyState>(key: K, value: RHStudyState[K]) =>
     setState(current => current[key] === value ? current : { ...current, [key]: value });
   useEffect(() => {
@@ -131,10 +136,23 @@ export default function RHStudy({ id, close, command }: {
     if (real) {
       const key = state.sweep === "base" ? "a" : "b";
       if (rhExactReal(state[key])?.value !== row.x) set(key, String(row.x));
-    } else if (slice) {
+    } else if (field) set("sigma", String(row.x));
+    else if (hardy) set("t", String(row.x));
+    else if (slice) {
       const key = state.sweep === "base" ? "t" : "sigma";
       set(key, String(rhExactReal(state[key])!.value + row.x));
     } else set("selected", row.key);
+  }
+  function pickField(point: Complex) {
+    setPage(null);
+    setState(current => ({ ...current, sigma: String(point.re), t: String(point.im) }));
+  }
+  function fieldOption<K extends keyof RHFieldSettings>(key: K, value: RHFieldSettings[K]) {
+    setState(current => {
+      if (!current.field) return current;
+      const next = { ...current, field: { ...current.field, [key]: value } };
+      return normalizeRHStudy(next) ?? current;
+    });
   }
   function exportReport() {
     if (!result) return;
@@ -176,11 +194,42 @@ export default function RHStudy({ id, close, command }: {
     </>}
     {power && <Literal label="Base imaginary part" literal={state.b} change={v => set("b", v)} slider={[-4, 4, .1]} />}
     {!real && <>
-      <Literal label={power ? "Exponent real part" : "σ"} literal={state.sigma} change={v => set("sigma", v)} slider={[-4, 4, .05]} />
+      {!hardy && <Literal label={power ? "Exponent real part" : "σ"} literal={state.sigma} change={v => set("sigma", v)} slider={[-4, 4, .05]} />}
       <Literal label={power ? "Exponent imaginary part" : "t"} literal={state.t} change={v => set("t", v)} slider={[-40, 40, .1]} />
       <label>Phase <select value={state.phase} onChange={e => set("phase", e.target.value as RHStudyState["phase"])}>
         <option value="principal">Principal</option><option value="unwrapped">Unwrapped</option>
       </select></label>
+    </>}
+    {field && <>
+      {state.id === "RH-S08" && <>
+        <label>Complex expression <input value={field.expression} maxLength={256}
+          onChange={event => fieldOption("expression", event.target.value || " ")} /></label>
+        <div className="rh-presets">{["z", "z^2", "1/z", "log(z)", "sqrt(z)"].map(expression =>
+          <button type="button" key={expression} onClick={() => fieldOption("expression", expression)}>{expression}</button>)}</div>
+      </>}
+      <Literal label="Region center Re" literal={String(field.centerRe)} change={v => fieldOption("centerRe", rhExactReal(v)!.value)} />
+      <Literal label="Region center Im" literal={String(field.centerIm)} change={v => fieldOption("centerIm", rhExactReal(v)!.value)} />
+      <Literal label="Region width" literal={String(field.width)} change={v => fieldOption("width", rhExactReal(v)!.value)} />
+      <Literal label="Region height" literal={String(field.height)} change={v => fieldOption("height", rhExactReal(v)!.value)} />
+      <label>Grid resolution <select value={field.size} onChange={e => fieldOption("size", Number(e.target.value) as RHFieldSettings["size"])}>
+        {[33, 65, 129].map(n => <option key={n} value={n}>{n} × {n}</option>)}
+      </select></label>
+      <label>Field <select value={field.mode} onChange={e => fieldOption("mode", e.target.value as RHFieldSettings["mode"])}>
+        <option value="phase">Domain coloring</option><option value="re">Real</option><option value="im">Imaginary</option>
+        <option value="modulus">Modulus</option><option value="log-modulus">Log modulus</option>
+      </select></label>
+      <div className="rh-presets">
+        <button type="button" onClick={() => set("field", { ...field, width: Math.max(2e-8, field.width / 2),
+          height: Math.max(2e-8, field.height / 2), centerRe: Math.max(-400, Math.min(400, rhExactReal(state.sigma)!.value)),
+          centerIm: Math.max(-400, Math.min(400, rhExactReal(state.t)!.value)) })}>Zoom to probe</button>
+        <button type="button" onClick={() => set("field", defaultRHStudy(state.id).field)}>Reset region</button>
+      </div>
+      {state.id === "RH-S09" && <label><input type="checkbox" checked={field.overlays}
+        onChange={e => fieldOption("overlays", e.target.checked)} /> Critical boundaries and line</label>}
+    </>}
+    {hardy && <>
+      <Literal label="First t" literal={state.a} change={v => set("a", v)} />
+      <Literal label="Last t" literal={state.b} change={v => set("b", v)} />
     </>}
     {power && <IntegerInput label="Logarithm sheet k" value={state.branch} min={-1000} max={1000} change={v => set("branch", v)} />}
     {(real || slice) && <label>Sweep <select value={state.sweep} onChange={e => set("sweep", e.target.value as RHStudyState["sweep"])}>
@@ -193,7 +242,8 @@ export default function RHStudy({ id, close, command }: {
       <IntegerInput label="Selected n" value={state.selected} min={0} max={RH_MAX_TERMS} change={v => { set("selected", v); setPage(null); }} />
       <label><input type="checkbox" checked={state.connect} onChange={e => set("connect", e.target.checked)} /> Connect discrete points</label>
     </>}
-    {zeta && <IntegerInput label="Continuation work budget" value={state.end} min={1} max={RH_MAX_TERMS} change={v => set("end", v)} />}
+    {(zeta || state.id === "RH-S09" || hardy) && <IntegerInput label="Continuation work budget"
+      value={state.end} min={1} max={RH_MAX_TERMS} change={v => set("end", v)} />}
     {convergence && <>
       <Literal label="Absolute tolerance" literal={state.b} change={v => set("b", v)} />
       {typeof result?.details["Planned N"] === "number" && result.details["Planning status"] === "BOUNDED" &&
@@ -227,7 +277,7 @@ export default function RHStudy({ id, close, command }: {
   const plotted = log ? displayRows.filter(row => row.x > 0) : displayRows;
   const profile = {
     axis: log ? (real ? "log₁₀ a" : "log₁₀ n") : real ? state.sweep === "base" ? "a" : "b" :
-      power ? "Exponent offset" : zeta ? state.sweep === "base" ? "t offset" : "σ offset" : "n",
+      power ? "Exponent offset" : zeta ? state.sweep === "base" ? "t offset" : "σ offset" : field ? "Re(s)" : hardy ? "t" : "n",
     unit: real ? "aᵇ" : "Complex value",
     x: plotted.map(row => log ? Math.log10(row.x) : row.x),
     series: (real ? ["re"] as const : ["re", "im", "modulus", state.phase === "principal" ? "phase" : "unwrappedPhase"] as const)
@@ -240,19 +290,26 @@ export default function RHStudy({ id, close, command }: {
   const graph = <div className="rh-charts">
     {plotted.length > 0 && <ProfilePlot profile={profile} label="Study components"
       index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />}
-    {!real && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
+    {!real && !field && !hardy && <Plane rows={displayRows} probe={probe} predecessor={result?.predecessor ?? null}
       connect={slice || state.connect && stride === 1} pick={pick} />}
+    {field && result?.field && <RHDomainPlot grid={result.field} settings={field}
+      point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }} strip={state.id === "RH-S09"} pick={pickField} />}
     {stride > 1 && <small>Plot marks are thinned. The table and export retain every computed index.</small>}
   </div>;
-  const comparison = plotted.length > 0 && (eta || convergence) && <ProfilePlot
-    profile={{ ...profile, unit: eta ? "Real component" : "Convergence evidence",
-      series: eta ? [
+  const comparison = plotted.length > 0 && (eta || convergence || hardy) && <ProfilePlot
+    profile={{ ...profile, unit: eta ? "Real component" : hardy ? "Hardy Z diagnostics" : "Convergence evidence",
+      series: hardy ? [
+        { label: "ζ real", color: colors[0], values: plotted.map(row => component(row.comparison, "re")) },
+        { label: "ζ imaginary", color: colors[1], values: plotted.map(row => component(row.comparison, "im")) },
+        { label: "Continuous θ", color: colors[2], values: plotted.map(row => row.theta ?? null) },
+        { label: "Imaginary leakage", color: colors[3], values: plotted.map(row => row.leakage ?? null) },
+      ] : eta ? [
         { label: "Alternating sum Re", color: colors[0], values: plotted.map(row => component(row.sample, "re")) },
         { label: "Ordinary sum Re", color: colors[1], values: plotted.map(row => component(row.comparison, "re")) },
       ] : [
         { label: "Absolute tail bound", color: colors[0], values: plotted.map(row => row.bound ?? null) },
         { label: "Cancellation ratio", color: colors[1], values: plotted.map(row => row.cancellation ?? null) },
-      ] }} label={eta ? "Ordinary and alternating sums" : "Tail bound and cancellation"}
+      ] }} label={eta ? "Ordinary and alternating sums" : hardy ? "Zeta and Hardy diagnostics" : "Tail bound and cancellation"}
     index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const measure = (label: string, value: number | null): readonly [string, ReactNode] => [label, readout(value, 12)];
   const inspector = <>
@@ -262,6 +319,7 @@ export default function RHStudy({ id, close, command }: {
       measure("Real", component(sample, "re")), ...(!real ? [
         measure("Imaginary", component(sample, "im")), measure("Modulus", component(sample, "modulus")),
         ["Phase", sample?.status === "ok" && sample.phase === null ? "Undefined at zero" :
+          sample?.status === "ok" && sample.modulus <= 1e-12 ? "Unreliable near zero" :
           readout(component(sample, state.phase === "principal" ? "phase" : "unwrappedPhase"), 12)] as const,
       ] : []),
       ...Object.entries(result?.details ?? {}).map(([key, value]) => [key, String(value ?? "—")] as const),
@@ -288,6 +346,18 @@ export default function RHStudy({ id, close, command }: {
       <button type="button" disabled={(currentPage + 1) * 20 >= rows.length} onClick={() => setPage(currentPage + 1)}>Next samples</button>
     </div>
   </div>;
+  const candidates = result?.candidates && <div className="rh-table">
+    <table><caption>Numerical root candidates</caption>
+      <thead><tr><th>Selected t</th><th>Bracket</th><th>Residual</th><th>Iterations</th><th>Termination</th></tr></thead>
+      <tbody>{result.candidates.map(item => <tr key={item.t}>
+        <td><button type="button" aria-pressed={item.t === probe?.x} onClick={() => set("t", String(item.t))}>{item.t}</button></td>
+        <td>[{item.lo}, {item.hi}]</td><td>{item.residual}</td><td>{item.iterations}</td><td>{item.termination}</td>
+      </tr>)}</tbody>
+    </table>
+    {!!result.unresolved?.length && <details><summary>Unresolved intervals ({result.unresolved.length})</summary>
+      <ul>{result.unresolved.map(item => <li key={item.lo}>[{item.lo}, {item.hi}] · {item.termination}</li>)}</ul>
+    </details>}
+  </div>;
   const report = <div className="rh-report">
     <Measures values={[["Method", result?.method], ["Precision", "binary64 · 53 bits"],
       ["Source revision", result?.revision], ["Coverage", String(rows.length) + " displayed source rows"],
@@ -311,7 +381,7 @@ export default function RHStudy({ id, close, command }: {
     {result && <>
       {(step === 0 || state.view === "full") && <>{graph}{comparison}</>}
       {(step !== 2 || state.view === "full") && inspector}
-      {(step === 1 || state.view === "full") && table}
+      {(step === 1 || state.view === "full") && <>{candidates}{table}</>}
       {(step === 2 || state.view === "full") && report}
     </>}
   </StudyDialog>;

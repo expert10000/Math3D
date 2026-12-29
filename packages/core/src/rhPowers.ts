@@ -1,6 +1,6 @@
 import { abs, C, exp, isFiniteC, log, mul, type Complex } from "./complexArithmetic";
 
-export type RHStatus = "ok" | "domain" | "pole" | "overflow" | "underflow" |
+export type RHStatus = "ok" | "domain" | "pole" | "branch_cut" | "overflow" | "underflow" |
   "unsupported" | "budget" | "unresolved";
 
 export type RHSample = Readonly<{

@@ -1,0 +1,122 @@
+import { abs, add, C, cos, div, exp, isFiniteC, log, mul, sin, sub, tan, type Complex } from "./complexArithmetic";
+import { parseComplexExpressionAst } from "./complexExpressionAst";
+import type { ComplexExpressionAst } from "./complexAnalysisDocument";
+import { structuralHash } from "./documentIdentity";
+import { rhComplexPower, rhSample, rhUnavailable, type RHSample } from "./rhPowers";
+import { rhZeta } from "./rhZeta";
+
+type Calculate = (z: Complex) => RHSample;
+const failed = (sample: RHSample) => sample.status !== "ok";
+const branchCut = (value: Complex) => value.im === 0 && value.re < 0;
+
+/** Reuse the controlled complex AST and arithmetic, with explicit masks at
+ * known branch boundaries and unresolved nonfinite general expressions. */
+function compile(node: ComplexExpressionAst): Calculate {
+  switch (node.type) {
+    case "number": return () => rhSample(C(node.value));
+    case "constant": return () => rhSample(node.name === "i" ? C(0, 1) : C(node.name === "pi" ? Math.PI : Math.E));
+    case "variable": return z => rhSample(z);
+    case "unary": {
+      const calculate = compile(node.argument);
+      return z => {
+        const value = calculate(z);
+        return value.status === "ok" ? rhSample(C(-value.value.re, -value.value.im)) : value;
+      };
+    }
+    case "binary": {
+      const calculateLeft = compile(node.left), calculateRight = compile(node.right);
+      return z => {
+        const left = calculateLeft(z), right = calculateRight(z);
+        if (left.status !== "ok") return left;
+        if (right.status !== "ok") return right;
+        const a = left.value, b = right.value;
+        switch (node.operator) {
+          case "+": return rhSample(add(a, b));
+          case "-": return rhSample(sub(a, b));
+          case "*": return rhSample(mul(a, b));
+          case "/": return b.re !== 0 || b.im !== 0 ? rhSample(div(a, b)) :
+            node.right.type === "variable" && (node.left.type === "number" || node.left.type === "constant") && left.modulus > 0
+              ? rhUnavailable("pole", "Nonzero numerator at the origin over z.") :
+                rhUnavailable("unresolved", "A zero denominator requires local analysis.");
+          case "^": return branchCut(a) && !(b.im === 0 && Number.isSafeInteger(b.re))
+            ? rhUnavailable("branch_cut", "Negative real logarithm cut.") : rhComplexPower(a, b);
+        }
+      };
+    }
+    case "call": {
+      const calculate = compile(node.argument);
+      const elementary = { sin, cos, tan, exp, abs: (value: Complex) => C(abs(value)), log };
+      return z => {
+        const input = calculate(z);
+        if (input.status !== "ok") return input;
+        const value = input.value;
+        if ((node.name === "log" || node.name === "sqrt") && branchCut(value))
+          return rhUnavailable("branch_cut", "Negative real logarithm cut.");
+        if (node.name === "log" && input.modulus === 0) return rhUnavailable("domain", "Logarithmic singularity.");
+        if (node.name === "sqrt") return rhComplexPower(value, C(.5));
+        return rhSample(elementary[node.name](value));
+      };
+    }
+  }
+}
+
+export function compileRHDomain(source: string): Calculate {
+  const parsed = parseComplexExpressionAst(source, ["z"]);
+  if (!parsed.ast || parsed.error) return () => rhUnavailable("domain", parsed.error?.message ?? "Invalid complex expression.");
+  return compile(parsed.ast);
+}
+
+export type RHRegion = Readonly<{
+  minRe: number; maxRe: number; minIm: number; maxIm: number; size: number;
+}>;
+export type RHDomainCell = Readonly<{ index: number; coordinate: Complex; sample: RHSample }>;
+export type RHDomainGrid = Readonly<{
+  source: string;
+  region: RHRegion;
+  revision: string;
+  cells: readonly RHDomainCell[];
+  valid: number;
+  masked: number;
+}>;
+
+export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal): RHDomainGrid {
+  const { minRe, maxRe, minIm, maxIm, size } = region;
+  if (![minRe, maxRe, minIm, maxIm, maxRe - minRe, maxIm - minIm].every(Number.isFinite) ||
+      minRe >= maxRe || minIm >= maxIm || ![33, 65, 129].includes(size)) throw Error("Invalid complex sampling region.");
+  const point: Calculate = source === "ζ" ? z => rhZeta(z, { budget, signal }).sample : compileRHDomain(source);
+  const cells: RHDomainCell[] = [];
+  let valid = 0;
+  for (let row = 0; row < size; row++) {
+    if (signal?.aborted) throw Error("Complex grid calculation cancelled.");
+    for (let column = 0; column < size; column++) {
+      const coordinate = C(minRe + (maxRe - minRe) * (column / (size - 1)),
+        maxIm - (maxIm - minIm) * (row / (size - 1)));
+      const sample = point(coordinate);
+      if (!failed(sample)) valid++;
+      cells.push({ index: cells.length, coordinate, sample });
+    }
+  }
+  return { source, region, revision: structuralHash({ source, region, budget, algorithm: "rh-domain-v1" }),
+    cells, valid, masked: cells.length - valid };
+}
+
+export function rhCompareDomainGrids(left: RHDomainGrid, right: RHDomainGrid): readonly (number | null)[] | null {
+  if (left.cells.length !== right.cells.length || structuralHash(left.region) !== structuralHash(right.region) ||
+      left.cells.some((cell, i) => cell.coordinate.re !== right.cells[i].coordinate.re ||
+        cell.coordinate.im !== right.cells[i].coordinate.im)) return null;
+  return left.cells.map((cell, i) => {
+    const b = right.cells[i].sample;
+    if (cell.sample.status !== "ok" || b.status !== "ok") return null;
+    const delta = abs(sub(cell.sample.value, b.value));
+    return Number.isFinite(delta) ? delta : null;
+  });
+}
+
+export function rhZetaPointKind(point: Complex) {
+  if (!isFiniteC(point)) return "invalid";
+  if (point.re === 1 && point.im === 0) return "pole";
+  if (point.im === 0 && point.re < 0 && Number.isSafeInteger(point.re) && point.re % 2 === 0) return "trivial_zero";
+  if (point.re > 1) return "nonzero_by_euler_product";
+  if (point.re > 0 && point.re < 1) return "critical_strip";
+  return "outside_open_strip";
+}

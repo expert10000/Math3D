@@ -5,6 +5,7 @@ import { C } from "./complexArithmetic";
 import { RH_BINARY_BITS, rhComplexPower, rhRealPower, type RHSample } from "./rhPowers";
 import { rhDirichletTerm, rhPartialSums } from "./rhDirichlet";
 import { rhEta, rhZeta } from "./rhZeta";
+import { rhHardy, rhScanHardy } from "./rhHardy";
 
 export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DRealPower", ["a,b", "2,3", 2]],
@@ -13,6 +14,8 @@ export const rhStudyCommands = new Map<string, [string, string, number]>([
   ["M3DDirichletPartialSum", ["n,{sigma,t}", "3,{2,0}", 2]],
   ["M3DDirichletEta", ["{sigma,t},n", "{1,0},100", 2]],
   ["M3DZeta", ["{sigma,t},budget", "{2,0},100", 2]],
+  ["M3DHardyZ", ["t,budget", "14,100", 2]],
+  ["M3DZetaZeroCandidate", ["lo,hi,intervals,budget", "12,28,128,300", 4]],
 ]);
 
 export function rhStudyCommand(source: string, signal?: AbortSignal): ScientificValue {
@@ -26,7 +29,7 @@ export function rhStudyCommand(source: string, signal?: AbortSignal): Scientific
     if (node.kind !== "list" || node.args.length !== 2) throw Error("Expected a pair of finite real coordinates.");
     return C(coordinate(node.args[0]), coordinate(node.args[1]));
   };
-  const [a, b, k] = n.args;
+  const [a, b, k, work] = n.args;
   let data: unknown;
   let sample: RHSample | null;
   if (n.text === "M3DRealPower") {
@@ -49,6 +52,15 @@ export function rhStudyCommand(source: string, signal?: AbortSignal): Scientific
     const result = rhZeta(pair(a), { budget: coordinate(b), signal });
     data = result;
     sample = result.sample;
+  } else if (n.text === "M3DHardyZ") {
+    const result = rhHardy(coordinate(a), coordinate(b));
+    data = result;
+    sample = result.hardy;
+  } else if (n.text === "M3DZetaZeroCandidate") {
+    const scan = rhScanHardy(coordinate(a), coordinate(b), coordinate(k), coordinate(work));
+    return { kind: "Scientific", head: n.text, precision: "binary64", data: scan,
+      display: scan.candidates.length + " numerical candidates in " + scan.intervals + " intervals",
+      evidence: { provider: "math3d-native", binaryBits: RH_BINARY_BITS, method: "hardy-numerical-bisection-v1", source } };
   } else {
     const result = rhPartialSums(pair(b), coordinate(a), { signal });
     data = { status: result.status, selected: result.rows.at(-1) ?? null, predecessor: result.rows.at(-2) ?? null };
