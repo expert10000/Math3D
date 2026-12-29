@@ -290,6 +290,50 @@ describe("Indexed mesh study", () => {
     } })).toThrow(/two closed triangle fans/);
   });
 
+  it("bisects a long shared crease while preserving the original field and geometry", () => {
+    const source = {
+      label: "Folded surface",
+      positions: Float32Array.of(0, 0, 0, 4, 0, 0, 2, 1, 0, 2, -1, 1),
+      indices: Uint32Array.of(0, 1, 2, 1, 0, 3),
+      uvs: Float32Array.of(0, .5, 1, .5, .5, 1, .5, 0),
+      normals: Float32Array.of(0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0),
+    };
+    const request = { stage: "edit", operation: "adaptive-refine", face: 0, ring: false } as const;
+    const result = runMeshStudy({ ...request, source, splitAbove: 3 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, parents: [0, 0, 1, 1], uvStatus: "interpolated",
+      before: { euler: 1, boundaryEdgeCount: 4, faces: 2 }, after: { euler: 1, boundaryEdgeCount: 4, faces: 4 },
+      refinementDrift: { sourceToPreview: expect.closeTo(0, 12), previewToSource: expect.closeTo(0, 12), nonAlignedChildren: 0 },
+    });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(result.after.metrics.minimumAngleDeg.min).toBeCloseTo(result.before.metrics.minimumAngleDeg.min!, 12);
+    expect(result.output.positions.slice(0, 12)).toEqual(source.positions);
+    expect(result.output.positions.slice(-3)).toEqual(Float32Array.of(2, 0, 0));
+    expect(result.output.uvs).toEqual(Float32Array.of(...source.uvs, .5, .5));
+    expect(result.output.normals).toEqual(Float32Array.of(...source.normals, 0, .5, .5));
+    expect(() => runMeshStudy({ ...request, source, splitAbove: 4 })).toThrow(/No edge/);
+    expect(() => runMeshStudy({ ...request, source, splitAbove: 0 })).toThrow(/positive edge length/);
+  });
+
+  it("limits adaptive splitting to the selected neighborhood of an indexed cylinder", () => {
+    const columns = 8;
+    const source = { label: "Coarse cylinder", positions: Float32Array.from(Array.from({ length: 16 }, (_, index) => {
+      const azimuth = (index % columns) / columns * 2 * Math.PI;
+      return [Math.cos(azimuth), Math.sin(azimuth), index < columns ? 0 : 3];
+    }).flat()), indices: Uint32Array.from(Array.from({ length: columns }, (_, a) => {
+      const b = (a + 1) % columns;
+      return [a, b, b + columns, a, b + columns, a + columns];
+    }).flat()) };
+    const result = runMeshStudy({ stage: "edit", operation: "adaptive-refine", source, ring: false, face: 0, splitAbove: 2 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, before: { euler: 0, boundaryEdgeCount: 16, faces: 16 },
+      after: { euler: 0, boundaryEdgeCount: 16, faces: 20 },
+      refinementDrift: { sourceToPreview: expect.closeTo(0, 6), previewToSource: expect.closeTo(0, 6), nonAlignedChildren: 0 },
+    });
+    expect(result.after.area).toBeCloseTo(result.before.area, 6);
+    expect(result.parents?.slice(-4)).toEqual([12, 13, 14, 15]);
+  });
+
   it("blocks incomplete cap coverage and reports a verified crossing separately", () => {
     const source = openBox();
     const request = { stage: "edit", operation: "cap", ring: false, face: 3 } as const;

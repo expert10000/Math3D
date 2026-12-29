@@ -62,6 +62,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
   const [selected, select] = useState<number | null>(resume?.recipe.stage === "quality" ? resume.location : null);
   const [operation, setOperation] = useState<Operation>("refine"), [ring, setRing] = useState(false);
   const [allowShallowCap, setAllowShallowCap] = useState(false);
+  const [splitAbove, setSplitAbove] = useState("1");
   const [issueGroup, setIssueGroup] = useState("");
   const [issueIndex, setIssueIndex] = useState(0);
   const [issueEdge, setIssueEdge] = useState<string>();
@@ -91,6 +92,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (step === 1) return { source: { ...source, uvs: mesh.uvs }, stage: "edit", operation, ring, face: editFace,
       ...(vertexOperation && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, vertex: editVertex }),
       ...(operation === "duplicate" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals } }),
+      ...(operation === "adaptive-refine" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, splitAbove: Number(splitAbove) }),
       ...(operation === "cap" && { capBudget: budget, issueEdge, allowShallowCap }),
       ...(operation === "remove-crossing-shell" && { source: { ...source, uvs: mesh.uvs, normals: mesh.normals }, capBudget: budget }),
       ...(operation === "nonmanifold" && { issueEdge }) };
@@ -100,7 +102,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
     if (step === 7) return { source, stage: "issues" };
     if (step >= 4) return { source, stage: "path", start, end, factor, levels: step === 5 ? levels : 0 };
     return { source, stage: "quality" };
-  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap]);
+  }, [mesh, blocked, step, operation, ring, editFace, axis, percent, budget, start, end, factor, levels, slabs, vertexOperation, editVertex, issueEdge, allowShallowCap, splitAbove]);
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, request);
   const result = job.result;
   const quality = result?.stage === "quality" ? result : null;
@@ -239,6 +241,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
       {step === 1 && <>
         <label>Operation<select value={operation} onChange={e => { setOperation(e.target.value as Operation); setIssueEdge(undefined); setError(""); }}>
           <option value="refine">Conforming split</option>
+          <option value="adaptive-refine">Split long edges</option>
           <option value="winding">Repair shell winding</option>
           <option value="seams">Join identical vertices</option>
           <option value="cap">Cap planar boundary</option>
@@ -250,7 +253,8 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           <option value="planar-simplify">Simplify planar vertex</option>
           <option value="crease-simplify">Simplify straight crease vertex</option>
         </select></label>
-        {operation === "refine" && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
+        {(operation === "refine" || operation === "adaptive-refine") && <label><input type="checkbox" checked={ring} onChange={e => setRing(e.target.checked)} />Include edge neighbors</label>}
+        {operation === "adaptive-refine" && <label>Split edges longer than (u)<input type="number" min="0" step="any" value={splitAbove} onChange={e => setSplitAbove(e.target.value)} /></label>}
         {operation === "cap" && <label><input type="checkbox" checked={allowShallowCap} onChange={e => setAllowShallowCap(e.target.checked)} />Allow a shallow nonplanar boundary</label>}
         <label><input type="checkbox" checked={compare} onChange={e => showSource(e.target.checked)} />Show original</label>
         <p>{operation === "winding" ? "Orients the selected shell consistently. Check the outward direction separately." :
@@ -265,6 +269,7 @@ export function MeshStudy({ mesh, fullSourceFaces, close, section, save, plot, t
           operation === "split-vertex" ? "Choose a vertex shared by two closed fans or two open boundary fans. The second fan receives a coincident indexed vertex with the same attributes." :
           operation === "planar-simplify" ? "Choose a flat interior vertex with 3–12 triangles and a convex rim. The preview compares rim triangulations and preserves affine attributes." :
           operation === "crease-simplify" ? "Choose an interior vertex on a straight crease between two flat, convex patches. The preview keeps the crease, rim and affine attributes." :
+          operation === "adaptive-refine" ? "One pass splits the selected long edges and their shared neighbors. Positions stay on the original triangulation. New vertices interpolate UVs and supplied normals." :
           "Split the patch and its shared edges. New vertices interpolate compatible UV pairs."}</p>
         <button className="primary" disabled={!edit || edit.risky || compare}
           onClick={() => edit && act(() => save(edit.output))}>Save copy in Geometry</button>

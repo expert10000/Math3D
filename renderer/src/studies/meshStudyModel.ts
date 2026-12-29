@@ -25,8 +25,8 @@ type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs" | 
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
   | { stage: "issues" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "split-vertex" | "planar-simplify" | "crease-simplify" | "remove-crossing-shell";
-      face: number; ring: boolean; capBudget?: number; allowShallowCap?: boolean; vertex?: number; issueEdge?: string }
+  | { stage: "edit"; operation: "refine" | "adaptive-refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "split-vertex" | "planar-simplify" | "crease-simplify" | "remove-crossing-shell";
+      face: number; ring: boolean; splitAbove?: number; capBudget?: number; allowShallowCap?: boolean; vertex?: number; issueEdge?: string }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -281,9 +281,10 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
     const output = removeMeshFaceComponent(mesh, Uint32Array.from(removed));
     return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · degenerates removed" }), affected: removed.length, parents };
   }
-  if (operation === "refine") {
-    const source = inspectPatch(mesh);
-    const output = refine(source, face, ring);
+  if (operation === "refine" || operation === "adaptive-refine") {
+    const adaptive = operation === "adaptive-refine";
+    const source = inspectPatch(mesh, !adaptive);
+    const output = refine(source, face, ring, adaptive ? settings.splitAbove ?? NaN : undefined);
     return { mesh: output.mesh, affected: output.patch.length, parents: output.parents,
       refinementDrift: sampleRefinementDrift(source, output) };
   }
@@ -339,6 +340,8 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
         throw Error("A split requires a finite UV pair for each textured vertex.");
       if (settings.operation === "remove-crossing-shell" && settings.source.uvs && !mesh.uvs)
         throw Error("Shell removal requires a finite UV pair for each textured vertex.");
+      if (settings.operation === "adaptive-refine" && settings.source.uvs && !mesh.uvs)
+        throw Error("An adaptive split requires a finite UV pair for each textured vertex.");
       const { mesh: output, affected, parents, cap, refinementDrift, simplified, vertexSplit, shellRemoval } = preview(mesh, settings);
       progress?.("Comparing source and preview topology");
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
@@ -347,7 +350,7 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
       const windingRisk = after.windingConflictEdgeCount > before.windingConflictEdgeCount;
       const risky = topologyRisk || windingRisk || !!refinementDrift?.nonAlignedChildren || (cap != null && !capCrossingsAllowApply(cap.coverage));
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
-        !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
+        !output.uvs ? "seam conflict" : settings.operation === "refine" || settings.operation === "adaptive-refine" ? "interpolated" : "preserved";
       return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap,
         uvStatus, refinementDrift, simplified, vertexSplit, shellRemoval };
     }
