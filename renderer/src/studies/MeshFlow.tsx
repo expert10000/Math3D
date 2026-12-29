@@ -1,10 +1,11 @@
 import { draftMesh } from "./studyDraft";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { revisionState, refreshPatch } from "./studyRevision";
-import { GeometryViewerChoice } from "./StudyStrip";
+import { refinementJourney, visit as recordVisit, type Presentation } from "../journeys/nativeRegistry";
+import { GeometryView, GeometryViewerChoice } from "./StudyStrip";
 import { studyInput, studySelection, type ViewerMode } from "./studyWorkspace";
 import { remapStation, analyzePreview, flowSteps, routeWallStation, type FlowStage, type StudyFields } from "./flowAnalysis";
-import { readFlow, checkSource, type FlowRecord } from "./meshFlowProject";
+import { attributeKey, readFlow, checkSource, saveJourney, startJourney, changeBranch, type JourneyState, type FlowRecord } from "./meshFlowProject";
 import React, { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { SurfaceViewer, type CameraSyncState, type CameraFitCommand } from "../components/SurfaceViewer";
 import { meshFingerprint, handoff, compatibleCamera, type SourceBody, type Handoff } from "./meshHandoff";
@@ -34,6 +35,7 @@ type Options = {
   camera: React.RefObject<CameraSyncState | null>;
 };
 export function useMeshFlow(options: Options) {
+  const [journey, setJourney] = useState<JourneyState | null>(null);
   const [fields, setFields] = useState<StudyFields | null>(null);
   const [viewer, setViewer] = useState<ViewerMode>("guided");
   const [source, setSource] = useState<Handoff | null>(null);
@@ -82,7 +84,9 @@ export function useMeshFlow(options: Options) {
     () => (source && active ? revisionState(source, live) : null),
     [active, source, live],
   );
-  const stale = !!revision && revision.state !== "current";
+  const attributes = useMemo(() => live && attributeKey(live), [live]);
+  const attributeChange = !!journey && !!live && journey.attributes !== attributes;
+  const stale = (!!revision && revision.state !== "current") || attributeChange;
   const [refreshNote, noteRefresh] = useState("");
   const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
   useEffect(() => {
@@ -118,6 +122,20 @@ export function useMeshFlow(options: Options) {
     }
   }, [analyzing, source, output, fields, stale]);
   const stage: FlowStage = !inMesh ? "geometry" : analyzing ? "analysis" : "mesh";
+  // Keep history in sync with native tab changes and Graph return, too.
+  const checkpointStep = inMesh ? stage : resuming || "geometry";
+  const run = useMemo(() => {
+    if (!journey) return null;
+    const visits = recordVisit(journey.visits, checkpointStep);
+    const geometry = options.geometryView === "full" && journey.split.geometry;
+    const mesh = viewer === "full" && journey.split.mesh;
+    if (visits === journey.visits && geometry === journey.split.geometry && mesh === journey.split.mesh) return journey;
+    return { ...journey, visits, split: { geometry, mesh } };
+  }, [journey, checkpointStep, options.geometryView, viewer]);
+  useEffect(() => {
+    if (run !== journey) setJourney(run);
+  }, [run, journey]);
+  const split = run?.split[inMesh ? "mesh" : "geometry"];
   function focusSection() {
     if (!source?.route || probe === null || !output) return;
     const k = source.route.station[output.parents[probe]];
@@ -144,7 +162,7 @@ export function useMeshFlow(options: Options) {
     if (!source || stale || (step === "analysis" && !output)) return;
     if (!inMesh) open();
     fitToBody(null);
-    showDetails(viewer === "guided");
+    showDetails(viewer === "guided" || !!run?.split.mesh);
     setAnalysisPose(analysisCamera.current);
     analyze(step === "analysis");
     if (step === "analysis" && output && probe === null) inspect(output.parents.indexOf(face));
@@ -180,6 +198,7 @@ export function useMeshFlow(options: Options) {
     setPreview(value);
   }
   function choose(index: number) {
+    if (stale || !Number.isSafeInteger(index)) return;
     if (output) {
       if (output.parents[index] !== undefined) inspect(index);
     } else if (data?.faces[index]) {
@@ -188,6 +207,9 @@ export function useMeshFlow(options: Options) {
     }
   }
   function restore(value: unknown) {
+    setJourney(null);
+    window.clearTimeout(poseTimer.current);
+    window.clearTimeout(analysisTimer.current);
     setComparison(null);
     setDraft(null);
     setFields(null);
@@ -221,6 +243,7 @@ export function useMeshFlow(options: Options) {
       expand(false);
       enterPreview(false);
       checkSource(pending, fresh);
+      setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
       setViewer(pending.viewer ?? "guided");
       wire(pending.wireframe ?? true);
@@ -248,7 +271,7 @@ export function useMeshFlow(options: Options) {
       analyze(false);
     }
   }, [inMesh, options.meshWorkspace, analyzing]);
-  const record = useMemo<FlowRecord | null>(
+  const frame = useMemo<FlowRecord | null>(
     () =>
       !source || !active
         ? null
@@ -301,6 +324,34 @@ export function useMeshFlow(options: Options) {
       repairComparison,
     ],
   );
+  const record = useMemo(() => frame && run ? saveJourney(frame, run) : frame, [frame, run]);
+  function branch(target?: number) {
+    if (!record || !source || stale || draft || !run) return;
+    try {
+      const current = options.resolve(source.id);
+      if (!current) throw Error("Missing Geometry source.");
+      const next = changeBranch(record, target);
+      checkSource(next, handoff(current));
+      if (target === undefined) {
+        setJourney(next.journey!);
+        warn("");
+      } else {
+        // Release the borrowed slot before resuming the selected recipe.
+        restore({ meshFlow: next });
+      }
+    } catch (error) {
+      warn((error as Error).message);
+      showDetails(true);
+    }
+  }
+  function travel(direction: -1 | 1) {
+    if (!run || draft || stale) return;
+    const step = run.visits.path[run.visits.cursor + direction];
+    if (!step || (step === "analysis" && !output)) return;
+    setJourney({ ...run, visits: recordVisit(run.visits, step, direction) });
+    if (step === "geometry" && !inMesh) resume(false);
+    else navigate(step);
+  }
   function apply(detached: boolean) {
     if (!output || !source || inMesh) return;
     try {
@@ -323,6 +374,8 @@ export function useMeshFlow(options: Options) {
     }
   }
   function start(id: string) {
+    setJourney(null);
+    window.clearTimeout(poseTimer.current);
     setComparison(null);
     setViewer("guided");
     resume(false);
@@ -350,6 +403,7 @@ export function useMeshFlow(options: Options) {
     }
   }
   function continueWith(next: Handoff) {
+    setJourney(null);
     setSource(next);
     pick(0);
     expand(false);
@@ -369,6 +423,7 @@ export function useMeshFlow(options: Options) {
       // Validate before committing a branch. Failure leaves the previous preview intact.
       analyzePreview(next, refined);
       if (branch) options.apply(source, output, true);
+      if (run) setJourney(startJourney(next, "geometry"));
       setSource(next);
       setFields(null);
       resume(false);
@@ -413,6 +468,7 @@ export function useMeshFlow(options: Options) {
         tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
       setComparison(previous && repaired ? { previous, repaired,
         ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
+      if (run) setJourney(startJourney(next, "geometry"));
       setSource(next);
       setFields(null);
       resume(false);
@@ -433,7 +489,7 @@ export function useMeshFlow(options: Options) {
     if (!source || inMesh || stale) return;
     resume(false);
     fitToBody(null);
-    showDetails(viewer === "guided");
+    showDetails(viewer === "guided" || !!run?.split.mesh);
     if (!resuming) geometryCamera.current = options.camera.current;
     visit(true);
     options.enter();
@@ -473,6 +529,7 @@ export function useMeshFlow(options: Options) {
     setSource(null);
   }
   return {
+    run, setJourney, split, branch, travel, attributeChange,
     geometryView: options.geometryView,
     publishProfile: options.publishProfile,
     openProfileStation: options.openProfileStation,
@@ -826,12 +883,92 @@ function Analysis({ flow }: { flow: Flow }) {
     </div>
   );
 }
+function JourneyBar({ flow }: { flow: Flow }) {
+  const geometry = React.useContext(GeometryView);
+  const { stage, run, inMesh, resuming, draft, stale, output } = flow;
+  const root = useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    const parent = root.current?.parentElement?.parentElement;
+    if (!parent || !run) return;
+    parent.style.setProperty("--journey-width", run.width + "px");
+    return () => { parent.style.removeProperty("--journey-width"); };
+  }, [run?.width]);
+  React.useLayoutEffect(() => { root.current?.focus({ preventScroll: true }); }, [stage]);
+  if (!run) return null;
+  const mode: Presentation = flow.split ? "split" : (inMesh ? flow.viewer : flow.geometryView) === "full" ? "native" : "guided";
+  const present = (next: Presentation) => {
+    const owner = next === "guided" ? "guided" : "full";
+    flow.setJourney({ ...run, split: { ...run.split, [inMesh ? "mesh" : "geometry"]: next === "split" } });
+    if (inMesh) flow.setViewer(owner);
+    else if (owner !== flow.geometryView) geometry?.select(owner);
+    flow.showDetails(next !== "native");
+  };
+  const canTravel = (direction: number) => {
+    const next = run.visits.path[run.visits.cursor + direction];
+    return next && !draft && !stale && (next !== "analysis" || !!output);
+  };
+  const action = !inMesh ? resuming || "mesh" : !output ? "preview" : stage === "analysis" ? "geometry" : "analysis";
+  const title = action === "preview" ? "Preview refinement" : action === "geometry" ? "Compare in Geometry" :
+    (resuming ? "Resume " : "Next · ") + (action === "mesh" ? "Mesh" : "Analysis");
+  return <nav ref={root} tabIndex={-1} aria-label="Native Journey">
+    <button disabled={!canTravel(-1)} onClick={() => flow.travel(-1)}>Back</button>
+    <button disabled={!canTravel(1)} onClick={() => flow.travel(1)}>Forward</button>
+    <strong role="status">{flowSteps.findIndex(s => s.id === stage) + 1}/3 · {stage}{stale ? " · stale" : ""}</strong>
+    <div className="flow-modes" role="group" aria-label="Journey presentation">
+      {(["guided", "native", "split"] as const).map(m =>
+        <button key={m} disabled={!!draft || stale} aria-pressed={mode === m} onClick={() => present(m)}>
+          {m[0].toUpperCase() + m.slice(1)}
+        </button>)}
+    </div>
+    <button aria-expanded={flow.details} onClick={() => flow.showDetails(!flow.details)}>
+      {flow.details ? "Focus viewer" : "Guide"}
+    </button>
+    <button className="flow-next" data-testid="flow-next" disabled={stale && !inMesh}
+      onClick={() => stale ? flow.back() : action === "preview" ? flow.enterPreview(true) : flow.navigate(action)}>
+      {stale && inMesh ? "Review in Geometry" : title}
+    </button>
+    <button disabled={!!draft} onClick={flow.close}>Exit</button>
+  </nav>;
+}
+
+function JourneyPanel({ flow }: { flow: Flow }) {
+  const { run, stale, source, draft, stage, output } = flow;
+  if (!run || !source) return null;
+  return <section aria-label="Journey progress" className="journey-progress">
+    <strong>Body analysis · Branch {run.id}</strong>
+    <ol>
+      {refinementJourney.steps.map(({ id, label }) => {
+        const blocked = id === "analysis" && !output;
+        return <li key={id} aria-current={stage === id ? "step" : undefined}>
+          <button disabled={blocked || !!draft || (stale && id !== "geometry")} onClick={() => flow.navigate(id)}>{label}</button>
+          {blocked ? "Preview a patch first" : stage === id ? "Current" : stale ? "Stale" :
+            id === "geometry" ? "Source ready" : id === "mesh" && output ? "Preview ready" : ""}
+        </li>;
+      })}
+    </ol>
+    <p>{stage === "geometry" ? "Check dimensions in world units. Compare the preview here before applying a copy." :
+      stage === "mesh" ? "Select a triangle. Refinement splits its edges and preserves adjacent seams." :
+      "Inspect a child triangle or select a field sample to trace its parent."}</p>
+    {flow.split && <label className="journey-size">Guide width · {run.width} px
+      <input type="range" min={280} max={440} step={8} value={run.width}
+        onChange={e => flow.setJourney({ ...run, width: e.target.valueAsNumber })} />
+    </label>}
+    <button disabled={!!draft || stale || run.parked.length >= 3} onClick={() => flow.branch()}>Fork branch</button>
+    {run.parked.map(b => <button disabled={!!draft || stale} key={b.id} onClick={() => flow.branch(b.id)}>
+      Restore branch {b.id} · {b.frame.step} · face {b.frame.face}
+    </button>)}
+    {!!run.parked.length && <small>Restore returns to Geometry. Resume the saved step from there.</small>}
+  </section>;
+}
+
 type NativeTools = { changed: boolean; keep: () => void; faces: number; error: string };
 export function MeshFlowControls({ flow, native }: { flow: Flow; native?: NativeTools }) {
-  const { source, inMesh } = flow;
+  const { source, inMesh, run } = flow;
   return (
     <div
       className={"body-flow" + (native ? " native-flow" : "")}
+      data-journey={run ? "active" : undefined}
+      data-docked={!!flow.split && flow.details && !native?.changed}
       data-testid="mesh-flow"
       data-step={flow.stage}
       data-viewer={inMesh ? flow.viewer : flow.geometryView}
@@ -855,7 +992,13 @@ export function MeshFlowControls({ flow, native }: { flow: Flow; native?: Native
           </button>
         </nav>
       ) : (
+        run ? <JourneyBar flow={flow} /> :
         <nav aria-label="Object workflow">
+          {source && !flow.stale && !flow.draft && !flow.resuming &&
+            <button type="button" onClick={() => {
+              flow.setJourney(startJourney(source, flow.stage));
+              flow.showDetails(true);
+            }}>Start Journey</button>}
           {flowSteps.map(({ id, label }, i) => (
             <React.Fragment key={id}>
               {i > 0 && <span aria-hidden="true">→</span>}
@@ -930,12 +1073,13 @@ export function MeshFlowControls({ flow, native }: { flow: Flow; native?: Native
         </nav>
       )}
       <aside hidden={!flow.details || native?.changed}>
+        {run && <JourneyPanel flow={flow} />}
         {flow.warning && <div role="alert">{flow.warning}</div>}
         {source && flow.stage !== "analysis" && <Summary source={source} />}
         {source && flow.stale && (
           <div role="alert">
             <div data-testid="flow-revision">
-              {flow.revision?.reason}{" "}
+              {flow.attributeChange ? "Source attributes changed." : flow.revision?.reason}{" "}
               {flow.liveRevision !== undefined && (
                 <>
                   Revision {source.revision} → {flow.liveRevision}.{" "}
@@ -967,13 +1111,13 @@ export function MeshFlowControls({ flow, native }: { flow: Flow; native?: Native
             )}
           </div>
         )}
-        {inMesh && (
+        {inMesh && !(run && native) && (
           <label>
             <input type="checkbox" checked={flow.wireframe} onChange={(e) => flow.wire(e.target.checked)} />{" "}
             Wireframe
           </label>
         )}
-        {inMesh && (flow.stage === "analysis" ? <Analysis flow={flow} /> : <Patch flow={flow} />)}
+        {inMesh && !flow.stale && (flow.stage === "analysis" ? <Analysis flow={flow} /> : <Patch flow={flow} />)}
         {!inMesh && flow.draft && (
           <div role="status" data-testid="flow-pending-edit">
             The Mesh workspace has unapplied edits. Resume to keep a copy or discard them.

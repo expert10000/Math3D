@@ -218,3 +218,102 @@
   color: #395d6d;
   margin: 4px 0;
 }
+
+/* Split reserves space beside the existing canvas. No copied viewer or
+   document is mounted when switching from Native. */
+.body-flow[data-journey] nav {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.body-flow[data-journey] nav strong {
+  margin: 0 8px;
+  text-transform: capitalize;
+}
+.body-flow[data-journey] button,
+.body-flow[data-journey] .flow-modes button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.body-flow[data-journey] :focus-visible {
+  outline: 3px solid #108173;
+  outline-offset: 2px;
+}
+.body-flow[data-journey] nav :focus-visible {
+  outline-color: #ecb843;
+}
+.body-flow[data-journey] aside {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.journey-progress {
+  border-bottom: 1px solid #bdd0d9;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+.journey-progress ol {
+  padding-left: 24px;
+  margin: 6px 0;
+}
+.body-flow .journey-progress li button {
+  display: inline-block;
+  margin: 2px 8px 2px 0;
+}
+.journey-progress li[aria-current] button {
+  background: #123750;
+  color: white;
+}
+.body-flow .journey-size {
+  display: none;
+}
+@media (min-width: 1180px) {
+  [data-testid="module-workspace"]:has(> .native-flow[data-docked="true"]) {
+    position: relative;
+  }
+  .body-flow.native-flow[data-docked="true"] + div {
+    margin-left: calc(var(--journey-width, 320px) + 10px);
+  }
+  .body-flow.native-flow[data-docked="true"] aside {
+    left: 0;
+    width: var(--journey-width, 320px);
+    max-height: calc(100dvh - 280px);
+  }
+  .body-flow.native-flow[data-docked="true"] .journey-size {
+    display: block;
+  }
+  .geometry-report-scene-pane:has(> .body-flow[data-docked="true"]) {
+    box-sizing: border-box;
+    padding-left: min(320px, 40%);
+  }
+  .geometry-report-scene-pane > .body-flow[data-docked="true"] aside {
+    align-self: flex-start;
+    width: min(314px, 39%);
+  }
+}
+@media (max-width: 1179px) {
+  .body-flow.native-flow[data-docked="true"] aside {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: 32dvh;
+  }
+}
+@container (max-width: 710px) {
+  .body-flow[data-journey] nav {
+    max-height: 38dvh;
+    overflow: auto;
+  }
+  .body-flow[data-journey] nav button,
+  .body-flow[data-journey] .flow-modes button {
+    padding: 4px 6px;
+  }
+  .body-flow[data-journey] nav button.flow-next {
+    width: auto;
+    min-width: 0;
+    order: 0;
+    white-space: normal;
+  }
+  .body-flow[data-journey] aside {
+    max-height: 36dvh;
+    width: 100%;
+  }
+}
