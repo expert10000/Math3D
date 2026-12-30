@@ -59,6 +59,9 @@ test.describe("Curves canonical workspace", () => {
       await expect(card).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByTestId("curve-active-analysis-preset")).toContainText("current · Curve r2");
       await page.getByTestId("curve-panel-scene").click();
+      await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+      await expect(scene.getByRole("status")).toHaveText("The source already matches these values.");
+      await expect(page.getByTestId("curve-scene-active-caption")).toContainText("r2");
       await scene.getByRole("button", { name: "Undo source edit" }).click();
       await expect(scene.getByLabel("Scene curve y expression", { exact: true })).toHaveValue("t*t");
       await expect(page.getByTestId("curve-scene-active-caption")).toContainText("r3");
