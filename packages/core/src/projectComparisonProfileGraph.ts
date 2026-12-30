@@ -1,3 +1,4 @@
+import { FIELD_REGION } from "./fieldRegionStudy";
 import { structuralHash } from "./documentIdentity";
 import type { AnalysisResultEnvelope } from "./analysisResults";
 import type { Graph2DComparisonProfileOrigin } from "./graph2dDocument";
@@ -28,7 +29,7 @@ export function createProjectComparisonProfileOrigin(project: Math3DProject,
   result: AnalysisResultEnvelope,
   verifiedTransfer?: (source: VectorField3DDocument) => string | null):
   Graph2DComparisonProfileOrigin {
-  if (result.provenance.operation.type !== VECTOR_FIELD3D_COMPARISON_RESULT_TYPE ||
+  if (![FIELD_REGION, VECTOR_FIELD3D_COMPARISON_RESULT_TYPE].includes(result.provenance.operation.type) ||
       projectVectorField3DComparisonStatus(project, result, verifiedTransfer).status !== "current" ||
       !project.workspace.results.some(item => item.resultId === result.resultId &&
         structuralHash(item.summary) === structuralHash(result.summary)))

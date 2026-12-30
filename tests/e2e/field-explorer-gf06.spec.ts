@@ -25,11 +25,13 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     const profileId = project.workspace.derivedFields[2].identity.id;
     await page.getByTestId("projects-toggle").click();
     const panel = page.getByTestId("project-explorer-panel");
+    await expect(panel.getByTestId("project-message")).toContainText("Current workspace documents.");
     await panel.getByTestId("project-import-file").setInputFiles({ name: "gf03.math3d.project.json",
       mimeType: "application/json", buffer: bytes });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
     await panel.getByTestId("project-import-open").click();
-    // Importing the vector field opens Graphs with compact navigation at 760px.
+    await expect(panel.getByTestId("project-message")).toContainText("Opened supported project workspace");
+    // Exercise compact Graph navigation after the Project transfer has settled.
     // Use the real accessible navigation toggle rather than clicking a hidden desktop button.
     const graphNav = page.getByTestId("workspace-nav-graphs");
     const compactNav = page.locator("button.graph2d-mobile-navigation");

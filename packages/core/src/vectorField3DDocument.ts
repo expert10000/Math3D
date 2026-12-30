@@ -57,8 +57,15 @@ export type VectorField3DOverlayRegion = Readonly<{
   bounds: readonly [readonly [number, number], readonly [number, number]];
   vectorChannel: "speed" | "p" | "q" | "r"; visible: boolean }>;
 export type FieldExplorerInspectorSection = "all" | "layer" | "probe" | "analyze" | "provenance";
+export type FieldErrorPolicy = Readonly<{
+  metric: "absolute" | "vector" | "relative" | "angular" | "normalized";
+  threshold: number;
+}>;
 export type FieldExplorerDifferenceSettings = Readonly<{
   visible: boolean; channel: "magnitude" | "p" | "q" | "r";
+  opacity?: readonly number[];
+  analysis?: FieldErrorPolicy;
+  alignment?: "native" | "overlap";
 }>;
 export type FieldExplorerWorkflow = Readonly<{
   inspectorSection: FieldExplorerInspectorSection;
@@ -67,6 +74,7 @@ export type FieldExplorerWorkflow = Readonly<{
   comparisonVisible: boolean;
   /** Optional display state; legacy documents keep their original canonical bytes. */
   differenceView?: FieldExplorerDifferenceSettings;
+  linkSliceCameras?: boolean;
 }>;
 export type VectorField3DWorkspace = Readonly<{
   /** Optional display state. Omitted on legacy documents to retain their canonical bytes. */
@@ -269,13 +277,30 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
       Object.prototype.hasOwnProperty.call(workspace, "explorer") &&
         (!record(workspace.explorer) || !exact(workspace.explorer,
           ["inspectorSection", "comparisonSource", "comparisonResolution", "comparisonVisible",
+            ...("linkSliceCameras" in workspace.explorer ? ["linkSliceCameras"] : []),
             ...(Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") ? ["differenceView"] : [])]) ||
           !["all", "layer", "probe", "analyze", "provenance"].includes(workspace.explorer.inspectorSection as string) ||
           ![5, 9, 13, 16].includes(workspace.explorer.comparisonResolution as number) ||
           typeof workspace.explorer.comparisonVisible !== "boolean" ||
+          "linkSliceCameras" in workspace.explorer && typeof workspace.explorer.linkSliceCameras !== "boolean" ||
           Object.prototype.hasOwnProperty.call(workspace.explorer, "differenceView") &&
             (!record(workspace.explorer.differenceView) ||
-              !exact(workspace.explorer.differenceView, ["visible", "channel"]) ||
+              !exact(workspace.explorer.differenceView, ["visible", "channel",
+                ...("alignment" in workspace.explorer.differenceView ? ["alignment"] : []),
+                ...("analysis" in workspace.explorer.differenceView ? ["analysis"] : []),
+                ...("opacity" in workspace.explorer.differenceView ? ["opacity"] : [])]) ||
+              "alignment" in workspace.explorer.differenceView &&
+                !["native", "overlap"].includes(workspace.explorer.differenceView.alignment as string) ||
+              "analysis" in workspace.explorer.differenceView &&
+                (!record(workspace.explorer.differenceView.analysis) ||
+                  !exact(workspace.explorer.differenceView.analysis, ["metric", "threshold"]) ||
+                  !["absolute", "vector", "relative", "angular", "normalized"].includes(workspace.explorer.differenceView.analysis.metric as string) ||
+                  !finite(workspace.explorer.differenceView.analysis.threshold) ||
+                  workspace.explorer.differenceView.analysis.threshold < 0) ||
+              "opacity" in workspace.explorer.differenceView &&
+                (!Array.isArray(workspace.explorer.differenceView.opacity) ||
+                  workspace.explorer.differenceView.opacity.length !== 3 ||
+                  !workspace.explorer.differenceView.opacity.every(n => finite(n) && n >= 0 && n <= 100)) ||
               typeof workspace.explorer.differenceView.visible !== "boolean" ||
               !["magnitude", "p", "q", "r"].includes(workspace.explorer.differenceView.channel as string)) ||
           workspace.explorer.comparisonSource !== null &&

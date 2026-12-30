@@ -18,6 +18,7 @@ import type { SavedRegionSourceStatus } from "../vectorfield3d/checkSavedRegionR
 import { isScientificSubrectangle } from
   "../projects/scientificSubrectangleWorkbook";
 import { isScientificTrajectory } from "../projects/scientificTrajectoryWorkbook";
+import { FIELD_REGION } from "@math3d/core";
 import { isScientificEquilibrium } from "../projects/scientificEquilibriumWorkbook";
 import type { ProjectResourceReader } from "../projects/projectResources";
 import { verifySavedMeshResult } from "../projects/projectSavedMeshResultComparison";
@@ -242,6 +243,9 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
               onClick={() => onCreateScientificReport?.(result.resultId)}>
               Create verified solver Workbook report</button>
           </div>}
+          {result.provenance.operation.type === FIELD_REGION && <button type="button"
+            disabled={!onCreateScientificReport} onClick={()=>onCreateScientificReport?.(result.resultId)}>
+            Create verified region Workbook</button>}
           {isScientificEquilibrium(result) && <div className="project-results-links">
             <button type="button" data-testid="project-create-equilibrium-workbook"
               disabled={!resultActions?.createVerifiedReport}

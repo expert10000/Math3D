@@ -2,7 +2,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow,
   type LaunchedSurfaceApp } from
   "./helpers/surfaceAppHarness";
 
@@ -79,7 +79,11 @@ test("SCI-19 JSON audit rechecks a reopened combined Workbook and withholds chan
     await actions.getByTestId("scientific-inspector-select-subrectangle").click();
     await figure.locator('[data-probe-cell="9-9"]').click();
     await figure.locator('[data-probe-cell="12-12"]').click();
+    // The full action card can be taller than the Inspector on shorter displays.
+    await resizeSurfaceAppWindow(app, 880, 480);
+    await expect(actions.getByTestId("scientific-inspector-subrectangle-bounds")).toBeVisible();
     await actions.getByTestId("scientific-inspector-publish-subrectangle").click();
+    await resizeSurfaceAppWindow(app, 1100, 750);
     await expect(figure.getByTestId("scientific-combined-subrectangle-saved-status"))
       .toContainText("curl magnitude source-current", { timeout: 120_000 });
     await explorer.getByRole("button", { name: "Save document" }).click();
