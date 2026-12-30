@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
 import { launchRepoElectron } from "./helpers/electronLauncher";
+import { resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 
 test("RH Laboratory saves a native Project and restores exact inputs after an Electron restart", async ({}, info) => {
   const profile = info.outputPath("rh-electron-profile");
@@ -58,6 +60,8 @@ test("Complex Analysis opens the RH Laboratory in the Electron main viewer", asy
   } });
   try {
     const page = await app.firstWindow();
+    const surface = { app, page, profileDir: profile };
+    await resizeSurfaceAppWindow(surface, 1920, 1080);
     await page.waitForLoadState("domcontentloaded");
     await page.evaluate(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
     await page.reload();
@@ -65,8 +69,32 @@ test("Complex Analysis opens the RH Laboratory in the Electron main viewer", asy
     await page.getByRole("button", { name: "RH Laboratory", exact: true }).click();
     const workspace = page.getByTestId("module-workspace").getByRole("region", { name: "RH Laboratory workspace" });
     await expect(workspace.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+    await page.screenshot({ path: info.outputPath("combined-1920x1080.png") });
+    await resizeSurfaceAppWindow(surface, 1440, 900);
+    const frames = page.evaluate(() => new Promise<number[]>(resolve => {
+      const intervals: number[] = [];
+      let previous: number | undefined;
+      function record(t: number) {
+        if (previous !== undefined) intervals.push(t - previous);
+        previous = t;
+        if (intervals.length === 90) resolve(intervals);
+        else requestAnimationFrame(record);
+      }
+      requestAnimationFrame(record);
+    }));
     await workspace.getByLabel("Viewer layout").selectOption("4");
     await expect(workspace.locator(".rhw-views > article")).toHaveCount(4);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+    const intervals = await frames;
+    const sorted = [...intervals].sort((a, b) => a - b);
+    const frameLog = info.outputPath("split-to-quad-frame-times.json");
+    await writeFile(frameLog, JSON.stringify({ intervals, unit: "ms", p50: sorted[44], p95: sorted[85], maximum: sorted[89] }));
+    await info.attach("split-to-quad-frame-times", { path: frameLog, contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("combined-1440x900.png") });
+    await workspace.getByRole("button", { name: "Open in Field Explorer" }).click();
+    const field = page.getByTestId("module-workspace").getByRole("region", { name: "RH sampled Field Explorer" });
+    await expect(field).toBeVisible();
+    await field.getByRole("button", { name: "Return to RH field probe" }).click();
+    await expect(workspace.getByLabel("Viewer layout")).toHaveValue("4");
   } finally { await app.close(); }
 });

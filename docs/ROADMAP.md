@@ -10,6 +10,8 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 ## Native Scientific Workspaces
 
+The local candidate now includes the Field Explorer FEX-60 and RH Laboratory S32 handoffs. [Combined workspace navigation and qualification](NATIVE_SCIENTIFIC_INTEGRATION.md)
+
 The [HC-71–HC-90 local ledger](ASTRA_NATIVE_SCIENTIFIC_PROGRESS.md) tracks the integration of the recovered Journeys into the production viewers, with separate entries for exact handoffs, Project recovery and remaining release gates.
 
 ## B44–B46 · Geometry → Mesh on local B25
