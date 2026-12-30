@@ -21,6 +21,8 @@ The shared App host installs the RH research workspace directly in the main view
 
 ## Combined revision qualification
 
+The accepted local qualification at `50be13487` recorded **8,830 passing test executions and two skips** across the full renderer (7,372), Project (676), kernel (740), CLI (20), Chromium (17) and Electron (5) suites. The total excludes the additional 262-test focused run. Some suites exercise overlapping contracts. Publication ancestry was checked against fetched main `5fe800332` and all three qualified handoffs.
+
 | Local check | Result |
 |---|---|
 | Production desktop and web | Both passed. Desktop renderer compilation took 5 min 50 s and web compilation took 5 min 46 s. Vite reported large chunks. The desktop identity references the production merge `8759b3237`. |
