@@ -1,6 +1,6 @@
 import { structuralHash } from "@math3d/core/documentIdentity";
 
-export type Presentation = "guided" | "native" | "split";
+export type Presentation = "guided" | "full" | "native" | "split";
 type Quantity = "body:u" | "triangles:u" | "face-field:1/u" | "face-field:deg" |
   "samples:u" | "curve:t" | "function:x" | "probe:x" | "integral:x*y";
 type Operation = {

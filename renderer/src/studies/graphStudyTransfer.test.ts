@@ -10,12 +10,16 @@ test("the prepared calculus scene preserves manual objects and undoes its viewpo
   const before = adapter.commitMathInput("y=x^2");
   const prepared = runGraphStudy(settings);
   if (prepared.kind !== "function") throw Error("Expected cubic");
+  expect(prepared.integral.value).toBeCloseTo(0, 8);
+  // On [0, 1], the antiderivative t^4/4 - t^2 gives -3/4.
+  expect(prepared.area.value).toBeCloseTo(1.5, 6);
   const x = 0.375;
   const after = openCalculusScene(adapter, prepared, x);
   expect(after.source.objects[0]).toEqual(before.source.objects[0]);
   expect(after.selection.probe).toEqual({ objectId: after.selection.objectId, x, y: x ** 3 - 2 * x });
   expect(after.display.viewport).toEqual(prepared.document.display.viewport);
   expect(adapter.undo()).toMatchObject({ source: before.source, selection: before.selection, display: before.display });
+  expect(adapter.redo()).toMatchObject({ source: after.source, selection: after.selection, display: after.display });
 });
 test("the native pole comparison selects the function and withholds an undefined probe", () => {
   const adapter = new Graph2DCommandAdapter(createEmptyGraph2DDocument("pole-comparison"));

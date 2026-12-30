@@ -167,7 +167,7 @@ export function useMeshFlow(options: Options) {
     if (!source || stale || (step === "analysis" && !output)) return;
     if (!inMesh) open();
     fitToBody(null);
-    showDetails(viewer === "guided" || !!run?.split.mesh);
+    showDetails(viewer === "guided" || (run?.guides?.mesh ?? !!run?.split.mesh));
     setAnalysisPose(analysisCamera.current);
     analyze(step === "analysis");
     if (step === "analysis" && output && probe === null) inspect(output.parents.indexOf(face));
@@ -251,6 +251,7 @@ export function useMeshFlow(options: Options) {
       setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
       setViewer(pending.viewer ?? "guided");
+      showDetails(pending.geometryView !== "full" || (pending.journey?.guides?.geometry ?? !!pending.journey?.split.geometry));
       wire(pending.wireframe ?? true);
       pick(pending.face);
       expand(pending.ring);
@@ -506,7 +507,7 @@ export function useMeshFlow(options: Options) {
     if (!source || inMesh || stale) return;
     resume(false);
     fitToBody(null);
-    showDetails(viewer === "guided" || !!run?.split.mesh);
+    showDetails(viewer === "guided" || (run?.guides?.mesh ?? !!run?.split.mesh));
     if (!resuming) geometryCamera.current = options.camera.current;
     visit(true);
     options.enter();
@@ -535,7 +536,7 @@ export function useMeshFlow(options: Options) {
     resume(false);
     setAnalysisPose(analysisCamera.current);
     setPose(meshCamera.current);
-    showDetails(true);
+    showDetails(options.geometryView !== "full" || (run?.guides?.geometry ?? !!run?.split.geometry));
     toggle(true);
     if (source) options.back(source.id, geometryCamera.current, options.geometryView);
   }
@@ -949,10 +950,13 @@ function JourneyBar({ flow }: { flow: Flow }) {
   }, [run?.width]);
   React.useLayoutEffect(() => { root.current?.focus({ preventScroll: true }); }, [stage]);
   if (!run) return null;
-  const mode: Presentation = flow.split ? "split" : (inMesh ? flow.viewer : flow.geometryView) === "full" ? "native" : "guided";
+  const viewer = inMesh ? flow.viewer : flow.geometryView;
+  const mode: Presentation = flow.split ? "split" : viewer === "guided" ? "guided" : flow.details ? "full" : "native";
   const present = (next: Presentation) => {
     const owner = next === "guided" ? "guided" : "full";
-    flow.setJourney({ ...run, split: { ...run.split, [inMesh ? "mesh" : "geometry"]: next === "split" } });
+    const workspace = inMesh ? "mesh" : "geometry";
+    flow.setJourney({ ...run, split: { ...run.split, [workspace]: next === "split" },
+      guides: { ...(run.guides ?? run.split), [workspace]: next !== "native" } });
     if (inMesh) flow.setViewer(owner);
     else if (owner !== flow.geometryView) geometry?.select(owner);
     flow.showDetails(next !== "native");
@@ -969,12 +973,16 @@ function JourneyBar({ flow }: { flow: Flow }) {
     <button disabled={!canTravel(1)} onClick={() => flow.travel(1)}>Forward</button>
     <strong role="status">{flowSteps.findIndex(s => s.id === stage) + 1}/3 · {stage}{stale ? " · stale" : ""}</strong>
     <div className="flow-modes" role="group" aria-label="Journey presentation">
-      {(["guided", "native", "split"] as const).map(m =>
+      {(["guided", "full", "native", "split"] as const).map(m =>
         <button key={m} disabled={!!draft || stale} aria-pressed={mode === m} onClick={() => present(m)}>
           {m[0].toUpperCase() + m.slice(1)}
         </button>)}
     </div>
-    <button aria-expanded={flow.details} onClick={() => flow.showDetails(!flow.details)}>
+    <button aria-expanded={flow.details} onClick={() => {
+      if (mode === "guided") flow.showDetails(!flow.details);
+      else if (flow.details) present("native");
+      else present(flow.split ? "split" : "full");
+    }}>
       {flow.details ? "Focus viewer" : "Guide"}
     </button>
     <button className="flow-next" data-testid="flow-next" disabled={stale && !inMesh}

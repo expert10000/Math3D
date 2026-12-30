@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
-test("desktop restores a Native Mesh Journey to its saved source triangle in the main viewer", async () => {
+test("desktop restores the Full Mesh Journey offline and retains the exact face in Native mode", async () => {
   let app = await launchSurfaceApp();
   try {
     let page = app.page;
@@ -13,7 +13,7 @@ test("desktop restores a Native Mesh Journey to its saved source triangle in the
     await page.getByTestId("flow-next").click();
     await flow.getByLabel("Source triangle").fill("5");
     await page.getByTestId("flow-next").click();
-    await flow.getByRole("button", { name: "Native", exact: true }).click();
+    await flow.getByRole("button", { name: "Full", exact: true }).click();
     await expect(page.getByTestId("surface-primary-viewer")).toHaveAttribute("data-study-face", "7");
     await page.getByTestId("projects-toggle").click();
     const projects = page.getByTestId("project-explorer-panel");
@@ -25,9 +25,16 @@ test("desktop restores a Native Mesh Journey to its saved source triangle in the
     await app.app.close();
     app = await launchSurfaceApp({}, profile);
     page = app.page;
-    await openLastSavedProject(page);
-    await page.getByTestId("flow-next").click();
-    await expect(page.getByTestId("surface-primary-viewer")).toHaveAttribute("data-study-face", "7");
-    await expect(page.getByTestId("mesh-flow").getByRole("button", { name: "Native", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const context = page.context();
+    await context.setOffline(true);
+    try {
+      await openLastSavedProject(page);
+      await page.getByTestId("flow-next").click();
+      await expect(page.getByTestId("surface-primary-viewer")).toHaveAttribute("data-study-face", "7");
+      const restored = page.getByTestId("mesh-flow");
+      await expect(restored.getByRole("button", { name: "Full", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await restored.getByRole("button", { name: "Native", exact: true }).click();
+      await expect(page.getByTestId("surface-primary-viewer")).toHaveAttribute("data-study-face", "7");
+    } finally { await context.setOffline(false); }
   } finally { await closeSurfaceApp(app); }
 });

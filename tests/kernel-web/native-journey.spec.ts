@@ -151,16 +151,57 @@ test("Calculus Journey compares a pole without replacing the working model", asy
   const nativePlot = page.getByTestId("main-viewer").getByTestId("graph2d-plot");
   await expect(nativePlot).toBeInViewport();
   await expect(nativePlot.locator(".graph2d-probe-selected")).toBeVisible();
+  const nativeHost = await nativePlot.elementHandle();
+  await tools.getByRole("button", { name: "Full", exact: true }).click();
+  const inspection = page.getByRole("region", { name: "Calculus lesson comparison" });
+  await expect(inspection).toContainText("Probe x = 1 · f(x) = -2");
+  await tools.getByRole("button", { name: "Split", exact: true }).click();
+  const resize = inspection.getByRole("slider", { name: "Inspector width" });
+  await resize.focus();
+  await resize.press("ArrowRight");
+  await expect(resize).toHaveValue("328");
+  await expect(nativePlot).toBeInViewport();
+  expect(await nativePlot.evaluate((plot, host) => plot === host, nativeHost)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(inspection).toBeVisible();
+  await expect(resize).toBeHidden();
+  const compact = await inspection.boundingBox();
+  expect(compact && compact.x + compact.width).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tools.getByRole("button", { name: "Native", exact: true }).click();
+  await expect(inspection).toHaveCount(0);
   await tools.getByRole("button", { name: "Return to study" }).click();
   await expect(study.getByLabel("Probe x value")).toHaveValue("1");
   await expect(study.getByLabel("Integrate |f|")).toBeChecked();
   await next.click();
   await expect(study).toContainText("Integral unresolved");
+  await study.getByRole("button", { name: "Add function and inspect in Graph" }).click();
+  await tools.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(inspection).toContainText("f(x) = undefined");
+  await expect(nativePlot.locator(".graph2d-probe-selected")).toHaveCount(0);
+  await tools.getByRole("button", { name: "Return to study" }).click();
   await page.screenshot({ path: info.outputPath("pole.png") });
   await study.getByRole("navigation", { name: "Graph study steps" }).getByText("Integral").click();
   await expect(study.getByLabel("Function model")).toHaveValue("cubic");
   await expect(study.getByLabel("Probe x value")).toHaveValue("1");
   await expect(study.getByText("Absolute area", { exact: true })).toBeVisible();
+});
+
+test("reopening the unchanged calculus scene reuses its native Graph publication", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-graphs").click();
+  const legend = page.getByTestId("graph2d-series-legend").locator(".graph2d-legend-item");
+  const priorCount = await legend.count();
+  await page.getByTestId("open-module-study").click();
+  const study = page.getByTestId("module-study");
+  await study.getByText("Start calculus Journey").click();
+  const openScene = study.getByRole("button", { name: "Add function and inspect in Graph" });
+  await openScene.click();
+  await expect(legend).toHaveCount(priorCount + 1);
+  await page.getByRole("button", { name: "Return to study", exact: true }).click();
+  await openScene.click();
+  await expect(legend).toHaveCount(priorCount + 1);
 });
 
 test("A repaired tube requires explicit approval of the proposed station before reactivation", async ({ page }, info) => {

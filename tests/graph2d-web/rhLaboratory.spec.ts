@@ -170,7 +170,7 @@ test("RH-S01 and RH-S08 open native surfaces and carry exact samples through Fie
   await expect(lab.locator('canvas[aria-label^="Complex exponent surface"]')).toBeVisible();
   await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S08");
   await lab.getByRole("button", { name: "Open in Field Explorer" }).click();
-  const field = page.getByRole("region", { name: "RH sampled Field Explorer" });
+  const field = page.getByTestId("module-workspace").getByRole("region", { name: "RH sampled Field Explorer" });
   await expect(field).toBeVisible();
   await field.getByRole("combobox", { name: "Field component" }).selectOption("modulus");
   const grid = field.getByRole("img", { name: /Complex domain grid/ });

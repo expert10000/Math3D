@@ -282,11 +282,11 @@
   }
   .geometry-report-scene-pane:has(> .body-flow[data-docked="true"]) {
     box-sizing: border-box;
-    padding-left: min(320px, 40%);
+    padding-left: min(var(--journey-width, 320px), 40%);
   }
   .geometry-report-scene-pane > .body-flow[data-docked="true"] aside {
     align-self: flex-start;
-    width: min(314px, 39%);
+    width: min(var(--journey-width, 320px), 39%);
   }
 }
 @media (max-width: 1179px) {

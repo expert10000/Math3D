@@ -1,6 +1,7 @@
 import { registerJourney } from "../journeys/nativeRegistry";
-import { useMemo, useState } from "react";
-import { inspectGraph2DFunctionPoint, viewerSourceFromDocument, type Graph2DAuthoringAction, type Graph2DFunctionPointInspection } from "@math3d/core";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { inspectGraph2DFunctionPoint, viewerSourceFromDocument, type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DFunctionPointInspection } from "@math3d/core";
 import { Graph2DPlot } from "../graph2d/Graph2DPlot";
 import { Graph2DUnresolvedCoverage } from "../graph2d/Graph2DUnresolvedCoverage";
 import WorkerFactory from "../workers/graphStudyWorker.ts?worker&inline";
@@ -39,15 +40,19 @@ function limitText(limit: Graph2DFunctionPointInspection["left"]) {
   return limit.status.replaceAll("-", " ");
 }
 
-export function GraphStudy({ expression, commit, openScene, transfer, close, initialStep = 0 }: {
-  openScene: (study: Extract<GraphStudyResult, { kind: "function" }>, x: number) => void;
+export function GraphStudy({ expression, commit, openScene, isSceneCurrent, dock, transfer, close, initialStep = 0 }: {
+  openScene: (study: Extract<GraphStudyResult, { kind: "function" }>, x: number) => Graph2DDocument;
+  isSceneCurrent: (scene: Graph2DDocument) => boolean;
+  dock: HTMLElement | null;
   transfer: (action: Graph2DAuthoringAction, target: "Geometry" | "Curves") => void;
   initialStep?: number;
   expression?: string; commit: (action: Graph2DAuthoringAction) => void; close: () => void;
 }) {
   const [ordinaryStep, setStep] = useState(initialStep);
   const [lesson, setLesson] = useState<number | null>(null);
-  const [inspecting, setInspecting] = useState(false);
+  const [presentation, present] = useState<"guided" | "full" | "native" | "split">("guided");
+  const [dockWidth, setDockWidth] = useState(320);
+  const opened = useRef<{ request: GraphSettings; x: number; scene: Graph2DDocument } | null>(null);
   const comparison = lesson === 3;
   const step = lesson === null ? ordinaryStep : lesson < 2 ? 0 : 1;
   const [selectedModel, choose] = useState<FunctionExample>(expression ? "custom" : "cubic");
@@ -121,11 +126,36 @@ export function GraphStudy({ expression, commit, openScene, transfer, close, ini
       ...(fn && { tolerance: { absolute: request.tolerance } }),
     };
   } : undefined;
-  if (inspecting && lesson !== null) return <nav className="calculus-native-tools" aria-label="Calculus Journey">
-    <strong>{calculus.steps[lesson].label}</strong>
-    <button type="button" autoFocus onClick={() => setInspecting(false)}>Return to study</button>
-    <button type="button" onClick={close}>Finish Journey</button>
-  </nav>;
+  if (presentation !== "guided" && lesson !== null) {
+    const inspection = <section className="calculus-inspector" aria-label="Calculus lesson comparison"
+      style={{ "--calculus-dock-width": dockWidth + "px" } as CSSProperties}>
+      <h3>Lesson snapshot</h3>
+      <p>Probe x = {x} · f(x) = {point?.value ?? "undefined"}</p>
+      {point && <dl className="calculus-limits">
+        <div><dt>Left-hand limit</dt><dd>{limitText(point.left)}</dd></div>
+        <div><dt>Right-hand limit</dt><dd>{limitText(point.right)}</dd></div>
+      </dl>}
+      {presentation === "split" && <label>Inspector width
+        <input type="range" min={256} max={432} step={8} value={dockWidth}
+          aria-valuetext={dockWidth + " pixels"} onChange={event => setDockWidth(event.target.valueAsNumber)} />
+      </label>}
+    </section>;
+    return <>
+      <nav className="calculus-native-tools" aria-label="Calculus Journey">
+        <strong>{calculus.steps[lesson].label}</strong>
+        <button type="button" autoFocus onClick={() => present("guided")}>Return to study</button>
+        <div className="calculus-modes" role="group" aria-label="Graph Journey presentation">
+          {(["full", "native", "split"] as const).map(mode => <button key={mode} type="button"
+            aria-pressed={presentation === mode} onClick={() => present(mode)}>
+            {mode[0].toUpperCase() + mode.slice(1)}
+          </button>)}
+        </div>
+        <button type="button" onClick={close}>Finish Journey</button>
+      </nav>
+      {presentation === "full" && inspection}
+      {presentation === "split" && dock && createPortal(inspection, dock)}
+    </>;
+  }
   return <StudyDialog module="Graph" title={lesson === null ? "Functions and dynamics" : "Calculus Journey"}
     steps={lesson === null ? steps : calculus.steps.map(s => s.label)}
     index={lesson ?? step} change={lesson === null ? setStep : setLesson}
@@ -136,7 +166,12 @@ export function GraphStudy({ expression, commit, openScene, transfer, close, ini
       }}>{lesson === null ? "Start calculus Journey" : "Return to Graph study"}</button>
       {lesson !== null && <button type="button" disabled={!fn} onClick={() => {
         if (!fn) return;
-        try { openScene(fn, x); setInspecting(true); } catch (reason) { setError((reason as Error).message); }
+        try {
+          const previous = opened.current;
+          if (!previous || previous.request !== request || previous.x !== x || !isSceneCurrent(previous.scene))
+            opened.current = { request, x, scene: openScene(fn, x) };
+          present("native");
+        } catch (reason) { setError((reason as Error).message); }
       }}>Add function and inspect in Graph</button>}
       {dynamic ? <>
         <label>System<select value={model} onChange={e => dynamics(e.target.value as typeof model)}>

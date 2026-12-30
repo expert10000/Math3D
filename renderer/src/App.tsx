@@ -1,6 +1,7 @@
 import {captureDraft} from "./studies/studyDraft";
 import type {FlowRecord} from "./studies/meshFlowProject";
 import { prepareSweepJourney } from "./journeys/nativeSweep";
+import { scienceJourneyHosts } from "./journeys/nativeScience";
 import { SweepJourneyBar } from "./studies/SweepJourneyBar";
 import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
 import {handoff as studyHandoff, meshFingerprint} from "./studies/meshHandoff";
@@ -12024,6 +12025,7 @@ const resolveBlockPorts = (block: WorkbookBlock): { inputs: WorkbookPort[]; outp
 const MeshStudy = React.lazy(() => import("./studies/MeshStudy").then(m => ({ default: m.MeshStudy })));
 const GraphStudy = React.lazy(() => import("./studies/GraphStudy").then(m => ({ default: m.GraphStudy })));
 const RHStudy = React.lazy(() => import("./studies/RHStudy"));
+const RHJourneyField = React.lazy(() => import("./studies/RHFieldExplorer").then(m => ({ default: m.RHFieldExplorer })));
 const CurvesStudy = React.lazy(() => import("./studies/CurvesStudy").then(m => ({ default: m.CurvesStudy })));
 const LazySurfacesLeftPanel = React.lazy(() => import("./surfacePanels").then(module => ({ default: module.SurfacesLeftPanel })));
 const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = props => <React.Suspense fallback={<div role="status">Loading surface controls…</div>}><LazySurfacesLeftPanel {...props} /></React.Suspense>;
@@ -81812,6 +81814,18 @@ case "mobius":
     source: string; id: number; returnToStudy: () => void;
   }>();
   const [rhField, setRHField] = useState<RHFieldHandoff>();
+  const rhJourneyReturn = useRef<{ mode: typeof mode; kernelHome: typeof kernelHome } | null>(null);
+  const closeRHField = () => {
+    setRHField(undefined);
+    const prior = rhJourneyReturn.current;
+    rhJourneyReturn.current = null;
+    if (prior) { setMode(prior.mode); setKernelHome(prior.kernelHome); }
+  };
+  useEffect(() => {
+    if (mode === "graphs" || !rhField) return;
+    rhJourneyReturn.current = null;
+    setRHField(undefined);
+  }, [mode, rhField]);
   useEffect(() => {
     if (kernelHome !== "kernel-lab") setNotebookProfile(undefined);
   }, [kernelHome]);
@@ -83332,6 +83346,7 @@ case "mobius":
   };
   const lastGeometryView=useRef<"guided"|"full">("guided");
   const [moduleStudy, setModuleStudy] = useState<StudyModule | null>(null);
+  const [graphJourneyDock, setGraphJourneyDock] = useState<HTMLDivElement | null>(null);
   // Station moves belong to the modal until it transfers control to a workspace.
   const pendingGuidedCurveProbe = useRef<{ value: number; source: string; incoming: number } | null>(null);
   const commitGuidedCurveProbe = () => {
@@ -83584,9 +83599,20 @@ case "mobius":
       }
       return;
     }
-    if(!meshFlow.input && !sweepRun)return;
-    if(!studySlot.current){
-      const scope=workspaceScope();
+    const activeSweep = fullStudy ? null : sweepRun;
+    const input = meshFlow.input;
+    const sceneKey = activeSweep ?? input;
+    if (!sceneKey) return;
+    const scope = studySlot.current ?? workspaceScope();
+    const prepare = () => {
+      if (activeSweep) return { mesh: activeSweep.mesh, adapter: activeSweep.adapter };
+      if (!input) throw Error("The Journey mesh is unavailable.");
+      const mesh = cloneSurfaceMeshData(meshFlow.draft ?? input.mesh, input.name);
+      mesh.source = { kind: "detachedMesh", fromLabel: input.name };
+      return { mesh, adapter: MeshDocumentAdapter.fromMesh(mesh) };
+    };
+    const borrowSlot = () => {
+      if (studySlot.current) return;
       studySlot.current=scope;
       priorMeshAdapter.current=meshDocumentAdapterRef.current;
       const {swap}=scope;
@@ -83621,7 +83647,7 @@ case "mobius":
       swap(surfaceMeshTopologyFeedback,setSurfaceMeshTopologyFeedback,null);
       swap(linkedMeshModifiers,setLinkedMeshModifiers,[]);
       swap(linkedModifierResults,setLinkedModifierResults,[]);
-      swap(surfaceMeshTopologyFaceIndex,setSurfaceMeshTopologyFaceIndex,sweepRun ? 0 : meshFlow.selected);
+      swap(surfaceMeshTopologyFaceIndex,setSurfaceMeshTopologyFaceIndex,activeSweep ? 0 : meshFlow.selected);
       swap(surfaceMeshTopologyPickMode,setSurfaceMeshTopologyPickMode,"face");
       swap(surfaceMeshTopologySelectionCleared,setSurfaceMeshTopologySelectionCleared,false);
       swap(surfaceMeshInspectPick,setSurfaceMeshInspectPick,null);
@@ -83650,30 +83676,35 @@ case "mobius":
       swap(surfaceMeshAnalysisHandoff,setSurfaceMeshAnalysisHandoff,null);
       swap(activeDockLayout,v=>updateActiveDockLayout(()=>v),
         {...activeDockLayout,leftCollapsed:false,rightCollapsed:false,viewerMaximized:false});
+    };
+    try {
+      scope.install(sceneKey, prepare, ({ mesh, adapter }) => {
+        const document = adapter.document();
+        const dataset = toMeshDataset(mesh);
+        borrowSlot();
+        meshDocumentAdapterRef.current = adapter;
+        meshDocumentSourceRef.current = { mesh, document };
+        setMeshKernelDocument(document);
+        setMeshDatasetState(dataset);
+        if (!activeSweep) {
+          setSurfaceMeshTopologyFaceIndex(meshFlow.selected);
+          if (meshFlow.draft) meshFlow.setDraft(null);
+        }
+        setStudyMounted(true);
+        setStudyError("");
+      });
+    } catch (error) {
+      let message = error instanceof Error ? error.message : String(error);
+      try { scope.restore(); } catch (rollback) {
+        message += " " + (rollback instanceof Error ? rollback.message : String(rollback));
+      }
+      studySlot.current = null;
+      priorMeshAdapter.current = null;
+      setStudyMounted(false);
+      setStudyError(message);
+      if (activeSweep) finishSweep();
+      else { meshFlow.setViewer("guided"); meshFlow.showDetails(true); }
     }
-    if (sweepRun) {
-      const { adapter, mesh } = sweepRun;
-      const document = adapter.document();
-      meshDocumentAdapterRef.current = adapter;
-      meshDocumentSourceRef.current = {mesh, document};
-      setMeshKernelDocument(document);
-      setMeshDatasetState(toMeshDataset(mesh));
-      setStudyMounted(true);
-      return;
-    }
-    if (!meshFlow.input) return;
-    const {mesh,name}=meshFlow.input;
-    const copy=cloneSurfaceMeshData(meshFlow.draft??mesh,name);
-    if(meshFlow.draft)meshFlow.setDraft(null);
-    copy.source={kind:"detachedMesh",fromLabel:name};
-    const adapter=MeshDocumentAdapter.fromMesh(copy);
-    meshDocumentAdapterRef.current=adapter;
-    const document=adapter.document();
-    meshDocumentSourceRef.current={mesh:copy,document};
-    setMeshKernelDocument(document);
-    setMeshDatasetState(toMeshDataset(copy));
-    setSurfaceMeshTopologyFaceIndex(meshFlow.selected);
-    setStudyMounted(true);
   },[fullStudy,meshFlow.input,lendingSweep,sweepRun]);
   const exactSweep = sweepRun && studyMounted && exactActiveMesh === sweepRun.mesh &&
     meshDocumentAdapterRef.current === sweepRun.adapter && !retainedFullMesh ? sweepRun.mesh : null;
@@ -85616,8 +85647,9 @@ case "mobius":
     if (module === "vector3d") {
       const entry = restored?.workspace.entries.find(item => item.module === "vector3d" && item.expected.id === id);
       if (!entry || entry.checkpoint.format !== "math3d.vector-field3d-document") return false;
-      setVectorField3DDocument(entry.checkpoint);
-      setVectorField3DOpenRequest({ document: entry.checkpoint, token: ++vectorField3DRequestSerial.current });
+      const field = scienceJourneyHosts.fieldExplorer(entry.checkpoint);
+      setVectorField3DDocument(field);
+      setVectorField3DOpenRequest({ document: field, token: ++vectorField3DRequestSerial.current });
       setMode("graphs"); return true;
     }
     if (module === "vector2d") {
@@ -86471,7 +86503,9 @@ case "mobius":
     setProjectsOpen(false);
     showMeshStudy(0);
   } : undefined;
-  const hasSavedDocumentViewport = (Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView);
+  const rhFieldActive = mode === "graphs" && !!rhField;
+  const hasSavedDocumentViewport = !rhFieldActive &&
+    ((Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView));
   const catenoidJourneyProject = activeNotebookProjectRef.current;
   const catenoidJourneySurfaceActive = Boolean(activeProjectDocumentId && catenoidJourneyProject &&
     clearedCatenoidJourneyId !== catenoidJourneyProject.identity.id &&
@@ -91943,12 +91977,6 @@ case "mobius":
       <KernelLabWorkspace bar={barRequest} closeBar={()=>setBarRequest(null)} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
         notebookProgram={rhNotebookProgram}
-        rhField={rhField ? { delivery: rhField, close: () => setRHField(undefined), returnToStudy: state => {
-          setRHField(undefined);
-          setKernelHome(null);
-          setRHInitialManifest(createRHManifest(state, rhField.manifest.preset, rhField.manifest.external));
-          setRHStudyOpen(true);
-        } } : undefined}
         profile={notebookProfile} downloadProfile={profile => downloadTextFile(JSON.stringify(profile, null, 2),
           "linked-study-profile.json", "application/json")}
           geometry={{
@@ -92482,9 +92510,12 @@ case "mobius":
         <RHStudy id="RH-S01" initialManifest={rhInitialManifest} close={() => setRHStudyOpen(false)}
           saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={openRHStudyHandoff}
           fieldExplorer={delivery => {
-            setRHField(delivery);
+            try { setRHField(scienceJourneyHosts.rhLaboratory(delivery)); }
+            catch (error) { setStudyError((error as Error).message); return; }
+            rhJourneyReturn.current = { mode, kernelHome };
             setRHStudyOpen(false);
-            openKernelHome("kernel-lab");
+            setKernelHome(null);
+            setMode("graphs");
           }}
           contour={delivery => {
             const expression = delivery.state.field.expression;
@@ -92540,7 +92571,13 @@ case "mobius":
           saveStudyGeometry({ ...preview, source: surfaceMeshData.source });
         }} />}
       {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
-        openScene={(study, x) => setGraph2dDocument(openCalculusScene(graph2dAdapterRef.current!, study, x))}
+        dock={graphJourneyDock}
+        isSceneCurrent={scene => graph2dDocument === scene}
+        openScene={(study, x) => {
+          const scene = openCalculusScene(graph2dAdapterRef.current!, study, x);
+          setGraph2dDocument(scene);
+          return scene;
+        }}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
         transfer={(action, target) => {
           const adapter = graph2dAdapterRef.current!;
@@ -92739,6 +92776,7 @@ case "mobius":
             : null),
         }}
       >
+        {studyError && <p role="alert">{studyError} <button type="button" onClick={() => setStudyError("")}>Dismiss</button></p>}
         {inSweep && sweepRun && studyMounted && <SweepJourneyBar route={sweepRun.route} mesh={exactSweep}
           definition={activeCanonicalCurveDefinition} face={surfaceMeshTopologyFaceIndex}
           select={setSurfaceMeshTopologyFaceIndex} publish={publishStudyProfile}
@@ -92750,7 +92788,7 @@ case "mobius":
           source={fraction => { finishSweep(); setLinkedCurveProbe(fraction, "plot"); setCurveWorkspaceTab("analysis"); }} />}
         {fullStudy&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
           error:studyError||studyDraft?.error||"",faces:surfaceMeshData?surfaceMeshTriangleCount(surfaceMeshData):0}}/>}
-        {additionalActiveId && !savedSurfaceModuleActive ? null : activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
+        {!rhFieldActive && additionalActiveId && !savedSurfaceModuleActive ? null : !rhFieldActive && activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
           promotion={activeGraph2DTarget} source={graph2dDocument}
           onEdit={acceptGraph2DPromotion} onClose={() => setActiveGraph2DTargetId(null)}
           onRegenerate={(action) => regenerateGraph2DTarget(activeGraph2DTarget.document.identity.id, action)}
@@ -100961,7 +100999,18 @@ case "mobius":
             )}
           </div>
         ) : mode === "graphs" ? (
-          <GraphsWorkspace key={graph2dDocument.identity.id} dockLayout={activeDockLayout} document={graph2dDocument} project={activeNotebookProjectRef.current} analysisRequest={projectGraphAnalysisRequest}
+          <div className="graph-journey-layout">
+            {rhField && <div className="rh-journey-field">
+              <React.Suspense fallback={<div role="status">Loading sampled field…</div>}>
+                <RHJourneyField delivery={rhField} close={closeRHField} returnToStudy={state => {
+                  setRHInitialManifest(createRHManifest(state, rhField.manifest.preset, rhField.manifest.external));
+                  closeRHField();
+                  setRHStudyOpen(true);
+                }} />
+              </React.Suspense>
+            </div>}
+            <div className="graph-journey-main" hidden={!!rhField}>
+            <GraphsWorkspace key={graph2dDocument.identity.id} dockLayout={activeDockLayout} document={graph2dDocument} project={activeNotebookProjectRef.current} analysisRequest={projectGraphAnalysisRequest}
             onSaveReport={report => {
               const base = activeNotebookProjectRef.current ?? createGraphReportProject(createGraph2DWorkspaceProject(graph2dDocument), {
                 stableKey: crypto.randomUUID(), title: `${graph2dDocument.metadata.title} Project`.slice(0, 160) });
@@ -101420,6 +101469,9 @@ case "mobius":
             onConstructionBatchCommit={commitGraph2DConstructions}
             onSelectionCommit={commitGraph2DSelection}
             onUndo={undoGraph2DViewport} onRedo={redoGraph2DViewport} />
+            </div>
+            {moduleStudy === "Graph" && <div className="graph-journey-dock" ref={setGraphJourneyDock} />}
+          </div>
         ) : mode === "curves" ? (
           <div className="curve-workspace" style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "row", alignItems: "stretch" }}>
             <div style={{ ...styles.panelLeft, width: leftWidth, display: activeDockLayout.leftCollapsed || activeDockLayout.viewerMaximized ? "none" : undefined }}>
