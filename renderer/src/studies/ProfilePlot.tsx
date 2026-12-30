@@ -22,7 +22,8 @@ function geometry({ x, series }: StudyProfile) {
     let move = true, path = "";
     line.values.forEach((value, i) => {
       if (value === null || !Number.isFinite(value)) { move = true; return; }
-      path += (move ? "M" : "L") + px(x[i]).toFixed(2) + " " + py(value).toFixed(2);
+      if (!move && line.step) path += "H" + px(x[i]).toFixed(2) + "V" + py(value).toFixed(2);
+      else path += (move ? "M" : "L") + px(x[i]).toFixed(2) + " " + py(value).toFixed(2);
       if (move) path += "h0";
       move = !!line.pointsOnly;
     });

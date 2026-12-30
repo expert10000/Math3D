@@ -115,11 +115,21 @@ export function CommandBar({
   );
 }
 
-export function NotebookPrograms({ workspace, geometry }: { workspace: Workspace; geometry?: SceneOwner }) {
+export function NotebookPrograms({ workspace, geometry, seed }: {
+  workspace: Workspace; geometry?: SceneOwner; seed?: { source: string; id: number; returnToStudy: () => void };
+}) {
   const [count, setCount] = useState(1);
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (seed && details.current) details.current.open = true;
+  }, [seed]);
   return (
-    <details>
+    <details ref={details}>
       <summary>Session command cells</summary>
+      {seed && <>
+        <NativeCommandCell key={seed.id} compact="RH Laboratory command" initial={seed.source} workspace={workspace} origin="notebook" />
+        <button type="button" onClick={seed.returnToStudy}>Return to RH Laboratory</button>
+      </>}
       {Array.from({ length: count }, (_, i) => (
         <NativeCommandCell
           key={i}

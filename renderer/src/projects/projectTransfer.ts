@@ -78,7 +78,8 @@ export const inspectProjectCompatibility = (project: Math3DProject, options: Pro
     const available = !!bytes || (item.kind === "graph-point-table" && (options.tableAvailable?.(item.reference as Graph2DPointTableReference) ?? false));
     add({ id: item.id, kind: item.kind, checksum: item.checksum, byteLength: bytes?.length ?? (item.kind === "volume-payload" ? (item.reference as { byteLength: number }).byteLength : null), requiredForSource: item.required }, available);
   }
-  if (!canonical.workspace.entries.length) reasons.push("The project has no documents to open.");
+  if (!canonical.workspace.entries.length && !canonical.workspace.rhLaboratory)
+    reasons.push("The project has no documents to open.");
   const capturedCurves = capturedCurveSources(canonical.workspace);
   const documents = canonical.workspace.entries.map((entry) => {
     let editable = entry.module === "graph2d" || entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field";

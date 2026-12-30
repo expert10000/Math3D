@@ -6,9 +6,10 @@ import "./studyDialog.css";
 
 export type StudyModule = "Mesh" | "Graph" | "Curves";
 export const BrowseStudies = createContext<(() => void) | null>(null);
-export function StudyDialog({ module, title, steps, index, change, close, controls, children, report, evidence, hint }: {
+export function StudyDialog({ module, title, steps, index, change, close, controls, children, report, evidence, hint, full, toggleView }: {
   module: StudyModule; title: string; steps: string[]; index: number; change: (index: number) => void;
   close: () => void; controls: ReactNode; children: ReactNode; report?: object; evidence?: () => GuidedStudyEvidence; hint: string;
+  full?: boolean; toggleView?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const browse = useContext(BrowseStudies);
@@ -28,6 +29,7 @@ export function StudyDialog({ module, title, steps, index, change, close, contro
     setFocus(false);
   }, [index]);
   const last = index === steps.length - 1;
+  const continueInWorkspace = toggleView ?? close;
   return (
     <dialog ref={ref} className="module-study" data-testid="module-study" data-focus={focus}
       aria-labelledby="study-title" onCancel={e => { e.preventDefault(); close(); }}
@@ -49,31 +51,32 @@ export function StudyDialog({ module, title, steps, index, change, close, contro
               setExportError("");
             } catch (error) { setExportError((error as Error).message); }
           }}>Export report</button>}
-          <button type="button" data-testid="study-full-workspace" onClick={close}>Full workspace</button>
+          <button type="button" data-testid="study-full-workspace" onClick={continueInWorkspace}>{full ? "Guided" : "Full workspace"}</button>
+          {toggleView && <button type="button" onClick={close}>Close study</button>}
         </div>
       </header>
-      <GeometryView.Provider value={null}>
+      {!full && <GeometryView.Provider value={null}>
         <Strip title={steps[index]} steps={steps} index={index} action={last ? "Full workspace" : "Next · " + steps[index + 1]}
-          go={last ? close : () => change(index + 1)} back={change} hint={hint} />
-      </GeometryView.Provider>
+          go={last ? continueInWorkspace : () => change(index + 1)} back={change} hint={hint} />
+      </GeometryView.Provider>}
       <div className="study-body" ref={content}>
         <aside hidden={focus}>
-          <nav aria-label={module + " study steps"}>
+          {!full && <nav aria-label={module + " study steps"}>
             {steps.map((step, i) => <button type="button" key={step} aria-current={i === index ? "step" : undefined}
               onClick={() => change(i)}><b>{i + 1}</b>{step}</button>)}
-          </nav>
+          </nav>}
           <p>{hint}</p>
           {controls}
         </aside>
         <section aria-label={steps[index]} className="study-results">
           {exportError && <p role="alert">{exportError}</p>}
           {children}
-          <div className="study-actions study-footer">
+          {!full && <div className="study-actions study-footer">
             {index > 0 && <button type="button" onClick={() => change(index - 1)}>← {steps[index - 1]}</button>}
-            <button type="button" className="primary" onClick={last ? close : () => change(index + 1)}>
+            <button type="button" className="primary" onClick={last ? continueInWorkspace : () => change(index + 1)}>
               {last ? "Continue in workspace" : "Continue to " + steps[index + 1]} →
             </button>
-          </div>
+          </div>}
         </section>
       </div>
     </dialog>

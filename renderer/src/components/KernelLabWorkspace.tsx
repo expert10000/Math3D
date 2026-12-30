@@ -18,15 +18,19 @@ import {readLab, type LabInput} from "../kernel/kernelLab";
 import type { LinkedProfileEvidence } from "../studies/studyProfile";
 import { MAX_PROFILE_EVIDENCE_BYTES, readProfileEvidence } from "../studies/profileEvidenceArchive";
 import { GuidedReportArchive } from "../studies/GuidedReportArchive";
+import { RHFieldExplorer, type RHFieldHandoff } from "../studies/RHFieldExplorer";
+import type { RHStudyState } from "@math3d/core";
 import "./KernelLabWorkspace.css";
 
 const views = ["Calculate", "Studies", "Fields", "Quantum", "Spectral", "Density", "Commands", "Notebook", "History"] as const;
 type View = typeof views[number];
 type Props = ComponentProps<typeof KernelLab> & {bar?:BarRequest|null;closeBar?:()=>void;geometry?:ComponentProps<typeof NativeCommandCell>["geometry"];onSolids?:OpenSolids;onCommandSurface?:OpenCommandSurface;onCommandCurve?:import("./SpaceCurveView").CurveTarget;active:boolean;architecture:boolean;initialView?:"Calculate"|"Spectral"|"Density";
   profile?: LinkedProfileEvidence; downloadProfile?: (evidence: LinkedProfileEvidence) => void;
+  notebookProgram?: NonNullable<ComponentProps<typeof NotebookPrograms>["seed"]>;
+  rhField?: { delivery: RHFieldHandoff; returnToStudy: (state: RHStudyState) => void; close: () => void };
   openHome:(target:"architecture"|"kernel-lab")=>void;onExit:()=>void};
 
-export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, onCommandCurve, profile, downloadProfile, initialView="Calculate", ...targets}: Props) {
+export function KernelLabWorkspace({active, architecture, bar, closeBar, openHome, onExit, geometry, onSolids, onCommandSurface, onCommandCurve, profile, downloadProfile, notebookProgram, rhField, initialView="Calculate", ...targets}: Props) {
   const workspace=useCommandWorkspace();
   const [view, setView] = useState<View>(initialView);
   const [density,setDensity]=useState<{seed?:DensitySeed;id:number}>();
@@ -50,10 +54,11 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     }
   }, [active,architecture]);
   useEffect(() => {
-    if (!profile) return;
+    if (!profile && !notebookProgram) return;
     setNotebook(true);
     setView("Notebook");
-  }, [profile]);
+  }, [profile, notebookProgram]);
+  useEffect(() => { if (rhField) setView("Fields"); }, [rhField?.delivery]);
   if (!bar && !active && !visited && !architecture && !explored) return null;
   function select(next: View) {
     if (next === "Density") visitDensity(true);
@@ -94,7 +99,11 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
     </header>
     <div hidden={view!=="Calculate"}><KernelLab {...targets} example={example} separateStudies onCell={input=>{setDraft({...input});select("Notebook");}}/></div>
     <div hidden={view!=="Studies"}><LabStudies/></div>
-    <div hidden={view!=="Fields"}><FieldExplorerLab active={active&&view==="Fields"}/></div>
+    <div hidden={view!=="Fields"}>
+      <div hidden={!!rhField}><FieldExplorerLab active={active&&view==="Fields"&&!rhField}/></div>
+      {rhField && active && view === "Fields" && <RHFieldExplorer
+        key={rhField.delivery.grid.revision} {...rhField} />}
+    </div>
     <div hidden={view!=="Quantum"}><QuantumLab/></div>
     <div hidden={view!=="Spectral"}><SpectralLab key={xxExample} reference={xxExample>0} onInspect={seed=>{
       setDensity(previous=>({seed,id:(previous?.id??0)+1}));select("Density");
@@ -119,7 +128,7 @@ export function KernelLabWorkspace({active, architecture, bar, closeBar, openHom
       {profile && <NotebookProfile profile={profile} download={downloadProfile} onExit={onExit}/>}
       {importedProfile && <NotebookProfile profile={importedProfile} download={downloadProfile}/>}
       <GuidedReportArchive/>
-      <details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
+      <details><summary>Scientific experiments</summary>{active&&view==="Notebook"&&<ExperimentNotebook/>}</details><details><summary>Sections and continuation</summary>{active&&view==="Notebook"&&<SectionLab/>}</details><NotebookPrograms geometry={geometry} workspace={workspace} seed={notebookProgram}/><MathNotebook onCurve={onCommandCurve} draft={draft} onWorkbook={targets.onWorkbook}/></div>}
     {view==="History" && <RecentStudies/>}
   </section>}
   </>;

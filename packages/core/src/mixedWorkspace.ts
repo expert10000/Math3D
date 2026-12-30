@@ -26,6 +26,7 @@ import { normalizeTemporalFieldSourceDocument, type TemporalFieldSourceDocument 
 import { normalizeQuantumStudyDocument, type QuantumStudyDocument } from "./quantumStudyDocument";
 import { normalizeStudyRecordV1, type StudyRecordV1 } from "./studyRecord";
 import { parseCurveWorkspaceAttachment, type CurveWorkspaceAttachment } from "./curveWorkspaceAttachment";
+import { readRHManifest, type RHManifest } from "./rhManifest";
 
 export const MIXED_WORKSPACE_FORMAT = "math3d.mixed-workspace" as const;
 export const MIXED_WORKSPACE_SCHEMA_VERSION = 1 as const;
@@ -68,6 +69,7 @@ export type MixedWorkspaceDocument = Readonly<{
   quantumStudies?: readonly QuantumStudyDocument[];
   studies?: readonly StudyRecordV1[];
   curveWorkspace?: CurveWorkspaceAttachment;
+  rhLaboratory?: RHManifest;
 }>;
 export type MixedWorkspaceReplayAdapter = (entry: MixedWorkspaceEntry) => KernelWorkspaceDocument;
 export type MixedWorkspaceReplayAdapters = Partial<Record<KernelWorkspaceModule, MixedWorkspaceReplayAdapter>>;
@@ -102,7 +104,7 @@ const identityEquals = (left: DocumentIdentity, right: DocumentIdentity): boolea
 
 export const normalizeMixedWorkspaceDocument = (value: unknown): ValidationResult<MixedWorkspaceDocument> => {
   const errors: string[] = [];
-  if (!record(value) || !exact(value, ["format", "schemaVersion", "entries", "activeDocumentIds", "results", "artifacts", "relations", "committedSelection", "constructions"], ["scientificScenes", "scientificSelections", "derivedFields", "timeSources", "quantumStudies", "studies", "curveWorkspace"]) ||
+  if (!record(value) || !exact(value, ["format", "schemaVersion", "entries", "activeDocumentIds", "results", "artifacts", "relations", "committedSelection", "constructions"], ["scientificScenes", "scientificSelections", "derivedFields", "timeSources", "quantumStudies", "studies", "curveWorkspace", "rhLaboratory"]) ||
       value.format !== MIXED_WORKSPACE_FORMAT || value.schemaVersion !== MIXED_WORKSPACE_SCHEMA_VERSION) return { ok: false, errors: ["Invalid mixed workspace envelope."] };
   if (!Array.isArray(value.entries) || value.entries.length > 512) errors.push("Invalid mixed workspace entries.");
   const entries: MixedWorkspaceEntry[] = [];
@@ -294,6 +296,8 @@ export const normalizeMixedWorkspaceDocument = (value: unknown): ValidationResul
   let curveWorkspace: CurveWorkspaceAttachment | undefined;
   try { if (value.curveWorkspace !== undefined) curveWorkspace = parseCurveWorkspaceAttachment(value.curveWorkspace); }
   catch (error) { errors.push(String((error as Error).message ?? error)); }
+  const rhLaboratory = value.rhLaboratory === undefined ? undefined : readRHManifest(value.rhLaboratory);
+  if (rhLaboratory === null) errors.push("Invalid RH Laboratory Project attachment.");
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: jsonClone({ ...value, entries, results, artifacts, relations,
     ...(value.timeSources === undefined ? {} : { timeSources }),
@@ -301,7 +305,8 @@ export const normalizeMixedWorkspaceDocument = (value: unknown): ValidationResul
     ...(value.derivedFields === undefined ? {} : { derivedFields }),
     ...(value.scientificSelections === undefined ? {} : { scientificSelections }),
     ...(value.studies === undefined ? {} : { studies }),
-    ...(curveWorkspace === undefined ? {} : { curveWorkspace }) }) as unknown as MixedWorkspaceDocument };
+    ...(curveWorkspace === undefined ? {} : { curveWorkspace }),
+    ...(rhLaboratory ? { rhLaboratory } : {}) }) as unknown as MixedWorkspaceDocument };
 };
 
 export const createMixedWorkspaceDocument = (input: Omit<MixedWorkspaceDocument, "format" | "schemaVersion">): MixedWorkspaceDocument => {

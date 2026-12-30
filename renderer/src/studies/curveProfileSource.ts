@@ -26,7 +26,8 @@ export function resolveCurveStudySource(link: Pick<ProfileLink, "sourceId" | "so
   const { points, settings } = definition.source;
   const dependency = definition.dependencies[0];
   if (!points || points.length < 2 || points.some(p => p.length !== 3 || !p.every(Number.isFinite)) ||
-      !dependency || dependency.module === "curves" || typeof settings?.curveLength !== "number" ||
+      !dependency || (dependency.module === "curves" && dependency.relation !== "rh-discrete-n") ||
+      typeof settings?.curveLength !== "number" ||
       typeof settings.area !== "number" || typeof settings.createdAt !== "number" ||
       typeof settings.segmentCount !== "number") return null;
   return { kind: "section", definition, section: {

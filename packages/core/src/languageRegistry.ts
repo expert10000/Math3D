@@ -13,12 +13,14 @@ import { runGraphCommand } from "./nativeGraphCommands";
 import { runSolidCommand } from "./nativeSolidCommands";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { runNumericCommand } from "./nativeNumericCommands";
+import { rhStudyCommand, rhStudyCommands } from "./languageRHStudy";
 
 export const isSolidComposite = (source: string) =>
   /\b(Graphics3D|Sphere|Cuboid|Cylinder|Cone|Tube)\s*\[/.test(source);
 export const commandHandlers = Object.freeze({
   science: scienceCommand,
   surfaceStudy,
+  rhStudy: rhStudyCommand,
   symbolic: runSymbolicCommand,
   numeric: runNumericCommand,
   graph: runGraphCommand,
@@ -64,6 +66,7 @@ function bind(names: string, ...spec: Spec) {
 }
 for (const [head, [, , arity]] of scienceCommands) bind(head, "science", arity);
 for (const [head, [, , arity]] of studyCommands) bind(head, "surfaceStudy", arity);
+for (const [head, [, , arity]] of rhStudyCommands) bind(head, "rhStudy", arity);
 bind("Abs Exp Log Length Range", "numeric", 1);
 bind("Plus Times Power", "numeric", 2);
 bind("Rational", "symbolic", 2);
@@ -270,6 +273,12 @@ function descriptor(head: string, spec?: Spec): LanguageCommandDescriptor {
       example: head+"["+scienceCommands.get(head)![1]+"]",
       domain: scienceCommands.get(head)![3],
       exactness: scienceCommands.get(head)![3].startsWith("Exact") ? "exact" : "binary64",
+    } : {}),
+    ...(rhStudyCommands.has(head) ? {
+      syntax: head + "[" + rhStudyCommands.get(head)![0] + "]",
+      example: head + "[" + rhStudyCommands.get(head)![1] + "]",
+      domain: "Bounded real and complex analysis study inputs",
+      exactness: "binary64, with exact real exponent classification",
     } : {}),
     ...(studyCommands.has(head)
       ? {

@@ -1,0 +1,25 @@
+.module-study:has(.rh-equation) {
+  --rh-border: color-mix(in srgb, currentColor 20%, transparent);
+}
+.rh-equation { font-size: 1.65rem; margin: 0 0 0.6rem; }
+.rh-literal, .rh-report, .rh-table { display: grid; gap: 0.45rem; }
+.module-study:has(.rh-equation) aside > label, .rh-literal label { display: grid; gap: 0.2rem; }
+.module-study:has(.rh-equation) aside input:not([type="checkbox"]), .module-study:has(.rh-equation) select {
+  width: 100%; box-sizing: border-box;
+}
+.rh-presets, .rh-charts { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.rh-charts > figure { flex: 1 1 17rem; margin: 0; min-width: 0; }
+.rh-plane svg { display: block; width: min(100%, 22rem); margin: auto; }
+.rh-plane text { fill: currentColor; font-size: 13px; }
+.rh-plane circle { cursor: pointer; }
+.rh-table { overflow-x: auto; }
+.rh-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.rh-table caption { text-align: left; font-weight: 600; }
+.rh-table td, .rh-table th { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--rh-border); }
+.rh-table button[aria-pressed="true"], .rh-presets button[aria-pressed="true"] { outline: 2px solid #3884cf; }
+.rh-report { overflow-wrap: anywhere; }
+.rh-domain { display: grid; gap: .35rem; margin: 0; }
+.rh-domain-image { position: relative; width: min(100%, 38rem); }
+.rh-domain-image canvas { display: block; width: 100%; aspect-ratio: 1.4; image-rendering: pixelated; cursor: crosshair; }
+.rh-domain-image svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rh-domain-marker { pointer-events: auto; cursor: pointer; }
