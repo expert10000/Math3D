@@ -97,6 +97,19 @@ Catalog v1 has 89 proposed fixtures for 80 heads. A binding indicates subset sup
 | native.v1.M3DRefine | M3DRefine[surface,side] | surfaceStudy | — |  | executable example |
 | native.v1.M3DMeshQuality | M3DMeshQuality[surface,side] | surfaceStudy | — |  | executable example |
 | native.v1.M3DReport | M3DReport[surface] | surfaceStudy | — |  | executable example |
+| native.v1.M3DRealPower | M3DRealPower[a,b] | rhStudy | — |  | executable example |
+| native.v1.M3DComplexPower | M3DComplexPower[{a,b},{x,y},k] | rhStudy | — |  | executable example |
+| native.v1.M3DDirichletTerm | M3DDirichletTerm[n,{sigma,t}] | rhStudy | — |  | executable example |
+| native.v1.M3DDirichletPartialSum | M3DDirichletPartialSum[n,{sigma,t}] | rhStudy | — |  | executable example |
+| native.v1.M3DDirichletTail | M3DDirichletTail[n,{sigma,t},tolerance,budget] | rhStudy | — |  | executable example |
+| native.v1.M3DDirichletEta | M3DDirichletEta[{sigma,t},n] | rhStudy | — |  | executable example |
+| native.v1.M3DZeta | M3DZeta[{sigma,t},budget] | rhStudy | — |  | executable example |
+| native.v1.M3DComplexSample | M3DComplexSample[expression,{re,im}] | rhStudy | — |  | executable example |
+| native.v1.M3DHardyZ | M3DHardyZ[t,budget] | rhStudy | — |  | executable example |
+| native.v1.M3DZetaZeroCandidate | M3DZetaZeroCandidate[lo,hi,intervals,budget] | rhStudy | — |  | executable example |
+| native.v1.M3DEulerProduct | M3DEulerProduct[{sigma,t},cutoff,selectedPrime] | rhStudy | — |  | executable example |
+| native.v1.M3DZetaSymmetry | M3DZetaSymmetry[{sigma,t},budget] | rhStudy | — |  | executable example |
+| native.v1.M3DPrimeChebyshev | M3DPrimeChebyshev[x] | rhStudy | — |  | executable example |
 | native.v1.Abs | Abs[x] | numeric | — | WL006 | executable example |
 | native.v1.Exp | Exp[x] | numeric | — | WL009 | executable example |
 | native.v1.Log | Log[x] | numeric | — | WL010 | executable example |
