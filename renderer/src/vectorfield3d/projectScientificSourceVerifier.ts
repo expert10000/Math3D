@@ -10,21 +10,22 @@ export type ProjectScientificSourceContext = {
   project: Math3DProject; resources?: ScientificProjectResourceReader;
 };
 
+export async function readProjectScientificResources(context: ProjectScientificSourceContext): Promise<ScientificProjectResourceReader> {
+  if (context.resources) return context.resources;
+  if (typeof localStorage === "undefined" || typeof indexedDB === "undefined") return () => null;
+  // A newly pinned baseline shares the saved source bytes until the next Project save.
+  const raw = localStorage.getItem(projectPayloadKey(context.project.identity.id));
+  const owner = raw ? parseMath3DProject(raw) : context.project;
+  const resources = await loadProjectResources(owner);
+  return item => resources.bytes(item);
+}
+
 /** Project-owned bytes are read from the existing archive. No global source registry or native shim. */
 export function projectScientificSourceVerifier(document: VectorField3DDocument,
   context?: ProjectScientificSourceContext, native?: ScientificVectorSourceVerifier): ScientificVectorSourceVerifier | undefined {
   if (!context || document.source.field.kind !== "scientific-bundle") return native;
   const field = document.source.field;
-  const reader = async (): Promise<ScientificProjectResourceReader> => {
-    if (context.resources) return context.resources;
-    if (typeof localStorage === "undefined" || typeof indexedDB === "undefined") return () => null;
-    // A newly pinned baseline can share the current saved source bytes before
-    // Save updates the archive's ownership descriptors for the next Project.
-    const raw = localStorage.getItem(projectPayloadKey(context.project.identity.id));
-    const owner = raw ? parseMath3DProject(raw) : context.project;
-    const resources = await loadProjectResources(owner);
-    return item => resources.bytes(item);
-  };
+  const reader = () => readProjectScientificResources(context);
   let packagedSource = false;
   return {
     ...native,

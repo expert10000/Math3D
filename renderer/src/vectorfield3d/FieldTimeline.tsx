@@ -1,8 +1,9 @@
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useState} from "react";
 import {defaultVectorField3DWorkspace, type CurveDocument,type Math3DProject,
   type TemporalFieldSourceDocument,type VectorField3DDocument,type VerifiedVectorFieldTransfer} from "@math3d/core";
 import {loadVerifiedVectorFieldTransfer,SCIENTIFIC_FIELD_REVERIFY_EVENT} from "./loadVerifiedVectorFieldTransfer";
 import {frameWorkspace,timelineRows} from "./fieldTimelineModel";
+import {runFieldTimeline} from "./runFieldTimeline";
 
 export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math3DProject;
   temporal:TemporalFieldSourceDocument;active:VectorField3DDocument;onShowPair?:(a:VectorField3DDocument)=>void}) {
@@ -37,10 +38,31 @@ export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math
   const paths=project.workspace.entries.flatMap(e=>e.checkpoint.format==="math3d.curve-document" &&
     e.checkpoint.source.definition.familyId==="vector3d.temporal-pathline" &&
     e.checkpoint.source.definition.sourceIds?.[0]===temporal.identity.id?[e.checkpoint as CurveDocument]:[]);
-  const rows=useMemo(()=>ready?.key===key ? timelineRows(project,temporal,active,reference,
-    ready.transfers,paths.find(p=>p.identity.id===pathId)):[],[key,ready,active,reference,pathId]);
   const view=active.workspace??defaultVectorField3DWorkspace(active.source);
   const settings=view.explorer?.differenceView;
+  const reductionKey = JSON.stringify([key, active.identity, view.selectedLayer,
+    view.sliceCoordinates, view.clipBounds, view.overlayRegion, settings?.channel, settings?.analysis, reference, pathId]);
+  const [computed, setComputed] = useState<{ key: string; input: typeof ready;
+    rows: ReturnType<typeof timelineRows>; error?: string }>();
+  useEffect(() => {
+    if (ready?.key !== key) return;
+    const controller = new AbortController();
+    const started = performance.now();
+    const job = runFieldTimeline([project, temporal, active, reference, ready.transfers,
+      paths.find(p => p.identity.id === pathId)], controller.signal);
+    void job.then(rows => {
+      if (controller.signal.aborted) return;
+      performance.clearMeasures("field-explorer:timeline");
+      performance.measure("field-explorer:timeline", { start: started, end: performance.now() });
+      setComputed({ key: reductionKey, input: ready, rows });
+    }, cause => {
+      if (!controller.signal.aborted)
+        setComputed({ key: reductionKey, input: ready, rows: [], error: String(cause) });
+    });
+    return () => controller.abort();
+  }, [reductionKey, ready]);
+  const current = computed?.key === reductionKey && computed.input === ready ? computed : undefined;
+  const rows = current?.rows ?? [];
   const unit=temporal.source.timeAxis.unit;
   const tx=(t:number)=>10+240*(t-frames[0]!.time)/(frames.at(-1)!.time-frames[0]!.time);
   return <fieldset data-testid="fex-timeline"><legend>Frame comparison · exact times</legend>
@@ -51,7 +73,8 @@ export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math
       {paths.map(p=><option key={p.identity.id} value={p.identity.id}>{p.metadata.title}</option>)}</select></label>
     <p>{settings?.analysis?.metric??"absolute"} · {settings?.channel??"magnitude"} · above {settings?.analysis?.threshold??0} {rows.find(r=>r.unit)?.unit}.
       Exact frame fractions on the selected plane. Path positions use the saved polyline at that time.</p>
-    {!rows.length?<p role="status">Verifying frames…</p>:<>
+    {current?.error ? <p role="alert">{current.error}</p> : !rows.length ?
+      <p role="status">{ready?.key === key ? "Comparing frames…" : "Verifying frames…"}</p> :<>
       <svg viewBox="0 0 260 104" width="100%" role="img" aria-label="Fraction above threshold versus physical time">
         <path d="M10 4V94H250" stroke="currentColor" fill="none"/>
         {rows.map(r=><g key={r.time}>

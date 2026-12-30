@@ -1,7 +1,9 @@
 import { verifyVectorField3DVolumes, type VectorField3DDocument,
   type VerifiedVectorFieldTransfer } from "@math3d/core";
-import { projectScientificSourceVerifier, type ProjectScientificSourceContext,
+import { readProjectScientificResources, type ProjectScientificSourceContext,
   type ScientificVectorSourceVerifier } from "./projectScientificSourceVerifier";
+
+import { readVerifiedFieldTransfer } from "./verifiedFieldTransferCache";
 
 export const SCIENTIFIC_FIELD_REVERIFY_EVENT = "math3d:field-sources-reverify";
 
@@ -11,8 +13,11 @@ export async function loadVerifiedVectorFieldTransfer(source: VectorField3DDocum
   Promise<VerifiedVectorFieldTransfer> {
   if (source.source.field.kind !== "scientific-bundle")
     throw new TypeError("A scientific vector bundle is required.");
-  const bridge = projectScientificSourceVerifier(source, context,
-    verifier ?? (typeof window !== "undefined" ? window.scientificScenes : undefined));
+  if (context) {
+    const packed = readVerifiedFieldTransfer(source, await readProjectScientificResources(context));
+    if (packed) return packed;
+  }
+  const bridge = verifier ?? (typeof window !== "undefined" ? window.scientificScenes : undefined);
   if (!bridge?.openGraphDatasetReference || !bridge.previewVectorVolume ||
       !bridge.closeGraphDataset)
     throw new TypeError("Scientific source verifier is unavailable.");

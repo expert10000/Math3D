@@ -64,6 +64,22 @@ describe("self-contained scientific Project packages", () => {
     expect(captured.sidecars()).toEqual(fixture.resources.sidecars());
   });
 
+  it("checks current resource bytes before reusing a decoded transfer", async () => {
+    const fixture = portableScientificProjectFixture();
+    const context = { project: fixture.project, resources: fixture.read };
+    const first = await loadVerifiedVectorFieldTransfer(fixture.document, undefined, context);
+    expect(await loadVerifiedVectorFieldTransfer(fixture.document, undefined, context)).toBe(first);
+    const changed = { ...context, resources: (item: Parameters<typeof fixture.read>[0]) => {
+      const bytes = fixture.read(item)?.slice();
+      if (bytes && item.kind === "scientific-component") bytes[0] = bytes[0]! ^ 1;
+      return bytes ?? null;
+    } };
+    await expect(loadVerifiedVectorFieldTransfer(fixture.document, undefined, changed)).rejects.toThrow(/checksum/i);
+    const repaired = await loadVerifiedVectorFieldTransfer(fixture.document, undefined, context);
+    expect(repaired).toEqual(first);
+    expect(repaired).not.toBe(first);
+  });
+
   it("does not fall back to native files when packaged data is incomplete", async () => {
     const fixture = portableScientificProjectFixture(), native = {
       openGraphDatasetReference: vi.fn(), previewVectorVolume: vi.fn(), closeGraphDataset: vi.fn(),
