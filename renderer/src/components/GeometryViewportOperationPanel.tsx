@@ -1,4 +1,4 @@
-import {StudyAction} from "../studies/StudyStrip";
+import {StudyAction, useConstructionDock} from "../studies/StudyStrip";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import type { SectionPlanePreset } from "../geometry/meshSection";
 import type { ConstructionPlaneAxis } from "../geometry/viewportReferences";
@@ -11,6 +11,7 @@ export function ViewportOperationPanel({ title, testId, onClose, children, onRes
   onClose: () => void;
   children: ReactNode;
 }) {
+  const docked = useConstructionDock();
   const panel = useRef<HTMLElement>(null);
   const drag=useRef<{x:number;y:number}|null>(null);
   const [right,side]=useState(false);
@@ -22,13 +23,14 @@ export function ViewportOperationPanel({ title, testId, onClose, children, onRes
   },[]);
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
   return (
-    <section ref={panel} className="geometry-viewport-operation-panel" aria-label={title} tabIndex={-1}
+    <section ref={panel} data-construction-dock={docked || undefined} className="geometry-viewport-operation-panel" aria-label={title} tabIndex={-1}
       style={position??(right?{left:"auto",right:12}:undefined)} data-testid={testId} onKeyDown={event => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
         onClose();
       }}>
-      <header style={{cursor:"move",touchAction:"none"}} onPointerDown={e=>{
+      <header style={{cursor:docked?"default":"move",touchAction:"none"}} onPointerDown={e=>{
+        if(docked)return;
         if((e.target as HTMLElement).closest("button")||!panel.current)return;
         drag.current={x:e.clientX-panel.current.offsetLeft,y:e.clientY-panel.current.offsetTop};
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -39,7 +41,7 @@ export function ViewportOperationPanel({ title, testId, onClose, children, onRes
       }} onLostPointerCapture={()=>drag.current=null}>
         <strong style={{marginRight:"auto"}}>{title}</strong>
         {onReset&&<button type="button" onClick={onReset}>Reset</button>}
-        <button type="button" aria-label="Switch panel side" onClick={()=>{move(undefined);side(!right)}}>{right?"←":"→"}</button>
+        <button hidden={docked} type="button" aria-label="Switch panel side" onClick={()=>{move(undefined);side(!right)}}>{right?"←":"→"}</button>
         <button type="button" aria-label={`Close ${title}`} onClick={onClose}>×</button>
       </header>
       {children}
