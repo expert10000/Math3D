@@ -8,6 +8,10 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 **Integrated baseline** · [B01–B10, ending at #276](https://github.com/expert10000/Math3D/pull/276) delivered through MK-N170, MK-I153, GC-150 and GUX-96. All 54 original source heads were preserved. [B08](https://github.com/expert10000/Math3D/pull/274) added adjacency, BVH traversal, containment probes and diagnostic replay.
 
+## Native Scientific Workspaces
+
+The [HC-71–HC-90 local ledger](ASTRA_NATIVE_SCIENTIFIC_PROGRESS.md) tracks the integration of the recovered Journeys into the production viewers, with separate entries for exact handoffs, Project recovery and remaining release gates.
+
 ## B44–B46 · Geometry → Mesh on local B25
 
 1. **B44 · Open one body.** Select the default box or a tube from **Connect ports** in Geometry. Click **Mesh flow**, then **Mesh** on the strip over the viewer. The main view switches to a working copy in Mesh. The strip stays visible. **Geometry** returns to the original view. The body is already in world coordinates, so the transfer applies no further transform.

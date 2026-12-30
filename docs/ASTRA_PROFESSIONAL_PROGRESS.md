@@ -732,3 +732,7 @@ HC-64 measured the same three runs of the 256-interval Guided Curves fixture. Me
 | 17, 18, 21 | PARTIAL | Scene history, exact recorded probes, source-station sweep checks and handoff are qualified on the tested representations. Wider cold history, controller and device workflows, and tighter bend sweep qualification remain open. |
 | 20, 22 | PARTIAL | Cold Geometry, route and native Mesh preview evidence remains linked. Further cross-workspace camera and pending-preview coverage remains open. |
 | 23, 24 | PARTIAL | The viewport p95 target, independent release sign-off, physical devices, installers, and live Wolfram and VTK parity remain separate gates. |
+
+## HC-71–HC-90 Native Scientific Workspaces
+
+The [local integration ledger](ASTRA_NATIVE_SCIENTIFIC_PROGRESS.md) records the recovered Journey merge, implementation checkpoints, qualification and outstanding companion handoffs.
