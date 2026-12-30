@@ -92,6 +92,7 @@ export type SurfaceMeshSource =
   | { kind: "polyhedronPreset"; id?: string; label?: string }
   | { kind: "quantumSceneField"; fieldId: string; level: number; resultSha256: string }
   | { kind: "scientificSceneField"; sceneId: string; datasetId: string; fingerprint: string }
+  | { kind: "rhSampledSurface"; sourceRevision: string }
   | { kind: "derivedVectorFieldIsosurface";
       source: { documentId: string; revision: number; structuralHash: string };
       sourceHash: string | null;
@@ -164,6 +165,8 @@ export const formatSurfaceMeshSource = (source: SurfaceMeshSource | string): str
       return `verified quantum field ${source.fieldId} density surface at ${source.level * 100}% of maximum`;
     case "scientificSceneField":
       return `verified scientific field ${source.sceneId}/${source.datasetId}`;
+    case "rhSampledSurface":
+      return "sampled RH Laboratory height surface";
     case "derivedVectorFieldIsosurface":
       return `source-linked speed isosurface |F| = ${source.recipe.level} ${source.recipe.unit}`;
     case "derivedScalarFieldIsosurface":

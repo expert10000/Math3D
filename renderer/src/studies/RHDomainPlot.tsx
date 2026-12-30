@@ -69,7 +69,9 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates }:
           <circle key={candidate.t} cx={column(.5)} cy={row(candidate.t)} r={size / 58} fill="#ffd12e"
             stroke="#29200b" strokeWidth=".2" className="rh-domain-marker"
             onClick={() => pick({ re: .5, im: candidate.t! })} />)}
-        {y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />}
+        {settings.slice === "vertical"
+          ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />
+          : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />}
         {x >= 0 && x <= size - 1 && y >= 0 && y <= size - 1 &&
           <circle cx={x} cy={y} r={size / 55} fill="none" stroke="white" strokeWidth={size / 130} />}
       </svg>

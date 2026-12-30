@@ -131,9 +131,11 @@ import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
 import { StudyGallery } from "./studies/StudyGallery";
-import { createRHManifest, rhLocalPreset, type RHManifest, type RHStudyResult, type RHStudyState } from "@math3d/core";
+import { createGraphComplexLabDocument, createRHManifest, rhExactReal, rhLocalPreset,
+  type RHManifest, type RHStudyResult } from "@math3d/core";
 import { attachRHProject } from "./projects/rhProject";
-import { rhCurveHandoff, rhGraphHandoff } from "./studies/rhHandoff";
+import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex, type RHViewerLink } from "./studies/rhHandoff";
+import type { RHFieldHandoff } from "./studies/RHFieldExplorer";
 import type { GalleryModule, GalleryStudy } from "./studies/studyGalleryModel";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
 import { MeshDocumentViewport } from "./workspace/MeshDocumentViewport";
@@ -81806,6 +81808,7 @@ case "mobius":
   const [rhNotebookProgram, setRHNotebookProgram] = useState<{
     source: string; id: number; returnToStudy: () => void;
   }>();
+  const [rhField, setRHField] = useState<RHFieldHandoff>();
   useEffect(() => {
     if (kernelHome !== "kernel-lab") setNotebookProfile(undefined);
   }, [kernelHome]);
@@ -83337,7 +83340,14 @@ case "mobius":
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
   const [rhInitialManifest, setRHInitialManifest] = useState(() => rhLocalPreset(new URLSearchParams(location.search).get("rhPreset")));
   const [rhStudyOpen, setRHStudyOpen] = useState(!!rhInitialManifest);
-  const [rhReturn, setRHReturn] = useState<{ manifest: RHManifest; viewer: "graphs" | "curves"; id: string } | null>(null);
+  const [rhReturn, setRHReturn] = useState<(RHViewerLink & { manifest: RHManifest }) | null>(null);
+  const rhActiveReturn = rhReturn?.viewer === mode && (rhReturn.viewer === "graphs"
+    ? rhReturn.bindings.some(binding => binding.id === graph2dDocument.selection.objectId)
+    : curveImportedSection?.id === rhReturn.id) ? rhReturn : null;
+  const rhLinkedIndex = rhActiveReturn?.viewer === "graphs"
+    ? rhGraphSelectedIndex(graph2dDocument, rhActiveReturn.bindings, pointTableStore)
+    : rhActiveReturn?.viewer === "curves" && curveImportedSection?.sourceRevision === rhActiveReturn.revision
+      ? rhCurveSelectedIndex(rhActiveReturn.stations, curveProbeU) : null;
   const [initialStudyStep, setInitialStudyStep] = useState(0);
   const [meshStudyResume, setMeshStudyResume] = useState<MeshStudyResume>();
   const studyModule: StudyModule | null = mode === "curves" ? "Curves" :
@@ -86019,16 +86029,16 @@ case "mobius":
     return "Saved in Projects · " + project.metadata.title;
   };
 
-  const openRHStudyHandoff = (target: "graph" | "curves", result: RHStudyResult, state: RHStudyState) => {
-    const manifest = createRHManifest(state);
+  const openRHStudyHandoff = (target: "graph" | "curves", result: RHStudyResult, manifest: RHManifest) => {
+    const state = manifest.state;
     if (target === "graph") {
       const adapter = graph2dAdapterRef.current!;
-      const { action, scene } = rhGraphHandoff(adapter.document(), result, pointTableStore);
+      const { action, scene, bindings } = rhGraphHandoff(adapter.document(), result, pointTableStore);
       setGraph2dDocument(adapter.commitScene(scene, action));
       setAdditionalActiveId(null);
       setActiveGraph2DTargetId(null);
       setMode("graphs");
-      setRHReturn({ manifest, viewer: "graphs", id: scene.selection.objectId ?? "" });
+      setRHReturn({ manifest, viewer: "graphs", bindings });
     } else {
       const curve = rhCurveHandoff(result);
       if (!curve) throw Error("The selected Dirichlet sample has no available adjacent sample.");
@@ -86044,7 +86054,7 @@ case "mobius":
       setLinkedCurveProbe(curve.fraction, "parameter-slider");
       setCurveWorkspaceTab("definition");
       setMode("curves");
-      setRHReturn({ manifest, viewer: "curves", id });
+      setRHReturn({ manifest, viewer: "curves", id, revision: curve.revision, stations: curve.stations });
     }
     setRHStudyOpen(false);
   };
@@ -89788,12 +89798,14 @@ case "mobius":
                   </div>
                 </div>
                 {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
-                  {rhReturn && rhReturn.viewer === mode && (mode === "graphs"
-                    ? graph2dDocument.selection.objectId === rhReturn.id : curveImportedSection?.id === rhReturn.id) &&
-                    <button type="button" className="study-launch" onClick={() => {
-                      setRHInitialManifest(rhReturn.manifest);
+                  {rhActiveReturn && <button type="button" className="study-launch"
+                    title={rhLinkedIndex === null ? "The current selection has no exact linked row." : "Return with n = " + rhLinkedIndex}
+                    onClick={() => {
+                      const saved = rhActiveReturn.manifest;
+                      setRHInitialManifest(rhLinkedIndex === null ? saved :
+                        createRHManifest({ ...saved.state, selected: rhLinkedIndex }, saved.preset, saved.external));
                       setRHStudyOpen(true);
-                    }}>Return to the RH probe</button>}
+                    }}>{rhLinkedIndex === null ? "Restore original RH probe" : "Return to the RH probe"}</button>}
                   {galleryModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(galleryModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch study-gallery-launch"
                     aria-haspopup="dialog" data-testid="open-study-gallery" title={"Browse " + galleryModule + " studies"}
@@ -91875,6 +91887,12 @@ case "mobius":
       <KernelLabWorkspace bar={barRequest} closeBar={()=>setBarRequest(null)} active={kernelHome==="kernel-lab"} architecture={kernelHome==="architecture"}
         openHome={openKernelHome} onExit={()=>setKernelHome(null)}
         notebookProgram={rhNotebookProgram}
+        rhField={rhField ? { delivery: rhField, close: () => setRHField(undefined), returnToStudy: state => {
+          setRHField(undefined);
+          setKernelHome(null);
+          setRHInitialManifest(createRHManifest(state, rhField.manifest.preset, rhField.manifest.external));
+          setRHStudyOpen(true);
+        } } : undefined}
         profile={notebookProfile} downloadProfile={profile => downloadTextFile(JSON.stringify(profile, null, 2),
           "linked-study-profile.json", "application/json")}
           geometry={{
@@ -92407,6 +92425,18 @@ case "mobius":
       {rhStudyOpen && <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
         <RHStudy id="RH-S01" initialManifest={rhInitialManifest} close={() => setRHStudyOpen(false)}
           saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={openRHStudyHandoff}
+          fieldExplorer={delivery => {
+            setRHField(delivery);
+            setRHStudyOpen(false);
+            openKernelHome("kernel-lab");
+          }}
+          contour={delivery => {
+            const expression = delivery.state.field.expression;
+            const branch = /^\s*sqrt\s*\(/.test(expression) ? "sqrt" : /^\s*log\s*\(/.test(expression) ? "log" : "none";
+            openGraphComplexExplorer(createGraphComplexLabDocument({ expression, branch, unitCircle: true }), "contour");
+            setOtherComplexSelectedPoint({ re: rhExactReal(delivery.state.sigma)!.value, im: rhExactReal(delivery.state.t)!.value });
+            setRHStudyOpen(false);
+          }}
           notebook={(source, manifest) => {
             setRHNotebookProgram(previous => ({ source, id: (previous?.id ?? 0) + 1,
               returnToStudy: () => { setKernelHome(null); setRHInitialManifest(manifest); setRHStudyOpen(true); },

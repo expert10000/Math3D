@@ -20,6 +20,9 @@ test("RH Laboratory saves a native Project and restores exact inputs after an El
     await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S04");
     await lab.getByLabel("σ", { exact: true }).fill("1/2");
     await lab.getByLabel("Selected n").fill("11");
+    await lab.getByLabel("Compare σ family").check();
+    await lab.getByLabel("Family real parts σ").fill("1/2, 7/4");
+    await expect(lab.getByRole("figure", { name: "Dirichlet family" })).toContainText("σ = 7/4");
     await lab.getByTestId("study-full-workspace").click();
     await expect(lab.getByText("M3DDirichletPartialSum[11,{1/2,0}]", { exact: true })).toBeVisible();
     await lab.getByRole("button", { name: "Save Project", exact: true }).click();
@@ -37,6 +40,8 @@ test("RH Laboratory saves a native Project and restores exact inputs after an El
     const lab = page.getByTestId("module-study");
     await expect(lab.getByLabel("Selected n")).toHaveValue("11");
     await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("1/2");
+    await expect(lab.getByLabel("Family real parts σ")).toHaveValue("1/2, 7/4");
+    await expect(lab.getByRole("figure", { name: "Dirichlet family" })).toContainText("σ = 7/4");
     await expect(lab.getByText("M3DDirichletPartialSum[11,{1/2,0}]", { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("rh-electron-reopen.png") });
   } finally { await reopened.close(); }

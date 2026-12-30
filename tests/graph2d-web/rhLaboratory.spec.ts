@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { createRHProofExplorerReference } from "../../packages/core/src/rhProofExplorerReference";
 
 async function openLab(page: Page) {
   await page.getByTestId("workspace-nav-graphs").click();
@@ -94,6 +95,9 @@ test("RH-S08 and RH-S11 share field probes, cancellation and candidate data", as
   await lab.getByTestId("study-full-workspace").click();
   const candidates = lab.getByRole("table", { name: "Numerical root candidates" });
   await expect(candidates.getByRole("row")).toHaveCount(4);
+  const certified = lab.getByRole("table", { name: "Verified critical-line enclosures" });
+  await expect(certified.getByRole("row")).toHaveCount(4);
+  await expect(certified).toContainText("128 bits");
   const first = candidates.getByRole("button").first();
   const root = (await first.textContent())!;
   await first.click();
@@ -113,6 +117,16 @@ test("RH-S16 exports a native Project and restores a local theorem reference aft
   await lab.getByText("Proof Explorer handoff", { exact: true }).click();
   await expect(lab.getByText("fixture:ordinary-series", { exact: true })).toBeVisible();
   await expect(lab.getByText("NOT_RUN", { exact: true })).toBeVisible();
+  const ref = process.env.RH_PROOF_REFERENCE
+    ? JSON.parse(await readFile(process.env.RH_PROOF_REFERENCE, "utf8"))
+    : createRHProofExplorerReference({ repository: "fixture/archive", revision: "a".repeat(40),
+        volume: "II", chapterId: "F05", leanSource: { path: "Lean/F05.lean", sha256: "b".repeat(64) },
+        chapterCertificate: { path: "F05.json", sha256: "c".repeat(64) } });
+  await lab.locator('input[type="file"]').setInputFiles({ name: "reference.json",
+    mimeType: "application/json", buffer: Buffer.from(JSON.stringify(ref)) });
+  await expect(lab.getByRole("link", { name: "Open pinned Lean source" })).toHaveAttribute("href",
+    `https://github.com/${ref.repository}/blob/${ref.revision}/${ref.leanSource.path}`);
+  await expect(lab.getByText("unverified", { exact: true })).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"), lab.getByRole("button", { name: "Export Project", exact: true }).click(),
   ]);
@@ -133,5 +147,82 @@ test("RH-S16 exports a native Project and restores a local theorem reference aft
   lab = page.getByTestId("module-study");
   await expect(lab.getByLabel("Selected n")).toHaveValue("19");
   await lab.getByText("Proof Explorer handoff", { exact: true }).click();
-  await expect(lab.getByText("fixture:ordinary-series", { exact: true })).toBeVisible();
+  await expect(lab.getByRole("link", { name: "Open pinned chapter certificate" })).toHaveAttribute("href",
+    `https://github.com/${ref.repository}/blob/${ref.revision}/${ref.chapterCertificate.path}`);
+  await expect(lab.getByText("NOT_RUN", { exact: true })).toBeVisible();
+});
+
+test("RH-S01 and RH-S08 open native surfaces and carry exact samples through Field Explorer", async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const lab = await openLab(page);
+  await lab.getByLabel("Family exponents b").fill("1/2, 7/3");
+  await expect(lab.getByRole("figure", { name: "Real exponent family" })).toContainText("b = 7/3");
+  await lab.getByRole("button", { name: "3D surface", exact: true }).click();
+  const surface = lab.locator('canvas[aria-label^="Real power surface"]');
+  await expect(surface).toBeVisible();
+  await surface.click();
+  const base = lab.getByLabel("Base a", { exact: true });
+  await expect(base).not.toHaveValue("2");
+  expect(Number.isInteger((Number(await base.inputValue()) - .125) / ((4 - .125) / 32))).toBe(true);
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S02");
+  await lab.getByRole("button", { name: "3D surface", exact: true }).click();
+  await expect(lab.locator('canvas[aria-label^="Complex exponent surface"]')).toBeVisible();
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S08");
+  await lab.getByRole("button", { name: "Open in Field Explorer" }).click();
+  const field = page.getByRole("region", { name: "RH sampled Field Explorer" });
+  await expect(field).toBeVisible();
+  await field.getByRole("combobox", { name: "Field component" }).selectOption("modulus");
+  const grid = field.getByRole("img", { name: /Complex domain grid/ });
+  await grid.focus();
+  await grid.press("ArrowRight");
+  await expect(field.locator("dd").filter({ hasText: /^0\.5625$/ })).toBeVisible();
+  await field.getByRole("combobox", { name: "Slice direction" }).selectOption("vertical");
+  await expect(field.getByRole("figure", { name: "Selected field column" })).toBeVisible();
+  await field.getByRole("button", { name: "3D surface", exact: true }).click();
+  await expect(field.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath("rh-native-field.png") });
+  await field.getByRole("button", { name: "Return to RH field probe" }).click();
+  await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("0.5625");
+  await expect(lab.getByRole("combobox", { name: "Field", exact: true })).toHaveValue("modulus");
+  await expect(lab.getByRole("combobox", { name: "Slice direction" })).toHaveValue("vertical");
+  await expect(lab.getByRole("button", { name: "3D surface", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("RH-S08 opens the native contour workspace with the study expression", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const lab = await openLab(page);
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S08");
+  await lab.getByRole("button", { name: "Open native contour tools" }).click();
+  await expect(lab).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Complex function expression" })).toHaveValue("z^2");
+});
+
+test("RH-S09 restores the critical-strip surface, zoom and exact probe from a Project", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const lab = await openLab(page);
+  await lab.getByRole("combobox", { name: "Study", exact: true }).selectOption("RH-S09");
+  await lab.getByLabel("σ", { exact: true }).fill("1/2");
+  await lab.getByLabel("t", { exact: true }).fill("141/10");
+  await lab.getByRole("button", { name: "Zoom to probe" }).click();
+  await lab.getByRole("combobox", { name: "Field", exact: true }).selectOption("log-modulus");
+  await lab.getByRole("combobox", { name: "Slice direction" }).selectOption("vertical");
+  await lab.getByRole("button", { name: "3D surface", exact: true }).click();
+  await expect(lab.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+  await lab.getByTestId("study-full-workspace").click();
+  await lab.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(lab.getByText("Saved in Projects · RH Laboratory · Critical strip", { exact: true })).toBeVisible();
+  const id = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project-library.v1")!).entries
+    .find((entry: { title: string }) => entry.title === "RH Laboratory · Critical strip").id);
+  await page.reload();
+  await page.getByTestId("projects-toggle").click();
+  await page.getByTestId(`project-open-saved-${id}`).click();
+  await expect(lab.getByLabel("t", { exact: true })).toHaveValue("141/10");
+  await expect(lab.getByLabel("Region center Im", { exact: true })).toHaveValue("14.1");
+  await expect(lab.getByLabel("Region width", { exact: true })).toHaveValue("2");
+  await expect(lab.getByRole("combobox", { name: "Field", exact: true })).toHaveValue("log-modulus");
+  await expect(lab.getByRole("combobox", { name: "Slice direction" })).toHaveValue("vertical");
+  await expect(lab.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
 });
