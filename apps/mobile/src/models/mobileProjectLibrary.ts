@@ -76,7 +76,7 @@ export const buildMobileProjectLibraryCards = (
     const job = latestJobByProject.get(project.id);
     cards.push({
       id: project.id,
-      title: project.title,
+      title: preview && preview.identity.id !== project.id ? `${project.title} · imported snapshot` : project.title,
       updatedAt: project.updatedAt,
       lastOpenedAt: project.lastOpenedAt,
       objectCount: preview ? preview.workspace.entries.length : graph ? graph.source.objects.length : parsed.ok ? parsed.value.scene.surfaces?.length ?? 0 : 0,

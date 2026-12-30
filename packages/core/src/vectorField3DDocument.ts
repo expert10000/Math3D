@@ -66,6 +66,9 @@ export type FieldExplorerDifferenceSettings = Readonly<{
   opacity?: readonly number[];
   analysis?: FieldErrorPolicy;
   alignment?: "native" | "overlap";
+  scale?: "full" | "p95" | "p99";
+  palette?: "blue-red" | "blue-orange" | "grayscale";
+  patterns?: boolean;
 }>;
 export type FieldExplorerWorkflow = Readonly<{
   inspectorSection: FieldExplorerInspectorSection;
@@ -288,7 +291,15 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
               !exact(workspace.explorer.differenceView, ["visible", "channel",
                 ...("alignment" in workspace.explorer.differenceView ? ["alignment"] : []),
                 ...("analysis" in workspace.explorer.differenceView ? ["analysis"] : []),
-                ...("opacity" in workspace.explorer.differenceView ? ["opacity"] : [])]) ||
+                ...("opacity" in workspace.explorer.differenceView ? ["opacity"] : []),
+                ...("scale" in workspace.explorer.differenceView ? ["scale"] : []),
+                ...("palette" in workspace.explorer.differenceView ? ["palette"] : []),
+                ...("patterns" in workspace.explorer.differenceView ? ["patterns"] : [])]) ||
+              "scale" in workspace.explorer.differenceView &&
+                !["full", "p95", "p99"].includes(workspace.explorer.differenceView.scale as string) ||
+              "palette" in workspace.explorer.differenceView &&
+                !["blue-red", "blue-orange", "grayscale"].includes(workspace.explorer.differenceView.palette as string) ||
+              "patterns" in workspace.explorer.differenceView && typeof workspace.explorer.differenceView.patterns !== "boolean" ||
               "alignment" in workspace.explorer.differenceView &&
                 !["native", "overlap"].includes(workspace.explorer.differenceView.alignment as string) ||
               "analysis" in workspace.explorer.differenceView &&

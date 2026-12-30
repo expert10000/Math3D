@@ -40,6 +40,9 @@ export function timelineRows(project:Math3DProject, temporal:TemporalFieldSource
       ? r.summary.events as unknown as TemporalSurfaceEvent[] : []);
   const path=curve && curve.source.definition.sourceIds?.[0]===temporal.identity.id &&
     projectTemporalPathlineStatus(project,curve,transfers).status==="current" ? curve : null;
+  const sample = (document: VectorField3DDocument) =>
+    sampleVectorField3DSlice(document, axis, fixed, transfers.get(document.identity.id));
+  let baselineSlice: ReturnType<typeof sample> | undefined;
   return frames.map((frame,i)=>{
     const a=sources[i];
     const event=events.find(e=>e.toTime===frame.time && e.fromTime===frames[i-1]?.time);
@@ -48,8 +51,8 @@ export function timelineRows(project:Math3DProject, temporal:TemporalFieldSource
     try {
       if(!a || !b || !sameTemporalFieldSpace(a,b) || !sameTemporalFieldSpace(active,a) || status.status!=="current" && !/^frame-\d+-(missing|changed|verification-required|verification-failed)$/.test(status.reason??""))
         throw new Error(status.reason??"Missing frame");
-      const sample=(d:VectorField3DDocument)=>sampleVectorField3DSlice(d,axis,fixed,transfers.get(d.identity.id));
-      const delta=fieldExplorerDifferenceSlice(sample(a),sample(b),channel);
+      baselineSlice ??= sample(b);
+      const delta = fieldExplorerDifferenceSlice(a === b ? baselineSlice : sample(a), baselineSlice, channel);
       const analysis=analyzeDifference(delta,policy,view.clipBounds,view.overlayRegion);
       if(!analysis.summary) throw new Error("No valid samples on selected plane");
       return {...base,summary:analysis.summary,unit:analysis.unit,reason:null};

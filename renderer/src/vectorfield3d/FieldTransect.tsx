@@ -31,7 +31,8 @@ export function returnToRegion(project:Math3DProject,source:VectorField3DDocumen
   return reviseVectorField3DWorkspace(source,{...view,layout:entry.layout,selectedLayer:(["yz","xz","xy"] as const)[region.normalAxis],
     sliceCoordinates:coordinates,clipBounds:recipe.clip,overlayRegion:region,
     explorer:{...fieldExplorerWorkflow(source),inspectorSection:"analyze",comparisonSource:b.expected,comparisonVisible:true,
-      differenceView:{visible:true,channel:recipe.channel,alignment:recipe.alignment,analysis:recipe.policy}}});
+      differenceView:{...view.explorer?.differenceView,visible:true,channel:recipe.channel,
+        alignment:recipe.alignment,analysis:recipe.policy}}});
 }
 
 export function FieldTransectBrush({result,brush,onBrush}:BrushProps & {result:AnalysisResultEnvelope}) {

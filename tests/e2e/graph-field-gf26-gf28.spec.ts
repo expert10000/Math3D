@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { expect, test } from "@playwright/test";
+import { timelineRows } from "../../renderer/src/vectorfield3d/fieldTimelineModel";
 import { createMixedWorkspaceDocument, createTemporalFieldSourceDocument,
   createVectorField3DDocument, replaceMath3DProjectWorkspace,
   serializeMath3DProject, upsertProjectTemporalFieldSource } from "@math3d/core";
@@ -10,7 +11,7 @@ import { createGf23Project, gf23Transfer } from "../fixtures/graph-field/gf23Bun
 import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject,
   resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
-test("GF-26–28 verified time frames, saved pathline and explicit source rebase", async () => {
+test("GF-26–28 verified time frames, saved pathline and explicit source rebase", async ({}, testInfo) => {
   test.setTimeout(180_000);
   const root = await mkdtemp(join(tmpdir(), "m3d-gf26-28-"));
   const original = join(root, "original.sscene");
@@ -69,6 +70,11 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     };
     let explorer = await openExplorer();
     let panel = explorer.getByTestId("gf22-time-source");
+    await page.evaluate(() => {
+      const pressure = new Uint8Array(32 * 1024 * 1024);
+      pressure.fill(1);
+      Reflect.set(window, "__fexMemoryPressure", pressure);
+    });
     await panel.getByTestId("gf25-saved-time-source-select").selectOption(temporal.identity.id);
     await panel.getByLabel("Sample time").fill("0.5");
     await panel.getByRole("button", { name: "Sample temporal probe and slice" }).click();
@@ -79,6 +85,24 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(timeline.getByRole("button",{name:"A at 1 s"})).toBeEnabled();
     await timeline.getByLabel("Follow saved pathline").selectOption({index:1});
     await expect(timeline).toContainText("Probe ");
+    // Replacing the request while the worker is active must publish only the final reference.
+    await timeline.getByLabel("Reference B").selectOption("1");
+    await timeline.getByLabel("Reference B").selectOption("0");
+    await expect(timeline.getByRole("button",{name:"A at 1 s"})).toBeEnabled();
+    await expect(timeline.getByRole("button",{name:"A at 0 s"})).toBeDisabled();
+    const cpu = timelineRows(project, temporal, first, 0, transfers).at(-1)?.summary;
+    expect(cpu).toBeTruthy();
+    await expect(timeline).toContainText(`${cpu!.exceed}/${cpu!.count}`);
+    const timelineMs = await page.evaluate(() => {
+      Reflect.deleteProperty(window, "__fexMemoryPressure");
+      return performance.getEntriesByName("field-explorer:timeline").at(-1)?.duration;
+    });
+    expect(timelineMs).toBeGreaterThan(0);
+    const metrics = await app.app.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === "Tab")
+      .map(process => ({ workingSetKiB: process.memory.workingSetSize, peakWorkingSetKiB: process.memory.peakWorkingSetSize })));
+    const profile = testInfo.outputPath("timeline-resource-sample.json");
+    await writeFile(profile, JSON.stringify({ pressureBytes: 32 * 1024 * 1024, timelineMs, renderer: metrics }, null, 2));
+    await testInfo.attach("timeline-resource-sample.json", { contentType: "application/json", path: profile });
     await panel.getByTestId("gf29-run-streakline").click();
     await expect(panel).toContainText("Saved streaklines (1)");
     await explorer.getByTestId("gf07-open-profile-from-explorer").click();
@@ -88,6 +112,7 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(projects.getByTestId("project-message")).toContainText("Saved");
     await page.reload();
     await openLastSavedProject(page);
+    await expect(projects.getByTestId("project-message")).toContainText("Opened supported project workspace");
     if (!await projects.isVisible()) await page.getByTestId("projects-toggle").click();
     const pathlineId = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("math3d.project.v1")!).workspace.entries
@@ -136,6 +161,7 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(projects.getByTestId("project-message")).toContainText("Saved");
     await page.reload();
     await openLastSavedProject(page);
+    await expect(projects.getByTestId("project-message")).toContainText("Opened supported project workspace");
     await page.getByTestId("workspace-nav-graphs").click();
     const reopenedExplorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     if (await reopenedExplorer.isVisible())

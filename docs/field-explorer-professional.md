@@ -209,6 +209,95 @@ executable references determined the implementation.
   The normal click passed locally without a forced action. Hosted confirmation
   requires the updated head.
 
+## FEX-29–40 implementation and release audit
+
+| Milestone | Implementation and qualification |
+|---|---|
+| FEX-29 | Δ offers full range and nearest-rank 95th and 99th percentiles over the sampled plane. Positive and negative saturation counts are separate. Signed scales share the same absolute limit on both sides of zero. Error thresholds, histograms and reports always use the source values. |
+| FEX-30 | Blue and orange and grayscale join the original palette. Grayscale enables patterns. Keyboard probe descriptions report physical position, signed value, error and saturation. |
+| FEX-31 | Browser quad and Electron frame regressions retain a 32 MiB pressure buffer during interaction and write measurements to their Playwright reports. These diagnostics use bounded fixtures and do not predict production performance. |
+| FEX-32 | The existing scientific worker runs temporal comparisons through the same CPU reducer. Closing the workspace or changing an analysis input terminates its current job. Results are published only for the current inputs. |
+| FEX-33 | A 4 MiB budget covers cached decoded values and their manifest and key strings. The cache re-reads the current archive and checks each manifest and component checksum before reuse. Native readers still verify the source on each load. |
+| FEX-34 | Guided and Split derive temporary views from a checkpoint. Native re-entry retains the checkpoint and comparison. The JN-31/32 adapter on the Journey production branch stages verified probes. The shared host has yet to mount Field Explorer through that adapter. |
+| FEX-35 | Threshold and transect entries accept the host decimal separator and ungrouped scientific notation. Displayed statistics use locale formatting. Project values and unit symbols retain their original numerical meaning. Shared Journey label translation depends on the Field Explorer host route. |
+| FEX-36 | The first corner stays marked while the second is chosen. Either tap the map or use coordinate pickers with 44 px controls. Arrow keys, Enter and the existing cancel control remain available. Chromium exercises touch input. Physical touch qualification is pending. |
+| FEX-37 | A verified Project package retains source bytes, the region and its Workbook through mobile import and export. Diverged region packages appear as separate library snapshots with the original internal Project ID. Desktop conflict handling preserves the current Project and refuses to replace it with a different version. |
+| FEX-38 | Project Results exports a standard reproduction package after replay against collected sources. On reopen, the region evidence card replays both generations before displaying numbers. A missing or changed source withholds the report. |
+| FEX-39 | Local qualification covers Chromium, Windows Electron and mobile model/type tests. Device and Linux desktop qualification remain pending. |
+| FEX-40 | The SCI-24 release checklist below records compatibility, limits and remaining integration signoff. |
+
+### FEX-29–40 qualification
+
+- PR #291 qualified at `98f8f6483` with 12 hosted workflows passing,
+  including the SCI-19 Workbook audit and the Field Explorer native workflow.
+  GitHub merged it as `b4c6f6039`. The milestones in this section were
+  developed as local follow-up commits.
+- The production build and full desktop and mobile typechecks passed.
+  Existing bundle-size warnings remain. The focused set passed 37 tests, including the mobile snapshot and
+  Workbook round-trip, both percentile policies and stale cache rejection.
+  All four Chromium cases passed, including narrow touch selection and the
+  region package download. Both targeted Electron reruns passed after the
+  tests accepted localized decimals and waited for explicit Project restore.
+- The Windows fixture retained 32 MiB during both profiles. Chromium spent
+  4.31 s loading and interacting with the quad views. Its sampled peak
+  JavaScript heap was 56.8 MB, excluding separately tracked buffer memory.
+  Electron's exact-frame comparison took 0.80 s and agreed with the CPU
+  reference. Its renderer peak working set was 610,528 KiB. These
+  measurements describe single fixture runs on this host.
+- The dedicated MCP index at `C:\Math3D-FieldExplorer` was refreshed
+  incrementally. It reindexed 36 files with no errors and reported 5,887 files
+  and 19,987 chunks. A semantic search and a bounded Qwen 7B review located the
+  existing reopen assertions. Local and cloud token meters were unavailable.
+  The resumed qualification ran from 11:18 to 11:30 CET on 30 December 2026,
+  excluding the earlier implementation session and the final record commit.
+
+### Follow-up integration qualification
+
+The integration branch retains all five follow-up commits through `062d47aa5`
+and merges main at `b4c6f6039`. The integrated production build passed.
+The numerical, Project, mobile-resource and Journey regression run passed
+186 tests across 35 files. Desktop and mobile TypeScript checks passed.
+Local integration qualification ran from 11:46 through 12:00 CET on
+30 December 2026, including the full desktop typecheck.
+
+Four Polish-locale Chromium cases passed in 2.7 minutes, including touch
+rectangle entry and offline Project reproduction. They checked that a saved
+numeric threshold of 0.25 displays as `0,25` after reopening. Two Windows
+Electron cases passed in 1.7 minutes. With 32 MiB retained, the quad fixture
+took 3.26 seconds and the temporal worker reported 0.87 seconds with matching
+CPU counts. The hosted Field Explorer workflow now runs both cold Project
+and temporal Electron cases on Linux. No physical touch device was attached.
+
+The Field Explorer test from the Journey production branch at `557e71946`
+also passed against this checkout's core. It applied one physical probe while
+preserving the camera and document identity, canceled superseded activation
+and rejected a changed source. Shared Journey host mounting remains a
+separate release dependency.
+
+The dedicated MCP matched this worktree. An incremental refresh processed
+50 files with zero errors. Semantic search and one bounded Qwen 7B review
+informed the adapter check. The index reported 5,887 files and 19,998 chunks.
+Neither local nor cloud token counts were available.
+
+### SCI-24 release checklist
+
+- Legacy comparison settings still open with the full-range blue/red defaults.
+  No version change was needed for optional display keys. Older exact-key
+  readers require a pre-change checkpoint if these new keys were saved.
+  Preserve the verified Project package before downgrading. Keep the newer
+  package alongside it for source and Workbook recovery.
+- Region and Workbook evidence continue to use original A/B generations.
+  Mobile snapshots preserve Project ownership inside the package and identify
+  each copy in the mobile library. Portable scientific bundles retain the
+  existing resource and package limits. A replay error withholds measurements.
+- The frozen numerical references are the linear and curved manufactured
+  fields, the two portable vortex sizes, the offset and identical paired runs,
+  and the irregular timeline with one missing frame. Existing SCI-19 tests
+  exercise complete and partial Workbook audit exports.
+- Release signoff still requires the shared JN lifecycle, physical device touch
+  and Linux desktop evidence. PR #291 qualified the earlier Field Explorer
+  work and the SCI-19 Inspector fix independently.
+
 ## FEX-01–16 local qualification record
 
 Windows worktree C:\Math3D-FieldExplorer, Node 24.19.0, npm 11.14.0.

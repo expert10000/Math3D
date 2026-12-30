@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { FieldRectangleCorner } from "./FieldRectangleCorner";
 import { FieldRegionControls, type StudyActions } from "./FieldRegionControls";
 import { brushLine, regionRecipe, returnToRegion } from "./FieldTransect";
 import { FIELD_REGION, projectVectorField3DComparisonStatus, vectorField3DComparisonTransferKey, overlapSlices, type FieldRegionRecipe, defaultVectorField3DWorkspace, fieldExplorerWorkflow, type FieldExplorerDifferenceSettings,
@@ -140,6 +141,28 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
         <option value="q">Signed q component · A−B</option>
         <option value="r">Signed r component · A−B</option>
       </select></label>
+      {differenceSettings.visible && <>
+        <label>Δ color range <select value={differenceSettings.scale ?? "full"}
+          onChange={event => onDifferenceChange?.({
+            ...differenceSettings, scale: event.target.value as FieldExplorerDifferenceSettings["scale"],
+          })}>
+          <option value="full">Full range</option>
+          <option value="p95">95th percentile</option>
+          <option value="p99">99th percentile</option>
+        </select></label>
+        <label>Δ palette <select value={differenceSettings.palette ?? "blue-red"}
+          onChange={event => onDifferenceChange?.({
+            ...differenceSettings, palette: event.target.value as FieldExplorerDifferenceSettings["palette"],
+          })}>
+          <option value="blue-red">Blue and red</option>
+          <option value="blue-orange">Blue and orange</option>
+          <option value="grayscale">Grayscale with patterns</option>
+        </select></label>
+        <label><input type="checkbox" checked={differenceSettings.patterns || differenceSettings.palette === "grayscale"}
+          disabled={differenceSettings.palette === "grayscale"} onChange={event => onDifferenceChange?.({
+            ...differenceSettings, patterns: event.target.checked,
+          })} /> Show Δ patterns</label>
+      </>}
     </fieldset>
     {sampled.slices && baseline && <div className="field-explorer-baseline-grid" data-difference={differenceSettings.visible}>
       {([document, baseline] as const).map((source, i) => <section key={source.identity.id} hidden={!opacity[i]} style={{ "--map-alpha": opacity[i]! / 100 } as React.CSSProperties}
@@ -152,9 +175,9 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
           onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
           onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
       </section>)}
-      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView overlap={overlap}
+      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView overlap={overlap} appearance={differenceSettings}
         transect={line && linkedHere && JSON.stringify(line)===JSON.stringify(regionRecipe(linkedHere).line)
-          ? brushLine(linkedHere,brush) : line??undefined} selecting={selecting} zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
+          ? brushLine(linkedHere,brush) : line??undefined} selecting={selecting} firstCorner={selecting ? selection.first : undefined} zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
         probe={view.probe} clipBounds={view.clipBounds} analysis={analysis} onProbeSelect={select} />}
     </div>}
     <fieldset className="fex-maps" disabled={!onDifferenceChange}><legend>Map layers · shared A/B scale</legend>
@@ -185,6 +208,9 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
       {selecting && <span role="status">{selection.first ? "Choose opposite corner on a different row and column" :
         "Choose first corner"} in A, B or Δ. On Δ use arrows and Enter.</span>}
       {view.overlayRegion?.visible && <button type="button" onClick={() => onRegionChange?.(null)}>Clear linked rectangle</button>}
+      {selecting && sampled.difference && <FieldRectangleCorner key={selectionKey}
+        document={document} slice={sampled.difference} clip={view.clipBounds}
+        first={selection.first} onSelect={select} />}
     </DifferenceControls>}
     {region && line && baseline && project && <FieldRegionControls {...actions} a={document} b={baseline} project={project}
       transfers={currentVerification?.transfers??{}} recipe={{region,clip:view.clipBounds,line,
