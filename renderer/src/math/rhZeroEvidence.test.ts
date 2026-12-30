@@ -33,5 +33,13 @@ describe("RH-S11 certified critical-line enclosures", () => {
     ] } };
     const recomputed = sha256Checksum(new TextEncoder().encode(canonicalJsonStringify(forged)));
     expect(readRHStudyReport({ ...forged, checksum: recomputed })).toBeNull();
+    const changed = evaluateRHStudy(state);
+    Reflect.set(changed.zeroEnclosures![0].provider, "bits", 999);
+    expect(() => createRHStudyReport(state, changed)).toThrow(/enclosure evidence/);
+    expect(rhZeroEnclosures("12", "28")[0].provider.bits).toBe(128);
+    const { zeroEnclosures: omitted, ...legacy } = body.result;
+    const { "Total zeros in scan interval": total, "Bundled verified enclosures": count, ...details } = legacy.details;
+    expect(readRHStudyReport({ ...body, version: 1, result: { ...legacy,
+      details: { ...details, "Formal zero count": "Unavailable" } } })).toEqual(state);
   });
 });

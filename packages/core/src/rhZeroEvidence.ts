@@ -19,6 +19,6 @@ export type RHZeroEnclosure = typeof catalog[number];
 export function rhZeroEnclosures(lower: string, upper: string): readonly RHZeroEnclosure[] {
   const lo = rhExactReal(lower), hi = rhExactReal(upper);
   if (!lo || !hi || compare(lo, hi) >= 0n) return [];
-  return catalog.filter(row =>
-    compare(lo, rhExactReal(row.lower)!) <= 0n && compare(rhExactReal(row.upper)!, hi) <= 0n);
+  return structuredClone(catalog.filter(row =>
+    compare(lo, rhExactReal(row.lower)!) <= 0n && compare(rhExactReal(row.upper)!, hi) <= 0n));
 }

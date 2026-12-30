@@ -51,6 +51,7 @@ export type RHFieldSettings = Readonly<{
   overlays: boolean;
   adaptive?: boolean;
   candidates?: boolean;
+  slice?: "horizontal" | "vertical";
 }>;
 export type RHStudyState = Readonly<{
   version: 1;
@@ -69,7 +70,20 @@ export type RHStudyState = Readonly<{
   sweep: "base" | "exponent" | "cut";
   connect: boolean;
   field?: RHFieldSettings;
+  surfaceVisible?: boolean;
+  familyParameters?: readonly string[];
 }>;
+
+const realPowerFamily = ["-2", "-1", "0", "1/2", "1", "2", "3"] as const;
+export const rhDefaultFamily = (id: RHStudyId): readonly string[] =>
+  id === "RH-S01" ? realPowerFamily : id === "RH-S03" || id === "RH-S04" ? ["1/2", "1", "2"] : [];
+
+export function validRHFamily(id: RHStudyId, values: unknown): values is readonly string[] {
+  if (!rhDefaultFamily(id).length || !Array.isArray(values) || values.length < 1 || values.length > 7 ||
+      values.some(value => typeof value !== "string")) return false;
+  const parsed = values.map(value => rhExactReal(value));
+  return parsed.every(Boolean) && new Set(parsed.map(value => value!.numerator + "/" + value!.denominator)).size === parsed.length;
+}
 
 export function defaultRHStudy(id: RHStudyId): RHStudyState {
   if (id === "RH-S08" || id === "RH-S09") {
@@ -94,14 +108,21 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
   if (s.version !== 1 || typeof s.id !== "string" || !Object.hasOwn(RH_STUDIES, s.id)) return null;
   const fieldStudy = s.id === "RH-S08" || s.id === "RH-S09";
   const f = s.field;
-  if (fieldStudy && (!f || Object.keys(f).length !== 8 + Number(f.adaptive !== undefined) + Number(f.candidates !== undefined) ||
+  if (fieldStudy && (!f || Object.keys(f).length !== 8 + Number(f.adaptive !== undefined) +
+      Number(f.candidates !== undefined) + Number(f.slice !== undefined) ||
+      (f.slice !== undefined && f.slice !== "horizontal" && f.slice !== "vertical") ||
       (f.adaptive !== undefined && typeof f.adaptive !== "boolean") ||
       (f.candidates !== undefined && (s.id !== "RH-S09" || typeof f.candidates !== "boolean")) || typeof f.expression !== "string" ||
       f.expression.length === 0 || f.expression.length > 256 || ![f.centerRe, f.centerIm, f.width, f.height].every(Number.isFinite) ||
       Math.abs(f.centerRe) > 400 || Math.abs(f.centerIm) > 400 || f.width <= 1e-8 || f.width > 400 ||
       f.height <= 1e-8 || f.height > 400 || ![33, 65, 129].includes(f.size) ||
       !["phase", "re", "im", "modulus", "log-modulus"].includes(f.mode) || typeof f.overlays !== "boolean")) return null;
-  if ((!fieldStudy && f !== undefined) || Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length ||
+  if ((!fieldStudy && f !== undefined) ||
+      (s.surfaceVisible !== undefined && (typeof s.surfaceVisible !== "boolean" ||
+        (!fieldStudy && s.id !== "RH-S01" && s.id !== "RH-S02"))) ||
+      (s.familyParameters !== undefined && !validRHFamily(s.id, s.familyParameters)) ||
+      Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length +
+        Number(s.familyParameters !== undefined) + Number(s.surfaceVisible !== undefined) ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
@@ -143,6 +164,7 @@ export type RHStudyResult = Readonly<{
   zeroEnclosures?: readonly RHZeroEnclosure[];
   unresolved?: readonly RHRootCandidate[];
   family?: readonly { exponent: string; values: readonly (number | null)[] }[];
+  dirichletFamily?: readonly { sigma: string; magnitudes: readonly (number | null)[] }[];
 }>;
 
 const valueOf = (literal: string) => rhExactReal(literal)!.value;
@@ -151,11 +173,13 @@ const realPowerRow = (x: number, sample: RHSample): RHStudyRow => ({ key: x, x, 
 export function rhStudyRevision(s: RHStudyState) {
   const field = s.field ? { expression: s.field.expression, centerRe: s.field.centerRe, centerIm: s.field.centerIm,
     width: s.field.width, height: s.field.height, size: s.field.size,
-    ...(s.field.adaptive ? { adaptive: true } : {}), ...(s.field.candidates ? { candidates: true } : {}) } : null;
+    ...(s.field.adaptive ? { adaptive: true } : {}), ...(s.field.candidates ? { candidates: true } : {}),
+    ...(s.field.slice === "vertical" ? { slice: "vertical" } : {}) } : null;
   return structuralHash({ id: s.id, method: RH_STUDIES[s.id].method, a: s.a, b: s.b,
     sigma: s.sigma, t: s.t, branch: s.branch, start: s.start, end: s.end, sweep: s.sweep,
     positiveAxis: s.id === "RH-S01" && s.display === "log", ...(field ? { field } : {}),
-    ...(s.sweep === "cut" ? { continueSheet: s.connect } : {}) });
+    ...(s.sweep === "cut" ? { continueSheet: s.connect } : {}),
+    ...(s.familyParameters ? { familyParameters: s.familyParameters } : {}) });
 }
 
 export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
@@ -179,7 +203,7 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     const result = finish(rows, realPowerRow(x, power.sample), null, { logBase: power.logBase,
       baseDerivative: power.baseDerivative, exponentDerivative: power.exponentDerivative });
     if (!byBase) return result;
-    return { ...result, family: ["-2", "-1", "0", "1/2", "1", "2", "3"].map(exponent => ({
+    return { ...result, family: (s.familyParameters ?? realPowerFamily).map(exponent => ({
       exponent, values: rows.map(row => {
         const value = rhRealPower(row.x, exponent).sample;
         return value.status === "ok" ? value.value.re : null;
@@ -224,7 +248,15 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
       const n = start + i;
       return { key: n, x: n, sample: rhDirichletTerm(n, z) };
     });
-    return finish(rows);
+    const result = finish(rows);
+    if (!s.familyParameters) return result;
+    return { ...result, dirichletFamily: s.familyParameters.map(sigma => {
+      const parameter = C(valueOf(sigma), z.im);
+      return { sigma, magnitudes: rows.map(row => {
+        const value = rhDirichletTerm(row.key, parameter);
+        return value.status === "ok" ? value.modulus : null;
+      }) };
+    }) };
   }
   if (s.id === "RH-S07") {
     const zeta = rhZeta(z, { budget: s.end });
@@ -244,14 +276,17 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     const strip = s.id === "RH-S09";
     const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end, undefined, f.adaptive);
     const evaluate = strip ? (point: typeof z) => rhZeta(point, { budget: s.end }).sample : compileRHDomain(f.expression);
-    const xs = [...new Set([...field.cells.slice(0, f.size).map(cell => cell.coordinate.re), z.re])].sort((a, b) => a - b);
-    const rows = xs.map(x => ({ key: x, x, sample: evaluate(C(x, z.im)) }));
-    const probe = rows.find(row => row.key === z.re)!;
+    const vertical = f.slice === "vertical";
+    const selected = vertical ? z.im : z.re;
+    const axis = Array.from({ length: f.size }, (_, i) => vertical ? field.cells[i * f.size].coordinate.im : field.cells[i].coordinate.re);
+    const xs = [...new Set([...axis, selected])].sort((a, b) => a - b);
+    const rows = xs.map(x => ({ key: x, x, sample: evaluate(vertical ? C(z.re, x) : C(x, z.im)) }));
+    const probe = rows.find(row => row.key === selected)!;
     const lo = Math.max(-200, region.minIm), hi = Math.min(200, region.maxIm);
     const scan = strip && f.candidates && region.minRe <= .5 && region.maxRe >= .5 && lo < hi
       ? rhScanHardy(lo, hi, 128, s.end) : null;
     return { ...finish(rows, probe, null, { "Grid revision": field.revision, "Valid grid points": field.valid,
-      "Masked grid points": field.masked, "Slice imaginary coordinate": z.im,
+      "Masked grid points": field.masked, ...(vertical ? { "Slice real coordinate": z.re } : { "Slice imaginary coordinate": z.im }),
       "Refinement points": field.refined?.length ?? 0, "Flagged cells beyond refinement budget": field.unresolvedRefinements ?? 0,
       "Point classification": strip ? rhZetaPointKind(z) : probe.sample.status,
       ...(f.candidates ? { "Numerical plane markers": scan?.candidates.length ?? 0,
@@ -358,7 +393,15 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
         ? firstTerm.value.im + secondTerm.value.im : null;
     }
   }
-  return finish(visible, probe, probe ? rows[probe.key - 1] ?? null : null, details, sums.status);
+  const result = finish(visible, probe, probe ? rows[probe.key - 1] ?? null : null, details, sums.status);
+  if (s.id !== "RH-S04" || !s.familyParameters) return result;
+  return { ...result, dirichletFamily: s.familyParameters.map(sigma => {
+    const familySums = rhPartialSums(C(valueOf(sigma), z.im), s.end);
+    return { sigma, magnitudes: visible.map(row => {
+      const value = familySums.rows[row.key]?.sum;
+      return value?.status === "ok" ? value.modulus : null;
+    }) };
+  }) };
 }
 
 export function rhStudyExpression(s: RHStudyState): string | null {
@@ -393,6 +436,7 @@ export function createRHStudyReport(state: RHStudyState, result: RHStudyResult, 
 } = {}) {
   if (result.revision !== rhStudyRevision(state) || result.probe?.key !== evaluateProbeKey(state, result))
     throw Error("The study result is stale.");
+  if (!validEnclosureEvidence(state, result)) throw Error("The enclosure evidence differs from the verified catalog.");
   const buildRevision = /^[a-f0-9]{7,64}$/i.test(options.buildRevision ?? "") ? options.buildRevision! : null;
   const elapsedMs = Number.isFinite(options.elapsedMs) && options.elapsedMs! >= 0 ? options.elapsedMs! : null;
   const body = { format: "math3d.rh-study", version: 2, state, result, inputHash: structuralHash(state),
@@ -410,10 +454,15 @@ export function createRHStudyReport(state: RHStudyState, result: RHStudyResult, 
 function evaluateProbeKey(state: RHStudyState, result: RHStudyResult) {
   if (state.id === "RH-S01") return valueOf(state.sweep === "base" ? state.a : state.b);
   if (state.id === "RH-S02" || state.id === "RH-S07" || state.id === "RH-S13") return 40;
-  if (state.field) return valueOf(state.sigma);
+  if (state.field) return valueOf(state.field.slice === "vertical" ? state.t : state.sigma);
   if (state.id === "RH-S10" || state.id === "RH-S11") return result.rows.length ? valueOf(state.t) : undefined;
   if (state.id === "RH-S14") return result.rows.length ? valueOf(state.a) : undefined;
   return result.rows.some(row => row.key === state.selected) ? state.selected : undefined;
+}
+
+function validEnclosureEvidence(state: RHStudyState, result: RHStudyResult): boolean {
+  return result.zeroEnclosures === undefined || state.id === "RH-S11" &&
+    structuralHash(result.zeroEnclosures) === structuralHash(rhZeroEnclosures(state.a, state.b));
 }
 
 export function readRHStudyReport(value: unknown): RHStudyState | null {
@@ -425,16 +474,20 @@ export function readRHStudyReport(value: unknown): RHStudyState | null {
     if (!state || report.inputHash !== structuralHash(state) || report.source !== rhStudyExpression(state) ||
         report.result?.revision !== rhStudyRevision(state) || report.result.method !== RH_STUDIES[state.id].method) return null;
     if (report.version === 1) {
-      return structuralHash(report.result) === structuralHash(evaluateRHStudy(state)) ? state : null;
+      const current = evaluateRHStudy(state);
+      if (current.zeroEnclosures && report.result.zeroEnclosures === undefined) {
+        const { zeroEnclosures: omitted, ...legacy } = current;
+        const { "Total zeros in scan interval": total, "Bundled verified enclosures": count, ...details } = legacy.details;
+        const previous = { ...legacy, details: { ...details, "Formal zero count": "Unavailable" } };
+        return structuralHash(report.result) === structuralHash(previous) ? state : null;
+      }
+      return structuralHash(report.result) === structuralHash(current) ? state : null;
     }
     if (report.evidence?.verification !== "NOT_CERTIFIED" || report.evidence.method !== report.result.method ||
         report.evidence.achievedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
         report.evidence.requestedBinaryBits !== RH_NATIVE_PROVIDER.binaryBits ||
         structuralHash(report.evidence.provider) !== structuralHash(RH_NATIVE_PROVIDER)) return null;
-    if (report.result.zeroEnclosures !== undefined) {
-      if (state.id !== "RH-S11" ||
-          structuralHash(report.result.zeroEnclosures) !== structuralHash(rhZeroEnclosures(state.a, state.b))) return null;
-    }
+    if (!validEnclosureEvidence(state, report.result)) return null;
     const { checksum, ...body } = report;
     return checksum === reportChecksum(body) ? state : null;
   } catch {

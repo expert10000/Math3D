@@ -6,7 +6,7 @@ import {
 } from "@math3d/core";
 import { createLanguageSession } from "../../../packages/core/src/languageSession";
 import { Graph2DCommandAdapter } from "../../../packages/kernel/src/graph2dCommandAdapter";
-import { rhCurveHandoff, rhGraphHandoff } from "../studies/rhHandoff";
+import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex } from "../studies/rhHandoff";
 
 const { C } = complexArithmetic;
 
@@ -121,10 +121,19 @@ describe("RH Laboratory foundations", () => {
     const result = evaluateRHStudy(state);
     const document = createEmptyGraph2DDocument("rh-graph-handoff");
     const adapter = new Graph2DCommandAdapter(document);
-    const { action, scene } = rhGraphHandoff(document, result, new Graph2DPointTableStore());
+    const store = new Graph2DPointTableStore();
+    const { action, scene, bindings } = rhGraphHandoff(document, result, store);
     const current = adapter.commitScene(scene, action);
     expect(current.selection.probe).toMatchObject({ x: 11, rowId: "row_7" });
     expect(current.source.objects).toHaveLength(document.source.objects.length + 2);
+    expect(rhGraphSelectedIndex(current, bindings, store)).toBe(11);
+    const binding = bindings[1];
+    const row = store.resolve(binding.table)!.find(item => item.x === 12)!;
+    const selected = adapter.commitSelection({ objectId: binding.id, probe: { rowId: row.id, x: row.x,
+      y: row.y!, objectId: binding.id } });
+    expect(rhGraphSelectedIndex(selected, bindings, store)).toBe(12);
+    expect(rhGraphSelectedIndex({ ...selected, selection: { ...selected.selection,
+      probe: { ...selected.selection.probe!, x: 12.01 } } }, bindings, store)).toBeNull();
     const curve = rhCurveHandoff(result)!;
     expect(curve.n).toBe(11);
     expect(curve.points[0].x).toBe(5);
@@ -132,6 +141,22 @@ describe("RH Laboratory foundations", () => {
     expect(curve.points[6].x).toBe(11);
     expect(curve.fraction).toBeGreaterThan(0);
     expect(curve.fraction).toBeLessThan(1);
+    expect(rhCurveSelectedIndex(curve.stations, curve.fraction)).toBe(11);
+    expect(rhCurveSelectedIndex(curve.stations, curve.stations[8].fraction)).toBe(13);
+    expect(rhCurveSelectedIndex(curve.stations, (curve.stations[8].fraction + curve.stations[9].fraction) / 2)).toBeNull();
     expect(rhCurveHandoff(evaluateRHStudy({ ...state, start: 12 }))).toBeNull();
+  });
+
+  it("overlays custom real and simultaneous Dirichlet parameter families with exact replay", () => {
+    const real = { ...defaultRHStudy("RH-S01"), familyParameters: ["1/2", "7/3"] };
+    const power = evaluateRHStudy(real);
+    expect(power.family?.map(line => line.exponent)).toEqual(real.familyParameters);
+    expect(readRHStudyReport(createRHStudyReport(real, power))).toEqual(real);
+    expect(() => evaluateRHStudy({ ...real, familyParameters: ["0.5", "1/2"] })).toThrow(/invalid/i);
+    const terms = { ...defaultRHStudy("RH-S03"), familyParameters: ["0", "1", "2"], end: 4, selected: 4 };
+    expect(evaluateRHStudy(terms).dirichletFamily?.map(line => line.magnitudes.at(-1)))
+      .toEqual([1, .25, .0625]);
+    const partial = { ...defaultRHStudy("RH-S04"), familyParameters: ["0", "1"], end: 2, selected: 2 };
+    expect(evaluateRHStudy(partial).dirichletFamily?.map(line => line.magnitudes.at(-1))).toEqual([2, 1.5]);
   });
 });

@@ -1,7 +1,11 @@
 import {
   applyGraph2DAuthoring, GRAPH2D_POINT_TABLE_MAX_ROWS, graph2DPointDomain, type Graph2DDocument, type Graph2DPointSeriesDraft,
-  type Graph2DPointTableStore, type RHStudyResult,
+  type Graph2DPointTableReference, type Graph2DPointTableStore, type RHStudyResult,
 } from "@math3d/core";
+import { curvePolylineSampleParameters } from "../curveAnalysis/curveRenderSamples";
+
+type GraphBinding = Readonly<{ id: string; table: Graph2DPointTableReference }>;
+type CurveStation = Readonly<{ n: number; fraction: number }>;
 
 export function rhGraphHandoff(document: Graph2DDocument, result: RHStudyResult, store: Graph2DPointTableStore) {
   const rows = result.rows;
@@ -16,14 +20,32 @@ export function rhGraphHandoff(document: Graph2DDocument, result: RHStudyResult,
   };
   const action = { type: "create-point-series-pair", drafts: [draft("re", "#2563aa"), draft("im", "#984422")] } as const;
   const scene = applyGraph2DAuthoring(document, action);
-  const first = scene.source.objects.find(object => !document.source.objects.some(previous => previous.id === object.id));
+  const bindings = scene.source.objects.flatMap(object => object.kind === "point-series" &&
+    !document.source.objects.some(previous => previous.id === object.id) ? [{ id: object.id, table: object.table }] : []);
+  const first = bindings[0];
   const probe = result.probe;
   const index = rows.findIndex(row => row.key === probe?.key);
   return {
     action: action.type,
+    bindings,
     scene: first && probe?.sample.status === "ok" && index >= 0 ? { ...scene, selection: { objectId: first.id,
       probe: { objectId: first.id, x: probe.key, y: probe.sample.value.re, rowId: "row_" + (index + 1) } } } : scene,
   };
+}
+
+export function rhGraphSelectedIndex(document: Graph2DDocument, bindings: readonly GraphBinding[], store: Graph2DPointTableStore) {
+  const probe = document.selection.probe;
+  const binding = bindings.find(item => item.id === document.selection.objectId);
+  const object = document.source.objects.find(item => item.id === binding?.id);
+  if (!binding || object?.kind !== "point-series" || object.table.checksum !== binding.table.checksum ||
+      object.table.id !== binding.table.id || probe?.objectId !== binding.id || !probe.rowId) return null;
+  const row = store.resolve(binding.table)?.find(item => item.id === probe.rowId);
+  return row && row.x === probe.x && row.y === probe.y && Number.isSafeInteger(row.x) ? row.x : null;
+}
+
+export function rhCurveSelectedIndex(stations: readonly CurveStation[], fraction: number) {
+  const exact = stations.filter(item => item.fraction === fraction);
+  return exact.length === 1 ? exact[0].n : null;
 }
 
 export function rhCurveHandoff(result: RHStudyResult) {
@@ -38,12 +60,17 @@ export function rhCurveHandoff(result: RHStudyResult) {
   if (last === first) return null;
   const points = rows.slice(first, last + 1).flatMap(row => row.sample.status === "ok"
     ? [{ x: row.key, y: row.sample.value.re, z: row.sample.value.im }] : []);
-  let length = 0, location = 0;
+  let length = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i];
     length += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-    if (b.x === probe.key) location = length;
   }
-  return Number.isFinite(length) && length > 0 ? { points, length, fraction: location / length,
-    n: probe.key, revision: result.revision, coordinates: "(n, Re, Im)" } : null;
+  if (!Number.isFinite(length) || length <= 0) return null;
+  const fractions = curvePolylineSampleParameters(points, false);
+  const stations = points.map((point, index) => ({ n: point.x, fraction: fractions[index] }));
+  return { points, length, fraction: fractions[selected - first], stations,
+    n: probe.key, revision: result.revision, coordinates: "(n, Re, Im)" };
 }
+
+export type RHViewerLink = { viewer: "graphs"; bindings: readonly GraphBinding[] } |
+  { viewer: "curves"; id: string; revision: string; stations: readonly CurveStation[] };

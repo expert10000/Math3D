@@ -50,6 +50,11 @@ describe("RH Laboratory domain, critical line and candidates", () => {
     const updated = evaluateRHStudy({ ...source, field: { ...source.field!, overlays: false } });
     expect(updated.field?.revision).toBe(slice.field?.revision);
     expect(updated.rows).toEqual(slice.rows);
+    const column = evaluateRHStudy({ ...source, sigma: "1/2", t: "3/10", field: { ...source.field!, slice: "vertical" } });
+    expect(column.field?.revision).toBe(slice.field?.revision);
+    expect(column.probe?.key).toBe(.3);
+    expect(xy(column.probe!.sample).im).toBeCloseTo(.3, 14);
+    expect(column.rows.find(row => row.x === 1)?.sample).toEqual(square(C(.5, 1)));
     const receipt = createLanguageSession().run('M3DComplexSample["z^2",{1,1}]');
     expect(receipt).toMatchObject({ value: { data: slice.probe?.sample } });
   });
