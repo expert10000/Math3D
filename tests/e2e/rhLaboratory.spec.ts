@@ -43,6 +43,10 @@ test("RH Laboratory saves a native Project and restores exact inputs after an El
     await expect(lab.getByLabel("Family real parts σ")).toHaveValue("1/2, 7/4");
     await expect(lab.getByRole("figure", { name: "Dirichlet family" })).toContainText("σ = 7/4");
     await expect(lab.getByText("M3DDirichletPartialSum[11,{1/2,0}]", { exact: true })).toBeVisible();
+    await lab.getByRole("combobox", { name: "Workspace mode" }).selectOption("native");
+    await expect(lab.locator('canvas[aria-label^="Dirichlet family surface"]')).toBeVisible();
+    await expect(lab.getByLabel("Selected n")).toHaveValue("11");
+    await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("1/2");
     await page.screenshot({ path: info.outputPath("rh-electron-reopen.png") });
   } finally { await reopened.close(); }
 });
