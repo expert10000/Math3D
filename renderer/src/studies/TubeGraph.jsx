@@ -1,5 +1,5 @@
 import React from "react";
-import { tubeBinding, tubeSourceHash } from "../graph2d/tubeComparison";
+import { tubeBinding, tubePhysicalHash, tubeSourceHash } from "../graph2d/tubeComparison";
 
 // Keep the Graph selection separate from authoring and from geometry undo.
 // Only an intentional return to Geometry opens the study preview.
@@ -69,7 +69,8 @@ export function linkState(graph, link, pair) {
   if (!link) return "new";
   const state = tubeBinding(graph, link);
   return state === "matched"
-    ? tubeSourceHash(pair, link.metric) === link.sourceHash
+    ? tubeSourceHash(pair, link.metric) === link.sourceHash &&
+      (link.physicalHash === undefined || link.physicalHash === tubePhysicalHash(pair, link.metric))
       ? "current"
       : "stale"
     : state;

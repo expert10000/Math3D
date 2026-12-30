@@ -107,9 +107,29 @@ const hash = (value: unknown) => { const text = JSON.stringify(value); let outpu
 type FrameSample = { t: number; point: V3; tangent: V3; normal: V3; binormal: V3; sampleIndex: number };
 const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number, omitClosedEndpoint = false): FrameSample[] => {
   const sampled = sampleUniform(curve, omitClosedEndpoint ? count + 1 : count);
-  const rows = omitClosedEndpoint ? sampled.slice(0, -1) : sampled; const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
+  if (omitClosedEndpoint) sampled.pop();
+  const rows = sampled.map((row, sampleIndex) => ({ ...row, sampleIndex }));
+  const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
   const discrete = curve.kind === "polyline";
   if (discrete && policy === "frenet") throw Error("Frenet frames are undefined at polyline corners. Choose Bishop transport.");
+  if (discrete) {
+    // Recorded sections can visit the same position in adjacent samples when
+    // a plane passes within roundoff of an indexed row. Keep the source t and
+    // sample index of each retained ring, and avoid zero-length ring pairs.
+    const separated = (a: typeof rows[number], b: typeof rows[number]) => {
+      const { x, y, z } = sub(p3(a.point), p3(b.point));
+      return Math.hypot(x, y, z) > EPS;
+    };
+    let distinct = 1;
+    for (let i = 1; i < rows.length; i++) {
+      if (separated(rows[distinct - 1], rows[i])) rows[distinct++] = rows[i];
+      else if (i === rows.length - 1 && distinct > 1 && !omitClosedEndpoint) rows[distinct - 1] = rows[i];
+    }
+    rows.length = distinct;
+    if (omitClosedEndpoint && rows.length > 1 && !separated(rows[0], rows.at(-1)!)) rows.pop();
+    if (rows.length < (curve.domain.closed ? (omitClosedEndpoint ? 3 : 4) : 2))
+      throw Error("The recorded path has too few distinct sweep stations. Choose a longer path or a finer station grid.");
+  }
   const chordTangent = (i: number) => {
     const point = p3(rows[i].point);
     const a = rows[i - 1] ?? (curve.domain.closed ? rows[rows.length - (omitClosedEndpoint ? 1 : 2)] : undefined);
@@ -118,8 +138,8 @@ const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, t
     const outgoing = b && norm(sub(p3(b.point), point));
     return incoming && outgoing ? norm(add(incoming, outgoing)) : (incoming ?? outgoing!);
   };
-  rows.forEach((row, sampleIndex) => {
-    const tangent = discrete ? chordTangent(sampleIndex) : norm(p3(derivative(curve as never, row.t)));
+  rows.forEach((row, index) => {
+    const tangent = discrete ? chordTangent(index) : norm(p3(derivative(curve as never, row.t)));
     if (!(Math.hypot(tangent.x, tangent.y, tangent.z) > EPS))
       throw Error(`No regular sweep tangent at parameter ${row.t}. Split the path at the stationary point or reversal.`);
     const referenceNormal = policy === "frenet" ? p3(secondDerivative(curve as never, row.t)) : previousNormal;
@@ -133,7 +153,7 @@ const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, t
     previousNormal = normal; // Transport the untwisted frame; twist is an absolute angle.
     const u = (row.t - curve.domain.tMin) / (curve.domain.tMax - curve.domain.tMin);
     const turned = rotateFrame(normal, binormal, twist * u); normal = turned.normal; binormal = turned.binormal;
-    frames.push({ t: row.t, point: p3(row.point), tangent, normal, binormal, sampleIndex });
+    frames.push({ t: row.t, point: p3(row.point), tangent, normal, binormal, sampleIndex: row.sampleIndex });
   });
   return frames;
 };
@@ -155,6 +175,7 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
   let primitive: CurveMeshPrimitive = "triangles"; const warnings: string[] = [];
   const closed = Boolean(args.curve.domain.closed);
   if (args.curve.kind === "polyline") warnings.push("Discrete Bishop transport uses sampled chord bisectors at polyline corners.");
+  if (frames.length < frameCount) warnings.push("Coincident sampled stations share one ring. Retained rings keep their original curve parameters.");
 
   if (settings.outputMode === "points" || settings.outputMode === "polyline") {
     primitive = settings.outputMode === "points" ? "points" : "lines";

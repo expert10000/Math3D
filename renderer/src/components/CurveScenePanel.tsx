@@ -4,7 +4,7 @@ import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { addSceneCurve, editSceneCurve, curveSceneDocument, curveFromSceneDefinition, curvePlainJson, CURVE_SCENE_VERTEX_EDIT_LIMIT, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
-import { SplineCurveEditor } from "./SplineCurveEditor";
+import { SplineCurveEditor, type SplineCurveEditorProps } from "./SplineCurveEditor";
 import "./curveScene.css";
 import { appendWorkflowEvidence, recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
 import { CurveSceneLab } from "./CurveSceneLab";
@@ -47,11 +47,12 @@ function GeometrySectionSummary({ definition }: { definition: CanonicalCurveDefi
     </small>;
 }
 
-export function CurveScenePanel({ workspace, definition, curve, histories, onChange, onPreview, onReports, onProbe, onInspectContact, onInspectSectionArea }: {
+export function CurveScenePanel({ workspace, definition, curve, histories, splineHistories, onChange, onPreview, onReports, onProbe, onInspectContact, onInspectSectionArea }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
     curve: AnyCurve | null;
     histories: Map<string, CurveSceneSourceHistory>;
+    splineHistories: Map<string, NonNullable<SplineCurveEditorProps["savedHistory"]>>;
     onChange: (workspace: CurveAnalysisWorkspaceDocument) => void;
     onPreview: (curve: AnyCurve | null) => void;
     onReports: () => void;
@@ -158,7 +159,14 @@ export function CurveScenePanel({ workspace, definition, curve, histories, onCha
         <button onClick={() => run(() => editSource({ ...active.definition, representation: "parametric", source: { ...active.definition.source, expressions: { x: draft.x, y: draft.y, ...(active.definition.dimension === 3 ? { z: draft.z } : {}) } }, domain: { ...active.definition.domain, min: Number(draft.min), max: Number(draft.max) } }))}>Apply scene definition</button></>}
       {active.definition.representation === "polyline" && <><label>Recorded vertices<textarea aria-label="Scene curve points" value={draft.points} onChange={e => setDraft({ ...draft, points: e.target.value })}/></label><button onClick={() => run(() => { const points = JSON.parse(draft.points); if (!Array.isArray(points) || points.length < 2 || points.length > CURVE_SCENE_VERTEX_EDIT_LIMIT || points.some(p => !Array.isArray(p) || p.length !== active.definition.dimension || !p.every(Number.isFinite)))
             throw new Error(`Enter between 2 and ${CURVE_SCENE_VERTEX_EDIT_LIMIT} finite points with the source dimension.`); editSource({ ...active.definition, source: { ...active.definition.source, points, pointCount: points.length } }); })}>Apply scene vertices</button></>}
-      {runtime && "spline" in runtime && <SplineCurveEditor showSelfJoin={false} key={active.id} presetId={active.id} initialDefinition={(runtime as SplineCurve).spline} parameter={.5} onChange={() => { }} onCommitDefinition={spline => patch(active.id, { definition: { ...active.definition, source: { ...active.definition.source, controlPoints: spline.controlPoints.map(p => "z" in p ? [p.x, p.y, p.z] : [p.x, p.y]), knots: [...spline.knotVector], weights: [...spline.weights], settings: { ...active.definition.source.settings, degree: spline.degree } }, domain: { ...active.definition.domain, min: spline.domain.tMin, max: spline.domain.tMax, closed: spline.closed, periodic: spline.periodic } } })}/>}
+      {runtime && "spline" in runtime && <SplineCurveEditor showSelfJoin={false} key={active.id} presetId={active.id}
+        initialDefinition={(runtime as SplineCurve).spline} parameter={.5} onChange={() => { }}
+        savedHistory={splineHistories.get(active.id)} onHistoryChange={history => splineHistories.set(active.id, history)}
+        onCommitDefinition={spline => editSource({ ...active.definition, source: { ...active.definition.source,
+          controlPoints: spline.controlPoints.map(p => "z" in p ? [p.x, p.y, p.z] : [p.x, p.y]), knots: [...spline.knotVector],
+          weights: [...spline.weights], settings: { ...active.definition.source.settings, degree: spline.degree } },
+          domain: { ...active.definition.domain, min: spline.domain.tMin, max: spline.domain.tMax,
+            closed: spline.closed, periodic: spline.periodic } })}/>}
     </fieldset>}
   </section>;
 }

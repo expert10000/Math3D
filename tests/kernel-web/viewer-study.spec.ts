@@ -214,6 +214,7 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
   await expect(threshold).toBeVisible();
   await threshold.click();
   await expect(id("tube-station")).toContainText(/Section (?!50%)\d/);
+  await expect(id("tube-comparison-station-reading")).toContainText(/A .* u · B .* u/);
   await btn("Plot both in Graph").click();
   await expect(panel).toContainText("Added A and B to Graph.");
   await label("Comparison metric").selectOption("volume");
@@ -245,6 +246,8 @@ test("B32–B34 drag the path, inspect first contact, plot and restore a linked 
     await expect(label("Link Bend radius")).toBeChecked();
     await expect(id("tube-b-volume")).toHaveText(old);
     await expect(threshold).toBeVisible();
+    await expect(label("Comparison metric")).toHaveValue("volume");
+    await expect(id("tube-comparison-station-reading")).toContainText("B − A");
   };
   await edit();
   await label("Bend radius B").fill("1.9");
@@ -295,12 +298,24 @@ test("B35–B37 route past a box, refresh a linked pair and return from Graph af
   await btn("Refresh both in Graph").click();
   await expect(id("tube-link-state")).toContainText("current");
   const chart = label("A and B against normalized path distance");
-  await chart.scrollIntoViewIfNeeded();
-  const bounds = (await chart.boundingBox())!;
-  await chart.click({ position: { x: (bounds.width * 163) / 280, y: bounds.height / 2 } });
-  await expect(id("tube-station")).toContainText(/Section (49|50)/);
-  await chart.press("ArrowRight");
+  await chart.press("Home");
   await btn("Open station in Graph").click();
+  await expect(id("tube-graph-link").getByRole("slider")).toHaveValue("0");
+  await btn("Show section in Geometry").click();
+  await chart.scrollIntoViewIfNeeded();
+  const interpolated = await chart.evaluate((element) => {
+    const svg = element as SVGSVGElement;
+    const point = svg.createSVGPoint();
+    point.x = 56 + 214 * .5185;
+    point.y = 50;
+    const screen = point.matrixTransform(svg.getScreenCTM()!);
+    return { x: screen.x, y: screen.y };
+  });
+  await page.mouse.click(interpolated.x, interpolated.y);
+  await expect(id("tube-station")).toContainText(/Section 5[01]/);
+  await chart.press("ArrowRight");
+  await expect(id("tube-comparison-station-reading")).toContainText("interpolated");
+  await btn("Open nearest sampled station in Graph").click();
   await id("tube-graph-link").getByRole("slider").fill("12");
   await btn("Show section in Geometry").click();
   await expect(id("tube-station")).toContainText("30%");

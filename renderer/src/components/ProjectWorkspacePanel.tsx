@@ -120,6 +120,8 @@ import { createScientificSubrectangleWorkbook, scientificSubrectangleReportMarkd
   SCIENTIFIC_SUBRECTANGLE_REPORT } from "../projects/scientificSubrectangleWorkbook";
 import { createScientificTrajectoryWorkbook, isScientificTrajectory,
   verifyScientificTrajectoryReport } from "../projects/scientificTrajectoryWorkbook";
+import { FIELD_REGION } from "@math3d/core";
+import { createFieldRegionWorkbook } from "../projects/fieldRegionWorkbook";
 import { createScientificEquilibriumWorkbook, isScientificEquilibrium,
   verifyScientificEquilibriumReport } from "../projects/scientificEquilibriumWorkbook";
 import { createNotebookReference } from "@math3d/workbook";
@@ -1221,15 +1223,16 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       if (!result) throw new TypeError("Published result is unavailable.");
       const trajectory = isScientificTrajectory(result);
       const equilibrium = isScientificEquilibrium(result);
-      const inspection = trajectory || equilibrium ? null : await inspectScientificSubrectangleReport(base,
+      const region = result.provenance.operation.type === FIELD_REGION;
+      const inspection = trajectory || equilibrium || region ? null : await inspectScientificSubrectangleReport(base,
         createNotebookReference(base, "result", resultId));
       if (trajectory) await verifyScientificTrajectoryReport(base,
         createNotebookReference(base, "result", resultId));
       else if (equilibrium) await verifyScientificEquilibriumReport(base,
         createNotebookReference(base, "result", resultId));
-      else if (!subrectangleSourcesCurrent(inspection?.status))
+      else if (!region && !subrectangleSourcesCurrent(inspection?.status))
         throw new TypeError("A saved source or profile row changed; report creation is withheld.");
-      const workbook = trajectory ? createScientificTrajectoryWorkbook(base, result,
+      const workbook = region ? await createFieldRegionWorkbook(base,resultId) : trajectory ? createScientificTrajectoryWorkbook(base, result,
         crypto.randomUUID(), crypto.randomUUID()) : equilibrium ?
         createScientificEquilibriumWorkbook(base, result,
           crypto.randomUUID(), crypto.randomUUID()) :
@@ -1247,7 +1250,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       display(next, false);
       onOpenWorkbook?.(prepared.workbook, "compute", prepared.workbook.stages[1]!.blocks[0]!.id);
       onOpenChange(false);
-      setMessage(trajectory ? "Created a verified trajectory solver Workbook report." :
+      setMessage(region ? "Created verified region evidence." : trajectory ? "Created a verified trajectory solver Workbook report." :
         equilibrium ? "Created a verified equilibrium solver Workbook report." :
         "Created a source-linked Workbook report from verified subrectangle data.");
     } catch (error) { setMessage(`Workbook report failed: ${(error as Error).message}`); }

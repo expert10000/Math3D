@@ -80,7 +80,7 @@ export function normalizeTemporalFieldSourceDocument(value: unknown): Validation
   } catch (cause) { return { ok: false, errors: [String((cause as Error).message)] }; }
 }
 
-const sameSpace = (left: VectorField3DDocument, right: VectorField3DDocument) =>
+export const sameTemporalFieldSpace = (left: VectorField3DDocument, right: VectorField3DDocument) =>
   left.source.field.kind === right.source.field.kind &&
   canonicalJsonStringify(left.source.axes) === canonicalJsonStringify(right.source.axes) &&
   left.source.timeUnit === right.source.timeUnit &&
@@ -93,7 +93,7 @@ const sameSpace = (left: VectorField3DDocument, right: VectorField3DDocument) =>
       canonicalJsonStringify(right.source.field.references.map(ref => ({ shape: ref.shape, axes: ref.axes }))));
 
 export type VerifiedTemporalTransfers = ReadonlyMap<string, VerifiedVectorFieldTransfer>;
-const verifiedFrame = (document: VectorField3DDocument, transfers?: VerifiedTemporalTransfers) => {
+export const verifiedTemporalFrame = (document: VectorField3DDocument, transfers?: VerifiedTemporalTransfers) => {
   if (document.source.field.kind === "expressions") return true;
   const transfer = transfers?.get(document.identity.id);
   if (!transfer) return false;
@@ -116,11 +116,11 @@ export function createTemporalFieldSourceDocument(project: Math3DProject,
     throw new TypeError("Every temporal frame must be a saved 3D vector source.");
   const checked = documents as VectorField3DDocument[];
   if (checked.some(document => !normalizeVectorField3DDocument(document).ok ||
-      document.source.timeUnit !== options.timeUnit || !sameSpace(checked[0]!, document)))
+      document.source.timeUnit !== options.timeUnit || !sameTemporalFieldSpace(checked[0]!, document)))
     throw new TypeError("Temporal frames need matching Cartesian grids, units and time unit.");
   if (checked[0]!.source.field.kind === "scientific-bundle" &&
       (checked.length > 4 || options.interpolation !== "linear" ||
-        checked.some(document => !verifiedFrame(document, options.transfers)) ||
+        checked.some(document => !verifiedTemporalFrame(document, options.transfers)) ||
         [...(options.transfers?.values() ?? [])].reduce((sum, transfer) => sum +
           transfer.volumes.reduce((partSum, part) => partSum + part.values.length * 8, 0), 0) >
           4 * 1024 * 1024))
@@ -163,10 +163,10 @@ export function projectTemporalFieldSourceStatus(project: Math3DProject,
     if (document.source.field.kind === "scientific-bundle" && temporal.schemaVersion !== 3 ||
         document.source.field.kind === "expressions" && temporal.schemaVersion === 3)
       return { status: "withheld", reason: "frame-kind-changed" };
-    try { if (!verifiedFrame(document, transfers))
+    try { if (!verifiedTemporalFrame(document, transfers))
       return { status: "withheld", reason: `frame-${index + 1}-verification-required` }; }
     catch { return { status: "withheld", reason: `frame-${index + 1}-verification-failed` }; }
-    if (!sameSpace(documents[0] as VectorField3DDocument, document))
+    if (!sameTemporalFieldSpace(documents[0] as VectorField3DDocument, document))
       return { status: "withheld", reason: "frame-alignment-changed" };
   }
   return { status: "current", reason: null };

@@ -9,7 +9,8 @@ export const mobileGraphLayout = ({ width, height, fontScale = 1, screenWidth = 
     Number.isFinite(screenWidth) && Number.isFinite(screenHeight) && screenWidth > screenHeight &&
     width > height && height / scale < 480;
   const panelWidth = split ? Math.min(440 * scale, Math.max(340 * scale, width * 0.36)) : 0;
-  return { split, compactLandscape, panelWidth, graphMinWidth: split ? 400 * scale : 0,
+  return { split, compactLandscape, compactActions: compactLandscape || width / scale < 352,
+    panelWidth, graphMinWidth: split ? 400 * scale : 0,
     panelPlacement: split ? "side" as const : "sheet" as const };
 };
 export const mobileGraphPanelDestination = (destination: MobileGraphDestination, split: boolean): Exclude<MobileGraphDestination, "Graph"> | null =>

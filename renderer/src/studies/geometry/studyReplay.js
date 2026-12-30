@@ -79,6 +79,8 @@ export function read(c) {
     if (c.review !== undefined && !validateEvidence(c.input, c.review)) return null;
     const paired = c.input.variant !== undefined;
     if (paired && (!c.input.path || c.input.id !== "bend")) return null;
+    const metric = c.input.comparisonMetric;
+    if (metric !== undefined && (!paired || !["clearance", "volume"].includes(metric))) return null;
     const pairMetrics = paired && c.input.stage >= 3;
     if (
       pairMetrics &&
@@ -104,6 +106,7 @@ export function read(c) {
         ...(id === "ports" ? readConnection(c.input) : {}),
         ...(paired && c.input.graphs ? { graphs: readTubeLinks(c.input.graphs) } : {}),
         ...(paired ? { variant: readVariant(c.input.variant) } : {}),
+        ...(metric !== undefined && { comparisonMetric: metric }),
         ...(c.input.path ? { path: readPath(c.input.path) } : {}),
         values: [...values],
         closed: true,

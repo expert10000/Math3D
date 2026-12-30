@@ -1,6 +1,10 @@
 import { graph2DPointDomain, type Graph2DAuthoringAction, type Graph2DPointTableStore } from "@math3d/core";
 
-export type TubeSeries = { ideal: number; clearances: number[] };
+export type TubeSeries = { ideal: number; clearances: number[]; length?: number; clearanceEvidence?: Readonly<{
+  kind: "obstacles" | "plane"; status: "clear" | "contact" | "unresolved";
+  firstKnownContact: number | null; lower: number | null;
+  obstacles: readonly { id: string; revision: string; gap: number }[];
+}> };
 export type TubeMetric = "clearance" | "volume";
 
 // Normalized distance allows corresponding sections of unequal paths to be compared.
@@ -16,6 +20,14 @@ export function tubeSeries(v: TubeSeries, metric: TubeMetric) {
     const x = i / (v.clearances.length - 1);
     return { id: "row_" + (i + 1), x, y: metric === "volume" ? v.ideal * x : gap };
   });
+}
+
+export function tubeComparisonStation(lines: ReturnType<typeof tubeSeries>[], fraction: number) {
+  const index = Math.max(0, Math.min(1, fraction)) * 40;
+  const nearest = Math.round(index), exact = Math.abs(index - nearest) <= 1e-10;
+  const low = exact ? nearest : Math.floor(index), high = exact ? nearest : low + 1;
+  const weight = exact ? 0 : index - low;
+  return { exact, nearest, values: lines.map(rows => rows[low].y * (1 - weight) + rows[high].y * weight) };
 }
 export function tubeComparisonAction(
   pair: [TubeSeries, TubeSeries],
@@ -49,6 +61,7 @@ export type TubeLink = {
   ids: [string, string];
   graphHash: string;
   sourceHash: string;
+  physicalHash?: string;
   metric: TubeMetric;
 };
 type Pair = [TubeSeries, TubeSeries];
@@ -67,7 +80,7 @@ export function readTubeLinks(data: unknown) {
       link.ids.length !== 2 ||
       new Set(link.ids).size !== 2 ||
       !link.ids.every((id) => typeof id === "string" && /^series_[0-9]{1,10}$/.test(id)) ||
-      ![link.graphHash, link.sourceHash].every(
+      ![link.graphHash, link.sourceHash, ...(link.physicalHash === undefined ? [] : [link.physicalHash])].every(
         (h) => typeof h === "string" && /^sha256:[a-f0-9]{64}$/.test(h),
       )
     )
@@ -78,6 +91,7 @@ export function readTubeLinks(data: unknown) {
       ids: [...link.ids],
       graphHash: link.graphHash,
       sourceHash: link.sourceHash,
+      ...(link.physicalHash !== undefined && { physicalHash: link.physicalHash }),
     };
   }
   return out;
@@ -98,6 +112,14 @@ export function tubeBinding(doc: Graph2DDocument, link: TubeLink) {
 export function tubeSourceHash(pair: Pair, metric: TubeMetric) {
   return structuralHash(pair.map((v) => tubeSeries(v, metric)));
 }
+
+export function tubePhysicalHash(pair: Pair, metric: TubeMetric) {
+  if (!pair.every(variant => Number.isFinite(variant.length) && variant.length! > 0)) return null;
+  return structuralHash(pair.map(({ length, clearanceEvidence: evidence }) => ({ length,
+    ...(metric === "clearance" && evidence && { clearance: { kind: evidence.kind, status: evidence.status,
+      firstKnownContact: evidence.firstKnownContact, lower: evidence.lower, obstacles: evidence.obstacles } }),
+  })));
+}
 export function tubeLink(
   doc: Graph2DDocument,
   pair: Pair,
@@ -108,12 +130,14 @@ export function tubeLink(
   const ids: TubeLink["ids"] = previous?.ids ?? [objects.at(-2)!.id, objects.at(-1)!.id];
   const hash = graphHash(doc, ids);
   if (!hash) throw Error("Graph pair was not created.");
+  const physicalHash = tubePhysicalHash(pair, metric);
   return {
     documentId: doc.identity.id,
     ids,
     metric,
     graphHash: hash,
     sourceHash: tubeSourceHash(pair, metric),
+    ...(physicalHash && { physicalHash }),
   };
 }
 export function refreshTubeAction(

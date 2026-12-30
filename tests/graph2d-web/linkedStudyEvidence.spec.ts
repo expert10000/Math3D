@@ -78,3 +78,20 @@ test("the native notebook evaluates both stations of an indexed Mesh face", asyn
   expect(JSON.parse((await result.textContent())!)).toEqual({ method: "indexed-curve-mesh-face-stations/v1", face: 0,
     stations: [{ parameter: 0, fraction: 0 }, { parameter: .75, fraction: .75 }] });
 });
+
+test("the native notebook preserves withheld Mesh face curvature and units", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-kernel-lab").click();
+  const lab = page.getByRole("region", { name: "Kernel Lab workspace" });
+  await lab.getByRole("toolbar", { name: "Kernel Lab tools" }).getByRole("button", { name: "Notebook", exact: true }).click();
+  await lab.getByText("Session command cells", { exact: true }).click();
+  const editor = lab.getByRole("region", { name: "Notebook command 1 editor" });
+  const input = editor.getByRole("textbox", { name: "Notebook command 1" });
+  await input.fill("M3DMeshFaceCurvature[{0,0,0,1,0,0,0,1,0},{0,1,2},0]");
+  await input.press("Control+Enter");
+  const result = editor.getByLabel("Command result");
+  await expect(result).toContainText("indexed-mesh-face-curvature/1");
+  expect(JSON.parse((await result.textContent())!)).toMatchObject({ face: 0, vertices: [0, 1, 2],
+    status: "withheld", curvature: null, qualification: { meanAbsoluteHUnit: "scene-unit⁻¹", meanKUnit: "scene-unit⁻²" } });
+});

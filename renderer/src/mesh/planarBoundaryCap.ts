@@ -52,7 +52,7 @@ export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopolo
   return prepareBoundaryCap(mesh, loop, false);
 }
 
-/** Permit a shallow convex rim to be capped as a graph over its projection plane. */
+/** Permit a shallow rim to be capped as a graph over its simple projection. */
 export function prepareShallowBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopologyBoundaryLoop): PlanarBoundaryCap {
   return prepareBoundaryCap(mesh, loop, true);
 }
@@ -97,12 +97,6 @@ function prepareBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopologyBoundaryLoo
   if (!isSimplePolygon(projected)) throw new Error("The boundary loop crosses or overlaps itself.");
   const area = ShapeUtils.area(projected);
   if (Math.abs(area) <= TOLERANCE ** 2) throw new Error("The boundary loop has no usable area.");
-  if (warped && projected.some((point, i) => projected.some((other, j) =>
-    j !== i && j !== (i + 1) % ring.length &&
-    side(point, projected[(i + 1) % ring.length], other) !== Math.sign(area)))) {
-    throw new Error("A warped cap needs a strictly convex projected boundary.");
-  }
-
   const ringSet = new Set(ring);
   const rim = new Map(ring.map((a, i) => [edgeKey(a, ring[(i + 1) % ring.length]), i]));
   const existing = new Set<string>();

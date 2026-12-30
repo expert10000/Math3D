@@ -209,7 +209,23 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       `Difference color legend, ${(-offset).toPrecision(4)} to ${offset.toPrecision(4)} m/s`);
     await pair.getByLabel("Difference channel", { exact: true }).selectOption("q");
     await expect(delta.locator('[data-difference-cell]').first()).toHaveAttribute("data-value", "0");
+    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await expect(delta.locator('[data-exceeds=true]')).toHaveCount(0);
+    await pair.getByLabel("Error measure").selectOption("vector");
+    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await expect(delta.locator('[data-exceeds=true]')).toHaveCount(offset ? 441 : 0);
+    await pair.getByLabel("Error measure").selectOption("absolute");
     await pair.getByLabel("Difference channel", { exact: true }).selectOption("p");
+    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await expect(delta.locator('[data-exceeds=true]')).toHaveCount(offset ? 441 : 0);
+    await pair.getByText("Histogram and threshold sensitivity").click();
+    await expect(pair.getByRole("table", { name: /Error histogram/ })).toBeVisible();
+    await pair.getByRole("button",{name:"Select rectangle"}).click();
+    await delta.locator('[data-difference-cell="1-1"]').click();
+    await delta.locator('[data-difference-cell="4-4"]').click();
+    await pair.getByRole("button",{name:"Save region study"}).click();
+    await expect(pair.getByRole("button",{name:"Region saved"})).toBeVisible();
+    await pair.getByRole("button",{name:"Clear linked rectangle"}).click();
     await comparison.getByLabel("Points per axis").selectOption("5");
     await comparison.getByRole("button", { name: "Compare fields", exact: true }).click();
     await expect(comparison).toContainText("Coverage 125/125");
@@ -229,7 +245,8 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     if (firstSource.format !== "math3d.vector-field3d-document" || secondSource.format !== "math3d.vector-field3d-document" ||
         firstSource.source.field.kind !== "scientific-bundle" || secondSource.source.field.kind !== "scientific-bundle") throw new Error("Wrong sources");
     expect(secondSource.identity).toEqual(b.expected);
-    expect(secondSource.workspace?.explorer?.differenceView).toEqual({ visible: true, channel: "p" });
+    expect(secondSource.workspace?.explorer?.differenceView).toEqual({ visible: true, channel: "p",
+      analysis: { metric: "absolute", threshold: .25 } });
     expect(firstSource.source.field.references[0].sceneFingerprint).not.toBe(secondSource.source.field.references[0].sceneFingerprint);
     // A valid preview cancelled after comparison also keeps saved results and selections intact.
     panel = await upload(page, bFiles, "current");
@@ -256,6 +273,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     const reopenedPair = field.getByRole("region", { name: "Linked A/B field views" });
     await expect(reopenedPair.getByLabel("Show A−B difference", { exact: true })).toBeChecked();
     await expect(reopenedPair.getByLabel("Difference channel", { exact: true })).toHaveValue("p");
+    await expect(reopenedPair.getByLabel("Threshold (m/s)")).toHaveValue("0.25");
     await expectDifference(reopenedPair.getByTestId("field-difference-view"));
     await expect(reopenedPair.getByRole("table", { name: "A/B difference probe" })
       .locator('[data-probe-quantity="p"][data-probe-source="delta"]')).toHaveText(offset.toPrecision(6));
@@ -267,6 +285,9 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     expect(returned.project.workspace.scientificSelections).toEqual(packageBefore.project.workspace.scientificSelections);
     expect(returned.resources.sidecars()).toEqual(packageBefore.resources.sidecars());
     await explorer(page);
+    await reopenedPair.getByLabel("Restore saved region").selectOption({index:1});
+    await expect(reopenedPair.getByTestId("fex-statistics")).toContainText("Valid 16 ");
+    await expect(reopenedPair.getByRole("button",{name:"Region saved"})).toBeVisible();
     await expect(reopenedPair).toBeVisible();
     await expect(reopenedPair).toContainText("Both scientific sources verified");
     await expectDifference(reopenedPair.getByTestId("field-difference-view"));

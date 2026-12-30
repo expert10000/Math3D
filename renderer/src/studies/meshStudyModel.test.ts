@@ -266,6 +266,98 @@ describe("Indexed mesh study", () => {
     expect(source).toEqual(original);
     expect(() => runMeshStudy({ ...request, face: 16 })).toThrow(/selected shell and a retained shell/);
     expect(() => runMeshStudy({ ...request, capBudget: 1 })).toThrow(/Solid check is incomplete/);
+    expect(runMeshStudy({ ...request, retainCrossingSelection: true })).toMatchObject({ risky: false, affected: 12,
+      parents: [12, 13, 14, 15, 16, 17, 18, 19],
+      shellRemoval: { retainedSelection: true, removedShellFirstFaces: [0], retainedShells: 2 },
+    });
+    const secondCrossing = {
+      ...source,
+      positions: Float32Array.of(...source.positions, ...obstacle.map((value, i) => i % 3 === 0 ? value + 1 : value)),
+      indices: Uint32Array.of(...source.indices, ...tetrahedron.map(i => i + 16)),
+      uvs: Float32Array.from({ length: 40 }, (_, i) => i / 40),
+      normals: Float32Array.from({ length: 60 }, (_, i) => i / 60),
+    };
+    const kept = runMeshStudy({ ...request, source: secondCrossing, face: 0, retainCrossingSelection: true });
+    expect(kept).toMatchObject({ risky: false, affected: 8, uvStatus: "preserved",
+      parents: result.parents,
+      shellRemoval: { retainedSelection: true, removedShellFirstFaces: [12, 20], retainedShells: 2 },
+    });
+    if (kept.stage !== "edit") throw Error();
+    expect(kept.output.positions).toEqual(result.output.positions);
+    expect(kept.output.indices).toEqual(result.output.indices);
+    kept.output.indices!.forEach((vertex, offset) => {
+      const sourceVertex = secondCrossing.indices[3 * kept.parents![Math.floor(offset / 3)]! + offset % 3];
+      expect(kept.output.uvs?.slice(2 * vertex, 2 * vertex + 2))
+        .toEqual(secondCrossing.uvs.slice(2 * sourceVertex, 2 * sourceVertex + 2));
+      expect(kept.output.normals?.slice(3 * vertex, 3 * vertex + 3))
+        .toEqual(secondCrossing.normals.slice(3 * sourceVertex, 3 * sourceVertex + 3));
+    });
+  });
+
+  it("separates two open fans at a pinched boundary with retained source face ordinals", () => {
+    const source = {
+      label: "Pinched open sheets",
+      positions: Float32Array.of(0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -1, 0, 0, -1, -1, 0, 0, -1, 0),
+      indices: Uint32Array.of(0, 1, 2, 0, 2, 3, 0, 4, 5, 0, 5, 6),
+      uvs: Float32Array.from({ length: 14 }, (_, i) => i / 16),
+    };
+    const request = { stage: "edit", operation: "split-vertex", face: 0, vertex: 0, ring: false } as const;
+    const result = runMeshStudy({ ...request, source });
+    expect(result).toMatchObject({ risky: false, parents: [0, 1, 2, 3], uvStatus: "preserved",
+      before: { nonManifoldVertexCount: 1, boundaryEdgeCount: 8 },
+      after: { nonManifoldVertexCount: 0, boundaryEdgeCount: 8 },
+      vertexSplit: { fanKind: "boundary", duplicate: 7, movedFaces: [2, 3] },
+      output: { indices: Uint32Array.of(0, 1, 2, 0, 2, 3, 7, 4, 5, 7, 5, 6) },
+    });
+    if (result.stage !== "edit") throw Error();
+    expect(result.output.uvs?.slice(-2)).toEqual(source.uvs.slice(0, 2));
+    expect(() => runMeshStudy({ ...request, source: { ...source,
+      indices: Uint32Array.of(...source.indices, 0, 2, 6),
+    } })).toThrow(/two closed triangle fans/);
+  });
+
+  it("bisects a long shared crease while preserving the original field and geometry", () => {
+    const source = {
+      label: "Folded surface",
+      positions: Float32Array.of(0, 0, 0, 4, 0, 0, 2, 1, 0, 2, -1, 1),
+      indices: Uint32Array.of(0, 1, 2, 1, 0, 3),
+      uvs: Float32Array.of(0, .5, 1, .5, .5, 1, .5, 0),
+      normals: Float32Array.of(0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0),
+    };
+    const request = { stage: "edit", operation: "adaptive-refine", face: 0, ring: false } as const;
+    const result = runMeshStudy({ ...request, source, splitAbove: 3 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, parents: [0, 0, 1, 1], uvStatus: "interpolated",
+      before: { euler: 1, boundaryEdgeCount: 4, faces: 2 }, after: { euler: 1, boundaryEdgeCount: 4, faces: 4 },
+      refinementDrift: { sourceToPreview: expect.closeTo(0, 12), previewToSource: expect.closeTo(0, 12), nonAlignedChildren: 0 },
+    });
+    expect(result.after.area).toBeCloseTo(result.before.area, 12);
+    expect(result.after.metrics.minimumAngleDeg.min).toBeCloseTo(result.before.metrics.minimumAngleDeg.min!, 12);
+    expect(result.output.positions.slice(0, 12)).toEqual(source.positions);
+    expect(result.output.positions.slice(-3)).toEqual(Float32Array.of(2, 0, 0));
+    expect(result.output.uvs).toEqual(Float32Array.of(...source.uvs, .5, .5));
+    expect(result.output.normals).toEqual(Float32Array.of(...source.normals, 0, .5, .5));
+    expect(() => runMeshStudy({ ...request, source, splitAbove: 4 })).toThrow(/No edge/);
+    expect(() => runMeshStudy({ ...request, source, splitAbove: 0 })).toThrow(/positive edge length/);
+  });
+
+  it("limits adaptive splitting to the selected neighborhood of an indexed cylinder", () => {
+    const columns = 8;
+    const source = { label: "Coarse cylinder", positions: Float32Array.from(Array.from({ length: 16 }, (_, index) => {
+      const azimuth = (index % columns) / columns * 2 * Math.PI;
+      return [Math.cos(azimuth), Math.sin(azimuth), index < columns ? 0 : 3];
+    }).flat()), indices: Uint32Array.from(Array.from({ length: columns }, (_, a) => {
+      const b = (a + 1) % columns;
+      return [a, b, b + columns, a, b + columns, a + columns];
+    }).flat()) };
+    const result = runMeshStudy({ stage: "edit", operation: "adaptive-refine", source, ring: false, face: 0, splitAbove: 2 });
+    if (result.stage !== "edit") throw Error();
+    expect(result).toMatchObject({ risky: false, before: { euler: 0, boundaryEdgeCount: 16, faces: 16 },
+      after: { euler: 0, boundaryEdgeCount: 16, faces: 20 },
+      refinementDrift: { sourceToPreview: expect.closeTo(0, 6), previewToSource: expect.closeTo(0, 6), nonAlignedChildren: 0 },
+    });
+    expect(result.after.area).toBeCloseTo(result.before.area, 6);
+    expect(result.parents?.slice(-4)).toEqual([12, 13, 14, 15]);
   });
 
   it("blocks incomplete cap coverage and reports a verified crossing separately", () => {

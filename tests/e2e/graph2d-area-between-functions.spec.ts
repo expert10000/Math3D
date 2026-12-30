@@ -88,3 +88,37 @@ test("measures area between two functions and preserves the effective bounds in 
     expect(csv).toContain(area.settings.secondObjectId);
   } finally { await closeSurfaceApp(app); }
 });
+
+test("moves a three-function envelope from Function Inspector to Graph Report", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    for (const [label, expression] of [["Envelope rising", "x"], ["Envelope falling", "-x"], ["Envelope level", "0.5"]]) {
+      await openGraphType(page, "Function");
+      const editor = graphEditor(page);
+      await editor.getByLabel("Function name", { exact: true }).fill(label);
+      await editor.getByLabel("Function expression", { exact: true }).fill(expression);
+      await saveGraphEditor(page);
+    }
+    const inspector = page.getByRole("region", { name: "Function Inspector" });
+    await inspector.getByRole("button", { name: "Region", exact: true }).click();
+    await inspector.getByLabel("Compare with").selectOption({ label: "Envelope rising" });
+    await inspector.getByLabel("Third function").selectOption({ label: "Envelope falling" });
+    const region = inspector.locator("form.graph2d-function-inspector-position");
+    await region.getByLabel("From x").fill("-1");
+    await region.getByLabel("To x").fill("1");
+    await inspector.getByRole("button", { name: "Measure region" }).click();
+    await expect(inspector.getByText(/^Envelope area 2\.25/)).toBeVisible();
+    await expect(inspector.getByText("Sampled envelope changes")).toBeVisible();
+    await page.getByTestId("graph2d-report-open").click();
+    await report(page).getByRole("tab", { name: "Compare", exact: true }).click();
+    await report(page).getByRole("button", { name: /^Use inspector bounds/ }).click();
+    await report(page).getByRole("button", { name: "Compute report", exact: true }).click();
+    const card = report(page).locator(".graph2d-report-evidence").filter({ hasText: "Envelope area" });
+    await expect(card).toHaveAttribute("data-status", "complete");
+    await expect(card.locator("tbody td").first()).toHaveText("2.25");
+  } finally { await closeSurfaceApp(app); }
+});

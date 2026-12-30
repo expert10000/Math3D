@@ -85,7 +85,7 @@ import {
   projectGraph2DGrid, projectGraph2DPolarGrid,
   structuralHash, canonicalJsonStringify,
   createVectorField3DDocument, parseVectorField3DDocument,
-  defaultVectorField3DWorkspace, reviseVectorField3DWorkspace,
+  FIELD_REGION, defaultVectorField3DWorkspace, reviseVectorField3DWorkspace,
   type VectorField3DDocument, type VectorField3DSource,
   type VectorField3DOverlayRegion,
   createVectorField2DDocument, reviseVectorField2DDocument, type VectorField2DDocument,
@@ -144,6 +144,7 @@ import { ScientificFieldGraphResultControls } from "./ScientificFieldGraphResult
 import { invalidateVerifiedScientificFieldResults } from "./verifiedScientificFieldCache";
 import { DEFAULT_SCIENTIFIC_FIELD_TRANSFER, type ScientificFieldTransfer } from "./scientificFieldTransfer";
 import { focusGraphsWorkspaceNavigation } from "./focusGraphsWorkspaceNavigation";
+import { FieldTransectBrush, returnToRegion, type FieldBrush } from "../vectorfield3d/FieldTransect";
 import { VectorField3DPanel, fieldExplorerSessionKey, readFieldExplorerSession } from "../vectorfield3d/VectorField3DPanel";
 import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenanceCard";
 import { useDerivedProfileProvenance } from "./useDerivedProfileProvenance";
@@ -515,6 +516,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       return true;
     } catch (cause) { setProfileActionError(String((cause as Error).message ?? cause)); return false; }
   };
+  const [fieldBrush,setFieldBrush]=useState<FieldBrush|null>(null);
   const openComparisonProfile = async (result: import("@math3d/core").AnalysisResultEnvelope) => {
     try {
       setProfileActionError("");
@@ -534,6 +536,8 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
         updates[comparisonSourceKey(source)] ?? verifiedComparisonSource(source);
       const origin = createProjectComparisonProfileOrigin(project, result, checked);
       const rows = projectComparisonProfileRows(result);
+      if (result.provenance.operation.type===FIELD_REGION)
+        setFieldBrush(current=>current?.resultId===result.resultId?current:{resultId:result.resultId,interval:[0,1]});
       onAuthoringCommit({ type: "create-point-series", draft: {
         label: "Field difference profile", table: pointTableStore.publish(rows),
         mode: "line", domain: { min: origin.axis.min, max: origin.axis.max,
@@ -2121,10 +2125,10 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     if(rangeDrag){
       if(event.pointerId!==rangeDrag.id)return;
       previewRange(null);
-      const {object,mode,second,armed}=functionInspector;
+      const {object,mode,second,third,armed}=functionInspector;
       if(pointer&&armed&&object&&rangeDrag.key===rangeKey&&(mode==="interval"||mode==="region")){
         const interval=dragBounds(rangeDrag.start,graph2DScreenToWorld(viewport,size,pointer).x,object.domain);
-        if(interval)functionInspector.analyze({mode,objectId:object.id,...(mode==="region"&&second?{secondObjectId:second}:{}),interval});
+        if(interval)functionInspector.analyze({mode,objectId:object.id,...(mode==="region"&&second?{secondObjectId:second,...(third&&{thirdObjectId:third})}:{}),interval});
       }
       return;
     }
@@ -2373,6 +2377,11 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           (record.status === "current" || ["not-computed", "source-unverified"].includes(record.reason ?? "")) &&
           !!project && !!findProjectProfileSelection(project, record.profileId))}>Refresh profile row</button>
   </section>;
+  const comparisonResult = selectedComparisonProfile ? project?.workspace.results.find(
+    result => result.resultId === selectedComparisonProfile.resultId) : undefined;
+  const comparisonSourceId = comparisonResult?.provenance.source.documentId;
+  const comparisonCheckpoint = comparisonSourceId && project?.workspace.entries.find(
+    entry => entry.module === "vector3d" && entry.expected.id === comparisonSourceId)?.checkpoint;
   const comparisonGraphInspector = selectedComparisonProfile && <section
     aria-label="Saved field comparison profile" data-testid="gf24-graph-profile-status">
     <h3>Field comparison profile · {comparisonProfileStates[selectedObject!.id]?.status ===
@@ -2383,6 +2392,21 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
       selectedComparisonProfile.axis.name} {selectedComparisonProfile.axis.min}…{
       selectedComparisonProfile.axis.max} {selectedComparisonProfile.axis.unit} · {
       selectedComparisonProfile.unit}</p>
+    {comparisonResult?.provenance.operation.type===FIELD_REGION && comparisonProfileStates[selectedObject!.id]?.status==="current" &&
+      <FieldTransectBrush result={comparisonResult} brush={fieldBrush} onBrush={setFieldBrush}/>}
+    {comparisonCheckpoint && comparisonCheckpoint.format === "math3d.vector-field3d-document" &&
+      <button type="button" disabled={comparisonProfileStates[selectedObject!.id]?.status !== "current"}
+        onClick={() => {
+          const active = vectorField3DDocument?.identity;
+          const source = active && active.id === comparisonCheckpoint.identity.id &&
+            active.revision === comparisonCheckpoint.identity.revision &&
+            active.structuralHash === comparisonCheckpoint.identity.structuralHash ?
+            vectorField3DDocument! : comparisonCheckpoint;
+          setExplorerFieldLayer(null);
+          setLinkedExplorerProbe(source.workspace?.linkedProbe ?? null);
+          setVectorField3DDocument(project && comparisonResult ? returnToRegion(project,source,comparisonResult) : source);
+          setVectorField3DOpen(true);
+        }}>Return to Field Explorer</button>}
   </section>;
   const refreshTemporalSpectrum = async () => {
     if (!project || !selectedSpectrum || !onAuthoringCommit) return;
@@ -5042,6 +5066,7 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
           onSaveTrajectorySeeds={onSaveVectorField3DTrajectorySeeds}
           onPromoteTrajectoryCurve={onPromoteVectorField3DTrajectoryCurve}
           onPromoteLocalSeparatrix={onPromoteVectorField3DLocalSeparatrix}
+          linkedBrush={{brush:fieldBrush,onBrush:setFieldBrush}}
           onSaveComparisonResult={onSaveVectorField3DComparisonResult}
           onOpenComparisonProfile={result => void openComparisonProfile(result)}
           onSaveTopologyStudy={onSaveVectorField3DTopologyStudy}
