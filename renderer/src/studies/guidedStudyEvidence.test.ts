@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { structuralHash } from "@math3d/core";
-import { encodeGuidedStudyReport, readGuidedStudyReport, studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
+import { encodeGuidedStudyPair, encodeGuidedStudyReport, readGuidedStudyPair, readGuidedStudyReport,
+  studySnapshotSource, type GuidedStudyEvidence } from "./guidedStudyEvidence";
 
 const source = studySnapshotSource("curve:helix", structuralHash([0, 1, 2]), 4);
 const input: GuidedStudyEvidence = {
@@ -30,4 +31,32 @@ test("keeps solid findings and the scientific envelope available after an archiv
   const saved = JSON.parse(encodeGuidedStudyReport("Mesh", "Solid check", { solidResult }, input));
   expect(readGuidedStudyReport(saved, null)?.details.solidResult).toEqual(solidResult);
   expect(readGuidedStudyReport({ ...saved, solidResult: { ...solidResult, volume: 25 } }, null)).toBeNull();
+});
+
+test("keeps the Mesh study label and worker stage and reopens older Mesh downloads", () => {
+  const settings = { stage: "quality" };
+  const saved = JSON.parse(encodeGuidedStudyReport("Mesh", "Quality & curvature", { settings }, { ...input, settings }));
+  expect(readGuidedStudyReport(saved, null)?.result.provenance.operation.parameters).toEqual({
+    stage: "Quality & curvature", kernelStage: "quality",
+  });
+  const { resultId: _current, ...content } = saved.evidence;
+  content.provenance.operation.parameters = { stage: "quality" };
+  const evidence = { ...content, resultId: `study.mesh.${structuralHash(content).slice(7)}` };
+  expect(readGuidedStudyReport({ ...saved, evidence }, null)?.details.stage).toBe("Quality & curvature");
+  expect(readGuidedStudyReport({ ...saved, evidence, settings: { stage: "issues" } }, null)).toBeNull();
+});
+
+test("reopens a cross-module pair and rejects changes to either independent report", () => {
+  const first = JSON.parse(encodeGuidedStudyReport("Curves", "Differential fields", { values: [0, null, 2] }, input));
+  const revised = { ...input, source: studySnapshotSource("mesh:box", "updated-box", 7), units: { volume: "mm³" } };
+  const second = JSON.parse(encodeGuidedStudyReport("Mesh", "Solid check", { values: [24] }, revised));
+  const raw = encodeGuidedStudyPair(readGuidedStudyReport(first, null)!, readGuidedStudyReport(second, null)!);
+  const value = JSON.parse(raw);
+  const pair = readGuidedStudyPair(value);
+  expect(pair?.map(entry => [entry.details.module, entry.details.values, entry.result.provenance.source.revision])).toEqual([
+    ["Curves", [0, null, 2], 4], ["Mesh", [24], 7],
+  ]);
+  expect(pair?.map(entry => entry.result.summary.units)).toEqual([input.units, revised.units]);
+  expect(readGuidedStudyPair({ ...value, reports: [first, { ...second, values: [25] }] })).toBeNull();
+  expect(readGuidedStudyPair({ ...value, reports: [first] })).toBeNull();
 });
