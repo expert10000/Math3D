@@ -119,6 +119,7 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
   const layout = mobileGraphLayout({ ...frame, fontScale: window.fontScale, screenWidth: screen.width, screenHeight: screen.height });
   const compactLandscape = layout.compactLandscape && !presentation;
   const compactActions = layout.compactActions && !presentation;
+  useEffect(() => setMoreOpen(false), [compactActions]);
   const panelDestination = presentation ? null : mobileGraphPanelDestination(destination, layout.split);
   const fullPanel = !layout.split && !!panelDestination && (compactLandscape || keyboardVisible);
   const [overlays, setOverlays] = useState(MOBILE_GRAPH_DEFAULT_OVERLAYS);
@@ -384,8 +385,8 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
     const line = clipMobileGraphLine(graph2DWorldToScreen(viewport, size, a), graph2DWorldToScreen(viewport, size, b), size);
     return line ? <Line {...line} color="#64748b" width={1.5} /> : null;
   };
-  const button = (label: string, action: () => void, disabled = false, compact = false) => <Pressable key={label} accessibilityRole="button"
-    accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={action} style={[s.button, compact && s.toolbarButton]}>
+  const button = (label: string, action: () => void, disabled = false, compact = false, expanded?: boolean) => <Pressable key={label} accessibilityRole="button"
+    accessibilityLabel={label} accessibilityState={{ disabled, expanded }} disabled={disabled} onPress={action} style={[s.button, compact && s.toolbarButton]}>
     <Text style={{ color: disabled ? "#94a3b8" : "#1d4ed8", fontSize: compact ? 12 : 14, textAlign: compact ? "center" : "left" }}>{label}</Text></Pressable>;
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.root} testID="mobile-graphs-workspace"
     onLayout={(event) => { const { width, height } = event.nativeEvent.layout; if (width > 0 && height > 0)
@@ -400,7 +401,7 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
         onGallery();
       })}
       {button("Display", () => { cancel(); cancelParameter(); setMoreOpen(false); setDestination(destination === "Display" ? "Graph" : "Display"); })}
-      {compactActions && button("More", () => setMoreOpen(value => !value))}</View>}
+      {compactActions && button("More", () => setMoreOpen(value => !value), false, false, moreOpen)}</View>}
     {!presentation && withheldScientificRows.length > 0 &&
       <Text accessibilityLiveRegion="polite" testID="mobile-scientific-rows-withheld"
         style={s.readout}>Values withheld for {withheldScientificRows.length} source-linked scientific {withheldScientificRows.length === 1 ? "row" : "rows"}. Mobile has not verified the pinned source for these rows; the saved recipes and IDs remain available.</Text>}
@@ -408,7 +409,7 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
       {button("Fit selection", () => fit("selection"), !document.selection.objectId, true)}
       {button("Fit all", () => fit("all"), false, true)}
       {button("Reset view", () => commit(() => adapter.commitViewport(GRAPH2D_DEFAULT_VIEWPORT)), false, true)}
-      {button("More", () => setMoreOpen(value => !value), false, true)}
+      {button("More", () => setMoreOpen(value => !value), false, true, moreOpen)}
     </View>}{moreOpen && <ScrollView style={{ maxHeight: compactLandscape ? 96 : 140 }} contentContainerStyle={s.moreActions}>
       {compactActions && <>
         {button("Fit selection", () => { fit("selection"); setMoreOpen(false); }, !document.selection.objectId)}

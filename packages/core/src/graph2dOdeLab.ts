@@ -15,6 +15,7 @@ export type Graph2DOdeLabRequest = {
   level: number;
   direction: Graph2DTimeOdeEventDirection;
   maxEvaluations?: number;
+  budgetScope?: "per-pass" | "total";
   maxEvents?: number;
 };
 export type Graph2DOdeLabResult = {
@@ -24,6 +25,8 @@ export type Graph2DOdeLabResult = {
   comparison: { interval: { min: number; max: number }; maximumDifference: number; observations: number } | null;
   decay: { fastestTime: number; spanRatio: number; samples: number } | null;
   events: Graph2DTimeOdeEvents;
+  work: { scope: "per-pass" | "total"; limit: number; total: number;
+    rk4: number; backwardEuler: number; events: number; decay: number };
 };
 
 export function graph2DOdeLabFingerprint(document: Graph2DDocument, request: Graph2DOdeLabRequest): string {
@@ -55,16 +58,27 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   if (object?.kind !== "time-ode") throw new TypeError("Select a time-dependent ODE in Graphs.");
   if (!Number.isFinite(request.level)) throw new TypeError("Enter a finite event level.");
   const maxEvaluations = request.maxEvaluations ?? 12000;
-  if (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1 || maxEvaluations > 12000)
-    throw new RangeError("Choose a work budget from 1 to 12,000 evaluations.");
+  const scope = request.budgetScope ?? "per-pass";
+  const minimum = scope === "total" ? 3 : 1;
+  if ((scope !== "total" && scope !== "per-pass") || !Number.isSafeInteger(maxEvaluations) ||
+      maxEvaluations < minimum || maxEvaluations > 12000)
+    throw new RangeError(`Choose a work budget from ${minimum} to 12,000 evaluations.`);
   const maxEvents = request.maxEvents ?? 32;
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 32)
     throw new RangeError("Choose an event limit from 1 to 32.");
   const variables = Object.fromEntries(document.source.variables.map(item => [item.name, item.value]));
   const viewport = { ...document.display.viewport, xScale: undefined, yScale: undefined };
-  const solver = { object, variables, viewport, maxSamples: maxEvaluations, tolerance: request.tolerance };
+  // Keep the existing per-pass API. The interactive total cap reserves a small
+  // derivative budget and shares the remainder between the three integrations.
+  const integrationBudget = scope === "total" ? maxEvaluations - Math.min(128, Math.floor(maxEvaluations / 20)) : 3 * maxEvaluations;
+  const solverLimit = Math.floor(integrationBudget / 3), eventBudget = integrationBudget - 2 * solverLimit;
+  const solver = { object, variables, viewport, maxSamples: solverLimit, tolerance: request.tolerance };
   const rk4 = sampleGraph2DTimeOde(solver);
   const backwardEuler = sampleGraph2DTimeOde({ ...solver, method: "backward-euler" });
+  const events = analyzeGraph2DTimeOdeEvents({ document, objectId: object.id, interval: object.domain,
+    level: request.level, direction: request.direction, maxEvaluations: eventBudget, maxEvents });
+  const integrationWork = rk4.samplesEvaluated + backwardEuler.samplesEvaluated + events.evaluations;
+  const decayBudget = scope === "total" ? maxEvaluations - integrationWork : maxEvaluations;
   const explicit = trajectory(rk4), implicit = trajectory(backwardEuler);
   const min = Math.max(explicit[0].x, implicit[0].x), max = Math.min(explicit.at(-1)!.x, implicit.at(-1)!.x);
   const observations = 129;
@@ -81,13 +95,13 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   let fastest = 0, samples = 0, evaluations = 0;
   const path = explicit.length >= implicit.length ? explicit : implicit;
   if (path.length > 1) for (const point of path.filter((_, index) => index % Math.ceil(path.length / 64) === 0)) {
-    if (evaluations >= maxEvaluations) break;
+    if (evaluations >= decayBudget) break;
     const scope = { ...variables, t: point.x, x: point.y };
     const analytic = derived.ok ? evaluateGraph2DExpression(derived.ast, scope) : null;
     if (derived.ok) evaluations++;
     let partial = analytic?.ok ? analytic.value : NaN;
     if (!Number.isFinite(partial)) {
-      if (evaluations + 2 > maxEvaluations) break;
+      if (evaluations + 2 > decayBudget) break;
       evaluations += 2;
       const h = Math.sqrt(Number.EPSILON) * Math.max(1, Math.abs(point.y));
       const lo = evaluateGraph2DExpression(object.expression.ast, { ...scope, x: point.y - h });
@@ -99,9 +113,9 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   const observedSpan = path.at(-1)!.x - path[0].x;
   const decay = fastest > 0 && Number.isFinite(1 / fastest) && Number.isFinite(observedSpan * fastest)
     ? { fastestTime: 1 / fastest, spanRatio: observedSpan * fastest, samples } : null;
-  const events = analyzeGraph2DTimeOdeEvents({ document, objectId: object.id, interval: object.domain,
-    level: request.level, direction: request.direction, maxEvaluations, maxEvents });
-  return { fingerprint: graph2DOdeLabFingerprint(document, request), rk4, backwardEuler, comparison, decay, events };
+  return { fingerprint: graph2DOdeLabFingerprint(document, request), rk4, backwardEuler, comparison, decay, events,
+    work: { scope, limit: maxEvaluations, total: integrationWork + evaluations,
+      rk4: rk4.samplesEvaluated, backwardEuler: backwardEuler.samplesEvaluated, events: events.evaluations, decay: evaluations } };
 }
 
 const axis = (role: VectorField3DAxis["role"], label: string, min: number, max: number, unit = "1"): VectorField3DAxis =>

@@ -94,6 +94,10 @@ export function validateGraphReportSettings(s: GraphReportSettings): void {
 export function computeGraphReport(document: Graph2DDocument, objectId: string, operation: GraphReportOperation,
   settings: GraphReportSettings, rows: readonly Graph2DPointRow[] | null = null): GraphReportResult {
   validateGraphReportSettings(settings);
+  if (Object.hasOwn(settings, "thirdObjectId") && settings.thirdObjectId === undefined) {
+    const { thirdObjectId: _unset, ...pairSettings } = settings;
+    settings = pairSettings;
+  }
   if (!GRAPH_REPORT_OPERATIONS.includes(operation)) throw new TypeError("Unknown report operation.");
   const object = document.source.objects.find(o => o.id === objectId);
   if (!object) throw new TypeError("Report source object is missing.");
@@ -158,19 +162,22 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
       const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, thirdObjectId: third?.id, requested, interval: overlap });
       const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
       const pair=analysis.comparison;
-      if (third?.kind === "explicit-cartesian") {
+      if ("envelopeChanges" in pair && third?.kind === "explicit-cartesian") {
         result.warnings.push(`Third source ${describeSource(third)}`,
           `Sampled envelope changes (up to 64) · ${pair.envelopeChanges?.map(change => `[${change.min}, ${change.max}]`).join(", ") || "none resolved"}`);
         result.label = `Envelope area · ${[object, second, third].map(source => shortLabel(source.label)).join(", ")}`;
       } else {
         result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
-          "Sampled split points (up to 64) · "+(pair.splits.join(", ")||"none resolved"));
+          ...("branches" in pair && pair.branches ? [
+            `Sampled branch observations · ${pair.branches.observations.length}${pair.branches.truncated ? " (truncated)" : ""}.`,
+          ] : []));
         result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
       }
       result.status = analysis.status;
       result.method = analysis.publication.provenance.operation.algorithm;
       result.columns = ["Area", "Estimated error", "Effective x min", "Effective x max", "Function evaluations"];
       result.rows = [[analysis.value, analysis.errorEstimate, overlap.min, overlap.max, analysis.evaluations]];
+      result.targets = [{ label: "Common authored x interval", objectId, interval: overlap }];
       result.warnings.push(...analysis.publication.warnings, ...analysis.diagnostics.map(d => d.message));
       result.publication = graph2DPublicationAnalysisTable(analysis);
       return result;

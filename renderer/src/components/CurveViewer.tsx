@@ -89,13 +89,14 @@ const disposeSceneObjects = (root: THREE.Object3D, retained?: ReadonlySet<THREE.
 function createCurveMaterials() {
   const line = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.95 });
   const coloredLine = new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.95 });
-  const marker = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25 });
+  const marker = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.25 });
+  const comb = new THREE.LineBasicMaterial({ color: 0xdb2777, transparent: true, opacity: 0.7 });
   const glyph = {
     tangent: new THREE.LineBasicMaterial({ color: TANGENT_COLOR, transparent: true, opacity: 0.85 }),
     normal: new THREE.LineBasicMaterial({ color: NORMAL_COLOR, transparent: true, opacity: 0.85 }),
     binormal: new THREE.LineBasicMaterial({ color: BINORMAL_COLOR, transparent: true, opacity: 0.85 }),
   };
-  return { line, coloredLine, marker, glyph, all: new Set<THREE.Material>([line, coloredLine, marker, ...Object.values(glyph)]) };
+  return { line, coloredLine, marker, comb, glyph, all: new Set<THREE.Material>([line, coloredLine, marker, comb, ...Object.values(glyph)]) };
 }
 
 const hasContactGap = ({ a, b }: ContactPoints) => a.x !== b.x || a.y !== b.y || a.z !== b.z;
@@ -143,7 +144,7 @@ type ProbeOverlay = {
 };
 
 function createProbeOverlay(scene: THREE.Scene, frameScale: number, showTangent: boolean, showNormal: boolean, showBinormal: boolean,
-  markerMaterial: THREE.MeshStandardMaterial) {
+  markerMaterial: THREE.MeshLambertMaterial) {
   const marker = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.015, frameScale * 0.08), 16, 12), markerMaterial);
   const length = Math.max(frameScale * 1.35, 0.08);
   const axes = ([
@@ -435,11 +436,15 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       mesh.position.copy(vecFrom(marker.point)); visualGroup.add(mesh); fitPoints.push(mesh.position.clone());
     }
 
+    const combPoints: THREE.Vector3[] = [];
     for (const segment of curvatureComb) {
       if (!finiteVec(segment[0]) || !finiteVec(segment[1])) continue;
-      const geometry = new THREE.BufferGeometry().setFromPoints([vecFrom(segment[0]), vecFrom(segment[1])]);
-      visualGroup.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xdb2777, transparent: true, opacity: 0.7 })));
+      combPoints.push(vecFrom(segment[0]), vecFrom(segment[1]));
     }
+    const addSegments = (points: THREE.Vector3[], material: THREE.LineBasicMaterial) => {
+      if (points.length) visualGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), material));
+    };
+    addSegments(combPoints, materials.comb);
 
     const evolute = evolutePoints.filter(finiteVec).map(vecFrom);
     if (evolute.length >= 2) {
@@ -462,12 +467,12 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       visualGroup.add(mesh);
     }
 
-    const addGlyphSegment = (origin: THREE.Vector3, direction: CurveViewerVec3 | null | undefined, material: THREE.LineBasicMaterial) => {
+    const tangentPoints: THREE.Vector3[] = [], normalPoints: THREE.Vector3[] = [], binormalPoints: THREE.Vector3[] = [];
+    const addGlyphSegment = (origin: THREE.Vector3, direction: CurveViewerVec3 | null | undefined, points: THREE.Vector3[]) => {
       const dir = safeUnit(direction);
       if (!dir) return;
       const tip = origin.clone().addScaledVector(dir, Math.max(1e-6, frameScale));
-      const geometry = new THREE.BufferGeometry().setFromPoints([origin, tip]);
-      visualGroup.add(new THREE.Line(geometry, material));
+      points.push(origin, tip);
       fitPoints.push(tip);
     };
 
@@ -475,10 +480,13 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       if (!finiteVec(glyph.point)) continue;
       const origin = vecFrom(glyph.point);
       fitPoints.push(origin.clone());
-      if (showTangent) addGlyphSegment(origin, glyph.tangent, materials.glyph.tangent);
-      if (showNormal) addGlyphSegment(origin, glyph.normal, materials.glyph.normal);
-      if (showBinormal) addGlyphSegment(origin, glyph.binormal, materials.glyph.binormal);
+      if (showTangent) addGlyphSegment(origin, glyph.tangent, tangentPoints);
+      if (showNormal) addGlyphSegment(origin, glyph.normal, normalPoints);
+      if (showBinormal) addGlyphSegment(origin, glyph.binormal, binormalPoints);
     }
+    addSegments(tangentPoints, materials.glyph.tangent);
+    addSegments(normalPoints, materials.glyph.normal);
+    addSegments(binormalPoints, materials.glyph.binormal);
 
     const overlay = createProbeOverlay(scene, frameScale, showTangent, showNormal, showBinormal, materials.marker);
     probeOverlay.current = overlay;

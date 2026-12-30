@@ -1,5 +1,6 @@
 import {
   buildSplineCurve,
+  curveSamplingBounds,
   fitSplineToPoints,
   type SplineFitResult,
   derivative,
@@ -105,6 +106,35 @@ const rotateFrame = (normal: V3, binormal: V3, angle: number) => ({ normal: add(
 const hash = (value: unknown) => { const text = JSON.stringify(value); let output = 2166136261; for (let index = 0; index < text.length; index += 1) output = Math.imul(output ^ text.charCodeAt(index), 16777619); return (output >>> 0).toString(36); };
 
 type FrameSample = { t: number; point: V3; tangent: V3; normal: V3; binormal: V3; sampleIndex: number };
+
+/** Check the recorded turns before the uniform frame grid can skip a retrace. */
+function verifyRecordedSweepTurns(curve: AnyCurve) {
+  const knots = curve.domain.breakpoints;
+  if (!knots?.length) return false;
+  if (knots.length > 10_001) throw Error("A recorded sweep can inspect at most 10,001 source stations.");
+  const { tMin, tMax } = curveSamplingBounds(curve.domain);
+  const parameters = [tMin, ...knots.filter(t => t > tMin && t < tMax).sort((a, b) => a - b), tMax];
+  const stations: { t: number; point: V3 }[] = [];
+  const separated = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > EPS;
+  for (const t of parameters) {
+    const point = p3(curve.eval(t)), previous = stations.at(-1);
+    if (![point.x, point.y, point.z].every(Number.isFinite)) throw Error(`Invalid recorded sweep station at parameter ${t}.`);
+    if (!previous || separated(previous.point, point)) stations.push({ t, point });
+  }
+  const closed = Boolean(curve.domain.closed);
+  if (closed && stations.length > 1 && !separated(stations[0].point, stations.at(-1)!.point)) stations.pop();
+  const count = stations.length;
+  for (let i = closed ? 0 : 1; count > 1 && i < (closed ? count : count - 1); i++) {
+    const { point, t } = stations[i];
+    const incoming = norm(sub(point, stations[(i + count - 1) % count].point));
+    const outgoing = norm(sub(stations[(i + 1) % count].point, point));
+    const bisector = add(incoming, outgoing);
+    if (Math.hypot(bisector.x, bisector.y, bisector.z) <= EPS)
+      throw Error(`Recorded sweep reverses at source parameter ${t}. Split the path at this station.`);
+  }
+  return true;
+}
+
 const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number, omitClosedEndpoint = false): FrameSample[] => {
   const sampled = sampleUniform(curve, omitClosedEndpoint ? count + 1 : count);
   if (omitClosedEndpoint) sampled.pop();
@@ -169,12 +199,15 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
   settings.caps = settings.caps && settings.boundaryPolicy === "cap";
   settings.boundaryPolicy = settings.caps ? "cap" : "open";
   settings.tubeRadius = Math.max(1e-6, settings.tubeRadius); settings.ribbonWidth = Math.max(1e-6, settings.ribbonWidth);
+  const checkedTurns = args.curve.kind === "polyline" && ["tube", "ribbon", "swept-profile", "frame-glyphs"].includes(settings.outputMode)
+    && verifyRecordedSweepTurns(args.curve);
   const frameCount = args.curve.domain.closed && settings.seamPolicy === "weld" ? settings.longitudinalResolution : settings.longitudinalResolution + 1;
   const frames = buildFrames(args.curve, frameCount, settings.framePolicy, settings.twist, Boolean(args.curve.domain.closed) && settings.seamPolicy === "weld");
   const positions: number[] = []; const normals: number[] = []; const indices: number[] = []; const parameters: number[] = []; const samples: number[] = []; const profiles: number[] = [];
   let primitive: CurveMeshPrimitive = "triangles"; const warnings: string[] = [];
   const closed = Boolean(args.curve.domain.closed);
   if (args.curve.kind === "polyline") warnings.push("Discrete Bishop transport uses sampled chord bisectors at polyline corners.");
+  if (checkedTurns) warnings.push("Recorded source stations were inspected for exact reversals before sampling the sweep.");
   if (frames.length < frameCount) warnings.push("Coincident sampled stations share one ring. Retained rings keep their original curve parameters.");
 
   if (settings.outputMode === "points" || settings.outputMode === "polyline") {

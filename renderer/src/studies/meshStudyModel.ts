@@ -15,7 +15,7 @@ import {
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { simplifyPlanarVertex } from "../mesh/planarVertexSimplification";
-import { prepareMeshVertexSplit, splitMeshVertex } from "../mesh/meshVertexSplit";
+import { prepareMeshVertexSplit, splitMeshVertexFans } from "../mesh/meshVertexSplit";
 import { meshFingerprint } from "./meshHandoff";
 import { inspectPatch, refine, sampleRefinementDrift } from "./meshRefinement";
 import type { StudyProfile } from "./studyProfile";
@@ -254,7 +254,8 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
   mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
   refinementDrift?: ReturnType<typeof sampleRefinementDrift>;
   simplified?: ReturnType<typeof simplifyPlanarVertex>["simplified"];
-  vertexSplit?: { vertex: number; duplicate: number; movedFaces: number[]; fanKind: "closed" | "boundary" };
+  vertexSplit?: { vertex: number; duplicate: number; movedFaces: number[]; fanKind: "closed" | "boundary";
+    duplicates: { vertex: number; faces: number[] }[] };
   shellRemoval?: ReturnType<typeof previewCrossingShellRemoval>["shellRemoval"];
 } {
   const { operation, face, ring } = settings;
@@ -262,10 +263,13 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
     return { ...simplifyPlanarVertex(mesh, settings.vertex ?? -1, operation === "crease-simplify"), affected: 1 };
   if (operation === "split-vertex") {
     const plan = prepareMeshVertexSplit(mesh, settings.vertex ?? -1, true);
-    const movedFaces = plan.fans[1].map(offset => Math.floor(offset / 3)).sort((a, b) => a - b);
-    return { mesh: { ...splitMeshVertex(mesh, plan, 1), label: mesh.label + " · vertex split" }, affected: movedFaces.length,
+    const firstDuplicate = mesh.positions.length / 3;
+    const duplicates = plan.fans.slice(1).map((fan, index) => ({ vertex: firstDuplicate + index,
+      faces: fan.map(offset => Math.floor(offset / 3)).sort((a, b) => a - b) }));
+    const movedFaces = duplicates.flatMap(item => item.faces).sort((a, b) => a - b);
+    return { mesh: { ...splitMeshVertexFans(mesh, plan), label: mesh.label + " · vertex split" }, affected: movedFaces.length,
       parents: Array.from({ length: mesh.indices.length / 3 }, (_, i) => i),
-      vertexSplit: { vertex: plan.vertex, duplicate: mesh.positions.length / 3, movedFaces, fanKind: plan.fanKind } };
+      vertexSplit: { vertex: plan.vertex, duplicate: firstDuplicate, movedFaces, fanKind: plan.fanKind, duplicates } };
   }
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
   if (operation === "remove-crossing-shell") return previewCrossingShellRemoval(mesh, face, settings.capBudget, settings.retainCrossingSelection);

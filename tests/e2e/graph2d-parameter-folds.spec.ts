@@ -198,7 +198,10 @@ test("an authored scalar ODE crosses its saddle-node and locates a falling event
     await expect(lab.getByRole("table", { name: "ODE level events" })).toHaveCount(0);
     await lab.getByLabel("Crossing direction").selectOption("rising");
     await lab.getByRole("button", { name: "Run analysis", exact: true }).click();
-    await expect(lab.getByText("No matching sampled crossings.")).toBeVisible();
+    await expect(lab.getByText(/No matching sampled crossings/)).toBeVisible();
+    const work = lab.getByTestId("graph2d-ode-lab-work");
+    await expect(work).toContainText("/512 evaluations total");
+    expect(Number((await work.innerText()).split("/")[0])).toBeLessThanOrEqual(512);
   } finally {
     await closeSurfaceApp(app);
   }

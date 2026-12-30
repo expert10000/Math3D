@@ -3,7 +3,7 @@ import { prepareCurveDocumentDifferential, createCurveWorkspaceAttachment, type 
 import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
-import { addSceneCurve, editSceneCurve, curveSceneDocument, curveFromSceneDefinition, curvePlainJson, CURVE_SCENE_VERTEX_EDIT_LIMIT, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
+import { addSceneCurve, editSceneCurve, curveSceneDocument, curveFromSceneDefinition, curvePlainJson, CURVE_SCENE_VERTEX_EDIT_LIMIT, identifySceneDefinition, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { SplineCurveEditor, type SplineCurveEditorProps } from "./SplineCurveEditor";
 import "./curveScene.css";
 import { appendWorkflowEvidence, recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
@@ -84,6 +84,11 @@ export function CurveScenePanel({ workspace, definition, curve, histories, splin
     const historyEnabled = !!active && !active.origin && ["explicit", "parametric", "polyline"].includes(active.definition.representation);
     function editSource(definition: CanonicalCurveDefinition, direction?: "undo" | "redo") {
         if (!active) return;
+        if (!direction) {
+            const revision = active.definition.identity.curveRevision;
+            const fingerprint = (value: CanonicalCurveDefinition) => identifySceneDefinition(value, active.id, active.name, revision).fingerprint;
+            if (fingerprint(active.definition) === fingerprint(definition)) { setNotice("The source already matches these values."); return; }
+        }
         const nextScene = editSceneCurve(scene, active.id, { definition });
         const next = recordSceneChange(workspace, nextScene, direction ? `${direction === "undo" ? "Undo" : "Redo"} source edit` : "Scene source change", "source-edit", {});
         if (historyEnabled) {

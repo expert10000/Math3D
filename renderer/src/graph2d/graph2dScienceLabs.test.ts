@@ -54,6 +54,20 @@ describe("Differential Equations Lab", () => {
     expect(sparse.fingerprint).toBe(graph2DOdeLabFingerprint(document, request));
     expect(sparse.fingerprint).not.toBe(graph2DOdeLabFingerprint(document, { ...request, maxEvaluations: 512 }));
     expect(() => analyzeGraph2DOdeLab(document, { ...request, maxEvaluations: 12001 })).toThrow(/work budget/);
+    expect(() => analyzeGraph2DOdeLab(document, { ...request, budgetScope: "total", maxEvaluations: 2 })).toThrow(/from 3/);
+    for (const limit of [3, 512, 12000]) {
+      const bounded = analyzeGraph2DOdeLab(document, { ...request, budgetScope: "total", maxEvaluations: limit });
+      const { work } = bounded;
+      expect(work).toMatchObject({ scope: "total", limit, rk4: bounded.rk4.samplesEvaluated,
+        backwardEuler: bounded.backwardEuler.samplesEvaluated, events: bounded.events.evaluations });
+      expect(work.total).toBe(work.rk4 + work.backwardEuler + work.events + work.decay);
+      expect(work.total).toBeLessThanOrEqual(limit);
+      if (limit === 512) expect(bounded.events.uncoveredIntervals.length).toBeGreaterThan(0);
+      if (limit === 12000) {
+        expect(bounded.events.status).toBe("complete");
+        expect(bounded.events.events[0].t).toBeCloseTo(Math.log(2), 3);
+      }
+    }
   });
 
   it("lifts a parameterized planar field with its initial conditions and runs native 3D trajectories", () => {

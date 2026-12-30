@@ -113,6 +113,14 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Curves retains scene spline history during workspace navigation. Recorded-section probes use physical distance along the stored chords. Recorded sweeps run in a cancellable worker, and the transferred Mesh stores source parameters for its indexed faces. The native `M3DMeshFaceCurvature` command shares the Guided and Full Mesh field qualification and is available in both the CLI and Notebook.
 - Cold tube-comparison replay retains the selected metric, independent path lengths and physical clearance annotations. Guided Mesh reuses completed quality results for the same source. The Curves viewer redraws on demand and pauses Full workspace draws while Guided Curves is open. The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-51hc-60-qualification) records the measured results and remaining acceptance gates.
 
+### Astra professional modules · HC-61–HC-70
+
+- The native reference profile records timing, analytic error and coverage for the Mesh, Graph and Curves charter fixtures. Guided Mesh can separate multiple open or closed fans in one preview. Adaptive splits choose the interior diagonal with the larger minimum angle on the rounded mesh.
+- Graph region evidence distinguishes sampled crossings, contacts, endpoints and coincident samples in authored coordinates. The Differential Equations Lab reports one total evaluation cap across both solvers, event search and stiffness probes.
+- Curves batches frame and comb geometry, preserves history on unchanged source edits and checks recorded turns before the sweep grid can skip a reversal. Kernel Lab can archive and reopen two independently validated study reports. Mobile Graph rebases replacement fingers and exposes the compact toolbar's expanded state.
+- AP-02 and AP-09–AP-11 have implementation and native acceptance evidence. The viewer p95 target, broader Mesh repair and remeshing cases, and physical-device and release qualification remain open.
+- The [continuation ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-61hc-70-continuation) records the scoped qualification, measured viewport results, and remaining AP gates.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.
