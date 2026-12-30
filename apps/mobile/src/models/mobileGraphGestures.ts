@@ -7,6 +7,9 @@ const center = (touches: readonly GraphTouch[]) => touches.length === 1 ? touche
   { x: (touches[0]!.x + touches[1]!.x) / 2, y: (touches[0]!.y + touches[1]!.y) / 2 };
 const distance = (touches: readonly GraphTouch[]) => touches.length < 2 ? 1 :
   Math.max(1, Math.hypot(touches[0]!.x - touches[1]!.x, touches[0]!.y - touches[1]!.y));
+const validTouches = (touches: readonly GraphTouch[]) => touches.length <= 2 &&
+  new Set(touches.map(touch => touch.id)).size === touches.length &&
+  touches.every(touch => Number.isFinite(touch.x) && Number.isFinite(touch.y));
 
 /** A multi-pointer session is transient until its last pointer ends: one undo step, or none on cancel. */
 export class MobileGraphGesture {
@@ -20,7 +23,7 @@ export class MobileGraphGesture {
   #sourceKey: string | undefined;
   begin(viewport: Graph2DViewport, size: Graph2DScreenSize, touches: readonly GraphTouch[], sourceKey?: string) {
     this.cancel();
-    if (!touches.length || touches.length > 2 || touches.some(touch => !Number.isFinite(touch.x) || !Number.isFinite(touch.y))) return;
+    if (!touches.length || !validTouches(touches)) return;
     this.#original = viewport; this.#baseline = viewport; this.#preview = viewport;
     this.#size = size; this.#anchors = ordered(touches); this.#multiple = touches.length > 1; this.#sourceKey = sourceKey;
   }
@@ -30,12 +33,13 @@ export class MobileGraphGesture {
   }
   update(touches: readonly GraphTouch[]): Graph2DViewport | null {
     if (!this.#original || !this.#baseline || !touches.length) return this.#preview;
-    if (touches.length > 2 || touches.some((touch) => !Number.isFinite(touch.x) || !Number.isFinite(touch.y))) {
+    if (!validTouches(touches)) {
       this.cancel(); return null;
     }
     const current = ordered(touches);
-    this.#multiple ||= current.length > 1;
-    if (current.map((touch) => touch.id).join() !== this.#anchors.map((touch) => touch.id).join()) {
+    if (current.length !== this.#anchors.length || current.some((touch, index) => touch.id !== this.#anchors[index].id)) {
+      // Rebase at pointer handoff. A replacement touch cannot publish a tap.
+      this.#multiple = true;
       this.#anchors = current; this.#baseline = this.#preview; return this.#preview;
     }
     const from = center(this.#anchors), to = center(current);

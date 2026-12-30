@@ -50,6 +50,18 @@ describe("native Graph touch input", () => {
     session.begin(initial, size, [{ id: 1, x: 50, y: 50 }]); session.update([{ id: 1, x: 53, y: 51 }]);
     expect(session.finish()).toEqual({ viewport: null, tap: { id: 1, x: 50, y: 50 } });
   });
+  it("rebases replacement fingers and rejects duplicate pointer IDs", () => {
+    const gesture = new MobileGraphGesture();
+    gesture.begin(initial, size, [{ id: 1, x: 25, y: 30 }]);
+    expect(gesture.update([{ id: 2, x: 280, y: 190 }])).toEqual(initial);
+    expect(gesture.finish()).toEqual({ viewport: null, tap: null });
+
+    gesture.beginPinch(initial, size, [{ id: "a,b", x: 25, y: 30 }, { id: "c", x: 75, y: 30 }]);
+    const substituted = [{ id: "a", x: 145, y: 140 }, { id: "b,c", x: 225, y: 140 }];
+    expect(gesture.update(substituted)).toEqual(initial);
+    expect(gesture.update([substituted[0], { ...substituted[1], id: "a" }])).toBeNull();
+    expect(gesture.finish()).toEqual({ viewport: null, tap: null });
+  });
   it("uses finger-sized picking, overlap cycling and empty-space clear from the shared picker", () => {
     const starter = createMobileGraph("probe", true, "probe");
     const doc = { ...starter, source: { ...starter.source, objects: [starter.source.objects[0]!, { ...starter.source.objects[0]!, id: "g", label: "g" }] },
