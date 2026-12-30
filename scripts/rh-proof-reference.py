@@ -19,7 +19,7 @@ def source_path(path):
     return path
 
 
-def chapter_reference(repository, revision, chapter, read):
+def chapter_reference(repository, revision, chapter, read, declaration=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,39}/[A-Za-z0-9_.-]{1,100}", repository) or repository.endswith(("/.", "/..")):
         raise ValueError("Expected owner/repository.")
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
@@ -72,6 +72,15 @@ def chapter_reference(repository, revision, chapter, read):
             "repository": repository, "revision": revision, "volume": entry["volume"], "chapterId": chapter,
             "leanSource": {"path": lean_path, "sha256": source_hash},
             "chapterCertificate": {"path": cert_path, "sha256": sha256(cert_bytes)}}
+    if declaration:
+        lean_name = r"[A-Za-z_][A-Za-z0-9_'.]{0,255}"
+        if not re.fullmatch(lean_name, declaration):
+            raise ValueError("Unsupported declaration identifier.")
+        axiom_lists = [sorted(cert["verification"][track]["axioms"][declaration]) for track in ("A", "O")]
+        if any(len(names) > 64 or len(set(names)) != len(names) or
+               not all(re.fullmatch(lean_name, name) for name in names) for names in axiom_lists):
+            raise ValueError("Unsupported archived axiom list.")
+        body["declaration"] = {"name": declaration, "axiomsA": axiom_lists[0], "axiomsO": axiom_lists[1]}
     encoded = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
     return {**body, "checksum": "sha256:" + sha256(encoded)}
 
@@ -82,10 +91,11 @@ if __name__ == "__main__":
     parser.add_argument("--repository", required=True, help="GitHub owner/repository from the registry links")
     parser.add_argument("--revision", required=True)
     parser.add_argument("--chapter", required=True)
+    parser.add_argument("--declaration", help="Bind an exact declaration found in both verified archive tracks")
     args = parser.parse_args()
     def read_blob(path):
         return subprocess.check_output(["git", "-C", args.checkout, "show", f"{args.revision}:{path}"])
     try:
-        print(json.dumps(chapter_reference(args.repository, args.revision, args.chapter, read_blob), indent=2))
+        print(json.dumps(chapter_reference(args.repository, args.revision, args.chapter, read_blob, args.declaration), indent=2))
     except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Could not verify the pinned archive: {error}")

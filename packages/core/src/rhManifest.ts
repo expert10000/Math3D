@@ -45,7 +45,8 @@ export function createRHManifest(state: RHStudyState, preset: RHPresetId | null 
   const result = {
     format: "math3d.rh-proof-handoff", version: 1, preset, source: RH_LOCAL_SOURCE,
     state, method: RH_STUDIES[state.id].method, studyRevision: rhStudyRevision(state),
-    chapterId: external?.chapterId ?? entry?.chapter ?? null, theoremId: external ? null : entry?.theorem ?? null,
+    chapterId: external?.chapterId ?? entry?.chapter ?? null,
+    theoremId: external ? external.declaration?.name ?? null : entry?.theorem ?? null,
     statement: entry?.statement ?? RH_STUDIES[state.id].scope,
     assumptions: entry?.assumption ? [entry.assumption] : [],
     formalStatus: external ? "unverified" : entry?.assumption ? "conditional" : entry ? "unverified" : "unsupported",
