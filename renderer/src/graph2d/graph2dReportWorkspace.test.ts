@@ -122,6 +122,9 @@ describe("Graph Report workspace", () => {
       splits: kind === "crossing" ? [0] : [],
     } });
     expect(result.targets[0]?.interval).toEqual({ min, max: 1 });
+    expect(computeGraphReport(document, first.id, "area-between", { ...result.settings, thirdObjectId: undefined })).toMatchObject({
+      id: result.id, status: result.status, rows: result.rows,
+    });
   });
 
   it("checks the shifted grid before publishing an area for oscillations hidden on the uniform grid", () => {

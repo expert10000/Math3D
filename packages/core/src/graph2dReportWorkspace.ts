@@ -94,6 +94,10 @@ export function validateGraphReportSettings(s: GraphReportSettings): void {
 export function computeGraphReport(document: Graph2DDocument, objectId: string, operation: GraphReportOperation,
   settings: GraphReportSettings, rows: readonly Graph2DPointRow[] | null = null): GraphReportResult {
   validateGraphReportSettings(settings);
+  if (Object.hasOwn(settings, "thirdObjectId") && settings.thirdObjectId === undefined) {
+    const { thirdObjectId: _unset, ...pairSettings } = settings;
+    settings = pairSettings;
+  }
   if (!GRAPH_REPORT_OPERATIONS.includes(operation)) throw new TypeError("Unknown report operation.");
   const object = document.source.objects.find(o => o.id === objectId);
   if (!object) throw new TypeError("Report source object is missing.");
