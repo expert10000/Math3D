@@ -31,11 +31,19 @@ export function workspaceMatches(input: ReturnType<typeof studyInput>, mesh: Sur
 export function workspaceScope() {
   const undo: (() => void)[] = [];
   let closed = false;
+  let scene: object | undefined;
   return {
     swap<T>(previous: T, write: (value: T) => void, next: T) {
       if (closed) throw Error("Workspace already restored.");
       undo.push(() => write(previous));
       write(next);
+    },
+    install<T>(key: object, prepare: () => T, publish: (prepared: T) => void) {
+      if (closed) throw Error("Workspace already restored.");
+      if (scene === key) return false;
+      publish(prepare());
+      scene = key;
+      return true;
     },
     restore() {
       if (closed) return;

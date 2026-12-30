@@ -1,9 +1,26 @@
 import {
   defaultVectorField3DWorkspace, fieldExplorerWorkflow, normalizeComplexAnalysisDocument,
   normalizeVectorField3DDocument, resolveFieldExplorerBaseline, reviseVectorField3DWorkspace,
-  structuralHash, type ComplexAnalysisDocument, type ComplexPoint, type DocumentIdentity,
+  readRHManifest, rhStudyRevision, structuralHash, type ComplexAnalysisDocument, type ComplexPoint, type DocumentIdentity,
   type Math3DProject, type VectorField3DDocument, type VectorField3DWorkspace,
 } from "@math3d/core";
+import type { RHFieldHandoff } from "../studies/RHFieldExplorer";
+
+/** Entry points for prepared documents opened by App's existing viewers. */
+export const scienceJourneyHosts = {
+  fieldExplorer(document: VectorField3DDocument) {
+    const checked = normalizeVectorField3DDocument(document);
+    if (!checked.ok) throw Error(checked.errors.join(" "));
+    return checked.value;
+  },
+  rhLaboratory(delivery: RHFieldHandoff) {
+    const manifest = readRHManifest(delivery.manifest);
+    if (!manifest || manifest.studyRevision !== rhStudyRevision(delivery.state) ||
+        manifest.method !== delivery.method || delivery.grid.cells.length !== delivery.state.field.size ** 2)
+      throw Error("The sampled field no longer matches the RH study.");
+    return delivery;
+  },
+};
 
 // Adapters stage detached display state. Only the owner may install the plan,
 // after checking both the source and any dependencies again at publication.
@@ -21,11 +38,17 @@ export function scienceActivation<D, P, V>(adapter: ScienceAdapter<D, P, V>,
     async activate(pick: P, ready: (plan: V, signal: AbortSignal) => Promise<void>, publish: (plan: V) => void) {
       cancel();
       const job = pending = new AbortController();
+      let abort = () => {};
       try {
         const source = read();
         const key = adapter.key(source.document, source.project);
         const plan = adapter.prepare(source.document, pick, source.project);
-        await ready(plan, job.signal);
+        const cancelled = new Promise<void>(resolve => {
+          abort = resolve;
+          job.signal.addEventListener("abort", abort, { once: true });
+        });
+        if (job.signal.aborted) return false;
+        await Promise.race([ready(plan, job.signal), cancelled]);
         if (job.signal.aborted) return false;
         const live = read();
         if (key !== adapter.key(live.document, live.project)) throw Error("Journey source or view changed.");
@@ -35,6 +58,7 @@ export function scienceActivation<D, P, V>(adapter: ScienceAdapter<D, P, V>,
         if (job.signal.aborted) return false;
         throw error;
       } finally {
+        job.signal.removeEventListener("abort", abort);
         if (pending === job) pending = undefined;
       }
     },

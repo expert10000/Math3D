@@ -1,6 +1,19 @@
 import { expect, test } from "vitest";
-import { createLorenzDynamicsLab, createComplexAnalysisDocument, reviseFieldExplorerWorkflow } from "@math3d/core";
-import { complexAnalysisAdapter, fieldExplorerAdapter, scienceActivation } from "./nativeScience";
+import { createLorenzDynamicsLab, createComplexAnalysisDocument, createRHManifest, defaultRHStudy, evaluateRHStudy, reviseFieldExplorerWorkflow } from "@math3d/core";
+import { complexAnalysisAdapter, fieldExplorerAdapter, scienceActivation, scienceJourneyHosts } from "./nativeScience";
+
+test("the native science hosts preserve field identity and reject a stale RH checkpoint", () => {
+  const field = createLorenzDynamicsLab();
+  expect(scienceJourneyHosts.fieldExplorer(field)).toEqual(field);
+  const state = defaultRHStudy("RH-S08");
+  if (!state.field) throw Error("Missing field fixture.");
+  const result = evaluateRHStudy(state);
+  const delivery = { state: { ...state, field: state.field }, grid: result.field!, probe: result.probe!.sample,
+    method: result.method, manifest: createRHManifest(state) };
+  expect(scienceJourneyHosts.rhLaboratory(delivery)).toBe(delivery);
+  expect(() => scienceJourneyHosts.rhLaboratory({ ...delivery,
+    state: { ...delivery.state, sigma: "0.5625" } })).toThrow("no longer matches");
+});
 
 test("FEX commits a physical probe once, retaining native display and refusing superseded or changed work", async () => {
   let document = createLorenzDynamicsLab();
@@ -23,6 +36,19 @@ test("FEX commits a physical probe once, retaining native display and refusing s
   host.cancel();
   expect(await canceled).toBe(false);
   expect(writes).toHaveLength(1);
+});
+
+test("cancellation settles the activation while an obsolete readiness check is outstanding", async () => {
+  const document = createLorenzDynamicsLab();
+  const host = scienceActivation(fieldExplorerAdapter, () => ({ document }));
+  let release: () => void = () => {};
+  const promise = new Promise<void>(resolve => { release = resolve; });
+  const result = host.activate({ selectedLayer: "xy", probe: [1, 2, 3] }, () => promise, () => {
+    throw Error("Cancelled generation published.");
+  });
+  host.cancel();
+  expect(await result).toBe(false);
+  release();
 });
 
 test("RH retains the exact complex sheet, contour and domain exclusions without invoking a provider", () => {

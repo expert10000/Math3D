@@ -43,7 +43,8 @@ export function prepareSweepJourney(mesh: SurfaceMeshData, curve: CanonicalCurve
     // A pick must identify an actual indexed corner. A mean or a nearest
     // sample would jump to the wrong side of a periodic seam.
     returnToSource(current: SurfaceMeshData, definition: CanonicalCurveDefinition, face: number, t: number) {
-      if (key !== binding(current, definition)) throw Error("The sweep correspondence changed.");
+      if (key !== binding(current, definition) || (current !== mesh && meshFingerprint(current) !== fingerprint))
+        throw Error("The sweep correspondence changed.");
       const lookup = checkedCurveMeshStations(current, definition.domain);
       const selected = lookup?.(face).find(row => row.parameter === t);
       if (!selected) throw Error("Choose an exact source station on the verified face.");

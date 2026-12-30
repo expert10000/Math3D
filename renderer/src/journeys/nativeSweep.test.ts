@@ -32,6 +32,9 @@ test("a reopened 96 × 12 circle sweep retains both seam choices, rejects edited
   expect(curveStudyProbe(circle, pick.fraction)?.curvature).toBeCloseTo(1, 5);
   expect(() => route.returnToSource(copy, definition, face, 1)).toThrow("exact");
   expect(() => route.returnToSource(copy, { ...definition, fingerprint: "changed" }, face, 0)).toThrow("revision");
+  const edited = { ...copy, positions: copy.positions.slice() };
+  edited.positions[0] += .125;
+  expect(() => route.returnToSource(edited, definition, face, 0)).toThrow("correspondence");
   copy.positions[0] += .125;
   expect(() => route.returnToSource(copy, definition, face, 0)).toThrow("verified");
 });
