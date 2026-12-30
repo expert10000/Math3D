@@ -1,3 +1,4 @@
+import { FIELD_REGION, createFieldRegionStudy, type FieldRegionRecipe } from "./fieldRegionStudy";
 import { createAnalysisResultEnvelope, type AnalysisResultEnvelope } from "./analysisResults";
 import { createMixedWorkspaceDocument } from "./mixedWorkspace";
 import { createDocumentRelation } from "./documentRelations";
@@ -45,6 +46,12 @@ export const vectorField3DComparisonTransferKey = (transfer: VerifiedVectorField
 export function compareVectorField3D(a: VectorField3DDocument, b: VectorField3DDocument,
   policy: VectorField3DComparisonPolicy,
   transfers: VectorField3DComparisonTransfers = {}): VectorField3DComparison {
+  const { samplerA, samplerB, unit, domain } = comparisonSamplers(a, b, policy, transfers);
+  return reduceComparison(a, b, policy, transfers, samplerA, samplerB, unit, domain);
+}
+
+export function comparisonSamplers(a: VectorField3DDocument, b: VectorField3DDocument,
+  policy: VectorField3DComparisonPolicy, transfers: VectorField3DComparisonTransfers) {
   const left = normalizeVectorField3DDocument(a), right = normalizeVectorField3DDocument(b);
   if (!left.ok || !right.ok) throw new TypeError("Comparison sources must be valid Project documents.");
   if (a.identity.id === b.identity.id) throw new TypeError("Choose two distinct field sources.");
@@ -90,10 +97,18 @@ export function compareVectorField3D(a: VectorField3DDocument, b: VectorField3DD
   const samplerA = bundled ? verifiedVectorFieldSampler(a, transfers.a!) : null;
   const samplerB = bundled ? verifiedVectorFieldSampler(b, transfers.b!) : null;
   const unit = aField.kind === "expressions" ? aField.components[0].unit : aField.componentUnits[0];
+  const domain = overlap ? policy.domain! : a.source.axes.map(axis => [axis.min, axis.max]);
+  return { samplerA, samplerB, unit, domain };
+}
+
+function reduceComparison(a: VectorField3DDocument, b: VectorField3DDocument,
+  policy: VectorField3DComparisonPolicy, transfers: VectorField3DComparisonTransfers,
+  samplerA: ReturnType<typeof verifiedVectorFieldSampler> | null,
+  samplerB: ReturnType<typeof verifiedVectorFieldSampler> | null, unit: string,
+  domain: readonly (readonly number[])[]): VectorField3DComparison {
   const profileRows: { x: number; y: number | null }[] = [];
   let valid = 0, angularUndefined = 0, vectorSum = 0, vectorSquared = 0;
   let vectorMax = 0, scalarSum = 0, scalarMax = 0, angleSum = 0, angleMax = 0;
-  const domain = overlap ? policy.domain! : a.source.axes.map(axis => [axis.min, axis.max]);
   for (let i = 0; i < policy.grid[0]; i++) for (let j = 0; j < policy.grid[1]; j++)
     for (let k = 0; k < policy.grid[2]; k++) {
       const position = [i, j, k].map((index, axis) => {
@@ -180,10 +195,16 @@ export function projectVectorField3DComparisonStatus(project: Math3DProject,
   result: AnalysisResultEnvelope,
   verifiedTransfer?: (document: VectorField3DDocument) => string | null):
   Readonly<{ status: "current" | "withheld"; reason: string | null }> {
-  if (result.provenance.operation.type !== VECTOR_FIELD3D_COMPARISON_RESULT_TYPE)
+  if (result.provenance.operation.type !== VECTOR_FIELD3D_COMPARISON_RESULT_TYPE &&
+      result.provenance.operation.type !== FIELD_REGION)
     return { status: "withheld", reason: "wrong-result-type" };
   if (result.provenance.operation.parameters.summaryHash !== structuralHash(result.summary))
     return { status: "withheld", reason: "result-changed" };
+  if (result.provenance.operation.type === FIELD_REGION &&
+      (result.provenance.operation.algorithmVersion !== "1" ||
+       result.resultId !== "field-region:" + structuralHash({ source: result.provenance.source,
+         parameters: result.provenance.operation.parameters }).slice(7)))
+    return { status:"withheld", reason:"recipe-changed" };
   const sources = [result.provenance.source,
     result.provenance.operation.parameters.secondSource];
   for (const [index, pin] of sources.entries()) {
@@ -198,8 +219,8 @@ export function projectVectorField3DComparisonStatus(project: Math3DProject,
         document.identity.structuralHash !== expected.structuralHash)
       return { status: "withheld", reason: `source-${index + 1}-changed` };
     if (document.source.field.kind === "scientific-bundle" &&
-        verifiedTransfer?.(document) !== (result.summary.verification as
-          { a?: string; b?: string } | undefined)?.[index === 0 ? "a" : "b"])
+        (!verifiedTransfer || verifiedTransfer(document) !== (result.summary.verification as
+          { a?: string; b?: string } | undefined)?.[index === 0 ? "a" : "b"]))
       return { status: "withheld", reason: `source-${index + 1}-unverified` };
   }
   return result.status === "numerical" && result.summary.state === "complete" ?
@@ -227,15 +248,17 @@ export function upsertProjectVectorField3DComparison(project: Math3DProject,
     coverage: parameters.coverage,
     ...(parameters.resampling ? { resampling: parameters.resampling } : {}),
     ...(parameters.domain ? { domain: parameters.domain } : {}) } as VectorField3DComparisonPolicy;
-  const expected = createVectorField3DComparisonResult(compareVectorField3D(first, second, policy,
+  const expected = result.provenance.operation.type === FIELD_REGION ?
+    createFieldRegionStudy(first,second,parameters.recipe as unknown as FieldRegionRecipe,transfers) :
+    createVectorField3DComparisonResult(compareVectorField3D(first, second, policy,
     transfers));
   if (expected.resultId !== result.resultId || structuralHash(expected.summary) !== structuralHash(result.summary))
     throw new TypeError("Comparison values no longer match the two saved sources.");
   const relation = createDocumentRelation({ kind: "analysis-of",
     sources: [viewerSourceFromDocument(first), viewerSourceFromDocument(second)],
     sourceOrder: "ordered", target: { type: "result", resultId: result.resultId,
-      resultType: VECTOR_FIELD3D_COMPARISON_RESULT_TYPE },
-    operation: VECTOR_FIELD3D_COMPARISON_RESULT_TYPE,
+      resultType: expected.provenance.operation.type },
+    operation: expected.provenance.operation.type,
     parameters: result.provenance.operation.parameters });
   return replaceMath3DProjectWorkspace(current, createMixedWorkspaceDocument({ ...current.workspace,
     results: [...current.workspace.results.filter(item => item.resultId !== result.resultId), result],

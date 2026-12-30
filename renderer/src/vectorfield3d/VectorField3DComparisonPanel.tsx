@@ -203,6 +203,7 @@ export function VectorField3DComparisonPanel({ document, project, onSave, onOpen
         onClick={() => { try { onSave?.(currentResult, transfers); setError(""); }
           catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } }}>
         Save comparison in Project</button>
+      <p>Graph profile uses ‖A−B‖ along the comparison grid’s central x line, independent of the slice rectangle.</p>
       <button type="button" disabled={!onOpenProfile || status?.status !== "current" ||
         !saved.some(item => item.resultId === currentResult.resultId)}
         onClick={() => onOpenProfile?.(currentResult)}>Open comparison profile in Graphs</button>

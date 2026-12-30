@@ -18,6 +18,7 @@ import { WorkbookSavedMeshComparisonBlock } from "./WorkbookSavedMeshComparisonB
 import { WorkbookSavedMeshReviewBlock } from "./WorkbookSavedMeshReviewBlock";
 import { WorkbookCoordinateReviewBlock } from "./WorkbookCoordinateReviewBlock";
 import type { SavedMeshTrendTarget } from "../projects/projectSavedMeshTrendPoint";
+import { FieldRegionEvidence } from "./FieldRegionEvidence";
 import { ScientificSubrectangleWorkbookReport } from "./ScientificSubrectangleWorkbookReport";
 import { QuantumStudyWorkbookCitation } from "./QuantumStudyWorkbookCitation";
 import type { QuantumStudySelectionTarget } from "../projects/quantumStudyWorkbook";
@@ -135,6 +136,8 @@ export const WorkbookDocumentView: React.FC<Props> = ({
                 onClick={() => source && onOpenDocument(source.expected.id, source.module)} style={{ justifySelf: "start", fontSize: 11 }}>Open source document</button>
             </> : !block.algebraResult && <span>No Project target linked yet.</span>}
           </div>}
+          {block.scientificRegionReport?.kind === "field-region-report/v1" &&
+            <FieldRegionEvidence project={project} reference={reference} />}
           {block.scientificRegionReport?.kind === "scientific-subrectangle-report/v1" &&
             <ScientificSubrectangleWorkbookReport project={project} reference={reference} workbookId={workbook.id}
               previousResultId={block.scientificRegionReport.previousResultId} />}

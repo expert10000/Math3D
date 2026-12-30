@@ -109,6 +109,8 @@ import { VectorField3DFrameUnitPanel } from "./VectorField3DFrameUnitPanel";
 import { VectorField3DTimeSourcePanel } from "./VectorField3DTimeSourcePanel";
 import { VectorField3DSourceRebasePanel } from "./VectorField3DSourceRebasePanel";
 import "./fieldExplorerHierarchy.css";
+import "./fieldWorkspace.css";
+import { fieldJourney, FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
 
 const storageKey = "math3d.vector-field3d.document.v1";
 const tileTransferBuffers = (tiles: readonly VectorField3DVerifiedTile[]): ArrayBuffer[] => {
@@ -157,7 +159,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   onSaveLineIntegralSelection, onSaveLineIntegralResult,
   onSaveRegionIntegralSelection, onSaveRegionIntegralResult,
   onSaveTrajectorySeeds, onPromoteTrajectoryCurve, onPromoteLocalSeparatrix,
-  onSaveComparisonResult, onOpenComparisonProfile,
+  onSaveComparisonResult, onOpenComparisonProfile, linkedBrush,
   onSaveTopologyStudy, onOpenPoincare, onSavePoincareReturn,
   onOpenPoincareReturn, onSaveLyapunov, onPromoteManifoldPatch,
   onSaveTemporalSource, onSaveTemporalPathline, onSaveTemporalStreakline,
@@ -180,7 +182,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   fieldLayer, linkedProbe = null, onLinkedProbeChange, onOpenFieldDetails,
   onReturnToVectorLayer, overlayFields = [], derivedProfiles = [], onComputeDerivedProfile,
   onOpenDerivedProfileInGraphs,
-  derivedProfileBusyId, derivedProfileProgress, derivedProfileError }: {
+  derivedProfileBusyId, derivedProfileProgress, derivedProfileError, journeyMode = "native" }: {
+  journeyMode?: Parameters<typeof fieldJourney>[0];
   initialDocument?: VectorField3DDocument; savedDocument?: VectorField3DDocument | null;
   project?: Math3DProject | null;
   focusSelectionRequest?: { id: string; token: number } | null;
@@ -234,6 +237,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   onSaveTrajectorySeeds?: (document: VectorField3DDocument, selection: ScientificSelection) => void;
   onPromoteTrajectoryCurve?: (promotion: import("@math3d/core").TrajectoryCurvePromotion) => void;
   onPromoteLocalSeparatrix?: (promotion: import("@math3d/core").LocalSeparatrixPromotion) => void;
+  linkedBrush?: import("./FieldTransect").BrushProps;
   onSaveComparisonResult?: (result: AnalysisResultEnvelope,
     transfers: import("@math3d/core").VectorField3DComparisonTransfers) => void;
   onOpenComparisonProfile?: (result: AnalysisResultEnvelope) => void;
@@ -337,8 +341,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   const scientificVerifier = useMemo(() => projectScientificSourceVerifier(document,
     project ? { project } : undefined, window.scientificScenes), [document, project]);
   const inspectorSection = fieldExplorerWorkflow(document).inspectorSection;
-  const setInspectorSection = (section: FieldExplorerInspectorSection) =>
+  const setInspectorSection = (section: FieldExplorerInspectorSection) => {
+    if (panels.hideInspector) panelTools.change({ hideInspector: false });
     setDocument(current => reviseFieldExplorerWorkflow(current, { inspectorSection: section }));
+  };
   const baseline = resolveFieldExplorerBaseline(project, document);
   const [cursorViewId] = useState(() => `vector-field3d-${++nextVectorCursorView}`);
   const [linkedCursor, setLinkedCursor] = useState<ProjectScientificCursor | null>(null);
@@ -432,6 +438,17 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       entry.sceneFingerprint === document.source.field.references[0].sceneFingerprint &&
       entry.datasetId === document.source.field.references[0].datasetId);
   const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
+  const panelTools = useFieldPanels();
+  const entry = fieldJourney(journeyMode, workspace);
+  useEffect(() => {
+    if (entry.preserveComparison || fieldLayer) return;
+    setDocument(current => reviseVectorField3DWorkspace(current, {
+      ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)), layout: entry.layout,
+      explorer: { ...fieldExplorerWorkflow(current), comparisonVisible: false } }));
+  }, [journeyMode, document.identity.id, !!fieldLayer]);
+  const { panels } = panelTools;
+  const comparing = fieldExplorerWorkflow(document).comparisonVisible;
+  const plane = workspace.selectedLayer === "xz" || workspace.selectedLayer === "yz" ? workspace.selectedLayer : "xy";
   const regionLayer = workspace.overlayRegion ?
     ({ 0: "yz", 1: "xz", 2: "xy" } as const)[workspace.overlayRegion.normalAxis] : null;
   const regionPlane = regionLayer ? overlayVectorPlanes[regionLayer] : null;
@@ -664,6 +681,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       inspectorSlice.fixedCoordinate) < 1e-9 ? workspace.overlayRegion : null;
   const inspectorSubrectangle = sliceControlAxis === undefined ? undefined :
     sliceInspectorStates[sliceControlAxis];
+  const proposalKey = JSON.stringify(inspectorSubrectangle?.proposal);
+  useEffect(() => {
+    if (!inspectorSubrectangle?.proposal) return;
+    const frame = requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>(
+      '[data-testid="scientific-inspector-publish-subrectangle"]')?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(frame);
+  }, [proposalKey]);
   const requestSliceInspectorAction = (kind: SliceInspectorAction["kind"]) => {
     if (sliceControlAxis === undefined) return;
     setSliceInspectorAction(previous => ({ token: (previous?.token ?? 0) + 1,
@@ -775,8 +799,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       const center = view.viewCenter[layer].map(value => Math.max(edge, Math.min(1 - edge, value))) as
         [number, number];
       return reviseVectorField3DWorkspace(current, { ...view,
+        ...(view.explorer?.linkSliceCameras ? { viewZoom: { xy: bounded, xz: bounded, yz: bounded },
+          viewCenter: { xy: center, xz: center, yz: center } } : {
         viewZoom: { ...view.viewZoom, [layer]: bounded },
-        viewCenter: { ...view.viewCenter, [layer]: center } }); });
+        viewCenter: { ...view.viewCenter, [layer]: center } }) }); });
   };
   const setViewCenter = (layer: "xy" | "xz" | "yz", center: readonly [number, number]) => {
     setDocument(current => { const view = current.workspace ?? defaultVectorField3DWorkspace(current.source);
@@ -784,11 +810,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       const bounded = center.map(value => Math.max(edge, Math.min(1 - edge, value))) as
         [number, number];
       return reviseVectorField3DWorkspace(current, { ...view,
-        viewCenter: { ...view.viewCenter, [layer]: bounded } }); });
+        viewCenter: view.explorer?.linkSliceCameras ? { xy: bounded, xz: bounded, yz: bounded } :
+          { ...view.viewCenter, [layer]: bounded } }); });
   };
   const setLayout = (layout: typeof workspace.layout) => {
     setDocument(current => reviseVectorField3DWorkspace(current,
-      { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)), layout }));
+      { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)), layout,
+        ...(comparing && layout !== "viewer-focus" ? { explorer: { ...fieldExplorerWorkflow(current), comparisonVisible: false } } : {}) }));
     setArtifact(null); setSlice(null); setLinkedSlices({}); setOverlayVectorArrows({}); setOverlayVectorPlanes({});
     setOverlayVectorSamples({});
     setSeedPlacementLayer(null); setSeedPlacement3DPlane(null); setSeedProposal(null); setError("");
@@ -2070,12 +2098,16 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       ref={dialogRef} onKeyDown={onDialogKey}
       className="graph2d-scientific-import vector-field3d-editor scientific-field-explorer-content"
       data-testid="vector-field-3d-editor"
+      data-sources={!panels.hideSources && workspace.layout !== "viewer-focus"}
+      data-inspector={!panels.hideInspector}
+      style={{ "--sources": panels.hideSources || workspace.layout === "viewer-focus" ? "0px" : panels.sources + "px",
+        "--inspector": panels.hideInspector ? "0px" : panels.inspector + "px" } as React.CSSProperties}
       onPointerDown={event => event.stopPropagation()}>
     <header className="scientific-field-explorer-header"><div><h3>Scientific Field Explorer · {
       fieldLayer?.metadata.title ?? document.metadata.title}</h3>
     <p>{fieldLayer ? "Verified scalar or complex field layer." :
       "Independent 3D document · bounded arrows and adaptive numerical trajectories."}</p>
-    <details className="scientific-field-explorer-overlay-guide" aria-label="Field overlay guide">
+    <details open={entry.guide || undefined} className="scientific-field-explorer-overlay-guide" aria-label="Field overlay guide">
       <summary>How the field overlays relate</summary>
       <p>With a scalar heatmap and Phase contours selected, background color shows a real
         scalar field, contour lines show equal phase from a complex field, and white
@@ -2099,15 +2131,29 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     {seedProgress && <label role="status">Trajectory seeds {seedProgress.completed}/{seedProgress.total}
       <progress aria-label="Trajectory seed progress" value={seedProgress.completed}
         max={Math.max(1, seedProgress.total)} /></label>}</div>
-    <div><button type="button" disabled={busy} onClick={() =>
+    <div role="group" aria-label="Field workspace tools">
+    <FieldPanelTools {...panelTools} focused={workspace.layout === "viewer-focus"} />
+    <button type="button" disabled={busy} onClick={() =>
       setLayout(workspace.layout === "viewer-focus" ? "three-pane" : "viewer-focus")}>{
         workspace.layout === "viewer-focus" ? "Show three panes" : "Focus viewer"}</button>
-    {" "}<button type="button" disabled={busy} aria-pressed={workspace.layout === "split"}
+    {" "}<button type="button" disabled={busy || !!fieldLayer} aria-pressed={!comparing && workspace.layout === "split"}
       onClick={() => setLayout("split")}>Split views</button>
-    {" "}<button type="button" disabled={busy} aria-pressed={workspace.layout === "quad"}
+    {" "}<button type="button" disabled={busy || !!fieldLayer} aria-pressed={!comparing && workspace.layout === "quad"}
       onClick={() => setLayout("quad")}>Quad views</button>
-    {multiView && <button type="button" disabled={busy} onClick={() => setLayout("three-pane")}>Single view</button>}
-    {" "}<button type="button" aria-controls="field-equilibria" onClick={() => {
+    {workspace.layout === "quad" && !comparing && !fieldLayer &&
+      <button type="button" aria-pressed={!!workspace.explorer?.linkSliceCameras}
+        title="Synchronize zoom and normalized map centers on all orthogonal slices"
+        onClick={() => {
+          const linked = !workspace.explorer?.linkSliceCameras;
+          setDocument(current => reviseFieldExplorerWorkflow(current, { linkSliceCameras: linked }));
+          if (linked) setViewZoom(plane, workspace.viewZoom[plane]);
+        }}>Link slice cameras</button>}
+    {(multiView || comparing) && <button type="button" disabled={busy} onClick={() => setLayout("three-pane")}>Single view</button>}
+    {!fieldLayer && <button type="button" disabled={!baseline || busy || lineBusy}
+      title="Pin a baseline to compare native slices" aria-pressed={comparing && !!fieldExplorerWorkflow(document).differenceView?.visible}
+      onClick={() => setDocument(current => reviseFieldExplorerWorkflow(current, { comparisonVisible: true,
+        differenceView: { channel: "magnitude", ...fieldExplorerWorkflow(current).differenceView, visible: true } }))}>A / B / Δ</button>}
+    {" "}<button type="button" disabled={!!fieldLayer} aria-controls="field-equilibria" onClick={() => {
       setInspectorSection("analyze");
       requestAnimationFrame(() => {
         equilibriaButtonRef.current?.scrollIntoView({ block: "center" });
@@ -2132,7 +2178,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         '[data-testid="gf18-field-comparison"]')?.scrollIntoView({ block: "nearest" }));
     }}>Compare</button>
     {" "}<button type="button" onClick={onClose}>Back to Graphs</button></div></header>
-    <div className="scientific-field-explorer-controls" aria-label="Field controls">
+    <div id="fex-sources" className="scientific-field-explorer-controls" aria-label="Field controls">
     <FieldExplorerProjectHierarchy project={project}
       activeSourceId={fieldLayer?.identity.id ?? document.identity.id}
       activeSourceTitle={fieldLayer?.metadata.title ?? document.metadata.title} profiles={derivedProfiles}
@@ -2462,7 +2508,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       probe={workspace.probe} disabled={busy}
       onBusyChange={setLineBusy} onAddGraphLine={onAddGraphLine} isGraphLineImported={isGraphLineImported} />
     </div>
-    <div className="scientific-field-explorer-inspector" aria-label="Field status and actions"
+    <div id="fex-inspector" className="scientific-field-explorer-inspector" aria-label="Field status and actions"
       data-active-section={inspectorSection}>
     <h4 className="field-explorer-inspector-heading">Inspector</h4>
     <nav className="field-explorer-inspector-nav" aria-label="Inspector sections">
@@ -2954,6 +3000,16 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
 
       <VectorField3DFrameUnitPanel document={document} />
       <VectorField3DTimeSourcePanel document={document} project={project}
+        onShowPair={onSelectComparisonSource && !busy && !lineBusy ? next=>{
+          const live=currentDocument();
+          const saved=project?.workspace.entries.find(e=>e.expected.id===live.identity.id)?.expected;
+          if(saved?.structuralHash!==live.identity.structuralHash || saved.revision!==live.identity.revision)
+            throw new Error("Save or revert current field edits before navigating frames.");
+          if (next.identity.id === document.identity.id) {
+            setDocument(next);
+            onLinkedProbeChange?.(next.workspace?.linkedProbe ?? null);
+          } else onSelectComparisonSource(next,live);
+        } : undefined}
         onSave={onSaveTemporalSource} onSavePathline={onSaveTemporalPathline}
         onSaveStreakline={onSaveTemporalStreakline}
         onSaveSpectrum={onSaveTemporalSpectrum}
@@ -3136,7 +3192,14 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
-        document={document} baseline={baseline} project={project} onProbeSelect={point => void selectProbe(point)}
+        document={document} baseline={baseline} project={project} linkedBrush={linkedBrush}
+        onRestoreStudy={busy || lineBusy ? undefined : setDocument}
+        onSaveStudy={busy || lineBusy ? undefined : onSaveComparisonResult}
+        onGraphStudy={onOpenComparisonProfile}
+        onRegionChange={setOverlayRegion}
+        camera={{ zoom: workspace.viewZoom[plane], center: workspace.viewCenter[plane],
+          onZoomChange: zoom => setViewZoom(plane, zoom), onCenterChange: center => setViewCenter(plane, center) }}
+        onProbeSelect={point => void selectProbe(point)}
         onDifferenceChange={busy || lineBusy ? undefined : differenceView =>
           setDocument(current => reviseFieldExplorerWorkflow(current, { differenceView }))}
         onSendLineToGraphs={sendAnalyticLine} onSendDerivedLineToGraphs={sendDerivedLine}

@@ -56,6 +56,7 @@ test("GF-52 saves exact-frame component evidence and plays pinned surfaces", asy
     await panel.getByRole("button", { name: "Save exact-frame topology events" }).click();
     await expect(panel.getByTestId("gf33-moving-playback"))
       .toContainText("Saved 1 exact-frame event records");
+    await expect(panel.getByTestId("fex-timeline")).toContainText("stable-count");
     await panel.getByRole("button", { name: "Save component-event linkage" }).click();
     await expect(panel.getByTestId("gf57-linkage-status"))
       .toContainText("sampled component links");
@@ -68,8 +69,12 @@ test("GF-52 saves exact-frame component evidence and plays pinned surfaces", asy
     await panel.getByRole("button", { name: "Play verified frames" }).click();
     await expect(panel.getByTestId("gf33-moving-playback"))
       .toContainText("Frame 2/2: 1 s", { timeout: 15_000 });
+    await panel.getByTestId("fex-timeline").getByRole("button",{name:"A at 1 s"}).click();
+    await expect(explorer.getByTestId("fex-statistics")).toContainText("RMS 0 ");
     await page.getByTestId("projects-toggle").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Current workspace documents.");
     await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved");
     await page.reload();
     await openLastSavedProject(page);
     const results = await page.evaluate(() => JSON.parse(
