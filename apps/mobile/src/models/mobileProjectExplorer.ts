@@ -8,7 +8,7 @@ import { projectVectorField3DTopologyStatus, projectPoincareReturnStatus,
   projectTemporalLyapunovFieldStatus, projectTemporalSurfaceEventsStatus,
   projectTemporalSurfaceLinkageStatus, projectTemporalSurfaceTransportStatus,
   projectManifoldContinuationStatus, projectManifoldAtlasStatus,
-  projectManifoldSurfaceCoverageStatus,
+  projectManifoldSurfaceCoverageStatus, FIELD_REGION, projectVectorField3DComparisonStatus,
   reviewProjectDerivedField } from "@math3d/core";
 import { mobileSurfaceUnavailableReason } from "./mobileProjectSurface";
 import { mobileCurveUnavailableReason } from "./mobileProjectCurve";
@@ -173,6 +173,17 @@ export const buildMobileProjectExplorer = (raw: string, sidecars: readonly Proje
   });
   const scientificContracts = [
     ...selections,
+    ...project.workspace.results.filter(item => item.provenance.operation.type === FIELD_REGION)
+      .map(item => {
+        const check = projectVectorField3DComparisonStatus(project, item);
+        const reason = check.reason;
+        const second = item.provenance.operation.parameters.secondSource as { documentId?: string } | undefined;
+        return { id: item.resultId, title: "Field difference region", kind: "Saved region recipe",
+          sourceId: item.provenance.source.documentId,
+          status: !reason || /unverified$/.test(reason) ? "recipe retained" : "withheld",
+          detail: `A ${item.provenance.source.documentId}, B ${second?.documentId ?? "missing"}. ` +
+            (reason ? `${reason}. ` : "") + "Reopen in Field Explorer to replay the region." };
+      }),
     ...(project.workspace.derivedFields ?? []).filter(item => tensorOperations.has(item.operation.kind))
       .map(item => ({ id: item.identity.id, title: item.metadata.title,
         kind: `Derived ${item.operation.kind}`, sourceId: item.input.documentId,
