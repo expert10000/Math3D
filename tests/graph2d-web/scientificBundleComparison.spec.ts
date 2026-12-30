@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseMath3DProject, VECTOR_FIELD3D_COMPARISON_RESULT_TYPE, type ScientificBundleFile } from "@math3d/core";
+import { FIELD_REGION, parseMath3DProject, VECTOR_FIELD3D_COMPARISON_RESULT_TYPE, type ScientificBundleFile } from "@math3d/core";
 import { parseProjectPackage } from "../../renderer/src/projects/projectResources";
 import { browserScientificBundle } from "../fixtures/graph-field/browserScientificBundle";
 const { zipSync } = createRequire(resolve("renderer/package.json"))("fflate");
@@ -57,7 +57,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
   const start = async (profile: string) => {
     context = await chromium.launchPersistentContext(profile, { headless: true, baseURL,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-      viewport: { width: 1440, height: 1000 }, locale: String(test.info().project.use.locale ?? "en-US"),
+      viewport: { width: 1440, height: 1000 }, hasTouch: format === "folder", locale: String(test.info().project.use.locale ?? "en-US"),
       timezoneId: String(test.info().project.use.timezoneId ?? "UTC"),
       args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     await context.addInitScript(() => { try { localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); } catch { /* about:blank */ } });
@@ -220,9 +220,26 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     await expect(delta.locator('[data-exceeds=true]')).toHaveCount(offset ? 441 : 0);
     await pair.getByText("Histogram and threshold sensitivity").click();
     await expect(pair.getByRole("table", { name: /Error histogram/ })).toBeVisible();
+    const statistics = await pair.getByTestId("fex-statistics").innerText();
+    await pair.getByLabel("Δ color range").selectOption("p95");
+    await pair.getByLabel("Δ palette").selectOption("grayscale");
+    await expect(delta.getByTestId("fex-saturation")).toContainText("95th percentile");
+    await expect(pair.getByTestId("fex-statistics")).toHaveText(statistics);
+    await pair.getByLabel("Δ color range").selectOption("full");
+    await pair.getByLabel("Δ palette").selectOption("blue-red");
     await pair.getByRole("button",{name:"Select rectangle"}).click();
-    await delta.locator('[data-difference-cell="1-1"]').click();
-    await delta.locator('[data-difference-cell="4-4"]').click();
+    const firstCorner = delta.locator('[data-difference-cell="1-1"]');
+    const secondCorner = delta.locator('[data-difference-cell="4-4"]');
+    if (format === "folder") {
+      await page.setViewportSize({ width: 900, height: 720 });
+      await firstCorner.tap();
+      await expect(delta.getByTestId("fex-first-corner")).toBeVisible();
+      await secondCorner.tap();
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    } else {
+      await firstCorner.click();
+      await secondCorner.click();
+    }
     await pair.getByRole("button",{name:"Save region study"}).click();
     await expect(pair.getByRole("button",{name:"Region saved"})).toBeVisible();
     await pair.getByRole("button",{name:"Clear linked rectangle"}).click();
@@ -246,8 +263,28 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
         firstSource.source.field.kind !== "scientific-bundle" || secondSource.source.field.kind !== "scientific-bundle") throw new Error("Wrong sources");
     expect(secondSource.identity).toEqual(b.expected);
     expect(secondSource.workspace?.explorer?.differenceView).toEqual({ visible: true, channel: "p",
-      analysis: { metric: "absolute", threshold: .25 } });
+      analysis: { metric: "absolute", threshold: .25 }, scale: "full", palette: "blue-red" });
     expect(firstSource.source.field.references[0].sceneFingerprint).not.toBe(secondSource.source.field.references[0].sceneFingerprint);
+    if (format === "folder") {
+      const region = packageBefore.project.workspace.results.find(item => item.provenance.operation.type === FIELD_REGION)!;
+      const resultsTab = panel.getByTestId("project-detail-tab-results");
+      if (!await resultsTab.isVisible()) {
+        const viewProject = panel.getByRole("button", { name: "View current project" });
+        if (!await viewProject.isVisible()) {
+          const fullGallery = panel.getByRole("button", { name: "Full gallery", exact: true });
+          if (await fullGallery.isVisible()) await fullGallery.click();
+        }
+        if (await viewProject.isVisible()) await viewProject.click();
+      }
+      await resultsTab.click();
+      await panel.getByTestId(`project-result-select-${region.resultId}`).click();
+      await expect(panel.getByRole("region", { name: "Verified field region evidence" })).toContainText("Verified");
+      const download = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Export region reproduction package" }).click();
+      const reproduced = parseProjectPackage(await readFile((await (await download).path())!, "utf8"));
+      expect(reproduced.project.workspace.results).toEqual(packageBefore.project.workspace.results);
+      expect(reproduced.resources.sidecars()).toEqual(packageBefore.resources.sidecars());
+    }
     // A valid preview cancelled after comparison also keeps saved results and selections intact.
     panel = await upload(page, bFiles, "current");
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
