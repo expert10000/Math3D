@@ -251,6 +251,32 @@ executable references determined the implementation.
   The resumed qualification ran from 11:18 to 11:30 CET on 30 December 2026,
   excluding the earlier implementation session and the final record commit.
 
+### Follow-up integration qualification
+
+The integration branch retains all five follow-up commits through `062d47aa5`
+and merges main at `b4c6f6039`. The integrated production build passed.
+The numerical, Project, mobile-resource and Journey regression run passed
+186 tests across 35 files. Mobile TypeScript checks passed.
+
+Four Polish-locale Chromium cases passed in 2.7 minutes, including touch
+rectangle entry and offline Project reproduction. They checked that a saved
+numeric threshold of 0.25 displays as `0,25` after reopening. Two Windows
+Electron cases passed in 1.7 minutes. With 32 MiB retained, the quad fixture
+took 3.26 seconds and the temporal worker reported 0.87 seconds with matching
+CPU counts. The hosted Field Explorer workflow now runs both cold Project
+and temporal Electron cases on Linux. No physical touch device was attached.
+
+The Field Explorer test from the Journey production branch at `557e71946`
+also passed against this checkout's core. It applied one physical probe while
+preserving the camera and document identity, canceled superseded activation
+and rejected a changed source. Shared Journey host mounting remains a
+separate release dependency.
+
+The dedicated MCP matched this worktree. An incremental refresh processed
+50 files with zero errors. Semantic search and one bounded Qwen 7B review
+informed the adapter check. The index reported 5,887 files and 19,998 chunks.
+Neither local nor cloud token counts were available.
+
 ### SCI-24 release checklist
 
 - Legacy comparison settings still open with the full-range blue/red defaults.

@@ -50,6 +50,8 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
   { format: "zip", offset: 0 }] as const) test(`two scientific ${format} imports, difference ${offset}, share one portable Project and survive cold reopen`, async ({ baseURL }) => {
   test.setTimeout(300_000);
   const root = await mkdtemp(join(tmpdir(), "m3d-two-bundles-"));
+  const locale = test.info().project.use.locale ?? "en-US";
+  const thresholdText = new Intl.NumberFormat(locale).format(0.25);
   const aFiles = browserScientificBundle({ title: "Run A" });
   const bFiles = browserScientificBundle({ title: "Run B", offset });
   let context: BrowserContext | null = null, serial = 0;
@@ -57,7 +59,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
   const start = async (profile: string) => {
     context = await chromium.launchPersistentContext(profile, { headless: true, baseURL,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-      viewport: { width: 1440, height: 1000 }, hasTouch: format === "folder", locale: String(test.info().project.use.locale ?? "en-US"),
+      viewport: { width: 1440, height: 1000 }, hasTouch: format === "folder", locale,
       timezoneId: String(test.info().project.use.timezoneId ?? "UTC"),
       args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
     await context.addInitScript(() => { try { localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); } catch { /* about:blank */ } });
@@ -209,14 +211,14 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       `Difference color legend, ${(-offset).toPrecision(4)} to ${offset.toPrecision(4)} m/s`);
     await pair.getByLabel("Difference channel", { exact: true }).selectOption("q");
     await expect(delta.locator('[data-difference-cell]').first()).toHaveAttribute("data-value", "0");
-    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await pair.getByLabel("Threshold (m/s)").fill(thresholdText);
     await expect(delta.locator('[data-exceeds=true]')).toHaveCount(0);
     await pair.getByLabel("Error measure").selectOption("vector");
-    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await pair.getByLabel("Threshold (m/s)").fill(thresholdText);
     await expect(delta.locator('[data-exceeds=true]')).toHaveCount(offset ? 441 : 0);
     await pair.getByLabel("Error measure").selectOption("absolute");
     await pair.getByLabel("Difference channel", { exact: true }).selectOption("p");
-    await pair.getByLabel("Threshold (m/s)").fill("0.25");
+    await pair.getByLabel("Threshold (m/s)").fill(thresholdText);
     await expect(delta.locator('[data-exceeds=true]')).toHaveCount(offset ? 441 : 0);
     await pair.getByText("Histogram and threshold sensitivity").click();
     await expect(pair.getByRole("table", { name: /Error histogram/ })).toBeVisible();
@@ -310,7 +312,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     const reopenedPair = field.getByRole("region", { name: "Linked A/B field views" });
     await expect(reopenedPair.getByLabel("Show A−B difference", { exact: true })).toBeChecked();
     await expect(reopenedPair.getByLabel("Difference channel", { exact: true })).toHaveValue("p");
-    await expect(reopenedPair.getByLabel("Threshold (m/s)")).toHaveValue("0.25");
+    await expect(reopenedPair.getByLabel("Threshold (m/s)")).toHaveValue(thresholdText);
     await expectDifference(reopenedPair.getByTestId("field-difference-view"));
     await expect(reopenedPair.getByRole("table", { name: "A/B difference probe" })
       .locator('[data-probe-quantity="p"][data-probe-source="delta"]')).toHaveText(offset.toPrecision(6));

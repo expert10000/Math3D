@@ -10,6 +10,10 @@ on:
       - 'tests/e2e/field-explorer-gf06.spec.ts'
       - 'tests/e2e/field-explorer-native-workflow.spec.ts'
       - 'tests/e2e/field-explorer-scientific-workflow.spec.ts'
+      - 'tests/e2e/graph-field-gf26-gf28.spec.ts'
+      - 'tests/graph2d-web/field-explorer-browser.spec.ts'
+      - 'tests/unit/fieldRegionStudy.test.ts'
+      - 'playwright.field-explorer.config.ts'
       - 'renderer/src/projects/scientificFieldAdmission.ts'
       - 'renderer/src/components/ProjectWorkspacePanel.tsx'
       - 'tests/e2e/helpers/projectFreeze.ts'
@@ -58,5 +62,39 @@ jobs:
           name: native-field-explorer-${{ github.sha }}
           path: |
             test-results/
+            dist/build-identity.json
+          retention-days: 14
+  linux-field-explorer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.19.0'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            renderer/package-lock.json
+      - name: Install locked desktop and renderer dependencies
+        run: npm ci && npm --prefix renderer ci
+      - name: Check comparison scales, Journey checkpoints and portable region evidence
+        run: node renderer/node_modules/vitest/vitest.mjs run --config renderer/vite.config.ts renderer/src/vectorfield3d/fieldDifferenceColors.test.ts renderer/src/vectorfield3d/fieldWorkspace.test.ts tests/unit/fieldRegionStudy.test.ts --maxWorkers=2
+      - name: Build Field Explorer and install Chromium with display dependencies
+        run: npm run build:core && npx playwright install --with-deps chromium
+      - name: Exercise quad views and keyboard controls in Chromium
+        run: npx playwright test -c playwright.field-explorer.config.ts field-explorer-browser.spec.ts
+      - name: Replay a cold scientific Project and compare temporal frames in Electron
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test tests/e2e/field-explorer-scientific-workflow.spec.ts tests/e2e/graph-field-gf26-gf28.spec.ts --reporter=list
+      - name: Upload qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-field-explorer-${{ github.sha }}
+          path: |
+            test-results/field-browser/
+            test-results/playwright/
             dist/build-identity.json
           retention-days: 14
