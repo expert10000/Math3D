@@ -24,6 +24,18 @@ function fixture() {
 }
 const reopen = (meshFlow: FlowRecord) => readFlow(JSON.parse(JSON.stringify({ meshFlow })))!;
 
+test("the full guide belongs to its branch and legacy view checkpoints still decode", () => {
+  const { frame, run, saved } = fixture();
+  expect(reopen(saved).journey?.guides).toBeUndefined();
+  const full = saveJourney(frame, { ...run, split: { geometry: false, mesh: false }, guides: { geometry: false, mesh: true } });
+  const branch = changeBranch(full);
+  const native = saveJourney(branch, { ...branch.journey!, guides: { geometry: false, mesh: false } });
+  const restored = reopen(changeBranch(native, 1));
+  expect(restored.journey?.guides?.mesh).toBe(true);
+  expect(reopen(changeBranch(restored, 2)).journey?.guides?.mesh).toBe(false);
+  expect(() => reopen({ ...full, journey: { ...full.journey!, guides: { geometry: true, mesh: true } } })).toThrow("changed");
+});
+
 test("restore the exact preview, split choice and FOV, keeping parked picks independent", () => {
   const { body, preview, saved } = fixture();
   expect(preview.metrics.faces).toBe(18);

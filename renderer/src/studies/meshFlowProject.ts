@@ -45,6 +45,7 @@ type Branch = {
   id: number;
   visits: Visits;
   split: { geometry: boolean; mesh: boolean };
+  guides?: { geometry: boolean; mesh: boolean };
 };
 export type JourneyState = Branch & {
   definition: string;
@@ -72,8 +73,8 @@ function separate(record: FlowRecord) {
 export function saveJourney(record: FlowRecord, state: JourneyState): FlowRecord {
   const { frame } = separate(record);
   // App adds pending edits separately through the existing bounded draft codec.
-  const { id, definition, attributes, width, parked, visits, split } = state;
-  const data = { id, definition, attributes, width, parked, visits, split };
+  const { id, definition, attributes, width, parked, visits, split, guides } = state;
+  const data = { id, definition, attributes, width, parked, visits, split, ...(guides && { guides }) };
   return { ...frame, ...(record.draft && {draft: record.draft}), version: 3, journey: { ...data, checksum: structuralHash({ frame, data }) } };
 }
 
@@ -89,9 +90,12 @@ function readJourney(record: FlowRecord, frame: FlowRecord): FlowRecord {
         typeof b.split?.geometry !== "boolean" || typeof b.split.mesh !== "boolean" ||
         (b.split.mesh && f.viewer !== "full") || (b.split.geometry && f.geometryView !== "full"))
       throw Error("Invalid Journey branch or presentation.");
+    if (b.guides !== undefined && (typeof b.guides?.geometry !== "boolean" || typeof b.guides.mesh !== "boolean"))
+      throw Error("Invalid Journey guide state.");
     ids.add(b.id);
     return { id: b.id, visits: readVisits(b.visits, f.step),
-      split: { geometry: b.split.geometry, mesh: b.split.mesh } };
+      split: { geometry: b.split.geometry, mesh: b.split.mesh },
+      ...(b.guides && { guides: { geometry: b.guides.geometry, mesh: b.guides.mesh } }) };
   };
   const parked = j.parked.map(b => {
     if (b.frame?.version !== 2 || b.frame.journey || b.frame.draft || b.frame.id !== frame.id ||
@@ -109,15 +113,15 @@ function readJourney(record: FlowRecord, frame: FlowRecord): FlowRecord {
 export function changeBranch(record: FlowRecord, target?: number) {
   const { frame, journey, draft } = separate(record);
   if (!journey || draft) throw Error("Resolve Mesh edits before branching.");
-  const { id, visits, split, parked } = journey;
-  const current = { id, visits, split, frame };
+  const { id, visits, split, parked, guides } = journey;
+  const current = { id, visits, split, frame, ...(guides && { guides }) };
   if (target === undefined) {
     if (parked.length >= 3) throw Error("At most four Journey branches.");
     return saveJourney(frame, { ...journey, id: parked.length + 2, parked: [...parked, current] });
   }
   const next = parked.find(b => b.id === target);
   if (!next) throw Error("Unknown Journey branch.");
-  return saveJourney(next.frame, { ...journey, ...next, parked: parked.map(b => b === next ? current : b) });
+  return saveJourney(next.frame, { ...journey, ...next, guides: next.guides, parked: parked.map(b => b === next ? current : b) });
 }
 
 function validCamera(value: unknown) {
