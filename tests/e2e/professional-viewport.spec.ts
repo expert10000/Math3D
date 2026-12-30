@@ -6,6 +6,13 @@ type FrameWindow = Window & { stopProfessionalFrameCapture?: () => {
   firstFrameDelayMs: number | null; trailingWindowMs: number | null;
 } };
 
+async function attachProcessPeaks(ctx: Awaited<ReturnType<typeof launchSurfaceApp>>, info: TestInfo) {
+  const processes = await ctx.app.evaluate(({ app }) => app.getAppMetrics().map(({ type, memory }) => ({
+    type, workingSetKiB: memory.workingSetSize, lifetimePeakWorkingSetKiB: memory.peakWorkingSetSize,
+  })));
+  await info.attach("professional-process-memory.json", { contentType: "application/json", body: Buffer.from(JSON.stringify(processes)) });
+}
+
 const sheetCounts = (side: number) => ({ vertices: (side + 1) ** 2, faces: side * side * 2 });
 
 async function openSheet(page: Page, side: number) {
@@ -88,6 +95,7 @@ test("records frame delivery while Guided Mesh opens and analyzes 49,928 triangl
       await expect(study.getByRole("button", { name: "Export report" })).toBeVisible({ timeout: 90000 });
       await expect(study.getByText("Vertices / faces", { exact: true }).locator("..").locator("dd")).toHaveText("25281 / 49928");
     }));
+    await attachProcessPeaks(ctx, info);
     const study = page.getByTestId("module-study");
     const canvas = study.getByTestId("surface-viewer-canvas-host").locator("canvas");
     await canvas.evaluate(element => { element.setAttribute("data-mesh-capture", "initial"); });
@@ -115,6 +123,7 @@ test("records frame delivery while Full Mesh analyzes 100,352 triangles", async 
       await expect(report).toContainText("Vertices 50625 · Faces 100352", { timeout: 90000 });
       await expect(report).toContainText(/Boundary edges 896/);
     });
+    await attachProcessPeaks(ctx, info);
   } finally { await closeSurfaceApp(ctx); }
 });
 
@@ -173,6 +182,82 @@ test("records Curves frame delivery while sampling and probing a helix", async (
           }
         }
       }));
+      await attachProcessPeaks(ctx, info);
     } finally { await profiler?.detach(); }
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Guided Mesh reuses completed quality when returning to the same source", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await openSheet(page, 16);
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      document.documentElement.dataset.qualityRequests = "0";
+      Worker.prototype.postMessage = function(this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        if ((message as { stage?: string } | null)?.stage === "quality")
+          document.documentElement.dataset.qualityRequests = String(Number(document.documentElement.dataset.qualityRequests) + 1);
+        Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+      };
+    });
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    const nav = study.getByRole("navigation", { name: "Mesh study steps" });
+    await expect(study.getByRole("button", { name: "Export report" })).toBeVisible();
+    await nav.getByRole("button", { name: /Topology issues/ }).click();
+    await expect(study.getByLabel("Issue type")).toHaveValue("Boundary loops and chains");
+    await nav.getByRole("button", { name: /Quality & curvature/ }).click();
+    await expect(study.getByText("Vertices / faces", { exact: true })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-quality-requests", "1");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Curves draws a changed station and stops submitting idle WebGL draws", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("open-module-study").click();
+    const study = page.getByTestId("module-study");
+    const count = () => page.evaluate(() => Number(document.documentElement.dataset.guidedDraws));
+    const workspaceCount = () => page.evaluate(() => Number(document.documentElement.dataset.workspaceDraws));
+    await page.evaluate(() => {
+      document.documentElement.dataset.guidedDraws = "0";
+      document.documentElement.dataset.workspaceDraws = "0";
+      for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+        for (const method of ["drawArrays", "drawElements"] as const) {
+          const draw = prototype[method];
+          Object.defineProperty(prototype, method, { configurable: true, writable: true,
+            value: function(this: WebGLRenderingContext | WebGL2RenderingContext, ...args: number[]) {
+              if (this.canvas instanceof HTMLCanvasElement) {
+                const dataset = document.documentElement.dataset;
+                if (this.canvas.closest('[data-testid="module-study"]')) dataset.guidedDraws = String(Number(dataset.guidedDraws) + 1);
+                if (this.canvas.closest('[data-testid="curve-viewer-shell"]')) dataset.workspaceDraws = String(Number(dataset.workspaceDraws) + 1);
+              }
+              Reflect.apply(draw, this, args);
+            },
+          });
+        }
+      }
+    });
+    await study.getByRole("slider", { name: "Curve station", exact: true }).press("Home");
+    await expect.poll(count).toBeGreaterThan(0);
+    const idle = await page.evaluate(async () => {
+      const settle = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      for (let i = 0; i < 6; i++) await settle();
+      const before = document.documentElement.dataset.guidedDraws;
+      for (let i = 0; i < 6; i++) await settle();
+      return before === document.documentElement.dataset.guidedDraws;
+    });
+    expect(idle).toBe(true);
+    const before = await count();
+    await study.getByRole("slider", { name: "Curve station", exact: true }).press("ArrowRight");
+    await expect.poll(count).toBeGreaterThan(before);
+    expect(await workspaceCount()).toBe(0);
+    await study.getByRole("button", { name: "Full workspace" }).first().click();
+    await expect.poll(workspaceCount).toBeGreaterThan(0);
   } finally { await closeSurfaceApp(ctx); }
 });

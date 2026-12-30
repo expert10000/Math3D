@@ -7,7 +7,7 @@ import type { CurveMeshSettings } from "../curveAnalysis/curveMesh";
 import { captureCurveReportSource } from "../curveAnalysis/curveReportSource";
 import { analyzeCurveContacts } from "../curveAnalysis/curveNumericalWorkflows";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { buildGuidedCurveSweep, curveProfile, curveStudy, curveStudyProbe, frameQuality, integratedCurveProfile, recordedStations } from "./curveStudy";
+import { buildGuidedCurveSweep, curveProfile, curveStudy, curveStudyProbe, frameQuality, integratedCurveProfile, recordedChordProbe, recordedStations } from "./curveStudy";
 import { scenePolylinePath } from "../curveAnalysis/curveScene";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { Measures, StudyDialog, StudyRange } from "./StudyDialog";
@@ -95,15 +95,17 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
     return timedStudy(() => analyzeCurveContacts(curve, curve, { mode: "self", tolerance, budget: 257 }));
   }, [curve, step, tolerance]);
   const evaluator = useMemo(() => {
-    if (!curve || curve.kind === "polyline") return null;
+    if (definition.representation === "polyline" && (recorded?.value || curve?.kind === "polyline"))
+      return { kind: "definition", definition } as const;
+    if (!curve) return null;
     try { return captureCurveReportSource(curve, []); }
     catch { return null; }
-  }, [curve]);
+  }, [curve, definition, recorded?.value]);
   const sweepBlocked = step === 2 && !!curve && curve.kind !== "polyline" && !!result?.singular.length;
-  const sweepSettings = useMemo<Partial<CurveMeshSettings> | null>(() => step === 2 && result && !sweepBlocked ? {
-    longitudinalResolution: divisions, radialResolution: sides, framePolicy: frame, tubeRadius: radius,
+  const sweepSettings = useMemo<Partial<CurveMeshSettings> | null>(() => step === 2 && (result || recorded?.value) && !sweepBlocked ? {
+    longitudinalResolution: divisions, radialResolution: sides, framePolicy: definition.representation === "polyline" ? "bishop" : frame, tubeRadius: radius,
     ribbonWidth: 2 * radius, outputMode: ribbon ? "ribbon" : "tube",
-  } : null, [step, result, sweepBlocked, divisions, sides, frame, radius, ribbon]);
+  } : null, [step, result, recorded?.value, sweepBlocked, divisions, sides, frame, definition.representation, radius, ribbon]);
   const sweepRequest = useMemo<GuidedCurveSweepRequest | null>(() => evaluator && sweepSettings
     ? { definition, evaluator, settings: sweepSettings } : null, [definition, evaluator, sweepSettings]);
   const sweepJob = useStudyJob<ReturnType<typeof buildGuidedCurveSweep>>(SweepWorker, sweepRequest);
@@ -114,23 +116,27 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
   const staleSweep = sweepSource && (sweepSource.sourceCurveFingerprint !== definition.fingerprint ||
     sweepSource.sourceCurveRevision !== definition.identity.curveRevision);
   const sweep = staleSweep ? undefined : sweepJob.result ?? localSweep?.value;
+  const sweepProgress = sweepJob.pending ? <div className="study-actions"><p role="status">Building sweep…</p>
+    <button onClick={sweepJob.cancel}>Cancel sweep</button></div> : sweepJob.cancelled ? <div className="study-actions">
+    <p role="status">Sweep cancelled.</p><button onClick={sweepJob.retry}>Rebuild sweep</button></div> : null;
   const select = (i: number) => { if (rows?.[i]) pick(rows[i].normalizedParameter); };
   const sourceEvidence = () => studySnapshotSource(`curve:${definition.identity.curveId}`, definition.fingerprint,
     Math.max(1, definition.identity.curveRevision));
   if (recorded?.value) {
     const { points, distances, turns, total, fractions } = recorded.value;
     const station = fractions.reduce((best, u, i) => Math.abs(u - probe) < Math.abs(fractions[best] - probe) ? i : best, 0);
-    const p = points[station];
+    const exact = recordedChordProbe(recorded.value, probe);
     const turning: LinkedProfile = {
       source: "Curves", revisionKey: definition.fingerprint, initial: station, locations: fractions,
       axis: "s (" + unit + ")", unit: "deg", x: distances,
       series: [{ label: "Turning angle", values: turns, color: "#00695f", pointsOnly: true }],
     };
     const visit = (i: number) => pick(fractions[i]);
-    return <StudyDialog module="Curves" title="Recorded path" steps={["Vertex probe", "Turning angles"]}
-      index={Math.min(step, 1)} change={setStep} close={close}
+    return <StudyDialog module="Curves" title="Recorded path" steps={["Vertex probe", "Turning angles", "Recorded sweep"]}
+      index={Math.min(step, 2)} change={setStep} close={close}
       hint="Inspect the original vertices by distance. A corner angle measures a change in chord direction. Smooth curvature and torsion are unavailable."
-      report={{ source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, points, total, turning }}
+      report={{ source: definition.identity, fingerprint: definition.fingerprint, units: definition.units, points, total, turning,
+        probe: { fraction: probe, ...exact }, ...(sweep && { sweep: sweep.payload.identity, faces: sweep.payload.faceCount }) }}
       evidence={() => ({ source: sourceEvidence(), status: "numerical", method: "measured chords and vertex turning angles",
         settings: { closed: definition.domain.closed, station, sourceRevision: definition.identity.curveRevision },
         coverage: { points: points.length, pointBudget: 10000, definedTurns: turns.filter(value => value !== null).length },
@@ -138,20 +144,33 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
         warnings: [...definition.warnings, "Vertex turns do not imply smooth curvature or torsion."], elapsedMs: recorded.elapsedMs })}
       controls={<>
         <StudyRange label="Vertex" min={1} max={points.length} value={station + 1} change={i => visit(i - 1)} />
+        <StudyRange label="Distance along path (%)" min={0} max={100} step={.1} value={100 * probe} change={value => pick(value / 100)} />
         <button onClick={() => { visit(station); workspace("analysis"); }}>Inspect vertex in Curves</button>
         {Math.abs(fractions[station] - probe) > 16 * Number.EPSILON &&
           <button onClick={() => workspace("analysis")}>Return to exact Curves probe</button>}
         <button onClick={() => workspace("curvemesh")}>CurveMesh tools</button>
+        {step === 2 && <>
+          <label><input type="checkbox" checked={ribbon} onChange={event => setRibbon(event.target.checked)} />Ribbon</label>
+          <StudyRange label={ribbon ? "Half width" : "Tube radius"} min={.01} max={.5} step={.01} value={radius} change={setRadius} />
+          {!ribbon && <StudyRange label="Sides" min={4} max={48} value={sides} change={setSides} />}
+        </>}
         <button className="primary" disabled={!turns.some(v => v !== null)}
           onClick={() => { try { publish(turning); } catch (e) { setError((e as Error).message); } }}>Plot turns in Graph</button>
       </>}>
       <h3>{definition.identity.label}</h3>
-      {error && <div role="alert">{error}</div>}
+      {(sweepJob.error || error) && <div role="alert">{sweepJob.error || error}</div>}
+      {sweepProgress}
       <Measures values={[["Segments", points.length - 1], ["Length", readout(total)], ["Distance s", readout(distances[station])],
-        ["Turn (°)", readout(turns[station])], ["Position", [p.x,p.y,p.z].map(v => readout(v, 4)).join(", ")]]} />
-      <div className="study-canvas"><CurveViewer samples={points} dimension={definition.dimension}
-        probeGlyph={{ point: p }} onSelectSample={visit} closed={definition.domain.closed} /></div>
-      {step > 0 && <><ProfilePlot label="Turning angles" profile={turning} index={station} onPick={visit} />
+        ["Turn (°)", readout(turns[station])], ["Probe distance", readout(exact.distance)],
+        ["Probe position", [exact.point.x,exact.point.y,exact.point.z].map(v => readout(v, 4)).join(", ")]]} />
+      <div className="study-canvas">{sweep ? <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={sweep.mesh}
+        colorMode="solid" showOverlayControls={false} wireframe /> : <CurveViewer samples={points} dimension={definition.dimension}
+        probeGlyph={{ point: exact.point }} onSelectSample={visit} closed={definition.domain.closed} />}</div>
+      {step === 2 && <><p>Bishop transport uses chord bisectors. Sampling can pass across a corner. Inspect the snapshot in Mesh for solid checks.</p>
+        {sweep && <><Measures values={[["Triangles", sweep.payload.faceCount], ["Source mapping", sweep.payload.correspondence.state]]} />
+          <button className="primary" onClick={() => mesh(sweep.mesh)}>Open snapshot in Mesh</button></>}
+      </>}
+      {step === 1 && <><ProfilePlot label="Turning angles" profile={turning} index={station} onPick={visit} />
         <p>Open endpoints and zero-length edges have no defined turn. A closed path repeats the seam at its total length.</p></>}
     </StudyDialog>;
   }
@@ -221,10 +240,7 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
       <button onClick={() => workspace(step === 1 ? "scene" : "curvemesh")}>{step === 1 ? "Pair intersections" : "CurveMesh tools"}</button>
     </>}>
     {problem && <div role="alert">{problem}</div>}
-    {sweepJob.pending && <div className="study-actions"><p role="status">Building sweep…</p>
-      <button onClick={sweepJob.cancel}>Cancel sweep</button></div>}
-    {sweepJob.cancelled && <div className="study-actions"><p role="status">Sweep cancelled.</p>
-      <button onClick={sweepJob.retry}>Rebuild sweep</button></div>}
+    {sweepProgress}
     {curve && result && point && rows && profile && <>
       <h3>{curve.name} · {definition.representation} · r{definition.identity.curveRevision}</h3>
       <Measures values={[

@@ -2125,10 +2125,10 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
     if(rangeDrag){
       if(event.pointerId!==rangeDrag.id)return;
       previewRange(null);
-      const {object,mode,second,armed}=functionInspector;
+      const {object,mode,second,third,armed}=functionInspector;
       if(pointer&&armed&&object&&rangeDrag.key===rangeKey&&(mode==="interval"||mode==="region")){
         const interval=dragBounds(rangeDrag.start,graph2DScreenToWorld(viewport,size,pointer).x,object.domain);
-        if(interval)functionInspector.analyze({mode,objectId:object.id,...(mode==="region"&&second?{secondObjectId:second}:{}),interval});
+        if(interval)functionInspector.analyze({mode,objectId:object.id,...(mode==="region"&&second?{secondObjectId:second,...(third&&{thirdObjectId:third})}:{}),interval});
       }
       return;
     }

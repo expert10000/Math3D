@@ -4,13 +4,14 @@ export type MeshVertexFanIndex = 0 | 1;
 export type MeshVertexSplitPlan = Readonly<{
   source: SurfaceMeshData;
   vertex: number;
+  fanKind: "closed" | "boundary";
   /** Source index-buffer offsets of the selected vertex, grouped by fan. */
   fans: readonly [readonly number[], readonly number[]];
 }>;
 
 const FAN_REQUIREMENT = "Splitting requires exactly two closed triangle fans at this vertex.";
 
-export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number): MeshVertexSplitPlan {
+export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, allowBoundaryFans = false): MeshVertexSplitPlan {
   const { indices, positions, normals, uvs } = mesh;
   const vertexCount = positions.length / 3;
   if (!indices?.length || indices.length % 3 || !Number.isInteger(vertexCount) ||
@@ -41,31 +42,39 @@ export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number): M
       else slotsByLinkVertex.set(other, [slot]);
     }
   }
-  // Every link vertex has degree two for a closed fan. Connectivity separates the cycles.
-  if ([...slotsByLinkVertex.values()].some(slots => slots.length !== 2)) throw new Error(FAN_REQUIREMENT);
+  // A degree-one neighbor ends a boundary fan. A degree above two is ambiguous.
+  if ([...slotsByLinkVertex.values()].some(slots => slots.length > 2 || (!allowBoundaryFans && slots.length !== 2)))
+    throw new Error(FAN_REQUIREMENT);
   for (const id of [vertex, ...slotsByLinkVertex.keys()]) {
     if (!positions.subarray(id * 3, id * 3 + 3).every(Number.isFinite)) {
       throw new Error("The vertex or its neighbors have invalid coordinates.");
     }
   }
 
-  const fans: number[][] = [];
+  const fans: number[][] = [], endpoints: number[] = [];
   while (incident.size && fans.length < 2) {
     const seed = incident.values().next().value!;
     const fan = [seed];
+    let ends = 0;
     incident.delete(seed);
     for (let next = 0; next < fan.length; next++) {
       const slot = fan[next];
       const base = slot - slot % 3;
       const a = indices[base + (slot + 1) % 3], b = indices[base + (slot + 2) % 3];
-      for (const neighbor of [...slotsByLinkVertex.get(a)!, ...slotsByLinkVertex.get(b)!]) {
+      const nearA = slotsByLinkVertex.get(a)!, nearB = slotsByLinkVertex.get(b)!;
+      ends += Number(nearA.length === 1) + Number(nearB.length === 1);
+      for (const neighbor of [...nearA, ...nearB]) {
         if (incident.delete(neighbor)) fan.push(neighbor);
       }
     }
     fans.push(fan);
+    endpoints.push(ends);
   }
   if (fans.length !== 2 || incident.size) throw new Error(FAN_REQUIREMENT);
-  return { source: mesh, vertex, fans: [fans[0], fans[1]] };
+  const boundary = allowBoundaryFans && endpoints.every(count => count === 2);
+  if (!boundary && endpoints.some(count => count !== 0))
+    throw new Error(FAN_REQUIREMENT + " A Guided boundary split requires two open boundary fans.");
+  return { source: mesh, vertex, fanKind: boundary ? "boundary" : "closed", fans: [fans[0], fans[1]] };
 }
 
 export function splitMeshVertex(mesh: SurfaceMeshData, plan: MeshVertexSplitPlan, fan: MeshVertexFanIndex): SurfaceMeshData {

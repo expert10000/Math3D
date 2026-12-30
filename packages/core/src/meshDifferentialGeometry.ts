@@ -24,6 +24,21 @@ export const TRIANGLE_MESH_CURVATURE_PARAMETERS = {
   version: 2,
 } as const;
 
+export const MESH_FACE_CURVATURE_MASK = MESH_CURVATURE_WARNING.BOUNDARY | MESH_CURVATURE_WARNING.NON_MANIFOLD |
+  MESH_CURVATURE_WARNING.DEGENERATE | MESH_CURVATURE_WARNING.INCONSISTENT_ORIENTATION;
+
+export const MESH_FACE_CURVATURE_QUALIFICATION = {
+  method: "indexed-mesh-face-curvature/1",
+  operator: TRIANGLE_MESH_CURVATURE_PARAMETERS,
+  coordinateFrame: "input indexed mesh coordinates",
+  indexBase: 0,
+  positionPrecision: "binary32",
+  meanAbsoluteHUnit: "scene-unit⁻¹",
+  meanKUnit: "scene-unit⁻²",
+  estimator: "arithmetic mean of the three qualified vertex estimates",
+  excludedWarnings: MESH_FACE_CURVATURE_MASK,
+} as const;
+
 export type MeshDifferentialGeometryConventions = {
   vertexArea: "barycentric";
   gaussianCurvature: "angle-defect";
@@ -208,6 +223,19 @@ export const readMeshDifferentialGeometryProbe = (
     warnings: describeMeshCurvatureWarnings(result.warningMask[vertexIndex]),
   };
 };
+
+export function estimateMeshFaceCurvature(field: MeshDifferentialGeometryResult, vertices: ArrayLike<number>) {
+  if (vertices.length !== 3) return null;
+  let sumH = 0, sumK = 0;
+  for (let i = 0; i < 3; i++) {
+    const vertex = vertices[i];
+    const h = field.H[vertex], k = field.K[vertex];
+    if (!field.validMask[vertex] || field.warningMask[vertex] & MESH_FACE_CURVATURE_MASK || !Number.isFinite(h) || !Number.isFinite(k)) return null;
+    sumH += Math.abs(h);
+    sumK += k;
+  }
+  return { meanAbsoluteH: sumH / 3, meanK: sumK / 3 };
+}
 
 export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDifferentialGeometryResult | null =>
   computeMeshCurvatureWithAreas(mesh)?.field ?? null;

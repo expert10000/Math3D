@@ -118,6 +118,7 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
   const screen = Dimensions.get("screen");
   const layout = mobileGraphLayout({ ...frame, fontScale: window.fontScale, screenWidth: screen.width, screenHeight: screen.height });
   const compactLandscape = layout.compactLandscape && !presentation;
+  const compactActions = layout.compactActions && !presentation;
   const panelDestination = presentation ? null : mobileGraphPanelDestination(destination, layout.split);
   const fullPanel = !layout.split && !!panelDestination && (compactLandscape || keyboardVisible);
   const [overlays, setOverlays] = useState(MOBILE_GRAPH_DEFAULT_OVERLAYS);
@@ -290,7 +291,7 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
       }
       return;
     }
-    const result = gesture.current.finish(); setPreview(null);
+    const result = gesture.current.finish(sourceKey); setPreview(null);
     if (result.viewport) commit(() => adapter.commitViewport(result.viewport!));
     else if (result.tap) {
       if (phaseSeedPlacement && sampling.ready && !parameterPreviewActive && !graph2DHasLogScale(viewport)) {
@@ -337,13 +338,20 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
         return;
       }
     }
-    gesture.current.begin(document.display.viewport, size, activeTouches);
+    gesture.current.begin(document.display.viewport, size, activeTouches, sourceKey);
   };
   const movePointOrPan = (event: GestureResponderEvent) => {
+    const activeTouches = touches(event);
     const seedDrag = phaseSeedDrag.current;
+    const dragged = pointDrag.current;
+    if ((seedDrag || dragged) && activeTouches.length !== 1) {
+      cancelPointDrag(); cancelPhaseSeedDrag();
+      gesture.current.beginPinch(document.display.viewport, size, activeTouches, sourceKey);
+      setPreview(null);
+      return;
+    }
     if (seedDrag) {
-      const activeTouches = touches(event);
-      if (activeTouches.length !== 1 || activeTouches[0]!.id !== seedDrag.touchId) { cancelPhaseSeedDrag(); return; }
+      if (activeTouches[0]!.id !== seedDrag.touchId) { cancelPhaseSeedDrag(); return; }
       const touch = activeTouches[0]!;
       if (!seedDrag.moved && Math.hypot(touch.x - seedDrag.x, touch.y - seedDrag.y) < 4) return;
       const point = graph2DPhaseSeedAtScreen(document, seedDrag.objectId, document.display.viewport, size, touch, "drag");
@@ -351,10 +359,8 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
         setPhaseSeedPreview({ objectId: seedDrag.objectId, index: seedDrag.index, point }); }
       return;
     }
-    const dragged = pointDrag.current;
-    if (!dragged) { try { setPreview(gesture.current.update(touches(event))); } catch { cancel(); } return; }
-    const activeTouches = touches(event);
-    if (activeTouches.length !== 1 || activeTouches[0]!.id !== dragged.touchId) { cancelPointDrag(); return; }
+    if (!dragged) { try { setPreview(gesture.current.update(activeTouches)); } catch { cancel(); } return; }
+    if (activeTouches[0]!.id !== dragged.touchId) { cancelPointDrag(); return; }
     const touch = activeTouches[0]!;
     if (!dragged.moved && Math.hypot(touch.x - dragged.x, touch.y - dragged.y) < 4) return;
     dragged.moved = true;
@@ -387,24 +393,24 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
     {presentation ? <View style={{ flexDirection: "row", alignItems: "center" }}>
       <Text style={[s.title, { flex: 1 }]} numberOfLines={1}>Presentation · {document.metadata.title}</Text>
       {button("Exit presentation", () => setPresentationMode(false))}
-    </View> : <View style={{ flexDirection: "row", alignItems: "center" }}><Text style={[s.title, { flex: 1 }]} numberOfLines={1}>{document.metadata.title}</Text>
+    </View> : <View style={{ flexDirection: "row", alignItems: "center", flexWrap: compactActions ? "wrap" : "nowrap" }}><Text style={[s.title, { flex: 1, minWidth: 0 }]} numberOfLines={1}>{document.metadata.title}</Text>
       {onGallery && button("Gallery", () => {
         cancel(); cancelParameter();
         if (editor || advanced) { setError("Save or cancel the current function edit before opening Gallery."); return; }
         onGallery();
       })}
       {button("Display", () => { cancel(); cancelParameter(); setMoreOpen(false); setDestination(destination === "Display" ? "Graph" : "Display"); })}
-      {compactLandscape && button("More", () => setMoreOpen(value => !value))}</View>}
+      {compactActions && button("More", () => setMoreOpen(value => !value))}</View>}
     {!presentation && withheldScientificRows.length > 0 &&
       <Text accessibilityLiveRegion="polite" testID="mobile-scientific-rows-withheld"
         style={s.readout}>Values withheld for {withheldScientificRows.length} source-linked scientific {withheldScientificRows.length === 1 ? "row" : "rows"}. Mobile has not verified the pinned source for these rows; the saved recipes and IDs remain available.</Text>}
-    {!presentation && <>{!compactLandscape && <View style={s.toolbar}>
+    {!presentation && <>{!compactActions && <View style={s.toolbar}>
       {button("Fit selection", () => fit("selection"), !document.selection.objectId, true)}
       {button("Fit all", () => fit("all"), false, true)}
       {button("Reset view", () => commit(() => adapter.commitViewport(GRAPH2D_DEFAULT_VIEWPORT)), false, true)}
       {button("More", () => setMoreOpen(value => !value), false, true)}
     </View>}{moreOpen && <ScrollView style={{ maxHeight: compactLandscape ? 96 : 140 }} contentContainerStyle={s.moreActions}>
-      {compactLandscape && <>
+      {compactActions && <>
         {button("Fit selection", () => { fit("selection"); setMoreOpen(false); }, !document.selection.objectId)}
         {button("Fit all", () => { fit("all"); setMoreOpen(false); })}
         {button("Reset view", () => { commit(() => adapter.commitViewport(GRAPH2D_DEFAULT_VIEWPORT)); setMoreOpen(false); })}
@@ -423,7 +429,8 @@ export const MobileGraphsWorkspace = ({ document, onChange, onSave, message, onH
     <View style={s.plot} testID="mobile-graph-plot" accessibilityLabel={document.source.objects.some(object => object.kind === "time-ode") ?
       "Graph plot with a time-dependent ODE. Time t is horizontal and state x is vertical. Initial value is marked. Backward path is dashed; forward path is solid. Use Analyze for each stop reason. Drag to pan and pinch to zoom." :
       "Graph plot. Drag marked phase portrait initial points to update orbits, drag saved points along curves, drag elsewhere to pan, pinch to zoom, tap to probe or place an armed initial point."}
-      onLayout={(event) => { cancel(); const { width, height } = event.nativeEvent.layout; if (width > 0 && height > 0) setSize({ width, height }); }}
+      onLayout={(event) => { const { width, height } = event.nativeEvent.layout;
+        if (width > 0 && height > 0 && (width !== size.width || height !== size.height)) { cancel(); setSize({ width, height }); } }}
       onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
       onResponderGrant={beginPointOrPan}
       onResponderStart={movePointOrPan}

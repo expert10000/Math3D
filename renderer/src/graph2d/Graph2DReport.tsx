@@ -110,7 +110,7 @@ function ParametricMeasurementValidation({ result }: { result: GraphReportResult
 export function Graph2DReport({ computationEvidence, inspectorRange, open, document, selectionEpoch = 0, singularityFocus, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
   computationEvidence?:import("react").ReactNode;
-  inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string}|null;
+  inspectorRange?:{objectId:string;interval:{min:number;max:number};secondObjectId?:string;thirdObjectId?:string}|null;
   open: boolean; document: Graph2DDocument; selectionEpoch?: number; singularityFocus?: { resultId: string; eventId: string }; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
   project?: Math3DProject | null; onSaveReport?: (report: ProjectGraphReport) => void; onDeleteReport?: (id: string) => void;
   onClose: () => void; onSelect: (id: string) => void; onAnalyze: () => void; onExport: () => void;
@@ -372,7 +372,8 @@ export function Graph2DReport({ computationEvidence, inspectorRange, open, docum
       <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
         {inspectorRange&&inspectorRange.objectId===document.selection.objectId&&!loaded&&<button type="button" disabled={queue.busy||saving} onClick={()=>{
           setScope("selected");setOperations(inspectorRange.secondObjectId?["area-between"]:["integral"]);
-          setSettings(({singularityLoop,...rest})=>({...rest,...inspectorRange.interval,secondObjectId:inspectorRange.secondObjectId??""}));
+          setSettings(({singularityLoop,...rest})=>({...rest,...inspectorRange.interval,
+            secondObjectId:inspectorRange.secondObjectId??"",thirdObjectId:inspectorRange.thirdObjectId}));
         }}>Use inspector bounds [{inspectorRange.interval.min}, {inspectorRange.interval.max}]</button>}
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
@@ -406,8 +407,14 @@ export function Graph2DReport({ computationEvidence, inspectorRange, open, docum
         {operations.includes("regression") && <div className="graph2d-report-options"><label>Fitting model<select aria-label="Fitting model" value={settings.regressionModel ?? "linear"} onChange={e => setSettings(s => ({ ...s, regressionModel: e.target.value as GraphReportSettings["regressionModel"] }))}>{["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].map(m => <option key={m}>{m}</option>)}</select></label>
           {(["smoothing", "fitAmplitude", "fitRate", "fitMidpoint"] as const).map(key => <label key={key}>{({ smoothing: "Spline smoothing", fitAmplitude: "Initial amplitude / capacity", fitRate: "Initial rate", fitMidpoint: "Initial midpoint" })[key]}<input type="number" step="any" value={settings[key] ?? (key === "smoothing" ? .001 : key === "fitMidpoint" ? 0 : 1)} onChange={e => setSettings(s => ({ ...s, [key]: e.target.valueAsNumber }))} /></label>)}</div>}
         {(tab === "Compare" || operations.some(o => ["comparison", "intersections", "area-between", "sweep", "sweep-metrics", "study-map"].includes(o))) && <div className="graph2d-report-options">
-          <label>Second function<select aria-label="Second function" value={settings.secondObjectId} onChange={e => setSettings(s => ({ ...s, secondObjectId: e.target.value }))}><option value="">Choose a second function</option>
+          <label>Second function<select aria-label="Second function" value={settings.secondObjectId} onChange={e => setSettings(s => ({ ...s, secondObjectId: e.target.value,
+            thirdObjectId: e.target.value && e.target.value !== s.thirdObjectId ? s.thirdObjectId : undefined }))}><option value="">Choose a second function</option>
             {document.source.objects.filter(o => o.kind === "explicit-cartesian").map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
+          {operations.includes("area-between") && settings.secondObjectId && <label>Third function<select value={settings.thirdObjectId ?? ""}
+            onChange={e => setSettings(s => ({ ...s, thirdObjectId: e.target.value || undefined }))}>
+            <option value="">Pair only</option>{document.source.objects.filter(o => o.kind === "explicit-cartesian" && o.id !== settings.secondObjectId)
+              .map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select></label>}
           <label>Sweep parameter<select aria-label="Sweep parameter" value={settings.parameter} onChange={e => setSettings(s => ({ ...s, parameter: e.target.value }))}><option value="">Choose a saved parameter</option>{document.source.variables.filter(p => p.control).map(p => <option key={p.name}>{p.name}</option>)}</select></label>
           {(["parameterMin", "parameterMax", "samples", "fixedX"] as const).map(key => <label key={key}>{({ parameterMin: "Parameter from", parameterMax: "Parameter to", samples: "Sweep samples (2–64)", fixedX: "Fixed authored x" })[key]}
             <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>}

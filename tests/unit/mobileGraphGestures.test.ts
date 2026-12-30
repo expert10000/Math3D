@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
-import { GRAPH2D_DEFAULT_VIEWPORT, graph2DScreenToWorld, sampleGraph2DScene, pickGraph2DProbe } from "@math3d/core";
+import { GRAPH2D_DEFAULT_VIEWPORT, graph2DScreenToWorld, resolveGraph2DViewport, sampleGraph2DScene, pickGraph2DProbe } from "@math3d/core";
 import { MobileGraphGesture, mobileGraphProbeRadius } from "../../apps/mobile/src/models/mobileGraphGestures";
 import { createMobileGraph } from "../../apps/mobile/src/models/mobileGraphProject";
 import { clipMobileGraphLine, projectMobileGraphLines, mobileGraphTicks } from "../../apps/mobile/src/viewer/mobileGraphProjection";
@@ -24,6 +24,21 @@ describe("native Graph touch input", () => {
     session.update([{ id: 2, x: 200, y: 80 }]);
     expect(session.update([{ id: 2, x: 210, y: 80 }])!.xMin).toBeLessThan(zoomed.xMin);
     expect(session.finish().tap).toBeNull();
+  });
+  it("rebases a newly promoted pinch and withholds it after the graph source changes", () => {
+    const gesture = new MobileGraphGesture(), fingers = [{ id: 1, x: 70, y: 80 }, { id: 2, x: 150, y: 80 }];
+    const stretched = [{ id: 1, x: 30, y: 80 }, { id: 2, x: 190, y: 80 }];
+    gesture.beginPinch(initial, size, fingers, "graph:1");
+    expect(gesture.update(fingers)).toEqual(initial);
+    const zoomed = gesture.update(stretched)!;
+    const effective = resolveGraph2DViewport(initial, size);
+    expect(zoomed.xMax - zoomed.xMin).toBeCloseTo((effective.xMax - effective.xMin) / 2, 12);
+    expect(gesture.finish("graph:2")).toEqual({ viewport: null, tap: null });
+    gesture.beginPinch(initial, size, fingers, "graph:2");
+    gesture.update(stretched);
+    expect(gesture.finish("graph:2")).toEqual({ viewport: zoomed, tap: null });
+    gesture.beginPinch(initial, size, fingers.slice(0, 1), "graph:2");
+    expect(gesture.finish("graph:2")).toEqual({ viewport: null, tap: null });
   });
   it("cancels termination/background, ignores third pointers, and distinguishes taps from drags", () => {
     const session = new MobileGraphGesture(); session.begin(initial, size, [{ id: 1, x: 50, y: 50 }]);

@@ -106,6 +106,13 @@ Desktop Electron verifies both walls of a **Bent tube** and a repaired **Connect
 - Guided Mesh and the native language share volume qualification. Curves keeps authored source edits reversible within a session, discards obsolete offset previews, and uses a cancellable worker for portable sweeps.
 - Tube comparisons retain independent physical clearance grids and threshold annotations through offline replay. Pending Mesh flows retain the camera field of view. The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-43-curved-mesh-references) records the measured viewport results, test coverage and outstanding acceptance requirements.
 
+### Astra professional modules · HC-51–HC-60
+
+- Scientific Mesh now has native and renderer references for prolate spheroids and catenoids through three resolutions and three coordinate scales. Guided repair supports concave shallow rims, two open fans at a pinched boundary and a choice of which crossing shells to retain. Adaptive splitting preserves existing indexed creases and per-vertex UVs and normals while reporting sampled distances in both directions.
+- Graph measures the envelope across three functions on a shared axis and carries branch-change brackets to the Graph Report. ODE studies expose the event count alongside the work budget. Mobile Graph supports entering a pinch from a held placement and shows its toolbar actions in a compact menu on narrow or large-text layouts.
+- Curves retains scene spline history during workspace navigation. Recorded-section probes use physical distance along the stored chords. Recorded sweeps run in a cancellable worker, and the transferred Mesh stores source parameters for its indexed faces. The native `M3DMeshFaceCurvature` command shares the Guided and Full Mesh field qualification and is available in both the CLI and Notebook.
+- Cold tube-comparison replay retains the selected metric, independent path lengths and physical clearance annotations. Guided Mesh reuses completed quality results for the same source. The Curves viewer redraws on demand and pauses Full workspace draws while Guided Curves is open. The [professional progress ledger](ASTRA_PROFESSIONAL_PROGRESS.md#hc-51hc-60-qualification) records the measured results and remaining acceptance gates.
+
 ### B59–B61 · Kernel Lab and B62–B64 · Report
 
 Send the section definition, bend angles, units and sampling assumptions to a native notebook. Compare the analytical integral with successive sweep resolutions and graph the error. Save a reproducible report with links back to each input. A cold offline replay must identify the backend, reproduce the numbers within declared tolerances and mark missing inputs.

@@ -142,10 +142,13 @@ function RangeResults({ result, domain, onFocus, measureBranch }: {
       const {comparison:c,value,errorEstimate,evaluations,diagnostics}=result.pair;
       return <div aria-live="polite">
         <p>Requested {c.requested.min} to {c.requested.max} · common domain {c.includeMin?"[":"("}{min}, {max}{c.includeMax?"]":")"}</p>
-        <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>
-        <p>Absolute area {number(value)} ± {error(errorEstimate)}</p>
+        {!c.thirdObjectId && <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>}
+        <p>{c.thirdObjectId ? "Envelope area" : "Absolute area"} {number(value)} ± {error(errorEstimate)}</p>
         {c.sides && <p>Area with first above {number(c.sides.firstAbove)} · second above {number(c.sides.secondAbove)} · estimated error ± {error(c.sides.errorEstimate)}</p>}
-        <p>Sampled split points {c.splits.map(number).join(", ")||"none resolved"}</p>
+        {c.thirdObjectId ? <details><summary>Sampled envelope changes</summary>
+          {c.envelopeChanges?.length ? c.envelopeChanges.map(change => <p key={change.min}>
+            Bound changes between {number(change.min)} and {number(change.max)}.
+          </p>) : <p>No bound changes resolved.</p>}</details> : <p>Sampled split points {c.splits.map(number).join(", ")||"none resolved"}</p>}
         <p>Adaptive Simpson · {evaluations}/{c.maxEvaluations} evaluations</p>
         {diagnostics.map(d=><p key={d.code}>{d.message}</p>)}
       </div>;
@@ -214,7 +217,7 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
   onLine: Graph2DFunctionInspectorModel["toggleLine"]; linesVisible: boolean;
   onFocus: (part: Graph2DIntervalPartition) => void; functionVisible: boolean; overlaysAvailable: boolean;
 }) {
-  const {second,choose,shared}=model;
+  const {second,third,choose,chooseThird,shared}=model;
   const [boundDraft, setBoundDraft] = useState<{ min: string; max: string } | null>(null);
   const [invalid, setInvalid] = useState(false);
   const { object, mode, range } = model;
@@ -246,11 +249,16 @@ export function Graph2DFunctionInspector({ model, derivativeVisible, onDerivativ
             setInvalid(true); return;
           }
           setInvalid(false);
-          model.analyze({ mode, objectId: object.id, ...(mode==="region"&&second?{secondObjectId:second}:{}),interval: { min, max } });
+          model.analyze({ mode, objectId: object.id, ...(mode==="region"&&second?{secondObjectId:second, ...(third && { thirdObjectId: third })}:{}),interval: { min, max } });
         }}>
           {mode==="region"&&<label>Compare with<select value={second} onChange={e=>choose(e.target.value)}>
             <option value="">x-axis</option>{model.others.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}
           </select></label>}
+          {mode === "region" && second && model.others.some(other => other.id !== second) &&
+            <label>Third function<select value={third} onChange={e => chooseThird(e.target.value)}>
+              <option value="">Pair only</option>{model.others.filter(other => other.id !== second).map(other =>
+                <option key={other.id} value={other.id}>{other.label}</option>)}
+            </select></label>}
           <label>From x <input type="number" step="any" value={draft.min}
             onChange={event => { setBoundDraft({ ...draft, min: event.target.value }); setInvalid(false); }} /></label>
           <label>To x <input type="number" step="any" value={draft.max}

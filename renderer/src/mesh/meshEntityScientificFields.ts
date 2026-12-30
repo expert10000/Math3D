@@ -2,6 +2,7 @@ import type { SurfaceScalarField, SurfaceVectorField } from "../scene/datasets";
 import type { AnalysisDomain, AnalysisFieldMetadata, AnalysisProbe } from "../analysis/contracts";
 import {
   describeMeshCurvatureWarnings,
+  estimateMeshFaceCurvature, MESH_FACE_CURVATURE_QUALIFICATION,
   type MeshDifferentialGeometryResult,
 } from "./meshDifferentialGeometry";
 import type { MeshQualityReport } from "./meshQualityReport";
@@ -34,6 +35,10 @@ export type MeshEntityScientificFields = {
   quality: MeshScientificScalarValue[];
   featureMembership: SurfaceFeatureClass[];
   principalDirectionsValidated: boolean;
+  faceCurvature?: {
+    value: ReturnType<typeof estimateMeshFaceCurvature>;
+    qualification: typeof MESH_FACE_CURVATURE_QUALIFICATION;
+  };
   warnings: string[];
   probe: AnalysisProbe;
 };
@@ -191,6 +196,9 @@ export const inspectMeshEntityScientificFields = ({
     quality: qualityValues,
     featureMembership: [...new Set(featureMembership)],
     principalDirectionsValidated,
+    ...(target.kind === "face" && differential && { faceCurvature: {
+      value: estimateMeshFaceCurvature(differential, vertices), qualification: MESH_FACE_CURVATURE_QUALIFICATION,
+    } }),
     warnings: [...warnings],
     probe: {
       targetId: target.kind === "vertex"

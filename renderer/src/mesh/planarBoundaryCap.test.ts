@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkMeshCapIntersections, checkMeshComponentCrossings } from "./meshComponentCrossings";
-import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap } from "./planarBoundaryCap";
+import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap, prepareShallowBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { computeMeshTopologyInspector } from "./topologyInspector";
 
@@ -23,6 +23,32 @@ const openCube = () => makeMesh([
 ]);
 
 describe("planar boundary cap", () => {
+  it("caps a shallow warped concave projection and detects a piercing source triangle", () => {
+    const rim = [[0, 0], [2, 0], [2, 2], [.9, 1.1], [0, 2]];
+    const source = makeMesh([
+      ...rim.flatMap(([x, y]) => [x, y, 0]),
+      ...rim.flatMap(([x, y], i) => [x, y, i === 3 ? 1.1 : 1]),
+    ], [0, 3, 1, 1, 3, 2, 0, 4, 3, ...rim.flatMap((_, a) => {
+      const b = (a + 1) % rim.length;
+      return [a, b, b + 5, a, b + 5, a + 5];
+    })]);
+    const loop = computeMeshTopologyInspector(source)!.boundaryLoops[0];
+    expect(() => preparePlanarBoundaryCap(source, loop)).toThrow(/not planar/);
+    const cap = prepareShallowBoundaryCap(source, loop);
+    expect(cap.indices).toHaveLength(9);
+    const output = appendPlanarBoundaryCap(source, cap);
+    expect(output.positions).toBe(source.positions);
+    expect(output.indices?.slice(0, source.indices!.length)).toEqual(source.indices);
+    expect(computeMeshTopologyInspector(output)).toMatchObject({ watertight: true, eulerCharacteristic: 2 });
+    const crossing = makeMesh([...source.positions, .4, .3, .7, .6, .3, 1.4, .4, .5, 1.4], [...source.indices!, 10, 11, 12]);
+    for (const [mesh, allowed] of [[source, true], [crossing, false]] as const) {
+      const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+      const coverage = checkMeshCapIntersections(positions, indices, first, second);
+      expect(coverage.complete).toBe(true);
+      expect(capCrossingsAllowApply(coverage)).toBe(allowed);
+    }
+  });
+
   it("adds two consistently oriented faces to a cube while preserving all source vertex attributes", () => {
     const mesh = { ...openCube(), normals: new Float32Array(24), uvs: new Float32Array(16), meanEdgeLength: 1 };
     const before = computeMeshTopologyInspector(mesh)!;

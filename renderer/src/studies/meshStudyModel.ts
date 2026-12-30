@@ -1,6 +1,6 @@
 import { checkSolid, closedMeshVolume, sliceContours, type SolidReport } from "@math3d/core";
 import { joinCoincidentGeometryMeshVertices, vertexUVs } from "../geometry/meshPositionIdentity";
-import { computeMeshCurvatureWithAreas, MESH_CURVATURE_WARNING as warning } from "../mesh/meshDifferentialGeometry";
+import { computeMeshCurvatureWithAreas, estimateMeshFaceCurvature, MESH_FACE_CURVATURE_MASK, MESH_FACE_CURVATURE_QUALIFICATION } from "../mesh/meshDifferentialGeometry";
 import { computeMeshFaceComponents, removeMeshFaceComponent } from "../mesh/meshFaceComponents";
 import { checkMeshCapIntersections } from "../mesh/meshComponentCrossings";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
@@ -25,8 +25,8 @@ type Source = Pick<SurfaceMeshData, "label" | "positions" | "indices" | "uvs" | 
 export type MeshStudyRequest = { source: Source } & (
   | { stage: "quality" }
   | { stage: "issues" }
-  | { stage: "edit"; operation: "refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "split-vertex" | "planar-simplify" | "crease-simplify" | "remove-crossing-shell";
-      face: number; ring: boolean; capBudget?: number; allowShallowCap?: boolean; vertex?: number; issueEdge?: string }
+  | { stage: "edit"; operation: "refine" | "adaptive-refine" | "seams" | "winding" | "cap" | "degenerate" | "duplicate" | "nonmanifold" | "split-vertex" | "planar-simplify" | "crease-simplify" | "remove-crossing-shell";
+      face: number; ring: boolean; splitAbove?: number; capBudget?: number; allowShallowCap?: boolean; retainCrossingSelection?: boolean; vertex?: number; issueEdge?: string }
   | { stage: "slice"; axis: "z" | "y"; fraction: number }
   | { stage: "solid"; budget: number }
   | ({ stage: "path" } & RouteSettings)
@@ -130,16 +130,15 @@ function quality(mesh: Indexed, progress?: (message: string) => void) {
 function curvature(mesh: Indexed) {
   const result = computeMeshCurvatureWithAreas(mesh);
   const field = result?.field;
-  const invalid = warning.BOUNDARY | warning.NON_MANIFOLD | warning.DEGENERATE | warning.INCONSISTENT_ORIENTATION;
   let peak = -1, count = 0, minK = -1, maxK = -1;
   const H = new Float64Array(mesh.indices.length / 3).fill(NaN);
   const K = new Float64Array(H.length).fill(NaN);
   if (field) for (let i = 0; i < H.length; i++) {
     const tri = mesh.indices.subarray(3 * i, 3 * i + 3);
-    if (tri.some(v => !field.validMask[v] || field.warningMask[v] & invalid ||
-        !Number.isFinite(field.H[v]) || !Number.isFinite(field.K[v]))) continue;
-    H[i] = tri.reduce((s, v) => s + Math.abs(field.H[v]), 0) / 3;
-    K[i] = tri.reduce((s, v) => s + field.K[v], 0) / 3;
+    const curvature = estimateMeshFaceCurvature(field, tri);
+    if (!curvature) continue;
+    H[i] = curvature.meanAbsoluteH;
+    K[i] = curvature.meanK;
     if (peak < 0 || H[peak] < H[i]) peak = i;
     if (minK < 0 || K[minK] > K[i]) minK = i;
     if (maxK < 0 || K[maxK] < K[i]) maxK = i;
@@ -149,9 +148,9 @@ function curvature(mesh: Indexed) {
   // smooth principal-curvature identity fails there. Keep face probes masked.
   let integratedK: number | null = null;
   if (field && result && field.K.every((k, v) =>
-      Number.isFinite(k) && !(field.warningMask[v] & invalid) && result.dualArea[v] > 0))
+      Number.isFinite(k) && !(field.warningMask[v] & MESH_FACE_CURVATURE_MASK) && result.dualArea[v] > 0))
     integratedK = field.K.reduce((sum, k, v) => sum + k * result.dualArea[v], 0);
-  return { H, K, peak, minK, maxK, count, integratedK };
+  return { H, K, peak, minK, maxK, count, integratedK, curvatureQualification: MESH_FACE_CURVATURE_QUALIFICATION };
 }
 
 function editMetrics(mesh: Indexed) {
@@ -218,26 +217,36 @@ export function isShellCrossingFinding(reason: string) {
   return reason === "crossing" || reason === "coplanar-overlap";
 }
 
-function previewCrossingShellRemoval(mesh: Indexed, face: number, budget?: number) {
+function previewCrossingShellRemoval(mesh: Indexed, face: number, budget?: number, retainSelection = false) {
   const { components, faces } = computeMeshFaceComponents(mesh.indices, mesh.positions.length / 3);
-  const ordinal = faces.indexOf(face);
-  const selected = components.find(({ offset, faceCount }) => ordinal >= offset && ordinal < offset + faceCount);
-  if (!selected || components.length < 2) throw Error("Choose a face on a separate intersecting shell.");
-  const removed = faces.subarray(selected.offset, selected.offset + selected.faceCount);
-  const removing = new Set(removed);
+  if (components.length < 2) throw Error("Choose a face on a separate intersecting shell.");
+  const componentByFace = new Uint32Array(faces.length);
+  components.forEach(({ offset, faceCount }, index) => {
+    for (let i = offset; i < offset + faceCount; i++) componentByFace[faces[i]] = index;
+  });
+  const selected = componentByFace[face];
   const source = checkSolid(mesh, budget);
   if (!source.search.complete || source.uncertain || source.findings.length < source.invalid)
     throw Error("The source Solid check is incomplete. Increase the search budget or inspect the unresolved findings.");
-  if (!source.findings.length || source.findings.some(({ reason, faceA, faceB }) =>
-    !isShellCrossingFinding(reason) || faceB === null || removing.has(faceA) === removing.has(faceB)))
-    throw Error("Every finding must be a crossing or overlap between the selected shell and a retained shell.");
+  if (!source.findings.length) throw Error("No crossing or overlap was found for the selected shell.");
+  const counterparts = new Set<number>();
+  for (const { reason, faceA, faceB } of source.findings) {
+    const a = componentByFace[faceA], b = faceB === null ? null : componentByFace[faceB];
+    if (!isShellCrossingFinding(reason) || b === null || (a === selected) === (b === selected))
+      throw Error("Every finding must be a crossing or overlap between the selected shell and a retained shell.");
+    counterparts.add(a === selected ? b : a);
+  }
 
+  const removing = retainSelection ? counterparts : new Set([selected]);
+  const removed = faces.filter(face => removing.has(componentByFace[face])).sort();
   const output = removeMeshFaceComponent(mesh, removed);
   const retained = checkSolid(output, budget);
   if (retained.status !== "valid") throw Error("The retained shells did not pass the complete Solid check.");
-  const parents = Array.from({ length: mesh.indices.length / 3 }, (_, i) => i).filter(i => !removing.has(i));
-  return { mesh: { ...output, label: mesh.label + " · crossing shell removed" }, affected: removed.length, parents,
-    shellRemoval: { firstFace: selected.firstFace, sourcePairs: source.findings.length,
+  const parents = Array.from({ length: faces.length }, (_, i) => i).filter(i => !removing.has(componentByFace[i]));
+  const removedShellFirstFaces = [...removing].map(index => components[index].firstFace).sort((a, b) => a - b);
+  const label = mesh.label + (removing.size === 1 ? " · crossing shell removed" : " · crossing shells removed");
+  return { mesh: { ...output, label }, affected: removed.length, parents,
+    shellRemoval: { firstFace: removedShellFirstFaces[0], removedShellFirstFaces, retainedSelection: retainSelection, sourcePairs: source.findings.length,
       retainedVolume: retained.volume, retainedShells: retained.shells.length, budget: retained.budget } };
 }
 
@@ -245,21 +254,21 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
   mesh: SurfaceMeshData; affected: number; parents?: readonly (number | null)[]; cap?: ReturnType<typeof previewCap>["cap"];
   refinementDrift?: ReturnType<typeof sampleRefinementDrift>;
   simplified?: ReturnType<typeof simplifyPlanarVertex>["simplified"];
-  vertexSplit?: { vertex: number; duplicate: number; movedFaces: number[] };
+  vertexSplit?: { vertex: number; duplicate: number; movedFaces: number[]; fanKind: "closed" | "boundary" };
   shellRemoval?: ReturnType<typeof previewCrossingShellRemoval>["shellRemoval"];
 } {
   const { operation, face, ring } = settings;
   if (operation === "planar-simplify" || operation === "crease-simplify")
     return { ...simplifyPlanarVertex(mesh, settings.vertex ?? -1, operation === "crease-simplify"), affected: 1 };
   if (operation === "split-vertex") {
-    const plan = prepareMeshVertexSplit(mesh, settings.vertex ?? -1);
+    const plan = prepareMeshVertexSplit(mesh, settings.vertex ?? -1, true);
     const movedFaces = plan.fans[1].map(offset => Math.floor(offset / 3)).sort((a, b) => a - b);
     return { mesh: { ...splitMeshVertex(mesh, plan, 1), label: mesh.label + " · vertex split" }, affected: movedFaces.length,
       parents: Array.from({ length: mesh.indices.length / 3 }, (_, i) => i),
-      vertexSplit: { vertex: plan.vertex, duplicate: mesh.positions.length / 3, movedFaces } };
+      vertexSplit: { vertex: plan.vertex, duplicate: mesh.positions.length / 3, movedFaces, fanKind: plan.fanKind } };
   }
   if (!Number.isInteger(face) || face < 0 || face >= mesh.indices.length / 3) throw Error("Select a source triangle.");
-  if (operation === "remove-crossing-shell") return previewCrossingShellRemoval(mesh, face, settings.capBudget);
+  if (operation === "remove-crossing-shell") return previewCrossingShellRemoval(mesh, face, settings.capBudget, settings.retainCrossingSelection);
   if (operation === "cap") return previewCap(mesh, face, settings.capBudget, settings.issueEdge, settings.allowShallowCap);
   if (operation === "nonmanifold") {
     const topology = computeMeshTopologyInspector(mesh, { includeNonManifoldEdgeExamples: true });
@@ -281,9 +290,10 @@ function preview(mesh: Indexed, settings: MeshStudyRequest & { stage: "edit" }):
     const output = removeMeshFaceComponent(mesh, Uint32Array.from(removed));
     return { mesh: computeVertexNormals({ ...output, label: mesh.label + " · degenerates removed" }), affected: removed.length, parents };
   }
-  if (operation === "refine") {
-    const source = inspectPatch(mesh);
-    const output = refine(source, face, ring);
+  if (operation === "refine" || operation === "adaptive-refine") {
+    const adaptive = operation === "adaptive-refine";
+    const source = inspectPatch(mesh, !adaptive);
+    const output = refine(source, face, ring, adaptive ? settings.splitAbove ?? NaN : undefined);
     return { mesh: output.mesh, affected: output.patch.length, parents: output.parents,
       refinementDrift: sampleRefinementDrift(source, output) };
   }
@@ -339,6 +349,8 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
         throw Error("A split requires a finite UV pair for each textured vertex.");
       if (settings.operation === "remove-crossing-shell" && settings.source.uvs && !mesh.uvs)
         throw Error("Shell removal requires a finite UV pair for each textured vertex.");
+      if (settings.operation === "adaptive-refine" && settings.source.uvs && !mesh.uvs)
+        throw Error("An adaptive split requires a finite UV pair for each textured vertex.");
       const { mesh: output, affected, parents, cap, refinementDrift, simplified, vertexSplit, shellRemoval } = preview(mesh, settings);
       progress?.("Comparing source and preview topology");
       const before = editMetrics(mesh), after = editMetrics(indexed(output));
@@ -347,7 +359,7 @@ export function runMeshStudy(settings: MeshStudyRequest, progress?: (message: st
       const windingRisk = after.windingConflictEdgeCount > before.windingConflictEdgeCount;
       const risky = topologyRisk || windingRisk || !!refinementDrift?.nonAlignedChildren || (cap != null && !capCrossingsAllowApply(cap.coverage));
       const uvStatus = !settings.source.uvs ? "absent" : !mesh.uvs ? "invalid" :
-        !output.uvs ? "seam conflict" : settings.operation === "refine" ? "interpolated" : "preserved";
+        !output.uvs ? "seam conflict" : settings.operation === "refine" || settings.operation === "adaptive-refine" ? "interpolated" : "preserved";
       return { stage: settings.stage, fingerprint, before, after, output, affected, parents, risky, topologyRisk, windingRisk, cap,
         uvStatus, refinementDrift, simplified, vertexSplit, shellRemoval };
     }

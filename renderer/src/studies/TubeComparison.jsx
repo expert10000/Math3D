@@ -1,7 +1,7 @@
 import { linkState } from "./TubeGraph";
 import React from "react";
 import { retainTube, setLink } from "./geometry/tubeVariants.js";
-import { tubeSeries } from "../graph2d/tubeComparison";
+import { tubeComparisonStation, tubeSeries } from "../graph2d/tubeComparison";
 import { fmt } from "./geometry/studyPlan.js";
 
 const dimensions = [
@@ -10,7 +10,7 @@ const dimensions = [
   ["radius", "Bend radius", 0.05, 10, 0.05],
 ];
 function Profiles({ pair, plot, graph, input, change, locate }) {
-  const [metric, select] = React.useState("clearance");
+  const metric = input.comparisonMetric ?? "clearance";
   const [status, tell] = React.useState("");
   const link = input.graphs?.[metric];
   const state = linkState(graph, link, pair);
@@ -19,6 +19,7 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
     change({ ...input, path: { ...input.path, station: Math.min(1, Math.max(0, value)) } });
   React.useEffect(() => tell(""), [metric, input.values, input.path]);
   const lines = pair.map((v) => tubeSeries(v, metric));
+  const reading = tubeComparisonStation(lines, station);
   const y = lines.flat().map((p) => p.y),
     min = Math.min(...y, 0),
     max = Math.max(...y, 0),
@@ -28,7 +29,7 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
     <>
       <label>
         Plot{" "}
-        <select aria-label="Comparison metric" value={metric} onChange={(e) => select(e.target.value)}>
+        <select aria-label="Comparison metric" value={metric} onChange={(e) => change({ ...input, comparisonMetric: e.target.value })}>
           <option value="clearance">Clearance (u)</option>
           <option value="volume">Ideal cumulative volume (u³)</option>
         </select>
@@ -43,10 +44,10 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
         aria-valuemax={100}
         style={{ cursor: "crosshair" }}
         onKeyDown={(e) => {
-          if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+          if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
             e.preventDefault();
             e.stopPropagation();
-            move(station + (e.key === "ArrowLeft" ? -0.025 : 0.025));
+            move(e.key === "Home" ? 0 : e.key === "End" ? 1 : station + (e.key === "ArrowLeft" ? -0.025 : 0.025));
           }
         }}
         onClick={(e) => {
@@ -108,6 +109,10 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
       <small data-testid="tube-station">
         Section {fmt(station * 100)}% · click either curve to move both sections. 41 samples per path.
       </small>
+      <small data-testid="tube-comparison-station-reading">
+        A {fmt(station * pair[0].length)} u · B {fmt(station * pair[1].length)} u along their respective paths.
+        {" "}B − A {fmt(reading.values[1] - reading.values[0])} {metric === "volume" ? "u³" : "u"} · {reading.exact ? "sampled" : "interpolated"}.
+      </small>
       {link && (
         <output data-testid="tube-link-state">
           {
@@ -120,7 +125,8 @@ function Profiles({ pair, plot, graph, input, change, locate }) {
           }
         </output>
       )}
-      {state === "current" && <button onClick={() => locate(link, station)}>Open station in Graph</button>}
+      {state === "current" && <button onClick={() => locate(link, reading.nearest / 40)}>
+        {reading.exact ? "Open station in Graph" : "Open nearest sampled station in Graph"}</button>}
       <button
         onClick={() => {
           try {
@@ -194,7 +200,7 @@ export function TubeComparison({ input, result, change, plot, graph, locate }) {
           })}
           <button
             onClick={() => {
-              const { variant, graphs, ...rest } = input;
+              const { variant, graphs, comparisonMetric, ...rest } = input;
               change(rest);
             }}
           >

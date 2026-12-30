@@ -15,6 +15,7 @@ export type Graph2DOdeLabRequest = {
   level: number;
   direction: Graph2DTimeOdeEventDirection;
   maxEvaluations?: number;
+  maxEvents?: number;
 };
 export type Graph2DOdeLabResult = {
   fingerprint: string;
@@ -56,6 +57,9 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   const maxEvaluations = request.maxEvaluations ?? 12000;
   if (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1 || maxEvaluations > 12000)
     throw new RangeError("Choose a work budget from 1 to 12,000 evaluations.");
+  const maxEvents = request.maxEvents ?? 32;
+  if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 32)
+    throw new RangeError("Choose an event limit from 1 to 32.");
   const variables = Object.fromEntries(document.source.variables.map(item => [item.name, item.value]));
   const viewport = { ...document.display.viewport, xScale: undefined, yScale: undefined };
   const solver = { object, variables, viewport, maxSamples: maxEvaluations, tolerance: request.tolerance };
@@ -74,13 +78,17 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
     if (Number.isFinite(maximumDifference)) comparison = { interval: { min, max }, maximumDifference, observations };
   }
   const derived = differentiateGraph2DExpression(object.expression.ast, 1, "x");
-  let fastest = 0, samples = 0;
+  let fastest = 0, samples = 0, evaluations = 0;
   const path = explicit.length >= implicit.length ? explicit : implicit;
   if (path.length > 1) for (const point of path.filter((_, index) => index % Math.ceil(path.length / 64) === 0)) {
+    if (evaluations >= maxEvaluations) break;
     const scope = { ...variables, t: point.x, x: point.y };
     const analytic = derived.ok ? evaluateGraph2DExpression(derived.ast, scope) : null;
+    if (derived.ok) evaluations++;
     let partial = analytic?.ok ? analytic.value : NaN;
     if (!Number.isFinite(partial)) {
+      if (evaluations + 2 > maxEvaluations) break;
+      evaluations += 2;
       const h = Math.sqrt(Number.EPSILON) * Math.max(1, Math.abs(point.y));
       const lo = evaluateGraph2DExpression(object.expression.ast, { ...scope, x: point.y - h });
       const hi = evaluateGraph2DExpression(object.expression.ast, { ...scope, x: point.y + h });
@@ -92,7 +100,7 @@ export function analyzeGraph2DOdeLab(document: Graph2DDocument, request: Graph2D
   const decay = fastest > 0 && Number.isFinite(1 / fastest) && Number.isFinite(observedSpan * fastest)
     ? { fastestTime: 1 / fastest, spanRatio: observedSpan * fastest, samples } : null;
   const events = analyzeGraph2DTimeOdeEvents({ document, objectId: object.id, interval: object.domain,
-    level: request.level, direction: request.direction, maxEvaluations, maxEvents: 32 });
+    level: request.level, direction: request.direction, maxEvaluations, maxEvents });
   return { fingerprint: graph2DOdeLabFingerprint(document, request), rk4, backwardEuler, comparison, decay, events };
 }
 
