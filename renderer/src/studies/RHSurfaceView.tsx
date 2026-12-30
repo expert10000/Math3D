@@ -11,11 +11,12 @@ type Props = {
   point: Complex;
   sample: RHSample | undefined;
   pick: (point: Complex) => void;
+  landscape?: boolean;
   pose?: RHSurfaceCamera;
   changePose: (pose: RHSurfaceCamera) => void;
 };
 
-export function RHSurfaceView({ grid, mode, point, sample, pick, power, dirichlet, pose, changePose }: Props) {
+export function RHSurfaceView({ grid, mode, point, sample, pick, power, dirichlet, landscape, pose, changePose }: Props) {
   const patch = useMemo(() => grid ? rhFieldSurface(grid, mode) :
     dirichlet ? rhDirichletSurface(dirichlet) :
       power ? rhComplexExponentSurface(power.base, power.branch) : rhRealPowerSurface(),
@@ -34,7 +35,7 @@ export function RHSurfaceView({ grid, mode, point, sample, pick, power, dirichle
       {" Axes are scaled for display. Click to select a source vertex."}
       {phase ? " Hue shows phase cyclically." : " Blue marks negative heights, pale marks zero and orange marks positive heights."}
       {patch.hiddenCells > 0 && " " + patch.hiddenCells + " masked cells are omitted."}</p>
-    <SavedMeshStudyView mesh={patch.mesh} label={title} shaded colors={colors} cameraPose={pose} onCameraPose={changePose}
+    <SavedMeshStudyView mesh={patch.mesh} landscape={landscape} label={title} shaded colors={colors} cameraPose={pose} onCameraPose={changePose}
       probePosition={!dirichlet || dirichlet.dirichletFamily?.some(family => rhExactReal(family.sigma)!.value === point.im)
         ? patch.position(point, height) : undefined} onInspect={index => {
         const selected = patch.vertices[index];

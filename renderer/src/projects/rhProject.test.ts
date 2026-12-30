@@ -9,6 +9,16 @@ import { attachRHProject, exportRHProject, readRHProject } from "./rhProject";
 import { previewProjectImport } from "./projectTransfer";
 
 describe("RH Laboratory Project and local Proof Explorer handoff", () => {
+  it("saves the workspace pane geometry while preserving its exact mathematical inputs", () => {
+    const base = defaultRHStudy("RH-S09");
+    const workspaceLayout = { count: 4, primary: 2, left: 192, right: 310 };
+    const state = { ...base, sigma: "1/2", t: "141/10", workspaceLayout };
+    expect(readRHProject(exportRHProject(createRHManifest(state)))?.state).toEqual(state);
+    expect(rhStudyRevision(state)).toBe(rhStudyRevision({ ...state, workspaceLayout: undefined }));
+    expect(normalizeRHStudy({ ...state, workspaceLayout: { ...workspaceLayout, count: 3 } })).toBeNull();
+    expect(normalizeRHStudy({ ...state, workspaceLayout: { ...workspaceLayout, right: Infinity } })).toBeNull();
+  });
+
   it("persists native workspace camera state outside the numerical revision", () => {
     const base = defaultRHStudy("RH-S09");
     const state = { ...base, view: "native", surfaceVisible: true,

@@ -73,6 +73,7 @@ export type RHStudyState = Readonly<{
   sweep: "base" | "exponent" | "cut";
   connect: boolean;
   field?: RHFieldSettings;
+  workspaceLayout?: Readonly<{ count: number; left: number; right: number; primary: number }>;
   surfaceVisible?: boolean;
   surfaceCamera?: RHSurfaceCamera;
   contour?: RHContour;
@@ -124,6 +125,11 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       Math.abs(f.centerRe) > 400 || Math.abs(f.centerIm) > 400 || f.width <= 1e-8 || f.width > 400 ||
       f.height <= 1e-8 || f.height > 400 || ![33, 65, 129].includes(f.size) ||
       !["phase", "re", "im", "modulus", "log-modulus"].includes(f.mode) || typeof f.overlays !== "boolean")) return null;
+  const layout = s.workspaceLayout;
+  if (layout !== undefined && (!layout || Object.keys(layout).length !== 4 ||
+      ![1, 2, 4].includes(layout.count) || ![0, 1, 2, 3].includes(layout.primary) ||
+      !Number.isFinite(layout.left) || layout.left < 160 || layout.left > 340 ||
+      !Number.isFinite(layout.right) || layout.right < 220 || layout.right > 420)) return null;
   const supportsSurface = fieldStudy || ["RH-S01", "RH-S02", "RH-S03", "RH-S04"].includes(s.id);
   if ((!fieldStudy && f !== undefined) ||
       (s.surfaceVisible !== undefined && (typeof s.surfaceVisible !== "boolean" ||
@@ -135,7 +141,7 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       (s.familyParameters !== undefined && !validRHFamily(s.id, s.familyParameters)) ||
       Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length +
         Number(s.familyParameters !== undefined) + Number(s.surfaceVisible !== undefined) +
-        Number(s.surfaceCamera !== undefined) + Number(s.contour !== undefined) + Number(s.candidateSource !== undefined) +
+        Number(s.workspaceLayout !== undefined) + Number(s.surfaceCamera !== undefined) + Number(s.contour !== undefined) + Number(s.candidateSource !== undefined) +
         Number(s.precisionProbe !== undefined) ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||

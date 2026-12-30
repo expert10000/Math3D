@@ -50,3 +50,23 @@ test("RH Laboratory saves a native Project and restores exact inputs after an El
     await page.screenshot({ path: info.outputPath("rh-electron-reopen.png") });
   } finally { await reopened.close(); }
 });
+
+test("Complex Analysis opens the RH Laboratory in the Electron main viewer", async ({}, info) => {
+  const profile = info.outputPath("rh-native-electron");
+  const app = await launchRepoElectron({ args: ["."], env: {
+    ...process.env, APPDATA: profile, LOCALAPPDATA: profile, MATH3D_E2E_PROFILE_ROOT: profile,
+  } });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState("domcontentloaded");
+    await page.evaluate(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+    await page.reload();
+    await page.getByTestId("workspace-nav-complex_analysis").click();
+    await page.getByRole("button", { name: "RH Laboratory", exact: true }).click();
+    const workspace = page.getByTestId("module-workspace").getByRole("region", { name: "RH Laboratory workspace" });
+    await expect(workspace.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+    await workspace.getByLabel("Viewer layout").selectOption("4");
+    await expect(workspace.locator(".rhw-views > article")).toHaveCount(4);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  } finally { await app.close(); }
+});

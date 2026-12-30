@@ -8,7 +8,7 @@ import { validRHSurfaceCamera, type RHSurfaceCamera } from "@math3d/core";
 
 /** A view of the saved buffers, independent of the live Surface's display mesh. */
 export type SavedMeshStudyViewHandle = { captureImage: () => string };
-export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; shaded?: boolean; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number]; cameraPose?: RHSurfaceCamera; onCameraPose?: (pose: RHSurfaceCamera) => void }>(({ mesh, colors, shaded = false, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition, cameraPose, onCameraPose }, ref) => {
+export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; shaded?: boolean; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number]; landscape?: boolean; cameraPose?: RHSurfaceCamera; onCameraPose?: (pose: RHSurfaceCamera) => void }>(({ mesh, colors, shaded = false, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition, landscape = false, cameraPose, onCameraPose }, ref) => {
   const host = useRef<HTMLDivElement>(null), runtime = useRef<{ geometry: THREE.BufferGeometry; material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial; overlays: THREE.Group; radius: number; fit: () => void; render: () => void; capture: () => string } | null>(null);
   const pickState = useRef({ picking, onPick, onInspect, onCancelPick }); pickState.current = { picking, onPick, onInspect, onCancelPick };
   const poseState = useRef({ cameraPose, onCameraPose });
@@ -40,13 +40,17 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
     }
     const surface = new THREE.Mesh(geometry, material), overlays = new THREE.Group();
     scene.add(surface, overlays);
-    const camera = new THREE.PerspectiveCamera(40, 1, .001, 1000), controls = new OrbitControls(camera, renderer.domElement);
+    const camera = new THREE.PerspectiveCamera(40, 1, .001, 1000);
+    if (landscape) camera.up.set(0, 0, 1);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    const lattice = landscape ? new THREE.GridHelper(2.4, 12, 0x849ca8, 0xc3d1d9) : null;
+    if (lattice) { lattice.rotation.x = Math.PI / 2; lattice.position.z = -1.02; scene.add(lattice); }
     const centre = geometry.boundingSphere?.center ?? new THREE.Vector3(), radius = Math.max(geometry.boundingSphere?.radius ?? 1, 1e-6);
     const render = () => renderer.render(scene, camera);
     const fit = () => {
-      const distance = radius / Math.sin(THREE.MathUtils.degToRad(20)) * Math.max(1, 1 / camera.aspect) * 1.15;
+      const distance = radius / Math.sin(THREE.MathUtils.degToRad(20)) * Math.max(1, 1 / camera.aspect) * (landscape ? .9 : 1.15);
       camera.near = Math.max(radius * .001, 1e-9); camera.far = distance * 20;
-      camera.position.copy(centre).add(new THREE.Vector3(1, .65, 1.5).normalize().multiplyScalar(distance));
+      camera.position.copy(centre).add((landscape ? new THREE.Vector3(1.25, -1.5, 1.15) : new THREE.Vector3(1, .65, 1.5)).normalize().multiplyScalar(distance));
       controls.target.copy(centre); camera.updateProjectionMatrix(); controls.update(); render();
     };
     const publishPose = () => {
@@ -91,8 +95,8 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
       controls.update();
     }
     controls.addEventListener("end", publishPose);
-    return () => { runtime.current = null; observer.disconnect(); disposeOrbitControls(controls); renderer.domElement.removeEventListener("pointerdown", pointerDown); renderer.domElement.removeEventListener("pointerup", pointerUp); renderer.domElement.removeEventListener("keydown", keyDown); disposeOverlays(overlays); geometry.dispose(); material.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
-  }, [mesh, label, shaded]);
+    return () => { runtime.current = null; lattice?.dispose(); observer.disconnect(); disposeOrbitControls(controls); renderer.domElement.removeEventListener("pointerdown", pointerDown); renderer.domElement.removeEventListener("pointerup", pointerUp); renderer.domElement.removeEventListener("keydown", keyDown); disposeOverlays(overlays); geometry.dispose(); material.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
+  }, [mesh, label, shaded, landscape]);
   useEffect(() => {
     const view = runtime.current; if (!view) return;
     if (colors) view.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3)); else view.geometry.deleteAttribute("color");

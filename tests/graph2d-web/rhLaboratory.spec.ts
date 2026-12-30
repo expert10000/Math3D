@@ -310,3 +310,53 @@ test("RH-S18 restores the Dirichlet source station to the native family surface"
   await expect(lab.getByLabel("Selected n")).toHaveValue("15");
   await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("1/2");
 });
+
+test("Complex Analysis owns the native RH research workspace", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.setViewportSize({ width:1920,height:1080 });
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-complex_analysis").click();
+  await page.getByRole("button",{name:"RH Laboratory",exact:true}).click();
+  const rh = page.getByRole("region",{name:"RH Laboratory workspace"});
+  await expect(rh.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.screenshot({path:"test-results/rh-workspace-1920x1080.png"});
+  await page.setViewportSize({width:1440,height:900});
+  await rh.getByLabel("Viewer layout").selectOption("4");
+  await expect(rh.locator(".rhw-views > article")).toHaveCount(4);
+  const divider = rh.getByRole("separator", { name: "Resize left panel" });
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "222");
+  await rh.locator("header").scrollIntoViewIfNeeded();
+  const fourth = await rh.locator(".rhw-views > article").nth(3).boundingBox();
+  expect(fourth!.y + fourth!.height).toBeLessThanOrEqual(900);
+  await page.screenshot({path:"test-results/rh-workspace-1440x900.png"});
+  await rh.getByRole("button",{name:"Theory",exact:true}).click();
+  await expect(rh.locator(".katex")).toBeVisible();
+  await rh.getByRole("button",{name:"Explore this example"}).click();
+  await expect(rh.getByRole("heading",{name:"Hardy Z and the critical line"})).toBeVisible();
+  await rh.getByRole("button",{name:"Research Library",exact:true}).click();
+  await expect(rh.getByText("Proof Explorer handoff",{exact:true})).toBeVisible();
+  if (process.env.RH_PROOF_REFERENCE) {
+    await rh.getByLabel("Open authorized chapter reference").setInputFiles(process.env.RH_PROOF_REFERENCE);
+    await expect(rh.getByRole("region", {name:"Imported research chapters"})).toBeVisible();
+    await expect(rh.getByRole("link", {name:"Open pinned Lean source"})).toBeVisible();
+    await expect(rh.getByText("NOT_RUN", {exact:true})).toBeVisible();
+  }
+  await rh.getByRole("button",{name:"Save Project",exact:true}).click();
+  await expect(rh.getByText(/^Saved in Projects · RH Laboratory/)).toBeVisible();
+  const projectId = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project-library.v1")!).entries[0].id);
+  await page.reload();
+  await page.getByTestId("projects-toggle").click();
+  await page.getByTestId(`project-open-saved-${projectId}`).click();
+  await expect(rh.getByLabel("Viewer layout")).toHaveValue("4");
+  await expect(rh.getByRole("heading",{name:"Hardy Z and the critical line"})).toBeVisible();
+  for (const mode of ["guided","full","native"]) {
+    await rh.getByRole("button",{name:mode,exact:true}).click();
+    await expect(rh.getByRole("button",{name:mode,exact:true})).toHaveAttribute("aria-pressed","true");
+  }
+  await rh.getByRole("button",{name:"Critical Strip",exact:true}).first().click();
+  await rh.getByRole("button",{name:"Open in Field Explorer"}).click();
+  await page.getByRole("button",{name:"Return to RH field probe"}).click();
+  await expect(rh.getByLabel("Viewer layout")).toHaveValue("4");
+});
