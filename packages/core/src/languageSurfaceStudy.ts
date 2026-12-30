@@ -1,4 +1,4 @@
-import { surfaceMeshStudy, surfaceMeshExamples } from "./surfaceMeshStudy";
+import { surfaceMeshStudy } from "./surfaceMeshStudy";
 import { parseSessionProgram, LanguageError, type SyntaxNode } from "./languageParser";
 import { runSurfaceCommand } from "./nativeSurfaceCommands";
 import { constant } from "./nativePlotSyntax";
@@ -26,7 +26,8 @@ export const studyCommands = new Map<string, [string, string, number]>([
     "M3DGeodesic",
     ["M3DGeodesic[surface,{u,v},{du,dv},duration]", "M3DGeodesic[" + chart + ",{1/2,1/2},{1/10,0},1]", 4],
   ],
-  ["M3DSurfaceMeshStudy", ["M3DSurfaceMeshStudy[surface,side]", surfaceMeshExamples[0], 2]],
+  // Two refinement levels demonstrate convergence within the interactive session budget.
+  ["M3DSurfaceMeshStudy", ["M3DSurfaceMeshStudy[surface,side]", "M3DSurfaceMeshStudy[Sphere[2],17]", 2]],
   ["M3DMeshFrom", ["M3DMeshFrom[surface,side]", "M3DMeshFrom[" + chart + ",9]", 2]],
   ["M3DRefine", ["M3DRefine[surface,side]", "M3DRefine[" + chart + ",17]", 2]],
   ["M3DMeshQuality", ["M3DMeshQuality[surface,side]", "M3DMeshQuality[" + chart + ",17]", 2]],
