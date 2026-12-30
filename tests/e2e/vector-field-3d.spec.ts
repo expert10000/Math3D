@@ -2040,6 +2040,8 @@ test("SCI-02 reopens a saved scalar layer from the Explorer dataset library", as
     const layer = explorer.getByTestId("scientific-explorer-field-layer");
     await expect(layer.getByRole("figure", { name: /Verified volume for Potential scalar/ }))
       .toBeVisible();
+    await layer.getByRole("button", { name: "Reverify field source" }).click();
+    await expect(layer.getByRole("figure", { name: /Verified volume for Potential scalar/ })).toBeVisible();
     await layer.getByRole("button", { name: "Open field controls" }).click();
     const scalar = page.getByRole("dialog", { name: "Scientific field workspace" });
     await expect(scalar.getByRole("figure", { name: /Verified volume for Potential scalar/ }))
@@ -3858,6 +3860,15 @@ test("SCI-04/07 clip and camera settings persist while split and quad views shar
     await editor.getByRole("group", { name: "3D camera viewport" }).press("ArrowRight");
     await editor.getByRole("group", { name: "3D camera viewport" }).press("Home");
     await expect(editor.getByTestId("vector-field3d-camera-status")).toContainText("distance 4.00");
+    const probeTools = editor.getByRole("group", { name: "3D probe measurements" });
+    await probeTools.getByRole("button", { name: "Measure from current probe" }).click();
+    await probeTools.getByLabel("3D probe plane").selectOption("xy");
+    const canvas = editor.getByRole("group", { name: "3D camera viewport" }).locator("canvas");
+    await canvas.scrollIntoViewIfNeeded();
+    const bounds = (await canvas.boundingBox())!;
+    await canvas.click({ position: { x: bounds.width / 2 + 14, y: bounds.height / 2 } });
+    await expect(probeTools.getByLabel("3D probe displacement")).toContainText(/Distance 0\.[0-9]+ m/);
+    await expect(editor.getByTestId("vector-field3d-3d-probe")).toContainText("z = 0 m");
     await editor.getByRole("button", { name: "Split views" }).click();
     await editor.getByRole("button", { name: "Preview all views" }).first().click();
     await expect(editor.getByRole("figure", { name: "3D vector arrow renderer" })).toBeVisible();
