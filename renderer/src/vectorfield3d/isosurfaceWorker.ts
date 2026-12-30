@@ -7,7 +7,10 @@ type Start = { document: VectorField3DDocument; clipBounds: VectorField3DClipBou
   level: number; triangleBudget: number;
   scientific?: { manifestJson: string; fingerprint: string;
     volumes?: VectorField3DVolumes; tileMode?: boolean } };
-type Message = Start | { tilesResponse: VectorField3DVerifiedTile[] };
+import { timelineRows } from "./fieldTimelineModel";
+
+type Message = Start | { tilesResponse: VectorField3DVerifiedTile[] } |
+  { timeline: Parameters<typeof timelineRows> };
 let start: Start | null = null;
 let cache: VectorField3DVerifiedTileCache | null = null;
 let plan: ReturnType<typeof planVectorField3DIsosurface> | null = null;
@@ -46,6 +49,10 @@ const run = () => {
 };
 self.onmessage = async (event: MessageEvent<Message>) => {
   try {
+    if ("timeline" in event.data) {
+      self.postMessage({ ok: true, result: timelineRows(...event.data.timeline) });
+      return;
+    }
     if ("tilesResponse" in event.data) {
       if (!cache) throw new Error("Unexpected isosurface tile response.");
       for (const transfer of event.data.tilesResponse) await cache.addAsync(transfer);

@@ -2,7 +2,12 @@ import {prepareProjectWorkbook,readProjectWorkbook} from "../../renderer/src/pro
 import {returnToRegion,brushLine} from "../../renderer/src/vectorfield3d/FieldTransect";
 import {vectorField3DExpression,reviseVectorField3DDocument,upsertMath3DProjectWorkbook} from "@math3d/core";
 import { createFieldRegionWorkbook,replayFieldRegion } from "../../renderer/src/projects/fieldRegionWorkbook";
-import { createNotebookReference } from "@math3d/workbook";
+import { createNotebookReference, WORKBOOK_STAGE_ORDER } from "@math3d/workbook";
+import { exportFieldRegionReproduction } from "../../renderer/src/projects/fieldRegionReproduction";
+import { importMobileProjectPreview, readMobilePreviewProject } from "../../apps/mobile/src/models/mobileProjectPreview";
+import { serializeMobileProjectHandoff } from "../../apps/mobile/src/models/mobileProjectTransfer";
+import { buildMobileProjectExplorer } from "../../apps/mobile/src/models/mobileProjectExplorer";
+import { captureScientificFieldBytes, parseProjectPackage } from "@math3d/core";
 import { expect, it } from "vitest";
 import { createFieldRegionStudy, compareFieldRegions, areaReport, errorSensitivity, interpolationSpread, overlapSlices,
   createVectorField3DDocument, createMixedWorkspaceDocument, replaceMath3DProjectWorkspace,
@@ -86,8 +91,48 @@ it("recovers a verified Workbook and refuses revised B even with the original re
   const stale=replaceMath3DProjectWorkspace(restored,createMixedWorkspaceDocument({...restored.workspace,
     entries:restored.workspace.entries.map(e=>e.expected.id===b.identity.id?
       {...e,checkpoint:changed,expected:changed.identity}:e)}));
-  await expect(replayFieldRegion(stale,block.notebookReference!)).rejects.toThrow();
+  await expect(replayFieldRegion(stale,block.notebookReference!)).rejects.toThrow(/source B changed/);
   expect(returnToRegion(stale,a,r)).toBe(a);
+});
+
+it("round-trips an offline reproduction package and keeps diverged mobile imports side by side", async () => {
+  const {first, second, project, transfers, recipe} = studyFixture();
+  const result = createFieldRegionStudy(first, second, recipe, transfers);
+  const initial = upsertProjectVectorField3DComparison(project, result, transfers);
+  const reference = createNotebookReference(initial, "result", result.resultId);
+  const prepared = prepareProjectWorkbook(initial, { id: crypto.randomUUID(), title: "Region replay",
+    updatedAt: 1, stages: WORKBOOK_STAGE_ORDER.map(stage => ({ ...stage, blocks: stage.id === "compute"
+      ? [{ id: crypto.randomUUID(), type: "reference", title: "Saved region", notebookReference: reference,
+          scientificRegionReport: { schemaVersion: 1, kind: "field-region-report/v1" } }] : [] })) }, crypto.randomUUID());
+  const saved = upsertMath3DProjectWorkbook(initial, prepared.reference);
+  const resources = [{ kind: "workbook-payload", id: prepared.reference.id, bytes: prepared.bytes },
+    ...captureScientificFieldBytes(first, transfers.a),
+    ...captureScientificFieldBytes(second, transfers.b)];
+  const read = ({ kind, id }: {kind: string; id: string}) =>
+    resources.find(resource => resource.kind === kind && resource.id === id)?.bytes ?? null;
+  const raw = await exportFieldRegionReproduction(saved, result.resultId, read);
+  const mobile = importMobileProjectPreview(raw, [], "region.project-package.json");
+  const imported = parseProjectPackage(serializeMobileProjectHandoff(mobile));
+  expect(await replayFieldRegion(imported.project, createNotebookReference(imported.project, "result", result.resultId),
+    undefined, item => imported.resources.bytes(item))).toEqual(result);
+  expect(imported.resources.bytes({kind:"workbook-payload", id:prepared.reference.id})).toEqual(prepared.bytes);
+  expect(buildMobileProjectExplorer(mobile.serializedProject, mobile.projectResources)
+    .scientificContracts.find(item => item.id === result.resultId)?.status).toBe("recipe retained");
+  const revised = createFieldRegionStudy(first, second, {...recipe, policy:{...recipe.policy, threshold:.2}}, transfers);
+  const desktopEdit = upsertProjectVectorField3DComparison(saved, revised, transfers);
+  const updated = await exportFieldRegionReproduction(desktopEdit, revised.resultId, read);
+  const copy = importMobileProjectPreview(updated, [mobile], "changed.project-package.json");
+  expect(copy.id).not.toBe(mobile.id);
+  expect(readMobilePreviewProject(copy)).toEqual(desktopEdit);
+  expect(readMobilePreviewProject(mobile)).toEqual(saved);
+  expect(parseProjectPackage(serializeMobileProjectHandoff(copy)).project).toEqual(desktopEdit);
+  expect(() => importMobileProjectPreview(updated, [mobile, copy], "repeated.project-package.json")).toThrow(/already exists/);
+  if (second.source.field.kind !== "scientific-bundle") throw new Error("Missing test bundle");
+  const missingId = second.source.field.references[0].resourceSha256;
+  const sliced = JSON.parse(updated);
+  sliced.resources = sliced.resources.filter((r: { kind: string; id: string }) =>
+    r.kind !== "scientific-component" || r.id !== missingId);
+  expect(() => parseProjectPackage(JSON.stringify(sliced))).toThrow(/missing/i);
 });
 
 it("integrates constant errors over clipped nonuniform control volumes and separates uncertainty",()=>{

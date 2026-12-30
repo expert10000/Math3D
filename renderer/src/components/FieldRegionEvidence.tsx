@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import type { AnalysisResultEnvelope, Math3DProject, FieldRegionRecipe } from "@math3d/core";
+import type { AnalysisResultEnvelope, Math3DProject, FieldRegionRecipe, ScientificProjectResourceReader } from "@math3d/core";
 import type { NotebookReference } from "@math3d/workbook";
 import { replayFieldRegion } from "../projects/fieldRegionWorkbook";
 import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "../vectorfield3d/loadVerifiedVectorFieldTransfer";
 
-export function FieldRegionEvidence({project,reference}:{project?:Math3DProject|null;reference?:NotebookReference}) {
+export function FieldRegionEvidence({ project, reference, readResource }: {
+  project?: Math3DProject | null; reference?: NotebookReference; readResource?: ScientificProjectResourceReader;
+}) {
   const [state,set] = useState<{project:Math3DProject;reference:NotebookReference;result?:AnalysisResultEnvelope;error?:string}>();
   useEffect(()=>{
     if (!project || !reference) return;
@@ -12,7 +14,7 @@ export function FieldRegionEvidence({project,reference}:{project?:Math3DProject|
     const check=()=>{
       const run=++epoch;
       set(undefined);
-      void replayFieldRegion(project,reference).then(result=>{
+      void replayFieldRegion(project,reference,undefined,readResource).then(result=>{
         if (run===epoch) set({project,reference,result});
       }).catch(e=>{ if (run===epoch) set({project,reference,error:String(e)}); });
     };
@@ -21,7 +23,7 @@ export function FieldRegionEvidence({project,reference}:{project?:Math3DProject|
     window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT,check);
     return ()=>{ epoch++; window.removeEventListener("focus",check);
       window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT,check); };
-  },[project,reference]);
+  },[project,reference,readResource]);
   if (!project || !reference || state?.project!==project || state.reference!==reference)
     return <p role="status">Region values withheld pending Project verification.</p>;
   const r=state.result;

@@ -122,6 +122,7 @@ import { createScientificTrajectoryWorkbook, isScientificTrajectory,
   verifyScientificTrajectoryReport } from "../projects/scientificTrajectoryWorkbook";
 import { FIELD_REGION } from "@math3d/core";
 import { createFieldRegionWorkbook } from "../projects/fieldRegionWorkbook";
+import { exportFieldRegionReproduction } from "../projects/fieldRegionReproduction";
 import { createScientificEquilibriumWorkbook, isScientificEquilibrium,
   verifyScientificEquilibriumReport } from "../projects/scientificEquilibriumWorkbook";
 import { createNotebookReference } from "@math3d/workbook";
@@ -1294,6 +1295,16 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     setBusy(true);
     try {
       const current = preview || managed ? project : liveProject();
+      if (current.workspace.results.some(item => item.resultId === resultId &&
+        item.provenance.operation.type === FIELD_REGION)) {
+        const archive = resourceSessionId.current === current.identity.id ? resourceSession.current :
+          await loadProjectResources(current);
+        const raw = await exportFieldRegionReproduction(current, resultId, resourceBytes(archive));
+        downloadStudyBlob(new Blob([raw], { type: "application/json" }),
+          `region-${resultId.slice(-12)}.math3d.project-package.json`);
+        setMessage("Exported the verified region and its source resources.");
+        return;
+      }
       const result = await verifyScientificSubrectangleReport(current,
         createNotebookReference(current, "result", resultId));
       const markdown = scientificSubrectangleReportMarkdown(result);

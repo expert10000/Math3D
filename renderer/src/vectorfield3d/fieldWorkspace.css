@@ -28,7 +28,10 @@
 }
 .field-explorer-baseline-grid [data-probe-cell] { fill-opacity: var(--map-alpha, 1); }
 .fex-analysis { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid #53677d; border-radius: 6px; }
-.fex-analysis input[type=number] { width: 110px; }
+.fex-analysis input[inputmode=decimal] { width: 110px; }
+.fex-corner-inputs select, .fex-corner-inputs button { min-height: 44px; }
+.field-explorer-difference-controls label, .fex-map-probe { overflow-wrap: anywhere; }
+.field-explorer-baseline-views input[inputmode=decimal] { max-width: 115px; }
 .fex-analysis select { max-width: 100%; }
 .fex-distribution { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
 .fex-distribution td, .fex-distribution th { padding: 3px 6px; text-align: right; }

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { VectorField3DWorkspace } from "@math3d/core";
+import { defaultVectorField3DWorkspace, fieldExplorerWorkflow, reviseVectorField3DWorkspace,
+  type VectorField3DDocument, type VectorField3DWorkspace } from "@math3d/core";
 
 const defaults = { sources: 300, inspector: 285, hideSources: false, hideInspector: false };
 const key = "math3d.field-explorer.panels.v1";
@@ -31,6 +32,17 @@ export function useFieldPanels() {
 export function fieldJourney(mode: "guided" | "native" | "split", view: VectorField3DWorkspace) {
   return { layout: mode === "split" ? "split" as const : mode === "guided" ? "three-pane" as const : view.layout,
     guide: mode === "guided", preserveComparison: mode === "native" };
+}
+
+/** Derive a temporary Field Explorer view for the host's checkpoint.
+ * Navigation can re-enter with the original checkpoint, including its comparison pin and probe.
+ */
+export function fieldJourneyDocument(mode: Parameters<typeof fieldJourney>[0], document: VectorField3DDocument) {
+  const view = document.workspace ?? defaultVectorField3DWorkspace(document.source);
+  const entry = fieldJourney(mode, view);
+  if (entry.preserveComparison) return document;
+  return reviseVectorField3DWorkspace(document, { ...view, layout: entry.layout,
+    explorer: { ...fieldExplorerWorkflow(document), comparisonVisible: false } });
 }
 
 export function FieldPanelTools({ panels, change, focused }: ReturnType<typeof useFieldPanels> & { focused: boolean }) {

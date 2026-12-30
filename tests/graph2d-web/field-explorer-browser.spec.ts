@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { browserScientificBundle } from "../fixtures/graph-field/browserScientificBundle";
@@ -6,7 +7,7 @@ import { expectProjectOpened } from "../helpers/projectOpen";
 
 const { zipSync } = createRequire(resolve("renderer/package.json"))("fflate");
 
-test("browser Field Explorer switches native layouts and retains keyboard panel choices", async ({ page }) => {
+test("browser Field Explorer switches native layouts and retains keyboard panel choices", async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
   await page.goto("/");
   const panel = page.getByTestId("project-explorer-panel");
@@ -35,6 +36,20 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await expect(explorer.locator("#fex-inspector")).toBeHidden();
   await tools.getByRole("button", { name: "Split views" }).click();
   await expect(explorer).toHaveAttribute("data-layout", "split");
+  const before = await page.evaluate(() => {
+    const pressure = new Uint8Array(32 * 1024 * 1024);
+    pressure.fill(1);
+    Reflect.set(window, "__fexMemoryPressure", pressure);
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    const sampling = { peak: memory?.usedJSHeapSize ?? null, frame: 0 };
+    const measure = () => {
+      if (memory) sampling.peak = Math.max(sampling.peak ?? 0, memory.usedJSHeapSize);
+      sampling.frame = requestAnimationFrame(measure);
+    };
+    sampling.frame = requestAnimationFrame(measure);
+    Reflect.set(window, "__fexMemorySampling", sampling);
+    return { at: performance.now(), jsHeapBytes: memory?.usedJSHeapSize ?? null };
+  });
   await tools.getByRole("button", { name: "Quad views" }).click();
   await expect(explorer.locator(".vector-field3d-linked-cell")).toHaveCount(4);
   await tools.getByRole("button", { name: "Link slice cameras" }).click();
@@ -45,6 +60,19 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await explorer.getByRole("button", { name: "Pan xz right" }).click();
   const maps = explorer.locator(".vector-field3d-linked-cell .vector-field3d-slice > svg");
   await expect(maps).toHaveCount(3);
+  const sample = await page.evaluate(() => {
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    const sampling = Reflect.get(window, "__fexMemorySampling") as { peak: number | null; frame: number };
+    cancelAnimationFrame(sampling.frame);
+    Reflect.deleteProperty(window, "__fexMemorySampling");
+    Reflect.deleteProperty(window, "__fexMemoryPressure");
+    return { at: performance.now(), jsHeapBytes: memory?.usedJSHeapSize ?? null, peak: sampling.peak };
+  });
+  const profile = testInfo.outputPath("quad-resource-sample.json");
+  await writeFile(profile, JSON.stringify({ fixture: "browser field bundle", pressureBytes: 32 * 1024 * 1024,
+    elapsedMs: sample.at - before.at, jsHeapBeforeBytes: before.jsHeapBytes,
+    jsHeapAfterBytes: sample.jsHeapBytes, sampledPeakJsHeapBytes: sample.peak }, null, 2));
+  await testInfo.attach("quad-resource-sample.json", { contentType: "application/json", path: profile });
   const boxes = await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")));
   expect(new Set(boxes).size).toBe(1);
   expect(boxes[0]).not.toBe("0 0 640 560");

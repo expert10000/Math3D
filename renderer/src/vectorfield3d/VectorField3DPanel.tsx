@@ -110,7 +110,7 @@ import { VectorField3DTimeSourcePanel } from "./VectorField3DTimeSourcePanel";
 import { VectorField3DSourceRebasePanel } from "./VectorField3DSourceRebasePanel";
 import "./fieldExplorerHierarchy.css";
 import "./fieldWorkspace.css";
-import { fieldJourney, FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
+import { fieldJourney, fieldJourneyDocument, FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
 
 const storageKey = "math3d.vector-field3d.document.v1";
 const tileTransferBuffers = (tiles: readonly VectorField3DVerifiedTile[]): ArrayBuffer[] => {
@@ -442,9 +442,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   const entry = fieldJourney(journeyMode, workspace);
   useEffect(() => {
     if (entry.preserveComparison || fieldLayer) return;
-    setDocument(current => reviseVectorField3DWorkspace(current, {
-      ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)), layout: entry.layout,
-      explorer: { ...fieldExplorerWorkflow(current), comparisonVisible: false } }));
+    setDocument(current => fieldJourneyDocument(journeyMode, current));
   }, [journeyMode, document.identity.id, !!fieldLayer]);
   const { panels } = panelTools;
   const comparing = fieldExplorerWorkflow(document).comparisonVisible;

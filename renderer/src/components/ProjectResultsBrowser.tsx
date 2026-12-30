@@ -13,14 +13,15 @@ import { presentProjectResultCard } from "../projects/projectResultCard";
 import { createProjectResultEvidence, createProjectResultEvidenceCsv } from "../projects/projectResultEvidence";
 import { resultNoteReferences, resultStudyReferences, resultWorkbookReferences } from
   "../projects/projectResultReferences";
-import type { WorkbookStageId } from "@math3d/workbook";
+import { createNotebookReference, type WorkbookStageId } from "@math3d/workbook";
+import { FieldRegionEvidence } from "./FieldRegionEvidence";
 import type { SavedRegionSourceStatus } from "../vectorfield3d/checkSavedRegionResultSources";
 import { isScientificSubrectangle } from
   "../projects/scientificSubrectangleWorkbook";
 import { isScientificTrajectory } from "../projects/scientificTrajectoryWorkbook";
 import { FIELD_REGION } from "@math3d/core";
 import { isScientificEquilibrium } from "../projects/scientificEquilibriumWorkbook";
-import type { ProjectResourceReader } from "../projects/projectResources";
+import { projectResourceInventory, type ProjectResourceReader } from "../projects/projectResources";
 import { verifySavedMeshResult } from "../projects/projectSavedMeshResultComparison";
 import { projectResultSourceLink } from "../projects/projectResultSourceLink";
 import { presentProjectResultVerification } from "../projects/projectResultVerification";
@@ -109,6 +110,16 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
     catch (error) { return { checked: null, error: (error as Error).message }; }
   }, [project, meshResult, readResource]);
   const artifact = active?.kind === "artifact" ? artifacts.find(item => item.handle.artifactId === active.id) : undefined;
+  const fieldRegionReference = useMemo(() => result?.provenance.operation.type === FIELD_REGION
+    ? createNotebookReference(project, "result", result.resultId) : undefined, [project, result]);
+  const readFieldResource = useMemo(() => {
+    if (!fieldRegionReference || !readResource) return undefined;
+    const requirements = projectResourceInventory(project);
+    return (item: { kind: string; id: string }) => {
+      const match = requirements.find(candidate => candidate.kind === item.kind && candidate.id === item.id);
+      return match ? readResource(match) : null;
+    };
+  }, [project, fieldRegionReference, readResource]);
   const resultStatus = result && inspection?.results.find(item => item.id === result.resultId);
   const references = result ? [
     ...resultNoteReferences(project, result), ...resultStudyReferences(project, result),
@@ -116,7 +127,7 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
   ] : [];
   const resultCard = result && presentProjectResultCard(result, resultStatus,
     regionResultStatuses[result.resultId], isRegionResult(result.provenance.operation.type));
-  const resultEvidence = result && resultCard ? createProjectResultEvidence(result, resultCard, resultStatus) : null;
+  const resultEvidence = result && resultCard && !fieldRegionReference ? createProjectResultEvidence(result, resultCard, resultStatus) : null;
   const resultVerification = result && presentProjectResultVerification({
     kind: meshResult ? "mesh" : isRegionResult(result.provenance.operation.type) ? "field" : "other",
     savedMeshChecked: !!meshVerification?.checked,
@@ -243,9 +254,12 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
               onClick={() => onCreateScientificReport?.(result.resultId)}>
               Create verified solver Workbook report</button>
           </div>}
-          {result.provenance.operation.type === FIELD_REGION && <button type="button"
-            disabled={!onCreateScientificReport} onClick={()=>onCreateScientificReport?.(result.resultId)}>
-            Create verified region Workbook</button>}
+          {result.provenance.operation.type === FIELD_REGION && <div className="project-results-links">
+            <button type="button" disabled={!onCreateScientificReport}
+              onClick={() => onCreateScientificReport?.(result.resultId)}>Create verified region Workbook</button>
+            <button type="button" disabled={!onExportScientificReport}
+              onClick={() => onExportScientificReport?.(result.resultId)}>Export region reproduction package</button>
+          </div>}
           {isScientificEquilibrium(result) && <div className="project-results-links">
             <button type="button" data-testid="project-create-equilibrium-workbook"
               disabled={!resultActions?.createVerifiedReport}
@@ -341,6 +355,8 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
           result.provenance.operation.type === VECTOR_FIELD3D_POINT_RESULT_TYPE ?
             <p data-testid="project-point-result-gated">Saved point values require fresh verification.
               Open the source in Field Explorer and choose “Reverify saved Inspector result” to view them.</p> :
+          fieldRegionReference ? <FieldRegionEvidence project={project} reference={fieldRegionReference}
+            readResource={readFieldResource} /> :
           resultActions?.summary !== "recorded" ?
             <p data-testid="project-result-values-withheld">Saved result values are withheld. {resultActions?.reason}</p> :
             Object.keys(result.summary).length ? <dl>{Object.entries(result.summary).map(([key, value]) => <div key={key}><dt>{key}</dt><dd><code>{readable(value)}</code></dd></div>)}</dl> : <p>No summary values recorded.</p>}

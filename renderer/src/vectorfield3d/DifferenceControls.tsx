@@ -1,8 +1,10 @@
+import { FieldDecimalInput } from "./FieldDecimalInput";
 import type { ReactNode } from "react";
 import type { FieldErrorPolicy } from "@math3d/core";
 import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 
-const fmt = (n: number) => Number(n.toPrecision(5)).toString();
+const formatter = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5, useGrouping: false });
+const fmt = (n: number) => formatter.format(n);
 export function DifferenceControls({ analysis, policy, onChange, children, disabled, overlap }: {
   overlap?: boolean;
   analysis: ReturnType<typeof analyzeDifference>; policy: FieldErrorPolicy;
@@ -20,9 +22,8 @@ export function DifferenceControls({ analysis, policy, onChange, children, disab
         <option value="angular">Angular · angle(A, B)</option>
         <option value="normalized">Normalized · ‖Δ‖ / (‖A‖ + ‖B‖)</option>
       </select></label>
-      <label>Threshold ({unit}) <input type="number" min={0} step="any" value={policy.threshold}
-        onChange={e => { if (e.target.validity.valid && Number.isFinite(e.target.valueAsNumber))
-          onChange({ ...policy, threshold: e.target.valueAsNumber }); }} /></label>
+      <label>Threshold ({unit}) <FieldDecimalInput min={0} value={policy.threshold}
+        onChange={threshold => onChange({ ...policy, threshold })} /></label>
       {children}
     </div>
     <p>{policy.metric === "absolute" ? "Threshold uses the absolute value of the displayed channel." :
