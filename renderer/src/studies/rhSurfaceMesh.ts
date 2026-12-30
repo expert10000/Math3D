@@ -1,5 +1,7 @@
 import { compileRHDomain, rhComplexPower, rhRealPower, type Complex, type RHDomainGrid, type RHFieldSettings, type RHSample } from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { complexMapPhaseColor } from "../math/complexMapPresentation";
+import { Color, SRGBColorSpace } from "three";
 
 type SurfaceSample = Readonly<{ coordinate: Complex; height: number | null }>;
 type Extents = { minRe: number; maxRe: number; minIm: number; maxIm: number };
@@ -10,6 +12,23 @@ export type RHSurfaceMesh = Readonly<{
   hiddenCells: number;
   position: (point: Complex, height: number | null) => Point3 | undefined;
 }>;
+
+export function rhSurfaceColors(patch: RHSurfaceMesh, phase: boolean): Float32Array {
+  const colors = new Float32Array(patch.mesh.positions.length);
+  const neutral = new Color("#e5e3d8"), negative = new Color("#215795"), positive = new Color("#b54e24");
+  const color = new Color();
+  patch.vertices.forEach(({ height }, index) => {
+    if (phase) {
+      const { r, g, b } = complexMapPhaseColor({ re: Math.cos(height!), im: Math.sin(height!) });
+      color.setRGB(r, g, b, SRGBColorSpace);
+    } else {
+      const z = patch.mesh.positions[3 * index + 2];
+      color.copy(neutral).lerp(z < 0 ? negative : positive, Math.sqrt(Math.abs(z)));
+    }
+    color.toArray(colors, 3 * index);
+  });
+  return colors;
+}
 
 export function rhScalarValue(sample: RHSample | undefined, mode: RHFieldSettings["mode"]): number | null {
   if (sample?.status !== "ok") return null;

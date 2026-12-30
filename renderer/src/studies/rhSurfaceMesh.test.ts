@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rhDomainGrid } from "@math3d/core";
-import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface } from "./rhSurfaceMesh";
+import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface, rhSurfaceColors } from "./rhSurfaceMesh";
 
 describe("native RH surface transfer", () => {
   it("uses the original grid coordinates and excludes cells straddling a pole", () => {
@@ -34,6 +34,10 @@ describe("native RH surface transfer", () => {
   it("supports real and complex power surfaces with source-coordinate probes", () => {
     const real = rhRealPowerSurface();
     expect(real.hiddenCells).toBe(0);
+    const colors = rhSurfaceColors(real, false);
+    expect(colors.length).toBe(real.mesh.positions.length);
+    expect(colors.every(Number.isFinite)).toBe(true);
+    expect(new Set(colors).size).toBeGreaterThan(32);
     expect(real.position({ re: 2, im: 3 }, 8)?.[2]).toBeCloseTo(8 / 64, 15);
     expect(real.position({ re: -.1, im: 3 }, -1)).toBeUndefined();
     const expSurface = rhComplexExponentSurface({ re: 2, im: 0 }, 0)!;

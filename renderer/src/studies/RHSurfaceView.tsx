@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Complex, RHDomainGrid, RHFieldSettings, RHSample } from "@math3d/core";
 import { SavedMeshStudyView } from "../projects/SavedMeshStudyView";
-import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface, rhScalarValue } from "./rhSurfaceMesh";
+import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface, rhScalarValue, rhSurfaceColors } from "./rhSurfaceMesh";
 
 type Props = {
   grid?: RHDomainGrid;
@@ -16,6 +16,8 @@ export function RHSurfaceView({ grid, mode, point, sample, pick, power }: Props)
   const patch = useMemo(() => grid ? rhFieldSurface(grid, mode) :
     power ? rhComplexExponentSurface(power.base, power.branch) : rhRealPowerSurface(),
   [grid?.revision, mode, power?.base.re, power?.base.im, power?.branch]);
+  const phase = !!grid && mode === "phase";
+  const colors = useMemo(() => patch ? rhSurfaceColors(patch, phase) : null, [patch, phase]);
   if (!patch) return <p role="status">No complete cells are available for this surface.</p>;
   const height = rhScalarValue(sample, grid ? mode : power ? "modulus" : "re");
   const title = grid ? "Complex height surface" : power ? "Complex exponent surface" : "Real power surface";
@@ -23,8 +25,9 @@ export function RHSurfaceView({ grid, mode, point, sample, pick, power }: Props)
     <p>{grid ? "Coordinates Re(s), Im(s), scalar height." : power
       ? "Coordinates Re(w), Im(w), |zʷ| at the selected base and sheet." : "Coordinates a, b, aᵇ for ⅛ ≤ a ≤ 4 and −2 ≤ b ≤ 3."}
       {" Axes are scaled for display. Click to select a source vertex."}
+      {phase ? " Hue shows phase cyclically." : " Blue marks negative heights, pale marks zero and orange marks positive heights."}
       {patch.hiddenCells > 0 && " " + patch.hiddenCells + " masked cells are omitted."}</p>
-    <SavedMeshStudyView mesh={patch.mesh} label={title}
+    <SavedMeshStudyView mesh={patch.mesh} label={title} shaded colors={colors}
       probePosition={patch.position(point, height)} onInspect={index => {
         const selected = patch.vertices[index];
         if (selected) pick(selected.coordinate);

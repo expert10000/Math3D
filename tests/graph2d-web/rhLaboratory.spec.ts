@@ -182,6 +182,9 @@ test("RH-S01 and RH-S08 open native surfaces and carry exact samples through Fie
   await field.getByRole("button", { name: "3D surface", exact: true }).click();
   await expect(field.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath("rh-native-field.png") });
+  await field.getByRole("region", { name: "Native complex height surface" }).screenshot({
+    path: info.outputPath("rh-native-surface.png"),
+  });
   await field.getByRole("button", { name: "Return to RH field probe" }).click();
   await expect(lab.getByLabel("σ", { exact: true })).toHaveValue("0.5625");
   await expect(lab.getByRole("combobox", { name: "Field", exact: true })).toHaveValue("modulus");

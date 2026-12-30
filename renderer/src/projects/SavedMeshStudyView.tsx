@@ -7,8 +7,8 @@ import { pickedMeshVertex } from "./savedMeshExploration";
 
 /** A view of the saved buffers, independent of the live Surface's display mesh. */
 export type SavedMeshStudyViewHandle = { captureImage: () => string };
-export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number] }>(({ mesh, colors, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition }, ref) => {
-  const host = useRef<HTMLDivElement>(null), runtime = useRef<{ geometry: THREE.BufferGeometry; material: THREE.MeshBasicMaterial; overlays: THREE.Group; radius: number; fit: () => void; render: () => void; capture: () => string } | null>(null);
+export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; shaded?: boolean; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number] }>(({ mesh, colors, shaded = false, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition }, ref) => {
+  const host = useRef<HTMLDivElement>(null), runtime = useRef<{ geometry: THREE.BufferGeometry; material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial; overlays: THREE.Group; radius: number; fit: () => void; render: () => void; capture: () => string } | null>(null);
   const pickState = useRef({ picking, onPick, onInspect, onCancelPick }); pickState.current = { picking, onPick, onInspect, onCancelPick };
   useImperativeHandle(ref, () => ({ captureImage: () => { if (!runtime.current) throw new TypeError("Wait for the saved Mesh view to load."); return runtime.current.capture(); } }), []);
   const [error, setError] = useState("");
@@ -27,7 +27,14 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
     geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions.slice(), 3));
     if (mesh.indices) geometry.setIndex(new THREE.BufferAttribute(mesh.indices.slice(), 1));
     geometry.computeBoundingSphere();
-    const material = new THREE.MeshBasicMaterial({ color: 0x4a6aaa, side: THREE.DoubleSide });
+    const options = { color: 0x4a6aaa, side: THREE.DoubleSide } as const;
+    const material = shaded ? new THREE.MeshLambertMaterial(options) : new THREE.MeshBasicMaterial(options);
+    if (shaded) {
+      geometry.computeVertexNormals();
+      const light = new THREE.DirectionalLight(0xffffff, 1.8);
+      light.position.set(-2, 1, 3);
+      scene.add(light, new THREE.AmbientLight(0xffffff, 1.1));
+    }
     const surface = new THREE.Mesh(geometry, material), overlays = new THREE.Group();
     scene.add(surface, overlays);
     const camera = new THREE.PerspectiveCamera(40, 1, .001, 1000), controls = new OrbitControls(camera, renderer.domElement);
@@ -61,12 +68,12 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
     renderer.domElement.addEventListener("keydown", keyDown);
     runtime.current = { geometry, material, overlays, radius, fit, render, capture: () => { render(); return renderer.domElement.toDataURL("image/png"); } }; resize(); fit();
     return () => { runtime.current = null; observer.disconnect(); disposeOrbitControls(controls); renderer.domElement.removeEventListener("pointerdown", pointerDown); renderer.domElement.removeEventListener("pointerup", pointerUp); renderer.domElement.removeEventListener("keydown", keyDown); disposeOverlays(overlays); geometry.dispose(); material.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
-  }, [mesh, label]);
+  }, [mesh, label, shaded]);
   useEffect(() => {
     const view = runtime.current; if (!view) return;
     if (colors) view.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3)); else view.geometry.deleteAttribute("color");
     view.material.vertexColors = !!colors; view.material.color.set(colors ? 0xffffff : 0x4a6aaa); view.material.needsUpdate = true; view.render();
-  }, [mesh, colors]);
+  }, [mesh, colors, shaded, label]);
   useEffect(() => {
     const view = runtime.current; if (!view) return;
     disposeOverlays(view.overlays);
@@ -85,7 +92,7 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
       const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false })); line.renderOrder = 1; view.overlays.add(line);
     }
     view.render();
-  }, [mesh, label, start, end, path, inspected, probePosition]);
+  }, [mesh, label, shaded, start, end, path, inspected, probePosition]);
   return <div style={{ maxWidth: 760 }}>
     <button type="button" data-testid="project-study-view-fit" onClick={() => runtime.current?.fit()}>{label === "Saved Mesh study" ? "Fit saved Mesh" : "Fit surface"}</button>
     <small> Drag to orbit · wheel to zoom</small>
