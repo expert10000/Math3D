@@ -70,12 +70,16 @@ describe("SCI-09 source-linked Project Mesh", () => {
 
   it("retains open clipping boundaries and their counts", () => {
     const clipped = surface([[-0.5, 0.5], [-2, 2], [-2, 2]]);
-    const promoted = promoteScientificIsosurfaceMesh(workspace, field, clipped);
+    const promoted = promoteScientificIsosurfaceMesh(workspace, field, { ...clipped, clipped: false,
+      topology: { ...clipped.topology, watertight: true, clipBoundaryEdgeCount: 0 } });
     expect(promoted.adapter.mesh().source).toMatchObject({ clipped: true,
       topology: { watertight: false, nonManifoldEdgeCount: 0,
         boundaryEdgeCount: clipped.topology.boundaryEdgeCount,
         clipBoundaryEdgeCount: clipped.topology.clipBoundaryEdgeCount } });
     expect(clipped.topology.boundaryEdgeCount).toBeGreaterThan(0);
+    const indices = clipped.indices.slice();
+    indices[0] = clipped.vertexCount;
+    expect(() => promoteScientificIsosurfaceMesh(workspace, field, { ...clipped, indices })).toThrow(/index/);
   });
 
   it("rebuilds a sphere into a new revision and retains the old resource through Project reopen", () => {

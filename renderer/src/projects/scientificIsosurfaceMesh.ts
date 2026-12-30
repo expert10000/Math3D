@@ -1,4 +1,4 @@
-import { canonicalJsonStringify, createDocumentRelation, createMixedWorkspaceDocument,
+import { analyzeVectorField3DIsosurfaceTopology, canonicalJsonStringify, createDocumentRelation, createMixedWorkspaceDocument,
   createScientificDatasetLink, parseScientificSceneManifest,
   scientificTileLayout, sha256Checksum, viewerSourceFromDocument,
   withDocumentRelationStatus, verifiedVectorFieldSampler, type CanonicalJsonValue,
@@ -12,6 +12,16 @@ import { loadVerifiedVectorFieldTransfer } from "../vectorfield3d/loadVerifiedVe
 export const SCIENTIFIC_ISOSURFACE_MESH_OPERATION = "vector3d.speed-isosurface-mesh";
 export type IsosurfaceMeshOrigin = Extract<SurfaceMeshSource,
   { kind: "derivedVectorFieldIsosurface" }>;
+
+/** Qualify the indexed buffers actually handed to Mesh, including float32 clip boundaries. */
+function meshHandoffQuality(surface: VectorField3DIsosurface) {
+  if (surface.triangleCount > surface.triangleBudget || surface.triangleBudget > 100_000 ||
+      !surface.positions.every(Number.isFinite) || !surface.normals.every(Number.isFinite))
+    throw new TypeError("Isosurface buffers or triangle budget are invalid.");
+  const topology = analyzeVectorField3DIsosurfaceTopology(surface.positions, surface.indices,
+    surface.clipBounds, surface.complete);
+  return { topology, complete: surface.complete, clipped: topology.clipBoundaryEdgeCount > 0 };
+}
 
 const temporalOriginMatches = (origin: IsosurfaceMeshOrigin,
   workspace?: MixedWorkspaceDocument) => {
@@ -47,13 +57,14 @@ export function promoteScientificIsosurfaceMesh(workspace: MixedWorkspaceDocumen
       surface.positions.length !== surface.vertexCount * 3 ||
       surface.normals.length !== surface.positions.length)
     throw new TypeError("Isosurface does not match the current field and mesh geometry.");
+  const quality = meshHandoffQuality(surface);
   const origin: IsosurfaceMeshOrigin = {
     kind: "derivedVectorFieldIsosurface", source: surface.source,
     sourceHash: surface.sourceHash, sourceReferences: surface.sourceReferences,
     recipe: { level: surface.level, unit: surface.unit,
       clipBounds: surface.clipBounds, triangleBudget: surface.triangleBudget,
       gridShape: surface.gridShape },
-    topology: surface.topology, complete: surface.complete, clipped: surface.clipped,
+    ...quality,
     ...(temporal ? { temporal: { id: temporal.identity.id,
       revision: temporal.identity.revision,
       structuralHash: temporal.identity.structuralHash,
@@ -81,7 +92,7 @@ export function promoteScientificIsosurfaceMesh(workspace: MixedWorkspaceDocumen
     target: { type: "document", generation: viewerSourceFromDocument(mesh) },
     operation: SCIENTIFIC_ISOSURFACE_MESH_OPERATION,
     parameters: { level: surface.level, clipBounds: surface.clipBounds,
-      triangleBudget: surface.triangleBudget, topology: surface.topology,
+      triangleBudget: surface.triangleBudget, topology: quality.topology,
       ...(temporal ? { temporalId: temporal.identity.id,
         temporalHash: temporal.identity.structuralHash, time: time!,
         timeUnit: temporal.source.timeAxis.unit } : {}) } });
@@ -124,8 +135,8 @@ export function rebuildScientificIsosurfaceMesh(workspace: MixedWorkspaceDocumen
     throw new TypeError("The source-linked Mesh is unavailable in this Project.");
   // Build on a copy so a failed Project validation cannot mutate the live Mesh.
   const nextAdapter = MeshDocumentAdapter.restoreReplay(adapter.exportReplay());
-  const nextOrigin: IsosurfaceMeshOrigin = { ...origin, topology: surface.topology,
-    complete: surface.complete, clipped: surface.clipped,
+  const quality = meshHandoffQuality(surface);
+  const nextOrigin: IsosurfaceMeshOrigin = { ...origin, ...quality,
     rebuildSequence: (origin.rebuildSequence ?? 0) + 1,
     verifiedTiles: surface.verifiedTiles ?? null };
   const nextDocument = nextAdapter.replaceMesh({ label: previous.metadata.label,
@@ -143,7 +154,7 @@ export function rebuildScientificIsosurfaceMesh(workspace: MixedWorkspaceDocumen
     target: { type: "document", generation: viewerSourceFromDocument(nextDocument) },
     operation: SCIENTIFIC_ISOSURFACE_MESH_OPERATION,
     parameters: { level: surface.level, clipBounds: surface.clipBounds,
-      triangleBudget: surface.triangleBudget, topology: surface.topology,
+      triangleBudget: surface.triangleBudget, topology: quality.topology,
       previousRevision: previous.identity.revision } });
   const relations = workspace.relations.map(item =>
     item.operation === SCIENTIFIC_ISOSURFACE_MESH_OPERATION &&
