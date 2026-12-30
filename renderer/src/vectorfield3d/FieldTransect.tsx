@@ -1,4 +1,3 @@
-import { fieldJourney } from "./FieldWorkspaceTools";
 import { useState } from "react";
 import { FIELD_REGION, fieldExplorerWorkflow, reviseVectorField3DWorkspace, defaultVectorField3DWorkspace,
   transectPoint, type AnalysisResultEnvelope, type FieldRegionRecipe, type Math3DProject,
@@ -14,8 +13,7 @@ export function brushLine(result:AnalysisResultEnvelope, brush?:FieldBrush|null)
   return [transectPoint(line,lo),transectPoint(line,hi)];
 }
 
-export function returnToRegion(project:Math3DProject,source:VectorField3DDocument,r:AnalysisResultEnvelope,
-  mode:Parameters<typeof fieldJourney>[0]="native") {
+export function returnToRegion(project:Math3DProject,source:VectorField3DDocument,r:AnalysisResultEnvelope) {
   if (r.provenance.operation.type!==FIELD_REGION) return source;
   const recipe=regionRecipe(r), region=recipe.region;
   const view=source.workspace??defaultVectorField3DWorkspace(source.source);
@@ -25,10 +23,9 @@ export function returnToRegion(project:Math3DProject,source:VectorField3DDocumen
   if (!b || source.identity.id!==origin.documentId || source.identity.revision!==origin.revision ||
     source.identity.structuralHash!==origin.structuralHash || b.expected.revision!==pin.revision ||
     b.expected.structuralHash!==pin.structuralHash) return source;
-  const entry=fieldJourney(mode,view);
   const coordinates:[number,number,number]=[...view.sliceCoordinates];
   coordinates[region.normalAxis]=region.fixedCoordinate;
-  return reviseVectorField3DWorkspace(source,{...view,layout:entry.layout,selectedLayer:(["yz","xz","xy"] as const)[region.normalAxis],
+  return reviseVectorField3DWorkspace(source,{...view,selectedLayer:(["yz","xz","xy"] as const)[region.normalAxis],
     sliceCoordinates:coordinates,clipBounds:recipe.clip,overlayRegion:region,
     explorer:{...fieldExplorerWorkflow(source),inspectorSection:"analyze",comparisonSource:b.expected,comparisonVisible:true,
       differenceView:{...view.explorer?.differenceView,visible:true,channel:recipe.channel,

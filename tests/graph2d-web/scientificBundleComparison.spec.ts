@@ -187,6 +187,18 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       for (const value of values) expect(value).toBeCloseTo(offset, 10);
     };
     await expectDifference(delta);
+    if (format === "folder") {
+      const workspaceMode = field.getByLabel("Field workspace mode");
+      const checkpoint = () => page.evaluate(() => sessionStorage.getItem("math3d.scientific-field-explorer.session.v1"));
+      const beforeModes = await checkpoint();
+      await workspaceMode.selectOption("guided");
+      await expect(pair).toContainText("Both scientific sources verified");
+      await workspaceMode.selectOption("native");
+      await expect(delta).toBeVisible();
+      await workspaceMode.selectOption("full");
+      await expect(pair).toContainText("Both scientific sources verified");
+      expect(await checkpoint()).toBe(beforeModes);
+    }
     // Probe selection is shared in either direction, including keyboard access on Δ.
     const probe = pair.getByRole("table", { name: "A/B difference probe" });
     const originalProbe = await probe.locator("caption").textContent();

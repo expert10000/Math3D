@@ -88,7 +88,7 @@ describe("Field result evidence", () => {
     const evidence = vectorField3DResultEvidence(project, result, document);
     expect(evidence.qualification).toBe("current");
     expect(evidence.claim).toBe("Numerical theorem agreement");
-    expect(evidence.checkScope).toMatch(/not a symbolic theorem proof/);
+    expect(evidence.checkScope).toMatch(/resolution spread.*grid refinement/);
     expect(evidence.values).toHaveProperty("absoluteResidual");
     expect(vectorField3DResultEvidenceCsv(evidence)).toContain("absoluteResidual");
     const card = renderToStaticMarkup(createElement(VectorField3DResultEvidenceCard,

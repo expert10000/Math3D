@@ -10,6 +10,7 @@ import { ScientificFieldVolume } from "../graph2d/ScientificFieldVolume";
 import { linkedFieldPointStatus, sampleLinkedFieldVolume,
   type LinkedExplorerProbe } from "./linkedFieldProbe";
 import { sampleLinkedFieldRegion } from "./linkedFieldRegion";
+import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 
 type VerifiedLayer = Readonly<{ coordinate: ScientificCoordinateSystem;
   volumes: readonly Graph2DScientificVolume[]; label: string; unit: string }>;
@@ -27,11 +28,12 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
   const [status, setStatus] = useState("Verifying source before drawing…");
   const [transfer, setTransfer] = useState<ScientificFieldTransfer>(document.source.display.transfer);
   useEffect(() => {
-    let active = true;
-    let fingerprint: string | null = null;
-    setLayer(null); setStatus("Verifying source before drawing…");
+    let epoch = 0;
     setTransfer(document.source.display.transfer);
     const verify = async () => {
+      const run = ++epoch;
+      let fingerprint: string | null = null;
+      setLayer(null); setStatus("Verifying source before drawing…");
       try {
         const bridge = window.scientificScenes;
         if (!bridge?.openGraphDatasetReference || !bridge.previewGraphVolume)
@@ -62,7 +64,7 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
           volumes.push(document.source.derivation ? deriveVerifiedScientificScalarVolume(document,
             opened.source.manifestJson, opened.source.fingerprint, checked).volume : checked);
         }
-        if (active) {
+        if (run === epoch) {
           setLayer({ coordinate, volumes,
             label: document.source.derivation ? scientificScalarDerivationLabel(document) :
               document.source.quantity.name,
@@ -71,14 +73,18 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
           setStatus(`Verified ${volumes.length} bounded ${volumes.length === 1 ? "component" : "components"}`);
         }
       } catch (error) {
-        if (active) { setLayer(null); setStatus(`Field withheld: ${error instanceof Error ?
+        if (run === epoch) { setLayer(null); setStatus(`Field withheld: ${error instanceof Error ?
           error.message : String(error)}`); }
       } finally {
         if (fingerprint) await window.scientificScenes?.closeGraphDataset(fingerprint);
       }
     };
     void verify();
-    return () => { active = false; };
+    window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, verify);
+    return () => {
+      epoch++;
+      window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, verify);
+    };
   }, [document.identity.id, document.identity.structuralHash]);
   const axes = layer?.coordinate.axes.map((axis, index) => ({ name: axis.name,
     unit: axis.unit, origin: layer.coordinate.origin[index]!,
@@ -95,7 +101,9 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
   return <section className="scientific-explorer-field-layer" aria-label={`${document.source.paired ?
     "Complex" : "Scalar"} field layer`} data-testid="scientific-explorer-field-layer">
     <header><h4>{document.metadata.title}</h4>
-      <button type="button" onClick={onOpenDetails}>Open field controls</button></header>
+      <button type="button" onClick={onOpenDetails}>Open field controls</button>
+      <button type="button" onClick={() => window.dispatchEvent(new Event(SCIENTIFIC_FIELD_REVERIFY_EVENT))}>
+        Reverify field source</button></header>
     <p role="status">{status}</p>
     {linkedProbe && layer && <div role="status" data-testid="scientific-explorer-linked-probe">
       {probeState === "outside" ? <p>Linked point is outside this field domain. No value is shown.</p> :
@@ -104,8 +112,10 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
           <p>Linked point {linkedProbe.point.map((value, index) =>
             `${axes[index]!.name} = ${value} ${axes[index]!.unit}`).join(" · ")}.
             Trilinear interpolation on verified bounded samples.</p>
-          <p>{layer.volumes.map(volume => `${volume.component} = ${sampleLinkedFieldVolume(volume,
-            axes, linkedProbe.point).toPrecision(7)} ${layer.unit}`).join(" · ")}.</p>
+          <p>{layer.volumes.map(volume => {
+            const value = sampleLinkedFieldVolume(volume, axes, linkedProbe.point);
+            return `${volume.component} = ${Number.isFinite(value) ? `${value.toPrecision(7)} ${layer.unit}` : "unavailable"}`;
+          }).join(" · ")}.</p>
           <small>Source {document.source.reference.sceneId} / {document.source.reference.datasetId}
             {" · "}verified samples {layer.volumes.map(volume =>
               `${volume.component}: ${volume.sampleSha256}`).join(" · ")}</small>

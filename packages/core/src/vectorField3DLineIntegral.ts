@@ -15,7 +15,7 @@ export const VECTOR_FIELD3D_LINE_INTEGRAL_MAX_EVALUATIONS = 8192;
 export type VectorField3DLineIntegralMode = "line-integral" | "circulation";
 export type VectorField3DLineIntegralAnalysis = Readonly<{
   state: "complete" | "partial" | "unavailable";
-  reason: "open-path" | "source-unavailable" | "incompatible-units" |
+  reason: "open-path" | "source-unavailable" | "source-changed" | "incompatible-units" |
     "out-of-domain" | "undefined-field" | "evaluation-cap" | null;
   mode: VectorField3DLineIntegralMode; orientation: "forward" | "reverse";
   value: number | null; partialValue: number | null; errorEstimate: number | null;
@@ -70,6 +70,9 @@ export function analyzeVectorField3DLineIntegral(document: VectorField3DDocument
   const unavailable = (reason: VectorField3DLineIntegralAnalysis["reason"]): VectorField3DLineIntegralAnalysis =>
     ({ ...base, state: "unavailable", reason, value: null, partialValue: null,
       errorEstimate: null, coveredLength: 0, coverage: 0, completedSegments: 0 });
+  if (selection.source.checkpoint?.revision !== document.identity.revision ||
+      selection.source.checkpoint.structuralHash !== document.identity.structuralHash)
+    return unavailable("source-changed");
   if (mode === "circulation" && !geometry.closed) return unavailable("open-path");
   const field = document.source.field;
   if (field.kind !== "expressions") return unavailable("source-unavailable");

@@ -7,8 +7,20 @@ import { analyzeDifference, defaultPolicy } from "./fieldDifferenceAnalysis";
 
 export function pathPoint(curve: CurveDocument, time:number) {
   const {domain,definition}=curve.source, points=definition.points;
-  if (!points || points.length<2 || time<domain.min || time>domain.max || domain.min>=domain.max) return null;
-  const at=(time-domain.min)/(domain.max-domain.min)*(points.length-1);
+  if (!points || points.length<2 || !Number.isFinite(time) || time<domain.min || time>domain.max ||
+      domain.min>=domain.max || definition.familyId !== "vector3d.temporal-pathline" ||
+      definition.settings?.method !== "fixed-rk4") return null;
+  const atVertex = (index: number) => [points[index]![0]!, points[index]![1]!, points[index]![2]!] as const;
+  if (time === domain.min) return atVertex(0);
+  if (time === domain.max) return atVertex(points.length - 1);
+  const requestedEnd = definition.settings?.requestedEndTime;
+  const maxSteps = definition.settings?.maxSteps;
+  if (typeof requestedEnd !== "number" || typeof maxSteps !== "number" ||
+      requestedEnd <= domain.min || !Number.isSafeInteger(maxSteps) || maxSteps < points.length - 1) return null;
+  const step = (requestedEnd - domain.min) / maxSteps;
+  const at = (time - domain.min) / step;
+  const knot = Math.min(points.length - 1, Math.round(at));
+  if (time === domain.min + knot * step) return atVertex(knot);
   const i=Math.min(points.length-2,Math.floor(at)), t=at-i;
   return [0,1,2].map(j=>(1-t)*points[i]![j]!+t*points[i+1]![j]!) as [number,number,number];
 }
@@ -70,6 +82,8 @@ export function frameWorkspace(active:VectorField3DDocument,a:VectorField3DDocum
   const probe=point??view.probe;
   return reviseVectorField3DWorkspace(a,{...target,selectedLayer:view.selectedLayer==="xz"||view.selectedLayer==="yz"?
     view.selectedLayer:"xy",sliceCoordinates:view.sliceCoordinates,clipBounds:view.clipBounds,
+    layout: view.layout, cameraPreset: view.cameraPreset, cameraState: view.cameraState,
+    viewZoom: view.viewZoom, viewCenter: view.viewCenter,
     overlayRegion:view.overlayRegion,probe,viewsLinked:false,linkedProbe:probe?{point:probe,
       units:a.source.axes.map(axis=>axis.unit) as [string,string,string]}:null,
     explorer:{...fieldExplorerWorkflow(active),comparisonSource:b.identity,comparisonVisible:true,

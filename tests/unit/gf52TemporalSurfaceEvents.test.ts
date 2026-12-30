@@ -1,5 +1,5 @@
-import { timelineRows, frameWorkspace } from "../../renderer/src/vectorfield3d/fieldTimelineModel";
-import { computeTemporalPathline, upsertProjectTemporalPathline } from "@math3d/core";
+import { timelineRows, frameWorkspace, pathPoint } from "../../renderer/src/vectorfield3d/fieldTimelineModel";
+import { computeTemporalPathline, upsertProjectTemporalPathline, reviseVectorField3DWorkspace } from "@math3d/core";
 import { describe, expect, it } from "vitest";
 import { classifyTemporalSurfaceEvent, computeTemporalSurfaceEvents,
   createMath3DProject, createMixedWorkspaceDocument,
@@ -69,14 +69,29 @@ describe("GF-52 exact-frame topology event evidence", () => {
     const rows=timelineRows(saved,temporal,first,0,new Map(),curve);
     expect(rows[1]!.summary?.exceed).toBe(0);
     expect(rows[1]!.point?.[0]).toBeCloseTo(Math.E/4,7);
-    const target=frameWorkspace(first,second,first,rows[1]!.point);
+    const cameraState = { position: [2, 1, 3], target: [0.125, 0, 0], zoom: 1 } as const;
+    const view = reviseVectorField3DWorkspace(first, { ...first.workspace!, layout: "quad", cameraState });
+    const target=frameWorkspace(view,second,first,rows[1]!.point);
     expect(target.workspace?.linkedProbe?.point).toEqual(rows[1]!.point);
     expect(target.workspace?.explorer?.comparisonSource?.id).toBe(first.identity.id);
+    expect(target.workspace).toMatchObject({ layout: "quad", cameraState });
     const partial=parseMath3DProject(serializeMath3DProject(replaceMath3DProjectWorkspace(project,
       createMixedWorkspaceDocument({...project.workspace,entries:project.workspace.entries.filter(e=>
         e.expected.id!==second.identity.id)}))));
     expect(timelineRows(partial,temporal,first,0,new Map()).map(r=>!!r.summary)).toEqual([true,false]);
     expect(timelineRows(partial,temporal,first,1,new Map()).every(r=>!r.summary)).toBe(true);
+  });
+
+  it("uses the original RK4 knot after a decimal-time round trip", async () => {
+    const { project, temporal } = fixture();
+    const startTime = .1, endTime = .93, maxSteps = 13;
+    const curve = await computeTemporalPathline(project, temporal, { seed: [.25, -.25, 0],
+      startTime, endTime, maxSteps, method: "fixed-rk4" });
+    const points = curve.source.definition.points!;
+    const h = (endTime - startTime) / maxSteps;
+    points.forEach((point, index) => expect(pathPoint(curve, startTime + index * h)).toEqual(point));
+    expect(pathPoint(curve, Number.NaN)).toBeNull();
+    expect(pathPoint(curve, .05)).toBeNull();
   });
 
   it("keeps irregular times and the reference direction across a missing middle frame",()=>{

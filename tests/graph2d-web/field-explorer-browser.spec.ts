@@ -76,6 +76,20 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   const boxes = await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")));
   expect(new Set(boxes).size).toBe(1);
   expect(boxes[0]).not.toBe("0 0 640 560");
+  const checkpoint = () => page.evaluate(() => sessionStorage.getItem("math3d.scientific-field-explorer.session.v1"));
+  const saved = await checkpoint();
+  expect(saved).toBeTruthy();
+  const mode = tools.getByLabel("Field workspace mode");
+  await mode.selectOption("guided");
+  await expect(explorer.getByRole("list", { name: "Guided field workflow" })).toBeVisible();
+  await mode.selectOption("native");
+  await expect(explorer.locator("#fex-sources")).toBeHidden();
+  await expect(explorer.locator("#fex-inspector")).toBeHidden();
+  await expect(explorer).toHaveAttribute("data-layout", "quad");
+  await mode.selectOption("full");
+  await expect(explorer.locator("#fex-inspector")).toBeVisible();
+  expect(await checkpoint()).toBe(saved);
+  expect(await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")))).toEqual(boxes);
   await tools.getByRole("button", { name: "− Inspector" }).click();
   await tools.getByRole("button", { name: "Single view" }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.field-explorer.panels.v1")!)))
@@ -85,4 +99,13 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await tools.getByRole("button", { name: "Reset panels" }).click();
   await expect(explorer.locator("#fex-inspector")).toBeVisible();
   await expect(explorer.locator(".scientific-field-explorer-viewer")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tools.getByText("Scientific studies", { exact: true }).click();
+  await tools.getByLabel("Scientific field study").selectOption("heat-3");
+  await tools.getByRole("button", { name: "Open study field" }).click();
+  const reference = explorer.getByRole("region", { name: "Scientific study reference" });
+  await expect(reference.getByRole("heading")).toHaveText("Gaussian heat pulse · t = 3 s");
+  await expect(reference.getByRole("row", { name: /Temperature above ambient/ })).toContainText(" K");
+  await expect(reference.getByRole("caption")).toHaveText("Analytic reference at (1, 0, 0)");
+  await expect(explorer.getByRole("figure", { name: "3D vector arrow renderer" })).toBeVisible();
 });

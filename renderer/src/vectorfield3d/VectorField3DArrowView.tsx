@@ -12,6 +12,7 @@ import { fieldPointToWorld, intersectFieldSeedPlane, seedPlaneNormalAxis,
   type SeedPlane3D } from "./fieldSeedPlacement3D";
 import { seedGroupStyle } from "./seedGroupManagement";
 import { trajectoryGroupGeometry } from "./trajectoryGroupGeometry";
+import { fieldProbe3D, fieldProbeDistance, pointInsideFieldClip } from "./fieldProbe3D";
 
 function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
   plane: SeedPlane3D; fixedCoordinate: number;
@@ -19,6 +20,8 @@ function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
   onPropose: (point: readonly [number, number, number] | null, reason: string | null) => void;
 }) {
   const { gl, camera } = useThree();
+  const publish = useRef(onPropose);
+  useEffect(() => { publish.current = onPropose; }, [onPropose]);
   useEffect(() => {
     const canvas = gl.domElement;
     const previousCursor = canvas.style.cursor;
@@ -41,7 +44,7 @@ function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
       raycaster.setFromCamera(pointer, camera);
       const hit = intersectFieldSeedPlane({ origin: raycaster.ray.origin.toArray(),
         direction: raycaster.ray.direction.toArray() }, plane, fixedCoordinate, axes);
-      onPropose(hit.point, hit.reason);
+      publish.current(hit.point, hit.reason);
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
@@ -50,7 +53,7 @@ function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
     };
-  }, [axes, camera, fixedCoordinate, gl, onPropose, plane]);
+  }, [axes, camera, fixedCoordinate, gl, plane]);
   return null;
 }
 
@@ -62,27 +65,29 @@ function CameraPreset({ preset, controls, onReady, savedState }: { preset: Vecto
   controls: React.RefObject<OrbitControlsImpl | null>;
   onReady: (preset: VectorField3DCameraPreset) => void }) {
   const { camera, invalidate } = useThree();
+  const [px, py, pz] = savedState?.position ?? cameraPositions[preset];
+  const [tx, ty, tz] = savedState?.target ?? [0, 0, 0];
+  const zoom = savedState?.zoom ?? (preset === "perspective" ? 1 : 140);
   useEffect(() => {
-    camera.position.set(...(savedState?.position ?? cameraPositions[preset]));
-    if (camera instanceof OrthographicCamera) camera.zoom = savedState?.zoom ?? 140;
+    camera.position.set(px, py, pz);
+    if (camera instanceof OrthographicCamera) camera.zoom = zoom;
     const up: readonly [number, number, number] = preset === "xz" || preset === "yz" ?
       [0, 0, 1] : [0, 1, 0];
     camera.up.set(...up);
-    camera.lookAt(...(savedState?.target ?? [0, 0, 0]));
+    camera.lookAt(tx, ty, tz);
     camera.updateProjectionMatrix();
-    controls.current?.target.set(...(savedState?.target ?? [0, 0, 0]));
+    controls.current?.target.set(tx, ty, tz);
     controls.current?.update();
     invalidate();
-    onReady(preset);
-  }, [camera, controls, invalidate, onReady, preset]);
+  }, [camera, controls, invalidate, preset, px, py, pz, tx, ty, tz, zoom]);
+  useEffect(() => onReady(preset), [onReady, preset]);
   return null;
 }
-export const pointInsideFieldClip = (point: readonly number[], clip: VectorField3DClipBounds) =>
-  point.every((value, axis) => value >= clip[axis]![0] && value <= clip[axis]![1]);
+export { pointInsideFieldClip } from "./fieldProbe3D";
 
 export function VectorField3DArrowView({ document, artifact, trajectories, isosurface, probe,
   onCameraStateChange, seedPlane, onSeedPlaneChange, onSeedFixedCoordinateChange,
-  onSeedPropose, proposedSeed, seedPlacementDisabled }: {
+  onSeedPropose, proposedSeed, seedPlacementDisabled, onProbeSelect, probeDisabled }: {
   document: VectorField3DDocument; artifact: VectorField3DArrowArtifact;
   trajectories?: VectorField3DTrajectoryArtifact | null;
   isosurface?: VectorField3DIsosurface | null;
@@ -95,12 +100,33 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
     reason: string | null) => void;
   proposedSeed?: readonly [number, number, number] | null;
   seedPlacementDisabled?: boolean;
+  onProbeSelect?: (point: readonly [number, number, number]) => void;
+  probeDisabled?: boolean;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const workspace = document.workspace;
   const clip = workspace?.clipBounds ?? document.source.axes.map(axis =>
     [axis.min, axis.max]) as unknown as VectorField3DClipBounds;
   const preset = workspace?.cameraPreset ?? "perspective";
+  const [probePlane, setProbePlane] = useState<SeedPlane3D | null>(null);
+  const [probePickStatus, setProbePickStatus] = useState("");
+  const [distanceOrigin, setDistanceOrigin] = useState<{ generation: string;
+    point: readonly [number, number, number] }>();
+  const pickPlane = seedPlane ?? probePlane;
+  const probeActive = !seedPlane && !!probePlane && !!onProbeSelect && !probeDisabled;
+  const pickProbe = (hit: readonly [number, number, number] | null) => {
+    try {
+      if (!hit) throw new RangeError("The camera ray missed the selected probe plane.");
+      const point = fieldProbe3D(document, hit, clip);
+      onProbeSelect?.(point);
+      setProbePickStatus(document.source.field.kind === "expressions" ? "" :
+        "Probe snapped to the nearest verified lattice coordinates inside the clip.");
+    } catch (error) {
+      setProbePickStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const measurement = probe && distanceOrigin?.generation === document.identity.structuralHash ?
+    fieldProbeDistance(distanceOrigin.point, probe, document.source.axes) : null;
   const [cameraStatus, setCameraStatus] = useState("Camera ready. Use arrow keys to orbit, + or − to zoom, Home to reset.");
   const [previewState, setPreviewState] = useState<{
     artifact: VectorField3DArrowArtifact; detail: VectorField3DPreviewDetail
@@ -251,7 +277,7 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
     (document.source.axes[axis]!.min + document.source.axes[axis]!.max) / 2) * 2 /
     Math.max(...document.source.axes.map(item => item.max - item.min))) as
     [number, number, number] | undefined;
-  const seedNormal = seedPlane ? seedPlaneNormalAxis(seedPlane) : null;
+  const seedNormal = pickPlane ? seedPlaneNormalAxis(pickPlane) : null;
   const seedFixed = seedNormal === null ? null : workspace?.sliceCoordinates[seedNormal] ??
     (document.source.axes[seedNormal]!.min + document.source.axes[seedNormal]!.max) / 2;
   const seedPlanePosition = seedNormal === null || seedFixed === null ? null :
@@ -298,11 +324,14 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
       className="vector-field3d-camera-controls">
       <label>Seed plane <select aria-label="3D seed plane" value={seedPlane ?? ""}
         disabled={seedPlacementDisabled}
-        onChange={event => onSeedPlaneChange(event.target.value as SeedPlane3D || null)}>
+        onChange={event => {
+          setProbePlane(null);
+          onSeedPlaneChange(event.target.value as SeedPlane3D || null);
+        }}>
         <option value="">Off</option><option value="xy">XY</option>
         <option value="xz">XZ</option><option value="yz">YZ</option>
       </select></label>
-      {seedNormal !== null && seedFixed !== null && <label>
+      {seedPlane && seedNormal !== null && seedFixed !== null && <label>
         {document.source.axes[seedNormal]!.label} plane coordinate
         <input type="number" aria-label="3D seed plane coordinate" value={seedFixed}
           min={document.source.axes[seedNormal]!.min} max={document.source.axes[seedNormal]!.max}
@@ -312,6 +341,26 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
             if (Number.isFinite(value)) onSeedFixedCoordinateChange?.(seedNormal, value);
           }} /> {document.source.axes[seedNormal]!.unit}</label>}
       {seedPlane && <span>Click the 3D view to propose a seed on the selected plane; drag to orbit.</span>}
+    </div>}
+    {onProbeSelect && <div role="group" aria-label="3D probe measurements" className="vector-field3d-camera-controls">
+      <label>Probe plane <select aria-label="3D probe plane" value={probePlane ?? ""} disabled={probeDisabled}
+        onChange={event => {
+          onSeedPlaneChange?.(null);
+          setProbePlane(event.target.value as SeedPlane3D || null);
+          setProbePickStatus("");
+        }}>
+        <option value="">Off</option><option value="xy">XY</option>
+        <option value="xz">XZ</option><option value="yz">YZ</option>
+      </select></label>
+      {probeActive && seedFixed !== null && <span>Pick on the current {probePlane?.toUpperCase()} slice at {
+        seedFixed} {document.source.axes[seedNormal!]!.unit}, or enter a probe in the Inspector.</span>}
+      {probe && <button type="button" onClick={() =>
+        setDistanceOrigin({ generation: document.identity.structuralHash, point: probe })}>Measure from current probe</button>}
+      {measurement && <output aria-label="3D probe displacement">
+        {measurement.delta.map((value, axis) => `Δ${document.source.axes[axis]!.label} ${value} ${document.source.axes[axis]!.unit}`).join(" · ")}
+        {measurement.distance === null ? " · Axis units differ" : ` · Distance ${measurement.distance} ${measurement.unit}`}
+      </output>}
+      {probePickStatus && <span role="status">{probePickStatus}</span>}
     </div>}
     <div role="group" aria-label="3D camera viewport" tabIndex={0} onKeyDown={onCameraKey}
       style={{ width: "100%", height: "100%", minHeight: 360, background: "#0d1726" }}>
@@ -324,9 +373,11 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
         {seedPlane && seedFixed !== null && onSeedPropose && !seedPlacementDisabled &&
           <SeedPlanePointer plane={seedPlane} fixedCoordinate={seedFixed}
             axes={document.source.axes} onPropose={onSeedPropose} />}
+        {probeActive && probePlane && seedFixed !== null && <SeedPlanePointer plane={probePlane}
+          fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={pickProbe} />}
         {seedPlanePosition && <mesh position={seedPlanePosition}
-          rotation={seedPlane === "xz" ? [Math.PI / 2, 0, 0] :
-            seedPlane === "yz" ? [0, Math.PI / 2, 0] : [0, 0, 0]}>
+          rotation={pickPlane === "xz" ? [Math.PI / 2, 0, 0] :
+            pickPlane === "yz" ? [0, Math.PI / 2, 0] : [0, 0, 0]}>
           <planeGeometry args={[
             (document.source.axes[seedPlaneSize[0]!]!.max -
               document.source.axes[seedPlaneSize[0]!]!.min) * 2 / seedPlaneSpan,

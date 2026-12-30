@@ -14,7 +14,8 @@ type Pair = readonly [number, number];
 export type RegionGeometry = Extract<ScientificSelection["geometry"], { kind: "oriented-plane-region" | "oriented-box-region" }>;
 export type RegionMeasure = "surface-flux" | "volume-divergence" | "volume-magnitude" | "curl-flux";
 export type RegionAnalysis = Readonly<{ state: "complete" | "partial" | "unavailable";
-  reason: "source-unavailable" | "incompatible-units" | "out-of-domain" | "undefined-field" | "evaluation-cap" | null;
+  reason: "source-unavailable" | "source-changed" | "incompatible-units" | "out-of-domain" |
+    "undefined-field" | "evaluation-cap" | null;
   measure: RegionMeasure; value: number | null; partialValue: number | null;
   unit: string | null; coverage: number; completedSamples: number; totalSamples: number;
   evaluations: number; resolution: number; method: "midpoint-grid-central-difference";
@@ -68,6 +69,9 @@ export function analyzeVectorField3DRegion(document: VectorField3DDocument,
   const unavailable = (reason: RegionAnalysis["reason"]): RegionAnalysis =>
     ({ ...base, state: "unavailable", reason, value: null, partialValue: null,
       unit: null, coverage: 0, completedSamples: 0, evaluations: 0 });
+  if (selection.source.checkpoint?.revision !== document.identity.revision ||
+      selection.source.checkpoint.structuralHash !== document.identity.structuralHash)
+    return unavailable("source-changed");
   const field = document.source.field;
   if (field.kind !== "expressions") return unavailable("source-unavailable");
   const axes = document.source.axes;
@@ -167,6 +171,7 @@ export type TheoremCheck = Readonly<{ state: "consistent" | "inconclusive" | "mi
   theorem: "divergence" | "stokes"; boundaryValue: number | null;
   interiorValue: number | null; absoluteResidual: number | null;
   relativeResidual: number | null; coarseResidual: number | null;
+  coarseResolution: number | null; resolutionSpread: number | null; circulationErrorEstimate: number | null;
   resolution: number; orientation: string; unit: string | null;
   reason: string | null; method: string }>;
 
@@ -182,6 +187,7 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
   let interior: RegionAnalysis | null = null;
   let circulation: number | null = null;
   let circulationUnit: string | null = null;
+  let circulationErrorEstimate: number | null = null;
   if (geometry.kind === "oriented-box-region")
     interior = analyzeVectorField3DRegion(document, selection, "volume-divergence", resolution);
   else if (geometry.kind === "oriented-plane-region") {
@@ -195,15 +201,21 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
       geometry.normalSign === positive ? "forward" : "reverse", `stokes:${selection.identity.kind === "authored" ? selection.identity.id : "legacy"}`);
     const integral = analyzeVectorField3DLineIntegral(document, path, "circulation");
     circulation = integral.value; circulationUnit = integral.unit;
+    circulationErrorEstimate = integral.errorEstimate;
   }
   const left = theorem === "stokes" ? circulation : boundary.value;
   const right = theorem === "stokes" ? boundary.value : interior!.value;
   const residual = left !== null && right !== null ? Math.abs(left - right) : null;
   const relative = residual === null ? null : residual / Math.max(Math.abs(left!), Math.abs(right!), 1e-12);
-  const coarse = resolution >= 4 ? analyzeVectorField3DRegion(document, selection,
-    theorem === "divergence" ? "surface-flux" : "curl-flux", Math.max(2, Math.floor(resolution / 2))) : null;
-  const coarseResidual = coarse?.value !== null && coarse?.value !== undefined &&
-    right !== null ? Math.abs(coarse.value - right) : null;
+  const coarseResolution = resolution >= 4 ? Math.floor(resolution / 2) : null;
+  const coarseBoundary = coarseResolution === null ? null : analyzeVectorField3DRegion(document, selection,
+    theorem === "divergence" ? "surface-flux" : "curl-flux", coarseResolution).value;
+  const coarseLeft = theorem === "stokes" ? circulation : coarseBoundary;
+  const coarseRight = theorem === "stokes" ? coarseBoundary : coarseResolution === null ? null :
+    analyzeVectorField3DRegion(document, selection, "volume-divergence", coarseResolution).value;
+  const coarseResidual = coarseLeft === null || coarseRight === null ? null : Math.abs(coarseLeft - coarseRight);
+  const resolutionSpread = coarseLeft === null || coarseRight === null || left === null || right === null ?
+    null : Math.abs(left - coarseLeft) + Math.abs(right - coarseRight);
   const supported = left !== null && right !== null &&
     (interior === null || interior.coverage === 1) && boundary.coverage === 1 &&
     (interior === null || interior.unit === boundary.unit) &&
@@ -211,11 +223,13 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
   const threshold = 1e-3 * Math.max(1, Math.abs(left ?? 0), Math.abs(right ?? 0));
   const converges = coarseResidual === null || residual === null ||
     residual <= coarseResidual + threshold;
-  return { state: !supported || !converges ? "inconclusive" : residual! <= threshold ?
+  const coarseMasked = coarseResolution !== null && coarseResidual === null;
+  return { state: !supported || coarseMasked || !converges ? "inconclusive" : residual! <= threshold ?
     "consistent" : "mismatch", theorem, boundaryValue: left, interiorValue: right,
     absoluteResidual: residual, relativeResidual: relative, coarseResidual,
+    coarseResolution, resolutionSpread, circulationErrorEstimate,
     resolution, orientation: boundary.orientation, unit: boundary.unit,
-    reason: !supported ? "incomplete-coverage-or-units" : !converges ?
+    reason: !supported ? "incomplete-coverage-or-units" : coarseMasked ? "incomplete-coarse-coverage" : !converges ?
       "nonconvergent-resolution" : null,
     method: theorem === "divergence" ? "midpoint-face-flux-vs-central-divergence" :
       "midpoint-curl-flux-vs-simpson-circulation" };
