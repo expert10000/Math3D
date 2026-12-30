@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import type { ViewerMode } from "./studyWorkspace";
@@ -8,7 +8,18 @@ export const GeometryView = createContext<{ mode: ViewerMode; select: (mode: Vie
 );
 export function GeometryViewerChoice() {
   const view = useContext(GeometryView);
+  const slot = useContext(GeometrySlot);
   if (!view) return null;
+  if (slot?.journey) {
+    const mode = view.mode === "guided" ? "guided" : slot.docked ? "split" : "native";
+    return <div role="group" aria-label="Construction presentation" className="flow-modes">
+      {(["guided", "native", "split"] as const).map(m => <button type="button" key={m}
+        aria-pressed={mode === m} onClick={() => {
+          slot.dock(m === "split");
+          view.select(m === "guided" ? "guided" : "full");
+        }}>{m[0].toUpperCase() + m.slice(1)}</button>)}
+    </div>;
+  }
   return (
     <div
       role="group"
@@ -17,6 +28,7 @@ export function GeometryViewerChoice() {
       data-testid="geometry-study-viewer"
       data-viewer={view.mode}
     >
+      {slot && <button type="button" onClick={slot.start}>Start Journey</button>}
       {(["guided", "full"] as const).map((mode) => (
         <button
           type="button"
@@ -39,14 +51,35 @@ type Props = StudyPath & {
   back?: (index: number) => void;
   hint?: string;
 };
-export const StudySlot = createContext<{
-  target: HTMLElement | null;
-  path: StudyPath;
-} | null>(null);
+type Slot = { target: HTMLElement | null; path: StudyPath };
+const GeometrySlot = createContext<(Slot & {
+  journey: boolean; start: () => void; docked: boolean; dock: (value: boolean) => void;
+}) | null>(null);
+
+// App keeps this provider mounted while the active tool changes from
+// construction through plane intersection, mirror and measurement.
+function Provider({ value, children }: { value: Slot | null; children: ReactNode }) {
+  const view = useContext(GeometryView);
+  const [journey, enable] = useState(false);
+  const [docked, dock] = useState(false);
+  const active = !!value;
+  useEffect(() => {
+    if (!active) { enable(false); dock(false); }
+  }, [active]);
+  return <GeometrySlot.Provider value={value && { ...value, journey, start: () => enable(true),
+    docked: docked && view?.mode === "full", dock }}>
+    {children}
+  </GeometrySlot.Provider>;
+}
+export const StudySlot = { Provider };
+
+export function useConstructionDock() {
+  return useContext(GeometrySlot)?.docked ?? false;
+}
 
 // The toolbar and the panel share the same validated command and current inputs.
 export function StudyAction({ index, action, go }: Pick<Props, "index" | "action" | "go">) {
-  const slot = useContext(StudySlot);
+  const slot = useContext(GeometrySlot);
   if (!slot?.target) return null;
   const { path } = slot;
   return createPortal(
@@ -67,13 +100,14 @@ export function StudyAction({ index, action, go }: Pick<Props, "index" | "action
   );
 }
 export function Strip({ title, steps, index, action, go, back, hint }: Props) {
+  const slot = useContext(GeometrySlot);
   return (
-    <nav className="steps31" aria-label="Study workflow" data-testid="study-strip">
+    <nav data-journey={slot?.journey || undefined} className="steps31" aria-label="Study workflow" data-testid="study-strip">
       <strong>{title}</strong>
       <span>
         {index + 1} / {steps.length}
       </span>
-      <ol>
+      <ol aria-label={slot?.journey ? "Construction progress" : undefined}>
         {steps.map((s, i) => (
           <li key={i} aria-current={index === i ? "step" : undefined}>
             {i < index && back ? (

@@ -1,5 +1,7 @@
 import {captureDraft} from "./studies/studyDraft";
 import type {FlowRecord} from "./studies/meshFlowProject";
+import { prepareSweepJourney } from "./journeys/nativeSweep";
+import { SweepJourneyBar } from "./studies/SweepJourneyBar";
 import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
 import {handoff as studyHandoff, meshFingerprint} from "./studies/meshHandoff";
 import type { MeshStudyResume } from "./studies/MeshStudy";
@@ -126,7 +128,7 @@ import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/
 import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type HistoricalStudyProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
-import { transferGraphStudy } from "./studies/graphStudyTransfer";
+import { openCalculusScene, transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
@@ -83511,6 +83513,41 @@ case "mobius":
   const fullStudy=meshFlow.active && meshFlow.inMesh && meshFlow.viewer==="full" &&
     mode==="surfaces" && surfaceViewerKind==="mesh" && !!meshFlow.input;
 
+  // Both routes borrow the same workspace slot. Preflight the sweep before
+  // lending any of the existing document, scene, selection or history handles.
+  const [sweepRun, setSweepRun] = useState<{
+    route: ReturnType<typeof prepareSweepJourney>;
+    adapter: MeshDocumentAdapter;
+    mesh: SurfaceMeshData;
+    previous: { kind: SurfaceViewerKind; dataset: DatasetKind };
+  } | null>(null);
+  const [interruptedSweep, setInterruptedSweep] = useState<SurfaceMeshData | null>(null);
+  const sweepCamera = useRef<CameraSyncState | null>(null);
+  const rememberSweepCamera = useCallback((view: CameraSyncState) => { sweepCamera.current = view; }, []);
+  const inSweep = !!sweepRun && !fullStudy && mode === "surfaces" && surfaceViewerKind === "mesh";
+  const lendingSweep = inSweep || (!!sweepRun && mode === "graphs");
+  const beginSweep = (snapshot: SurfaceMeshData) => {
+    if (meshFlow.active || studySlot.current || sweepRun || interruptedSweep)
+      throw Error("Finish the current Mesh study or resolve its edits first.");
+    if (!snapshot.indices || snapshot.indices.length > 150000)
+      throw Error("Choose an indexed sweep with at most 50,000 triangles.");
+    const mesh = cloneSurfaceMeshData(snapshot);
+    const route = prepareSweepJourney(mesh, activeCanonicalCurveDefinition);
+    const adapter = MeshDocumentAdapter.fromMesh(mesh);
+    commitGuidedCurveProbe();
+    sweepCamera.current = null;
+    setSweepRun({ route, adapter, mesh, previous: { kind: surfaceViewerKind, dataset: datasetKind } });
+    lastGeometryMeshWorkspaceRef.current = "mesh";
+    skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setDatasetKind("mesh"); setSurfaceViewerKind("mesh"); setMode("surfaces"); setModuleStudy(null);
+  };
+  const finishSweep = () => {
+    if (!sweepRun) return;
+    setSweepRun(null);
+    setSurfaceViewerKind(sweepRun.previous.kind);
+    setDatasetKind(sweepRun.previous.dataset);
+    setMode("curves");
+  };
   const studyCamera=useMemo(()=>fullStudy
     ? (meshFlow.stage==="analysis"?meshFlow.analysisCamera.current:null)??meshFlow.meshCamera.current
     :null,[fullStudy,meshFlow.stage]);
@@ -83528,8 +83565,12 @@ case "mobius":
   const [studyMounted,setStudyMounted]=useState(false);
   const [studyError,setStudyError]=useState("");
   useLayoutEffect(()=>{
-    if(!fullStudy){
+    if(!fullStudy && !lendingSweep){
       if(studySlot.current){
+        if (sweepRun) {
+          if (surfaceMeshData && surfaceMeshData !== sweepRun.mesh) setInterruptedSweep(surfaceMeshData);
+          setSweepRun(null);
+        }
         // Preserve unaccepted edits if a module shortcut interrupts the study.
         if(meshFlow.inMesh && meshFlow.viewer==="full" && meshFlow.input && surfaceMeshData &&
            !workspaceMatches(meshFlow.input,surfaceMeshData)){
@@ -83543,7 +83584,7 @@ case "mobius":
       }
       return;
     }
-    if(!meshFlow.input)return;
+    if(!meshFlow.input && !sweepRun)return;
     if(!studySlot.current){
       const scope=workspaceScope();
       studySlot.current=scope;
@@ -83580,7 +83621,7 @@ case "mobius":
       swap(surfaceMeshTopologyFeedback,setSurfaceMeshTopologyFeedback,null);
       swap(linkedMeshModifiers,setLinkedMeshModifiers,[]);
       swap(linkedModifierResults,setLinkedModifierResults,[]);
-      swap(surfaceMeshTopologyFaceIndex,setSurfaceMeshTopologyFaceIndex,meshFlow.selected);
+      swap(surfaceMeshTopologyFaceIndex,setSurfaceMeshTopologyFaceIndex,sweepRun ? 0 : meshFlow.selected);
       swap(surfaceMeshTopologyPickMode,setSurfaceMeshTopologyPickMode,"face");
       swap(surfaceMeshTopologySelectionCleared,setSurfaceMeshTopologySelectionCleared,false);
       swap(surfaceMeshInspectPick,setSurfaceMeshInspectPick,null);
@@ -83610,6 +83651,17 @@ case "mobius":
       swap(activeDockLayout,v=>updateActiveDockLayout(()=>v),
         {...activeDockLayout,leftCollapsed:false,rightCollapsed:false,viewerMaximized:false});
     }
+    if (sweepRun) {
+      const { adapter, mesh } = sweepRun;
+      const document = adapter.document();
+      meshDocumentAdapterRef.current = adapter;
+      meshDocumentSourceRef.current = {mesh, document};
+      setMeshKernelDocument(document);
+      setMeshDatasetState(toMeshDataset(mesh));
+      setStudyMounted(true);
+      return;
+    }
+    if (!meshFlow.input) return;
     const {mesh,name}=meshFlow.input;
     const copy=cloneSurfaceMeshData(meshFlow.draft??mesh,name);
     if(meshFlow.draft)meshFlow.setDraft(null);
@@ -83622,7 +83674,9 @@ case "mobius":
     setMeshDatasetState(toMeshDataset(copy));
     setSurfaceMeshTopologyFaceIndex(meshFlow.selected);
     setStudyMounted(true);
-  },[fullStudy,meshFlow.input]);
+  },[fullStudy,meshFlow.input,lendingSweep,sweepRun]);
+  const exactSweep = sweepRun && studyMounted && exactActiveMesh === sweepRun.mesh &&
+    meshDocumentAdapterRef.current === sweepRun.adapter && !retainedFullMesh ? sweepRun.mesh : null;
   const studyChanged=useMemo(()=>!!(fullStudy&&studyMounted&&meshFlow.input&&!workspaceMatches(meshFlow.input,surfaceMeshData)),
     [fullStudy,studyMounted,meshFlow.input,surfaceMeshData]);
   // A new study input or a Guided pick wins on entry. While bound, also
@@ -92486,6 +92540,7 @@ case "mobius":
           saveStudyGeometry({ ...preview, source: surfaceMeshData.source });
         }} />}
       {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
+        openScene={(study, x) => setGraph2dDocument(openCalculusScene(graph2dAdapterRef.current!, study, x))}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
         transfer={(action, target) => {
           const adapter = graph2dAdapterRef.current!;
@@ -92497,6 +92552,7 @@ case "mobius":
         commit={action => { commitGraph2DAuthoring(action); setModuleStudy(null); }}
         close={() => setModuleStudy(null)} />}
       {moduleStudy === "Curves" && mode === "curves" && <CurvesStudy initialStep={initialStudyStep}
+        journey={beginSweep}
         geometry={snapshot => { saveStudyGeometry(snapshot); commitGuidedCurveProbe(); }}
         initialDivisions={studyProfileLink?.source === "Curves" &&
           studyProfileLink.sourceId === activeCanonicalCurveDefinition.identity.curveId &&
@@ -92531,6 +92587,17 @@ case "mobius":
         }}
         close={() => { commitGuidedCurveProbe(); setModuleStudy(null); }} />}
       </React.Suspense></BrowseStudies.Provider>}
+      {interruptedSweep && <div role="status" className="study-actions">
+        Sweep inspection interrupted. Temporary Mesh edits are unsaved.
+        <button onClick={() => {
+          try { saveStudyGeometry(interruptedSweep); setInterruptedSweep(null); }
+          catch (e) { setGeometryViewportNotice((e as Error).message); }
+        }}>Keep copy in Geometry</button>
+        <button onClick={() => setInterruptedSweep(null)}>Discard temporary edits</button>
+      </div>}
+      {mode === "graphs" && sweepRun && <div className="study-actions">
+        <button onClick={() => { setSurfaceViewerKind("mesh"); setMode("surfaces"); }}>Back to sweep</button>
+      </div>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection} download={downloadTextFile}
@@ -92544,6 +92611,15 @@ case "mobius":
           if (studyProfileLink.source === "Curves") {
             returnToCurveStation(profileCurve, location);
           } else if (studyProfileLink.meshStudy) {
+            if (sweepRun) {
+              if (exactSweep && studyProfileLink.meshStudy.stage === "quality" &&
+                  matchesProfileSource(studyProfileLink, nativeStudyMesh) &&
+                  Number.isInteger(location) && location >= 0 && location < surfaceMeshTriangleCount(exactSweep)) {
+                setSurfaceMeshTopologyFaceIndex(location);
+                setSurfaceViewerKind("mesh"); setMode("surfaces");
+              }
+              return;
+            }
             if (savedStudyMesh) {
               const identity = savedStudyMesh.document().identity;
               if (!matchesProfileSource(studyProfileLink, identity) ||
@@ -92641,7 +92717,7 @@ case "mobius":
         data-testid="module-workspace"
         style={{
           ...styles.wrap,
-          ...(fullStudy?{display:"flex",flexDirection:"column",gap:6}:{}),
+          ...(fullStudy || inSweep ? {display:"flex",flexDirection:"column",gap:6}:{}),
           ...(hasSavedDocumentViewport ? { display: "none" } : null),
           ...(isSurfacePreviewMode
             ? {
@@ -92663,6 +92739,15 @@ case "mobius":
             : null),
         }}
       >
+        {inSweep && sweepRun && studyMounted && <SweepJourneyBar route={sweepRun.route} mesh={exactSweep}
+          definition={activeCanonicalCurveDefinition} face={surfaceMeshTopologyFaceIndex}
+          select={setSurfaceMeshTopologyFaceIndex} publish={publishStudyProfile}
+          exit={finishSweep} keep={() => {
+            if (!surfaceMeshData || retainedFullMesh) throw Error("Open the full edited mesh before keeping it.");
+            saveStudyGeometry(surfaceMeshData);
+            setSweepRun(null); setSurfaceViewerKind(sweepRun.previous.kind); setDatasetKind(sweepRun.previous.dataset);
+          }}
+          source={fraction => { finishSweep(); setLinkedCurveProbe(fraction, "plot"); setCurveWorkspaceTab("analysis"); }} />}
         {fullStudy&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
           error:studyError||studyDraft?.error||"",faces:surfaceMeshData?surfaceMeshTriangleCount(surfaceMeshData):0}}/>}
         {additionalActiveId && !savedSurfaceModuleActive ? null : activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
@@ -98233,6 +98318,7 @@ case "mobius":
                     >
                       <div
                         data-testid="surface-primary-viewer"
+                        data-sweep-face={exactSweep ? surfaceMeshTopologyFaceIndex : undefined}
                         data-study-document={fullStudy?meshKernelDocument?.identity.id:undefined}
                         data-study-tab={fullStudy?meshWorkspaceLeftTab:undefined}
                         data-study-face={fullStudy?surfaceMeshTopologyFaceIndex:undefined}
@@ -98692,11 +98778,11 @@ case "mobius":
                             // contours (remove if SurfaceViewer doesn't support yet)
                             showContours={cleanScreenshotSurfaceActive ? false : primaryOverlay.showContours}
                             contourCount={contourCount}
-                            isCameraLeader={fullStudy||cameraSyncEnabled}
-                            onCameraSync={fullStudy?(meshFlow.stage==="analysis"?meshFlow.rememberAnalysis:meshFlow.remember):handleSurfaceCameraSync}
-                            preserveInitialFraming={fullStudy&&!!studyCamera}
-                            cameraOverride={fullStudy?studyCamera:cameraOverride}
-                            cameraOverrideToken={fullStudy?(meshFlow.stage==="analysis"?-2:-1):cameraOverrideToken}
+                            isCameraLeader={inSweep||fullStudy||cameraSyncEnabled}
+                            onCameraSync={inSweep?rememberSweepCamera:fullStudy?(meshFlow.stage==="analysis"?meshFlow.rememberAnalysis:meshFlow.remember):handleSurfaceCameraSync}
+                            preserveInitialFraming={inSweep ? !!sweepCamera.current : fullStudy&&!!studyCamera}
+                            cameraOverride={inSweep?sweepCamera.current:fullStudy?studyCamera:cameraOverride}
+                            cameraOverrideToken={inSweep?-3:fullStudy?(meshFlow.stage==="analysis"?-2:-1):cameraOverrideToken}
                             cameraFitCommand={fullStudy?meshFlow.fit:null}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
@@ -98734,10 +98820,11 @@ case "mobius":
                           surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? "workspace:active" : null
                         }
                         selectionHighlightOverlays={surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? meshSelectionHighlightOverlays : undefined}
-                        onInspectPick={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, true) : fullStudy&&!studyChanged?info=>{
+                        onInspectPick={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, true) : (exactSweep || fullStudy&&!studyChanged)?info=>{
                           handleMeshWorkspaceInspectPick(info);
                           if(info.faceIndex!==undefined&&(!info.meshKey||info.meshKey==="workspace:active")){
-                            meshFlow.choose(info.faceIndex);setSurfaceMeshTopologyFaceIndex(info.faceIndex);
+                            if (fullStudy) meshFlow.choose(info.faceIndex);
+                            setSurfaceMeshTopologyFaceIndex(info.faceIndex);
                           }
                         }:handleMeshWorkspaceInspectPick}
                         onInspectHover={surfaceViewerKind === "complex" ? (info) => handleComplexMapSurfacePoint(info, false) : surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? handleSurfaceMeshInspectHover : undefined}

@@ -37,9 +37,10 @@ const hints = [
   "Move along the curve by distance and inspect the accumulated curvature and signed torsion at each station.",
 ];
 
-export function CurvesStudy({ curve, definition, preset, choose, probe: incomingProbe, pick: onProbeChange, publish, mesh, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
+export function CurvesStudy({ curve, definition, preset, choose, probe: incomingProbe, pick: onProbeChange, publish, mesh, journey, geometry, workspace, close, initialStep = 0, initialDivisions = 96 }: {
   initialStep?: number;
   initialDivisions?: number;
+  journey?: (value: SurfaceMeshData) => void;
   geometry: (value: SurfaceMeshData) => void;
   curve: AnyCurve | null; definition: CanonicalCurveDefinition; preset?: string;
   choose: (id: string) => void; probe: number; pick: (u: number) => void;
@@ -262,6 +263,9 @@ export function CurvesStudy({ curve, definition, preset, choose, probe: incoming
         <Measures values={[["Vertices", sweep.payload.vertexCount], ["Triangles", sweep.payload.faceCount],
           ["Source mapping", sweep.payload.correspondence.state]]} />
         <p>{sweep.payload.warnings.join(" ")} The preview has no solid qualification.</p>
+        {journey && <button onClick={() => {
+          try { journey(sweep.mesh); } catch (e) { setError((e as Error).message); }
+        }}>Start sweep Journey</button>}
         <button className="primary" onClick={() => mesh(sweep.mesh)}>Open snapshot in Mesh</button>
         <button onClick={() => {
           try { geometry(sweep.mesh); } catch (e) { setError((e as Error).message); }

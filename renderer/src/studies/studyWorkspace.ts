@@ -40,8 +40,11 @@ export function workspaceScope() {
     restore() {
       if (closed) return;
       closed = true;
-      for (const reset of undo.reverse()) reset();
-      undo.length = 0;
+      const failures: unknown[] = [];
+      for (const reset of undo.splice(0).reverse()) {
+        try { reset(); } catch (error) { failures.push(error); }
+      }
+      if (failures.length) throw new AggregateError(failures, "Mesh workspace restoration incomplete.");
     },
   };
 }
