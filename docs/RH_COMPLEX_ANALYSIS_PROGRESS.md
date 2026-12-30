@@ -139,3 +139,62 @@ The read-only MCP diagnostic confirmed `C:\Math3D-RH`, worktree `rh`, dedicated 
 With the optional wheel on `PYTHONPATH`, `python scripts/rh-certify-zeros.py --check` exited 0 for all six receipts. The off-root test `--bounds 14 14.0001` exited 1. The focused zero, domain and Project suite passed 8 tests in 3 files. Notebook and the laboratory expose the checks alongside the binary64 candidate scan, and the report reader rejects forged enclosure claims even when the report checksum has been recalculated. [FLINT Dirichlet documentation](https://flintlib.org/doc/acb_dirichlet/index.html)
 
 The authorized GitHub connection can read the external research repository. The pinned head's existing workflow runs returned failure, and the connector did not supply their job logs. Formal verification stays unverified. No private contents or identifiers from that repository are embedded in this branch.
+
+## Integration review after the Arb continuation
+
+The following matrix supersedes earlier open-item summaries. The earlier entries retain the results at their respective revisions.
+
+| Study | Qualified scope | Remaining boundary |
+|---|---|---|
+| RH-S01 | Exact exponent literals across up to seven simultaneous curves. The native Mesh viewport displays the positive-base surface and maps picked vertices back to the original parameters. | The surface covers a bounded positive-base rectangle. Negative-base rational powers remain available in the discrete evaluations. |
+| RH-S02 | Native exponent-plane height surface at a fixed complex base and logarithm sheet. The sheet-aware complex calculation also drives the original curves. | Zero, singularities and undefined phase retain the existing explicit domain rules. |
+| RH-S03 | Term-modulus families at distinct exact σ values and common t. Both Graph series resolve the selected n from their bound source table and the recorded Curves path resolves exact source stations. | Links operate on transfer and return. Concurrently open viewers do not synchronize continuously. |
+| RH-S04 | The same selection contract and σ controls apply to compensated partial sums. An interpolated or ambiguous Curves selection only offers restoration of the original probe. | The recorded polyline is discrete. Graph's existing transfer limit is 10,000 rows. |
+| RH-S05 | Integral tail bound, finite sum, measured residual and cancellation diagnostics have separate meanings. | The bound applies at σ > 1 and excludes binary64 rounding. |
+| RH-S06 | Ordinary and alternating sums, accelerated η, prefactor exclusion and independent complex fixtures. | The accelerated accuracy estimate is empirical within the documented input box. |
+| RH-S07 | Native Euler–Maclaurin continuation, pole classification, analytic truncation bound, budget and reference fixtures. | General point evaluation uses binary64 within the documented input box. |
+| RH-S08 | Linked scalar or phase grid, row profile, 3D surface and exact returned coordinates in Kernel Lab Fields. The Complex workspace accepts a controlled expression and unit-circle contour. | A saved RH Project regenerates the grid. The separate scientific scalar-field document importer has no RH dataset adapter. The contour handoff is one-way. Interactive changes of arithmetic precision are unavailable. |
+| RH-S09 | The ζ grid drives the same surface and Fields views. Slices at fixed σ or fixed t share the original grid and exact probe. The region, slice direction, scalar component, overlay settings and surface visibility are in the study state. | Native candidate markers come from the numerical scan. Import of external candidate lists and storing the orbit camera pose remain open. |
+| RH-S10 | Continuous θ, Hardy Z and leakage at the selected ordinate, with independent checks and symmetry fixtures. | Sampled signs cannot exclude an even-multiplicity zero. |
+| RH-S11 | Binary64 sign-change candidates and six separate Arb enclosures. Exact rational bounds determine which complete receipts are shown. | No arbitrary region count, general rectangle zero isolation or certified zero-free region. Synthetic complex refinement fixtures and rigorous line enclosures have different scopes. |
+| RH-S12 | Exact prime selection and finite direct/log products checked independently. | The infinite product identity is restricted to σ > 1. |
+| RH-S13 | Paired coordinates, ξ limits, scaled and absolute numerical residuals, and exclusion of circular cross-checks. | Ill-conditioned and shared-reflection evaluations retain their qualifications. |
+| RH-S14 | Exact prime and prime-power events, right-continuous step profiles, small independent sieve and export. | The optional finite explicit-formula approximation is unimplemented. |
+| RH-S15 | Native commands, worker output, Project replay, independent mpmath samples and pinned FLINT receipts. Receipt export and import check the bundled evidence. | General native rounding-error enclosures are unavailable. Optional Wolfram and Sage sessions are NOT_RUN. |
+| RH-S16 | Versioned reference imports bind a registry chapter, volume, commit, Lean file and chapter-certificate hashes. Project and Notebook handoffs retain this locator. Existing preset links reopen the corresponding Math3D study. | An imported locator supplies no formal verification of the experiment. No external-site change, per-declaration theorem binding, or fresh Lean execution was made. |
+
+### External Proof Explorer evidence
+
+`scripts/rh-proof-reference.py` reads pinned Git blobs from an authorized checkout. It checks the registry's source and certificate paths, the source SHA-256, two archived compilation logs, two archived kernel replay logs, exit statuses and per-declaration axiom lists. Its JSON output contains only the locator and hashes. Use **Open study file** to bind that JSON to the current experiment and **Export handoff** or **Save Project** to retain it.
+
+The read-only connector supplied the pinned zero-symmetry chapter from volume II. Both archived tracks reported successful compilation and module kernel replay. The source and four logs matched their recorded SHA-256 digests. Both compile logs matched all 16 declaration axiom lists. The union was `Classical.choice`, `Quot.sound` and `propext`. The two replay logs were empty, as recorded with exit status 0. Passing the actual bytes and the selected registry entry to the exporter reproduced the locator, and changing one compile log was rejected. The locator is held locally in `test-results/rh-verification/proof-explorer-reference.json`. Only the locator and hashes are retained locally.
+
+These are archival results for the chapter's implemented scope. The pinned head's existing failed workflows are a separate observation. Local Lean execution remains NOT_RUN and the RH experiment remains formally unverified. The dedicated MCP diagnostic again reported 20,003 chunks in the RH index. Local Qwen Coder 1.5B reviewed a 28-line viewport excerpt and Ollama reported 100% GPU for the loaded model. No model output supplies mathematical evidence.
+
+### Local qualification of the continuation
+
+| Command or fixture | Observed result |
+|---|---|
+| Focused renderer Vitest covering RH math, enclosures, surface transfer, Project, mixed workspace and profiles | 37 passed in 9 files. Tests include original source-vertex coordinates, a ζ pole between lattice points, phase discontinuities, fixed-real and fixed-imaginary slices, changed Graph and Curves selections, and enclosure tampering. |
+| `npm run test:projects:contracts` | 569 named-project tests and 105 regression tests passed. Portable mobile fixture typecheck passed. |
+| `npm run test:graph2d:desktop:unit` and `npm run test:curves:v1:unit` | 980 Graph tests and 358 Curves tests passed. |
+| `node scripts/rh-lab-qualification.mjs --reference` | All 14 reference probes passed. Maximum absolute difference 1.73407954662252e-11 against 200-bit mpmath or exact prime enumeration, tolerance 1e-10. |
+| `node scripts/rh-lab-qualification.mjs` | Six 20-run native profiles and pre-execution cancellation passed on the hardware recorded above. The 129 × 129 ζ field took 57.300 ms p50 and 61.387 ms p95, produced 3,594,543 serialized bytes and had a maximum observed heap change of 48,709,200 bytes. Full output is in `test-results/rh-reviewed-performance.log`. |
+| `python scripts/rh-certify-zeros.py --check` and `--bounds 14 14.0001` | Six verified receipts reproduced with pinned FLINT. The off-root segment exited 1. Mutating a returned receipt leaves the trusted catalog intact. Export refuses a changed receipt, and import still recognizes the original numerical S11 report schema. |
+| `npm run typecheck:noemit` | All four project configurations passed. A focused renderer typecheck also passed for the final surface color and lighting changes. |
+| `npm run check:kernel:boundaries` | Passed on 3,744 modules and 11,204 dependencies. |
+| `npm run build:web` and `npm run build:core` | Both production builds passed. Vite emitted chunk-size and mixed-import notices. |
+| `node node_modules/@playwright/test/cli.js test --config playwright.rh.config.ts` | Six Chromium journeys passed in 28.5 seconds. The reviewed run used `RH_PROOF_REFERENCE` pointing to the actual verified chapter locator. It exercised the saved chapter link, original Graph/Curves and Notebook handoffs, the separate candidate and enclosure tables, exact picking in the orbiting viewport, Fields round-trip, native contour launch and critical-strip Project cold reopen with its zoom and fixed-real slice. |
+| `node node_modules/@playwright/test/cli.js test --config playwright.config.ts tests/e2e/rhLaboratory.spec.ts --reporter=list --timeout 45000 --output test-results/rh-electron-pw` | One repo-built Electron journey passed in 8.9 seconds. Two launches with an isolated profile retained n = 11, σ = 1/2 and the simultaneous family 1/2, 7/4. |
+
+The first Chromium run exposed the 3D toggle resetting on return from Fields. Surface visibility now travels with the exact source selection and persists in a saved Project. The shaded surface is captured in `rh-native-surface.png`. Screenshots from the passing runs are under `test-results/rh-laboratory` and `test-results/rh-electron-pw`.
+
+| Local revision | Change |
+|---|---|
+| `4df87caaf` | Reproducible Arb receipts and their separate critical-line evidence table. |
+| `196595804` | Proof Explorer archive reader and Project chapter reference contract. |
+| `9e58a3aaa` | Exact families, returned native selections, both slice directions and enclosure replay checks. |
+| `6b7a857ec` | Native height surfaces, Field Explorer UI, contour handoff, external source links and browser/desktop acceptance. |
+| `60dcd5f6f` | Signed scalar colors, cyclic phase colors, directional lighting and a rendered surface screenshot. |
+
+**Integration recommendation.** Review the local branch for the qualified native and archival workflows above. All seven original commits through `d594b36ae` remain in its ancestry. The separate scientific-field document adapter, continuous cross-view synchronization, independent adjustable-precision grid evaluation and per-declaration Lean integration remain open. Guided and Full layouts are tested at desktop and narrow browser widths. Arbitrary pane arrangement and camera-pose persistence have no acceptance receipt. Installed Windows, physical mobile devices and new hosted CI runs remain NOT_RUN.
