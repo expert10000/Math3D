@@ -2,6 +2,31 @@
 
 **Release status at the design pin** · All production gates below are **NOT_RUN**. The isolated tests in [the lab](../../prototypes/native-journeys/README.md) validate models and a schematic only. A model pass never changes a product gate. HC checkpoint results are historical controls.
 
+## Local production integration
+
+The source baseline is `1c0a92dc5` and the recovered Journey head is `557e71946`. The candidate keeps the existing Full workspace entry. An active Journey can lend the native viewer to a prepared scene and dock its guide in Split mode.
+
+- The prototype suite passed 35 cases. The native unit and numerical suite passed 81 cases across nine files. Coverage includes superseded activation, Mesh source validation, camera and FOV replay, exact sweep seam choices, pole gaps, independent branches, and a single undoable Graph scene publication.
+- The calculus Journey explicitly adds the prepared function to the main Graph workspace. It carries the sampled viewport and exact probe coordinate, withholds the probe at a pole, and keeps the original lesson inputs available on return. The published Graph scene participates in the normal Graph undo history.
+- Project cold reopen is qualified for the native Mesh route. The in-memory calculus lesson return and borrowed sweep session have narrower persistence coverage. Saving a published Graph document or verified sweep resource does not constitute a resumable checkpoint for every lesson step.
+- PR #293 at `59ed9d385` owns the Field Explorer changes. PR #294 at `223a912e5` owns RH Laboratory. A disposable checkout combined both heads with the candidate changes, including the shared App and profile code. All 25 focused tests passed, the production web build succeeded, and both Chromium compatibility routes passed. Field Explorer retained keyboard panel choices across layout switches. RH Laboratory retained exact probes through Guided, Full, cold reopen and report replay.
+
+On Windows, the desktop and web production builds passed with the application source committed in `61724d082`. Vite reported large output chunks. All five Chromium Journey routes passed, covering Mesh analysis, Geometry construction, calculus, repaired tube stations and the welded sweep. The Mesh test also exercised the main canvas at 390 × 700. The calculus route passed again with explicit assertions on the native Graph plot and selected marker. One Electron test passed after closing the application and reopening the saved Geometry Project in a new process. Native mode and refined face 7 from source triangle 5 were restored.
+
+The scientific, Node, renderer and Electron E2E TypeScript projects passed the no-emit check. Run the candidate suites from the repository root. Build both targets before starting Playwright.
+
+```sh
+node --test prototypes/native-journeys/*.test.mjs
+npm run typecheck:noemit
+npm --prefix renderer test -- src/journeys src/studies/nativeJourney.test.ts src/studies/studyWorkspace.test.ts src/studies/graphStudyTransfer.test.ts src/studies/curveStudy.test.ts src/studies/meshStudyModel.test.ts
+npm run build:core
+npm run build:web
+npx playwright test --config playwright.kernel.config.ts native-journey.spec.ts
+npx playwright test tests/e2e/native-journey.spec.ts
+```
+
+The A01–A16 matrix below remains the release qualification plan. Multi-device performance, physical touch, screen readers and installer qualification are **NOT_RUN** for this batch.
+
 ## Run rules
 
 Use a clean disposable profile and a second populated Project. Seed an unrelated unsaved mesh with working undo, a plot with notes and custom zoom, two same-named bodies with different IDs, a saved curve and a surface with a seam. Record IDs, revisions, generations, hashes, layout and camera **before** each route. Capture token, target document and tool, working fingerprint, selection, view, command counts and evidence on each transition. Assert visible native content and interact with a real tool. A changed module label alone fails.
@@ -58,4 +83,4 @@ npm run build:web
 npx playwright test tests/e2e/professional-{modules,integration,study-recovery,sweep-stations,repaired-route,evidence,viewport}.spec.ts --workers=1
 ```
 
-Add the new Electron suite and a dedicated browser test entry in the integration phase. The pinned `playwright.web.config.ts` restricts testMatch to two unrelated files. Selecting that config alone would miss Journey coverage. Keep signed installers, external solvers, optional live services and physical devices separate. For each gate record commit, OS, app/browser build, seed, input hashes, command, exit code, counts, trace path, failure and retry. Mark blocked or unavailable evidence NOT_RUN. A regression or stale live selection blocks rollout.
+The dedicated Electron and Chromium Journey suite commands appear in the local production integration section above. Keep signed installers, external solvers, optional live services and physical devices separate. For each gate record commit, OS, app/browser build, seed, input hashes, command, exit code, counts, trace path, failure and retry. Mark blocked or unavailable evidence NOT_RUN. A regression or stale live selection blocks rollout.

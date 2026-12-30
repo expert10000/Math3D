@@ -6,6 +6,10 @@ Design baseline **expert10000/Math3D** · `astra/journey-native-workspaces` · `
 
 [Interaction design](native-journeys/views.md) · [Contracts](native-journeys/contracts.md) · [Qualification](native-journeys/acceptance.md) · [Isolated models](../prototypes/native-journeys/)
 
+## Production integration candidate
+
+The local candidate integrates recovered commit `557e71946` with main at `1c0a92dc5`. The original design and proposed gates below refer to the earlier pin. The [acceptance ledger](native-journeys/acceptance.md#local-production-integration) distinguishes observed production results from prototype coverage.
+
 ## JN-01 · What already works
 
 Read `docs/ROADMAP.md` lines 11–71, 109–119, 197–241, 274–279 and 644–650 alongside `docs/ASTRA_PROFESSIONAL_PROGRESS.md` lines 57–96, 219–230, 334–374, 437–459 and 549–588. These are historical checkpoints. In particular the “Next batch” label predates several actual Graph return paths. HC-50 evidence cannot qualify a new integration.

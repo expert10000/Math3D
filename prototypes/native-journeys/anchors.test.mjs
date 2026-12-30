@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 
 const read = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
 const roadmap = read('docs/ASTRA_NATIVE_JOURNEYS_ROADMAP.md')
-test('JN-01 roadmap anchors resolve to the named owners at the pin', () => {
+test('JN-01 owners documented at the design pin still exist in the integrated checkout', () => {
   const anchors = [...roadmap.matchAll(/`([\w/.]+):(\d+) ([\w.]+)`/g)]
   assert.ok(anchors.length >= 35)
   const files = new Map()
@@ -13,9 +13,8 @@ test('JN-01 roadmap anchors resolve to the named owners at the pin', () => {
     const file = path.startsWith('core/') ? path.replace('core/', 'packages/core/src/') : 'renderer/src/' + path
     if (!files.has(file)) files.set(file, read(file).split('\n'))
     const lines = files.get(file)
-    if (!lines[line-1]?.includes(symbol)) {
-      mismatches.push([file, line, symbol, lines.flatMap((v,i) => v.includes(symbol) ? [i+1] : [])])
-    }
+    // The roadmap records historical line numbers. Check each symbol in its named file.
+    if (!lines.some(text => text.includes(symbol))) mismatches.push([file, line, symbol])
   }
   assert.deepEqual(mismatches, [])
 })

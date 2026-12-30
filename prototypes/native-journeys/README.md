@@ -1,6 +1,6 @@
 # Native Journey contract lab
 
-Self-contained mocks for the [design](../../docs/ASTRA_NATIVE_JOURNEYS_ROADMAP.md). No production imports, app build or network calls. Use Node 22 from the repository root. The source anchor check requires the pinned checkout.
+Self-contained mocks for the [design](../../docs/ASTRA_NATIVE_JOURNEYS_ROADMAP.md). Run from the repository root with Node 22 or newer. The roadmap retains the design pin's line numbers. The anchor test checks that each named owner is still present in its source file.
 
 ```sh
 node --test prototypes/native-journeys/*.test.mjs
