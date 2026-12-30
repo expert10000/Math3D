@@ -123,7 +123,7 @@ test("scientific Field Explorer transfers a Project package to a fresh profile a
     explorer = await openExplorer(ctx.page);
     let reopenedPair = explorer.getByRole("region", { name: "Linked A/B field views" });
     await expect(reopenedPair).toContainText("Both scientific sources verified");
-    await expect(reopenedPair.getByLabel("Threshold (rad)")).toHaveValue("0.125");
+    await expect(reopenedPair.getByLabel("Threshold (rad)")).toHaveValue(/^0[.,]125$/);
     await expect(reopenedPair.getByTestId("fex-statistics")).toContainText("RMS 0 rad");
     comparison = explorer.getByTestId("gf18-field-comparison");
     await expect(comparison.getByLabel("Second saved field")).toHaveValue(pin.id);

@@ -1,8 +1,9 @@
 import { transectPoint } from "@math3d/core";
-import { useState } from "react";
-import type { VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
+import { useId, useMemo, useState } from "react";
+import type { FieldExplorerDifferenceSettings, VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import type { analyzeDifference } from "./fieldDifferenceAnalysis";
+import { differenceColor, differenceColorDomain, differencePattern } from "./fieldDifferenceColors";
 import { slicePlot } from "./sliceSeedPlacement";
 
 // Clip in physical space before mapping to the (possibly nonuniform) sample lattice.
@@ -29,10 +30,12 @@ function locationOnAxis(x: number, axis: readonly number[]) {
   return high-1+(x-axis[high-1]!)/(axis[high]!-axis[high-1]!);
 }
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false, overlap = false, transect: line }: {
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false, overlap = false, appearance, firstCorner, transect: line }: {
   overlap?: boolean;
+  appearance?: Pick<FieldExplorerDifferenceSettings, "scale" | "palette" | "patterns">;
   transect?: import("@math3d/core").FieldRegionRecipe["line"];
   selecting?: boolean;
+  firstCorner?: readonly [number, number, number];
   analysis?: ReturnType<typeof analyzeDifference> | null;
   zoom?: number; center?: readonly [number, number]; opacity?: number;
   document: VectorField3DDocument; slice: FieldExplorerDifferenceSlice;
@@ -45,8 +48,13 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
   const { left, top, width, height } = slicePlot;
   const dx = width / slice.shape[0], dy = height / slice.shape[1];
   const magnitude = slice.channel === "magnitude";
-  const extent = Math.max(Math.abs(slice.min), Math.abs(slice.max));
-  const low = magnitude ? 0 : -extent, high = magnitude ? slice.max : extent;
+  const scale = appearance?.scale ?? "full";
+  const palette = appearance?.palette ?? "blue-red";
+  const patterns = appearance?.patterns || palette === "grayscale";
+  const patternId = useId();
+  const { low, high, below, above } = useMemo(() =>
+    differenceColorDomain(slice.values, !magnitude, scale), [slice.values, magnitude, scale]);
+  const color = (value: number) => differenceColor(value, high, palette);
   const title = magnitude ? "‖A−B‖ vector-difference magnitude" : `A−B signed ${slice.channel} component`;
   const pointAt = (x: number, y: number) => {
     const point: [number, number, number] = [0, 0, 0];
@@ -64,19 +72,29 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
   const [cursor, setCursor] = useState<readonly [number, number] | null>(null);
   const hasProbe = probeIndices.every(index => index >= 0);
   const keyboardPoint = selecting && cursor && cursor.every((n, i) => n < slice.shape[i]!) ? cursor : null;
-  const color = (value: number) => {
-    const t = extent ? Math.min(1, Math.abs(value) / extent) : 0;
-    const target = !magnitude && value < 0 ? [47, 114, 219] : [220, 65, 70];
-    return `rgb(${[241, 245, 249].map((base, i) => Math.round(base + (target[i]! - base) * t)).join(", ")})`;
+  const activeCell = keyboardPoint ?? (hasProbe ? probeIndices : null);
+  const cellDescription = (x: number, y: number) => {
+    const index = x * slice.shape[1] + y;
+    const coordinates = pointAt(x, y).map((value, i) =>
+      `${document.source.axes[i]!.label} ${value} ${document.source.axes[i]!.unit}`).join(", ");
+    const value = slice.values[index]!;
+    if (clipped(pointAt(x, y))) return coordinates + " · outside the clip";
+    const cell = analysis?.cells[index];
+    return `${coordinates} · ${title} = ${value.toPrecision(6)} ${slice.unit}` +
+      (cell ? ` · error ${cell.error?.toPrecision(6) ?? "undefined"} ${analysis?.unit}` +
+        (cell.exceeds ? " · exceeds threshold" : "") : "") +
+      (value < low || value > high ? " · saturated color" : "");
   };
   return <section aria-label="Difference A−B" data-testid="field-difference-view">
     <h4>Difference · A−B</h4>
-    <p>{title}. {magnitude ? "Magnitude of the vector difference; not the difference of magnitudes." :
-      "Blue is negative, white is zero, red is positive."}</p>
+    <p>{title}. {patterns && "Backslash marks negative values, slash marks positive values, dots mark saturation and crossings mark threshold exceedance."}</p>
     <figure className="vector-field3d-slice">
       <figcaption>{xAxis.label.toUpperCase()}{yAxis.label.toUpperCase()} plane ·
         {" "}{document.source.axes[slice.normalAxis].label} = {slice.fixedCoordinate} {slice.fixedUnit} ·
         {" "}{slice.shape.join(" × ")} matching samples</figcaption>
+      <p className="fex-map-probe" aria-live="polite" aria-atomic="true">
+        {activeCell ? cellDescription(activeCell[0]!, activeCell[1]!) : "Focus the map and use arrow keys to inspect samples."}
+      </p>
       <svg viewBox={`${640 * center[0] - 320 / zoom} ${560 * center[1] - 280 / zoom} ${640 / zoom} ${560 / zoom}`} role="img" tabIndex={0}
         aria-label={`${title} map from ${slice.min.toPrecision(4)} to ${slice.max.toPrecision(4)} ${slice.unit}. Arrow keys move the linked probe.`}
         onKeyDown={event => {
@@ -96,26 +114,43 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
           if (selecting) setCursor([x, y]);
           else select(x, y);
         }}>
+        {patterns && <defs>
+          {Object.entries({ negative: "M0 0L6 6", positive: "M0 6L6 0",
+            exceeds: "M0 0L6 6M0 6L6 0" }).map(([name, path]) =>
+            <pattern key={name} id={patternId + name} width={6} height={6} patternUnits="userSpaceOnUse">
+              <path d={path} stroke="white" strokeWidth={2} /><path d={path} stroke="#111827" />
+            </pattern>)}
+          <pattern id={patternId + "saturated"} width={6} height={6} patternUnits="userSpaceOnUse">
+            <circle cx={3} cy={3} r={1.6} fill="#111827" stroke="white" />
+          </pattern>
+        </defs>}
         {slice.values.map((value, index) => {
           const x = Math.floor(index / slice.shape[1]), y = index % slice.shape[1];
           const point = pointAt(x, y), outside = clipped(point);
           const cell = analysis?.cells[index];
-          return <rect key={index} data-exceeds={cell?.exceeds}
+          const pattern = patterns && differencePattern(value, low, high, !!cell?.exceeds);
+          const xPosition = left + x * dx, yPosition = top + (slice.shape[1] - 1 - y) * dy;
+          const cellOpacity = opacity * (outside || analysis && !cell ? .2 : 1);
+          return <g key={index} opacity={cellOpacity}><rect data-exceeds={cell?.exceeds}
+            data-saturated={value < low || value > high ? true : undefined}
             stroke={cell?.exceeds ? "#111827" : undefined} strokeWidth={Math.min(1.6, dx / 4, dy / 4)}
             data-difference-cell={`${x}-${y}`} data-value={value}
-            x={left + x * dx} y={top + (slice.shape[1] - 1 - y) * dy}
-            width={dx + .3} height={dy + .3} fill={color(value)} opacity={opacity * (outside || analysis && !cell ? .2 : 1)}
+            x={xPosition} y={yPosition} width={dx + .3} height={dy + .3} fill={color(value)}
             style={{ cursor: outside ? "default" : "crosshair" }} onClick={() => select(x, y)}>
-            <title>{point.map((v, i) => `${document.source.axes[i]!.label}=${v} ${document.source.axes[i]!.unit}`).join(", ")};
-              {" "}{title} = {value.toPrecision(6)} {slice.unit}
-              {cell && ` · error ${cell.error?.toPrecision(6) ?? "undefined"} ${analysis?.unit}`}</title>
-          </rect>;
+            <title>{cellDescription(x, y)}</title>
+          </rect>{pattern && <rect pointerEvents="none" aria-hidden="true" x={xPosition} y={yPosition}
+            width={dx} height={dy} fill={`url(#${patternId}${pattern})`} />}</g>;
         })}
         {transect && <line pointerEvents="none" stroke="#06f6dc" strokeWidth="4"
           x1={left + dx * (.5 + locationOnAxis(transect[0][0],slice.coordinates[0]))}
           x2={left + dx * (.5 + locationOnAxis(transect[1][0],slice.coordinates[0]))}
           y1={top + height - dy * (.5 + locationOnAxis(transect[0][1],slice.coordinates[1]))}
           y2={top + height - dy * (.5 + locationOnAxis(transect[1][1],slice.coordinates[1]))} />}
+        {firstCorner && <rect pointerEvents="none" fill="none" stroke="#fef08a" strokeWidth="3"
+          strokeDasharray="5 3" data-testid="fex-first-corner"
+          x={left + locationOnAxis(firstCorner[first], slice.coordinates[0]) * dx}
+          y={top + height - (locationOnAxis(firstCorner[second], slice.coordinates[1]) + 1) * dy}
+          width={dx} height={dy} />}
         {keyboardPoint && <rect x={left + keyboardPoint[0] * dx}
           y={top + (slice.shape[1] - 1 - keyboardPoint[1]) * dy} width={dx} height={dy}
           pointerEvents="none" fill="none" stroke="#06b6d4" strokeWidth="4" />}
@@ -132,9 +167,11 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
         <text x={16} y={top + height / 2} fill="currentColor"
           transform={`rotate(-90 16 ${top + height / 2})`} textAnchor="middle">{yAxis.label} ({yAxis.unit})</text>
       </svg>
+      {scale !== "full" && <p data-testid="fex-saturation">
+        {scale === "p95" ? "95th" : "99th"} percentile of |Δ| · {below} below and {above} above the color range.
+      </p>}
       <div className="vector-field3d-slice-legend" aria-label={`Difference color legend, ${low.toPrecision(4)} to ${high.toPrecision(4)} ${slice.unit}`}>
-        <span>{low.toPrecision(4)}</span><span className="vector-field3d-slice-legend-bar" style={{ background: magnitude ?
-          "linear-gradient(to right, #f1f5f9, #dc4146)" : "linear-gradient(to right, #2f72db, #f1f5f9, #dc4146)" }} />
+        <span>{low.toPrecision(4)}</span><span className="vector-field3d-slice-legend-bar" style={{ background: `linear-gradient(to right, ${magnitude ? "" : color(low || -1) + ", "}${color(0)}, ${color(high || 1)})` }} />
         <span>{high.toPrecision(4)} {slice.unit}</span>
       </div>
       <p role="status" data-testid="field-difference-range">{title}: {slice.min.toPrecision(6)}–{slice.max.toPrecision(6)} {slice.unit};

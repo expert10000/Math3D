@@ -1,3 +1,4 @@
+import { FieldDecimalInput } from "./FieldDecimalInput";
 import { useMemo, useState } from "react";
 import { FIELD_REGION, createFieldRegionStudy, compareFieldRegions, projectVectorField3DComparisonStatus,
   vectorField3DComparisonTransferKey, type FieldRegionRecipe, type VectorField3DDocument,
@@ -37,9 +38,10 @@ export function FieldRegionControls({a,b,project,recipe,transfers,onSaveStudy,on
   return <fieldset data-testid="fex-region-study"><legend>Region evidence and transect</legend>
     <div className="fex-maps">
       {recipe.line.map((p,i)=>p.map((x,j)=><label key={2*i+j}>{i?"End":"Start"} {axes[j]!.label} ({axes[j]!.unit})
-        <input style={{width:90}} type="number" step="any" value={x} onChange={e=>{
+        <FieldDecimalInput value={x} onChange={value=>{
           const line=recipe.line.map(v=>[...v]) as [[number,number],[number,number]];
-          if(Number.isFinite(e.target.valueAsNumber)){line[i]![j]=e.target.valueAsNumber;setLine(line);}
+          line[i]![j] = value;
+          setLine(line);
         }}/></label>))}
       <button type="button" onClick={()=>setLine([recipe.line[1],recipe.line[0]])}>Reverse transect</button>
     </div>
