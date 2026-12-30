@@ -34,6 +34,17 @@ test("constructs a portable recorded sweep with indexed Mesh face provenance", (
   expect(swept.mesh.positions.every(Number.isFinite)).toBe(true);
 });
 
+test("rejects a recorded reversal between sweep samples", () => {
+  const definition = adaptCurveDefinition({ id: "recorded-retrace", label: "Recorded retrace", revision: 1,
+    representation: "polyline", dimension: 3, domain: { parameter: "u", min: 0, max: 1, closed: false, periodic: false },
+    points: [[0,0,0], [1,0,0], [2,0,0], [1.5,0,0], [3,0,0], [4,0,0]],
+  });
+  const curve = restoreCurveReportSource({ kind: "definition", definition })!;
+  const settings = { longitudinalResolution: 2, radialResolution: 6 };
+  for (const outputMode of ["tube", "ribbon"] as const)
+    expect(() => buildGuidedCurveSweep(curve, definition, { ...settings, outputMode })).toThrow(/reverses at source parameter 0\.4/);
+});
+
 test("constructs a recorded sweep from the central section of a subdivided box", () => {
   const box = new BoxGeometry(1.8, 1.8, 1.8, 10, 10, 10);
   const source = buildSurfaceMeshFromGeometry(box, "Box", { kind: "polyhedronPreset", id: "mesh_box", label: "Box" }, { mergeVertices: true });

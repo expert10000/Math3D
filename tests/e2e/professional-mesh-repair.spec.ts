@@ -190,19 +190,21 @@ test("Guided Mesh removes a selected crossing shell through the Solid check", as
   } finally { await closeSurfaceApp(ctx); }
 });
 
-test("Guided Mesh previews and saves a split between two open boundary fans", async () => {
+test("Guided Mesh previews and saves a split between three open boundary fans", async () => {
   const ctx = await launchSurfaceApp();
   try {
     const { page } = ctx;
     await resetSurfaceAppState(page);
     const study = await openGuidedObj(page, "pinched-sheets.obj", [
       "v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "v -1 0 0", "v -1 -1 0", "v 0 -1 0",
-      "f 1 2 3", "f 1 3 4", "f 1 5 6", "f 1 6 7",
+      "v 0 0 1", "v 1 0 1", "f 1 2 3", "f 1 3 4", "f 1 5 6", "f 1 6 7", "f 1 8 9",
     ]);
     await study.getByRole("navigation", { name: "Mesh study steps" }).getByRole("button", { name: /Topology issues/ }).click();
     await study.getByLabel("Issue type").selectOption("Nonmanifold vertices");
     await study.getByRole("button", { name: "Open repair preview" }).click();
-    await expect(study.getByText(/keep their original face IDs/)).toBeVisible();
+    const maps = study.getByRole("list", { name: "Split fan source mappings" });
+    await expect(maps.getByRole("listitem")).toHaveCount(2);
+    await expect(maps.getByText(/Faces 4 keep their original face IDs/)).toBeVisible();
     await study.getByRole("button", { name: "Save copy in Geometry" }).click();
     const summary = page.getByTestId("geometry-inspector-summary");
     await expect(summary).toContainText("vertex split");

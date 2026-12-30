@@ -6,10 +6,12 @@ export type MeshVertexSplitPlan = Readonly<{
   vertex: number;
   fanKind: "closed" | "boundary";
   /** Source index-buffer offsets of the selected vertex, grouped by fan. */
-  fans: readonly [readonly number[], readonly number[]];
+  fans: readonly [readonly number[], readonly number[], ...(readonly number[])[]];
 }>;
 
 const FAN_REQUIREMENT = "Splitting requires exactly two closed triangle fans at this vertex.";
+export const MAX_GUIDED_VERTEX_FANS = 8;
+const GUIDED_FAN_REQUIREMENT = `A Guided split requires between two and ${MAX_GUIDED_VERTEX_FANS} separate fans, each of the same kind.`;
 
 export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, allowBoundaryFans = false): MeshVertexSplitPlan {
   const { indices, positions, normals, uvs } = mesh;
@@ -18,7 +20,8 @@ export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, al
       !Number.isInteger(vertex) || vertex < 0 || vertex >= vertexCount) {
     throw new Error("Select a vertex on the current indexed mesh.");
   }
-  if ((normals && normals.length !== positions.length) || (uvs && uvs.length !== vertexCount * 2)) {
+  if ((normals && (normals.length !== positions.length || !normals.every(Number.isFinite))) ||
+      (uvs && (uvs.length !== vertexCount * 2 || !uvs.every(Number.isFinite)))) {
     throw new Error("The source mesh has incomplete vertex attributes.");
   }
 
@@ -44,7 +47,7 @@ export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, al
   }
   // A degree-one neighbor ends a boundary fan. A degree above two is ambiguous.
   if ([...slotsByLinkVertex.values()].some(slots => slots.length > 2 || (!allowBoundaryFans && slots.length !== 2)))
-    throw new Error(FAN_REQUIREMENT);
+    throw new Error(allowBoundaryFans ? "A branched link cannot be split into disjoint fans." : FAN_REQUIREMENT);
   for (const id of [vertex, ...slotsByLinkVertex.keys()]) {
     if (!positions.subarray(id * 3, id * 3 + 3).every(Number.isFinite)) {
       throw new Error("The vertex or its neighbors have invalid coordinates.");
@@ -52,7 +55,8 @@ export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, al
   }
 
   const fans: number[][] = [], endpoints: number[] = [];
-  while (incident.size && fans.length < 2) {
+  const limit = allowBoundaryFans ? MAX_GUIDED_VERTEX_FANS : 2;
+  while (incident.size && fans.length < limit) {
     const seed = incident.values().next().value!;
     const fan = [seed];
     let ends = 0;
@@ -70,26 +74,36 @@ export function prepareMeshVertexSplit(mesh: SurfaceMeshData, vertex: number, al
     fans.push(fan);
     endpoints.push(ends);
   }
-  if (fans.length !== 2 || incident.size) throw new Error(FAN_REQUIREMENT);
+  if (fans.length < 2 || incident.size) throw new Error(allowBoundaryFans ? GUIDED_FAN_REQUIREMENT : FAN_REQUIREMENT);
   const boundary = allowBoundaryFans && endpoints.every(count => count === 2);
   if (!boundary && endpoints.some(count => count !== 0))
-    throw new Error(FAN_REQUIREMENT + " A Guided boundary split requires two open boundary fans.");
-  return { source: mesh, vertex, fanKind: boundary ? "boundary" : "closed", fans: [fans[0], fans[1]] };
+    throw new Error(FAN_REQUIREMENT + " " + GUIDED_FAN_REQUIREMENT);
+  return { source: mesh, vertex, fanKind: boundary ? "boundary" : "closed", fans: [fans[0], fans[1], ...fans.slice(2)] };
 }
 
 export function splitMeshVertex(mesh: SurfaceMeshData, plan: MeshVertexSplitPlan, fan: MeshVertexFanIndex): SurfaceMeshData {
+  return applyVertexSplit(mesh, plan, [plan.fans[fan]]);
+}
+
+export function splitMeshVertexFans(mesh: SurfaceMeshData, plan: MeshVertexSplitPlan): SurfaceMeshData {
+  return applyVertexSplit(mesh, plan, plan.fans.slice(1));
+}
+
+function applyVertexSplit(mesh: SurfaceMeshData, plan: MeshVertexSplitPlan, movedFans: readonly (readonly number[])[]): SurfaceMeshData {
   const sourceIndices = mesh.indices;
   if (mesh !== plan.source || !sourceIndices) throw new Error("The selected vertex has changed. Inspect the active mesh again.");
-  const moved = plan.fans[fan];
-  if (moved.some(slot => sourceIndices[slot] !== plan.vertex)) throw new Error("The selected triangles have changed.");
+  if (movedFans.some(fan => fan.some(slot => sourceIndices[slot] !== plan.vertex))) throw new Error("The selected triangles have changed.");
   const appendVertex = (values: Float32Array, stride: number) => {
-    const copied = new Float32Array(values.length + stride);
+    const copied = new Float32Array(values.length + stride * movedFans.length);
     copied.set(values);
-    copied.set(values.subarray(plan.vertex * stride, (plan.vertex + 1) * stride), values.length);
+    const original = values.subarray(plan.vertex * stride, (plan.vertex + 1) * stride);
+    for (let i = 0; i < movedFans.length; i++) copied.set(original, values.length + i * stride);
     return copied;
   };
   const indices = sourceIndices.slice();
-  for (const slot of moved) indices[slot] = mesh.positions.length / 3;
+  movedFans.forEach((fan, index) => {
+    for (const slot of fan) indices[slot] = mesh.positions.length / 3 + index;
+  });
   return {
     ...mesh, indices, positions: appendVertex(mesh.positions, 3),
     normals: mesh.normals ? appendVertex(mesh.normals, 3) : mesh.normals,

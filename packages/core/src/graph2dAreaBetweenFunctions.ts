@@ -7,10 +7,45 @@ import { GRAPH2D_INTEGRAL_MAX_EVALUATIONS } from "./graph2dIntegral";
 import { graph2DExpressionPossibleDomainBoundary } from "./graph2dInterval";
 import type { ScientificSourceGeneration } from "./scientificJobs";
 
-const VERSION = "2";
+const VERSION = "4";
 const METHOD = "adaptive-simpson-with-shifted-grid";
 const CELLS = 128;
 const GRID_SHIFT = (3 - Math.sqrt(5)) / 2;
+const MAX_BRANCH_OBSERVATIONS = 64;
+
+type RegionBranch = { kind: "crossing" | "contact" | "endpoint" | "coincident samples";
+  min: number; max: number; x: number | null };
+
+function observePairBranches(samples: ReadonlyMap<number, number | null>) {
+  const points = [...samples].sort(([a], [b]) => a - b);
+  const observations: RegionBranch[] = [];
+  let truncated = false;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y] = points[i];
+    if (y === null) continue;
+    const prior = points[i - 1];
+    let observation: RegionBranch | undefined;
+    if (y === 0) {
+      let end = i;
+      while (points[end + 1]?.[1] === 0) end++;
+      const next = points[end + 1];
+      if (end > i) observation = { kind: "coincident samples", min: x, max: points[end][0], x: null };
+      else if (!prior || !next) observation = { kind: "endpoint", min: x, max: x, x };
+      else if (prior[1] !== null && next[1] !== null) observation = {
+        kind: Math.sign(prior[1]) === Math.sign(next[1]) ? "contact" : "crossing", min: prior[0], max: next[0], x,
+      };
+      i = end;
+    } else if (prior && prior[1] !== null && prior[1] !== 0 && Math.sign(prior[1]) !== Math.sign(y)) {
+      const scale = Math.max(Math.abs(y), Math.abs(prior[1]));
+      const left = Math.abs(prior[1]) / scale, right = Math.abs(y) / scale;
+      observation = { kind: "crossing", min: prior[0], max: x, x: prior[0] + (x - prior[0]) * (left / (left + right)) };
+    }
+    if (!observation) continue;
+    if (observations.length === MAX_BRANCH_OBSERVATIONS) { truncated = true; break; }
+    observations.push(observation);
+  }
+  return { observations, truncated };
+}
 
 export function analyzeGraph2DAreaBetweenFunctions(input: {
   document: Graph2DDocument;
@@ -38,8 +73,8 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
     structuralHash: document.identity.structuralHash, generation: document.identity.revision };
   const version = thirdObjectId ? "3" : VERSION;
   const units = document.display.axes.axisLabels;
-  const parameters = { objectId, secondObjectId, ...(thirdObjectId && { thirdObjectId,
-    coordinateFrame: "authored Cartesian x and y", xUnit: units?.xUnit || null, yUnit: units?.yUnit || null }),
+  const coordinates = { coordinateFrame: "authored Cartesian x and y", xUnit: units?.xUnit || null, yUnit: units?.yUnit || null };
+  const parameters = { objectId, secondObjectId, ...(thirdObjectId && { thirdObjectId }), ...coordinates,
     requested, interval, tolerance, maxEvaluations,
     baseCells: CELLS, gridShift: GRID_SHIFT, budgetUnit: "individual function evaluations" };
   const resultId = "graph2d.area-between." + structuralHash({ source, parameters, version }).slice(7);
@@ -122,20 +157,8 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
     ? { firstAbove: Math.max(0, value / 2 + signed / 2), secondAbove: Math.max(0, value / 2 - signed / 2),
         errorEstimate: signedError / 2 + errorEstimate! / 2 }
     : null;
-  const splits:number[]=[];
-  if(value!==null&&!thirdObjectId){
-    const points=[...samples.entries()].sort(([a],[b])=>a-b);
-    for(let i=1;i<points.length&&splits.length<64;i++){
-      const [x,y]=points[i]!,[a,b]=points[i-1]!;
-      if(y===null||b===null)continue;
-      if (y !== 0 && b !== 0 && Math.sign(y) !== Math.sign(b)) {
-        const height = Math.max(Math.abs(y), Math.abs(b));
-        const left = Math.abs(b) / height, right = Math.abs(y) / height;
-        splits.push(a + (x - a) * (left / (left + right)));
-      }
-      else if(y===0&&b!==0&&x<interval.max)splits.push(x);
-    }
-  }
+  const branches = value !== null && !thirdObjectId ? observePairBranches(samples) : { observations: [], truncated: false };
+  const splits = branches.observations.flatMap(branch => branch.kind === "crossing" && branch.x !== null ? [branch.x] : []);
   const changes: { min: number; max: number }[] = [];
   if (thirdObjectId && value !== null) {
     const samples = [...envelopeSamples].sort(([a], [b]) => a - b);
@@ -145,8 +168,8 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
     }
   }
   const comparison={requested,interval,includeMin:!excludes(interval.min),includeMax:!excludes(interval.max),
-    objectId,secondObjectId,signed,signedError:signed===null?null:signedError,sides,splits,maxEvaluations,
-    ...(thirdObjectId && { thirdObjectId, envelopeChanges: changes }),
+    objectId,secondObjectId,signed,signedError:signed===null?null:signedError,sides,splits,maxEvaluations, ...coordinates,
+    ...(thirdObjectId ? { thirdObjectId, envelopeChanges: changes } : { branches }),
     unresolved:value===null||(!thirdObjectId&&signed===null)?[interval]:[]};
   const publication = createAnalysisResultEnvelope({ resultId, status: status === "complete" ? "numerical" : "heuristic",
     provenance: { source, operation: { type: "graph2d.area-between", algorithm: METHOD, algorithmVersion: version, parameters },
@@ -154,7 +177,8 @@ export function analyzeGraph2DAreaBetweenFunctions(input: {
       engine: { name: "math3d-core", version }, elapsedMs: Math.max(0, Date.now() - started) },
     summary: { comparison, requested, interval, status, value, errorEstimate, evaluations, gridDiscrepancy: discrepancy },
     warnings: [thirdObjectId ? "Envelope area integrates the highest minus lowest authored ordinate. Display scales do not change the result." :
-      "Area integrates the absolute vertical gap on the common authored x interval.",
+      "Area integrates the absolute vertical gap on the common authored x interval. Display scales do not change the result.",
+      ...(!thirdObjectId ? ["Branch observations distinguish sign changes, sampled contacts, endpoints, and runs of coincident samples."] : []),
       "Quadrature agreement estimates error. Finite sampling can miss narrow features."],
     diagnostics, artifacts: [] });
   return { status, value, errorEstimate, evaluations, diagnostics, publication,comparison };
