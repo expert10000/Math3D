@@ -111,7 +111,7 @@ import { VectorField3DSourceRebasePanel } from "./VectorField3DSourceRebasePanel
 import "./fieldExplorerHierarchy.css";
 import "./fieldWorkspace.css";
 import { FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
-import { fieldJourneyAdapter, fieldWorkspacePresentation, type FieldWorkspaceMode } from "./fieldJourneyAdapter";
+import { fieldWorkspacePresentation, stageFieldProbe, type FieldWorkspaceMode } from "./fieldJourneyAdapter";
 import { FieldStudyPicker, FieldStudyReadout } from "./FieldStudyControls";
 
 const storageKey = "math3d.vector-field3d.document.v1";
@@ -1351,7 +1351,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       if (!scientificPointWithinBounds(position, next.source.axes))
         throw new RangeError("Probe is outside the field domain.");
       const view = next.workspace ?? defaultVectorField3DWorkspace(next.source);
-      const revised = fieldJourneyAdapter.prepare(next, { selectedLayer: view.selectedLayer, probe: position }, false);
+      const revised = stageFieldProbe(next, { selectedLayer: view.selectedLayer, probe: position });
       if (slice && (slice.normalAxis === undefined ||
           Math.abs(slice.fixedCoordinate - position[slice.normalAxis]) > 1e-9 ||
           slice.source.structuralHash !== revised.identity.structuralHash)) setSlice(null);

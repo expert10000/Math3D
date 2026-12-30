@@ -5,6 +5,17 @@ import { defaultVectorField3DWorkspace, fieldExplorerWorkflow, normalizeVectorFi
 
 type FieldPick = Pick<VectorField3DWorkspace, "selectedLayer" | "probe">;
 
+export function stageFieldProbe(document: VectorField3DDocument, pick: FieldPick, inspector?: "probe") {
+  const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
+  if (pick.probe && document.source.field.kind === "scientific-bundle" &&
+      pick.probe.some((coordinate, axis) => !vectorField3DSliceCoordinates(document, axis as 0 | 1 | 2)
+        .some(sample => Math.abs(sample - coordinate) < 1e-9)))
+    throw new RangeError("Choose a physical coordinate on the bounded verified sample lattice.");
+  return reviseVectorField3DWorkspace(document, { ...workspace, ...pick,
+    sliceCoordinates: workspace.viewsLinked && pick.probe ? pick.probe : workspace.sliceCoordinates,
+    ...(inspector ? { explorer: { ...fieldExplorerWorkflow(document), inspectorSection: inspector } } : {}) });
+}
+
 /** Field Explorer's receiving contract. The Journey host owns cancellation and publication. */
 export const fieldJourneyAdapter = {
   key(document: VectorField3DDocument, project?: Math3DProject) {
@@ -16,15 +27,8 @@ export const fieldJourneyAdapter = {
     return structuralHash({ project: project?.identity.id ?? null, document: checked.value,
       baseline: baseline?.identity ?? null });
   },
-  prepare(document: VectorField3DDocument, pick: FieldPick, focusInspector = true) {
-    const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
-    if (pick.probe && document.source.field.kind === "scientific-bundle" &&
-        pick.probe.some((coordinate, axis) => !vectorField3DSliceCoordinates(document, axis as 0 | 1 | 2)
-          .some(sample => Math.abs(sample - coordinate) < 1e-9)))
-      throw new RangeError("Choose a physical coordinate on the bounded verified sample lattice.");
-    return reviseVectorField3DWorkspace(document, { ...workspace, ...pick,
-      sliceCoordinates: workspace.viewsLinked && pick.probe ? pick.probe : workspace.sliceCoordinates,
-      ...(focusInspector ? { explorer: { ...fieldExplorerWorkflow(document), inspectorSection: "probe" } } : {}) });
+  prepare(document: VectorField3DDocument, pick: FieldPick) {
+    return stageFieldProbe(document, pick, "probe");
   },
 };
 

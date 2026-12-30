@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { analyzeVectorField3DDifferential, integrateVectorField3DTrajectories, parseVectorField3DDocument,
-  serializeVectorField3DDocument, sampleVectorField3DProbe } from "@math3d/core";
+  reviseVectorField3DDocument, serializeVectorField3DDocument, sampleVectorField3DProbe,
+  vectorField3DExpression } from "@math3d/core";
 import { activeFieldStudy, fieldStudies } from "./fieldStudies";
 
 const study = (id: string) => fieldStudies.find(value => value.id === id)!;
@@ -47,4 +48,10 @@ it("recovers a heat snapshot and checks the diffusion scaling and radial flux", 
   expect(atRadius2[0]?.value).toBeCloseTo(expected, 12);
   expect(atRadius2[1]?.value).toBeCloseTo(expected / 4, 12);
   expect(sampleVectorField3DProbe(restored, [2, 0, 0]).vector).toEqual([0.25, 0, 0]);
+  const field = restored.source.field;
+  if (field.kind !== "expressions") throw new Error("Expected an analytic study.");
+  const edited = reviseVectorField3DDocument(restored, { ...restored.source, field: {
+    ...field, components: [vectorField3DExpression("2*x", "m/s"), field.components[1], field.components[2]],
+  } });
+  expect(activeFieldStudy(edited)).toBeUndefined();
 });

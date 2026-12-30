@@ -31,7 +31,7 @@ function analyticStudy(id: string, title: string, expressions: readonly [string,
 const vortex = analyticStudy("vortex", "Solid-body vortex", ["-y", "x", "0"],
   "Integrate the reference seed and run local field analysis. Compare orbit radius, period and vorticity.",
   ([x, y]) => [{ label: "Orbit radius", value: Math.hypot(x, y), unit: "m" },
-    { label: "Orbit period", value: 2 * Math.PI, unit: "s" },
+    { label: "Off-axis orbit period", value: 2 * Math.PI, unit: "s" },
     { label: "Axial vorticity", value: 2, unit: "1/s" }]);
 
 const electric = analyticStudy("electric", "Electrostatic quadrupole", ["-x", "y", "0"],
@@ -39,7 +39,7 @@ const electric = analyticStudy("electric", "Electrostatic quadrupole", ["-x", "y
   ([x, y]) => [{ label: "Electric potential", value: (x * x - y * y) / 2, unit: "V" },
     { label: "Electric field x", value: -x, unit: "V/m" },
     { label: "Electric field y", value: y, unit: "V/m" },
-    { label: "Electric field curl", value: 0, unit: "V/m²" }]);
+    { label: "Electric field curl magnitude", value: 0, unit: "V/m²" }]);
 
 const magnetic = analyticStudy("magnetic", "Azimuthal magnetic field", ["-y", "x", "0"],
   "Use normalized field lines for the direction of B. The viewer vector is B scaled by 1 m/(s·T). Compare Stokes circulation with the axial curl; this field models neither particle motion nor electric drift.",

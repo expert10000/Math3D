@@ -3,7 +3,7 @@ import { createLorenzDynamicsLab, defaultVectorField3DWorkspace, reviseFieldExpl
   reviseVectorField3DWorkspace, serializeVectorField3DDocument } from "@math3d/core";
 import { portableScientificProjectFixture } from "../../../tests/fixtures/graph-field/portableScientificProject";
 import { readPanels } from "./FieldWorkspaceTools";
-import { fieldJourneyAdapter, fieldWorkspacePresentation } from "./fieldJourneyAdapter";
+import { fieldJourneyAdapter, fieldWorkspacePresentation, stageFieldProbe } from "./fieldJourneyAdapter";
 
 it("bounds both panel widths and recovers from corrupt local preferences", () => {
   const valid = { sources: 230, inspector: 350, hideSources: true, hideInspector: false };
@@ -41,7 +41,7 @@ it("stages an exact physical pick and detects intervening checkpoint edits", () 
 
 it("keeps the optional inspector state absent when picking in a legacy view", () => {
   const document = createLorenzDynamicsLab();
-  const picked = fieldJourneyAdapter.prepare(document, { selectedLayer: "xy", probe: [0, 0, 0] }, false);
+  const picked = stageFieldProbe(document, { selectedLayer: "xy", probe: [0, 0, 0] });
   expect(picked.workspace?.probe).toEqual([0, 0, 0]);
   expect(picked.workspace).not.toHaveProperty("explorer");
 });

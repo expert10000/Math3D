@@ -8,7 +8,8 @@ import { analyzeDifference, defaultPolicy } from "./fieldDifferenceAnalysis";
 export function pathPoint(curve: CurveDocument, time:number) {
   const {domain,definition}=curve.source, points=definition.points;
   if (!points || points.length<2 || !Number.isFinite(time) || time<domain.min || time>domain.max ||
-      domain.min>=domain.max || definition.familyId !== "vector3d.temporal-pathline") return null;
+      domain.min>=domain.max || definition.familyId !== "vector3d.temporal-pathline" ||
+      definition.settings?.method !== "fixed-rk4") return null;
   const atVertex = (index: number) => [points[index]![0]!, points[index]![1]!, points[index]![2]!] as const;
   if (time === domain.min) return atVertex(0);
   if (time === domain.max) return atVertex(points.length - 1);
