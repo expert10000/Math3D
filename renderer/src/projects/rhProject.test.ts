@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  createMath3DProject, createMixedWorkspaceDocument, createRHManifest, createRHStudyReport, defaultRHStudy,
-  evaluateRHStudy, parseProjectPackage, readRHManifest, rhLocalPreset,
+  createMath3DProject, createMixedWorkspaceDocument, createRHManifest, createRHProofExplorerReference,
+  createRHStudyReport, defaultRHStudy, evaluateRHStudy, parseProjectPackage, readRHManifest,
+  readRHProofExplorerReference, rhLocalPreset, rhProofExplorerLinks,
 } from "@math3d/core";
 import { attachRHProject, exportRHProject, readRHProject } from "./rhProject";
 import { previewProjectImport } from "./projectTransfer";
@@ -44,5 +45,25 @@ describe("RH Laboratory Project and local Proof Explorer handoff", () => {
     const raw = JSON.parse(exportRHProject(manifest));
     raw.project.workspace.rhLaboratory.theoremId = "fixture:tampered";
     expect(() => parseProjectPackage(JSON.stringify(raw))).toThrow();
+  });
+
+  it("round-trips an external chapter pin without trusting imported formal status", () => {
+    const ref = createRHProofExplorerReference({
+      repository: "research/example", revision: "a".repeat(40), volume: "II", chapterId: "RH-F05",
+      leanSource: { path: "foundations/volume-II/Lean/F05.lean", sha256: "b".repeat(64) },
+      chapterCertificate: { path: "foundations/volume-II/evidence/F05.json", sha256: "c".repeat(64) },
+    });
+    const preset = rhLocalPreset("first-zero-neighborhood")!;
+    const linked = createRHManifest(preset.state, preset.preset, ref);
+    expect(readRHProject(exportRHProject(linked))).toMatchObject({
+      external: ref, chapterId: "RH-F05", theoremId: null, formalStatus: "unverified", leanEvidence: "NOT_RUN",
+    });
+    expect(readRHProofExplorerReference({ ...ref, chapterId: "F04" })).toBeNull();
+    expect(rhProofExplorerLinks(ref).lean).toBe("https://github.com/research/example/blob/" +
+      "a".repeat(40) + "/foundations/volume-II/Lean/F05.lean");
+    const { checksum: unusedChecksum, format: unusedFormat, version: unusedVersion, ...body } = ref;
+    expect(() => createRHProofExplorerReference({ ...body,
+      leanSource: { ...body.leanSource, path: "../F05.lean" } })).toThrow(/invalid/i);
+    expect(() => createRHProofExplorerReference({ ...body, revision: "main" })).toThrow(/invalid/i);
   });
 });

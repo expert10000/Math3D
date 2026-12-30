@@ -17,6 +17,7 @@ export * from "./rhPrimes";
 export * from "./rhSymmetry";
 export * from "./rhManifest";
 export * from "./rhZeroEvidence";
+export * from "./rhProofExplorerReference";
 export * from "./complexExpressionEvaluation";
 export * from "./mathExpressionLegacyReal";
 export * from "./mathExpressionService";

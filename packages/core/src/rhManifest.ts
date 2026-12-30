@@ -1,5 +1,6 @@
 import { canonicalJsonStringify, sha256Checksum, structuralHash } from "./documentIdentity";
 import { defaultRHStudy, normalizeRHStudy, RH_STUDIES, rhStudyRevision, type RHStudyState } from "./rhStudy";
+import { readRHProofExplorerReference, type RHProofExplorerReference } from "./rhProofExplorerReference";
 
 export const RH_LOCAL_PRESETS = {
   "dirichlet-series": { chapter: "Dirichlet series", theorem: "fixture:ordinary-series", studyId: "RH-S05",
@@ -28,24 +29,29 @@ export type RHManifest = Readonly<{
   formalStatus: "conditional" | "unverified" | "unsupported";
   leanEvidence: "NOT_RUN";
   unresolved: readonly string[];
+  external?: RHProofExplorerReference;
   checksum: string;
 }>;
 
 const hash = (value: unknown) => sha256Checksum(new TextEncoder().encode(canonicalJsonStringify(value)));
 
-export function createRHManifest(state: RHStudyState, preset: RHPresetId | null = null): RHManifest {
+export function createRHManifest(state: RHStudyState, preset: RHPresetId | null = null,
+  external?: RHProofExplorerReference): RHManifest {
   if (!normalizeRHStudy(state)) throw Error("Invalid RH study state.");
   if (preset !== null && !Object.hasOwn(RH_LOCAL_PRESETS, preset)) throw Error("Unknown RH manifest source.");
   const entry = preset === null ? null : RH_LOCAL_PRESETS[preset];
   if (entry && entry.studyId !== state.id) throw Error("The study does not match the selected manifest preset.");
+  if (external && !readRHProofExplorerReference(external)) throw Error("The external source must be pinned and valid.");
   const result = {
     format: "math3d.rh-proof-handoff", version: 1, preset, source: RH_LOCAL_SOURCE,
     state, method: RH_STUDIES[state.id].method, studyRevision: rhStudyRevision(state),
-    chapterId: entry?.chapter ?? null, theoremId: entry?.theorem ?? null,
+    chapterId: external?.chapterId ?? entry?.chapter ?? null, theoremId: external ? null : entry?.theorem ?? null,
     statement: entry?.statement ?? RH_STUDIES[state.id].scope,
     assumptions: entry?.assumption ? [entry.assumption] : [],
-    formalStatus: entry?.assumption ? "conditional" : entry ? "unverified" : "unsupported",
-    leanEvidence: "NOT_RUN", unresolved: [entry?.obligation ?? "No external theorem source is bound to this experiment."],
+    formalStatus: external ? "unverified" : entry?.assumption ? "conditional" : entry ? "unverified" : "unsupported",
+    leanEvidence: "NOT_RUN", unresolved: [external ? "This link identifies a research chapter. Math3D has no Lean execution receipt for this experiment." :
+      entry?.obligation ?? "No external theorem source is bound to this experiment."],
+    ...(external ? { external } : {}),
   } as const;
   return { ...result, checksum: hash(result) };
 }
@@ -57,7 +63,7 @@ export function readRHManifest(value: unknown): RHManifest | null {
     if (manifest.format !== "math3d.rh-proof-handoff" || manifest.version !== 1) return null;
     const state = normalizeRHStudy(manifest.state);
     if (!state || structuralHash(manifest.source) !== structuralHash(RH_LOCAL_SOURCE)) return null;
-    const expected = createRHManifest(state, manifest.preset);
+    const expected = createRHManifest(state, manifest.preset, manifest.external);
     return expected.checksum === manifest.checksum && hash(expected) === hash(manifest) ? expected : null;
   } catch {
     return null;
