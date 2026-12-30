@@ -256,7 +256,9 @@ executable references determined the implementation.
 The integration branch retains all five follow-up commits through `062d47aa5`
 and merges main at `b4c6f6039`. The integrated production build passed.
 The numerical, Project, mobile-resource and Journey regression run passed
-186 tests across 35 files. Mobile TypeScript checks passed.
+186 tests across 35 files. Desktop and mobile TypeScript checks passed.
+Local integration qualification ran from 11:46 through 12:00 CET on
+30 December 2026, including the full desktop typecheck.
 
 Four Polish-locale Chromium cases passed in 2.7 minutes, including touch
 rectangle entry and offline Project reproduction. They checked that a saved

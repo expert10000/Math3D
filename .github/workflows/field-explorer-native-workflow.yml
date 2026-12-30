@@ -86,6 +86,11 @@ jobs:
         run: npm run build:core && npx playwright install --with-deps chromium
       - name: Exercise quad views and keyboard controls in Chromium
         run: npx playwright test -c playwright.field-explorer.config.ts field-explorer-browser.spec.ts
+      - name: Configure the Electron sandbox helper on Ubuntu
+        run: |
+          npm run ensure:electron
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
       - name: Replay a cold scientific Project and compare temporal frames in Electron
         run: xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test tests/e2e/field-explorer-scientific-workflow.spec.ts tests/e2e/graph-field-gf26-gf28.spec.ts --reporter=list
       - name: Upload qualification evidence
