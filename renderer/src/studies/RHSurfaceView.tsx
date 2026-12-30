@@ -1,34 +1,42 @@
 import { useMemo } from "react";
-import type { Complex, RHDomainGrid, RHFieldSettings, RHSample } from "@math3d/core";
+import { rhExactReal, type Complex, type RHDomainGrid, type RHFieldSettings, type RHSample, type RHStudyResult, type RHSurfaceCamera } from "@math3d/core";
 import { SavedMeshStudyView } from "../projects/SavedMeshStudyView";
-import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface, rhScalarValue, rhSurfaceColors } from "./rhSurfaceMesh";
+import { rhComplexExponentSurface, rhDirichletSurface, rhFieldSurface, rhRealPowerSurface, rhScalarValue, rhSurfaceColors } from "./rhSurfaceMesh";
 
 type Props = {
   grid?: RHDomainGrid;
   power?: { base: Complex; branch: number };
+  dirichlet?: RHStudyResult;
   mode: RHFieldSettings["mode"];
   point: Complex;
   sample: RHSample | undefined;
   pick: (point: Complex) => void;
+  pose?: RHSurfaceCamera;
+  changePose: (pose: RHSurfaceCamera) => void;
 };
 
-export function RHSurfaceView({ grid, mode, point, sample, pick, power }: Props) {
+export function RHSurfaceView({ grid, mode, point, sample, pick, power, dirichlet, pose, changePose }: Props) {
   const patch = useMemo(() => grid ? rhFieldSurface(grid, mode) :
-    power ? rhComplexExponentSurface(power.base, power.branch) : rhRealPowerSurface(),
-  [grid?.revision, mode, power?.base.re, power?.base.im, power?.branch]);
+    dirichlet ? rhDirichletSurface(dirichlet) :
+      power ? rhComplexExponentSurface(power.base, power.branch) : rhRealPowerSurface(),
+  [grid?.revision, dirichlet?.revision, mode, power?.base.re, power?.base.im, power?.branch]);
   const phase = !!grid && mode === "phase";
   const colors = useMemo(() => patch ? rhSurfaceColors(patch, phase) : null, [patch, phase]);
   if (!patch) return <p role="status">No complete cells are available for this surface.</p>;
-  const height = rhScalarValue(sample, grid ? mode : power ? "modulus" : "re");
-  const title = grid ? "Complex height surface" : power ? "Complex exponent surface" : "Real power surface";
+  const height = rhScalarValue(sample, grid ? mode : power || dirichlet ? "modulus" : "re");
+  const title = grid ? "Complex height surface" : dirichlet ? "Dirichlet family surface" :
+    power ? "Complex exponent surface" : "Real power surface";
   return <section aria-label={"Native " + title.toLowerCase()}>
     <p>{grid ? "Coordinates Re(s), Im(s), scalar height." : power
-      ? "Coordinates Re(w), Im(w), |zʷ| at the selected base and sheet." : "Coordinates a, b, aᵇ for ⅛ ≤ a ≤ 4 and −2 ≤ b ≤ 3."}
+      ? "Coordinates Re(w), Im(w), |zʷ| at the selected base and sheet." : dirichlet
+        ? "Coordinates n, σ, modulus at the displayed family values. Facets interpolate between sampled stations."
+        : "Coordinates a, b, aᵇ for ⅛ ≤ a ≤ 4 and −2 ≤ b ≤ 3."}
       {" Axes are scaled for display. Click to select a source vertex."}
       {phase ? " Hue shows phase cyclically." : " Blue marks negative heights, pale marks zero and orange marks positive heights."}
       {patch.hiddenCells > 0 && " " + patch.hiddenCells + " masked cells are omitted."}</p>
-    <SavedMeshStudyView mesh={patch.mesh} label={title} shaded colors={colors}
-      probePosition={patch.position(point, height)} onInspect={index => {
+    <SavedMeshStudyView mesh={patch.mesh} label={title} shaded colors={colors} cameraPose={pose} onCameraPose={changePose}
+      probePosition={!dirichlet || dirichlet.dirichletFamily?.some(family => rhExactReal(family.sigma)!.value === point.im)
+        ? patch.position(point, height) : undefined} onInspect={index => {
         const selected = patch.vertices[index];
         if (selected) pick(selected.coordinate);
       }} />

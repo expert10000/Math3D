@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { rhDomainGrid } from "@math3d/core";
-import { rhComplexExponentSurface, rhFieldSurface, rhRealPowerSurface, rhSurfaceColors } from "./rhSurfaceMesh";
+import { defaultRHStudy, evaluateRHStudy, rhDomainGrid } from "@math3d/core";
+import { rhComplexExponentSurface, rhDirichletSurface, rhFieldSurface, rhRealPowerSurface, rhSurfaceColors } from "./rhSurfaceMesh";
 
 describe("native RH surface transfer", () => {
+  it("uses the original Dirichlet magnitudes at each discrete n and family parameter", () => {
+    const state = { ...defaultRHStudy("RH-S04"), start: 5, end: 14, selected: 11,
+      sigma: "7/4", familyParameters: ["1/2", "2", "7/4"] };
+    const result = evaluateRHStudy(state);
+    const patch = rhDirichletSurface(result)!;
+    expect(patch.vertices).toHaveLength(30);
+    expect(patch.vertices.find(v => v.coordinate.re === 11 && v.coordinate.im === 1.75)?.height)
+      .toBe(result.probe?.sample.status === "ok" && result.probe.sample.modulus);
+    expect(new Set(patch.vertices.map(v => v.coordinate.im))).toEqual(new Set([.5, 1.75, 2]));
+    expect(rhDirichletSurface(evaluateRHStudy({ ...state, familyParameters: ["1/2"] }))).toBeNull();
+  });
   it("uses the original grid coordinates and excludes cells straddling a pole", () => {
     const region = { minRe: 0, maxRe: 2, minIm: -.95, maxIm: 1, size: 33 };
     const grid = rhDomainGrid("ζ", region);

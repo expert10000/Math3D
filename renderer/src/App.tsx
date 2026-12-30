@@ -131,10 +131,10 @@ import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
 import { StudyGallery } from "./studies/StudyGallery";
-import { createGraphComplexLabDocument, createRHManifest, rhExactReal, rhLocalPreset,
+import { createGraphComplexLabDocument, createRHManifest, rhExactReal, rhLocalPreset, validRHContour,
   type RHManifest, type RHStudyResult } from "@math3d/core";
 import { attachRHProject } from "./projects/rhProject";
-import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex, type RHViewerLink } from "./studies/rhHandoff";
+import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex, rhGraphSelectionForIndex, type RHViewerLink } from "./studies/rhHandoff";
 import type { RHFieldHandoff } from "./studies/RHFieldExplorer";
 import type { GalleryModule, GalleryStudy } from "./studies/studyGalleryModel";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
@@ -83341,6 +83341,8 @@ case "mobius":
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
   const [rhInitialManifest, setRHInitialManifest] = useState(() => rhLocalPreset(new URLSearchParams(location.search).get("rhPreset")));
   const [rhStudyOpen, setRHStudyOpen] = useState(!!rhInitialManifest);
+  const [rhContourReturn, setRHContourReturn] = useState<{ id: string; manifest: RHManifest } | null>(null);
+  const [rhContourNotice, setRHContourNotice] = useState("");
   const [rhReturn, setRHReturn] = useState<(RHViewerLink & { manifest: RHManifest }) | null>(null);
   const rhActiveReturn = rhReturn?.viewer === mode && (rhReturn.viewer === "graphs"
     ? rhReturn.bindings.some(binding => binding.id === graph2dDocument.selection.objectId)
@@ -89800,6 +89802,49 @@ case "mobius":
                   </div>
                 </div>
                 {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
+                  {mode === "mobius" && rhContourReturn?.id === complexPreviewSession.commands.document().identity.id &&
+                    <button type="button" className="study-launch" onClick={() => {
+                      const saved = rhContourReturn.manifest;
+                      const source = otherComplexFunctionExpr.trim() || complexPreviewSession.commands.document().function.sourceText;
+                      const closed = otherComplexPathMode === "polyline" ? otherComplexPolylineClosed :
+                        otherComplexPathMode !== "freehand" && otherComplexContourAnalysis.closed;
+                      const contour = { source, loops: otherComplexPathZLoops.map(loop => {
+                        const points = loop.map(([re, im]) => ({ re, im }));
+                        if (closed && points.length && (points[0].re !== points.at(-1)!.re || points[0].im !== points.at(-1)!.im))
+                          points.push(points[0]);
+                        return points;
+                      }) };
+                      if (validRHContour(contour)) {
+                        setRHInitialManifest(createRHManifest({ ...saved.state, view: "full", contour }, saved.preset, saved.external));
+                        setRHStudyOpen(true);
+                        setRHContourReturn(null);
+                      } else setRHContourNotice("Use a supported expression and up to 2,048 contour vertices before returning.");
+                    }}>Inspect contour in RH Laboratory</button>}
+                  {mode === "mobius" && rhContourReturn && rhContourNotice && <span role="alert">{rhContourNotice}</span>}
+                  {rhActiveReturn && <form className="rh-linked-probe" onSubmit={event => {
+                    event.preventDefault();
+                    const input = event.currentTarget.elements.namedItem("rh-n") as HTMLInputElement;
+                    const n = input.valueAsNumber;
+                    if (!Number.isSafeInteger(n)) return;
+                    if (rhActiveReturn.viewer === "graphs") {
+                      const adapter = graph2dAdapterRef.current!;
+                      const selection = rhGraphSelectionForIndex(adapter.document(), rhActiveReturn.bindings, pointTableStore, n);
+                      if (selection) { setGraph2dDocument(adapter.commitSelection(selection)); return; }
+                    } else if (curveImportedSection?.sourceRevision === rhActiveReturn.revision) {
+                      const station = rhActiveReturn.stations.find(item => item.n === n);
+                      if (station && rhCurveSelectedIndex(rhActiveReturn.stations, station.fraction) === n) {
+                        setLinkedCurveProbe(station.fraction, "parameter-slider");
+                        return;
+                      }
+                    }
+                    input.setCustomValidity("This source has no exact row or station for that index.");
+                    input.reportValidity();
+                  }}>
+                    <label>RH n <input key={rhLinkedIndex ?? "unlinked"} name="rh-n" type="number" step={1} min={0}
+                      required defaultValue={rhLinkedIndex ?? ""} style={{ width: "7ch" }}
+                      onInput={event => event.currentTarget.setCustomValidity("")} /></label>
+                    <button type="submit">Select RH index</button>
+                  </form>}
                   {rhActiveReturn && <button type="button" className="study-launch"
                     title={rhLinkedIndex === null ? "The current selection has no exact linked row." : "Return with n = " + rhLinkedIndex}
                     onClick={() => {
@@ -92435,7 +92480,10 @@ case "mobius":
           contour={delivery => {
             const expression = delivery.state.field.expression;
             const branch = /^\s*sqrt\s*\(/.test(expression) ? "sqrt" : /^\s*log\s*\(/.test(expression) ? "log" : "none";
-            openGraphComplexExplorer(createGraphComplexLabDocument({ expression, branch, unitCircle: true }), "contour");
+            const target = createGraphComplexLabDocument({ expression, branch, unitCircle: true });
+            openGraphComplexExplorer(target, "contour");
+            setRHContourReturn({ id: target.identity.id, manifest: delivery.manifest });
+            setRHContourNotice("");
             setOtherComplexSelectedPoint({ re: rhExactReal(delivery.state.sigma)!.value, im: rhExactReal(delivery.state.t)!.value });
             setRHStudyOpen(false);
           }}

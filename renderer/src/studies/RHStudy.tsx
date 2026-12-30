@@ -3,6 +3,7 @@ import {
   createRHManifest, createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHManifest, readRHStudyReport,
   RH_LOCAL_PRESETS, RH_MAX_TERMS, RH_STUDIES, rhCompareDomainGrids, rhDefaultFamily, rhExactReal, rhLocalPreset,
   readRHProofExplorerReference, rhProofExplorerLinks, rhStudyExpression, rhStudyRevision, validRHFamily,
+  validRHCandidateSource, validRHPrecisionProbe,
   type Complex, type RHFieldSettings, type RHManifest, type RHSample, type RHStudyId, type RHStudyResult,
   type RHStudyRow, type RHStudyState,
 } from "@math3d/core";
@@ -16,6 +17,9 @@ import { RHSurfaceView } from "./RHSurfaceView";
 import type { RHFieldHandoff } from "./RHFieldExplorer";
 import { exportRHProject, readRHProject } from "../projects/rhProject";
 import { rhCurveHandoff } from "./rhHandoff";
+import { rhPreparedScenes } from "./rhPreparedScenes";
+import { RHContourInspector } from "./RHContourInspector";
+import { RHAdvancedPanels } from "./RHAdvancedPanels";
 import "./rhStudy.css";
 
 const storageKey = "math3d.rh-lab.v1.";
@@ -142,6 +146,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
   const [page, setPage] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [baseline, setBaseline] = useState<RHStudyResult["field"]>();
+  const [viewGeneration, setViewGeneration] = useState(0);
   const showSurface = !!state.surfaceVisible;
   const [surfaceSource, setSurfaceSource] = useState<{ key: string; grid: NonNullable<RHStudyResult["field"]> }>();
   const upload = useRef<HTMLInputElement>(null);
@@ -168,6 +173,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
   const fieldGrid = result?.field ?? (surfaceSource?.key === gridKey ? surfaceSource.grid : undefined);
   const partial = state.id === "RH-S04" || convergence || eta;
   const canCompareFamily = state.id === "RH-S03" || state.id === "RH-S04";
+  const canUseSurface = real || power || !!field || canCompareFamily;
   const slice = power || zeta || symmetry;
   const discrete = !real && !slice && !field && !hardy && !primes;
   const set = <K extends keyof RHStudyState>(key: K, value: RHStudyState[K]) =>
@@ -228,6 +234,24 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       if (file.size > maxReportBytes) throw Error("The study exceeds the import limit.");
       const raw = await file.text();
       const value = JSON.parse(raw);
+      if (value?.format === "math3d.rh-candidates") {
+        if (state.id !== "RH-S09" || !validRHCandidateSource(value))
+          throw Error("Open a valid candidate list from the Critical strip study.");
+        if (attempt === importAttempt.current) {
+          set("candidateSource", value);
+          setNotice("Imported candidates. Their residuals are approximate.");
+        }
+        return;
+      }
+      if (value?.format === "math3d.rh-precision-probe") {
+        if (!["RH-S07", "RH-S09"].includes(state.id) || !validRHPrecisionProbe(value))
+          throw Error("Open a valid independent precision probe from Zeta or Critical strip.");
+        if (attempt === importAttempt.current) {
+          set("precisionProbe", value);
+          setNotice("Imported the independent point reference.");
+        }
+        return;
+      }
       if (value?.format === "math3d.rh-proof-explorer-reference") {
         const external = readRHProofExplorerReference(value);
         if (!external) throw Error("Invalid or unpinned Proof Explorer reference.");
@@ -241,6 +265,7 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
       if (!next) throw Error("Invalid or incompatible RH study report.");
       if (attempt !== importAttempt.current) return;
       setState(next);
+      setViewGeneration(current => current + 1);
       setManifest(incoming);
       setPage(null);
       setNotice("Study opened. Recomputing results from the saved inputs.");
@@ -256,6 +281,26 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
     finally { setSaving(false); }
   }
   const controls = <>
+    <label>Workspace mode <select value={state.view} onChange={event => {
+      const view = event.target.value as RHStudyState["view"];
+      setState(current => view === "native" && canUseSurface
+        ? { ...current, view, surfaceVisible: true, ...(canCompareFamily && !current.familyParameters
+          ? { familyParameters: rhDefaultFamily(current.id) } : {}) } : { ...current, view });
+    }}>
+      <option value="guided">Guided</option><option value="full">Full</option>
+      {(canUseSurface || state.view === "native") && <option value="native">Native</option>}
+    </select></label>
+    <label>Prepared scene <select value="" onChange={event => {
+      const scene = rhPreparedScenes.find(entry => entry.id === event.target.value);
+      if (!scene) return;
+      const next = scene.open();
+      chooseStudy(next.id);
+      setState(next);
+      setViewGeneration(current => current + 1);
+    }}>
+      <option value="" disabled>Choose a scene</option>
+      {rhPreparedScenes.map(scene => <option key={scene.id} value={scene.id}>{scene.caption}</option>)}
+    </select></label>
     <label>Study <select value={state.id} onChange={e => chooseStudy(e.target.value as RHStudyId)}>
       {Object.entries(RH_STUDIES).map(([id, definition]) => <option key={id} value={id}>{definition.title}</option>)}
     </select></label>
@@ -427,7 +472,8 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
     {field && result?.field && <div>
       <RHDomainPlot grid={result.field} settings={field}
         point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }} strip={state.id === "RH-S09"}
-        candidates={result.candidates} pick={pickField} />
+        candidates={result.candidates} contour={state.contour} pick={pickField} external={state.candidateSource}
+        pickExternal={(sigma, t) => setState(current => ({ ...current, sigma, t }))} />
       <div className="study-actions">
         <button type="button" onClick={() => setBaseline(result.field)}>Pin grid for comparison</button>
         {baseline && <button type="button" onClick={() => setBaseline(undefined)}>Clear grid comparison</button>}
@@ -574,6 +620,11 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
         <span>Chapter {boundManifest.external.chapterId} · volume {boundManifest.external.volume}</span>
         <a href={externalLinks.lean} target="_blank" rel="noreferrer">Open pinned Lean source</a>
         <a href={externalLinks.certificate} target="_blank" rel="noreferrer">Open pinned chapter certificate</a>
+        {boundManifest.external.declaration && <p>
+          Archived declaration {boundManifest.external.declaration.name} ·
+          {" "}A axioms {boundManifest.external.declaration.axiomsA.join(", ") || "none"} ·
+          {" "}O axioms {boundManifest.external.declaration.axiomsO.join(", ") || "none"}
+        </p>}
       </div>}
     </details>
     <div className="study-actions">
@@ -595,28 +646,49 @@ export default function RHStudy({ id, initialManifest, close, command, saveProje
     </div>
   </div>;
   return <StudyDialog module="Graph" title={"Complex Analysis · " + study.title} steps={steps} index={step}
-    change={setStep} close={close} controls={controls} hint={study.scope} full={state.view === "full"}
+    change={setStep} close={close} controls={controls} hint={study.scope} full={state.view !== "guided"}
     toggleView={() => set("view", state.view === "guided" ? "full" : "guided")}>
     <p className="rh-equation">{study.equation}</p>
     {notice && <p role="status">{notice}</p>}
     {job.pending && <p role="status">Calculating study…</p>}
     {job.cancelled && <p role="status">Calculation cancelled.</p>}
     {job.error && <p role="alert">{job.error}</p>}
-    {(real || power || field) && (step === 0 || state.view === "full") &&
-      <button type="button" aria-pressed={showSurface} onClick={() => set("surfaceVisible", !showSurface)}>3D surface</button>}
-    {showSurface && (step === 0 || state.view === "full") && (real || power || field && fieldGrid) &&
-      <RHSurfaceView grid={fieldGrid} mode={field?.mode ?? "re"}
+    {canUseSurface && (step === 0 || state.view !== "guided") &&
+      <button type="button" aria-pressed={showSurface} onClick={() => setState(current => ({
+        ...current, surfaceVisible: !showSurface, ...(!showSurface && canCompareFamily && !current.familyParameters
+          ? { familyParameters: rhDefaultFamily(current.id) } : {}),
+      }))}>3D surface</button>}
+    {showSurface && (step === 0 || state.view !== "guided") && (real || power || field && fieldGrid || canCompareFamily && result) &&
+      <RHSurfaceView key={state.id + ":" + viewGeneration} grid={fieldGrid} mode={field?.mode ?? "re"}
+        pose={state.surfaceCamera} changePose={pose => set("surfaceCamera", pose)}
         power={power ? { base: { re: rhExactReal(state.a)!.value, im: rhExactReal(state.b)!.value }, branch: state.branch } : undefined}
+        dirichlet={canCompareFamily ? result : undefined}
         point={real ? { re: rhExactReal(state.a)!.value, im: rhExactReal(state.b)!.value } :
-          { re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }}
+          canCompareFamily ? { re: state.selected, im: rhExactReal(state.sigma)!.value } :
+            { re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }}
         sample={probe?.sample} pick={real ? point => setState(current => ({
           ...current, a: String(point.re), b: String(point.im),
-        })) : pickField} />}
+        })) : canCompareFamily ? point => {
+          const sigma = state.familyParameters?.find(value => rhExactReal(value)!.value === point.im);
+          if (sigma) setState(current => ({ ...current, selected: point.re, sigma }));
+        } : pickField} />}
     {result && <>
-      {(step === 0 || state.view === "full") && <>{graph}{familyPlot}{dirichletFamily}{comparison}</>}
-      {(step !== 2 || state.view === "full") && inspector}
+      {(step === 0 || state.view !== "guided") && (state.view !== "native" || field) &&
+        <>{graph}{state.view !== "native" && <>{familyPlot}{dirichletFamily}{comparison}</>}</>}
+      {(step !== 2 || state.view !== "guided") && inspector}
+      {field && (step === 1 || state.view !== "guided") &&
+        <RHContourInspector key={state.id} source={state.id === "RH-S09" ? "ζ" : field.expression}
+          contour={state.contour} change={value => set("contour", value)}
+          inspectBounds={state.id === "RH-S09" ? (contour, [a, b, c, d]) => {
+            const centerRe = (a + b) / 2, centerIm = (c + d) / 2;
+            setState(current => ({ ...current, contour, sigma: String(centerRe), t: String(centerIm),
+              field: { ...current.field!, centerRe, centerIm, width: 2 * (b - a), height: 2 * (d - c) } }));
+          } : undefined} />}
+      {(step === 1 || state.view !== "guided") &&
+        <RHAdvancedPanels key={state.id} state={state} current={sample} change={(sigma, t) =>
+          setState(current => ({ ...current, sigma, t }))} />}
       {(step === 1 || state.view === "full") && <>{enclosures}{candidates}{table}</>}
-      {(step === 2 || state.view === "full") && report}
+      {(step === 2 || state.view !== "guided") && report}
     </>}
   </StudyDialog>;
 }

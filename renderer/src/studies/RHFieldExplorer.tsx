@@ -24,13 +24,15 @@ export function RHFieldExplorer({ delivery, returnToStudy, close }: {
   const [mode, setMode] = useState(state.field.mode);
   const [direction, setDirection] = useState(state.field.slice ?? "horizontal");
   const [display3D, setDisplay3D] = useState(!!state.surfaceVisible);
+  const [pose, setPose] = useState(state.surfaceCamera);
   const [selected, setSelected] = useState<number | null>(() => {
     const re = rhExactReal(state.sigma)!.value, im = rhExactReal(state.t)!.value;
     return grid.cells.find(cell => cell.coordinate.re === re && cell.coordinate.im === im)?.index ?? null;
   });
+  const [refined, setRefined] = useState<(typeof grid.cells)[number]>();
   const activeCell = selected === null ? null : grid.cells[selected];
-  const point = activeCell?.coordinate ?? { re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value };
-  const sample = activeCell?.sample ?? probe;
+  const point = refined?.coordinate ?? activeCell?.coordinate ?? { re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value };
+  const sample = refined?.sample ?? activeCell?.sample ?? probe;
   const settings = { ...state.field, mode, slice: direction };
   const size = grid.region.size;
   const vertical = direction === "vertical";
@@ -38,7 +40,11 @@ export function RHFieldExplorer({ delivery, returnToStudy, close }: {
     ? (size - 1 - i) * size + activeCell.index % size : Math.floor(activeCell.index / size) * size + i]) : [];
   function pick(coordinate: Complex) {
     const match = grid.cells.find(cell => cell.coordinate.re === coordinate.re && cell.coordinate.im === coordinate.im);
-    if (match) setSelected(match.index);
+    if (match) { setSelected(match.index); setRefined(undefined); }
+    else {
+      const midpoint = grid.refined?.find(cell => cell.coordinate.re === coordinate.re && cell.coordinate.im === coordinate.im);
+      if (midpoint) { setSelected(null); setRefined(midpoint); }
+    }
   }
   return <section className="lab-fields native-study" aria-label="RH sampled Field Explorer">
     <article>
@@ -53,6 +59,7 @@ export function RHFieldExplorer({ delivery, returnToStudy, close }: {
         </select></label>
         <button type="button" aria-pressed={display3D} onClick={() => setDisplay3D(!display3D)}>3D surface</button>
         <button type="button" onClick={() => returnToStudy({ ...state, field: settings, surfaceVisible: display3D,
+          ...(pose ? { surfaceCamera: pose } : {}),
           sigma: point.re === rhExactReal(state.sigma)!.value ? state.sigma : String(point.re),
           t: point.im === rhExactReal(state.t)!.value ? state.t : String(point.im) })}>Return to RH field probe</button>
         <button type="button" onClick={close}>Close sampled field</button>
@@ -61,12 +68,12 @@ export function RHFieldExplorer({ delivery, returnToStudy, close }: {
         [modes[mode], readout(rhScalarValue(sample, mode), 12)], ["Sample status", sample.status],
         ["Grid revision", grid.revision]]} />
     </article>
-    <RHDomainPlot grid={grid} settings={settings} point={point} strip={state.id === "RH-S09"} pick={pick} />
+    <RHDomainPlot grid={grid} settings={settings} point={point} strip={state.id === "RH-S09"} contour={state.contour} pick={pick} />
     {slice.length > 0 && <ProfilePlot label={vertical ? "Selected field column" : "Selected field row"}
       index={slice.findIndex(cell => cell.index === selected)}
       profile={{ axis: vertical ? "Im(s)" : "Re(s)", unit: modes[mode], x: slice.map(cell => vertical ? cell.coordinate.im : cell.coordinate.re),
         series: [{ label: modes[mode], color: "#2563aa", values: slice.map(cell => rhScalarValue(cell.sample, mode)) }] }}
       onPick={index => setSelected(slice[index].index)} />}
-    {display3D && <RHSurfaceView grid={grid} mode={mode} point={point} sample={sample} pick={pick} />}
+    {display3D && <RHSurfaceView grid={grid} mode={mode} point={point} sample={sample} pick={pick} pose={pose} changePose={setPose} />}
   </section>;
 }

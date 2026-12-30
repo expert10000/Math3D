@@ -43,6 +43,17 @@ export function rhGraphSelectedIndex(document: Graph2DDocument, bindings: readon
   return row && row.x === probe.x && row.y === probe.y && Number.isSafeInteger(row.x) ? row.x : null;
 }
 
+export function rhGraphSelectionForIndex(document: Graph2DDocument, bindings: readonly GraphBinding[],
+  store: Graph2DPointTableStore, index: number): Graph2DDocument["selection"] | null {
+  const binding = bindings.find(item => item.id === document.selection.objectId);
+  const object = document.source.objects.find(item => item.id === binding?.id);
+  if (!binding || object?.kind !== "point-series" || object.table.checksum !== binding.table.checksum ||
+      object.table.id !== binding.table.id || !Number.isSafeInteger(index)) return null;
+  const row = store.resolve(binding.table)?.find(item => item.x === index);
+  if (!row || row.y === null) return null;
+  return { ...document.selection, probe: { objectId: binding.id, rowId: row.id, x: row.x, y: row.y } };
+}
+
 export function rhCurveSelectedIndex(stations: readonly CurveStation[], fraction: number) {
   const exact = stations.filter(item => item.fraction === fraction);
   return exact.length === 1 ? exact[0].n : null;

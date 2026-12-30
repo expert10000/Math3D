@@ -4,12 +4,15 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { disposeOrbitControls } from "../utils/disposeOrbitControls";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { pickedMeshVertex } from "./savedMeshExploration";
+import { validRHSurfaceCamera, type RHSurfaceCamera } from "@math3d/core";
 
 /** A view of the saved buffers, independent of the live Surface's display mesh. */
 export type SavedMeshStudyViewHandle = { captureImage: () => string };
-export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; shaded?: boolean; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number] }>(({ mesh, colors, shaded = false, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition }, ref) => {
+export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: SurfaceMeshData; colors?: Float32Array | null; shaded?: boolean; picking?: boolean; onPick?: (index: number) => void; onInspect?: (index: number) => void; onCancelPick?: () => void; inspected?: number; start?: number; end?: number; path?: readonly number[] | null; label?: string; probePosition?: readonly [number, number, number]; cameraPose?: RHSurfaceCamera; onCameraPose?: (pose: RHSurfaceCamera) => void }>(({ mesh, colors, shaded = false, picking = false, onPick, onInspect, onCancelPick, inspected, start, end, path, label = "Saved Mesh study", probePosition, cameraPose, onCameraPose }, ref) => {
   const host = useRef<HTMLDivElement>(null), runtime = useRef<{ geometry: THREE.BufferGeometry; material: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial; overlays: THREE.Group; radius: number; fit: () => void; render: () => void; capture: () => string } | null>(null);
   const pickState = useRef({ picking, onPick, onInspect, onCancelPick }); pickState.current = { picking, onPick, onInspect, onCancelPick };
+  const poseState = useRef({ cameraPose, onCameraPose });
+  poseState.current = { cameraPose, onCameraPose };
   useImperativeHandle(ref, () => ({ captureImage: () => { if (!runtime.current) throw new TypeError("Wait for the saved Mesh view to load."); return runtime.current.capture(); } }), []);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -46,6 +49,12 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
       camera.position.copy(centre).add(new THREE.Vector3(1, .65, 1.5).normalize().multiplyScalar(distance));
       controls.target.copy(centre); camera.updateProjectionMatrix(); controls.update(); render();
     };
+    const publishPose = () => {
+      if (!poseState.current.onCameraPose) return;
+      const relative = (position: THREE.Vector3) => position.clone().sub(centre).divideScalar(radius).toArray();
+      const pose = { eye: relative(camera.position), target: relative(controls.target) };
+      if (validRHSurfaceCamera(pose)) poseState.current.onCameraPose(pose);
+    };
     const resize = () => { camera.aspect = container.clientWidth / Math.max(container.clientHeight, 1); camera.updateProjectionMatrix(); renderer.setSize(container.clientWidth, container.clientHeight); render(); };
     controls.addEventListener("change", render);
     const observer = new ResizeObserver(resize); observer.observe(container);
@@ -66,7 +75,22 @@ export const SavedMeshStudyView = forwardRef<SavedMeshStudyViewHandle, { mesh: S
     renderer.domElement.addEventListener("pointerdown", pointerDown);
     renderer.domElement.addEventListener("pointerup", pointerUp);
     renderer.domElement.addEventListener("keydown", keyDown);
-    runtime.current = { geometry, material, overlays, radius, fit, render, capture: () => { render(); return renderer.domElement.toDataURL("image/png"); } }; resize(); fit();
+    runtime.current = { geometry, material, overlays, radius, fit: () => { fit(); publishPose(); },
+      render, capture: () => { render(); return renderer.domElement.toDataURL("image/png"); } };
+    resize(); fit();
+    const pose = poseState.current.cameraPose;
+    if (poseState.current.onCameraPose) {
+      controls.minDistance = radius * .002;
+      controls.maxDistance = radius * 100;
+      camera.far = radius * 2000;
+      camera.updateProjectionMatrix();
+    }
+    if (validRHSurfaceCamera(pose)) {
+      camera.position.fromArray(pose.eye).multiplyScalar(radius).add(centre);
+      controls.target.fromArray(pose.target).multiplyScalar(radius).add(centre);
+      controls.update();
+    }
+    controls.addEventListener("end", publishPose);
     return () => { runtime.current = null; observer.disconnect(); disposeOrbitControls(controls); renderer.domElement.removeEventListener("pointerdown", pointerDown); renderer.domElement.removeEventListener("pointerup", pointerUp); renderer.domElement.removeEventListener("keydown", keyDown); disposeOverlays(overlays); geometry.dispose(); material.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
   }, [mesh, label, shaded]);
   useEffect(() => {
