@@ -3,11 +3,31 @@ import {
   createMath3DProject, createMixedWorkspaceDocument, createRHManifest, createRHProofExplorerReference,
   createRHStudyReport, defaultRHStudy, evaluateRHStudy, parseProjectPackage, readRHManifest,
   readRHProofExplorerReference, rhLocalPreset, rhProofExplorerLinks,
+  normalizeRHStudy, rhStudyRevision,
 } from "@math3d/core";
 import { attachRHProject, exportRHProject, readRHProject } from "./rhProject";
 import { previewProjectImport } from "./projectTransfer";
 
 describe("RH Laboratory Project and local Proof Explorer handoff", () => {
+  it("saves the workspace pane geometry while preserving its exact mathematical inputs", () => {
+    const base = defaultRHStudy("RH-S09");
+    const workspaceLayout = { count: 4, primary: 2, left: 192, right: 310 };
+    const state = { ...base, sigma: "1/2", t: "141/10", workspaceLayout };
+    expect(readRHProject(exportRHProject(createRHManifest(state)))?.state).toEqual(state);
+    expect(rhStudyRevision(state)).toBe(rhStudyRevision({ ...state, workspaceLayout: undefined }));
+    expect(normalizeRHStudy({ ...state, workspaceLayout: { ...workspaceLayout, count: 3 } })).toBeNull();
+    expect(normalizeRHStudy({ ...state, workspaceLayout: { ...workspaceLayout, right: Infinity } })).toBeNull();
+  });
+
+  it("persists native workspace camera state outside the numerical revision", () => {
+    const base = defaultRHStudy("RH-S09");
+    const state = { ...base, view: "native", surfaceVisible: true,
+      surfaceCamera: { eye: [3, 5, 6], target: [0, 0, 0] } } as const;
+    expect(rhStudyRevision(state)).toBe(rhStudyRevision(base));
+    expect(readRHProject(exportRHProject(createRHManifest(state)))?.state).toEqual(state);
+    expect(normalizeRHStudy({ ...state, surfaceCamera: { eye: [0, 0, 0], target: [0, 0, 0] } })).toBeNull();
+    expect(normalizeRHStudy({ ...state, surfaceCamera: { eye: [3, 5, Infinity], target: [0, 0, 0] } })).toBeNull();
+  });
   it("cold replays a pinned exact study and preserves unrelated Project data", () => {
     const preset = rhLocalPreset("dirichlet-series")!;
     const manifest = createRHManifest({ ...preset.state, sigma: "7/4", t: "3/2", selected: 19, end: 321, view: "full" },

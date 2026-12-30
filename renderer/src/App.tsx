@@ -134,10 +134,10 @@ import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
 import { StudyGallery } from "./studies/StudyGallery";
-import { createGraphComplexLabDocument, createRHManifest, rhExactReal, rhLocalPreset,
+import { createGraphComplexLabDocument, createRHManifest, rhExactReal, rhLocalPreset, validRHContour,
   type RHManifest, type RHStudyResult } from "@math3d/core";
 import { attachRHProject } from "./projects/rhProject";
-import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex, type RHViewerLink } from "./studies/rhHandoff";
+import { rhCurveHandoff, rhCurveSelectedIndex, rhGraphHandoff, rhGraphSelectedIndex, rhGraphSelectionForIndex, type RHViewerLink } from "./studies/rhHandoff";
 import type { RHFieldHandoff } from "./studies/RHFieldExplorer";
 import type { GalleryModule, GalleryStudy } from "./studies/studyGalleryModel";
 import { useMeshFlow, MeshFlowControls, MeshFlowViewer } from "./studies/MeshFlow";
@@ -79177,7 +79177,9 @@ case "mobius":
     return colorModesForSurfaceViewer(surfaceViewerKind, surfaceMeshLabel);
   }, [surfaceViewerKind, surfaceMeshLabel]);
 
+  const [rhWorkspace, setRHWorkspace] = useState(false);
   const statusViewerLabel = useMemo(() => {
+    if (rhWorkspace && mode === "mobius") return "RH Laboratory";
     if (mode === "surfaces") {
       if (datasetKind === "volume") {
         return `${canonicalVolumeObject.identity.label} · Volume r${canonicalVolumeObject.identity.volumeRevision} (${volumeViewMode})`;
@@ -79209,7 +79211,7 @@ case "mobius":
     if (mode === "transform") return "Transform viewer";
     if (mode === "maps") return "Maps viewer";
     return mode;
-  }, [canonicalVolumeObject.identity.label, canonicalVolumeObject.identity.volumeRevision, datasetKind, functionExplorerScene, geometryMode, graph2dDocument, mode, otherComplexMainViewMode, surfaceViewerKind, volumeViewMode]);
+  }, [rhWorkspace, canonicalVolumeObject.identity.label, canonicalVolumeObject.identity.volumeRevision, datasetKind, functionExplorerScene, geometryMode, graph2dDocument, mode, otherComplexMainViewMode, surfaceViewerKind, volumeViewMode]);
   const statusMeshLabel = useMemo(() => {
     if (unifiedSelectedSceneMeshStats) {
       return `${unifiedSelectedSceneMeshStats.vertCount.toLocaleString()} vertices / ${unifiedSelectedSceneMeshStats.triCount.toLocaleString()} faces`;
@@ -83358,6 +83360,15 @@ case "mobius":
   const [studyGallery, setStudyGallery] = useState<GalleryModule | null>(null);
   const [rhInitialManifest, setRHInitialManifest] = useState(() => rhLocalPreset(new URLSearchParams(location.search).get("rhPreset")));
   const [rhStudyOpen, setRHStudyOpen] = useState(!!rhInitialManifest);
+  const resumeRHManifest = (manifest: RHManifest) => {
+    setRHInitialManifest(manifest);
+    const native = !!manifest.state.workspaceLayout;
+    setRHWorkspace(native);
+    setRHStudyOpen(!native);
+    if (native) setMode("mobius");
+  };
+  const [rhContourReturn, setRHContourReturn] = useState<{ id: string; manifest: RHManifest } | null>(null);
+  const [rhContourNotice, setRHContourNotice] = useState("");
   const [rhReturn, setRHReturn] = useState<(RHViewerLink & { manifest: RHManifest }) | null>(null);
   const rhActiveReturn = rhReturn?.viewer === mode && (rhReturn.viewer === "graphs"
     ? rhReturn.bindings.some(binding => binding.id === graph2dDocument.selection.objectId)
@@ -86078,8 +86089,7 @@ case "mobius":
     }
     if (owner) activeNotebookProjectRef.current = owner;
     if (workspace.rhLaboratory) {
-      setRHInitialManifest(workspace.rhLaboratory);
-      setRHStudyOpen(true);
+      resumeRHManifest(workspace.rhLaboratory);
     }
     const firstGraph = graphs.values().next().value;
     if (firstGraph) { graph2dAdapterRef.current = firstGraph; setGraph2dDocument(firstGraph.document()); }
@@ -86504,7 +86514,7 @@ case "mobius":
     showMeshStudy(0);
   } : undefined;
   const rhFieldActive = mode === "graphs" && !!rhField;
-  const hasSavedDocumentViewport = !rhFieldActive &&
+  const hasSavedDocumentViewport = !(rhWorkspace && mode === "mobius") && !rhFieldActive &&
     ((Boolean(additionalActiveId) && !savedSurfaceModuleActive) || (savedMeshActive && !savedMeshModuleView));
   const catenoidJourneyProject = activeNotebookProjectRef.current;
   const catenoidJourneySurfaceActive = Boolean(activeProjectDocumentId && catenoidJourneyProject &&
@@ -89346,6 +89356,37 @@ case "mobius":
     )}
     </>
   );
+  const rhWorkspaceActive = rhWorkspace && mode === "mobius";
+  const rhLaboratoryView = <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
+        <RHStudy workspace={rhWorkspaceActive} id={rhWorkspaceActive ? "RH-S09" : "RH-S01"} initialManifest={rhInitialManifest} close={() => { setRHWorkspace(false); setRHStudyOpen(false); }}
+          saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={(target, result, manifest) => { openRHStudyHandoff(target, result, manifest); setRHWorkspace(false); }}
+          fieldExplorer={delivery => {
+            try { setRHField(scienceJourneyHosts.rhLaboratory(delivery)); }
+            catch (error) { setStudyError((error as Error).message); return; }
+            rhJourneyReturn.current = { mode, kernelHome };
+            setRHWorkspace(false); setRHStudyOpen(false);
+            setKernelHome(null); setMode("graphs");
+          }}
+          contour={delivery => {
+            const expression = delivery.state.field.expression;
+            const branch = /^\s*sqrt\s*\(/.test(expression) ? "sqrt" : /^\s*log\s*\(/.test(expression) ? "log" : "none";
+            const target = createGraphComplexLabDocument({ expression, branch, unitCircle: true });
+            openGraphComplexExplorer(target, "contour");
+            setRHContourReturn({ id: target.identity.id, manifest: delivery.manifest });
+            setRHContourNotice("");
+            setOtherComplexSelectedPoint({ re: rhExactReal(delivery.state.sigma)!.value, im: rhExactReal(delivery.state.t)!.value });
+            setRHWorkspace(false); setRHStudyOpen(false);
+          }}
+          notebook={(source, manifest) => {
+            setRHNotebookProgram(previous => ({ source, id: (previous?.id ?? 0) + 1,
+              returnToStudy: () => { setKernelHome(null); resumeRHManifest(manifest); },
+            }));
+            setRHWorkspace(false); setRHStudyOpen(false);
+            openKernelHome("kernel-lab");
+          }}
+          command={source => { setRHWorkspace(false); setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
+      </React.Suspense>;
+
   return (
     <StudyMeshContext.Provider value={mesh => {
       setGeometryMeshSemanticSelectionLink(null);
@@ -89888,13 +89929,54 @@ case "mobius":
                   </div>
                 </div>
                 {!scientificComputationView && !projectsOpen && !kernelLabOpen && !kernelHome && <>
+                  {mode === "mobius" && rhContourReturn?.id === complexPreviewSession.commands.document().identity.id &&
+                    <button type="button" className="study-launch" onClick={() => {
+                      const saved = rhContourReturn.manifest;
+                      const source = otherComplexFunctionExpr.trim() || complexPreviewSession.commands.document().function.sourceText;
+                      const closed = otherComplexPathMode === "polyline" ? otherComplexPolylineClosed :
+                        otherComplexPathMode !== "freehand" && otherComplexContourAnalysis.closed;
+                      const contour = { source, loops: otherComplexPathZLoops.map(loop => {
+                        const points = loop.map(([re, im]) => ({ re, im }));
+                        if (closed && points.length && (points[0].re !== points.at(-1)!.re || points[0].im !== points.at(-1)!.im))
+                          points.push(points[0]);
+                        return points;
+                      }) };
+                      if (validRHContour(contour)) {
+                        resumeRHManifest(createRHManifest({ ...saved.state, view: saved.state.workspaceLayout ? saved.state.view : "full", contour }, saved.preset, saved.external));
+                        setRHContourReturn(null);
+                      } else setRHContourNotice("Use a supported expression and up to 2,048 contour vertices before returning.");
+                    }}>Inspect contour in RH Laboratory</button>}
+                  {mode === "mobius" && rhContourReturn && rhContourNotice && <span role="alert">{rhContourNotice}</span>}
+                  {rhActiveReturn && <form className="rh-linked-probe" onSubmit={event => {
+                    event.preventDefault();
+                    const input = event.currentTarget.elements.namedItem("rh-n") as HTMLInputElement;
+                    const n = input.valueAsNumber;
+                    if (!Number.isSafeInteger(n)) return;
+                    if (rhActiveReturn.viewer === "graphs") {
+                      const adapter = graph2dAdapterRef.current!;
+                      const selection = rhGraphSelectionForIndex(adapter.document(), rhActiveReturn.bindings, pointTableStore, n);
+                      if (selection) { setGraph2dDocument(adapter.commitSelection(selection)); return; }
+                    } else if (curveImportedSection?.sourceRevision === rhActiveReturn.revision) {
+                      const station = rhActiveReturn.stations.find(item => item.n === n);
+                      if (station && rhCurveSelectedIndex(rhActiveReturn.stations, station.fraction) === n) {
+                        setLinkedCurveProbe(station.fraction, "parameter-slider");
+                        return;
+                      }
+                    }
+                    input.setCustomValidity("This source has no exact row or station for that index.");
+                    input.reportValidity();
+                  }}>
+                    <label>RH n <input key={rhLinkedIndex ?? "unlinked"} name="rh-n" type="number" step={1} min={0}
+                      required defaultValue={rhLinkedIndex ?? ""} style={{ width: "7ch" }}
+                      onInput={event => event.currentTarget.setCustomValidity("")} /></label>
+                    <button type="submit">Select RH index</button>
+                  </form>}
                   {rhActiveReturn && <button type="button" className="study-launch"
                     title={rhLinkedIndex === null ? "The current selection has no exact linked row." : "Return with n = " + rhLinkedIndex}
                     onClick={() => {
                       const saved = rhActiveReturn.manifest;
-                      setRHInitialManifest(rhLinkedIndex === null ? saved :
+                      resumeRHManifest(rhLinkedIndex === null ? saved :
                         createRHManifest({ ...saved.state, selected: rhLinkedIndex }, saved.preset, saved.external));
-                      setRHStudyOpen(true);
                     }}>{rhLinkedIndex === null ? "Restore original RH probe" : "Return to the RH probe"}</button>}
                   {galleryModule && !hasSavedDocumentViewport && !savedMeshModuleActive && !activeGraph2DTarget &&
                     !(galleryModule === "Mesh" && meshFlow.active) && <button type="button" className="study-launch study-gallery-launch"
@@ -91173,10 +91255,14 @@ case "mobius":
               }}
             >
               <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.78 }}>Complex Analysis:</span>
+              <button type="button" style={pill(rhWorkspaceActive)} onClick={() => {
+                setMode("mobius"); setRHWorkspace(true); setRHStudyOpen(false); setRHInitialManifest(null);
+                setAdditionalActiveId(null); setActiveGraph2DTargetId(null); setProjectMiddleContent(null);
+              }}>RH Laboratory</button>
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("other_complex");
                   setOtherComplexMainViewMode("plane");
                   setOtherComplexInspectorTab("branch");
@@ -91194,29 +91280,29 @@ case "mobius":
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("mobius");
                   setMobiusSubTab("map");
                 }}
-                style={pill(mode === "mobius" && functionExplorerScene === "mobius" && mobiusSubTab !== "riemann")}
+                style={pill(!rhWorkspaceActive && mode === "mobius" && functionExplorerScene === "mobius" && mobiusSubTab !== "riemann")}
               >
                 Möbius Lab
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("mobius");
                   setMobiusSubTab("riemann");
                 }}
-                style={pill(mode === "mobius" && functionExplorerScene === "mobius" && mobiusSubTab === "riemann")}
+                style={pill(!rhWorkspaceActive && mode === "mobius" && functionExplorerScene === "mobius" && mobiusSubTab === "riemann")}
               >
                 Riemann Sphere
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("other_complex");
                   setOtherComplexMainViewMode("residue");
                   setOtherComplexInspectorTab("monodromy");
@@ -91229,7 +91315,7 @@ case "mobius":
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("other_complex");
                   setOtherComplexMainViewMode("path");
                   setOtherComplexInspectorTab("branch");
@@ -91243,7 +91329,7 @@ case "mobius":
               <button
                 type="button"
                 onClick={() => {
-                  setMode("mobius");
+                  setRHWorkspace(false); setMode("mobius");
                   setFunctionExplorerScene("other_complex");
                   activateOtherComplexCoveringExample("exp");
                 }}
@@ -91268,7 +91354,7 @@ case "mobius":
           )}
           {mode === "maps" ? (
             <MapsButtons mapId={mapId} onChangeMapId={setMapId} />
-          ) : mode === "mobius" ? (
+          ) : mode === "mobius" && !rhWorkspaceActive ? (
             <div
               style={{
                 gridColumn: "span 12",
@@ -92506,33 +92592,7 @@ case "mobius":
         source={{ Graph: graph2dDocument.metadata.title, Curves: activeCanonicalCurveDefinition.identity.label,
           Mesh: meshDataset?.mesh.label ?? "Open a Mesh preset or dataset to start",
           Geometry: geometrySelectedSceneObject?.name ?? "Preview a new construction" }} />}
-      {rhStudyOpen && <React.Suspense fallback={<div role="status">Loading RH Laboratory…</div>}>
-        <RHStudy id="RH-S01" initialManifest={rhInitialManifest} close={() => setRHStudyOpen(false)}
-          saveProject={saveRHProject} canAttach={!!activeNotebookProjectRef.current} handoff={openRHStudyHandoff}
-          fieldExplorer={delivery => {
-            try { setRHField(scienceJourneyHosts.rhLaboratory(delivery)); }
-            catch (error) { setStudyError((error as Error).message); return; }
-            rhJourneyReturn.current = { mode, kernelHome };
-            setRHStudyOpen(false);
-            setKernelHome(null);
-            setMode("graphs");
-          }}
-          contour={delivery => {
-            const expression = delivery.state.field.expression;
-            const branch = /^\s*sqrt\s*\(/.test(expression) ? "sqrt" : /^\s*log\s*\(/.test(expression) ? "log" : "none";
-            openGraphComplexExplorer(createGraphComplexLabDocument({ expression, branch, unitCircle: true }), "contour");
-            setOtherComplexSelectedPoint({ re: rhExactReal(delivery.state.sigma)!.value, im: rhExactReal(delivery.state.t)!.value });
-            setRHStudyOpen(false);
-          }}
-          notebook={(source, manifest) => {
-            setRHNotebookProgram(previous => ({ source, id: (previous?.id ?? 0) + 1,
-              returnToStudy: () => { setKernelHome(null); setRHInitialManifest(manifest); setRHStudyOpen(true); },
-            }));
-            setRHStudyOpen(false);
-            openKernelHome("kernel-lab");
-          }}
-          command={source => { setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
-      </React.Suspense>}
+      {rhStudyOpen && !rhWorkspaceActive && rhLaboratoryView}
       {moduleStudy && <BrowseStudies.Provider value={() => {
         if (moduleStudy === "Curves") commitGuidedCurveProbe();
         setStudyGallery(moduleStudy); setModuleStudy(null);
@@ -92788,7 +92848,7 @@ case "mobius":
           source={fraction => { finishSweep(); setLinkedCurveProbe(fraction, "plot"); setCurveWorkspaceTab("analysis"); }} />}
         {fullStudy&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
           error:studyError||studyDraft?.error||"",faces:surfaceMeshData?surfaceMeshTriangleCount(surfaceMeshData):0}}/>}
-        {!rhFieldActive && additionalActiveId && !savedSurfaceModuleActive ? null : !rhFieldActive && activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
+        {rhWorkspaceActive ? rhLaboratoryView : !rhFieldActive && additionalActiveId && !savedSurfaceModuleActive ? null : !rhFieldActive && activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
           promotion={activeGraph2DTarget} source={graph2dDocument}
           onEdit={acceptGraph2DPromotion} onClose={() => setActiveGraph2DTargetId(null)}
           onRegenerate={(action) => regenerateGraph2DTarget(activeGraph2DTarget.document.identity.id, action)}
@@ -101003,9 +101063,8 @@ case "mobius":
             {rhField && <div className="rh-journey-field">
               <React.Suspense fallback={<div role="status">Loading sampled field…</div>}>
                 <RHJourneyField delivery={rhField} close={closeRHField} returnToStudy={state => {
-                  setRHInitialManifest(createRHManifest(state, rhField.manifest.preset, rhField.manifest.external));
                   closeRHField();
-                  setRHStudyOpen(true);
+                  resumeRHManifest(createRHManifest(state, rhField.manifest.preset, rhField.manifest.external));
                 }} />
               </React.Suspense>
             </div>}

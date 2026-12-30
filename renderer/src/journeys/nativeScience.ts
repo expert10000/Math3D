@@ -1,8 +1,8 @@
 import {
-  defaultVectorField3DWorkspace, fieldExplorerWorkflow, normalizeComplexAnalysisDocument,
-  normalizeVectorField3DDocument, resolveFieldExplorerBaseline, reviseVectorField3DWorkspace,
+  normalizeComplexAnalysisDocument,
+  normalizeVectorField3DDocument,
   readRHManifest, rhStudyRevision, structuralHash, type ComplexAnalysisDocument, type ComplexPoint, type DocumentIdentity,
-  type Math3DProject, type VectorField3DDocument, type VectorField3DWorkspace,
+  type Math3DProject, type VectorField3DDocument,
 } from "@math3d/core";
 import type { RHFieldHandoff } from "../studies/RHFieldExplorer";
 
@@ -65,24 +65,7 @@ export function scienceActivation<D, P, V>(adapter: ScienceAdapter<D, P, V>,
   };
 }
 
-type FieldPick = Pick<VectorField3DWorkspace, "selectedLayer" | "probe">;
-export const fieldExplorerAdapter: ScienceAdapter<VectorField3DDocument, FieldPick, VectorField3DDocument> = {
-  key(document, project) {
-    const checked = normalizeVectorField3DDocument(document);
-    if (!checked.ok) throw Error(checked.errors.join(" "));
-    const explorer = fieldExplorerWorkflow(checked.value);
-    const baseline = resolveFieldExplorerBaseline(project, checked.value);
-    if (explorer.comparisonVisible && !baseline) throw Error("Resolve the pinned Field Explorer baseline first.");
-    return structuralHash({ project: project?.identity.id ?? null, document: checked.value, baseline: baseline?.identity ?? null });
-  },
-  prepare(document, pick) {
-    const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
-    return reviseVectorField3DWorkspace(document, {
-      ...workspace, selectedLayer: pick.selectedLayer, probe: pick.probe,
-      explorer: { ...fieldExplorerWorkflow(document), inspectorSection: "probe" },
-    });
-  },
-};
+export { fieldJourneyAdapter as fieldExplorerAdapter } from "../vectorfield3d/fieldJourneyAdapter";
 
 type ComplexPick = { point: ComplexPoint; sheet: number; contourId?: string };
 type ComplexPlan = ComplexPick & { source: DocumentIdentity; policy: ComplexAnalysisDocument["branchPolicy"] };

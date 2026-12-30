@@ -1,14 +1,20 @@
 import { useEffect, useRef } from "react";
-import type { Complex, RHDomainGrid, RHFieldSettings, RHRootCandidate } from "@math3d/core";
+import {
+  rhExactReal, rhMidpointDeviation, type Complex, type RHCandidateSource, type RHContour,
+  type RHDomainGrid, type RHFieldSettings, type RHRootCandidate,
+} from "@math3d/core";
 import { complexMapPhaseColor } from "../math/complexMapPresentation";
 import { readout } from "./ProfilePlot";
 
 type Props = {
   grid: RHDomainGrid; settings: RHFieldSettings; point: Complex; strip: boolean; pick: (point: Complex) => void;
   candidates?: readonly RHRootCandidate[];
+  contour?: RHContour;
+  external?: RHCandidateSource;
+  pickExternal?: (re: string, im: string) => void;
 };
 
-export function RHDomainPlot({ grid, settings, point, strip, pick, candidates }: Props) {
+export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { size, minRe, maxRe, minIm, maxIm } = grid.region;
   const column = (re: number) => (re - minRe) / (maxRe - minRe) * (size - 1);
@@ -44,6 +50,7 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates }:
     pick(grid.cells[clipped(y) * size + clipped(x)].coordinate);
   }
   const x = column(point.re), y = row(point.im);
+  const details = grid.refined?.map(cell => ({ cell, deviation: rhMidpointDeviation(grid, cell) })) ?? [];
   return <figure className="rh-domain">
     <figcaption>{strip ? "Critical-strip domain" : "Complex input domain"} · {size} × {size} · {grid.masked} masked</figcaption>
     <div className="rh-domain-image">
@@ -63,12 +70,27 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates }:
         {settings.overlays && strip && [0, .5, 1].filter(re => re >= minRe && re <= maxRe).map(re =>
           <path key={re} d={`M${column(re)},0V${size - 1}`} stroke="white" opacity={re === .5 ? 1 : .65}
             strokeWidth={re === .5 ? .32 : .15} />)}
-        {grid.refined?.map(cell => <circle key={cell.index} cx={column(cell.coordinate.re)} cy={row(cell.coordinate.im)}
-          r=".14" fill={cell.sample.status === "ok" ? "white" : "#12131a"} opacity=".75" />)}
+        {contour?.loops.map((loop, index) => <polyline key={index}
+          points={loop.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
+          fill="none" stroke="#fbbf24" strokeWidth=".2" />)}
+        {details.map(({ cell, deviation }) => <circle key={cell.index} cx={column(cell.coordinate.re)} cy={row(cell.coordinate.im)}
+          r={deviation === null ? .22 : .17 + .17 * Math.tanh(deviation)}
+          className="rh-domain-marker" onClick={() => pick(cell.coordinate)}
+          fill={deviation === null ? "#111827" : "#fbbf24"} stroke="#111827" strokeWidth=".06">
+          <title>{deviation === null ? "Midpoint deviation unavailable" : "Midpoint deviation " + readout(deviation, 8)}</title>
+        </circle>)}
         {candidates?.map(candidate => candidate.t === null ? null :
           <circle key={candidate.t} cx={column(.5)} cy={row(candidate.t)} r={size / 58} fill="#ffd12e"
             stroke="#29200b" strokeWidth=".2" className="rh-domain-marker"
             onClick={() => pick({ re: .5, im: candidate.t! })} />)}
+        {external?.rows.map(candidate => {
+          const cx = column(rhExactReal(candidate.re)!.value), cy = row(rhExactReal(candidate.im)!.value);
+          if (cx < 0 || cx > size - 1 || cy < 0 || cy > size - 1) return null;
+          const r = size / 65;
+          return <path key={candidate.id} d={`M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}L${cx - r},${cy}Z`}
+            fill="#f3e8ff" stroke="#581c87" strokeWidth=".2" className="rh-domain-marker"
+            onClick={() => pickExternal?.(candidate.re, candidate.im)}><title>{candidate.id}</title></path>;
+        })}
         {settings.slice === "vertical"
           ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />
           : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />}
@@ -80,7 +102,9 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates }:
     <small>{settings.mode === "phase"
       ? "Phase hue runs from red at 0 to cyan at ±π. Brightness bands mark log magnitude. Gray marks tiny values or masked cells."
       : "Blue indicates negative values, red positive values, and gray unavailable samples."} White marks sampled poles and dark cells mark sampled cuts.</small>
-    {!!grid.refined?.length && <small>Small dots show additional samples in cells flagged for variation.</small>}
+    {details.length > 0 && <small>Dots show sampled midpoints. Larger amber dots indicate larger observed differences from bilinear interpolation.
+      Dark dots have a masked sample or corner. {grid.unresolvedRefinements ?? 0} flagged cells exceeded the refinement budget.</small>}
     {!!candidates?.length && <small>Yellow markers are numerical Hardy Z candidates on Re(s) = ½.</small>}
+    {external && <small>Purple diamonds mark imported candidate coordinates within this viewport.</small>}
   </figure>;
 }

@@ -10,10 +10,12 @@ export type RHProofExplorerReference = Readonly<{
   chapterId: string;
   leanSource: SourceFile;
   chapterCertificate: SourceFile;
+  declaration?: Readonly<{ name: string; axiomsA: readonly string[]; axiomsO: readonly string[] }>;
   checksum: string;
 }>;
 
 const digest = /^[a-f0-9]{64}$/;
+const leanName = /^[A-Za-z_][A-Za-z0-9_'.]{0,255}$/;
 const hash = (value: unknown) => sha256Checksum(new TextEncoder().encode(canonicalJsonStringify(value)));
 const file = (value: SourceFile, suffix: string): boolean => !!value &&
   Object.keys(value).sort().join("|") === "path|sha256" &&
@@ -22,8 +24,15 @@ const file = (value: SourceFile, suffix: string): boolean => !!value &&
   typeof value.sha256 === "string" && digest.test(value.sha256);
 
 function validBody(reference: Omit<RHProofExplorerReference, "checksum">): boolean {
+  const declaration = reference.declaration;
+  const axioms = (value: readonly string[]) => Array.isArray(value) && value.length <= 64 &&
+    value.every((name, index) => typeof name === "string" && leanName.test(name) &&
+      (index === 0 || value[index - 1] < name));
   return Object.keys(reference).sort().join("|") ===
-    "chapterCertificate|chapterId|format|leanSource|repository|revision|version|volume" &&
+    ("chapterCertificate|chapterId|" + (declaration ? "declaration|" : "") + "format|leanSource|repository|revision|version|volume") &&
+    (!declaration || (Object.keys(declaration).sort().join("|") === "axiomsA|axiomsO|name" &&
+      typeof declaration.name === "string" && leanName.test(declaration.name) &&
+      axioms(declaration.axiomsA) && axioms(declaration.axiomsO))) &&
     reference.format === "math3d.rh-proof-explorer-reference" && reference.version === 1 &&
     typeof reference.repository === "string" && /^[A-Za-z0-9_-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(reference.repository) &&
     !reference.repository.endsWith("/.") && !reference.repository.endsWith("/..") &&

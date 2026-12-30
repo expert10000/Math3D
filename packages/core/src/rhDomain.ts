@@ -140,6 +140,22 @@ export function rhCompareDomainGrids(left: RHDomainGrid, right: RHDomainGrid): r
   });
 }
 
+/** Observable midpoint deviation from the bilinear interpolation of its four
+ * source corners. A masked corner or midpoint makes the diagnostic unavailable. */
+export function rhMidpointDeviation(grid: RHDomainGrid, midpoint: RHDomainCell) {
+  const i = midpoint.index, n = grid.region.size;
+  const corners = [i, i + 1, i + n, i + n + 1].map(index => grid.cells[index]?.sample);
+  if (midpoint.sample.status !== "ok" || corners.some(sample => sample?.status !== "ok")) return null;
+  let re = 0, im = 0;
+  for (const sample of corners) {
+    if (sample?.status !== "ok") return null;
+    re += sample.value.re / 4;
+    im += sample.value.im / 4;
+  }
+  const deviation = Math.hypot(midpoint.sample.value.re - re, midpoint.sample.value.im - im);
+  return Number.isFinite(deviation) ? deviation : null;
+}
+
 export function rhZetaPointKind(point: Complex) {
   if (!isFiniteC(point)) return "invalid";
   if (point.re === 1 && point.im === 0) return "pole";
