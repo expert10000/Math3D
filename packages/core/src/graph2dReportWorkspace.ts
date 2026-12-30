@@ -158,13 +158,15 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
       const analysis = analyzeGraph2DAreaBetweenFunctions({ ...common, secondObjectId: second.id, thirdObjectId: third?.id, requested, interval: overlap });
       const shortLabel = (label: string) => label.length > 140 ? `${label.slice(0, 139)}…` : label;
       const pair=analysis.comparison;
-      if (third?.kind === "explicit-cartesian") {
+      if ("envelopeChanges" in pair && third?.kind === "explicit-cartesian") {
         result.warnings.push(`Third source ${describeSource(third)}`,
           `Sampled envelope changes (up to 64) · ${pair.envelopeChanges?.map(change => `[${change.min}, ${change.max}]`).join(", ") || "none resolved"}`);
         result.label = `Envelope area · ${[object, second, third].map(source => shortLabel(source.label)).join(", ")}`;
       } else {
         result.warnings.push("Signed first minus second = "+(pair.signed??"unresolved")+" · estimated error "+(pair.signedError??"unavailable"),
-          `Sampled branch observations · ${pair.branches?.observations.length ?? 0}${pair.branches?.truncated ? " (truncated)" : ""}.`);
+          ...("branches" in pair && pair.branches ? [
+            `Sampled branch observations · ${pair.branches.observations.length}${pair.branches.truncated ? " (truncated)" : ""}.`,
+          ] : []));
         result.label = `Area between functions · ${shortLabel(object.label)} and ${shortLabel(second.label)}`;
       }
       result.status = analysis.status;

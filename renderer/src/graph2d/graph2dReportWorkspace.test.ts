@@ -50,7 +50,9 @@ describe("Graph Report workspace", () => {
     if (inspector.mode !== "region" || !inspector.pair) throw Error();
     expect(inspector.pair.value).toBe(area.rows[0][0]);
     expect(inspector.pair.comparison.unresolved).toEqual([]);
-    for (const x of [-.5, 0, .5]) expect(inspector.pair.comparison.envelopeChanges?.some(b => b.min <= x && x <= b.max)).toBe(true);
+    const compared = inspector.pair.comparison;
+    if (!("envelopeChanges" in compared)) throw Error("Missing envelope observations");
+    for (const x of [-.5, 0, .5]) expect(compared.envelopeChanges?.some(b => b.min <= x && x <= b.max)).toBe(true);
     const report = { ...snapshot(), source: document.identity, settings: options,
       plan: { scope: "selected" as const, objectIds: [first.id], operations: ["area-between" as const] },
       results: [area], layout: { ...snapshot().layout, resultIds: [area.id] } };

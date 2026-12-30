@@ -141,12 +141,13 @@ function RangeResults({ result, domain, onFocus, measureBranch }: {
     if(result.pair){
       const {comparison:c,value,errorEstimate,evaluations,diagnostics}=result.pair;
       const areaUnit = c.xUnit && c.yUnit ? ` ${c.xUnit} · ${c.yUnit}` : "";
+      const envelope = "thirdObjectId" in c;
       return <div aria-live="polite">
         <p>Requested {c.requested.min} to {c.requested.max} · common domain {c.includeMin?"[":"("}{min}, {max}{c.includeMax?"]":")"}</p>
-        {!c.thirdObjectId && <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>}
-        <p>{c.thirdObjectId ? "Envelope area" : "Absolute area"} {number(value)} ± {error(errorEstimate)}{areaUnit}</p>
+        {!envelope && <p>Signed first − second {number(c.signed)} ± {error(c.signedError)}</p>}
+        <p>{envelope ? "Envelope area" : "Absolute area"} {number(value)} ± {error(errorEstimate)}{areaUnit}</p>
         {c.sides && <p>Area with first above {number(c.sides.firstAbove)} · second above {number(c.sides.secondAbove)} · estimated error ± {error(c.sides.errorEstimate)}</p>}
-        {c.thirdObjectId ? <details><summary>Sampled envelope changes</summary>
+        {envelope ? <details><summary>Sampled envelope changes</summary>
           {c.envelopeChanges?.length ? c.envelopeChanges.map(change => <p key={change.min}>
             Bound changes between {number(change.min)} and {number(change.max)}.
           </p>) : <p>No bound changes resolved.</p>}</details> : <details><summary>Sampled branches and contacts</summary>
