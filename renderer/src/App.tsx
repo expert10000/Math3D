@@ -128,7 +128,7 @@ import { restoreCopyHistory, saveCopyHistory, SAVE_STUDY_COPY } from "./studies/
 import { linkedProfileScene, matchesProfileSource, selectedProfile, selectLinkedTubeStation, type HistoricalStudyProfile, type LinkedProfile, type LinkedProfileEvidence } from "./studies/studyProfile";
 import { resolveTubeProfile } from "./studies/tubeProfileSource";
 import { curveProfileSource, resolveCurveStudySource } from "./studies/curveProfileSource";
-import { transferGraphStudy } from "./studies/graphStudyTransfer";
+import { openCalculusScene, transferGraphStudy } from "./studies/graphStudyTransfer";
 import { ProfileReturn } from "./studies/ProfilePlot";
 import "./studies/studyDialog.css";
 import { BrowseStudies, type StudyModule } from "./studies/StudyDialog";
@@ -92410,6 +92410,7 @@ case "mobius":
           saveStudyGeometry({ ...preview, source: surfaceMeshData.source });
         }} />}
       {moduleStudy === "Graph" && mode === "graphs" && <GraphStudy initialStep={initialStudyStep}
+        openScene={(study, x) => setGraph2dDocument(openCalculusScene(graph2dAdapterRef.current!, study, x))}
         expression={studySelection?.kind === "explicit-cartesian" ? studySelection.expression.source : undefined}
         transfer={(action, target) => {
           const adapter = graph2dAdapterRef.current!;

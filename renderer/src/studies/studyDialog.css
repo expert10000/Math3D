@@ -159,3 +159,4 @@
 @media (prefers-color-scheme:dark) {
   .module-study { color-scheme:dark; --ink:#e6f2ff; --muted:#b9cce1; --line:#37516a; --paper:#142738; --wash:#1c3548; --accent:#85dfd1; }
 }
+.calculus-native-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .4rem .7rem; }

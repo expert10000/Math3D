@@ -39,13 +39,15 @@ function limitText(limit: Graph2DFunctionPointInspection["left"]) {
   return limit.status.replaceAll("-", " ");
 }
 
-export function GraphStudy({ expression, commit, transfer, close, initialStep = 0 }: {
+export function GraphStudy({ expression, commit, openScene, transfer, close, initialStep = 0 }: {
+  openScene: (study: Extract<GraphStudyResult, { kind: "function" }>, x: number) => void;
   transfer: (action: Graph2DAuthoringAction, target: "Geometry" | "Curves") => void;
   initialStep?: number;
   expression?: string; commit: (action: Graph2DAuthoringAction) => void; close: () => void;
 }) {
   const [ordinaryStep, setStep] = useState(initialStep);
   const [lesson, setLesson] = useState<number | null>(null);
+  const [inspecting, setInspecting] = useState(false);
   const comparison = lesson === 3;
   const step = lesson === null ? ordinaryStep : lesson < 2 ? 0 : 1;
   const [selectedModel, choose] = useState<FunctionExample>(expression ? "custom" : "cubic");
@@ -119,6 +121,11 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
       ...(fn && { tolerance: { absolute: request.tolerance } }),
     };
   } : undefined;
+  if (inspecting && lesson !== null) return <nav className="calculus-native-tools" aria-label="Calculus Journey">
+    <strong>{calculus.steps[lesson].label}</strong>
+    <button type="button" autoFocus onClick={() => setInspecting(false)}>Return to study</button>
+    <button type="button" onClick={close}>Finish Journey</button>
+  </nav>;
   return <StudyDialog module="Graph" title={lesson === null ? "Functions and dynamics" : "Calculus Journey"}
     steps={lesson === null ? steps : calculus.steps.map(s => s.label)}
     index={lesson ?? step} change={lesson === null ? setStep : setLesson}
@@ -127,6 +134,10 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
         if (lesson === null) { setLesson(0); pickPole(0); setPoleLower(-2); setPoleUpper(2); }
         else setLesson(null);
       }}>{lesson === null ? "Start calculus Journey" : "Return to Graph study"}</button>
+      {lesson !== null && <button type="button" disabled={!fn} onClick={() => {
+        if (!fn) return;
+        try { openScene(fn, x); setInspecting(true); } catch (reason) { setError((reason as Error).message); }
+      }}>Add function and inspect in Graph</button>}
       {dynamic ? <>
         <label>System<select value={model} onChange={e => dynamics(e.target.value as typeof model)}>
           <option value="decay">Exponential decay</option><option value="spiral">Planar rotation</option>

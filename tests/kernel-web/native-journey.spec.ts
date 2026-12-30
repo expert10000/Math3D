@@ -42,6 +42,18 @@ test("Body analysis uses the live Mesh adapter, forks and resumes in a saved Geo
   await expect.poll(() => viewport.locator("canvas").first().evaluate(node =>
     Math.min(node.clientWidth, node.clientHeight))).toBeGreaterThan(140);
   await expect(viewport.getByTestId("surface-viewer-canvas-host").first()).toHaveAttribute("data-rendered-mesh-count", "1");
+  const originalSize = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 700 });
+  const compactCanvas = viewport.locator("canvas").first();
+  await compactCanvas.scrollIntoViewIfNeeded();
+  await expect(compactCanvas).toBeInViewport();
+  await expect.poll(() => compactCanvas.evaluate(node => Math.min(node.clientWidth, node.clientHeight))).toBeGreaterThan(100);
+  await button("Native").focus();
+  await page.keyboard.press("Enter");
+  await expect(button("Native")).toHaveAttribute("aria-pressed", "true");
+  await expect(viewport).toHaveAttribute("data-study-face", "0");
+  await button("Split").click();
+  await page.setViewportSize(originalSize);
   await flow.locator("aside").evaluate(node => node.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath("split.png") });
   await button("Open angles in Graph").click();
@@ -132,6 +144,16 @@ test("Calculus Journey compares a pole without replacing the working model", asy
   await expect(study).toContainText(/Signed integral0/);
   await study.getByLabel("Integrate |f|").check();
   await expect(study.getByText("Absolute area", { exact: true })).toBeVisible();
+  await study.getByRole("button", { name: "Add function and inspect in Graph" }).click();
+  await expect(study).toHaveCount(0);
+  const tools = page.getByRole("navigation", { name: "Calculus Journey" });
+  await expect(tools).toContainText("Integral");
+  const nativePlot = page.getByTestId("main-viewer").getByTestId("graph2d-plot");
+  await expect(nativePlot).toBeInViewport();
+  await expect(nativePlot.locator(".graph2d-probe-selected")).toBeVisible();
+  await tools.getByRole("button", { name: "Return to study" }).click();
+  await expect(study.getByLabel("Probe x value")).toHaveValue("1");
+  await expect(study.getByLabel("Integrate |f|")).toBeChecked();
   await next.click();
   await expect(study).toContainText("Integral unresolved");
   await page.screenshot({ path: info.outputPath("pole.png") });
