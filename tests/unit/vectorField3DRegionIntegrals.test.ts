@@ -100,4 +100,29 @@ describe("GF-11 and GF-12 oriented region integrals", () => {
     expect(analyzeVectorField3DTheorem(document, outside, "divergence", 6).state)
       .toBe("inconclusive");
   });
+
+  it("compares boundary and interior on each resolution and withholds masked convergence", () => {
+    const cubic = source(changeSource(load(), ["x^3", "0", "0"]));
+    const geometry = { kind: "oriented-box-region", bounds: [[0, 1], [0, 1], [0, 1]],
+      normal: "outward" } as const;
+    const box = createOrientedRegionSelection(cubic, geometry, "resolution");
+    const result = analyzeVectorField3DTheorem(cubic, box, "divergence", 8);
+    // The derivative of x³ is 3x². Its midpoint sum misses 1/(4n²);
+    // the centered difference adds a constant h² on every cell.
+    const h = (cubic.source.axes[0].max - cubic.source.axes[0].min) * 1e-4;
+    expect(result.boundaryValue).toBeCloseTo(1, 10);
+    expect(result.interiorValue).toBeCloseTo(1 - 1 / 256 + h * h, 10);
+    expect(result.coarseResolution).toBe(4);
+    expect(result.coarseResidual).toBeCloseTo(1 / 64 - h * h, 10);
+    expect(result.resolutionSpread).toBeCloseTo(3 / 256, 10);
+
+    const singular = source(changeSource(load(), ["1/(x-0.125)", "0", "0"]));
+    expect(analyzeVectorField3DRegion(singular, box, "surface-flux")).toMatchObject({
+      state: "unavailable", reason: "source-changed", value: null, evaluations: 0,
+    });
+    const masked = createOrientedRegionSelection(singular, geometry, "coarse-mask");
+    expect(analyzeVectorField3DTheorem(singular, masked, "divergence", 8)).toMatchObject({
+      state: "inconclusive", reason: "incomplete-coarse-coverage", resolutionSpread: null, coarseResidual: null,
+    });
+  });
 });
