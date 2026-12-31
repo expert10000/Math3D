@@ -251,7 +251,7 @@ export function useMeshFlow(options: Options) {
       setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
       setViewer(pending.viewer ?? "guided");
-      showDetails(pending.geometryView !== "full" || (pending.journey?.guides?.geometry ?? !!pending.journey?.split.geometry));
+      showDetails(pending.geometryView !== "full" || !pending.journey || (pending.journey.guides?.geometry ?? pending.journey.split.geometry));
       wire(pending.wireframe ?? true);
       pick(pending.face);
       expand(pending.ring);
@@ -536,7 +536,7 @@ export function useMeshFlow(options: Options) {
     resume(false);
     setAnalysisPose(analysisCamera.current);
     setPose(meshCamera.current);
-    showDetails(options.geometryView !== "full" || (run?.guides?.geometry ?? !!run?.split.geometry));
+    showDetails(options.geometryView !== "full" || !run || (run.guides?.geometry ?? run.split.geometry));
     toggle(true);
     if (source) options.back(source.id, geometryCamera.current, options.geometryView);
   }
