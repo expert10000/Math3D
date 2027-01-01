@@ -663,6 +663,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
   </div>;
   const surface = (workspace || showSurface && (step === 0 || state.view !== "guided")) && (real || power || field && fieldGrid || canCompareFamily && result) &&
       <RHSurfaceView landscape={workspace} key={state.id + ":" + viewGeneration} grid={fieldGrid} mode={field?.mode ?? "re"}
+        changeHeight={workspace && field ? mode => fieldOption("mode", mode) : undefined}
         pose={state.surfaceCamera} changePose={pose => set("surfaceCamera", pose)}
         power={power ? { base: { re: rhExactReal(state.a)!.value, im: rhExactReal(state.b)!.value }, branch: state.branch } : undefined}
         dirichlet={canCompareFamily ? result : undefined}
