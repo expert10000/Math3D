@@ -49,7 +49,7 @@ export function rhSampledWinding(contour: RHContour, intervals: number) {
       for (let j = i === 1 ? 0 : 1; j <= intervals; j++) {
         const u = j / intervals;
         const sample = evaluate(j === intervals ? b : C(a.re + (b.re - a.re) * u, a.im + (b.im - a.im) * u));
-        if (sample.status !== "ok" || !(sample.modulus > 1e-12)) return { status: "unresolved" } as const;
+        if (sample.status !== "ok" || sample.phase === null || !(sample.modulus > 1e-12)) return { status: "unresolved" } as const;
         minModulus = Math.min(minModulus, sample.modulus);
         if (previous !== undefined) {
           const delta = sample.phase - previous;

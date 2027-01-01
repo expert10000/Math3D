@@ -24,6 +24,40 @@ export function validRHPrecisionProbe(value: unknown): value is RHPrecisionProbe
 }
 
 type RHCandidateRow = Readonly<{ id: string; re: string; im: string }>;
+type GridCell = { sigma: string; t: string } & ({ status: "pole" } | { status: "ok"; re: string; im: string });
+export type RHPrecisionGrid = {
+  format: "math3d.rh-precision-grid"; version: 1; provider: "mpmath 1.3.0"; evidence: "numerical";
+  size: number; digits: number; bounds: string[]; cells: GridCell[];
+};
+
+export function validRHPrecisionGrid(input: unknown): input is RHPrecisionGrid {
+  if (!input || typeof input !== "object") return false;
+  const g = input as RHPrecisionGrid;
+  if (Object.keys(g).length !== 8 || g.format !== "math3d.rh-precision-grid" || g.version !== 1 ||
+      g.provider !== "mpmath 1.3.0" || g.evidence !== "numerical" || ![24,50,80,120].includes(g.digits) ||
+      !Number.isInteger(g.size) || g.size < 2 || g.size > 17 || !Array.isArray(g.cells) ||
+      g.cells.length !== g.size ** 2 || !Array.isArray(g.bounds) || g.bounds.length !== 4) return false;
+  const [a,b,c,d] = g.bounds.map(v => typeof v === "string" ? rhExactReal(v) : null);
+  if (!a || !b || !c || !d || !(a.value >= -8 && b.value <= 8 && a.value < b.value &&
+      c.value >= -100 && d.value <= 100 && c.value < d.value)) return false;
+  type Rational = NonNullable<ReturnType<typeof rhExactReal>>;
+  const onAxis = (literal: string, start: Rational, end: Rational, index: number) => {
+    const r = typeof literal === "string" && rhExactReal(literal);
+    const i = BigInt(index), n = BigInt(g.size - 1);
+    return r && r.numerator * n * start.denominator * end.denominator === r.denominator *
+      ((n - i) * start.numerator * end.denominator + i * end.numerator * start.denominator);
+  };
+  return g.cells.every((cell, i) => {
+    if (!cell || !onAxis(cell.sigma, a, b, i % g.size) || !onAxis(cell.t, d, c, Math.floor(i / g.size))) return false;
+    const real = rhExactReal(cell.sigma)!, imaginary = rhExactReal(cell.t)!;
+    if (real.numerator === real.denominator && imaginary.numerator === 0n)
+      return cell.status === "pole" && Object.keys(cell).length === 3;
+    return cell.status === "ok" && Object.keys(cell).length === 5 && validRHPrecisionProbe({
+      format: "math3d.rh-precision-probe", version: 1, provider: g.provider, digits: g.digits,
+      sigma: cell.sigma, t: cell.t, re: cell.re, im: cell.im,
+    });
+  });
+}
 export type RHCandidateSource = Readonly<{
   format: "math3d.rh-candidates";
   version: 1;

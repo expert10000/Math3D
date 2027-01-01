@@ -13,11 +13,13 @@ type Props = {
   contour?: RHContour;
   external?: RHCandidateSource;
   pickExternal?: (re: string, im: string) => void;
+  changePhaseContour?: (degrees: number | undefined) => void;
 };
 
-export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal }: Props) {
+export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal, changePhaseContour }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [phaseLevel, setPhaseLevel] = useState("");
+  const [localLevel, setLocalLevel] = useState("");
+  const phaseLevel = changePhaseContour ? String(settings.phaseContour ?? "") : localLevel;
   const phasePath = useMemo(() => phaseLevel && settings.mode === "phase"
     ? rhPhaseContours(grid, Number(phaseLevel) * Math.PI / 180) : "", [grid, phaseLevel, settings.mode]);
   const { size, minRe, maxRe, minIm, maxIm } = grid.region;
@@ -58,7 +60,8 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
   return <figure className="rh-domain">
     <figcaption>{strip ? "Critical-strip domain" : "Complex input domain"} · {size} × {size} · {grid.masked} masked</figcaption>
     {settings.mode === "phase" && <label>Sampled phase contour <select value={phaseLevel}
-      onChange={event => setPhaseLevel(event.target.value)}><option value="">Off</option>
+      onChange={event => changePhaseContour ? changePhaseContour(event.target.value === "" ? undefined : Number(event.target.value))
+        : setLocalLevel(event.target.value)}><option value="">Off</option>
       {[-135,-90,-45,0,45,90,135,180].map(angle => <option key={angle} value={angle}>{angle}°</option>)}
     </select></label>}
     <div className="rh-domain-image">

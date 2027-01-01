@@ -6,7 +6,10 @@ import json
 import re
 import sys
 
-import mpmath as mp
+try:
+    import mpmath as mp
+except ImportError:
+    sys.exit("Local mpmath provider unavailable. Install mpmath 1.3.0 to run this experiment.")
 
 
 def exact(text):
@@ -55,6 +58,8 @@ def grid(bounds, size, digits, cancelled=lambda: False):
                 raise InterruptedError("Grid calculation cancelled.")
             real = left + column * (right - left) / (size - 1)
             cell = {"sigma": str(real), "t": str(imaginary)}
+            if max(len(cell["sigma"]), len(cell["t"])) > 96:
+                raise ValueError("An exact grid coordinate exceeds the workspace limit of 96 characters.")
             if real == 1 and imaginary == 0:
                 cell["status"] = "pole"
             else:

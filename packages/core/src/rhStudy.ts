@@ -11,6 +11,7 @@ import { rhZeroEnclosures, type RHZeroEnclosure } from "./rhZeroEvidence";
 import { validRHSurfaceCamera, type RHSurfaceCamera } from "./rhViewState";
 import { validRHContour, type RHContour } from "./rhContour";
 import { validRHCandidateSource, validRHPrecisionProbe, type RHCandidateSource, type RHPrecisionProbe } from "./rhAdvanced";
+import { validRHPrecisionGrid, type RHPrecisionGrid } from "./rhAdvanced";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -55,6 +56,7 @@ export type RHFieldSettings = Readonly<{
   adaptive?: boolean;
   candidates?: boolean;
   slice?: "horizontal" | "vertical";
+  phaseContour?: number;
 }>;
 export type RHStudyState = Readonly<{
   version: 1;
@@ -78,7 +80,11 @@ export type RHStudyState = Readonly<{
   surfaceCamera?: RHSurfaceCamera;
   contour?: RHContour;
   candidateSource?: RHCandidateSource;
+  comparisonCatalogue?: RHCandidateSource;
+  gramIndex?: number;
+  zeroPairs?: number;
   precisionProbe?: RHPrecisionProbe;
+  precisionGrid?: RHPrecisionGrid;
   familyParameters?: readonly string[];
 }>;
 
@@ -117,7 +123,8 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
   const fieldStudy = s.id === "RH-S08" || s.id === "RH-S09";
   const f = s.field;
   if (fieldStudy && (!f || Object.keys(f).length !== 8 + Number(f.adaptive !== undefined) +
-      Number(f.candidates !== undefined) + Number(f.slice !== undefined) ||
+      Number(f.candidates !== undefined) + Number(f.slice !== undefined) + Number(f.phaseContour !== undefined) ||
+      (f.phaseContour !== undefined && ![-135,-90,-45,0,45,90,135,180].includes(f.phaseContour)) ||
       (f.slice !== undefined && f.slice !== "horizontal" && f.slice !== "vertical") ||
       (f.adaptive !== undefined && typeof f.adaptive !== "boolean") ||
       (f.candidates !== undefined && (s.id !== "RH-S09" || typeof f.candidates !== "boolean")) || typeof f.expression !== "string" ||
@@ -137,12 +144,17 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       (s.surfaceCamera !== undefined && (!supportsSurface || !validRHSurfaceCamera(s.surfaceCamera))) ||
       (s.contour !== undefined && (!fieldStudy || !validRHContour(s.contour))) ||
       (s.candidateSource !== undefined && (s.id !== "RH-S09" || !validRHCandidateSource(s.candidateSource))) ||
+      (s.comparisonCatalogue !== undefined && (!s.candidateSource || !validRHCandidateSource(s.comparisonCatalogue))) ||
+      (s.gramIndex !== undefined && (s.id !== "RH-S10" || !Number.isInteger(s.gramIndex) || s.gramIndex < -1 || s.gramIndex > 70)) ||
+      (s.zeroPairs !== undefined && (s.id !== "RH-S14" || !Number.isInteger(s.zeroPairs) || s.zeroPairs < 0 || s.zeroPairs > 6)) ||
       (s.precisionProbe !== undefined && (!["RH-S07", "RH-S09"].includes(s.id) || !validRHPrecisionProbe(s.precisionProbe))) ||
+      (s.precisionGrid !== undefined && (s.id !== "RH-S09" || !validRHPrecisionGrid(s.precisionGrid))) ||
       (s.familyParameters !== undefined && !validRHFamily(s.id, s.familyParameters)) ||
       Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length +
         Number(s.familyParameters !== undefined) + Number(s.surfaceVisible !== undefined) +
         Number(s.workspaceLayout !== undefined) + Number(s.surfaceCamera !== undefined) + Number(s.contour !== undefined) + Number(s.candidateSource !== undefined) +
-        Number(s.precisionProbe !== undefined) ||
+        Number(s.precisionProbe !== undefined) + Number(s.comparisonCatalogue !== undefined) +
+        Number(s.gramIndex !== undefined) + Number(s.zeroPairs !== undefined) + Number(s.precisionGrid !== undefined) ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
