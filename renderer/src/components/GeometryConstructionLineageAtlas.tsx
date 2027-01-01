@@ -29,6 +29,32 @@ const laneGlyphs: Record<GeometryAtlasNode["lane"], string> = {
   source: "◈", operation: "◇", derived: "◫", analysis: "∑", mesh: "▦",
 };
 const MAP_WIDTH = 1120;
+function DependencyTree({model,root,onSelect}: {model:GeometryAtlasModel;root:GeometryAtlasNode;onSelect:Props["onSelect"]}) {
+  const [expanded,expand]=useState(false);
+  const children=useMemo(()=>{
+    const result=new Map<string,typeof model.edges>();
+    if(expanded) for(const edge of model.edges){
+      const group=result.get(edge.sourceId) ?? [];
+      group.push(edge); result.set(edge.sourceId,group);
+    }
+    return result;
+  },[expanded,model]);
+  const seen=new Set<string>();
+  function branch(node:GeometryAtlasNode):React.ReactNode {
+    seen.add(node.id);
+    return <li key={node.id}><button onClick={()=>onSelect(node)}>{node.label}</button> · {node.status}
+      {node.currentRevision!==undefined && <small> · r{node.currentRevision}</small>}
+      <ul>{children.get(node.id)?.map(edge=>{
+        const next=model.byId.get(edge.targetId);
+        if(!next || seen.size>=100) return null;
+        if(seen.has(next.id)) return <li key={edge.relation+next.id}>{edge.relation} → {next.label} (shared)</li>;
+        return branch(next);
+      })}</ul></li>;
+  }
+  return <details onToggle={e=>expand(e.currentTarget.open)}><summary>Construction dependency tree</summary>
+    {expanded && <div style={{maxHeight:"32vh",overflow:"auto"}}><ul>{branch(root)}</ul>
+      {seen.size>=100 && <small>Showing the first 100 nodes.</small>}</div>}</details>;
+}
 const clampZoom = (value: number) => Math.max(0.2, Math.min(2, Math.round(value * 100) / 100));
 
 export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
@@ -250,6 +276,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
           <button type="button" onClick={onClose} aria-label="Close Atlas">Close</button>
         </div>
       </header>
+      {selected && <DependencyTree model={model} root={selected} onSelect={onSelect}/>}
       <div className="geometry-atlas-toolbar">
         <label className="geometry-atlas-search">Search scene
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
