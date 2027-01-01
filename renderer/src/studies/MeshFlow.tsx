@@ -18,6 +18,8 @@ import { tubeWallProfile, type HistoricalStudyProfile, type LinkedProfile } from
 import { ProfilePlot } from "./ProfilePlot";
 import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
 import { captureComparisonMesh, readComparisonMesh, type MeshSnapshot, type writeComparisonView } from "./comparisonCheckpoint";
+import { loadRepairArchive, MAX_REPAIR_ARCHIVE_BYTES, recoverRepairArchive, repairArchiveBytes, storeRepairArchive, type RepairArchiveRef } from "./repairArchive";
+import { downloadStudyBlob } from "../projects/studyComparisonExport";
 import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
@@ -96,6 +98,8 @@ export function useMeshFlow(options: Options) {
   const [refreshNote, noteRefresh] = useState("");
   const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
   const [repairSnapshot, setRepairSnapshot] = useState<{before: SurfaceMeshData; encoded?: MeshSnapshot; revision: string} | null>(null);
+  const [repairArchive,setRepairArchive]=useState<{ref:RepairArchiveRef; revision:string}|null>(null);
+  const [repairArchiveStatus,setRepairArchiveStatus]=useState("");
   const [comparisonView, saveComparisonView] = useState<ReturnType<typeof writeComparisonView>>();
   useEffect(() => {
     if (stale) showDetails(true);
@@ -124,6 +128,42 @@ export function useMeshFlow(options: Options) {
     [comparison, source, previewId, stale]);
   const repairMeshes = useMemo(() => repairSnapshot && output && repairComparison && repairSnapshot.revision === previewId
     ? {before:repairSnapshot.before,after:output.mesh} : null,[repairSnapshot,output,repairComparison,previewId]);
+  const beforeFingerprint=repairComparison?.previous.previewFingerprint;
+  const beforeFace=repairComparison?.previous.face;
+  useEffect(()=>{
+    if(!repairArchive || repairSnapshot || repairArchive.revision!==previewId || !beforeFingerprint || beforeFace===undefined)return;
+    let active=true;
+    setRepairArchiveStatus("Restoring historical mesh…");
+    loadRepairArchive(repairArchive.ref,beforeFingerprint,beforeFace).then(before=>{
+      if(active){setRepairSnapshot({before,revision:repairArchive.revision});setRepairArchiveStatus("");}
+    },error=>{if(active)setRepairArchiveStatus(error.message);});
+    return ()=>{active=false;};
+  },[repairArchive,repairSnapshot,previewId,beforeFingerprint,beforeFace]);
+  useEffect(()=>{
+    if(!repairSnapshot || repairSnapshot.encoded || repairArchive?.revision===repairSnapshot.revision)return;
+    let active=true;
+    setRepairArchiveStatus("Archiving historical mesh…");
+    Promise.resolve().then(()=>storeRepairArchive(repairArchiveBytes(repairSnapshot.before))).then(ref=>{
+      if(active){setRepairArchive({ref,revision:repairSnapshot.revision});setRepairArchiveStatus("Historical mesh archived.");}
+    },error=>{if(active)setRepairArchiveStatus(error.message);});
+    return ()=>{active=false;};
+  },[repairSnapshot,repairArchive]);
+  const activeRepair = useRef({previewId,beforeFingerprint,beforeFace,repairArchive});
+  activeRepair.current={previewId,beforeFingerprint,beforeFace,repairArchive};
+  async function importRepairArchive(file:File) {
+    const revision=activeRepair.current;
+    if(!revision.previewId || !revision.beforeFingerprint || revision.beforeFace===undefined)return;
+    if(file.size>MAX_REPAIR_ARCHIVE_BYTES){setRepairArchiveStatus("Choose a repair archive under 32 MiB.");return;}
+    try {
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const before=recoverRepairArchive(bytes,revision.beforeFingerprint,revision.beforeFace,revision.repairArchive?.ref);
+      const ref=await storeRepairArchive(bytes);
+      if(activeRepair.current.previewId!==revision.previewId || activeRepair.current.beforeFingerprint!==revision.beforeFingerprint)return;
+      setRepairArchive({ref,revision:revision.previewId});
+      setRepairSnapshot({before,revision:revision.previewId});
+      setRepairArchiveStatus("Historical mesh verified and imported.");
+    }catch(error){setRepairArchiveStatus((error as Error).message);}
+  }
   const replacement = source?.route && stale ? options.replacement(source.id) : undefined;
   const analysis = useMemo(() => {
     if (!analyzing || !output || !source || stale) return null;
@@ -222,6 +262,8 @@ export function useMeshFlow(options: Options) {
   }
   function restore(value: unknown) {
     setRepairSnapshot(null);
+    setRepairArchive(null);
+    setRepairArchiveStatus("");
     saveComparisonView(undefined);
     setJourney(null);
     window.clearTimeout(poseTimer.current);
@@ -261,6 +303,9 @@ export function useMeshFlow(options: Options) {
       checkSource(pending, fresh);
       setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
+      if(pending.repairArchive && pending.repairComparison)setRepairArchive({
+        ref:pending.repairArchive,revision:pending.repairComparison.repaired.previewFingerprint,
+      });
       if (pending.repairComparison && pending.repairBefore) {
         const {previous,repaired} = pending.repairComparison;
         const before = readComparisonMesh(pending.repairBefore,"Before repair",previous.previewFingerprint,previous.face);
@@ -306,6 +351,7 @@ export function useMeshFlow(options: Options) {
             wireframe,
             ...(repairComparison ? { repairComparison } : {}),
             ...(repairMeshes && repairSnapshot?.encoded ? {repairBefore:repairSnapshot.encoded} : {}),
+            ...(repairComparison && repairArchive?.revision===previewId && !repairSnapshot?.encoded ? {repairArchive:repairArchive.ref} : {}),
             ...(comparisonView && revisionKey && comparisonView.revision === revisionKey + "/" + journey?.id ? {comparisonView} : {}),
             ...(output && previewId
               ? {
@@ -347,7 +393,7 @@ export function useMeshFlow(options: Options) {
       viewer,
       wireframe,
       repairComparison,
-      repairMeshes, repairSnapshot, comparisonView, revisionKey, journey?.id,
+      repairMeshes, repairSnapshot, repairArchive, comparisonView, revisionKey, journey?.id,
     ],
   );
   const record = useMemo(() => frame && run ? saveJourney(frame, run) : frame, [frame, run]);
@@ -511,6 +557,8 @@ export function useMeshFlow(options: Options) {
       setComparison(previous && repaired ? { previous, repaired,
         ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
       let snapshot: MeshSnapshot | undefined;
+      setRepairArchive(null);
+      setRepairArchiveStatus("");
       if (previous && repaired && output) {
         try {snapshot=captureComparisonMesh(output.mesh);} catch { /* Still show the live pair. */ }
         setRepairSnapshot({before:output.mesh,encoded:snapshot,revision:repaired.previewFingerprint});
@@ -519,7 +567,7 @@ export function useMeshFlow(options: Options) {
       setSource(next);
       setFields(null);
       resume(false);
-      warn(previous && repaired && !snapshot ? "This historical repair is too large to embed in the Project." : "");
+      warn("");
       fitToBody(null);
       pick(patch);
       expand(ring);
@@ -583,7 +631,14 @@ export function useMeshFlow(options: Options) {
     publishProfile: options.publishProfile,
     openProfileStation: options.openProfileStation,
     repairComparison,
-    repairMeshes, comparisonView, saveComparisonView,
+    repairMeshes, comparisonView, saveComparisonView, importRepairArchive, repairArchiveStatus,
+    exportRepairArchive: () => {
+      if (!repairMeshes) return;
+      try {
+        const bytes=repairArchiveBytes(repairMeshes.before);
+        downloadStudyBlob(new Blob([bytes as Uint8Array<ArrayBuffer>],{type:"application/octet-stream"}),"historical-mesh.math3d-repair");
+      }catch(error){setRepairArchiveStatus((error as Error).message);}
+    },
     revisionKey,
     openLinkedTube,
     draft,

@@ -4,6 +4,7 @@ import { selectionChannel } from "../journeys/liveSelection";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { comparisonModel } from "./comparisonModel";
 import { writeComparisonView, type ComparisonView } from "./comparisonCheckpoint";
+import { useComparisonDisplay } from "../mesh/useComparisonDisplay";
 import type { useMeshFlow } from "./MeshFlow";
 import "./liveComparison.css";
 
@@ -28,9 +29,15 @@ function Comparison({ flow, source, data, output, revision }: {
   const initialPoses = useRef([...poses.current]);
   const linkedRef = useRef(linked);
   linkedRef.current = linked;
+  const sharedPose = useRef<CameraSyncState|null>(saved?.poses[0] ?? null);
+  const displayMotion = useRef<NonNullable<ReturnType<typeof useComparisonDisplay>[number]>["motion"] | undefined>(undefined);
   const receive = useMemo(() => [0,1].map(i => (next: CameraSyncState) => {
     poses.current[i] = next;
-    if (linkedRef.current) sync(next);
+    if (linkedRef.current) {
+      sharedPose.current=next;
+      if(displayMotion.current)displayMotion.current.camera=next;
+      else sync(next);
+    }
   }), []);
   const [notice, message] = useState("");
   const [repairMode, setRepairMode] = useState(saved?.repair ?? false);
@@ -46,6 +53,10 @@ function Comparison({ flow, source, data, output, revision }: {
   const meshes = useMemo(() => (pair && flow.repairMeshes ? [flow.repairMeshes.before,flow.repairMeshes.after] : [source.mesh, output.mesh]).map((mesh,i) => ({
     ...mesh, id: revision + "/" + i, color: i ? 0x16877c : 0x386092, flatShading: true, immutableBuffers:true,
   })), [source, output, revision, pair,flow.repairMeshes]);
+  const displays=useComparisonDisplay(meshes);
+  displayMotion.current=displays.every(Boolean)?displays[0]?.motion:undefined;
+  if(displayMotion.current)displayMotion.current.camera=linked?sharedPose.current:null;
+  const shownMeshes=useMemo(()=>meshes.map((mesh,i)=>({...mesh,comparisonDisplay:displays[i]})),[meshes,displays]);
   const faces = pair ? [pair.previous.face,pair.repaired.face] : [row.parent,row.child];
   const outlines = useMemo(() => meshes.map((mesh,i)=>{
     const face=i ? (pair?.repaired.face ?? row.child) : (pair?.previous.face ?? row.parent);
@@ -72,6 +83,11 @@ function Comparison({ flow, source, data, output, revision }: {
   return <section className="live-comparison" aria-label="Live Mesh comparison">
     <nav aria-label="Comparison controls">
       {flow.repairMeshes && <label><input type="checkbox" checked={repairMode} onChange={e=>setRepairMode(e.target.checked)}/> Compare approved repair stations</label>}
+      {flow.repairMeshes && <button onClick={flow.exportRepairArchive}>Export historical mesh</button>}
+      {flow.repairComparison && !flow.repairMeshes && <label>Import historical mesh
+        <input type="file" accept=".math3d-repair" onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";if(file)void flow.importRepairArchive(file);
+        }}/></label>}
       <label>Layout <select value={layout} onChange={e=>{
         const next=e.target.value as ComparisonView["layout"];
         if (next === "single") lead(1);
@@ -83,7 +99,8 @@ function Comparison({ flow, source, data, output, revision }: {
       <label><input type="checkbox" checked={linked} onChange={e=>link(e.target.checked)}/> Link cameras</label>
       <button onClick={flow.reframe}>Reset cameras</button>
       <button onClick={()=>{
-        const current = linked && camera ? [camera,camera] as ComparisonView["poses"] : [...poses.current] as ComparisonView["poses"];
+        const pose=sharedPose.current;
+        const current = linked && pose ? [pose,pose] as ComparisonView["poses"] : [...poses.current] as ComparisonView["poses"];
         flow.saveComparisonView(writeComparisonView({revision,layout,width,linked,repair:!!pair,poses:current}));
         message("View captured. Save the Project to retain it.");
       }}>Capture Project view</button>
@@ -92,12 +109,13 @@ function Comparison({ flow, source, data, output, revision }: {
       <button onClick={()=>flow.compare(null)}>Return to Journey</button>
     </nav>
     <div className="live-comparison-grid" data-layout={layout} style={{gridTemplateColumns:layout==="single"?"1fr":width+"fr "+(100-width)+"fr"}}>
-    {meshes.map((mesh,i) => (layout!=="single" || i===1) && <article key={i} ref={el=>{panes.current[i]=el;}} onPointerDownCapture={()=>lead(i)} onFocusCapture={()=>lead(i)}>
+    {shownMeshes.map((mesh,i) => (layout!=="single" || i===1) && <article key={i} ref={el=>{panes.current[i]=el;}} onPointerDownCapture={()=>lead(i)} onFocusCapture={()=>lead(i)}>
       <h3>{pair ? (i ? "After repair" : "Before repair") : (i ? "After refinement" : "Before refinement")} · face {faces[i]}</h3>
       <div className="live-scene"><SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={mesh} wireframe
+        meshInteractionQualityMode={mesh.comparisonDisplay?"full":undefined}
         colorMode="solid" inspectEnabled={!pair} overlayPolylineGroups={outlines[i]} showOverlayControls={false} cameraFitCommand={flow.fit}
         preserveInitialFraming={!!initialPoses.current[i]} cameraOverride={initialPoses.current[i]} cameraOverrideToken={1}
-        isCameraLeader={!linked || layout==="single" || leader===i} cameraSync={linked ? camera : null}
+        isCameraLeader={!linked || layout==="single" || leader===i} cameraSync={linked && !displayMotion.current ? camera : null}
         onCameraSync={receive[i]} onViewportDebug={observeCamera[i]} onInspectPick={p=>{if(p.faceIndex!==undefined) select(i ? p.faceIndex : model.firstChild.get(p.faceIndex) ?? -1,"face");}} /></div>
     </article>)}
     {layout==="quad" && pair && <>{[pair.previous,pair.repaired].map(r=><aside key={r.id}><h3>{r.id} · r{r.revision}</h3><p>Station {r.station} · {r.wall} wall · s = {readout(r.distance)} u</p><p>Minimum angle {readout(r.minimumAngle)}°</p><small>{r.previewFingerprint}</small></aside>)}</>}
@@ -107,6 +125,6 @@ function Comparison({ flow, source, data, output, revision }: {
       <p>{source.name} · revision {source.revision} → source triangle {row.parent} → child {row.child}</p>
       <p>Shape quality {readout(row.before)} → {readout(row.after)} · Δ {readout(row.delta)} (dimensionless)</p>
       <small>{source.fingerprint}</small></aside></>}
-    </div><output>{notice}</output>
+    </div><output>{notice || flow.repairArchiveStatus}</output>
   </section>;
 }

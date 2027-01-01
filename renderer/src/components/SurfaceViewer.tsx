@@ -50,6 +50,8 @@ import { debugLog } from "../utils/debugLog";
 import { configureOrbitControlsForTouch, installViewerTouchGestures } from "../utils/viewerTouchGestures";
 import { readFullMeshPreviewBuffer, type FullMeshPreviewBufferPayload } from "../mesh/fullMeshPreviewBufferStore";
 import { acquireViewerRenderer, releaseViewerRenderer, setViewerRendererPixelRatio, setViewerRendererSize } from "./viewerRendererPool";
+import { attachNativeComparison, nativeComparisonOf } from "../mesh/nativeComparisonBuffers";
+import type { ComparisonDisplay } from "../mesh/comparisonDisplayModel";
 import { startViewerAnimationLoop } from "./viewerAnimationLoop";
 import { projectSurfaceSampleValues } from "../math/sampling/projectSurfaceSamples";
 import { reportSamplesAlign, type ReportCurvatureField } from "../surfaceAnalysis/surfaceReportInteraction";
@@ -162,7 +164,7 @@ export type SurfacePerformanceSnapshot = {
   raycastTimeMs: number;
   lastMeshBuildMs: number | null;
   lodLevel: "Performance" | "Balanced" | "Full";
-  bvhStatus: "Off";
+  bvhStatus: "Off" | "Exact";
   gpuMemoryEstimateBytes: number;
   gpuMemoryEstimateLabel: string;
   rendererMemory: {
@@ -247,6 +249,7 @@ type SurfaceMeshOverride = {
   id?: string;
   /** Comparison snapshots own read-only CPU buffers. Each viewer owns its own GPU geometry. */
   immutableBuffers?: boolean;
+  comparisonDisplay?: ComparisonDisplay;
   positions: ArrayLike<number>;
   indices?: ArrayLike<number> | null;
   normals?: ArrayLike<number> | null;
@@ -418,7 +421,8 @@ const buildSurfaceMeshLodBuffers = (
   if (targetTriangles <= 0 || targetTriangles >= fullTriangles) {
     return {
       positions,
-      indices: indicesRaw ? Uint32Array.from(indicesRaw) : null,
+      indices: indicesRaw ? (override.comparisonDisplay && indicesRaw instanceof Uint32Array
+        ? indicesRaw : Uint32Array.from(indicesRaw)) : null,
       normals: normalsRaw ? (normalsRaw instanceof Float32Array ? normalsRaw : Float32Array.from(normalsRaw)) : null,
       uvs: uvsRaw ? (uvsRaw instanceof Float32Array ? uvsRaw : Float32Array.from(uvsRaw)) : null,
       fullTriangleCount: fullTriangles,
@@ -642,7 +646,9 @@ const TAU = Math.PI * 2;
 
 function disposeObject3D(obj: THREE.Object3D) {
   const anyObj = obj as any;
-  if (anyObj.geometry && typeof anyObj.geometry.dispose === "function") {
+  const comparison=nativeComparisonOf(obj);
+  if(comparison)comparison.dispose();
+  else if (anyObj.geometry && typeof anyObj.geometry.dispose === "function") {
     anyObj.geometry.dispose();
   }
   const mat = anyObj.material as THREE.Material | THREE.Material[] | undefined;
@@ -4405,6 +4411,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const vertices = Math.max(0, Math.round(triangles * 3 + lines * 2 + points));
       const gpuBytes = estimateGpuBytes(scene);
       const primaryMeshObjects = countRenderableObjects(surfaceObjRef.current);
+      const comparison=nativeComparisonOf(surfaceObjRef.current);
       perfCb({
         ts: Date.now(),
         fps: perfFrame.fps,
@@ -4417,7 +4424,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         overlayObjects: estimateOverlayCount(),
         raycastTimeMs: raycastPerfRef.current.emaMs,
         lastMeshBuildMs: lastMeshBuildMsRef.current,
-        lodLevel:
+        lodLevel: comparison ? (comparison.active()==="preview"?"Performance":comparison.active()==="balanced"?"Balanced":"Full") :
           canUseMeshInteractionLod && meshRuntimeQualityRef.current !== "accurate"
             ? meshRuntimeQualityRef.current === "interactive-preview"
               ? "Performance"
@@ -4427,7 +4434,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
               : renderQuality === "sharp"
                 ? "Full"
                 : "Balanced",
-        bvhStatus: "Off",
+        bvhStatus: comparison?.display.tree ? "Exact" : "Off",
         gpuMemoryEstimateBytes: gpuBytes,
         gpuMemoryEstimateLabel: formatBytes(gpuBytes),
         rendererMemory: {
@@ -4438,6 +4445,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       });
     };
     const handleControlsChangeDebug = () => {
+      nativeComparisonOf(surfaceObjRef.current)?.moved(performance.now());
       markRenderDirty();
       emitViewportDebugThrottled("controls");
     };
@@ -4447,11 +4455,13 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     controls.addEventListener("change", emitCameraSync);
     emitCameraSync();
     const handleControlsStart = () => {
+      nativeComparisonOf(surfaceObjRef.current)?.begin(performance.now());
       interruptCameraTour();
       if (controls.enableRotate) setViewMode("free");
       beginMeshInteraction();
     };
     const handleControlsEnd = () => {
+      nativeComparisonOf(surfaceObjRef.current)?.end(performance.now());
       endMeshInteraction();
     };
     controls.addEventListener("start", handleControlsStart);
@@ -4652,6 +4662,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (colorMode !== "solid") applyVertexColors(geom, colorMode, colorPalette);
       const mesh = new THREE.Mesh(geom, makeMaterial(override));
       if (override.immutableBuffers) mesh.userData.immutableFrame = override;
+      if (override.comparisonDisplay && geom.index)
+        mesh.userData.comparison=attachNativeComparison(mesh,override.comparisonDisplay,!!(override.wireframe ?? effectiveWireframe));
       const pickPolicy = override.renderableMetadata?.pickPolicy ?? override.pickPolicy ?? "topology";
       if (override.id) {
         (mesh as any).userData.__surfaceMeshOverrideId = override.id;
@@ -5291,6 +5303,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       scene.add(selectionOutline);
     }
     const renderViewport = () => {
+      const comparison=nativeComparisonOf(surfaceObjRef.current);
+      if(comparison)comparison.update(performance.now());
       updateReferenceGrid();
       const view = effectiveViewportCamera();
       if (transformControls.camera !== view) transformControls.camera = view;
@@ -6749,10 +6763,50 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     handleResize();
     emitViewportDebug("init");
 
+    let sharedCamera:CameraSyncState|null|undefined;
     const stopAnimationLoop = startViewerAnimationLoop(() => {
       if (suspendRenderingRef.current) return;
 
       const now = performance.now();
+      const comparison=nativeComparisonOf(surfaceObjRef.current);
+      if(comparison){
+        const display=comparison.display;
+        const peer=display.motion.camera;
+        if(!cameraPublisher.current && peer && peer!==sharedCamera){
+          camera.position.set(peer.position.x,peer.position.y,peer.position.z);
+          camera.up.set(peer.up.x,peer.up.y,peer.up.z);
+          controls.target.set(peer.target.x,peer.target.y,peer.target.z);
+          if(peer.fov!==undefined && peer.fov!==camera.fov){
+            camera.fov=peer.fov;
+            camera.updateProjectionMatrix();
+          }
+          updatePerspectiveCameraClipping(camera,controls.target,radiusRef.current);
+          controls.update();
+          markRenderDirty();
+        }
+        sharedCamera=peer;
+        const tierChanged=comparison.update(now);
+        const motion=display.motion.pointer>0 || now<display.motion.until;
+        if(motion)controls.update();
+        const tier=comparison.active();
+        const ready=display.error?"fallback":display.tree?"true":"preparing";
+        if(mount.dataset.comparisonTier!==tier)mount.dataset.comparisonTier=tier;
+        if(mount.dataset.comparisonReady!==ready)mount.dataset.comparisonReady=ready;
+        const count=(surfaceObjRef.current as THREE.Mesh).geometry.index?.count;
+        if(count!==undefined && Number(mount.dataset.comparisonTriangles)!==count/3)
+          mount.dataset.comparisonTriangles=String(count/3);
+        if(!renderDirty && !tierChanged)return;
+        renderDirty=false;
+        const perf=perfFrameRef.current;
+        const dt=perf.lastFrameAt>0 ? now-perf.lastFrameAt : 0;
+        perf.lastFrameAt=now;
+        perf.frameTimeMs=dt;
+        perf.fps=dt>0?1000/dt:0;
+        lastRenderedAtRef.current=now;
+        renderViewport();
+        emitPerformanceSnapshot();
+        return;
+      }
       const hasContinuousMotion =
         meshInteractionActiveRef.current ||
         cameraTourFrameRef.current != null ||
@@ -7432,6 +7486,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
       const mesh = new THREE.Mesh(geom, makeMaterial(override));
       if (override.immutableBuffers) mesh.userData.immutableFrame = override;
+      if (override.comparisonDisplay && geom.index)
+        mesh.userData.comparison=attachNativeComparison(mesh,override.comparisonDisplay,!!(override.wireframe ?? effectiveWireframe));
       const pickPolicy = override.renderableMetadata?.pickPolicy ?? override.pickPolicy ?? "topology";
       if (override.id) {
         (mesh as any).userData.__surfaceMeshOverrideId = override.id;

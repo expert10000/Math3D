@@ -15,6 +15,9 @@ export function readComparisonMesh(snapshot: MeshSnapshot, label: string, finger
     throw Error("Missing or oversized comparison snapshot.");
   const bytes = Uint8Array.from(atob(snapshot.data), c=>c.charCodeAt(0));
   if (bytes.length > LIMIT || sha256Checksum(bytes) !== snapshot.checksum) throw Error("Comparison buffer changed.");
+  return decodeComparisonMesh(bytes,label,fingerprint,face);
+}
+export function decodeComparisonMesh(bytes: Uint8Array, label: string, fingerprint: string, face: number): SurfaceMeshData {
   const mesh = { ...decodeMeshBuffers(bytes), label, source: {kind:"detachedMesh",fromLabel:label} as const };
   const n = mesh.positions.length / 3, triangles = (mesh.indices?.length ?? n) / 3;
   if (!Number.isInteger(n) || !Number.isInteger(triangles) || !Number.isSafeInteger(face) || face < 0 || face >= triangles ||
