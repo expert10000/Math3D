@@ -10,7 +10,8 @@ import type { VectorField3DDocument } from "./vectorField3DDocument";
 type Vec3 = readonly [number, number, number];
 export type TemporalLyapunovFieldRecipe = Readonly<{ normalAxis: 0 | 1 | 2;
   coordinate: number; resolution: number; startTime: number; endTime: number;
-  perturbation: number; maxSteps: number; method: "fixed-rk4-cauchy-green" }>;
+  perturbation: number; maxSteps: number; method: "fixed-rk4-cauchy-green";
+  direction?: "forward" | "backward" }>;
 export type TemporalLyapunovCell = Readonly<{ seed: Vec3; estimate: number;
   uncertainty: number }>;
 export type TemporalLyapunovFieldStudy = Readonly<{ status: "ready" | "unavailable";
@@ -78,6 +79,7 @@ export async function computeTemporalLyapunovField(project: Math3DProject,
       recipe.startTime < temporal.source.frames[0]!.time ||
       recipe.endTime > temporal.source.frames.at(-1)!.time ||
       recipe.startTime >= recipe.endTime ||
+      recipe.direction !== undefined && recipe.direction !== "forward" && recipe.direction !== "backward" ||
       !Number.isFinite(recipe.perturbation) || recipe.perturbation < span * 1e-5 ||
       recipe.perturbation > span * .01)
     throw new RangeError("FTLE field requires a 2–4 seed grid, 8–128 steps and a bounded physical interval.");
@@ -99,13 +101,15 @@ export async function computeTemporalLyapunovField(project: Math3DProject,
     if (status.status !== "current") throw new TypeError(`FTLE field withheld: ${status.reason}.`);
   };
   let evaluations = 0;
-  const h = (recipe.endTime - recipe.startTime) / recipe.maxSteps;
+  const flowStart = recipe.direction === "backward" ? recipe.endTime : recipe.startTime;
+  const flowEnd = recipe.direction === "backward" ? recipe.startTime : recipe.endTime;
+  const h = (flowEnd - flowStart) / recipe.maxSteps;
   const flow = (seed: Vec3): Vec3 | null => {
     if (!inside(first, seed)) return null;
     let point = seed;
     for (let step = 0; step < recipe.maxSteps; step++) {
       if (options.shouldCancel?.()) throw new Error("FTLE field cancelled.");
-      const t = recipe.startTime + step * h;
+      const t = flowStart + step * h;
       const velocity = (time: number, position: Vec3) => {
         if (!inside(first, position)) return null;
         evaluations++;
@@ -115,7 +119,7 @@ export async function computeTemporalLyapunovField(project: Math3DProject,
       const k1 = velocity(t, point); if (!k1) return null;
       const k2 = velocity(t + h / 2, add(point, k1, h / 2)); if (!k2) return null;
       const k3 = velocity(t + h / 2, add(point, k2, h / 2)); if (!k3) return null;
-      const k4 = velocity(t + h, add(point, k3, h)); if (!k4) return null;
+      const k4 = velocity(step === recipe.maxSteps - 1 ? flowEnd : t + h, add(point, k3, h)); if (!k4) return null;
       point = [0, 1, 2].map(axis => point[axis]! + h *
         (k1[axis]! + 2 * k2[axis]! + 2 * k3[axis]! + k4[axis]!) / 6) as
         unknown as Vec3;
