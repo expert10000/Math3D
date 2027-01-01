@@ -29,7 +29,7 @@ export function SweepSyncControls(props:Props){
   const group=useMemo(()=>{
     try{return raw ? readSweepGroup(raw,props.project,props.definition) : null;}catch{return null;}
   },[raw,props.project,props.definition]);
-  if (group) return <Group key={group.id} group={group} {...props}/>;
+  if (group) return <Group key={group.id + ":" + props.mode} group={group} {...props}/>;
   return raw ? <p role="status">Reopen the group’s source Curve to link this workspace.</p> : null;
 }
 function Group(props:Props & {group:ReturnType<typeof readSweepGroup>}){
@@ -117,7 +117,7 @@ function Group(props:Props & {group:ReturnType<typeof readSweepGroup>}){
     send();
   },[local]);
   const act=(action:()=>void)=>{try{action();}catch(e){setNotice((e as Error).message);}};
-  return <section className="study-profile-return" aria-label="Scientific synchronization group">
+  return <section className="study-profile-return sweep-selection-group" aria-label="Scientific synchronization group">
     <strong>Sweep selection group</strong>
     <label><input type="checkbox" checked={enabled} onChange={e=>{
       const next=e.target.checked;enable(next);

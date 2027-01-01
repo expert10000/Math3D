@@ -21,7 +21,18 @@ export async function inspectSweepSyncGroup(mesh:Page, open:(anchor:Page)=>Promi
   await mesh.getByRole("button",{name:"Create Project selection group"}).click();
   const label="Scientific synchronization group";
   const meshGroup=mesh.getByRole("region",{name:label});
+  const meshFace=meshGroup.getByLabel("Group face");
+  await expect(meshFace).toBeVisible();
   await meshGroup.getByLabel("Link this workspace").check();
+  const expected=await mesh.evaluate(()=>{
+    const project=JSON.parse(localStorage.getItem("math3d.project.v1")!).identity.id;
+    const recipe=localStorage.getItem("math3d.study-sweep-group.v1."+project);
+    if(!recipe)throw Error("Missing saved sweep group.");
+    return JSON.parse(recipe).rows as Array<{parameter:number;face:number}>;
+  });
+  const final=expected.at(-1)!;
+  const middleIndex=Math.floor(expected.length/2);
+  const middle=expected[middleIndex]!;
   const graph=await open(mesh), curves=await open(mesh);
   await setOffline(true);
   try{
@@ -34,19 +45,20 @@ export async function inspectSweepSyncGroup(mesh:Page, open:(anchor:Page)=>Promi
     await curves.getByTestId("study-profile-return").getByRole("button",{name:"Show in Curves"}).click();
     const graphGroup=graph.getByRole("region",{name:label}), curveGroup=curves.getByRole("region",{name:label});
     await graphGroup.getByRole("button",{name:"Plot group stations"}).click();
+    await expect(graph.getByTestId("module-workspace").getByRole("region",{name:label})).toHaveCount(0);
     await graphGroup.getByLabel("Link this workspace").check();
     await curveGroup.getByLabel("Link this workspace").check();
     const rows=graph.getByLabel("Linked study sample"), station=curveGroup.getByLabel("Group station");
     await rows.press("End");
-    await expect.poll(async()=>Number(await station.inputValue())).toBeGreaterThan(0);
-    const final=await station.inputValue();
-    await station.selectOption({index:2});
-    await expect(rows).toHaveValue("1");
-    await expect(meshGroup.getByText(/^Linked t =/)).toBeVisible();
-    await meshGroup.getByLabel("Group face").fill("0");
+    await expect(station).toHaveValue(String(final.parameter));
+    await expect(meshFace).toHaveValue(String(final.face));
+    await station.selectOption(String(middle.parameter));
+    await expect(rows).toHaveValue(String(middleIndex));
+    await expect(meshFace).toHaveValue(String(middle.face));
+    await meshFace.fill("0");
     await meshGroup.getByRole("button",{name:"Share selection"}).click();
     await expect(rows).toHaveValue("0");
-    await expect(station).not.toHaveValue(final);
+    await expect(station).toHaveValue(String(expected[0]!.parameter));
     await mesh.close();
     await setOffline(false);
     const recovered=await open(curves);
@@ -60,7 +72,7 @@ export async function inspectSweepSyncGroup(mesh:Page, open:(anchor:Page)=>Promi
     await restored.getByRole("button",{name:"Open group sweep"}).click();
     await expect(restored.getByLabel("Group face")).toBeVisible();
     await rows.press("End");
-    await expect(station).toHaveValue(final);
-    await expect(restored.getByText(/^Linked t =/)).toBeVisible();
+    await expect(station).toHaveValue(String(final.parameter));
+    await expect(restored.getByLabel("Group face")).toHaveValue(String(final.face));
   }finally{await setOffline(false);}
 }

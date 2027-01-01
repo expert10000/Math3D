@@ -92708,6 +92708,12 @@ case "mobius":
         <LiveCurveLink key={studyProfileLink.hash} mode={mode} link={studyProfileLink} document={graph2dDocument}
           fingerprint={profileCurve.definition.fingerprint} fraction={curveProbeU} moveGraph={commitGraph2DSelection}
           moveCurve={fraction=>setLinkedCurveProbe(fraction,"plot")}/>}
+      {sweepGroupProjectId && (mode==="graphs" || mode==="curves" || (mode==="surfaces" && surfaceViewerKind==="mesh")) &&
+        <SweepSyncControls key={sweepGroupProjectId} project={sweepGroupProjectId} mode={mode==="surfaces"?"mesh":mode}
+          definition={activeCanonicalCurveDefinition} sweepRevision={exactSweep?sweepRun?.route.revision:undefined}
+          face={surfaceMeshTopologyFaceIndex} fraction={curveProbeU} document={graph2dDocument}
+          setFace={setSurfaceMeshTopologyFaceIndex} setFraction={value=>setLinkedCurveProbe(value,"plot")}
+          setGraph={commitGraph2DSelection} openMesh={beginSweep} plot={publishStudyProfile}/>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection} download={downloadTextFile}
@@ -92850,12 +92856,6 @@ case "mobius":
         }}
       >
         {studyError && <p role="alert">{studyError} <button type="button" onClick={() => setStudyError("")}>Dismiss</button></p>}
-        {sweepGroupProjectId && (mode==="graphs" || mode==="curves" || (mode==="surfaces" && surfaceViewerKind==="mesh")) &&
-          <SweepSyncControls key={sweepGroupProjectId} project={sweepGroupProjectId} mode={mode==="surfaces"?"mesh":mode}
-            definition={activeCanonicalCurveDefinition} sweepRevision={exactSweep?sweepRun?.route.revision:undefined}
-            face={surfaceMeshTopologyFaceIndex} fraction={curveProbeU} document={graph2dDocument}
-            setFace={setSurfaceMeshTopologyFaceIndex} setFraction={value=>setLinkedCurveProbe(value,"plot")}
-            setGraph={commitGraph2DSelection} openMesh={beginSweep} plot={publishStudyProfile}/>}
         {inSweep && sweepRun && studyMounted && <SweepJourneyBar route={sweepRun.route} mesh={exactSweep}
           startGroup={sweepGroupProjectId && exactSweep ? rows=>{
             const key=sweepGroupStorageKey(sweepGroupProjectId);
