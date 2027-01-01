@@ -6,7 +6,7 @@ import { createVectorField3DDocument, defaultFieldAdvancedDisplay, integrateVect
 import { fieldStudies } from "./fieldStudies";
 import { packRayVolume, volumePalette } from "./fieldVolumeModel";
 import { extractFieldMultipleSurfaces } from "./fieldMultipleSurfaces";
-import { extractFieldVortexCandidates } from "./fieldVortexCores";
+import { extractFieldVortexCandidates, linkVortexCandidates } from "./fieldVortexCores";
 import { clippedPlaneOutline, residenceInterval, traceAtAge, traceSweep, trajectoryRotation } from "./fieldFlowGeometry";
 import { ftleRidgeCandidates } from "./FieldFtleMap";
 import { calculateFieldEnsemble } from "./fieldEnsemble";
@@ -94,6 +94,7 @@ describe("FEX advanced display references", () => {
     const core = extractFieldVortexCandidates(field("core", ["-y*exp(-x^2-y^2)", "x*exp(-x^2-y^2)", "0"]),
       clip, 2, 5, 1e-3);
     expect(core.candidates).toHaveLength(5);
+    expect(core.traces).toEqual([[0, 1, 2, 3, 4]]);
     for (const candidate of core.candidates) {
       expect(candidate.position.slice(0, 2)).toEqual([0, 0]);
       expect(candidate.q).toBeCloseTo(1, 3);
@@ -104,6 +105,26 @@ describe("FEX advanced display references", () => {
     }));
     expect(ftleRidgeCandidates(cells, .7).map(c => c.cell.seed[0])).toEqual([1, 1, 1]);
     expect(ftleRidgeCandidates(cells, .9)).toEqual([]);
+  });
+
+  it("keeps neighbouring tilted cores separate and breaks links at ties, jumps and missing planes", () => {
+    expect(linkVortexCandidates([
+      [0, 0, 0], [0, 3, 1], [1, 1, 0], [1, 3, 2], [2, 2, 0], [2, 3, 3], [4, 2, 0],
+    ], 1)).toEqual([[0, 2, 4], [1, 3, 5]]);
+    expect(linkVortexCandidates([[0, 1, 1], [1, 0, 1], [1, 2, 1]], 1)).toEqual([]);
+    expect(linkVortexCandidates([[0, 0, 0], [1, 1, 1]], 1)).toEqual([]);
+    expect(linkVortexCandidates([[0, 0, 0], [1, 1, 1]], Math.SQRT2)).toEqual([[0, 1]]);
+  });
+
+  it("finds the guided Gaussian core and withholds traces above a manufactured contrast floor", () => {
+    const study = fieldStudies.find(item => item.id === "gaussian-vortex-core")!;
+    const scan = extractFieldVortexCandidates(study.document, clip, 2, 5, 1e-3);
+    expect(scan.traces).toEqual([[0, 1, 2, 3, 4]]);
+    expect(scan.traces[0]!.map(i => scan.candidates[i]!.position)).toEqual(
+      [-1, -.5, 0, .5, 1].map(z => [0, 0, z]));
+    const reference = study.reference([0, 0, 0]).find(row => row.label === "Q criterion")!;
+    for (const candidate of scan.candidates) expect(candidate.q).toBeCloseTo(reference.value, 3);
+    expect(extractFieldVortexCandidates(study.document, clip, 2, 5, 1).traces).toEqual([]);
   });
 
   it("computes whole-ensemble coverage, spread and reference differences in physical units", () => {
