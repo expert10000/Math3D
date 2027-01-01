@@ -113,6 +113,12 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await testInfo.attach("timeline-resource-sample.json", { contentType: "application/json", path: profile });
     await panel.getByTestId("gf29-run-streakline").click();
     await expect(panel).toContainText("Saved streaklines (1)");
+    const ftle = panel.getByTestId("gf50-ftle-field");
+    await ftle.getByLabel("FTLE grid").selectOption("3");
+    await ftle.getByLabel("FTLE direction").selectOption("backward");
+    await ftle.getByRole("button", { name: "Compute and save bounded FTLE field" }).click();
+    await expect(ftle.getByRole("region", { name: "Finite-time Lyapunov map" })).toContainText("3 × 3 physical samples");
+    await expect(ftle.getByRole("group", { name: "FTLE samples" }).getByRole("button")).toHaveCount(9);
     await explorer.getByTestId("gf07-open-profile-from-explorer").click();
     await expect(explorer).toBeHidden();
     await page.getByTestId("projects-toggle").click();
@@ -145,6 +151,9 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await panel.getByText("Saved pathlines (1)").click();
     await expect(panel).toContainText("unverified");
     await panel.getByTestId("gf25-saved-time-source-select").selectOption(temporal.identity.id);
+    await panel.getByText("Saved finite-time Lyapunov fields", { exact: true }).click();
+    await panel.getByRole("button", { name: "Verify saved FTLE map" }).click();
+    await expect(panel.getByRole("region", { name: "Finite-time Lyapunov map" })).toContainText("3 × 3 physical samples");
     await panel.getByRole("button", { name: "Sample temporal probe and slice" }).click();
     await expect(panel.getByTestId("gf25-sample-result")).toContainText("9 × 9");
     await app.app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () =>
