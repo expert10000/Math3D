@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RH_RECTANGLE_EVIDENCE, rhContourIntegral, rhRectangleContour, type RHContour } from "@math3d/core";
+import { RH_RECTANGLE_EVIDENCE, rhContourIntegral, rhRectangleContour, rhSampledWinding, validRHContour, type RHContour } from "@math3d/core";
 import { readout } from "./ProfilePlot";
 
 export function RHContourInspector({ contour, source, change, inspectBounds }: {
@@ -11,6 +11,8 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
   const [precision, setPrecision] = useState(4);
   const [computed, setComputed] = useState<{ contour: RHContour; result: ReturnType<typeof rhContourIntegral> }>();
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [winding, setWinding] = useState<{ contour: RHContour; intervals: number; value: ReturnType<typeof rhSampledWinding> }>();
   const active = contour ?? rhRectangleContour(source, { re: -1, im: -1 }, { re: 1, im: 1 });
   const result = computed?.contour === contour ? computed?.result : undefined;
   const display = (point: { re: number; im: number } | null) => point
@@ -18,6 +20,19 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
   return <section aria-label="RH Contour Inspector" className="rh-report">
     <h3>Contour Inspector</h3>
     <p>{active.source} · {active.loops.length} paths · {active.loops.reduce((n, loop) => n + loop.length - 1, 0)} segments</p>
+    <button type="button" onClick={() => setDraft(JSON.stringify(active, null, 2))}>Edit contour vertices</button>
+    {draft !== null && <div><label>Contour source and ordered paths
+      <textarea value={draft} rows={8} maxLength={150000} onChange={event => setDraft(event.target.value)} />
+    </label><p>Each vertex has real and imaginary coordinates. Repeat the first vertex to close a path.</p>
+      <button type="button" onClick={() => {
+        try {
+          const next: unknown = JSON.parse(draft);
+          if (!validRHContour(next)) throw Error("Use a supported source and up to eight paths, with at most 2048 vertices and coordinates within ±400.");
+          change(next); setComputed(undefined); setDraft(null); setError("");
+        } catch (failure) { setError((failure as Error).message); }
+      }}>Apply contour</button>
+      <button type="button" onClick={() => { setDraft(null); setError(""); }}>Cancel edit</button>
+    </div>}
     <div className="rh-presets">
       {["z^2", "1/z"].map(expr => <button key={expr} type="button" onClick={() => {
         setError("");
@@ -35,8 +50,19 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
           setComputed({ contour: active, result }); setError("");
         } catch (failure) { setError((failure as Error).message); }
       }}>Estimate contour integral</button>
+      <button type="button" onClick={() => {
+        try {
+          const value = rhSampledWinding(active, precision);
+          if (!contour) change(active);
+          setWinding({ contour: active, intervals: precision, value }); setError("");
+        } catch (failure) { setError((failure as Error).message); }
+      }}>Estimate winding</button>
     </div>
     {error && <p role="alert">{error}</p>}
+    {winding && winding.contour === contour && winding.intervals === precision && <p role="status">
+      {winding.value.status === "approximate" ? `Sampled turns: ${readout(winding.value.turns, 9)}. Largest phase step: ${readout(winding.value.maxStep, 6)} rad. Minimum sampled modulus: ${readout(winding.value.minModulus, 8)}.` : winding.value.status}
+      {" "}The argument principle relates boundary winding to zeros minus poles for a meromorphic function with a regular, nonvanishing boundary. Sampling can miss turns between vertices.
+    </p>}
     {result && <p role="status">{result.closed ? "Closed" : "Open"} contour · {result.status} midpoint integral {display(result.fine)}.
       {" "}Observed discretization difference {readout(result.discrepancy, 8)}.</p>}
     <p>Cauchy's theorem gives zero for a closed contour in a simply connected region where the integrand is holomorphic.

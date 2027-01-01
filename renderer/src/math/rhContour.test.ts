@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   createRHManifest, defaultRHStudy, readRHManifest, RH_RECTANGLE_EVIDENCE,
-  compileRHDomain, rhContourIntegral, rhDomainGrid, rhMidpointDeviation, rhRectangleContour,
+  compileRHDomain, rhContourIntegral, rhDomainGrid, rhMidpointDeviation, rhRectangleContour, rhSampledWinding,
 } from "@math3d/core";
 
 const square = (source: string) => rhRectangleContour(source, { re: -1, im: -1 }, { re: 1, im: 1 });
 
 describe("RH contour estimates and separate Arb evidence", () => {
+  it("observes positive and negative turns and withholds winding on ambiguous samples", () => {
+    for (const [source, expected] of [["z^2", 2], ["1/z", -1]] as const) {
+      const observed = rhSampledWinding(square(source), 8);
+      expect(observed.status).toBe("approximate");
+      if (observed.status === "approximate") expect(observed.turns).toBeCloseTo(expected, 12);
+    }
+    expect(rhSampledWinding(square("z^2"), 1).status).toBe("ambiguous phase step");
+    const throughZero = rhRectangleContour("z", { re: 0, im: 0 }, { re: 1, im: 1 });
+    expect(rhSampledWinding(throughZero, 8).status).toBe("unresolved");
+  });
   it("recovers analytically known integrals and reverses the signed integral", () => {
     const entire = rhContourIntegral(square("z^2"), 16);
     expect(entire).toMatchObject({ status: "approximate", closed: true });

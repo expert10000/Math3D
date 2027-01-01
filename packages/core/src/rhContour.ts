@@ -32,6 +32,39 @@ export function rhRectangleContour(source: string, a: Complex, b: Complex): RHCo
   return { source, loops: [[a, C(b.re, a.im), b, C(a.re, b.im), a]] };
 }
 
+/** Polygonal image of sampled paths. Unobserved turns between samples are possible. */
+export function rhSampledWinding(contour: RHContour, intervals: number) {
+  if (!validRHContour(contour) || !Number.isInteger(intervals) || intervals < 1 || intervals > 64 ||
+      contour.loops.reduce((n, loop) => n + 1 + (loop.length - 1) * intervals, 0) > 16000)
+    throw Error("Invalid contour or winding sample budget.");
+  const evaluate = contour.source === "ζ" ? (z: Complex) => rhZeta(z).sample : compileRHDomain(contour.source);
+  const total = new RHAccumulator();
+  let maxStep = 0, minModulus = Infinity;
+  for (const loop of contour.loops) {
+    const first = loop[0], last = loop[loop.length - 1];
+    if (first.re !== last.re || first.im !== last.im) return { status: "open" } as const;
+    let previous: number | undefined;
+    for (let i = 1; i < loop.length; i++) {
+      const a = loop[i - 1], b = loop[i];
+      for (let j = i === 1 ? 0 : 1; j <= intervals; j++) {
+        const u = j / intervals;
+        const sample = evaluate(j === intervals ? b : C(a.re + (b.re - a.re) * u, a.im + (b.im - a.im) * u));
+        if (sample.status !== "ok" || !(sample.modulus > 1e-12)) return { status: "unresolved" } as const;
+        minModulus = Math.min(minModulus, sample.modulus);
+        if (previous !== undefined) {
+          const delta = sample.phase - previous;
+          const step = Math.atan2(Math.sin(delta), Math.cos(delta));
+          if (Math.abs(step) >= Math.PI - 1e-10) return { status: "ambiguous phase step" } as const;
+          maxStep = Math.max(maxStep, Math.abs(step));
+          total.add(step);
+        }
+        previous = sample.phase;
+      }
+    }
+  }
+  return { status: "approximate", turns: total.value() / (2 * Math.PI), maxStep, minModulus } as const;
+}
+
 /** Composite midpoint estimates and their observed difference.
  * The samples cannot certify analyticity, a winding, or a zero count. */
 export function rhContourIntegral(contour: RHContour, intervals: number) {
