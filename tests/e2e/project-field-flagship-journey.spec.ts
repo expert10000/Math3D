@@ -146,6 +146,8 @@ test("Field Gallery source flows through line, Graph row, exact return, Study, W
     missing.resources = missing.resources.filter((resource: { kind: string }) => resource.kind !== "graph-point-table");
     await projects.getByTestId("project-import-file").setInputFiles({ name: "field-missing-source.json",
       mimeType: "application/json", buffer: Buffer.from(JSON.stringify(missing)) });
-    await expect(projects.getByTestId("project-import-open")).toBeDisabled();
+    const compatibility = page.getByTestId("project-import-preview");
+    await expect(compatibility).toContainText(/graph-point-table.*source input.*missing or unverified/i);
+    await expect(compatibility.getByTestId("project-import-open")).toBeDisabled();
   } finally { await closeSurfaceApp(app); }
 });
