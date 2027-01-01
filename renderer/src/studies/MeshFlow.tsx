@@ -351,7 +351,7 @@ export function useMeshFlow(options: Options) {
             wireframe,
             ...(repairComparison ? { repairComparison } : {}),
             ...(repairMeshes && repairSnapshot?.encoded ? {repairBefore:repairSnapshot.encoded} : {}),
-            ...(repairComparison && repairArchive?.revision===previewId && !repairSnapshot?.encoded ? {repairArchive:repairArchive.ref} : {}),
+            ...(repairComparison && repairArchive && repairArchive.revision===previewId && !repairSnapshot?.encoded ? {repairArchive:repairArchive.ref} : {}),
             ...(comparisonView && revisionKey && comparisonView.revision === revisionKey + "/" + journey?.id ? {comparisonView} : {}),
             ...(output && previewId
               ? {
