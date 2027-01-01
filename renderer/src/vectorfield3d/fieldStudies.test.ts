@@ -68,3 +68,18 @@ it("separates rotation from strain on independently specified unit-gradient fiel
     expect(Math.hypot(...measured.strain.flat())).toBeCloseTo(strain, 9);
   }
 });
+
+it("checks helical transport and crossed-field guiding-center drift at accepted solver times", () => {
+  for (const id of ["helical-vortex", "crossed-drift"]) {
+    const studyCase = study(id);
+    const path = integrateVectorField3DTrajectories(studyCase.document).trajectories[0]!;
+    expect(path.points.length).toBeGreaterThan(2);
+    for (const { time, position } of path.points) {
+      const expected = id === "helical-vortex" ? [Math.cos(2 * time), Math.sin(2 * time), time / 2] : [1, -2 * time, 0];
+      expected.forEach((value, i) => expect(position[i]).toBeCloseTo(value, 5));
+    }
+  }
+  const growth = study("lorenz").reference([1, 2, 3]).find(m => m.label === "Instantaneous squared-radius growth");
+  // d(x²+y²+z²)/dt at (1,2,3) = 2(10 + 2·23 + 3·(-6)).
+  expect(growth?.value).toBe(76);
+});

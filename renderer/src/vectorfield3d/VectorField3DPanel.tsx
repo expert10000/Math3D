@@ -2097,6 +2097,42 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       } }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
+  const clipTools = <section aria-label="Display clipping box" className="vector-field3d-view-controls" data-gf06-section="layer">
+      <h5>Display clipping box</h5>
+      <FieldPlaneControls document={document} view={workspace} change={plane => {
+        const { obliquePlane: previous, ...rest } = workspace;
+        setDocument(reviseVectorField3DWorkspace(document, plane ? { ...rest, obliquePlane: plane } : rest));
+      }} />
+      <p>Hide samples outside these bounds. Field values, probes and saved source data stay unchanged.</p>
+      <div className="vector-field3d-clip-grid">{([0, 1, 2] as const).map(axis =>
+        ([0, 1] as const).map(end => <div key={`${axis}-${end}`}>
+          {document.source.axes[axis].label} {end === 0 ? "min" : "max"} ({document.source.axes[axis].unit})
+          <input type="range" aria-label={`Slide ${document.source.axes[axis].label} ${end ? "max" : "min"} clip face`}
+            min={document.source.axes[axis].min} max={document.source.axes[axis].max}
+            step={(document.source.axes[axis].max - document.source.axes[axis].min) / 200}
+            value={workspace.clipBounds[axis][end]} disabled={busy}
+            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
+          <input type="number" step="any" aria-label={`Clip ${document.source.axes[axis].label} ${end === 0 ? "min" : "max"}`}
+            value={workspace.clipBounds[axis][end]} disabled={busy}
+            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
+        </div>))}</div>
+      {/clip/i.test(error) && <p className="vector-field3d-clip-error">{error}</p>}
+      <button type="button" disabled={busy} onClick={() => {
+        setDocument(current => reviseVectorField3DWorkspace(current,
+          { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)),
+            clipBounds: current.source.axes.map(axis => [axis.min, axis.max]) as
+              unknown as VectorField3DClipBounds }));
+        setIsosurface(null);
+        setError("");
+      }}>Reset clipping</button>
+      <label>3D camera preset <select aria-label="3D camera preset" value={workspace.cameraPreset}
+        disabled={busy} onChange={event => setCameraPreset(event.target.value as VectorField3DCameraPreset)}>
+        <option value="perspective">Perspective</option><option value="xy">Orthographic XY (look along z)</option>
+        <option value="xz">Orthographic XZ (look along y)</option>
+        <option value="yz">Orthographic YZ (look along x)</option>
+      </select></label>
+    </section>;
+
   return createPortal(<div className="scientific-field-explorer" role="region"
     aria-label="Scientific Field Explorer" data-testid="scientific-field-explorer"
     data-layout={workspace.layout} data-workspace-mode={mode} data-field-layer={fieldLayer ?
@@ -2754,41 +2790,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           complexVolumes={linkedRegionComplexVolumes} vectorStatus={linkedVectorStatus}
           scalarStatus={scalarOverlayStatus} complexStatus={complexOverlayStatus} />
       </section>}
-    <section aria-label="Display clipping box" className="vector-field3d-view-controls" data-gf06-section="layer">
-      <h5>Display clipping box</h5>
-      <FieldPlaneControls document={document} view={workspace} change={plane => {
-        const { obliquePlane: previous, ...rest } = workspace;
-        setDocument(reviseVectorField3DWorkspace(document, plane ? { ...rest, obliquePlane: plane } : rest));
-      }} />
-      <p>Hide samples outside these bounds. Field values, probes and saved source data stay unchanged.</p>
-      <div className="vector-field3d-clip-grid">{([0, 1, 2] as const).map(axis =>
-        ([0, 1] as const).map(end => <div key={`${axis}-${end}`}>
-          {document.source.axes[axis].label} {end === 0 ? "min" : "max"} ({document.source.axes[axis].unit})
-          <input type="range" aria-label={`Slide ${document.source.axes[axis].label} ${end ? "max" : "min"} clip face`}
-            min={document.source.axes[axis].min} max={document.source.axes[axis].max}
-            step={(document.source.axes[axis].max - document.source.axes[axis].min) / 200}
-            value={workspace.clipBounds[axis][end]} disabled={busy}
-            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
-          <input type="number" step="any" aria-label={`Clip ${document.source.axes[axis].label} ${end === 0 ? "min" : "max"}`}
-            value={workspace.clipBounds[axis][end]} disabled={busy}
-            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
-        </div>))}</div>
-      {/clip/i.test(error) && <p className="vector-field3d-clip-error">{error}</p>}
-      <button type="button" disabled={busy} onClick={() => {
-        setDocument(current => reviseVectorField3DWorkspace(current,
-          { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)),
-            clipBounds: current.source.axes.map(axis => [axis.min, axis.max]) as
-              unknown as VectorField3DClipBounds }));
-        setIsosurface(null);
-        setError("");
-      }}>Reset clipping</button>
-      <label>3D camera preset <select aria-label="3D camera preset" value={workspace.cameraPreset}
-        disabled={busy} onChange={event => setCameraPreset(event.target.value as VectorField3DCameraPreset)}>
-        <option value="perspective">Perspective</option><option value="xy">Orthographic XY (look along z)</option>
-        <option value="xz">Orthographic XZ (look along y)</option>
-        <option value="yz">Orthographic YZ (look along x)</option>
-      </select></label>
-    </section>
+    {mode !== "native" && clipTools}
     <section aria-label="Linked field probe" className="vector-field3d-probe" data-gf06-section="probe">
       <h5>Linked physical-point probe</h5>
       <p>{workspace.viewsLinked ? "A selected point moves all three slice planes to its physical coordinates." :
@@ -3238,6 +3240,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onOpenDetails={() => onOpenFieldDetails?.()} /> : <>
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
+      {mode === "native" && <details><summary>Clipping and slice plane</summary>{clipTools}</details>}
       <FieldStudyReadout document={document} />
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
         document={document} baseline={baseline} project={project} linkedBrush={linkedBrush}
