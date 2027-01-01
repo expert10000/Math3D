@@ -1,5 +1,7 @@
 # HC-111–HC-120 local integration handoff
 
+The [HC-121–HC-140 handoff](ASTRA_HC121_140_HANDOFF.md) records the large-mesh renderer measurements, portable repair recovery and packaged peer-window acceptance.
+
 The existing `astra/hc91-110-live-workspaces` worktree at `C:\Math3D-Astra\test-results\hc110` advanced from `659747825`. The five HC-91–110 commits are ancestors. Field Explorer and RH's independent branches are outside this batch.
 
 | Commit | Shared implementation |
@@ -47,7 +49,7 @@ No installer, physical-device, external-provider or Lean qualification was run. 
 
 The final production build inputs match the source at `fe32a155a`. Desktop renderer compilation took 6 min 39 s and the web build took 6 min 35 s. Both emitted the existing Vite chunk-size notice. The focused Journey and study suite passed 354 tests, the Field Explorer and RH boundary suite passed 187 tests, and the mathematical kernel passed 740 tests. The Project suites passed 571 document contracts and 105 storage and transfer regressions. The portable TypeScript fixture check passed after correcting the union-type guard on immutable Mesh buffers. The dependency check passed across 3,809 modules and 9,849 dependencies. Focused test counts can overlap.
 
-Command logs live under `C:\Math3D-Astra\test-results\hc120-*.log`. The final browser and desktop acceptance artifacts are in the isolated worktree under `test-results/hc120-release` and `test-results/hc120-electron-release`. Benchmark runs retain all 90 raw intervals in the checked-in JSON above.
+Command logs live under `C:\Math3D-Astra\test-results\hc120-*.log`. The browser and desktop acceptance artifacts were originally written under `test-results/hc120-release` and `test-results/hc120-electron-release` in the isolated worktree. A later diagnostic cleared that ignored output directory. The command logs and checked-in benchmark receipts, including all 90 raw intervals per run, remain available.
 
 The final production Chromium run passed all 11 cases in 1.9 min, including four B54/B55 cases, active Journey guide and exact face recovery, and a three-window Project opened while offline. Electron passed both native acceptance cases in 19.6 s. Earlier browser attempts exposed a missing source activation in the Graph-window test and a timeout in the development server. The final regression restores the exact source Curve in each window and exercises the production build.
 
