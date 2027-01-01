@@ -60,6 +60,11 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await explorer.getByRole("button", { name: "Pan xz right" }).click();
   const maps = explorer.locator(".vector-field3d-linked-cell .vector-field3d-slice > svg");
   await expect(maps).toHaveCount(3);
+  const camera = explorer.getByRole("group", { name: "3D camera viewport" }).locator("canvas");
+  await expect(camera).toBeVisible();
+  const cameraBounds = (await camera.boundingBox())!;
+  expect(cameraBounds.height).toBeGreaterThanOrEqual(260);
+  expect(cameraBounds.height).toBeLessThanOrEqual(640);
   const sample = await page.evaluate(() => {
     const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
     const sampling = Reflect.get(window, "__fexMemorySampling") as { peak: number | null; frame: number };
@@ -86,6 +91,8 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await expect(explorer.locator("#fex-sources")).toBeHidden();
   await expect(explorer.locator("#fex-inspector")).toBeHidden();
   await expect(explorer).toHaveAttribute("data-layout", "quad");
+  await explorer.getByText("Clipping and slice plane", { exact: true }).click();
+  await expect(explorer.getByRole("slider", { name: "Slide x min clip face" })).toBeVisible();
   await mode.selectOption("full");
   await expect(explorer.locator("#fex-inspector")).toBeVisible();
   expect(await checkpoint()).toBe(saved);
@@ -108,4 +115,14 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await expect(reference.getByRole("row", { name: /Temperature above ambient/ })).toContainText(" K");
   await expect(reference.getByRole("caption")).toHaveText("Analytic reference at (1, 0, 0)");
   await expect(explorer.getByRole("figure", { name: "3D vector arrow renderer" })).toBeVisible();
+  for (const [study, quantity, reading] of [
+    ["helical-vortex", "Q criterion", "4 1/s²"],
+    ["crossed-drift", "Guiding-center drift y", "-2 m/s"],
+  ] as const) {
+    const studies = tools.getByLabel("Scientific field study");
+    if (!await studies.isVisible()) await tools.getByText("Scientific studies", { exact: true }).click();
+    await studies.selectOption(study);
+    await tools.getByRole("button", { name: "Open study field" }).click();
+    await expect(reference.getByRole("row", { name: new RegExp(quantity) }).getByRole("cell")).toHaveText(reading);
+  }
 });

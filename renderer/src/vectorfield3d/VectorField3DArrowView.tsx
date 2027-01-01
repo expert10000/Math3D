@@ -399,7 +399,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
       (document.source.field.kind === "expressions" ? "Analytic samples." :
         "Verified trilinear samples. Linked picks snap to the native lattice.")}</p>}
     <div role="group" aria-label="3D camera viewport" tabIndex={0} onKeyDown={onCameraKey}
-      style={{ width: "100%", height: "100%", minHeight: 360, background: "#0d1726" }}>
+      style={{ width: "100%", height: "clamp(260px, 45vh, 640px)", background: "#0d1726" }}>
       <Canvas key={preset === "perspective" ? "perspective" : "orthographic"}
         orthographic={preset !== "perspective"}
         camera={preset === "perspective" ? { position: cameraPositions[preset], fov: 48 } :

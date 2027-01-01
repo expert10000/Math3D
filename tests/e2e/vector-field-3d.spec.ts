@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 
 test("SCI-02 opens a docked field explorer with bounded narrow-window layout", async () => {
@@ -3307,7 +3307,29 @@ test("SCI-13 places oriented 80³ slice seeds only after a physical-coordinate p
     await page.getByRole("dialog", { name: "Import verified scientific dataset" })
       .getByRole("button", { name: "Open in Field Explorer" }).click();
     const editor = page.getByRole("region", { name: "Scientific Field Explorer" });
-    const expected = (index: number) => -4 + 8 * Math.round(index * 79 / 31) / 79;
+    // Pointer seeds are continuous. At small map sizes one physical pixel can cover
+    // a substantial fraction of a cell. Measure the actual click against adjacent
+    // painted cells and the fixture's independently known native lattice.
+    async function clickSeedCell(figure: Locator, x: number, y: number) {
+      const cell = figure.locator(`[data-probe-cell="${x}-${y}"]`);
+      const [fractional] = await Promise.all([cell.evaluate((element, [i, j]) => new Promise<number[]>(resolve => {
+        element.addEventListener("click", event => {
+          const svg = element.closest("svg")!;
+          const box = (a: number, b: number) =>
+            svg.querySelector(`[data-probe-cell="${a}-${b}"]`)!.getBoundingClientRect();
+          const current = box(i, j);
+          const dx = box(i + 1, j).left - current.left, dy = current.top - box(i, j + 1).top;
+          const click = event as MouseEvent;
+          resolve([i + (click.clientX - current.left) / dx - .5,
+            j + .5 - (click.clientY - current.top) / dy]);
+        }, { once: true });
+      }), [x, y] as const), cell.click()]);
+      const native = (i: number) => -4 + 8 * Math.round(i * 79 / 31) / 79;
+      return fractional.map(index => {
+        const low = Math.floor(index);
+        return native(low) + (index - low) * (native(low + 1) - native(low));
+      });
+    }
     for (const [plane, axes, fixedAxis] of [
       ["XY", ["x", "y"], "z"], ["XZ", ["x", "z"], "y"],
       ["YZ", ["y", "z"], "x"],
@@ -3317,13 +3339,13 @@ test("SCI-13 places oriented 80³ slice seeds only after a physical-coordinate p
       const figure = editor.getByRole("figure", { name: `${plane} field slice` });
       const fixed = Number(await editor.getByLabel("Slice physical coordinate").inputValue());
       await figure.getByRole("button", { name: `Place seed on ${plane} slice` }).click();
-      await figure.locator('[data-probe-cell="6-20"]').click();
+      const expected = await clickSeedCell(figure, 6, 20);
       const proposal = editor.getByTestId("vector-field3d-seed-proposal");
       await expect(proposal).toBeVisible();
       const proposedText = await proposal.innerText();
-      for (const [axis, index] of [[axes[0], 6], [axes[1], 20]] as const) {
+      for (const [index, axis] of axes.entries()) {
         const value = Number(proposedText.match(new RegExp(`\\b${axis} = (-?[\\d.]+) m`))?.[1]);
-        expect(Math.abs(value - expected(index))).toBeLessThan(0.06);
+        expect(value).toBeCloseTo(expected[index]!, 5);
       }
       await expect(proposal).toContainText(`${fixedAxis} = ${fixed.toPrecision(8)} m`);
       await expect(figure.getByTestId("vector-field3d-proposed-seed-marker")).toHaveCount(1);
@@ -3340,12 +3362,12 @@ test("SCI-13 places oriented 80³ slice seeds only after a physical-coordinate p
           .toBeVisible();
         await expect(proposal).toHaveCount(0);
         await figure.getByRole("button", { name: "Zoom xy in" }).click();
-        await figure.locator('[data-probe-cell="16-16"]').click();
+        const zoomed = await clickSeedCell(figure, 16, 16);
         await expect(proposal).toBeVisible();
         const zoomedText = await proposal.innerText();
-        for (const axis of ["x", "y"] as const) {
+        for (const [index, axis] of axes.entries()) {
           const value = Number(zoomedText.match(new RegExp(`\\b${axis} = (-?[\\d.]+) m`))?.[1]);
-          expect(Math.abs(value - expected(16))).toBeLessThan(0.06);
+          expect(value).toBeCloseTo(zoomed[index]!, 5);
         }
       }
       if (plane === "YZ") {
@@ -3357,14 +3379,16 @@ test("SCI-13 places oriented 80³ slice seeds only after a physical-coordinate p
     }
     for (let index = 0; index < 3; index++)
       await editor.getByRole("button", { name: "Add ring (8)" }).click();
-    await editor.getByRole("button", { name: "Add line (5)" }).click();
+    await editor.getByLabel("Clipped grid counts (x, y, z)").fill("5, 1, 1");
+    await editor.getByRole("button", { name: "Add bounded seed grid" }).click();
+    await expect(editor).toContainText("Trajectory seeds (30/32)");
     await editor.getByRole("button", { name: "Add seed", exact: true }).click();
     await editor.getByRole("button", { name: "Add seed", exact: true }).click();
     await expect(editor).toContainText("Trajectory seeds (32/32)");
     await expect(editor.getByRole("button", { name: "Add seed", exact: true })).toBeDisabled();
     await editor.getByRole("button", { name: "Preview slice" }).click();
     await expect(editor.getByRole("figure", { name: "YZ field slice" })
-      .getByRole("button", { name: "Place seed on YZ slice" })).toBeDisabled();
+      .getByRole("button", { name: "Place seed on YZ slice" })).toBeEnabled();
   } finally { await closeSurfaceApp(app); }
 });
 
@@ -3502,7 +3526,13 @@ test("SCI-13 places 80³ 3D seeds on explicit planes through camera rays", async
     await editor.getByRole("button", { name: "Add seed", exact: true }).click();
     await expect(editor).toContainText("Trajectory seeds (32/32)");
     await editor.getByRole("button", { name: "Verify & render arrows" }).click();
-    await expect(figure.getByLabel("3D seed plane", { exact: true })).toBeDisabled();
+    await figure.getByLabel("3D seed plane", { exact: true }).selectOption("xy");
+    await clickCenter(15, 5);
+    await expect(proposal.getByRole("button", { name: "Add proposed seed" })).toBeDisabled();
+    await proposal.getByLabel("Existing seed").selectOption("seed-1");
+    await proposal.getByRole("button", { name: "Move seed to proposal" }).click();
+    await expect(editor).toContainText("Trajectory seeds (32/32)");
+    await expect(editor.getByRole("region", { name: "Seed group 3d-1" })).toContainText("seed-1");
   } finally { await closeSurfaceApp(app); }
 });
 
@@ -3837,6 +3867,7 @@ test("SCI-04/07 clip and camera settings persist while split and quad views shar
   try {
     const page = app.page;
     await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1440, 900);
     await page.getByTestId("workspace-nav-graphs").click();
     await page.locator(".graph2d-toolbar-menu > summary").click();
     await page.getByRole("button", { name: "Scientific Field Explorer" }).click();
@@ -3846,6 +3877,12 @@ test("SCI-04/07 clip and camera settings persist while split and quad views shar
     await editor.getByRole("button", { name: "Verify & render arrows" }).click();
     await expect(editor.getByTestId("vector-field3d-clip-status"))
       .toContainText("125 of 125 accepted sample positions visible");
+    await editor.getByText("Oblique field slice", { exact: true }).click();
+    await editor.getByRole("button", { name: "Slice through current probe or slice intersection" }).click();
+    await expect(editor.getByRole("figure", { name: "3D vector arrow renderer" }))
+      .toContainText("Oblique slice · speed");
+    await editor.getByRole("slider", { name: "Slide x min clip face" }).press("ArrowRight");
+    await expect(editor.getByLabel("Clip x min", { exact: true })).not.toHaveValue("-4");
     await editor.getByLabel("Clip x min").fill("-2");
     await expect(editor.getByTestId("vector-field3d-clip-status"))
       .toContainText("100 of 125 accepted sample positions visible");
@@ -3912,6 +3949,7 @@ test("SCI-04/07 clip and camera settings persist while split and quad views shar
     expect(entry.checkpoint.workspace).toMatchObject({ layout: "quad", cameraPreset: "xy",
       clipBounds: [[-2, 4], [-4, 4], [-4, 4]], viewsLinked: false,
       viewZoom: { xy: 1.5, xz: 2.25, yz: 1 } });
+    expect(entry.checkpoint.workspace.obliquePlane.normal).toEqual([1, 1, 1]);
     expect(entry.checkpoint.workspace.viewCenter.xy).toEqual([0.5, 0.5]);
     expect(entry.checkpoint.workspace.viewCenter.xz[0]).toBeCloseTo(0.5666666667, 8);
     expect(entry.checkpoint.workspace.cameraState.position).not.toEqual([0, 0, 4]);
@@ -3923,8 +3961,15 @@ test("SCI-04/07 clip and camera settings persist while split and quad views shar
     await expect(editor.getByLabel("3D camera preset")).toHaveValue("xy");
     await expect(editor.getByLabel("Link slice planes to probe")).not.toBeChecked();
     await expect(editor.getByTestId("vector-field3d-probe-values")).toHaveCount(0);
+    if (await projectPanel.isVisible()) await page.getByTestId("projects-toggle").click();
     await editor.getByRole("button", { name: "Preview all views" }).first().click();
     await expect(editor.getByTestId("vector-field3d-slice-crosshair")).toHaveCount(1);
+    const sectionCanvas = editor.getByRole("group", { name: "3D camera viewport" }).locator("canvas");
+    await sectionCanvas.scrollIntoViewIfNeeded();
+    const viewport = (await sectionCanvas.boundingBox())!;
+    expect(viewport.height).toBeLessThanOrEqual(640);
+    await sectionCanvas.click({ position: { x: viewport.width / 2 + 5, y: viewport.height / 2 } });
+    await expect(editor.getByLabel("Oblique physical probe")).toContainText("Section hit");
   } finally { await closeSurfaceApp(app); }
 });
 
@@ -4314,7 +4359,8 @@ test("GRA-14 512-glyph renderer remains responsive, resizes, and exposes keyboar
     await expect(editor.getByRole("figure", { name: "3D vector arrow renderer" })).toContainText("512 of 512 bounded samples");
     await viewport.press("Escape");
     await expect(editor).toBeHidden();
-    await expect(page.locator(".graph2d-toolbar-menu > summary")).toBeFocused();
+    await expect(page.locator('[data-testid="workspace-nav-graphs"]:focus, .graph2d-mobile-navigation:focus'))
+      .toBeVisible();
   } finally { await closeSurfaceApp(app); }
 });
 
