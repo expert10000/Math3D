@@ -169,9 +169,10 @@ export default defineConfig({
     galleryImagesDevServer(),
   ],
   optimizeDeps: { exclude: ["three"] },
-  // Atlas browser specifications are owned by playwright.atlas.config.ts.
-  // Keep the normal Vitest defaults and all renderer unit tests intact.
-  test: { exclude: [...configDefaults.exclude, "**/tests/atlas-browser/**"] },
+  // The atlas and comparison browser suites have their own Playwright configurations.
+  test: {
+    exclude: [...configDefaults.exclude, "**/tests/atlas-browser/**", "**/tests/comparison-browser/**"],
+  },
   // Many worker bundles concurrently traverse Core. Bound each Rollup queue so
   // Windows can open the renderer and worker modules without exhausting file handles.
   worker: {
