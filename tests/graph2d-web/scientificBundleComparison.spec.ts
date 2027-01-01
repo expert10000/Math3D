@@ -187,6 +187,24 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       for (const value of values) expect(value).toBeCloseTo(offset, 10);
     };
     await expectDifference(delta);
+    await delta.getByText(/^Connected threshold regions/).click();
+    const reportDownload = page.waitForEvent("download");
+    await delta.getByRole("button", { name: "Export comparison samples and report" }).click();
+    const report = JSON.parse(await readFile((await (await reportDownload).path())!, "utf8"));
+    expect(report.format).toBe("math3d.field-comparison-report");
+    expect(report.sources).toHaveLength(2);
+    expect(report.summary.rms).toBeCloseTo(offset, 10);
+    expect(report.componentSizes).toEqual(offset ? [report.samples.length] : []);
+    await delta.getByText(/^Connected threshold regions/).click();
+    if (format === "zip") {
+      const surface = field.getByText("Pinned A/B difference isosurface", { exact: true }).locator("..");
+      await field.getByText("Pinned A/B difference isosurface", { exact: true }).click();
+      await surface.getByLabel("Difference level").fill("0.75");
+      await surface.getByRole("button", { name: "Extract difference surface" }).click();
+      await expect(surface).toContainText("0 triangles");
+      await expect(surface).toContainText("m/s");
+      await surface.getByRole("button", { name: "Hide difference surface" }).click();
+    }
     if (format === "folder") {
       const workspaceMode = field.getByLabel("Field workspace mode");
       const checkpoint = () => page.evaluate(() => sessionStorage.getItem("math3d.scientific-field-explorer.session.v1"));
