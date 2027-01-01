@@ -29,7 +29,7 @@ their own worktrees. This branch adds Field-owned controls and receiving types.
 | 86 | Transported ribbons share the bounded sweep. The Inspector reports polygonal turn and signed torsion in radians. A flat manufactured orbit checks zero torsion. |
 | 87 | A physical-time control releases up to eight markers per steady emitter from eight existing trajectories. A mutable clock drives one instanced mesh. Time-dependent playback continues through the separately verified pathline and streakline panel. |
 | 88 | Gold segments show the interval inside the clip box. Integration sums elapsed intervals between solver knots. A straight crossing of a unit-width fraction in a larger segment verifies the interval fractions. |
-| 89 | A worker locates strict transverse maxima of Q with negative λ₂ on a bounded analytic lattice, reports successful coverage and links candidates to a physical probe. Uniform rotation gives no isolated core and a decaying axial vortex gives five aligned manufactured candidates. |
+| 89 | A worker locates Q values exceeding their four transverse neighbours with negative λ₂ on a bounded analytic lattice, reports coverage and links candidates to a physical probe. Adjacent-plane mutual nearest matches form sampled core traces. The Gaussian vortex study gives an exact straight core, and uniform rotation gives no isolated candidates. |
 | 90 | Current equilibrium candidates and saved stable/unstable separatrix Curves render in the main view. The receiving adapter checks the curve family and exact source generation with the existing construction status before showing its vertices. |
 | 91 | The native time Inspector displays saved and live FTLE samples, physical positions and numerical indicators. It adds 2–4 seed grid choices, plane controls and forward/backward physical deformation. An asymmetric linear field gives inverse-time exponents 0.4 forward and 0.2 backward. |
 | 92 | Positive-contrast transverse sample stencils mark ridge candidates only when the neighboring numerical indicators leave sufficient contrast. These cues guide exploration. The 2 × 2 field has no interior stencil. |
@@ -38,7 +38,7 @@ their own worktrees. This branch adds Field-owned controls and receiving types.
 | 95 | A/B/C measurements retain exact source-frame probe coordinates. The viewer reports displacement, distance, angle and triangle area in physical units. A 3–4–5 reference verifies distance, angle and area. |
 | 96 | The scalar volume expands into one linked plane in split or three in quad. Selected cells use the verified storage indices and shared physical probe contract. Ensemble and FTLE cells can also mark the 3D view. |
 | 97 | Bounded legacy ASCII VTK STRUCTURED_POINTS point VECTORS convert to the existing portable Project format. The adapter verifies unit declarations, order and original file checksum. An asymmetric 2 × 3 × 2 fixture checks source and export order after reopen. Export requires a complete native lattice. |
-| 98 | The vector viewer renders its current camera to a bounded independent WebGL target. The PNG plate is 2200 × 1600 with title, axis units and source revision. A separate JSON file records the exact source, workspace, camera and available transfer evidence. |
+| 98 | The vector and verified scalar ray viewers render their current cameras to bounded independent WebGL targets. The 2200 × 1600 PNG plates include title, axis units and source revision. The scalar plate includes its transfer scale. Companion JSON records source revisions and display evidence, including the scalar camera matrices and verified sample hashes. |
 | 99 | The renderer caps ray steps, ray texture shape and device pixel ratio. It disposes old textures, palettes, render targets and superseded workers. Backend and process memory observations are recorded separately below. |
 | 100 | Local production build, unit/reference checks, browser and Electron acceptance. Read the scope and recorded observations below. |
 
@@ -51,9 +51,11 @@ their own worktrees. This branch adds Field-owned controls and receiving types.
   with a common axis unit. Intensities use a reported 8-bit display step.
   Point and CPU modes show the admitted samples. Layer opacity remains a
   presentation setting. No GPU readback becomes a scientific source.
-- Speed levels share the geometry budget. Bounded analytic vortex candidates
-  are transverse sampled extrema, with no automatic stitched centerline.
-  The current core scan requires analytic expressions. Ribbon torsion is a
+- Speed levels share the geometry budget. Bounded analytic vortex traces
+  connect sampled transverse extrema with unique mutual neighbours.
+  Their edges express grid continuation. Physical centreline accuracy and
+  behavior across unresolved planes require independent analysis. The
+  current core scan requires analytic expressions. Ribbon torsion is a
   trajectory geometry diagnostic. The velocity curl stays in the field Inspector.
 - FTLE samples and ridge candidates indicate finite-horizon deformation. They
   provide no certified error interval or proof of a material transport barrier.
@@ -93,7 +95,7 @@ ANGLE/D3D11. The isolated `--use-angle=vulkan --force_high_performance_gpu`
 launch selected NVIDIA on the actual WebGL context. The launch flags apply
 to the isolated acceptance process.
 
-The final production renderer SHA-256 was
+The original checkpoint production renderer SHA-256 was
 `92b9f214f37251f5f174ef69e7343542cde0dcf84ec058c632e0492376595186`.
 The Vite stage passed in 3 min 32 s after the completed core build.
 The four TypeScript no-emit projects passed. The build reported pre-existing
@@ -152,3 +154,47 @@ software run. Each backend is asserted from `WEBGL_debug_renderer_info`.
 ```powershell
 node node_modules/@playwright/test/cli.js test tests/e2e/field-explorer-advanced-visualization.spec.ts tests/e2e/graph-field-gf26-gf28.spec.ts --workers=1
 ```
+
+## Follow-up from `c405de3a4`
+
+The resumed scan and study reference are in `eeba8a4ad`. The Field Explorer
+unit directory passed 201 tests in 39 files. New tests cover the exact
+Gaussian vortex axis, a manufactured contrast cutoff, separate tilted traces,
+ties, excessive increments and an empty intermediate plane. The linking
+metric uses transverse grid indices so anisotropic physical spacing is explicit
+in the exported scan geometry.
+
+The scalar publication action uses the same bounded render-target capture as
+the vector action. Its PNG includes the selected component and transfer scale.
+Its JSON includes the exact scientific document and component, source and
+sample hashes, lattice sizes, projection, quaternion, ray settings and probe.
+After loss of an established WebGL context, CPU slices stay usable while the
+viewer can retry using a new WebGL context.
+
+The dedicated MCP matched the worktree and the opening incremental pass found
+zero changed files. One semantic search and one bounded Qwen 7B review
+assisted the work. Reference results were checked independently. Token counts
+were unavailable. The implementation refresh processed 13 changed files
+with zero errors, bringing the dedicated index to 6,005 files and 20,256
+chunks.
+
+The local core build completed. The resumed renderer SHA-256 was
+`3532f66ed2627eb079cef65e538c048d45d334acbee32eb599f6de80f06e4edb`.
+The Vite stage took 8 min 20 s under concurrent local work.
+Chromium passed the interactive Gaussian study in 42.2 s, including the
+exported five-point trace and its removal at higher contrast.
+
+Windows Electron exported a nonblank 2200 × 1600 scalar plate with matching
+sample and source identities on both actual WebGL backends. It checked the
+ray view, linked quad probe, CPU recovery and retry of a forced
+context loss before export. The 715 × 360 opacity-action medians were 204 ms
+on the RTX 3080 and 197.5 ms on SwiftShader. The runs used different local
+load conditions. The qualification asserts backend identity and rendered
+pixel changes.
+
+The existing vector figure and cold Project reopen passed in the same
+Electron run. The viewer changes and acceptance cases are in `3a8e03d82`.
+The focused renderer TypeScript check passed with 13 roots and 2,036
+files in its dependency graph. The additional repository-wide no-emit run
+was stopped after the focused check passed. This follow-up took about
+21 minutes.
