@@ -69,7 +69,9 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
   }, [pairKey, overlap, view.selectedLayer, view.sliceChannel, document.source.display.colorBy,
     view.sliceCoordinates.join(","), currentVerification, scientific, differenceSettings.visible, differenceSettings.channel]);
   const policy = differenceSettings.analysis ?? defaultPolicy;
-  const analysis = sampled.difference ? analyzeDifference(sampled.difference, policy, view.clipBounds, view.overlayRegion) : null;
+  const analysis = useMemo(() => sampled.difference ?
+    analyzeDifference(sampled.difference, policy, view.clipBounds, view.overlayRegion) : null,
+    [sampled.difference, policy, view.clipBounds, view.overlayRegion]);
   const region = view.overlayRegion?.visible && analysis && !analysis.mismatch ? view.overlayRegion : null;
   const brush = actions.linkedBrush?.brush;
   const studies = project?.workspace.results.filter(r=>r.provenance.operation.type===FIELD_REGION &&
@@ -175,7 +177,7 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
           onSendLineToGraphs={i === 0 && source.source.field.kind === "expressions" ? onSendLineToGraphs : undefined}
           onSendDerivedLineToGraphs={i === 0 ? onSendDerivedLineToGraphs : undefined} />
       </section>)}
-      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView overlap={overlap} appearance={differenceSettings}
+      {sampled.difference && !!opacity[2] && <FieldExplorerDifferenceView policy={policy} interpolation={sampled.slices?.interpolation} overlap={overlap} appearance={differenceSettings}
         transect={line && linkedHere && JSON.stringify(line)===JSON.stringify(regionRecipe(linkedHere).line)
           ? brushLine(linkedHere,brush) : line??undefined} selecting={selecting} firstCorner={selecting ? selection.first : undefined} zoom={camera?.zoom} center={camera?.center} opacity={opacity[2]! / 100} document={document} slice={sampled.difference}
         probe={view.probe} clipBounds={view.clipBounds} analysis={analysis} onProbeSelect={select} />}
@@ -231,7 +233,7 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
             <td key={i} data-probe-quantity="norm" data-probe-source={["a", "b", "delta"][i]}>{Math.hypot(...vector).toPrecision(6)}</td>)}
         </tr></tbody>
       </table> : <p>Select a sampled cell in A, B or Difference to inspect the linked probe.</p>}
-      <p>The Δ vector norm is ‖A−B‖. Values use the matching native grid; no interpolation or extrapolation is implied.</p>
+      <p>The Δ vector norm is ‖A−B‖. {overlap ? "B is sampled at A coordinates within the overlap." : "A and B use matching native coordinates."}</p>
     </div>}
   </section>;
 }
