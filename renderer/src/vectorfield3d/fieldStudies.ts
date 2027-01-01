@@ -32,13 +32,16 @@ const vortex = analyticStudy("vortex", "Solid-body vortex", ["-y", "x", "0"],
   "Integrate the reference seed and run local field analysis. Compare orbit radius, period and vorticity.",
   ([x, y]) => [{ label: "Orbit radius", value: Math.hypot(x, y), unit: "m" },
     { label: "Off-axis orbit period", value: 2 * Math.PI, unit: "s" },
-    { label: "Axial vorticity", value: 2, unit: "1/s" }]);
+    { label: "Axial vorticity", value: 2, unit: "1/s" },
+    { label: "Q criterion", value: 1, unit: "1/s²" },
+    { label: "Lambda-2", value: -1, unit: "1/s²" }]);
 
 const electric = analyticStudy("electric", "Electrostatic quadrupole", ["-x", "y", "0"],
   "Inspect the drift field v = μE for mobility 1 m²/(V·s). Use a closed path or a box to check zero circulation and net flux. The drift curves do not model inertial charge trajectories.",
   ([x, y]) => [{ label: "Electric potential", value: (x * x - y * y) / 2, unit: "V" },
     { label: "Electric field x", value: -x, unit: "V/m" },
     { label: "Electric field y", value: y, unit: "V/m" },
+    { label: "Drift strain norm", value: Math.SQRT2, unit: "1/s" },
     { label: "Electric field curl magnitude", value: 0, unit: "V/m²" }]);
 
 const magnetic = analyticStudy("magnetic", "Azimuthal magnetic field", ["-y", "x", "0"],
@@ -49,7 +52,9 @@ const magnetic = analyticStudy("magnetic", "Azimuthal magnetic field", ["-y", "x
 const lorenzDocument = createLorenzDynamicsLab();
 const lorenz: Study = { id: "lorenz", title: lorenzDocument.metadata.title, document: lorenzDocument,
   instructions: "Integrate the two nearby initial states and inspect the equilibrium Jacobian. Coordinates and time are nondimensional.",
-  reference: () => [{ label: "Phase-space divergence", value: -41 / 3, unit: "1" },
+  reference: ([x, y, z]) => [{ label: "Phase-space speed",
+    value: Math.hypot(10 * (y - x), x * (28 - z) - y, x * y - 8 * z / 3), unit: "1" },
+    { label: "Phase-space divergence", value: -41 / 3, unit: "1" },
     { label: "Nonzero equilibrium height", value: 27, unit: "1" },
     { label: "Nonzero equilibrium |x| and |y|", value: Math.sqrt(72), unit: "1" }] };
 

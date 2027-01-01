@@ -101,6 +101,7 @@ import { VectorField3DMultiIsosurfacePanel } from "./VectorField3DMultiIsosurfac
 import { VectorField3DLocalTopologyPanel } from "./VectorField3DLocalTopologyPanel";
 import { VectorField3DTopologyStudiesPanel } from "./VectorField3DTopologyStudiesPanel";
 import { VectorField3DAdvancedTopologyPanel } from "./VectorField3DAdvancedTopologyPanel";
+import { FieldTensorInspector } from "./FieldTensorInspector";
 import { VectorField3DTensorGlyphPanel } from "./VectorField3DTensorGlyphPanel";
 import { FieldExplorerBaselineViews } from "./FieldExplorerBaselineViews";
 import { projectScientificSourceVerifier } from "./projectScientificSourceVerifier";
@@ -2857,6 +2858,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
             {differential.eigenanalysis.diagnostics.map((message, index) =>
               <p key={index}>{message}</p>)}
           </details>
+          <FieldTensorInspector document={document} differential={differential} />
           <p>Gradient |F|: {differential.magnitudeGradient ?
             `(${differential.magnitudeGradient.map(value => value.toPrecision(5)).join(", ")}) ${differential.magnitudeGradientUnit}` :
             "unavailable at this point"}; Laplacian |F|: {differential.magnitudeLaplacian !== null ?

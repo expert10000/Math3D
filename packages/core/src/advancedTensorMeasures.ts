@@ -4,7 +4,7 @@ type Matrix3 = readonly (readonly [number, number, number])[];
 export type AdvancedTensorMeasure = Readonly<{ status: "value" | "unavailable";
   value: number | null; unit: string; reason: string | null }>;
 export type AdvancedTensorMeasures = Readonly<{ qCriterion: AdvancedTensorMeasure;
-  lambda2: AdvancedTensorMeasure; swirlingStrength: AdvancedTensorMeasure }>;
+  strain: readonly (readonly number[])[]; lambda2: AdvancedTensorMeasure; swirlingStrength: AdvancedTensorMeasure }>;
 
 /** Numerical admission gate for future GF-16 operations; Cartesian orthonormal frame only. */
 export function evaluateAdvancedTensorMeasures(jacobian: Matrix3,
@@ -82,5 +82,5 @@ export function evaluateAdvancedTensorMeasures(jacobian: Matrix3,
     const u = Math.cbrt(-z / 2 + root), v = Math.cbrt(-z / 2 - root);
     swirlingStrength = value(Math.sqrt(3) * Math.abs(u - v) / 2, unit);
   }
-  return { qCriterion: value(q, squared), lambda2, swirlingStrength };
+  return { qCriterion: value(q, squared), strain: s, lambda2, swirlingStrength };
 }

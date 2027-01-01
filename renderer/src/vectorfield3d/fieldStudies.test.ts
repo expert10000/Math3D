@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { analyzeVectorField3DDifferential, integrateVectorField3DTrajectories, parseVectorField3DDocument,
+import { evaluateAdvancedTensorMeasures, vectorFieldDerivedShape, analyzeVectorField3DDifferential, integrateVectorField3DTrajectories, parseVectorField3DDocument,
   reviseVectorField3DDocument, serializeVectorField3DDocument, sampleVectorField3DProbe,
   vectorField3DExpression } from "@math3d/core";
 import { activeFieldStudy, fieldStudies } from "./fieldStudies";
@@ -54,4 +54,17 @@ it("recovers a heat snapshot and checks the diffusion scaling and radial flux", 
     ...field, components: [vectorField3DExpression("2*x", "m/s"), field.components[1], field.components[2]],
   } });
   expect(activeFieldStudy(edited)).toBeUndefined();
+});
+
+it("separates rotation from strain on independently specified unit-gradient fields", () => {
+  for (const [id, q, lambda, strain] of [
+    ["vortex", 1, -1, 0], ["electric", -1, 1, Math.SQRT2],
+  ] as const) {
+    const document = study(id).document;
+    const gradient = analyzeVectorField3DDifferential(document, [1, 0, 0]);
+    const measured = evaluateAdvancedTensorMeasures(gradient.jacobian!, vectorFieldDerivedShape(document));
+    expect(measured.qCriterion.value).toBeCloseTo(q, 9);
+    expect(measured.lambda2.value).toBeCloseTo(lambda, 9);
+    expect(Math.hypot(...measured.strain.flat())).toBeCloseTo(strain, 9);
+  }
 });
