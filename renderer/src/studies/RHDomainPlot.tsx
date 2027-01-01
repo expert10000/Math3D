@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { rhPhaseContours } from "./rhPhaseContours";
 import {
   rhExactReal, rhMidpointDeviation, type Complex, type RHCandidateSource, type RHContour,
   type RHDomainGrid, type RHFieldSettings, type RHRootCandidate,
@@ -12,10 +13,15 @@ type Props = {
   contour?: RHContour;
   external?: RHCandidateSource;
   pickExternal?: (re: string, im: string) => void;
+  changePhaseContour?: (degrees: number | undefined) => void;
 };
 
-export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal }: Props) {
+export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal, changePhaseContour }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [localLevel, setLocalLevel] = useState("");
+  const phaseLevel = changePhaseContour ? String(settings.phaseContour ?? "") : localLevel;
+  const phasePath = useMemo(() => phaseLevel && settings.mode === "phase"
+    ? rhPhaseContours(grid, Number(phaseLevel) * Math.PI / 180) : "", [grid, phaseLevel, settings.mode]);
   const { size, minRe, maxRe, minIm, maxIm } = grid.region;
   const column = (re: number) => (re - minRe) / (maxRe - minRe) * (size - 1);
   const row = (im: number) => (maxIm - im) / (maxIm - minIm) * (size - 1);
@@ -53,6 +59,11 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
   const details = grid.refined?.map(cell => ({ cell, deviation: rhMidpointDeviation(grid, cell) })) ?? [];
   return <figure className="rh-domain">
     <figcaption>{strip ? "Critical-strip domain" : "Complex input domain"} · {size} × {size} · {grid.masked} masked</figcaption>
+    {settings.mode === "phase" && <label>Sampled phase contour <select value={phaseLevel}
+      onChange={event => changePhaseContour ? changePhaseContour(event.target.value === "" ? undefined : Number(event.target.value))
+        : setLocalLevel(event.target.value)}><option value="">Off</option>
+      {[-135,-90,-45,0,45,90,135,180].map(angle => <option key={angle} value={angle}>{angle}°</option>)}
+    </select></label>}
     <div className="rh-domain-image">
       <canvas ref={canvas} width={size} height={size} tabIndex={0} role="img"
         aria-label="Complex domain grid. Use the arrow keys to select a sample."
@@ -67,6 +78,7 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
           navigate(x + delta[0], y + delta[1]);
         }} />
       <svg viewBox={`-0.5 -0.5 ${size} ${size}`} preserveAspectRatio="none" aria-hidden="true">
+        {phasePath && <path d={phasePath} fill="none" stroke="white" strokeWidth=".2" />}
         {settings.overlays && strip && [0, .5, 1].filter(re => re >= minRe && re <= maxRe).map(re =>
           <path key={re} d={`M${column(re)},0V${size - 1}`} stroke="white" opacity={re === .5 ? 1 : .65}
             strokeWidth={re === .5 ? .32 : .15} />)}

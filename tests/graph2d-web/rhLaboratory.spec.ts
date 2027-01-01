@@ -1,6 +1,21 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { saveLandscape, reopenLandscape } from "../e2e/helpers/rhLandscapeProject";
 import { createRHProofExplorerReference } from "../../packages/core/src/rhProofExplorerReference";
+
+test("native landscape height survives Chromium page closure", async ({ page, context }, info) => {
+  await context.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const id = await saveLandscape(page);
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await reopenLandscape(reopened, id);
+  for (const [width, height] of [[1440,900], [1920,1080]]) {
+    await reopened.setViewportSize({width,height});
+    await reopened.screenshot({path:info.outputPath(`rh-landscape-${width}x${height}.png`)});
+  }
+});
 
 async function openLab(page: Page) {
   await page.getByTestId("workspace-nav-graphs").click();
@@ -8,6 +23,58 @@ async function openLab(page: Page) {
   await page.getByTestId("launch-graph-complex-analysis").click();
   return page.getByTestId("module-study");
 }
+
+test("native research scenes link contour, Gram, symmetry and truncation probes", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-complex_analysis").click();
+  await page.getByRole("button", { name: "RH Laboratory", exact: true }).click();
+  const lab = page.getByRole("region", {name: "RH Laboratory workspace"});
+  const button = (name: string) => lab.getByRole("button", {name, exact:true});
+  await button("Parameters").click();
+  const upload = lab.locator('input[type="file"]');
+  const importJson = (data: unknown) => upload.setInputFiles({
+    name: "experiment.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await importJson({format:"math3d.rh-precision-grid", version:1, evidence:"numerical", provider:"mpmath 1.3.0",
+    bounds:["0","1","0","1"], size:2, digits:24, cells:[
+      {sigma:"0",t:"1",status:"ok",re:"0.00330022368532410287421711",im:"-0.418155449141321676689274"},
+      {sigma:"1",t:"1",status:"ok",re:"0.582158059752003648199463",im:"-0.926848564330807076536424"},
+      {sigma:"0",t:"0",status:"ok",re:"-0.5",im:"0.0"},{sigma:"1",t:"0",status:"pole"},
+    ]});
+  await expect(lab.getByText("Imported sampled mpmath grid.")).toBeVisible();
+  for (const id of ["alpha","beta"]) {
+    await importJson({format:"math3d.rh-candidates",version:1,source:id,rows:[{id,re:"1/2",im:"14.1"}]});
+    await expect(lab.getByText(id === "alpha" ? "Imported candidates. Their residuals are approximate." :
+      "Imported comparison catalogue. The first source remains the reference.")).toBeVisible();
+  }
+  await button("Evidence").click();
+  await expect(lab.getByRole("heading",{name:"Catalogue comparison"})).toBeVisible();
+  await button("0 + (0)i").click();
+  await expect(lab.locator(".rhw-readout")).toContainText("σ 0");
+  await button("Edit contour vertices").click();
+  await lab.getByLabel("Contour source and ordered paths").fill(JSON.stringify({source:"z^2",loops:[[
+    {re:-1,im:-1},{re:1,im:-1},{re:1,im:1},{re:-1,im:1},{re:-1,im:-1},
+  ]]}));
+  await button("Apply contour").click();
+  await button("Estimate winding").click();
+  await expect(lab.getByText(/^Sampled turns: 2\./)).toBeVisible();
+  await button("Research Library").click();
+  await button("Hardy Z across the first Gram interval").click();
+  await expect(lab.getByLabel("Gram index")).toHaveValue("-1");
+  await button("Next Gram interval").click();
+  await expect(lab.getByLabel("Gram index")).toHaveValue("0");
+  await button("Research Library").click();
+  await button("Xi reflection at 2/5 + 3i").click();
+  await button("Probe reflected point 1 − s").click();
+  await expect(lab.locator(".rhw-readout")).toContainText("3/5");
+  await expect(lab.getByRole("figure", {name:"Xi symmetry residual by offset"})).toBeVisible();
+  await button("Research Library").click();
+  await button("Prime-power jump at 8").click();
+  await lab.getByLabel("Conjugate zero pairs").selectOption("2");
+  await lab.getByText("Compare truncations at this x", {exact:true}).click();
+  await expect(lab.getByRole("columnheader",{name:"Difference from sieve"})).toBeVisible();
+});
 
 test("RH-B01 links exact probes through Guided, Full, cold reopen and report replay", async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));

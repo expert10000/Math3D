@@ -6,8 +6,15 @@ from pathlib import Path
 import re
 import sys
 
-import flint
-from flint import acb, arb, ctx
+try:
+    import flint
+    from flint import acb, arb, ctx
+except ImportError:
+    flint = None
+
+
+class CoverageUnresolved(ValueError):
+    """The provider exhausted its ability to establish boundary coverage."""
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "packages/core/src/rhRectangleEvidence.generated.ts"
@@ -63,7 +70,7 @@ def certify(bounds, bits=128, max_depth=14, max_boxes=20000):
             if point not in vertices:
                 z = acb(*map(real, point)).zeta()
                 if not z.is_finite() or z.contains(0):
-                    raise ValueError("Arb could not resolve a contour vertex away from zero.")
+                    raise CoverageUnresolved("Arb could not resolve a contour vertex away from zero.")
                 vertices[point] = (exact_midpoint(z.real), exact_midpoint(z.imag))
             return vertices[point]
 
@@ -71,7 +78,7 @@ def certify(bounds, bits=128, max_depth=14, max_boxes=20000):
             nonlocal boxes, visited
             visited += 1
             if visited > max_boxes:
-                raise ValueError("Contour subdivision budget exhausted.")
+                raise CoverageUnresolved("Contour subdivision budget exhausted.")
             image = acb(real(a[0]).union(real(b[0])), real(a[1]).union(real(b[1]))).zeta()
             va, vb = vertex(a), vertex(b)
             if image.is_finite() and not image.contains(0) and all(
@@ -81,7 +88,7 @@ def certify(bounds, bits=128, max_depth=14, max_boxes=20000):
                 polygon.append(vb)
                 return
             if depth >= max_depth:
-                raise ValueError("Arb could not exclude zero along the entire contour.")
+                raise CoverageUnresolved("Arb could not exclude zero along the entire contour.")
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             cover(a, mid, depth + 1)
             cover(mid, b, depth + 1)
@@ -108,11 +115,23 @@ def main():
     mode.add_argument("--bounds", nargs=4, metavar=("MIN_RE", "MAX_RE", "MIN_IM", "MAX_IM"))
     parser.add_argument("--bits", type=int, choices=(96, 128, 192, 256), default=128)
     args = parser.parse_args()
-    if (flint.__version__, flint.__FLINT_VERSION__) != ("0.8.0", "3.3.1"):
-        parser.error("Use Python-FLINT 0.8.0 / FLINT 3.3.1.")
     if args.bounds:
-        print(json.dumps(certify(args.bounds, args.bits), indent=2))
+        envelope = {"bounds": args.bounds, "bits": args.bits}
+        if flint is None or (flint.__version__, flint.__FLINT_VERSION__) != ("0.8.0", "3.3.1"):
+            print(json.dumps({**envelope, "status": "inconclusive", "reason": "Pinned Python-FLINT provider unavailable"}))
+            sys.exit(2)
+        try:
+            receipt = certify(args.bounds, args.bits)
+        except CoverageUnresolved as error:
+            print(json.dumps({**envelope, "status": "inconclusive", "reason": str(error)}))
+            sys.exit(2)
+        except ValueError as error:
+            print(json.dumps({**envelope, "status": "failure", "reason": str(error)}))
+            sys.exit(1)
+        print(json.dumps({**receipt, "status": "success"}, indent=2))
         return
+    if flint is None or (flint.__version__, flint.__FLINT_VERSION__) != ("0.8.0", "3.3.1"):
+        parser.error("Use Python-FLINT 0.8.0 / FLINT 3.3.1.")
     rows = []
     for name, bounds, count in CASES:
         receipt = certify(bounds)
