@@ -43,6 +43,18 @@ const helix = analyticStudy("helical-vortex", "Helical vortex with axial transpo
     { label: "Axial vorticity", value: 4, unit: "1/s" },
     { label: "Q criterion", value: 4, unit: "1/s²" }]);
 
+const gaussianVortex = analyticStudy("gaussian-vortex-core", "Gaussian vortex core",
+  ["-y*exp(-(x^2+y^2)/4)", "x*exp(-(x^2+y^2)/4)", "0.2"],
+  "Open Scientific tools and scan transverse to Z. Compare the sampled core with the exact axis x = y = 0. Increase the contrast floor to see when the sampled candidates disappear.",
+  ([x, y]) => {
+    const radius = Math.hypot(x, y), decay = Math.exp(-(radius ** 2) / 4);
+    const q = decay ** 2 * (1 - radius ** 2 / 2);
+    return [{ label: "Distance to exact core axis", value: radius, unit: "m" },
+      { label: "Axial vorticity", value: 2 * decay * (1 - radius ** 2 / 4), unit: "1/s" },
+      { label: "Q criterion", value: q, unit: "1/s²" },
+      { label: "Axial transport speed", value: .2, unit: "m/s" }];
+  }, [0, 0, 0]);
+
 const crossedDrift = analyticStudy("crossed-drift", "Crossed electric and magnetic fields", ["0", "-2", "0"],
   "For uniform E = (2, 0, 0) V/m and B = (0, 0, 1) T, trace the guiding-center drift E × B / |B|². Compare the signed displacement after one second.",
   () => [{ label: "Electric field x", value: 2, unit: "V/m" },
@@ -91,7 +103,7 @@ function heatStudy(time: number) {
     });
 }
 
-export const fieldStudies = [vortex, electric, magnetic, lorenz, helix, crossedDrift, ...[0, 1, 3].map(heatStudy)] as const;
+export const fieldStudies = [vortex, electric, magnetic, lorenz, helix, crossedDrift, ...[0, 1, 3].map(heatStudy), gaussianVortex] as const;
 
 /** Reopened checkpoints retain a reference recipe as long as their scientific formula and frame agree. */
 export function activeFieldStudy(document: VectorField3DDocument) {

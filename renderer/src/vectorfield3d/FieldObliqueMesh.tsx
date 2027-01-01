@@ -1,13 +1,14 @@
 import { useMemo } from "react";
-import { DoubleSide, Vector3 } from "three";
+import { DoubleSide, Vector3, type Plane } from "three";
 import type { VectorField3DDocument, VectorField3DWorkspace } from "@math3d/core";
 import { fieldPointToWorld } from "./fieldSeedPlacement3D";
 import { fieldPlanePolygon } from "./fieldObliqueSlice";
 
 type Point = [number, number, number];
-export function FieldObliqueMesh({ axes, workspace, sample, onPick }: {
+export function FieldObliqueMesh({ axes, workspace, sample, onPick, clippingPlanes }: {
   axes: VectorField3DDocument["source"]["axes"]; workspace: VectorField3DWorkspace;
   sample: (p: Point) => readonly number[] | null; onPick?: (p: Point) => void;
+  clippingPlanes?: Plane[];
 }) {
   const geometryKey = JSON.stringify([axes, workspace.obliquePlane?.origin, workspace.obliquePlane?.normal, workspace.clipBounds]);
   const mesh = useMemo(() => {
@@ -35,7 +36,7 @@ export function FieldObliqueMesh({ axes, workspace, sample, onPick }: {
     return { positions: new Float32Array(positions), colors: new Float32Array(colors) };
   }, [geometryKey, sample]);
   return <mesh onClick={event => {
-    if (!onPick || event.delta > 4) return;
+    if (!onPick || event.delta > 4 || clippingPlanes?.some(plane => plane.distanceToPoint(event.point) < 0)) return;
     event.stopPropagation();
     const span = Math.max(...axes.map(a => a.max - a.min));
     onPick(event.point.toArray().map((n, i) => Math.min(workspace.clipBounds[i]![1],
@@ -43,6 +44,7 @@ export function FieldObliqueMesh({ axes, workspace, sample, onPick }: {
   }}>
     <bufferGeometry><bufferAttribute attach="attributes-position" args={[mesh.positions, 3]} />
       <bufferAttribute attach="attributes-color" args={[mesh.colors, 3]} /></bufferGeometry>
-    <meshBasicMaterial vertexColors side={DoubleSide} transparent opacity={.78} depthWrite={false} />
+    <meshBasicMaterial vertexColors side={DoubleSide} transparent opacity={.78} depthWrite={false}
+      clippingPlanes={clippingPlanes} />
   </mesh>;
 }

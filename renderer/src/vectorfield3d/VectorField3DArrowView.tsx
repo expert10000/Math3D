@@ -10,13 +10,19 @@ import { selectVectorField3DPreview, type VectorField3DPreviewDetail } from
   "./vectorField3DProgressivePreview";
 import { fieldPointToWorld, intersectFieldSeedPlane, seedPlaneNormalAxis,
   type SeedPlane3D } from "./fieldSeedPlacement3D";
-import { vectorField3DIsosurfaceSampler, verifiedVectorFieldSampler, type Math3DProject } from "@math3d/core";
+import { projectLocalSeparatrixStatus, vectorField3DIsosurfaceSampler, verifiedVectorFieldSampler,
+  type Math3DProject } from "@math3d/core";
 import { loadVerifiedVectorFieldTransfer, SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 import { FieldParticleMarker, type FieldParticle } from "./FieldParticlePlayback";
 import { FieldObliqueMesh } from "./FieldObliqueMesh";
 import { seedGroupStyle } from "./seedGroupManagement";
 import { trajectoryGroupGeometry } from "./trajectoryGroupGeometry";
 import { fieldProbe3D, fieldProbeDistance, pointInsideFieldClip } from "./fieldProbe3D";
+import { clippedPlaneOutline, residenceGeometry, worldFieldPlane } from "./fieldFlowGeometry";
+import { FieldEmitters, FieldEmitterPlayback, FieldTraceSweep, initialEmitter } from "./FieldTraceDisplay";
+import type { FieldPointOverlay } from "./FieldFtleMap";
+import { FieldSceneCaptureSlot, FieldScenePoints, FieldSceneTraces, type FieldSceneCapture } from "./FieldSceneEvidence";
+import { exportFieldFigure } from "./fieldFigureExport";
 
 function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
   plane: SeedPlane3D; fixedCoordinate: number;
@@ -89,12 +95,16 @@ function CameraPreset({ preset, controls, onReady, savedState }: { preset: Vecto
 }
 export { pointInsideFieldClip } from "./fieldProbe3D";
 
-export function VectorField3DArrowView({ document, project, particle, artifact, trajectories, isosurface, probe,
+export function VectorField3DArrowView({ document, project, particle, artifact, trajectories, isosurface, surfaces, probe,
+  scientificPoints, vortexTraces,
   onCameraStateChange, seedPlane, onSeedPlaneChange, onSeedFixedCoordinateChange,
   onSeedPropose, proposedSeed, seedPlacementDisabled, onProbeSelect, probeDisabled }: {
   document: VectorField3DDocument; project?: Math3DProject | null; particle?: FieldParticle; artifact: VectorField3DArrowArtifact;
   trajectories?: VectorField3DTrajectoryArtifact | null;
   isosurface?: VectorField3DIsosurface | null;
+  surfaces?: readonly VectorField3DIsosurface[];
+  scientificPoints?: readonly FieldPointOverlay[];
+  vortexTraces?: readonly (readonly FieldPointOverlay["position"][])[];
   probe?: readonly [number, number, number] | null;
   onCameraStateChange?: (state: VectorField3DCameraState) => void;
   seedPlane?: SeedPlane3D | null;
@@ -108,9 +118,39 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
   probeDisabled?: boolean;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
+  const figureCapture = useRef<FieldSceneCapture | null>(null);
+  const [figureStatus, setFigureStatus] = useState("");
+  const [showSeparatrices, setShowSeparatrices] = useState(false);
   const workspace = document.workspace;
+  const advanced = workspace?.advancedDisplay;
+  const emitter = useRef(initialEmitter);
+  const [showResidence, toggleResidence] = useState(false);
   const clip = workspace?.clipBounds ?? document.source.axes.map(axis =>
     [axis.min, axis.max]) as unknown as VectorField3DClipBounds;
+  const axes = document.source.axes;
+  const branches = useMemo(() => {
+    if (!project || !showSeparatrices) return [];
+    return project.workspace.entries.flatMap(entry => {
+      const curve = entry.checkpoint;
+      if (curve.format !== "math3d.curve-document" ||
+          curve.source.definition.sourceIds?.[0] !== document.identity.id ||
+          curve.source.definition.settings?.sourceRevision !== document.identity.revision ||
+          curve.source.definition.settings?.sourceStructuralHash !== document.identity.structuralHash ||
+          projectLocalSeparatrixStatus(project, curve).status !== "current") return [];
+      const points = curve.source.definition.points as readonly (readonly [number, number, number])[] | undefined;
+      return points ? [{ id: curve.identity.id, positions: new Float32Array(points.slice(1).flatMap((point, i) =>
+        [...fieldPointToWorld(points[i]!, axes), ...fieldPointToWorld(point, axes)])),
+        stable: curve.source.definition.settings?.branch === "stable" }] : [];
+    });
+  }, [project, document.identity, axes, showSeparatrices]);
+  const clippingPlanes = useMemo(() => (advanced?.planes ?? []).map(plane => worldFieldPlane(plane, axes)),
+    [advanced?.planes, axes]);
+  const outline = useMemo(() => clippedPlaneOutline(advanced?.planes ?? [], clip, axes),
+    [advanced?.planes, clip, axes]);
+  const timed = trajectories?.solver.mode === "time-trajectory";
+  const playbackDuration = timed ? Math.max(0, ...trajectories.trajectories.map(path => Math.abs(path.points.at(-1)?.time ?? 0))) : 0;
+  const residence = useMemo(() => showResidence && trajectories ?
+    residenceGeometry(trajectories.trajectories, clip, axes) : null, [showResidence, trajectories, clip, axes]);
   const preset = workspace?.cameraPreset ?? "perspective";
   const [probePlane, setProbePlane] = useState<SeedPlane3D | null>(null);
   const planeEnabled = !!workspace?.obliquePlane;
@@ -263,18 +303,17 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
   }, [document, artifact, clip, preview]);
   const paths = useMemo(() => trajectoryGroupGeometry(document, trajectories, clip),
     [document, trajectories, clip]);
-  const surfacePositions = useMemo(() => {
-    if (!isosurface) return null;
+  const surfacePositions = useMemo(() => [...(isosurface ? [isosurface] : []), ...(surfaces ?? [])].map(surface => {
     const axes = document.source.axes;
     const span = Math.max(...axes.map(axis => axis.max - axis.min));
-    const positions = new Float32Array(isosurface.positions.length);
+    const positions = new Float32Array(surface.positions.length);
     for (let index = 0; index < positions.length; index++) {
       const axis = index % 3;
-      positions[index] = (isosurface.positions[index]! -
+      positions[index] = (surface.positions[index]! -
         (axes[axis]!.min + axes[axis]!.max) / 2) * 2 / span;
     }
-    return positions;
-  }, [document.source.axes, isosurface]);
+    return { surface, positions };
+  }), [document.source.axes, isosurface, surfaces]);
   const domainBox = useMemo(() => {
     const axes = document.source.axes, span = Math.max(...axes.map(axis => axis.max - axis.min));
     const half = axes.map(axis => (axis.max - axis.min) / span);
@@ -401,9 +440,19 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
     <div role="group" aria-label="3D camera viewport" tabIndex={0} onKeyDown={onCameraKey}
       style={{ width: "100%", height: "clamp(260px, 45vh, 640px)", background: "#0d1726" }}>
       <Canvas key={preset === "perspective" ? "perspective" : "orthographic"}
+        onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
         orthographic={preset !== "perspective"}
         camera={preset === "perspective" ? { position: cameraPositions[preset], fov: 48 } :
           { position: cameraPositions[preset], zoom: 140 }}>
+        <FieldSceneCaptureSlot capture={figureCapture} />
+        {scientificPoints && <FieldScenePoints axes={axes} points={scientificPoints} />}
+        {vortexTraces && <FieldSceneTraces axes={axes} traces={vortexTraces} clippingPlanes={clippingPlanes} />}
+        {advanced && <FieldScenePoints axes={axes} points={advanced.measurementPoints.map(position =>
+          ({ position, color: "#fcfcf8" }))} />}
+        {branches.map(branch => <lineSegments key={branch.id}>
+          <bufferGeometry><bufferAttribute attach="attributes-position" args={[branch.positions, 3]} /></bufferGeometry>
+          <lineBasicMaterial clippingPlanes={clippingPlanes} color={branch.stable ? "#6fe6f3" : "#f2ae54"} />
+        </lineSegments>)}
         <CameraPreset preset={preset} controls={controls} onReady={onCameraReady}
           savedState={workspace?.cameraState ?? null} />
         {seedPlane && seedFixed !== null && onSeedPropose && !seedPlacementDisabled &&
@@ -413,6 +462,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={hit => pickProbe(hit)} />}
         {workspace?.obliquePlane && section?.key === sourceKey && section.sample &&
           <FieldObliqueMesh axes={document.source.axes} workspace={workspace} sample={section.sample}
+            clippingPlanes={clippingPlanes}
             onPick={!seedPlane && !probePlane && !probeDisabled && onProbeSelect ? hit => pickProbe(hit, true) : undefined} />}
         {seedPlanePosition && <mesh position={seedPlanePosition}
           rotation={pickPlane === "xz" ? [Math.PI / 2, 0, 0] :
@@ -430,21 +480,24 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
             <bufferAttribute attach="attributes-position" args={[geometry.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[geometry.colors, 3]} />
           </bufferGeometry>
-          <lineBasicMaterial vertexColors toneMapped={false} />
+          <lineBasicMaterial vertexColors toneMapped={false} clippingPlanes={clippingPlanes} />
         </lineSegments>
-        {surfacePositions && surfacePositions.length > 0 && <mesh>
+        {surfacePositions.map(({ surface, positions }, index) => positions.length > 0 && <mesh key={index}>
           <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[surfacePositions, 3]} />
-            <bufferAttribute attach="attributes-normal" args={[isosurface!.normals, 3]} />
-            <bufferAttribute attach="index" args={[isosurface!.indices, 1]} />
+            <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+            <bufferAttribute attach="attributes-normal" args={[surface.normals, 3]} />
+            <bufferAttribute attach="index" args={[surface.indices, 1]} />
           </bufferGeometry>
-          <meshNormalMaterial side={DoubleSide} transparent opacity={0.72} depthWrite={false} />
-        </mesh>}
+          {surface === isosurface ? <meshNormalMaterial side={DoubleSide} transparent opacity={.72}
+            clippingPlanes={clippingPlanes} depthWrite={false} /> :
+            <meshBasicMaterial side={DoubleSide} transparent opacity={.46} depthWrite={false}
+              clippingPlanes={clippingPlanes} color={["#5ed8ef", "#f0ac51", "#ed75a1", "#c7a6ff"][index % 4]} />}
+        </mesh>)}
         <points>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[geometry.stationary, 3]} />
           </bufferGeometry>
-          <pointsMaterial color="#f8b44c" size={0.055} sizeAttenuation />
+          <pointsMaterial color="#f8b44c" size={0.055} sizeAttenuation clippingPlanes={clippingPlanes} />
         </points>
         <lineSegments>
           <bufferGeometry><bufferAttribute attach="attributes-position" args={[domainBox, 3]} /></bufferGeometry>
@@ -455,6 +508,10 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           <lineBasicMaterial color="#22d3ee" transparent opacity={0.9} toneMapped={false} />
         </lineSegments>
         {particle && <FieldParticleMarker particle={particle} axes={document.source.axes} clip={clip} />}
+        {outline.length > 0 && <lineSegments>
+          <bufferGeometry><bufferAttribute attach="attributes-position" args={[outline, 3]} /></bufferGeometry>
+          <lineBasicMaterial color="#ffc77a" />
+        </lineSegments>}
         {probePosition && <mesh position={probePosition}>
           <sphereGeometry args={[0.055, 12, 8]} />
           <meshBasicMaterial color="#fde047" depthTest={false} />
@@ -463,18 +520,42 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           <sphereGeometry args={[0.075, 16, 12]} />
           <meshBasicMaterial color="#fb923c" depthTest={false} />
         </mesh>}
-        {paths.positions.length > 0 && <lineSegments>
+        {trajectories && advanced && advanced.trace !== "lines" &&
+          <FieldTraceSweep artifact={trajectories} document={document} clip={clip} clippingPlanes={clippingPlanes}
+            style={advanced.trace} radius={advanced.radius} />}
+        {trajectories && playbackDuration > 0 && <FieldEmitters artifact={trajectories} document={document}
+          clippingPlanes={clippingPlanes} clip={clip} emitter={emitter} />}
+        {residence && <lineSegments>
+          <bufferGeometry><bufferAttribute attach="attributes-position" args={[residence, 3]} /></bufferGeometry>
+          <lineBasicMaterial clippingPlanes={clippingPlanes} color="#ffc777" depthTest={false} />
+        </lineSegments>}
+        {paths.positions.length > 0 && (!advanced || advanced.trace === "lines") && <lineSegments>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[paths.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[paths.colors, 3]} />
           </bufferGeometry>
-          <lineBasicMaterial vertexColors toneMapped={false} depthTest={false} />
+          <lineBasicMaterial vertexColors toneMapped={false} depthTest={false} clippingPlanes={clippingPlanes} />
         </lineSegments>}
         <axesHelper args={[1.15]} />
         <OrbitControls ref={controls} enablePan enableZoom onStart={beginCameraMove}
           onEnd={() => { reportCamera(); refinePreview(); }} />
       </Canvas>
     </div>
+    <button type="button" onClick={() => {
+      try {
+        if (!figureCapture.current) throw new Error("Render the viewer before exporting.");
+        void exportFieldFigure(figureCapture.current(), document, workspace?.cameraState,
+          `${preset} · ${colorLabel} ${artifact.componentUnits[0] ?? ""}`, { arrows: artifact.verifiedSamples ?? null, levels: surfacePositions.map(p =>
+            ({ source: p.surface.source, triangles: p.surface.triangleCount, complete: p.surface.complete })) })
+          .then(() => setFigureStatus("Figure PNG and source metadata exported."))
+          .catch(error => setFigureStatus(String(error)));
+      } catch (error) { setFigureStatus(String(error)); }
+    }}>Export publication figure</button>
+    {figureStatus && <p role="status">{figureStatus}</p>}
+    {project && <label><input type="checkbox" checked={showSeparatrices}
+      onChange={event => setShowSeparatrices(event.target.checked)} />Show saved separatrices</label>}
+    {trajectories && playbackDuration > 0 && <FieldEmitterPlayback artifact={trajectories} emitter={emitter}
+      duration={playbackDuration} clip={clip} showResidence={showResidence} toggleResidence={toggleResidence} />}
     {seedMarkerPosition && <p role="status" data-testid="vector-field3d-3d-seed-marker">
       Proposed 3D seed marker at {proposedSeed!.map((value, axis) =>
         `${document.source.axes[axis]!.label} = ${value.toPrecision(8)} ${document.source.axes[axis]!.unit}`)

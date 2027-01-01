@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createTemporalFieldSourceDocument, projectTemporalFieldSourceStatus,
   sampleTemporalFieldProbe, sampleTemporalFieldSlice, computeTemporalPathline,
   projectTemporalPathlineStatus, computeTemporalStreakline,
@@ -21,12 +21,13 @@ import { createTemporalFieldSourceDocument, projectTemporalFieldSourceStatus,
   type VectorField3DDocument, type VectorField3DIsosurface,
   type VectorField3DClipBounds } from "@math3d/core";
 import { FieldTimeline } from "./FieldTimeline";
-import { loadVerifiedVectorFieldTransfer } from "./loadVerifiedVectorFieldTransfer";
+import { loadVerifiedVectorFieldTransfer, SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 import { runTemporalMovingIsosurfaces, type TemporalMovingIsosurfaceFrame } from
   "./runTemporalMovingIsosurfaces";
 import { playTemporalMovingIsosurfaces, temporalSurfaceResidentBytes } from
   "./playTemporalMovingIsosurfaces";
 import { validateTemporalSurfacePair } from "./validateTemporalSurfacePair";
+import { FieldFtleMap, type FieldPointOverlay } from "./FieldFtleMap";
 
 export function VectorField3DTimeSourcePanel({ document, project, onShowPair, onSave, onSavePathline,
   onSaveStreakline, onSaveSpectrum, onOpenSpectrum, onSaveFtLeField,
@@ -34,8 +35,10 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
   onSaveSurfaceIdentity,
   onSaveFtleProfile, onOpenFtleProfile,
   onPromoteMovingIsosurface,
-  onPreviewMovingIsosurface, particle }: {
+  onPreviewMovingIsosurface, particle, onPickFtle, onShowFtle }: {
   particle?: import("./FieldParticlePlayback").FieldParticle;
+  onPickFtle?: (point: readonly [number, number, number]) => void;
+  onShowFtle?: (points: readonly FieldPointOverlay[]) => void;
   document: VectorField3DDocument; project: Math3DProject | null | undefined;
   onShowPair?: (a: VectorField3DDocument) => void;
   onSave?: (temporal: TemporalFieldSourceDocument, transfers?: VerifiedTemporalTransfers) => void;
@@ -103,6 +106,21 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
   const [ftleBusy, setFtleBusy] = useState(false);
   const [ftleProgress, setFtleProgress] = useState("");
   const [ftleStudy, setFtleStudy] = useState<TemporalLyapunovFieldStudy | null>(null);
+  const [ftleTransfers, setFtleTransfers] = useState<VerifiedTemporalTransfers>();
+  const ftleCurrent = useMemo(() => !!project && !!ftleStudy?.publication &&
+    projectTemporalLyapunovFieldStatus(project, ftleStudy.publication, ftleTransfers).status === "current",
+    [project, ftleStudy, ftleTransfers]);
+  useEffect(() => {
+    const clear = () => { setFtleStudy(null); setFtleTransfers(undefined); };
+    window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
+    return () => window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
+  }, []);
+  useEffect(() => { if (!ftleCurrent) onShowFtle?.([]); }, [ftleCurrent, onShowFtle]);
+  const [ftleResolution, setFtleResolution] = useState(2);
+  const [ftleAxis, setFtleAxis] = useState<0 | 1 | 2>(2);
+  const [ftleCoordinate, setFtleCoordinate] = useState<number>();
+  const [ftleDirection, setFtleDirection] = useState<"forward" | "backward">("forward");
+  const [ridgeContrast, setRidgeContrast] = useState(.001);
   const cancelFtle = useRef(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileTolerance, setProfileTolerance] = useState(.02);
@@ -306,18 +324,19 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
       if (first?.format !== "math3d.vector-field3d-document")
         throw new TypeError("The first time frame is missing.");
       const study = await computeTemporalLyapunovField(project, temporal,
-        { normalAxis: 2, coordinate: (first.source.axes[2].min +
-            first.source.axes[2].max) / 2,
-          resolution: 2, startTime: temporal.source.frames[0]!.time,
+        { normalAxis: ftleAxis, coordinate: ftleCoordinate ?? (first.source.axes[ftleAxis].min +
+            first.source.axes[ftleAxis].max) / 2,
+          resolution: ftleResolution, startTime: temporal.source.frames[0]!.time,
           endTime: temporal.source.frames.at(-1)!.time,
           perturbation: Math.min(...first.source.axes.map(axis =>
             axis.max - axis.min)) * .001,
-          maxSteps: 32, method: "fixed-rk4-cauchy-green" },
+          maxSteps: 32, method: "fixed-rk4-cauchy-green",
+          ...(ftleDirection === "backward" ? { direction: "backward" } : {}) },
         { transfers, shouldCancel: () => cancelFtle.current,
           currentProject: () => projectRef.current ?? project,
           onProgress: (done, total) => setFtleProgress(`${done}/${total} seeds`),
           verifyBeforePublish: async () => loadTransfers(frameIds) });
-      setFtleStudy(study);
+      setFtleTransfers(transfers); setFtleStudy(study);
       if (study.status === "ready") onSaveFtLeField(study, transfers);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setFtleBusy(false); }
@@ -605,8 +624,21 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
       </div>
       <div data-testid="gf50-ftle-field">
         <h6>Finite-time Lyapunov field</h6>
-        <p>Four physical seeds on the central slice; values are finite-time estimates in
-          inverse {document.source.timeUnit} with two-scale numerical uncertainty.</p>
+        <label>FTLE normal <select value={ftleAxis} onChange={event => {
+          setFtleAxis(Number(event.target.value) as 0 | 1 | 2); setFtleCoordinate(undefined);
+        }}><option value={0}>X</option><option value={1}>Y</option><option value={2}>Z</option></select></label>
+        <label>FTLE fixed coordinate ({document.source.axes[ftleAxis].unit}) <input type="number" step="any"
+          value={ftleCoordinate ?? ""} placeholder="Domain midpoint"
+          onChange={event => setFtleCoordinate(Number.isFinite(event.target.valueAsNumber) ?
+            event.target.valueAsNumber : undefined)} /></label>
+        <label>FTLE grid <select value={ftleResolution} onChange={event => setFtleResolution(Number(event.target.value))}>
+          {[2, 3, 4].map(n => <option key={n} value={n}>{n} × {n}</option>)}</select></label>
+        <label>FTLE direction <select value={ftleDirection}
+          onChange={event => setFtleDirection(event.target.value === "backward" ? "backward" : "forward")}>
+          <option value="forward">Forward deformation</option><option value="backward">Backward deformation</option>
+        </select></label>
+        <label>Ridge contrast floor <input type="number" min={0} step="any" value={ridgeContrast}
+          onChange={event => setRidgeContrast(Math.max(0, event.target.valueAsNumber || 0))} /></label>
         <button type="button" disabled={!sampleId || !onSaveFtLeField || ftleBusy}
           onClick={() => void runFtle()}>Compute and save bounded FTLE field</button>
         {ftleBusy && <button type="button" onClick={() => { cancelFtle.current = true; }}>
@@ -616,6 +648,9 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
           `${ftleStudy.cells.length} finite-time estimates saved; ` +
             `${ftleStudy.evaluations} velocity samples.` :
           `FTLE unavailable: ${ftleStudy.reason}.`}</p>}
+        {ftleStudy?.status === "ready" && ftleCurrent && <FieldFtleMap cells={ftleStudy.cells} document={document}
+          minimumContrast={ridgeContrast} unit={String(ftleStudy.publication?.summary.exponentUnit)}
+          onPick={onPickFtle} onShow3d={onShowFtle} />}
         <label>FTLE convergence tolerance (1/{document.source.timeUnit})
           <input type="number" min="0.00000001" max="0.5" step="any"
             value={profileTolerance} onChange={event =>
@@ -767,7 +802,22 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
         const status = projectTemporalLyapunovFieldStatus(project!, result);
         return <li key={result.resultId}>{String(result.summary.cellCount)} cells,
           {" "}{String(result.summary.exponentUnit)}: {status.status}
-          {status.reason ? ` (${status.reason})` : ""}. Values require frame verification.</li>;
+          {status.reason ? ` (${status.reason})` : ""}.
+          <button type="button" onClick={() => void (async () => {
+            try {
+              const current = projectRef.current ?? project!;
+              const series = current.workspace.timeSources?.find(t =>
+                t.identity.id === result.provenance.operation.parameters.temporalId);
+              if (!series) throw new Error("Saved temporal source is unavailable.");
+              const transfers = await loadTransfers(series.source.frames.map(f => f.documentId));
+              const verified = projectTemporalLyapunovFieldStatus(projectRef.current ?? current, result, transfers);
+              if (verified.status !== "current") throw new Error(`FTLE field withheld: ${verified.reason}.`);
+              setFtleTransfers(transfers);
+              setFtleStudy({ status: "ready", reason: null, publication: result,
+                evaluations: Number(result.summary.evaluations),
+                cells: result.summary.cells as unknown as TemporalLyapunovFieldStudy["cells"] });
+            } catch (cause) { setError(String(cause)); }
+          })()}>Verify saved FTLE map</button></li>;
       })}</ul></details>}
     {eventResults.length > 0 && <details><summary>Saved topology events</summary>
       <ul>{eventResults.map(result => {
