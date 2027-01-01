@@ -8,6 +8,7 @@ import { captureDraft } from "./studyDraft";
 import { comparisonModel } from "./comparisonModel";
 import { faceWorkbook, replayFaceReport, replayFaceWorkbook } from "./journeyWorkbook";
 import { journeyReading } from "./journeyFields";
+import { captureComparisonMesh, readComparisonMesh, writeComparisonView } from "./comparisonCheckpoint";
 import { analyzePreview } from "./flowAnalysis";
 
 function fixture() {
@@ -27,6 +28,20 @@ function fixture() {
   return { body, preview, frame, run, saved: saveJourney(frame, run) };
 }
 const reopen = (meshFlow: FlowRecord) => readFlow(JSON.parse(JSON.stringify({ meshFlow })))!;
+
+test("comparison resources retain indexed attributes and reject edited snapshots or camera records",()=>{
+  const {body,frame,run}=fixture();
+  const snapshot=captureComparisonMesh(body.mesh);
+  const decoded=readComparisonMesh(snapshot,"Before repair",body.fingerprint,5);
+  expect(decoded.uvs).toEqual(body.mesh.uvs);
+  expect(decoded.indices).toEqual(body.mesh.indices);
+  expect(()=>readComparisonMesh({...snapshot,checksum:"wrong"},"Before repair",body.fingerprint,5)).toThrow("changed");
+  const view=writeComparisonView({revision:"preview/1",layout:"quad",width:65,linked:false,repair:true,
+    poses:[frame.camera,{...frame.camera!,fov:42}]});
+  const saved=saveJourney({...frame,comparisonView:view},run);
+  expect(reopen(saved).comparisonView?.poses[1]?.fov).toBe(42);
+  expect(()=>reopen({...saved,comparisonView:{...view,width:44}})).toThrow("checkpoint changed");
+});
 
 test("reconstructs the Workbook measurements and rejects altered sources and table data", () => {
   const {body,preview,saved} = fixture();

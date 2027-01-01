@@ -3,6 +3,7 @@ import { SurfaceViewer, type CameraSyncState, type ViewportDebugSnapshot } from 
 import { selectionChannel } from "../journeys/liveSelection";
 import { ProfilePlot, readout } from "./ProfilePlot";
 import { comparisonModel } from "./comparisonModel";
+import { writeComparisonView, type ComparisonView } from "./comparisonCheckpoint";
 import type { useMeshFlow } from "./MeshFlow";
 import "./liveComparison.css";
 
@@ -17,11 +18,22 @@ function Comparison({ flow, source, data, output, revision }: {
   flow: Flow; source: NonNullable<Flow["source"]>; data: NonNullable<Flow["data"]>;
   output: NonNullable<Flow["output"]>; revision: string;
 }) {
-  const [layout, setLayout] = useState("split"), [width, setWidth] = useState(50);
-  const [linked, link] = useState(true), [leader, lead] = useState(0);
-  const [camera, sync] = useState<CameraSyncState | null>(null);
+  const saved = flow.comparisonView?.revision === revision ? flow.comparisonView : undefined;
+  const [layout, setLayout] = useState<ComparisonView["layout"]>(saved?.layout ?? "split");
+  const [width, setWidth] = useState(saved?.width ?? 50);
+  const [linked, link] = useState(saved?.linked ?? true), [leader, lead] = useState(0);
+  const [camera, sync] = useState<CameraSyncState | null>(saved?.poses[0] ?? null);
+  const poses = useRef<ComparisonView["poses"]>([saved?.poses[0] ?? null,saved?.poses[1] ?? null]);
+  // Initial values stay stable across selection updates and context switches.
+  const initialPoses = useRef([...poses.current]);
+  const linkedRef = useRef(linked);
+  linkedRef.current = linked;
+  const receive = useMemo(() => [0,1].map(i => (next: CameraSyncState) => {
+    poses.current[i] = next;
+    if (linkedRef.current) sync(next);
+  }), []);
   const [notice, message] = useState("");
-  const [repairMode, setRepairMode] = useState(false);
+  const [repairMode, setRepairMode] = useState(saved?.repair ?? false);
   const pair = repairMode && flow.repairMeshes ? flow.repairComparison : null;
   const model = useMemo(() => comparisonModel(data, output, revision), [data, output, revision]);
   const bus = useMemo(() => selectionChannel(revision, pick => (pick.kind === "face" || pick.kind === "sample") &&
@@ -32,7 +44,7 @@ function Comparison({ flow, source, data, output, revision }: {
   const row = model.row(flow.selected);
   const select = (index: number, kind: "face" | "sample") => bus.publish(revision, bus.revisionNumber(), { kind, index });
   const meshes = useMemo(() => (pair && flow.repairMeshes ? [flow.repairMeshes.before,flow.repairMeshes.after] : [source.mesh, output.mesh]).map((mesh,i) => ({
-    ...mesh, id: revision + "/" + i, color: i ? 0x16877c : 0x386092, flatShading: true,
+    ...mesh, id: revision + "/" + i, color: i ? 0x16877c : 0x386092, flatShading: true, immutableBuffers:true,
   })), [source, output, revision, pair,flow.repairMeshes]);
   const faces = pair ? [pair.previous.face,pair.repaired.face] : [row.parent,row.child];
   const outlines = useMemo(() => meshes.map((mesh,i)=>{
@@ -60,11 +72,21 @@ function Comparison({ flow, source, data, output, revision }: {
   return <section className="live-comparison" aria-label="Live Mesh comparison">
     <nav aria-label="Comparison controls">
       {flow.repairMeshes && <label><input type="checkbox" checked={repairMode} onChange={e=>setRepairMode(e.target.checked)}/> Compare approved repair stations</label>}
-      <label>Layout <select value={layout} onChange={e=>setLayout(e.target.value)}>
+      <label>Layout <select value={layout} onChange={e=>{
+        const next=e.target.value as ComparisonView["layout"];
+        if (next === "single") lead(1);
+        initialPoses.current=[...poses.current];
+        setLayout(next);
+      }}>
         <option value="single">Single</option><option value="split">Split</option><option value="quad">Quad</option></select></label>
       <label>Pane width <input type="range" min="25" max="75" value={width} onChange={e=>setWidth(+e.target.value)}/></label>
       <label><input type="checkbox" checked={linked} onChange={e=>link(e.target.checked)}/> Link cameras</label>
       <button onClick={flow.reframe}>Reset cameras</button>
+      <button onClick={()=>{
+        const current = linked && camera ? [camera,camera] as ComparisonView["poses"] : [...poses.current] as ComparisonView["poses"];
+        flow.saveComparisonView(writeComparisonView({revision,layout,width,linked,repair:!!pair,poses:current}));
+        message("View captured. Save the Project to retain it.");
+      }}>Capture Project view</button>
       <button onClick={()=>{try {localStorage.setItem(key,JSON.stringify(model.checkpoint(row.child)));message("Checkpoint saved");} catch {message("Storage unavailable");}}}>Save selection</button>
       <button onClick={()=>{try {select(model.replay(JSON.parse(localStorage.getItem(key) ?? "null")), "face");message("Selection replayed");} catch {message("No matching checkpoint");}}}>Replay selection</button>
       <button onClick={()=>flow.compare(null)}>Return to Journey</button>
@@ -74,8 +96,9 @@ function Comparison({ flow, source, data, output, revision }: {
       <h3>{pair ? (i ? "After repair" : "Before repair") : (i ? "After refinement" : "Before refinement")} · face {faces[i]}</h3>
       <div className="live-scene"><SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={mesh} wireframe
         colorMode="solid" inspectEnabled={!pair} overlayPolylineGroups={outlines[i]} showOverlayControls={false} cameraFitCommand={flow.fit}
-        isCameraLeader={linked && (layout==="single" || leader===i)} cameraSync={linked ? camera : null}
-        onCameraSync={sync} onViewportDebug={observeCamera[i]} onInspectPick={p=>{if(p.faceIndex!==undefined) select(i ? p.faceIndex : model.firstChild.get(p.faceIndex) ?? -1,"face");}} /></div>
+        preserveInitialFraming={!!initialPoses.current[i]} cameraOverride={initialPoses.current[i]} cameraOverrideToken={1}
+        isCameraLeader={!linked || layout==="single" || leader===i} cameraSync={linked ? camera : null}
+        onCameraSync={receive[i]} onViewportDebug={observeCamera[i]} onInspectPick={p=>{if(p.faceIndex!==undefined) select(i ? p.faceIndex : model.firstChild.get(p.faceIndex) ?? -1,"face");}} /></div>
     </article>)}
     {layout==="quad" && pair && <>{[pair.previous,pair.repaired].map(r=><aside key={r.id}><h3>{r.id} · r{r.revision}</h3><p>Station {r.station} · {r.wall} wall · s = {readout(r.distance)} u</p><p>Minimum angle {readout(r.minimumAngle)}°</p><small>{r.previewFingerprint}</small></aside>)}</>}
     {layout==="quad" && !pair && <><ProfilePlot profile={profile} label="Corresponding triangle quality" index={row.child-block} onPick={i=>select(block+i,"sample")}/>

@@ -17,6 +17,7 @@ import { inspectPatch, refine, selection } from "./meshRefinement";
 import { tubeWallProfile, type HistoricalStudyProfile, type LinkedProfile } from "./studyProfile";
 import { ProfilePlot } from "./ProfilePlot";
 import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
+import { captureComparisonMesh, readComparisonMesh, type MeshSnapshot, type writeComparisonView } from "./comparisonCheckpoint";
 import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
@@ -94,7 +95,8 @@ export function useMeshFlow(options: Options) {
   const stale = (!!revision && revision.state !== "current") || attributeChange;
   const [refreshNote, noteRefresh] = useState("");
   const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
-  const [repairMeshes, setRepairMeshes] = useState<{before: SurfaceMeshData; after: SurfaceMeshData; revision: string} | null>(null);
+  const [repairSnapshot, setRepairSnapshot] = useState<{before: SurfaceMeshData; encoded?: MeshSnapshot; revision: string} | null>(null);
+  const [comparisonView, saveComparisonView] = useState<ReturnType<typeof writeComparisonView>>();
   useEffect(() => {
     if (stale) showDetails(true);
   }, [stale]);
@@ -120,6 +122,8 @@ export function useMeshFlow(options: Options) {
   useEffect(() => { compare(null); }, [comparisonScope]);
   const repairComparison = useMemo(() => source && !stale ? readRouteRepairComparison(comparison, source, previewId ?? null) : null,
     [comparison, source, previewId, stale]);
+  const repairMeshes = useMemo(() => repairSnapshot && output && repairComparison && repairSnapshot.revision === previewId
+    ? {before:repairSnapshot.before,after:output.mesh} : null,[repairSnapshot,output,repairComparison,previewId]);
   const replacement = source?.route && stale ? options.replacement(source.id) : undefined;
   const analysis = useMemo(() => {
     if (!analyzing || !output || !source || stale) return null;
@@ -217,7 +221,8 @@ export function useMeshFlow(options: Options) {
     }
   }
   function restore(value: unknown) {
-    setRepairMeshes(null);
+    setRepairSnapshot(null);
+    saveComparisonView(undefined);
     setJourney(null);
     window.clearTimeout(poseTimer.current);
     window.clearTimeout(analysisTimer.current);
@@ -256,6 +261,12 @@ export function useMeshFlow(options: Options) {
       checkSource(pending, fresh);
       setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
+      if (pending.repairComparison && pending.repairBefore) {
+        const {previous,repaired} = pending.repairComparison;
+        const before = readComparisonMesh(pending.repairBefore,"Before repair",previous.previewFingerprint,previous.face);
+        setRepairSnapshot({before,encoded:pending.repairBefore,revision:repaired.previewFingerprint});
+      }
+      saveComparisonView(pending.comparisonView);
       setViewer(pending.viewer ?? "guided");
       showDetails(pending.geometryView !== "full" || !pending.journey || (pending.journey.guides?.geometry ?? pending.journey.split.geometry));
       wire(pending.wireframe ?? true);
@@ -294,6 +305,8 @@ export function useMeshFlow(options: Options) {
             viewer,
             wireframe,
             ...(repairComparison ? { repairComparison } : {}),
+            ...(repairMeshes && repairSnapshot?.encoded ? {repairBefore:repairSnapshot.encoded} : {}),
+            ...(comparisonView && revisionKey && comparisonView.revision === revisionKey + "/" + journey?.id ? {comparisonView} : {}),
             ...(output && previewId
               ? {
                   analysis: {
@@ -334,6 +347,7 @@ export function useMeshFlow(options: Options) {
       viewer,
       wireframe,
       repairComparison,
+      repairMeshes, repairSnapshot, comparisonView, revisionKey, journey?.id,
     ],
   );
   const record = useMemo(() => frame && run ? saveJourney(frame, run) : frame, [frame, run]);
@@ -496,12 +510,16 @@ export function useMeshFlow(options: Options) {
         tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
       setComparison(previous && repaired ? { previous, repaired,
         ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
-      setRepairMeshes(previous && repaired && output ? {before:output.mesh,after:updated.mesh,revision:repaired.previewFingerprint} : null);
+      let snapshot: MeshSnapshot | undefined;
+      if (previous && repaired && output) {
+        try {snapshot=captureComparisonMesh(output.mesh);} catch { /* Still show the live pair. */ }
+        setRepairSnapshot({before:output.mesh,encoded:snapshot,revision:repaired.previewFingerprint});
+      } else setRepairSnapshot(null);
       if (run) setJourney(startJourney(next, "geometry"));
       setSource(next);
       setFields(null);
       resume(false);
-      warn("");
+      warn(previous && repaired && !snapshot ? "This historical repair is too large to embed in the Project." : "");
       fitToBody(null);
       pick(patch);
       expand(ring);
@@ -565,7 +583,7 @@ export function useMeshFlow(options: Options) {
     publishProfile: options.publishProfile,
     openProfileStation: options.openProfileStation,
     repairComparison,
-    repairMeshes: repairMeshes?.revision === previewId && repairComparison ? repairMeshes : null,
+    repairMeshes, comparisonView, saveComparisonView,
     revisionKey,
     openLinkedTube,
     draft,

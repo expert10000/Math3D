@@ -267,6 +267,42 @@ test("A repaired tube requires explicit approval of the proposed station before 
   await expect(views.getByRole("heading",{name:/After repair/})).toBeVisible();
   await expect(views.getByText(/^Minimum angle/)).toHaveCount(2);
   await info.attach("repair comparison",{body:await views.screenshot(),contentType:"image/png"});
+  await views.getByLabel("Link cameras").uncheck();
+  const left=views.locator("article").first(), right=views.locator("article").last();
+  const box=(await left.locator("canvas").boundingBox())!;
+  const original=await left.getAttribute("data-camera-position");
+  await page.mouse.move(box.x+box.width*.64,box.y+box.height*.52);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.64+55,box.y+box.height*.52+20,{steps:10});
+  await page.mouse.up();
+  await expect.poll(()=>left.getAttribute("data-camera-position")).not.toBe(original);
+  await views.getByRole("button",{name:"Capture Project view"}).click();
+  const expected=await Promise.all([left,right].map(p=>p.getAttribute("data-camera-position")));
+  await id("projects-toggle").click();
+  const projects=id("project-explorer-panel");
+  await projects.getByTestId("project-new-geometry-mesh").click();
+  await projects.getByTestId("project-title").fill("Approved repair and independent views");
+  await projects.getByTestId("project-save").click();
+  await expect(projects.getByTestId("project-message")).toContainText("Saved");
+  const savedId=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")!).identity.id);
+  await page.reload();
+  await page.context().setOffline(true);
+  try{
+    await id("projects-toggle").click();
+    await id("project-open-saved-"+savedId).click();
+    await id("flow-next").click();
+    await click("Compare meshes");
+    await expect(views.getByLabel("Compare approved repair stations")).toBeChecked();
+    await expect(views.getByLabel("Link cameras")).not.toBeChecked();
+    await expect(views.locator("canvas")).toHaveCount(2);
+    await expect(right.getByRole("heading",{name:/After repair/})).toBeVisible();
+    await expect.poll(()=>left.getAttribute("data-camera-position")).toBeTruthy();
+    expect(await left.getAttribute("data-camera-position")).not.toBe(await right.getAttribute("data-camera-position"));
+    // Viewport instrumentation is throttled and can differ slightly from the final damped pose.
+    const restored=JSON.parse((await left.getAttribute("data-camera-position"))!);
+    const before=JSON.parse(expected[0]!);
+    expect(Math.hypot(restored.x-before.x,restored.y-before.y,restored.z-before.z)).toBeLessThan(2);
+  }finally{await page.context().setOffline(false);}
 });
 
 test("Sweep Journey returns the exact welded Curve station through native Mesh and a Graph quality bin", async ({ page }, info) => {

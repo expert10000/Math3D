@@ -8,6 +8,7 @@ import type { CameraSyncState } from "../components/SurfaceViewer";
 import { meshFingerprint, type Handoff } from "./meshHandoff";
 import { refine, inspectPatch } from "./meshRefinement";
 import { readRouteRepairComparison, type RouteRepairComparison } from "./routeRepairComparison";
+import { readComparisonMesh, readComparisonView, type MeshSnapshot, type writeComparisonView } from "./comparisonCheckpoint";
 
 type Refined = ReturnType<typeof refine>;
 export type FlowRecord = {
@@ -19,6 +20,8 @@ export type FlowRecord = {
   draft?: StudyDraft;
   overlay?: boolean;
   repairComparison?: RouteRepairComparison;
+  repairBefore?: MeshSnapshot;
+  comparisonView?: ReturnType<typeof writeComparisonView>;
   analysis?: {
     previewId: string;
     probe: number | null;
@@ -201,6 +204,12 @@ export function readFlow(saved: unknown): FlowRecord | null {
   }
   const repairComparison = readRouteRepairComparison((saved.meshFlow as FlowRecord).repairComparison,
     { id, revision, fingerprint }, analysis?.previewId ?? null);
+  const {repairBefore, comparisonView} = saved.meshFlow as FlowRecord;
+  if (repairBefore !== undefined) {
+    if (!repairComparison) throw Error("Historical repair source is missing.");
+    readComparisonMesh(repairBefore, "Before repair", repairComparison.previous.previewFingerprint, repairComparison.previous.face);
+  }
+  const savedView = comparisonView === undefined ? undefined : readComparisonView(comparisonView,validCamera);
   const frame: FlowRecord = {
     ...(overlay !== undefined ? { overlay } : {}),
     ...(draft !== undefined ? { draft: readDraft(draft, analysis?.previewId ?? fingerprint) } : {}),
@@ -209,6 +218,8 @@ export function readFlow(saved: unknown): FlowRecord | null {
     ...(wireframe !== undefined ? { wireframe } : {}),
     ...(analysis ? { analysis } : {}),
     ...(repairComparison ? { repairComparison } : {}),
+    ...(repairBefore && { repairBefore }),
+    ...(savedView && { comparisonView:savedView }),
     version,
     id,
     fingerprint,
