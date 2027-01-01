@@ -2,6 +2,7 @@ import { analyzePreview, routeWallStation, type RefinedMesh } from "./flowAnalys
 import { meshFingerprint, type Handoff } from "./meshHandoff";
 
 type RouteReading = {
+  minimumAngle?: number;
   id: string; revision: number; fingerprint: string; previewFingerprint: string;
   face: number; parent: number; station: number; wall: "outer" | "inner"; region: "bend" | "straight";
   distance: number; length: number; curvature: number; mean: number | null;
@@ -20,6 +21,7 @@ export function routeRepairReading(source: Handoff, output: RefinedMesh, face: n
   const { index: station, wall } = match;
   const section = route.samples[station];
   return {
+    minimumAngle: report.quality.fields.face.minimumAngleDeg[face],
     id: source.id, revision: source.revision, fingerprint: source.fingerprint, previewFingerprint: meshFingerprint(output.mesh),
     face, parent, station, wall: wall === "Outer" ? "outer" : "inner",
     region: section.bend ? "bend" : "straight", distance: section.s, length: route.length,
@@ -37,7 +39,8 @@ const validReading = (reading: unknown): reading is RouteReading => {
     [row.revision, row.face, row.parent, row.station].every(validIndex) && digest(row.fingerprint) && digest(row.previewFingerprint) &&
     (row.wall === "outer" || row.wall === "inner") && (row.region === "bend" || row.region === "straight") &&
     validMeasure(row.distance) && validMeasure(row.length) && row.length > 0 && row.distance <= row.length &&
-    validMeasure(row.curvature) && (row.mean === null || validMeasure(row.mean));
+    validMeasure(row.curvature) && (row.mean === null || validMeasure(row.mean)) &&
+    (row.minimumAngle === undefined || (validMeasure(row.minimumAngle) && row.minimumAngle <= 180));
 };
 
 export function readRouteRepairComparison(value: unknown, source: { id: string; revision: number; fingerprint: string },
