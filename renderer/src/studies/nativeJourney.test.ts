@@ -5,6 +5,11 @@ import { inspectPatch, refine } from "./meshRefinement";
 import { changeBranch, checkSource, readFlow, saveJourney, startJourney, type FlowRecord } from "./meshFlowProject";
 import { workspaceScope } from "./studyWorkspace";
 import { captureDraft } from "./studyDraft";
+import { comparisonModel } from "./comparisonModel";
+import { faceWorkbook, replayFaceReport, replayFaceWorkbook } from "./journeyWorkbook";
+import { journeyReading } from "./journeyFields";
+import { captureComparisonMesh, readComparisonMesh, writeComparisonView } from "./comparisonCheckpoint";
+import { analyzePreview } from "./flowAnalysis";
 
 function fixture() {
   const box = new BoxGeometry(1.6, 1.2, 1);
@@ -23,6 +28,45 @@ function fixture() {
   return { body, preview, frame, run, saved: saveJourney(frame, run) };
 }
 const reopen = (meshFlow: FlowRecord) => readFlow(JSON.parse(JSON.stringify({ meshFlow })))!;
+
+test("comparison resources retain indexed attributes and reject edited snapshots or camera records",()=>{
+  const {body,frame,run}=fixture();
+  const snapshot=captureComparisonMesh(body.mesh);
+  const decoded=readComparisonMesh(snapshot,"Before repair",body.fingerprint,5);
+  expect(decoded.uvs).toEqual(body.mesh.uvs);
+  expect(decoded.indices).toEqual(body.mesh.indices);
+  expect(()=>readComparisonMesh({...snapshot,checksum:"wrong"},"Before repair",body.fingerprint,5)).toThrow("changed");
+  const view=writeComparisonView({revision:"preview/1",layout:"quad",width:65,linked:false,repair:true,
+    poses:[frame.camera,{...frame.camera!,fov:42}]});
+  const saved=saveJourney({...frame,comparisonView:view},run);
+  expect(reopen(saved).comparisonView?.poses[1]?.fov).toBe(42);
+  expect(()=>reopen({...saved,comparisonView:{...view,width:44}})).toThrow("checkpoint changed");
+});
+
+test("reconstructs the Workbook measurements and rejects altered sources and table data", () => {
+  const {body,preview,saved} = fixture();
+  const book = JSON.parse(JSON.stringify(faceWorkbook(saved,analyzePreview(body,preview),12)));
+  const report=JSON.parse(journeyReading(saved,analyzePreview(body,preview),12));
+  expect(replayFaceReport(report,saved,body)).toBe(7);
+  expect(()=>replayFaceReport({...report,face:2},saved,body)).toThrow();
+  expect(replayFaceWorkbook(book,body).analysis?.probe).toBe(7);
+  expect(() => replayFaceWorkbook(book,{...body,revision:8})).toThrow("Source changed");
+  book.payload.workbooks[0].stages[2].blocks[0].text = "Changed";
+  expect(() => replayFaceWorkbook(book,body)).toThrow("changed");
+});
+
+test("compares the corresponding refined triangle and replays its exact indexed row", () => {
+  const {body,preview} = fixture();
+  const model = comparisonModel(inspectPatch(body.mesh),preview,"r7");
+  const row = model.row(7);
+  expect(row.parent).toBe(5);
+  expect(row.before).toBeGreaterThan(0);
+  expect(row.before).toBeLessThanOrEqual(1);
+  expect(row.delta).toBeCloseTo(0,5);
+  const checkpoint = model.checkpoint(7);
+  expect(model.replay(JSON.parse(JSON.stringify(checkpoint)))).toBe(7);
+  expect(() => model.replay({...checkpoint,revision:"r8"})).toThrow();
+});
 
 test("the full guide belongs to its branch and legacy view checkpoints still decode", () => {
   const { frame, run, saved } = fixture();

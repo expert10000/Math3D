@@ -925,6 +925,7 @@ declare global {
       open: () => Promise<TopologyDocumentOpenResponse>;
     };
     appWindow?: {
+      openWorkspace?: () => Promise<boolean>;
       onStateChange: (handler: (packet: AppWindowStatePacket) => void) => () => void;
     };
     appDiagnostics?: {

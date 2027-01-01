@@ -1,4 +1,4 @@
-import { faceWorkbook } from "./journeyWorkbook";
+import { faceWorkbook, replayFaceWorkbook, replayFaceReport } from "./journeyWorkbook";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { faceProfile, journeyReading, type Field } from "./journeyFields";
 import { draftMesh } from "./studyDraft";
@@ -17,10 +17,14 @@ import { inspectPatch, refine, selection } from "./meshRefinement";
 import { tubeWallProfile, type HistoricalStudyProfile, type LinkedProfile } from "./studyProfile";
 import { ProfilePlot } from "./ProfilePlot";
 import { readRouteRepairComparison, routeRepairReading, type RouteRepairComparison } from "./routeRepairComparison";
+import { captureComparisonMesh, readComparisonMesh, type MeshSnapshot, type writeComparisonView } from "./comparisonCheckpoint";
+import { loadRepairArchive, MAX_REPAIR_ARCHIVE_BYTES, recoverRepairArchive, repairArchiveBytes, storeRepairArchive, type RepairArchiveRef } from "./repairArchive";
+import { downloadStudyBlob } from "../projects/studyComparisonExport";
 import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
 type Options = {
+  inspectConstruction?: (id: string, affected: boolean) => void;
   publishProfile?: (profile: LinkedProfile, historical?: HistoricalStudyProfile) => void;
   openProfileStation?: (profile: LinkedProfile, index: number) => boolean;
   geometryView: ViewerMode;
@@ -59,6 +63,7 @@ export function useMeshFlow(options: Options) {
   }, []);
   const [fit, fitToBody] = useState<CameraFitCommand | null>(null);
   const [details, showDetails] = useState(true);
+  const [comparisonKey, compare] = useState<string | null>(null);
   const [pose, setPose] = useState<CameraSyncState | null>(null);
   const poseTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(poseTimer.current), []);
@@ -92,6 +97,10 @@ export function useMeshFlow(options: Options) {
   const stale = (!!revision && revision.state !== "current") || attributeChange;
   const [refreshNote, noteRefresh] = useState("");
   const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
+  const [repairSnapshot, setRepairSnapshot] = useState<{before: SurfaceMeshData; encoded?: MeshSnapshot; revision: string} | null>(null);
+  const [repairArchive,setRepairArchive]=useState<{ref:RepairArchiveRef; revision:string}|null>(null);
+  const [repairArchiveStatus,setRepairArchiveStatus]=useState("");
+  const [comparisonView, saveComparisonView] = useState<ReturnType<typeof writeComparisonView>>();
   useEffect(() => {
     if (stale) showDetails(true);
   }, [stale]);
@@ -113,8 +122,48 @@ export function useMeshFlow(options: Options) {
   const selected = studySelection(face, probe, output);
   const previewId = output ? input?.fingerprint : null;
   const revisionKey = active && !stale && source && previewId ? tubePreviewKey(source, previewId) : null;
+  const comparisonScope = revisionKey && journey && inMesh ? revisionKey + "/" + journey.id : null;
+  useEffect(() => { compare(null); }, [comparisonScope]);
   const repairComparison = useMemo(() => source && !stale ? readRouteRepairComparison(comparison, source, previewId ?? null) : null,
     [comparison, source, previewId, stale]);
+  const repairMeshes = useMemo(() => repairSnapshot && output && repairComparison && repairSnapshot.revision === previewId
+    ? {before:repairSnapshot.before,after:output.mesh} : null,[repairSnapshot,output,repairComparison,previewId]);
+  const beforeFingerprint=repairComparison?.previous.previewFingerprint;
+  const beforeFace=repairComparison?.previous.face;
+  useEffect(()=>{
+    if(!repairArchive || repairSnapshot || repairArchive.revision!==previewId || !beforeFingerprint || beforeFace===undefined)return;
+    let active=true;
+    setRepairArchiveStatus("Restoring historical mesh…");
+    loadRepairArchive(repairArchive.ref,beforeFingerprint,beforeFace).then(before=>{
+      if(active){setRepairSnapshot({before,revision:repairArchive.revision});setRepairArchiveStatus("");}
+    },error=>{if(active)setRepairArchiveStatus(error.message);});
+    return ()=>{active=false;};
+  },[repairArchive,repairSnapshot,previewId,beforeFingerprint,beforeFace]);
+  useEffect(()=>{
+    if(!repairSnapshot || repairSnapshot.encoded || repairArchive?.revision===repairSnapshot.revision)return;
+    let active=true;
+    setRepairArchiveStatus("Archiving historical mesh…");
+    Promise.resolve().then(()=>storeRepairArchive(repairArchiveBytes(repairSnapshot.before))).then(ref=>{
+      if(active){setRepairArchive({ref,revision:repairSnapshot.revision});setRepairArchiveStatus("Historical mesh archived.");}
+    },error=>{if(active)setRepairArchiveStatus(error.message);});
+    return ()=>{active=false;};
+  },[repairSnapshot,repairArchive]);
+  const activeRepair = useRef({previewId,beforeFingerprint,beforeFace,repairArchive});
+  activeRepair.current={previewId,beforeFingerprint,beforeFace,repairArchive};
+  async function importRepairArchive(file:File) {
+    const revision=activeRepair.current;
+    if(!revision.previewId || !revision.beforeFingerprint || revision.beforeFace===undefined)return;
+    if(file.size>MAX_REPAIR_ARCHIVE_BYTES){setRepairArchiveStatus("Choose a repair archive under 32 MiB.");return;}
+    try {
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const before=recoverRepairArchive(bytes,revision.beforeFingerprint,revision.beforeFace,revision.repairArchive?.ref);
+      const ref=await storeRepairArchive(bytes);
+      if(activeRepair.current.previewId!==revision.previewId || activeRepair.current.beforeFingerprint!==revision.beforeFingerprint)return;
+      setRepairArchive({ref,revision:revision.previewId});
+      setRepairSnapshot({before,revision:revision.previewId});
+      setRepairArchiveStatus("Historical mesh verified and imported.");
+    }catch(error){setRepairArchiveStatus((error as Error).message);}
+  }
   const replacement = source?.route && stale ? options.replacement(source.id) : undefined;
   const analysis = useMemo(() => {
     if (!analyzing || !output || !source || stale) return null;
@@ -212,6 +261,10 @@ export function useMeshFlow(options: Options) {
     }
   }
   function restore(value: unknown) {
+    setRepairSnapshot(null);
+    setRepairArchive(null);
+    setRepairArchiveStatus("");
+    saveComparisonView(undefined);
     setJourney(null);
     window.clearTimeout(poseTimer.current);
     window.clearTimeout(analysisTimer.current);
@@ -250,6 +303,15 @@ export function useMeshFlow(options: Options) {
       checkSource(pending, fresh);
       setJourney(pending.journey ?? null);
       setComparison(pending.repairComparison ?? null);
+      if(pending.repairArchive && pending.repairComparison)setRepairArchive({
+        ref:pending.repairArchive,revision:pending.repairComparison.repaired.previewFingerprint,
+      });
+      if (pending.repairComparison && pending.repairBefore) {
+        const {previous,repaired} = pending.repairComparison;
+        const before = readComparisonMesh(pending.repairBefore,"Before repair",previous.previewFingerprint,previous.face);
+        setRepairSnapshot({before,encoded:pending.repairBefore,revision:repaired.previewFingerprint});
+      }
+      saveComparisonView(pending.comparisonView);
       setViewer(pending.viewer ?? "guided");
       showDetails(pending.geometryView !== "full" || !pending.journey || (pending.journey.guides?.geometry ?? pending.journey.split.geometry));
       wire(pending.wireframe ?? true);
@@ -288,6 +350,9 @@ export function useMeshFlow(options: Options) {
             viewer,
             wireframe,
             ...(repairComparison ? { repairComparison } : {}),
+            ...(repairMeshes && repairSnapshot?.encoded ? {repairBefore:repairSnapshot.encoded} : {}),
+            ...(repairComparison && repairArchive && repairArchive.revision===previewId && !repairSnapshot?.encoded ? {repairArchive:repairArchive.ref} : {}),
+            ...(comparisonView && revisionKey && comparisonView.revision === revisionKey + "/" + journey?.id ? {comparisonView} : {}),
             ...(output && previewId
               ? {
                   analysis: {
@@ -328,6 +393,7 @@ export function useMeshFlow(options: Options) {
       viewer,
       wireframe,
       repairComparison,
+      repairMeshes, repairSnapshot, repairArchive, comparisonView, revisionKey, journey?.id,
     ],
   );
   const record = useMemo(() => frame && run ? saveJourney(frame, run) : frame, [frame, run]);
@@ -352,9 +418,13 @@ export function useMeshFlow(options: Options) {
   }
   function travel(direction: -1 | 1) {
     if (!run || draft || stale) return;
-    const step = run.visits.path[run.visits.cursor + direction];
+    revisit(run.visits.cursor + direction);
+  }
+  function revisit(cursor: number) {
+    if (!run || draft || stale || !Number.isInteger(cursor)) return;
+    const step = run.visits.path[cursor];
     if (!step || (step === "analysis" && !output)) return;
-    setJourney({ ...run, visits: recordVisit(run.visits, step, direction) });
+    setJourney({ ...run, visits: {path: run.visits.path,cursor} });
     if (step === "geometry" && !inMesh) resume(false);
     else navigate(step);
   }
@@ -486,6 +556,13 @@ export function useMeshFlow(options: Options) {
         tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
       setComparison(previous && repaired ? { previous, repaired,
         ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
+      let snapshot: MeshSnapshot | undefined;
+      setRepairArchive(null);
+      setRepairArchiveStatus("");
+      if (previous && repaired && output) {
+        try {snapshot=captureComparisonMesh(output.mesh);} catch { /* Still show the live pair. */ }
+        setRepairSnapshot({before:output.mesh,encoded:snapshot,revision:repaired.previewFingerprint});
+      } else setRepairSnapshot(null);
       if (run) setJourney(startJourney(next, "geometry"));
       setSource(next);
       setFields(null);
@@ -548,10 +625,20 @@ export function useMeshFlow(options: Options) {
   }
   return {
     run, setJourney, split, branch, travel, attributeChange,
+    revisit, inspectConstruction: options.inspectConstruction,
+    compare, comparisonScope, comparing: !!comparisonScope && comparisonKey === comparisonScope,
     geometryView: options.geometryView,
     publishProfile: options.publishProfile,
     openProfileStation: options.openProfileStation,
     repairComparison,
+    repairMeshes, comparisonView, saveComparisonView, importRepairArchive, repairArchiveStatus,
+    exportRepairArchive: () => {
+      if (!repairMeshes) return;
+      try {
+        const bytes=repairArchiveBytes(repairMeshes.before);
+        downloadStudyBlob(new Blob([bytes as Uint8Array<ArrayBuffer>],{type:"application/octet-stream"}),"historical-mesh.math3d-repair");
+      }catch(error){setRepairArchiveStatus((error as Error).message);}
+    },
     revisionKey,
     openLinkedTube,
     draft,
@@ -767,6 +854,8 @@ function RepairComparison({ comparison }: { comparison: RouteRepairComparison })
   const matched = previous.distance / previous.length === repaired.distance / repaired.length;
   const rows = [
     ["Source face", previous.parent, repaired.parent, null],
+    ["Minimum angle (°)", previous.minimumAngle ?? null, repaired.minimumAngle ?? null,
+      matched && previous.minimumAngle != null && repaired.minimumAngle != null ? repaired.minimumAngle - previous.minimumAngle : null],
     ["Physical s (u)", previous.distance, repaired.distance, repaired.distance - previous.distance],
     ["Relative station (%)", 100 * previous.distance / previous.length, 100 * repaired.distance / repaired.length,
       100 * (repaired.distance / repaired.length - previous.distance / previous.length)],
@@ -789,6 +878,9 @@ function RepairComparison({ comparison }: { comparison: RouteRepairComparison })
 }
 function FaceEvidence({ flow }: { flow: Flow }) {
   const [error, setError] = useState("");
+  const latest = useRef(flow);
+  latest.current = flow;
+  useEffect(() => () => { latest.current = { ...latest.current, stale: true }; }, []);
   const { record, analysis, revisionKey, probe } = flow;
   if (!record || !analysis?.report || !revisionKey || probe === null) return null;
   function publish(field: Field) {
@@ -818,6 +910,24 @@ function FaceEvidence({ flow }: { flow: Flow }) {
         setError("");
       } catch (e) { setError((e as Error).message); }
     }}>Export Workbook snapshot</button>
+    <label>Replay Workbook or face report <input type="file" accept=".math3d,.json" onChange={async event => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        if (file.size > 4_000_000) throw Error("Choose a face Workbook under 4 MB.");
+        const raw = JSON.parse(await file.text());
+        const current = latest.current;
+        if (!current.source || current.stale || current.draft || current.revisionKey !== revisionKey) throw Error("Source changed during import.");
+        if (raw?.schema === "math3d.study-report/v1" && current.record) {
+          current.choose(replayFaceReport(raw,current.record,current.source));
+          setError("");
+        } else {
+          const frame = replayFaceWorkbook(raw,current.source);
+          current.restore({meshFlow:frame});
+        }
+      } catch (e) { setError((e as Error).message); }
+    }}/></label>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -990,14 +1100,34 @@ function JourneyBar({ flow }: { flow: Flow }) {
       {stale && inMesh ? "Review in Geometry" : title}
     </button>
     <button disabled={!!draft} onClick={flow.close}>Exit</button>
+    {flow.comparisonScope && !draft && <button aria-pressed={flow.comparing}
+      onClick={() => flow.compare(flow.comparing ? null : flow.comparisonScope)}>Compare meshes</button>}
   </nav>;
 }
 
 function JourneyPanel({ flow }: { flow: Flow }) {
   const { run, stale, source, draft, stage, output } = flow;
+  const [comparisonBranch, selectBranch] = useState<number | null>(null);
+  const parked = run?.parked.find(b=>b.id===comparisonBranch);
+  const prior = useMemo(() => {
+    if (!parked?.frame.preview || !flow.data || !source || stale || !output) return null;
+    try {
+      checkSource(parked.frame,source);
+      return refine(flow.data,parked.frame.face,parked.frame.ring);
+    } catch { return null; }
+  },[parked,flow.data,source,stale,output]);
   if (!run || !source) return null;
   return <section aria-label="Journey progress" className="journey-progress">
     <strong>Body analysis · Branch {run.id}</strong>
+    <details><summary>Journey history</summary><ol>{run.visits.path.map((step,i)=>
+      <li key={i}><button disabled={i===run.visits.cursor || stale || !!draft || (step==="analysis" && !output)}
+        onClick={()=>flow.revisit(i)}>{i+1}. {step}</button></li>)}</ol>
+      {run.parked.map(b=><p key={b.id}>Branch {b.id} · {b.frame.step} · patch {b.frame.face} · revision {b.frame.revision}</p>)}
+    </details>
+    {!flow.inMesh && flow.inspectConstruction && <div>
+      <button onClick={()=>flow.inspectConstruction!(source.id,false)}>Construction dependencies</button>
+      <button onClick={()=>flow.inspectConstruction!(source.id,true)}>Review affected objects</button>
+    </div>}
     <ol>
       {refinementJourney.steps.map(({ id, label }) => {
         const blocked = id === "analysis" && !output;
@@ -1020,6 +1150,13 @@ function JourneyPanel({ flow }: { flow: Flow }) {
     {run.parked.map(b => <button disabled={!!draft || stale} key={b.id} onClick={() => flow.branch(b.id)}>
       Restore branch {b.id} · {b.frame.step} · face {b.frame.face}
     </button>)}
+    {!!output && run.parked.some(b=>b.frame.preview) && <label>Compare branch <select
+      value={comparisonBranch ?? ""} onChange={e=>selectBranch(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">Choose checkpoint</option>
+      {run.parked.filter(b=>b.frame.preview).map(b=><option key={b.id} value={b.id}>Branch {b.id}</option>)}
+    </select></label>}
+    {prior && output && <p role="status">Branch {comparisonBranch} → {run.id} · faces {prior.metrics.faces} → {output.metrics.faces}
+      {" · area Δ "}{fmt(output.metrics.area-prior.metrics.area)} u² · worst shape Δ {fmt(output.inspection.worst-prior.inspection.worst)}</p>}
     {!!run.parked.length && <small>Restore returns to Geometry. Resume the saved step from there.</small>}
   </section>;
 }

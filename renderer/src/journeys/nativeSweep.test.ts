@@ -5,6 +5,7 @@ import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
 import { buildGuidedCurveSweep, curveStudyProbe } from "../studies/curveStudy";
 import { runMeshStudy } from "../studies/meshStudyModel";
 import { prepareSweepJourney } from "./nativeSweep";
+import { captureSweepGroup, readSweepGroup } from "../studies/sweepSyncProject";
 
 test("a reopened 96 × 12 circle sweep retains both seam choices, rejects edited geometry and rebinds only its source", () => {
   const circle: Curve3D = {
@@ -25,6 +26,17 @@ test("a reopened 96 × 12 circle sweep retains both seam choices, rejects edited
   const report = runMeshStudy(route.request);
   const face = payload.faceCount - 1;
   const choices = route.choices(report, face);
+  const rows = route.profileStations(report);
+  const savedGroup=captureSweepGroup("project-7",copy,definition,rows);
+  const reopened=readSweepGroup(savedGroup,"project-7",definition);
+  expect(reopened.revision).toBe(route.revision);
+  expect(reopened.mesh.positions).toEqual(copy.positions);
+  expect(reopened.stations(face).map(s=>s.parameter)).toEqual(choices.map(s=>s.parameter));
+  expect(()=>readSweepGroup(savedGroup,"project-8",definition)).toThrow("another Project");
+  expect(()=>readSweepGroup(savedGroup,"project-7",{...definition,fingerprint:"old"})).toThrow("Curve revision");
+  expect(rows).toHaveLength(96);
+  expect(rows[95].parameter).toBeCloseTo(95*2*Math.PI/96,12);
+  for (const row of rows) expect(route.choices(report,row.face).some(c=>c.parameter===row.parameter)).toBe(true);
   expect(choices).toHaveLength(2);
   expect(choices[0].parameter).toBe(0);
   expect(choices[1].fraction).toBeCloseTo(95 / 96, 12);

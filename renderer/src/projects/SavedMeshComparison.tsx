@@ -5,20 +5,34 @@ import { SavedMeshStudyView, type SavedMeshStudyViewHandle } from "./SavedMeshSt
 import { savedMeshCurvatureReport, CURVATURE_MAP_COLOURS, type CurvatureMapField } from "./savedMeshExploration";
 import { compareSavedMeshStudies, savedStudyComparisonReport, savedStudyComparisonCsv, studyInteriorStatistics } from "./savedStudyComparison";
 import { downloadStudyBlob, studyComparisonImage } from "./studyComparisonExport";
+import { SavedMeshNativePair } from "./SavedMeshNativePair";
 
 const number = (value: number | null) => value === null ? "unavailable" : value.toPrecision(6);
 export const SavedMeshComparison = ({ choices, initialLeft, readMesh }: { choices: readonly SavedMeshChoice[]; initialLeft: string; readMesh: (id: string) => SurfaceMeshData }) => {
   const [open, setOpen] = useState(false), [leftId, setLeftId] = useState(initialLeft), [rightId, setRightId] = useState(choices.find(choice => choice.id !== initialLeft)?.id ?? ""), [field, setField] = useState<CurvatureMapField>("K");
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [native,setNative]=useState(false);
   const leftView = useRef<SavedMeshStudyViewHandle>(null), rightView = useRef<SavedMeshStudyViewHandle>(null);
   const leftChoice = choices.find(choice => choice.id === leftId), rightChoice = choices.find(choice => choice.id === rightId);
   const snapshots = useMemo(() => {
     try {
-      if (!open || !leftChoice || !rightChoice) return { left: null, right: null, error: "" };
+      if (!open || native || !leftChoice || !rightChoice) return { left: null, right: null, error: "" };
       const snapshot = (choice: SavedMeshChoice) => { const mesh = readMesh(choice.id); return { choice, mesh, report: savedMeshCurvatureReport(mesh) }; };
       return { left: snapshot(leftChoice), right: snapshot(rightChoice), error: "" };
     } catch (failure) { return { left: null, right: null, error: (failure as Error).message }; }
-  }, [open, leftChoice?.id, leftChoice?.revision, leftChoice?.structuralHash, rightChoice?.id, rightChoice?.revision, rightChoice?.structuralHash, readMesh, choices]);
+  }, [open, native, leftChoice?.id, leftChoice?.revision, leftChoice?.structuralHash, rightChoice?.id, rightChoice?.revision, rightChoice?.structuralHash, readMesh, choices]);
+  const nativePair=useMemo(()=>{
+    if(!open || !native || !leftChoice || !rightChoice)return null;
+    try{
+      const read=(choice:SavedMeshChoice)=>{
+        const mesh=readMesh(choice.id);
+        const count=(mesh.indices?.length??mesh.positions.length/3)/3;
+        if(count>1_000_000)throw Error("Choose saved views with at most 1,000,000 triangles per pane.");
+        return {choice,mesh};
+      };
+      return {left:read(leftChoice),right:read(rightChoice)};
+    }catch(error){return {error:(error as Error).message};}
+  },[open,native,leftChoice,rightChoice,readMesh]);
   const result = useMemo(() => {
     try { return { comparison: snapshots.left && snapshots.right ? compareSavedMeshStudies(snapshots.left, snapshots.right, field) : null, error: snapshots.error }; }
     catch (failure) { return { comparison: null, error: (failure as Error).message }; }
@@ -37,8 +51,11 @@ export const SavedMeshComparison = ({ choices, initialLeft, readMesh }: { choice
     <summary>Compare saved studies</summary>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {(["A", "B"] as const).map((side, i) => <label key={side} style={{ maxWidth: "100%" }}>Study {side} <select style={{ maxWidth: "100%" }} data-testid={`project-comparison-${i ? "right" : "left"}`} value={i ? rightId : leftId} onChange={event => { (i ? setRightId : setLeftId)(event.target.value); setError(""); setMessage(""); }}>{choices.map(choice => <option key={choice.id} value={choice.id}>{choice.title}{choice.current ? "" : " · historical"}</option>)}</select></label>)}
-      <label>Field <select data-testid="project-comparison-field" value={field} onChange={event => { setField(event.target.value as CurvatureMapField); setMessage(""); }}><option value="K">Gaussian K</option><option value="H">Mean H</option></select></label>
+      <label><input type="checkbox" checked={native} onChange={event=>setNative(event.target.checked)}/> Native geometry views</label>
+      {!native && <label>Field <select data-testid="project-comparison-field" value={field} onChange={event => { setField(event.target.value as CurvatureMapField); setMessage(""); }}><option value="K">Gaussian K</option><option value="H">Mean H</option></select></label>}
     </div>
+    {nativePair && ("error" in nativePair ? <p role="alert">{nativePair.error}</p> :
+      <SavedMeshNativePair key={leftId+"/"+rightId} left={nativePair.left} right={nativePair.right}/>)}
     {comparison && <>
       <div data-testid="project-comparison-scale" data-limit={comparison.limit} data-field={field}>
         <div style={{ height: 12, maxWidth: 500, background: `linear-gradient(to right, ${CURVATURE_MAP_COLOURS.negative}, ${CURVATURE_MAP_COLOURS.zero}, ${CURVATURE_MAP_COLOURS.positive})` }} />
