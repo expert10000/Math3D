@@ -323,3 +323,38 @@
     max-width: 100%;
   }
 }
+
+.steps31[data-journey] {
+  flex-wrap: wrap;
+}
+.steps31[data-journey] button {
+  min-height: 44px;
+}
+.steps31[data-journey] ol {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  white-space: normal;
+}
+.geometry-report-scene-pane:has([data-construction-dock]) {
+  box-sizing: border-box;
+  padding-left: min(336px, 43%);
+}
+.geometry-report-scene-pane .geometry-viewport-operation-panel[data-construction-dock] {
+  left: 8px !important;
+  top: 8px !important;
+  width: min(320px, 40%);
+  max-height: calc(100% - 16px);
+}
+@media (max-width: 1050px) {
+  .geometry-report-scene-pane:has([data-construction-dock]) {
+    padding-left: 0;
+    padding-bottom: 40%;
+  }
+  .geometry-report-scene-pane .geometry-viewport-operation-panel[data-construction-dock] {
+    top: auto !important;
+    bottom: 6px;
+    width: calc(100% - 16px);
+    max-height: 40%;
+  }
+}

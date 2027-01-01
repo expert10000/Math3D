@@ -110,7 +110,9 @@ import { VectorField3DTimeSourcePanel } from "./VectorField3DTimeSourcePanel";
 import { VectorField3DSourceRebasePanel } from "./VectorField3DSourceRebasePanel";
 import "./fieldExplorerHierarchy.css";
 import "./fieldWorkspace.css";
-import { fieldJourney, fieldJourneyDocument, FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
+import { FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
+import { fieldWorkspacePresentation, stageFieldProbe, type FieldWorkspaceMode } from "./fieldJourneyAdapter";
+import { FieldStudyPicker, FieldStudyReadout } from "./FieldStudyControls";
 
 const storageKey = "math3d.vector-field3d.document.v1";
 const tileTransferBuffers = (tiles: readonly VectorField3DVerifiedTile[]): ArrayBuffer[] => {
@@ -182,8 +184,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   fieldLayer, linkedProbe = null, onLinkedProbeChange, onOpenFieldDetails,
   onReturnToVectorLayer, overlayFields = [], derivedProfiles = [], onComputeDerivedProfile,
   onOpenDerivedProfileInGraphs,
-  derivedProfileBusyId, derivedProfileProgress, derivedProfileError, journeyMode = "native" }: {
-  journeyMode?: Parameters<typeof fieldJourney>[0];
+  derivedProfileBusyId, derivedProfileProgress, derivedProfileError, journeyMode = "full" }: {
+  journeyMode?: FieldWorkspaceMode | "split";
   initialDocument?: VectorField3DDocument; savedDocument?: VectorField3DDocument | null;
   project?: Math3DProject | null;
   focusSelectionRequest?: { id: string; token: number } | null;
@@ -439,12 +441,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       entry.datasetId === document.source.field.references[0].datasetId);
   const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
   const panelTools = useFieldPanels();
-  const entry = fieldJourney(journeyMode, workspace);
-  useEffect(() => {
-    if (entry.preserveComparison || fieldLayer) return;
-    setDocument(current => fieldJourneyDocument(journeyMode, current));
-  }, [journeyMode, document.identity.id, !!fieldLayer]);
+  const [modeChoice, setModeChoice] = useState<{ host: typeof journeyMode; mode: FieldWorkspaceMode }>();
+  const mode = modeChoice?.host === journeyMode ? modeChoice.mode : journeyMode === "split" ? "full" : journeyMode;
   const { panels } = panelTools;
+  const presentation = fieldWorkspacePresentation(mode, workspace.layout, panels);
   const comparing = fieldExplorerWorkflow(document).comparisonVisible;
   const plane = workspace.selectedLayer === "xz" || workspace.selectedLayer === "yz" ? workspace.selectedLayer : "xy";
   const regionLayer = workspace.overlayRegion ?
@@ -1350,15 +1350,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       const next = currentDocument();
       if (!scientificPointWithinBounds(position, next.source.axes))
         throw new RangeError("Probe is outside the field domain.");
-      if (next.source.field.kind === "scientific-bundle" && position.some((coordinate, axis) =>
-        !vectorField3DSliceCoordinates(next, axis as 0 | 1 | 2).some(sample =>
-          Math.abs(sample - coordinate) < 1e-9)))
-        throw new RangeError("Choose a physical coordinate on the bounded verified sample lattice.");
       const view = next.workspace ?? defaultVectorField3DWorkspace(next.source);
-      const revised = reviseVectorField3DWorkspace(next,
-        { ...view, probe: [...position] as [number, number, number],
-          sliceCoordinates: view.viewsLinked ? [...position] as [number, number, number] :
-            view.sliceCoordinates });
+      const revised = stageFieldProbe(next, { selectedLayer: view.selectedLayer, probe: position });
       if (slice && (slice.normalAxis === undefined ||
           Math.abs(slice.fixedCoordinate - position[slice.normalAxis]) > 1e-9 ||
           slice.source.structuralHash !== revised.identity.structuralHash)) setSlice(null);
@@ -1611,7 +1604,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     setSeedProposal(null); setError("");
   };
   const select3DSeedPlane = (plane: SeedPlane3D | null) => {
-    if (busy || lineBusy || document.source.seeds.length >= 32) return;
+    if (busy || lineBusy || (plane && document.source.seeds.length >= 32)) return;
     setSeedPlacement3DPlane(plane); setSeedPlacementLayer(null);
     setSeedProposal(null); setError("");
   };
@@ -2090,22 +2083,27 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   };
   return createPortal(<div className="scientific-field-explorer" role="region"
     aria-label="Scientific Field Explorer" data-testid="scientific-field-explorer"
-    data-layout={workspace.layout} data-field-layer={fieldLayer ?
+    data-layout={workspace.layout} data-workspace-mode={mode} data-field-layer={fieldLayer ?
       fieldLayer.source.paired ? "complex" : "scalar" : undefined}>
     <div
       ref={dialogRef} onKeyDown={onDialogKey}
       className="graph2d-scientific-import vector-field3d-editor scientific-field-explorer-content"
       data-testid="vector-field-3d-editor"
-      data-sources={!panels.hideSources && workspace.layout !== "viewer-focus"}
-      data-inspector={!panels.hideInspector}
-      style={{ "--sources": panels.hideSources || workspace.layout === "viewer-focus" ? "0px" : panels.sources + "px",
-        "--inspector": panels.hideInspector ? "0px" : panels.inspector + "px" } as React.CSSProperties}
+      data-sources={presentation.sources}
+      data-inspector={presentation.inspector}
+      style={{ "--sources": presentation.sources ? panels.sources + "px" : "0px",
+        "--inspector": presentation.inspector ? panels.inspector + "px" : "0px" } as React.CSSProperties}
       onPointerDown={event => event.stopPropagation()}>
     <header className="scientific-field-explorer-header"><div><h3>Scientific Field Explorer · {
       fieldLayer?.metadata.title ?? document.metadata.title}</h3>
     <p>{fieldLayer ? "Verified scalar or complex field layer." :
       "Independent 3D document · bounded arrows and adaptive numerical trajectories."}</p>
-    <details open={entry.guide || undefined} className="scientific-field-explorer-overlay-guide" aria-label="Field overlay guide">
+    {presentation.guide && <ol aria-label="Guided field workflow">
+      <li>Choose a source and preview the field.</li>
+      <li>Pick a probe or slice and inspect the quantities with their units.</li>
+      <li>Save the field and its verified results to the Project.</li>
+    </ol>}
+    <details className="scientific-field-explorer-overlay-guide" aria-label="Field overlay guide">
       <summary>How the field overlays relate</summary>
       <p>With a scalar heatmap and Phase contours selected, background color shows a real
         scalar field, contour lines show equal phase from a complex field, and white
@@ -2130,7 +2128,20 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       <progress aria-label="Trajectory seed progress" value={seedProgress.completed}
         max={Math.max(1, seedProgress.total)} /></label>}</div>
     <div role="group" aria-label="Field workspace tools">
-    <FieldPanelTools {...panelTools} focused={workspace.layout === "viewer-focus"} />
+    <label>Workspace mode <select aria-label="Field workspace mode" value={mode}
+      onChange={event => setModeChoice({ host: journeyMode, mode: event.target.value as FieldWorkspaceMode })}>
+      <option value="guided">Guided</option><option value="full">Full</option><option value="native">Native</option>
+    </select></label>
+    {mode !== "native" && <FieldPanelTools {...panelTools} focused={workspace.layout === "viewer-focus"} />}
+    {!fieldLayer && mode !== "native" && <FieldStudyPicker disabled={busy || lineBusy || !project || !onSelectComparisonSource}
+      onOpen={study => {
+        try {
+          if (study.identity.id === document.identity.id) return;
+          const saved = project?.workspace.entries.find(item => item.expected.id === study.identity.id)?.checkpoint;
+          const next = saved?.format === "math3d.vector-field3d-document" ? saved : study;
+          onSelectComparisonSource?.(next, currentDocument());
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      }} />}
     <button type="button" disabled={busy} onClick={() =>
       setLayout(workspace.layout === "viewer-focus" ? "three-pane" : "viewer-focus")}>{
         workspace.layout === "viewer-focus" ? "Show three panes" : "Focus viewer"}</button>
@@ -3189,6 +3200,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onOpenDetails={() => onOpenFieldDetails?.()} /> : <>
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
+      <FieldStudyReadout document={document} />
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
         document={document} baseline={baseline} project={project} linkedBrush={linkedBrush}
         onRestoreStudy={busy || lineBusy ? undefined : setDocument}
@@ -3210,6 +3222,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
             onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
             onSeedPlaneChange={select3DSeedPlane}
             onSeedFixedCoordinateChange={set3DSeedCoordinate} onSeedPropose={propose3DSeed}
+            onProbeSelect={point => void selectProbe(point)} probeDisabled={busy || lineBusy || overlayReading}
             proposedSeed={seedProposal?.view === "3d" ? seedProposal.position : null}
             seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32} /> :
           <p role="status">Preview all views to show the bounded 3D field.</p>}</div>
@@ -3339,6 +3352,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
           onSeedPlaneChange={select3DSeedPlane}
           onSeedFixedCoordinateChange={set3DSeedCoordinate} onSeedPropose={propose3DSeed}
+          onProbeSelect={point => void selectProbe(point)} probeDisabled={busy || lineBusy || overlayReading}
           proposedSeed={seedProposal?.view === "3d" ? seedProposal.position : null}
           seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32} /> :
         <div role="status" className="scientific-field-explorer-empty">Verify the field to display bounded 3D arrows.

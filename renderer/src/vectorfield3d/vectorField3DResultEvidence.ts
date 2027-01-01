@@ -25,7 +25,8 @@ const lineFields = ["state", "value", "errorEstimate", "coverage", "completedSeg
 const regionFields = ["state", "value", "coverage", "resolution", "completedSamples",
   "evaluations"] as const;
 const theoremFields = ["state", "boundaryValue", "interiorValue", "absoluteResidual",
-  "relativeResidual", "resolution"] as const;
+  "relativeResidual", "resolution", "coarseResidual", "coarseResolution", "resolutionSpread",
+  "circulationErrorEstimate"] as const;
 
 function selectedValues(summary: AnalysisResultEnvelope["summary"], fields: readonly string[]) {
   return Object.fromEntries(fields.filter(field => field in summary).map(field => [field, summary[field]!])) as
@@ -48,7 +49,7 @@ export function vectorField3DResultEvidence(project: Math3DProject, result: Anal
         "Inconclusive numerical theorem check" : operation === "vector3d.line-integral" ?
     "Bounded numerical path integral" : "Bounded numerical region integral";
   const checkScope = theorem ?
-    "Two numerical estimates were compared at the recorded resolution. This is not a symbolic theorem proof." :
+    "The residual compares boundary and interior estimates. The resolution spread measures their combined change under grid refinement." :
     "No independent mathematical check is recorded; quadrature or sampling error remains possible.";
   const fields = theorem ? theoremFields : operation === "vector3d.line-integral" ? lineFields : regionFields;
   const values = selectedValues(result.summary, fields);

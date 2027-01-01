@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
-import { defaultVectorField3DWorkspace, reviseFieldExplorerWorkflow, type VectorField3DWorkspace } from "@math3d/core";
+import { createLorenzDynamicsLab, defaultVectorField3DWorkspace, reviseFieldExplorerWorkflow,
+  reviseVectorField3DWorkspace, serializeVectorField3DDocument } from "@math3d/core";
 import { portableScientificProjectFixture } from "../../../tests/fixtures/graph-field/portableScientificProject";
-import { fieldJourney, fieldJourneyDocument, readPanels } from "./FieldWorkspaceTools";
+import { readPanels } from "./FieldWorkspaceTools";
+import { fieldJourneyAdapter, fieldWorkspacePresentation, stageFieldProbe } from "./fieldJourneyAdapter";
 
 it("bounds both panel widths and recovers from corrupt local preferences", () => {
   const valid = { sources: 230, inspector: 350, hideSources: true, hideInspector: false };
@@ -10,24 +12,36 @@ it("bounds both panel widths and recovers from corrupt local preferences", () =>
     expect(readPanels(raw).sources).toBe(300);
 });
 
-it("keeps native state and supplies field-only guided and split entry hints", () => {
-  const view = { layout: "quad" } as VectorField3DWorkspace;
-  expect(fieldJourney("native", view)).toMatchObject({ layout: "quad", preserveComparison: true });
-  expect(fieldJourney("guided", view)).toMatchObject({ layout: "three-pane", guide: true });
-  expect(fieldJourney("split", view)).toMatchObject({ layout: "split", preserveComparison: false });
+it("switches presentation without writing panel preferences", () => {
+  const panels = { hideSources: false, hideInspector: true };
+  expect(fieldWorkspacePresentation("native", "quad", panels)).toEqual({ sources: false, inspector: false, guide: false });
+  expect(fieldWorkspacePresentation("guided", "quad", panels)).toEqual({ sources: true, inspector: false, guide: true });
+  expect(fieldWorkspacePresentation("full", "quad", panels)).toEqual({ sources: true, inspector: false, guide: false });
 });
 
-it("re-enters a native checkpoint with its original comparison, preserving ownership in every mode", () => {
-  const { document } = portableScientificProjectFixture();
-  const saved = reviseFieldExplorerWorkflow(document, { comparisonVisible: true });
-  const expected = saved.workspace ?? defaultVectorField3DWorkspace(saved.source);
-  for (const [mode, layout] of [["guided", "three-pane"], ["split", "split"]] as const) {
-    const temporary = fieldJourneyDocument(mode, saved);
-    expect(temporary.identity).toEqual(saved.identity);
-    expect(temporary.workspace?.layout).toBe(layout);
-    expect(temporary.workspace?.explorer?.comparisonVisible).toBe(false);
-    expect(temporary.workspace?.probe).toEqual(expected.probe);
-  }
-  expect(fieldJourneyDocument("native", saved)).toBe(saved);
-  expect(saved.workspace?.explorer?.comparisonVisible).toBe(true);
+it("stages an exact physical pick and detects intervening checkpoint edits", () => {
+  const document = createLorenzDynamicsLab();
+  const workspace = defaultVectorField3DWorkspace(document.source);
+  const saved = reviseVectorField3DWorkspace(document, { ...workspace, layout: "quad", viewsLinked: true,
+    cameraState: { position: [1, 2, 3], target: [0.125, 0, 0], zoom: 1 } });
+  const serialized = serializeVectorField3DDocument(saved);
+  const key = fieldJourneyAdapter.key(saved);
+  const probe = [1 / 3, 2, 3] as const;
+  const plan = fieldJourneyAdapter.prepare(saved, { selectedLayer: "xz", probe });
+  expect(plan.identity).toEqual(saved.identity);
+  expect(plan.workspace).toMatchObject({ layout: "quad", probe, selectedLayer: "xz", sliceCoordinates: probe,
+    clipBounds: workspace.clipBounds, cameraState: saved.workspace.cameraState });
+  expect(fieldJourneyAdapter.key(plan)).not.toBe(key);
+  expect(serializeVectorField3DDocument(saved)).toBe(serialized);
+  expect(() => fieldJourneyAdapter.prepare(saved, { selectedLayer: "xz", probe: [1e6, 0, 0] })).toThrow();
+  const bundled = portableScientificProjectFixture().document;
+  const unresolved = reviseFieldExplorerWorkflow(bundled, { comparisonVisible: true });
+  expect(() => fieldJourneyAdapter.key(unresolved)).toThrow(/baseline/);
+});
+
+it("keeps the optional inspector state absent when picking in a legacy view", () => {
+  const document = createLorenzDynamicsLab();
+  const picked = stageFieldProbe(document, { selectedLayer: "xy", probe: [0, 0, 0] });
+  expect(picked.workspace?.probe).toEqual([0, 0, 0]);
+  expect(picked.workspace).not.toHaveProperty("explorer");
 });

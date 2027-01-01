@@ -159,3 +159,34 @@
 @media (prefers-color-scheme:dark) {
   .module-study { color-scheme:dark; --ink:#e6f2ff; --muted:#b9cce1; --line:#37516a; --paper:#142738; --wash:#1c3548; --accent:#85dfd1; }
 }
+.calculus-native-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .4rem .7rem; }
+.calculus-native-tools button { min-height: 36px; }
+.calculus-modes { display: flex; gap: .25rem; }
+.calculus-modes [aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+.graph-journey-layout { display: flex; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.graph-journey-main { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.graph-journey-main[hidden] { display: none; }
+.graph-journey-main > .graph2d-workspace { flex: 1; min-width: 0; }
+.rh-journey-field { flex: 1; min-height: 0; min-width: 0; padding: .6rem; overflow: auto; }
+.graph-journey-dock:empty { display: none; }
+.graph-journey-dock { max-width: 32%; overflow: auto; }
+.calculus-inspector {
+  padding: .65rem .8rem;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid GrayText;
+  border-radius: .5rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.graph-journey-dock .calculus-inspector { width: var(--calculus-dock-width); max-width: 100%; box-sizing: border-box; }
+.calculus-inspector h3, .calculus-inspector p { margin: 0 0 .45rem; }
+.calculus-inspector input { display: block; width: 100%; }
+.calculus-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: .5rem; }
+.calculus-limits dd { margin: .25rem 0 0; font-weight: 600; }
+@media (max-width: 930px) {
+  .graph-journey-layout:has(> .graph-journey-dock:not(:empty)) { flex-direction: column-reverse; }
+  .graph-journey-dock { max-width: 100%; max-height: 23dvh; }
+  .graph-journey-dock .calculus-inspector { width: 100%; }
+  .graph-journey-dock .calculus-inspector label { display: none; }
+}

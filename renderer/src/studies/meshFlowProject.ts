@@ -1,3 +1,5 @@
+import { sha256Checksum, structuralHash } from "@math3d/core";
+import { readVisits, refinementJourney, startVisits, type Visits } from "../journeys/nativeRegistry";
 import { readDraft, type StudyDraft } from "./studyDraft";
 import type { ViewerMode } from "./studyWorkspace";
 import { GeometryMeshTraceMap } from "../geometry/geometryMeshTraceMap";
@@ -9,7 +11,8 @@ import { readRouteRepairComparison, type RouteRepairComparison } from "./routeRe
 
 type Refined = ReturnType<typeof refine>;
 export type FlowRecord = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
+  journey?: JourneyState & { checksum: string };
   wireframe?: boolean;
   viewer?: ViewerMode;
   geometryView?: ViewerMode;
@@ -35,6 +38,92 @@ export type FlowRecord = {
   meshCamera: CameraSyncState | null;
 };
 
+// A branch is a bounded recipe against the same immutable Geometry input.
+// The current branch lives in the ordinary flow fields so App has one owner
+// for picks, pending edits, camera changes and linked-copy undo.
+type Branch = {
+  id: number;
+  visits: Visits;
+  split: { geometry: boolean; mesh: boolean };
+  guides?: { geometry: boolean; mesh: boolean };
+};
+export type JourneyState = Branch & {
+  definition: string;
+  attributes: string;
+  width: number;
+  parked: (Branch & { frame: FlowRecord })[];
+};
+
+export function attributeKey(body: Pick<Handoff, "mesh" | "dataset">) {
+  const a = body.mesh.uvs;
+  return structuralHash({ dataset: body.dataset, uvs: a ?
+    sha256Checksum(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)) : null });
+}
+
+export function startJourney(source: Handoff, step: FlowRecord["step"]): JourneyState {
+  return { definition: refinementJourney.digest, attributes: attributeKey(source), id: 1,
+    split: { geometry: false, mesh: false }, width: 320, parked: [], visits: startVisits(step) };
+}
+
+function separate(record: FlowRecord) {
+  const { journey, draft, ...fields } = record;
+  return { frame: { ...fields, version: 2 as const }, journey, draft };
+}
+
+export function saveJourney(record: FlowRecord, state: JourneyState): FlowRecord {
+  const { frame } = separate(record);
+  // App adds pending edits separately through the existing bounded draft codec.
+  const { id, definition, attributes, width, parked, visits, split, guides } = state;
+  const data = { id, definition, attributes, width, parked, visits, split, ...(guides && { guides }) };
+  return { ...frame, ...(record.draft && {draft: record.draft}), version: 3, journey: { ...data, checksum: structuralHash({ frame, data }) } };
+}
+
+function readJourney(record: FlowRecord, frame: FlowRecord): FlowRecord {
+  const j = record.journey;
+  if (!j || j.definition !== refinementJourney.digest || !Array.isArray(j.parked) ||
+      j.parked.length > 3 || !Number.isInteger(j.width) || j.width < 280 || j.width > 440 ||
+      !/^sha256:[0-9a-f]{64}$/.test(j.attributes))
+    throw Error("Unsupported Journey checkpoint.");
+  const ids = new Set<number>();
+  const branch = (b: Branch, f: FlowRecord) => {
+    if (!Number.isInteger(b.id) || b.id < 1 || b.id > j.parked.length + 1 || ids.has(b.id) ||
+        typeof b.split?.geometry !== "boolean" || typeof b.split.mesh !== "boolean" ||
+        (b.split.mesh && f.viewer !== "full") || (b.split.geometry && f.geometryView !== "full"))
+      throw Error("Invalid Journey branch or presentation.");
+    if (b.guides !== undefined && (typeof b.guides?.geometry !== "boolean" || typeof b.guides.mesh !== "boolean"))
+      throw Error("Invalid Journey guide state.");
+    ids.add(b.id);
+    return { id: b.id, visits: readVisits(b.visits, f.step),
+      split: { geometry: b.split.geometry, mesh: b.split.mesh },
+      ...(b.guides && { guides: { geometry: b.guides.geometry, mesh: b.guides.mesh } }) };
+  };
+  const parked = j.parked.map(b => {
+    if (b.frame?.version !== 2 || b.frame.journey || b.frame.draft || b.frame.id !== frame.id ||
+        b.frame.revision !== frame.revision || b.frame.fingerprint !== frame.fingerprint)
+      throw Error("Wrong Journey branch source.");
+    const copy = readFlow({ meshFlow: b.frame })!;
+    return { ...branch(b, copy), frame: copy };
+  });
+  const checked = saveJourney(frame, { ...branch(j, frame), parked,
+    definition: j.definition, attributes: j.attributes, width: j.width });
+  if (checked.journey!.checksum !== j.checksum) throw Error("Journey checkpoint changed.");
+  return { ...checked, ...(frame.draft && { draft: frame.draft }) };
+}
+
+export function changeBranch(record: FlowRecord, target?: number) {
+  const { frame, journey, draft } = separate(record);
+  if (!journey || draft) throw Error("Resolve Mesh edits before branching.");
+  const { id, visits, split, parked, guides } = journey;
+  const current = { id, visits, split, frame, ...(guides && { guides }) };
+  if (target === undefined) {
+    if (parked.length >= 3) throw Error("At most four Journey branches.");
+    return saveJourney(frame, { ...journey, id: parked.length + 2, parked: [...parked, current] });
+  }
+  const next = parked.find(b => b.id === target);
+  if (!next) throw Error("Unknown Journey branch.");
+  return saveJourney(next.frame, { ...journey, ...next, guides: next.guides, parked: parked.map(b => b === next ? current : b) });
+}
+
 function validCamera(value: unknown) {
   if (value === null) return null;
   const { position, target, up, fov } = value as CameraSyncState;
@@ -43,7 +132,11 @@ function validCamera(value: unknown) {
     !vectors.every((p) => p && [p.x, p.y, p.z].every(Number.isFinite)) ||
     (fov !== undefined && (!Number.isFinite(fov) || fov <= 0 || fov >= 180)) ||
     !Math.hypot(up.x, up.y, up.z) ||
-    !Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z)
+    !Math.hypot(
+      (position.y - target.y) * up.z - (position.z - target.z) * up.y,
+      (position.z - target.z) * up.x - (position.x - target.x) * up.z,
+      (position.x - target.x) * up.y - (position.y - target.y) * up.x,
+    )
   )
     throw Error("Invalid saved camera.");
   const [a, b, c] = vectors.map(({ x, y, z }) => ({ x, y, z }));
@@ -54,7 +147,7 @@ export function readFlow(saved: unknown): FlowRecord | null {
   const { version, id, fingerprint, revision, face, ring, preview, step, camera, meshCamera } =
     saved.meshFlow as FlowRecord;
   if (
-    (version !== 1 && version !== 2) ||
+    (version !== 1 && version !== 2 && version !== 3) ||
     typeof id !== "string" ||
     !id ||
     id.length > 200 ||
@@ -68,7 +161,7 @@ export function readFlow(saved: unknown): FlowRecord | null {
     face >= 50000 ||
     typeof ring !== "boolean" ||
     typeof preview !== "boolean" ||
-    (!["geometry", "mesh"].includes(step) && !(version === 2 && step === "analysis" && preview))
+    (!["geometry", "mesh"].includes(step) && !(version !== 1 && step === "analysis" && preview))
   )
     throw Error("Invalid Mesh flow. Select a body to start again.");
   const { viewer, geometryView } = saved.meshFlow as FlowRecord;
@@ -77,11 +170,11 @@ export function readFlow(saved: unknown): FlowRecord | null {
   if (viewer !== undefined && viewer !== "guided" && viewer !== "full") throw Error("Unknown study viewer.");
   const { wireframe, overlay, draft } = saved.meshFlow as FlowRecord;
   if (overlay !== undefined && typeof overlay !== "boolean") throw Error("Invalid preview overlay.");
-  if (draft !== undefined && (viewer !== "full" || version !== 2))
+  if (draft !== undefined && (viewer !== "full" || version === 1))
     throw Error("Mesh edits require the full viewer.");
   if (wireframe !== undefined && typeof wireframe !== "boolean") throw Error("Invalid display setting.");
   let analysis: FlowRecord["analysis"];
-  if (version === 2 && preview) {
+  if (version !== 1 && preview) {
     const a = (saved.meshFlow as FlowRecord).analysis;
     const validIndex = (v: number | null) => v === null || (Number.isInteger(v) && v >= 0 && v < 50100);
     if (
@@ -108,7 +201,7 @@ export function readFlow(saved: unknown): FlowRecord | null {
   }
   const repairComparison = readRouteRepairComparison((saved.meshFlow as FlowRecord).repairComparison,
     { id, revision, fingerprint }, analysis?.previewId ?? null);
-  return {
+  const frame: FlowRecord = {
     ...(overlay !== undefined ? { overlay } : {}),
     ...(draft !== undefined ? { draft: readDraft(draft, analysis?.previewId ?? fingerprint) } : {}),
     ...(geometryView !== undefined ? { geometryView } : {}),
@@ -127,15 +220,20 @@ export function readFlow(saved: unknown): FlowRecord | null {
     camera: validCamera(camera),
     meshCamera: validCamera(meshCamera),
   };
+  if (version === 3) return readJourney(saved.meshFlow as FlowRecord, frame);
+  if ((saved.meshFlow as FlowRecord).journey !== undefined) throw Error("Journey requires a v3 checkpoint.");
+  return frame;
 }
 export function checkSource(record: FlowRecord, current: Handoff) {
   if (
     record.id !== current.id ||
-    (record.version === 2 && record.revision !== current.revision) ||
+    (record.version !== 1 && record.revision !== current.revision) ||
     record.fingerprint !== current.fingerprint ||
     record.face >= current.metrics.faces
   )
     throw Error("Source changed. Refresh and pick a new patch.");
+  if (record.journey && (record.journey.attributes !== attributeKey(current) || current.portError))
+    throw Error("Source attributes or port changed.");
   const a = record.analysis;
   if (!a) return;
   if (

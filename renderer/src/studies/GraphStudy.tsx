@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
-import { inspectGraph2DFunctionPoint, viewerSourceFromDocument, type Graph2DAuthoringAction, type Graph2DFunctionPointInspection } from "@math3d/core";
+import { registerJourney } from "../journeys/nativeRegistry";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { inspectGraph2DFunctionPoint, viewerSourceFromDocument, type Graph2DAuthoringAction, type Graph2DDocument, type Graph2DFunctionPointInspection } from "@math3d/core";
 import { Graph2DPlot } from "../graph2d/Graph2DPlot";
 import { Graph2DUnresolvedCoverage } from "../graph2d/Graph2DUnresolvedCoverage";
 import WorkerFactory from "../workers/graphStudyWorker.ts?worker&inline";
@@ -11,6 +13,18 @@ import { pointTableStore } from "../graph2d/pointTableStore";
 import { useStudyJob } from "./useStudyJob";
 import type { GuidedStudyEvidence } from "./guidedStudyEvidence";
 
+const calculus = registerJourney("function-calculus", 1, [
+  { id: "function", label: "Function", task: "graph.function", inputs: {} },
+  { id: "derivative", label: "Derivative", task: "graph.probe", inputs: { model: "function.model" } },
+  { id: "integral", label: "Integral", task: "graph.integrate", inputs: { model: "function.model" } },
+  { id: "singularity", label: "Pole comparison", task: "graph.function", inputs: {} },
+], ["graph.function", "graph.probe", "graph.integrate"]);
+const calculusHints = [
+  "Choose the function and place a probe. The next two steps use this same model.",
+  "Move the probe to compare the tangent and the derivative curve.",
+  "Set the interval and compare signed integral with absolute area. Check unresolved coverage.",
+  "Compare with 1/x at zero. Inspect each one-sided limit and the integral across the pole. Back restores your function.",
+];
 const steps = ["Probe & derivative", "Area & extrema", "Dynamics", "Parameter sweep"];
 const hints = [
   "Select a model or enter a function of x. Click the plot to move the probe. Inspect limits on either side of a singularity.",
@@ -26,17 +40,33 @@ function limitText(limit: Graph2DFunctionPointInspection["left"]) {
   return limit.status.replaceAll("-", " ");
 }
 
-export function GraphStudy({ expression, commit, transfer, close, initialStep = 0 }: {
+export function GraphStudy({ expression, commit, openScene, isSceneCurrent, dock, transfer, close, initialStep = 0 }: {
+  openScene: (study: Extract<GraphStudyResult, { kind: "function" }>, x: number) => Graph2DDocument;
+  isSceneCurrent: (scene: Graph2DDocument) => boolean;
+  dock: HTMLElement | null;
   transfer: (action: Graph2DAuthoringAction, target: "Geometry" | "Curves") => void;
   initialStep?: number;
   expression?: string; commit: (action: Graph2DAuthoringAction) => void; close: () => void;
 }) {
-  const [step, setStep] = useState(initialStep);
-  const [example, choose] = useState<FunctionExample>(expression ? "custom" : "cubic");
+  const [ordinaryStep, setStep] = useState(initialStep);
+  const [lesson, setLesson] = useState<number | null>(null);
+  const [presentation, present] = useState<"guided" | "full" | "native" | "split">("guided");
+  const [dockWidth, setDockWidth] = useState(320);
+  const opened = useRef<{ request: GraphSettings; x: number; scene: Graph2DDocument } | null>(null);
+  const comparison = lesson === 3;
+  const step = lesson === null ? ordinaryStep : lesson < 2 ? 0 : 1;
+  const [selectedModel, choose] = useState<FunctionExample>(expression ? "custom" : "cubic");
   const [custom, setCustom] = useState(expression ?? "x^2");
   const [model, dynamics] = useState<"decay" | "spiral">("decay");
-  const [rate, setRate] = useState(1), [seed, setSeed] = useState(1), [a, setA] = useState(3);
-  const [min, setMin] = useState(-2), [max, setMax] = useState(2), [x, setX] = useState(0);
+  const [rate, setRate] = useState(1), [seed, setSeed] = useState(1), [coefficient, setA] = useState(3);
+  const [lower, changeLower] = useState(-2), [upper, changeUpper] = useState(2), [probe, pick] = useState(0);
+  const [poleProbe, pickPole] = useState(0);
+  const [poleLower, setPoleLower] = useState(-2), [poleUpper, setPoleUpper] = useState(2);
+  const example = comparison ? "pole" : selectedModel;
+  const a = comparison ? 0 : coefficient;
+  const [x, setX] = comparison ? [poleProbe, pickPole] as const : [probe, pick] as const;
+  const [min, setMin] = comparison ? [poleLower, setPoleLower] as const : [lower, changeLower] as const;
+  const [max, setMax] = comparison ? [poleUpper, setPoleUpper] as const : [upper, changeUpper] as const;
   const [tolerance, setTolerance] = useState(1e-6), [derivative, showDerivative] = useState(true);
   const [absolute, showAbsolute] = useState(false), [error, setError] = useState("");
   const dynamic = step === 2;
@@ -58,6 +88,7 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
   const profile = useMemo(() => fn?.sweep ? parameterProfile(request, fn.sweep, response) : null, [fn, request, response]);
   const row = fn?.sweep?.findIndex(r => r.coefficient === a) ?? -1;
   const report = result && {
+    ...(lesson !== null && { journey: { definition: calculus.digest, step: calculus.steps[lesson].id } }),
     settings: request, command: result.action, sampling: result.document.display.sampling,
     evaluations: artifact?.samplesEvaluated, diagnostics: artifact?.diagnostics,
     unresolved: limits, intervalsTruncated: !!artifact?.unresolvedIntervalsTruncated,
@@ -95,8 +126,53 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
       ...(fn && { tolerance: { absolute: request.tolerance } }),
     };
   } : undefined;
-  return <StudyDialog module="Graph" title="Functions and dynamics" steps={steps} index={step} change={setStep}
-    close={close} hint={hints[step]} report={report} evidence={evidence} controls={<>
+  if (presentation !== "guided" && lesson !== null) {
+    const inspection = <section className="calculus-inspector" aria-label="Calculus lesson comparison"
+      style={{ "--calculus-dock-width": dockWidth + "px" } as CSSProperties}>
+      <h3>Lesson snapshot</h3>
+      <p>Probe x = {x} · f(x) = {point?.value ?? "undefined"}</p>
+      {point && <dl className="calculus-limits">
+        <div><dt>Left-hand limit</dt><dd>{limitText(point.left)}</dd></div>
+        <div><dt>Right-hand limit</dt><dd>{limitText(point.right)}</dd></div>
+      </dl>}
+      {presentation === "split" && <label>Inspector width
+        <input type="range" min={256} max={432} step={8} value={dockWidth}
+          aria-valuetext={dockWidth + " pixels"} onChange={event => setDockWidth(event.target.valueAsNumber)} />
+      </label>}
+    </section>;
+    return <>
+      <nav className="calculus-native-tools" aria-label="Calculus Journey">
+        <strong>{calculus.steps[lesson].label}</strong>
+        <button type="button" autoFocus onClick={() => present("guided")}>Return to study</button>
+        <div className="calculus-modes" role="group" aria-label="Graph Journey presentation">
+          {(["full", "native", "split"] as const).map(mode => <button key={mode} type="button"
+            aria-pressed={presentation === mode} onClick={() => present(mode)}>
+            {mode[0].toUpperCase() + mode.slice(1)}
+          </button>)}
+        </div>
+        <button type="button" onClick={close}>Finish Journey</button>
+      </nav>
+      {presentation === "full" && inspection}
+      {presentation === "split" && dock && createPortal(inspection, dock)}
+    </>;
+  }
+  return <StudyDialog module="Graph" title={lesson === null ? "Functions and dynamics" : "Calculus Journey"}
+    steps={lesson === null ? steps : calculus.steps.map(s => s.label)}
+    index={lesson ?? step} change={lesson === null ? setStep : setLesson}
+    close={close} hint={lesson === null ? hints[step] : calculusHints[lesson]} report={report} evidence={evidence} controls={<>
+      <button type="button" onClick={() => {
+        if (lesson === null) { setLesson(0); pickPole(0); setPoleLower(-2); setPoleUpper(2); }
+        else setLesson(null);
+      }}>{lesson === null ? "Start calculus Journey" : "Return to Graph study"}</button>
+      {lesson !== null && <button type="button" disabled={!fn} onClick={() => {
+        if (!fn) return;
+        try {
+          const previous = opened.current;
+          if (!previous || previous.request !== request || previous.x !== x || !isSceneCurrent(previous.scene))
+            opened.current = { request, x, scene: openScene(fn, x) };
+          present("native");
+        } catch (reason) { setError((reason as Error).message); }
+      }}>Add function and inspect in Graph</button>}
       {dynamic ? <>
         <label>System<select value={model} onChange={e => dynamics(e.target.value as typeof model)}>
           <option value="decay">Exponential decay</option><option value="spiral">Planar rotation</option>
@@ -104,13 +180,13 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
         <StudyRange label="Rate a" min={0} max={2} step={.05} value={rate} change={setRate} />
         <StudyRange label="Initial x" min={.1} max={2.5} step={.1} value={seed} change={setSeed} />
       </> : <>
-        <label>Function model<select value={example} onChange={e => {
+        <label>Function model<select disabled={comparison} value={example} onChange={e => {
           const next = e.target.value as FunctionExample;
           choose(next); setA(next === "cubic" ? 3 : next === "sine" ? 1 : 0); setX(0);
         }}>
           {Object.entries(models).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        {example === "custom" ? <label>Expression in x<input value={custom} maxLength={500} onChange={e => setCustom(e.target.value)} /></label> :
+        {comparison ? <p>Comparison coefficient a = 0</p> : example === "custom" ? <label>Expression in x<input value={custom} maxLength={500} onChange={e => setCustom(e.target.value)} /></label> :
           <StudyRange label="Coefficient a" min={-3} max={3} step={.05} value={a} change={setA} />}
         <StudyRange label="Probe x" min={-4} max={4} step={.01} value={x} change={setX} />
         {(example === "corner" || example === "pole") && <div className="study-actions">
@@ -119,7 +195,7 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
           <button onClick={() => setX(a + .01)}>Right</button>
         </div>}
         {example === "custom" && <p>Study domain [−4, 4]. The original function stays unchanged.</p>}
-        <label><input type="checkbox" checked={derivative} onChange={e => showDerivative(e.target.checked)} />Show derivative</label>
+        <label hidden={lesson === 0}><input type="checkbox" checked={derivative} onChange={e => showDerivative(e.target.checked)} />Show derivative</label>
         {step === 3 && (example === "custom" ? <p>Choose a built-in family to vary a. The custom expression stays available.</p> : <>
           <label>Response<select value={response} onChange={e => setResponse(e.target.value as SweepMeasure)}>
             <option value="value">Function value</option><option value="slope">Derivative in x</option>
@@ -167,7 +243,7 @@ export function GraphStudy({ expression, commit, transfer, close, initialStep = 
         <div className="graph2d-workspace" style={{ position: "absolute", inset: 0 }}>
           <Graph2DPlot display={result.document.display} size={plotSize} series={result.series} selectedObjectId={result.objectId}
             selectedProbe={point?.value == null ? null : { objectId: result.objectId, x, y: point.value }}
-            overlays={step === 0 ? local?.overlays : []} derivativeCurve={derivative ? fn?.derivative : null}
+            overlays={step === 0 && lesson !== 0 ? local?.overlays : []} derivativeCurve={lesson !== 0 && derivative ? fn?.derivative : null}
             area={step === 1 && showIntegral ? measure : null} criticalPoints={step === 1 ? fn?.critical : null}
             unresolvedIntervals={limits} />
         </div>

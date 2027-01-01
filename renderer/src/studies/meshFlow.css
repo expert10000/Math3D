@@ -218,3 +218,166 @@
   color: #395d6d;
   margin: 4px 0;
 }
+
+/* Split reserves space beside the existing canvas. No copied viewer or
+   document is mounted when switching from Native. */
+.body-flow[data-journey] nav {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.body-flow[data-journey] nav strong {
+  margin: 0 8px;
+  text-transform: capitalize;
+}
+.body-flow[data-journey] button,
+.body-flow[data-journey] .flow-modes button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.body-flow[data-journey] :focus-visible {
+  outline: 3px solid #108173;
+  outline-offset: 2px;
+}
+.body-flow[data-journey] nav :focus-visible {
+  outline-color: #ecb843;
+}
+.body-flow[data-journey] aside {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.journey-progress {
+  border-bottom: 1px solid #bdd0d9;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+.journey-progress ol {
+  padding-left: 24px;
+  margin: 6px 0;
+}
+.body-flow .journey-progress li button {
+  display: inline-block;
+  margin: 2px 8px 2px 0;
+}
+.journey-progress li[aria-current] button {
+  background: #123750;
+  color: white;
+}
+.body-flow .journey-size {
+  display: none;
+}
+@media (min-width: 1180px) {
+  [data-testid="module-workspace"]:has(> .native-flow[data-docked="true"]) {
+    position: relative;
+  }
+  .body-flow.native-flow[data-docked="true"] + div {
+    margin-left: calc(var(--journey-width, 320px) + 10px);
+  }
+  .body-flow.native-flow[data-docked="true"] aside {
+    left: 0;
+    width: var(--journey-width, 320px);
+    max-height: calc(100dvh - 280px);
+  }
+  .body-flow.native-flow[data-docked="true"] .journey-size {
+    display: block;
+  }
+  .geometry-report-scene-pane:has(> .body-flow[data-docked="true"]) {
+    box-sizing: border-box;
+    padding-left: min(var(--journey-width, 320px), 40%);
+  }
+  .geometry-report-scene-pane > .body-flow[data-docked="true"] aside {
+    align-self: flex-start;
+    width: min(var(--journey-width, 320px), 39%);
+  }
+}
+@media (max-width: 1179px) {
+  .body-flow.native-flow[data-docked="true"] aside {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: 32dvh;
+  }
+}
+@container (max-width: 710px) {
+  .body-flow[data-journey] nav {
+    max-height: 38dvh;
+    overflow: auto;
+  }
+  .body-flow[data-journey] nav button,
+  .body-flow[data-journey] .flow-modes button {
+    padding: 4px 6px;
+  }
+  .body-flow[data-journey] nav button.flow-next {
+    width: auto;
+    min-width: 0;
+    order: 0;
+    white-space: normal;
+  }
+  .body-flow[data-journey] aside {
+    max-height: 36dvh;
+    width: 100%;
+  }
+}
+
+/* The Full toolbar has several wrapping groups. With four columns it can
+   otherwise consume the entire height of the native drawing area. */
+.native-flow[data-journey] + div [data-testid="mesh-viewer-controls-strip"] {
+  max-height: min(140px, 19dvh);
+  flex-shrink: 0;
+  overflow: auto !important;
+  pointer-events: auto !important;
+  overscroll-behavior: contain;
+}
+@media (min-width: 1180px) {
+  .native-flow[data-docked="true"] + div > :is([data-testid="surface-left-panel"], [data-testid="surface-right-panel"]) {
+    max-width: min(24%, 310px) !important;
+    min-width: 0 !important;
+    overflow-x: auto;
+  }
+}
+
+/* On short screens the Full controls wrap. Keep the native slot tall
+   enough to draw and let the workspace scroll to the viewer. */
+@media (max-width: 1179px), (max-height: 740px) {
+  [data-testid="module-workspace"]:has(> .native-flow[data-journey]) {
+    scroll-padding-bottom: 106px;
+    overflow-y: auto !important;
+  }
+  .native-flow[data-journey] + div {
+    min-height: 420px !important;
+  }
+  .body-flow.native-flow[data-docked="true"] aside {
+    max-height: min(128px, 18dvh);
+  }
+  .native-flow[data-journey] + div [data-testid="mesh-viewer-controls-strip"] {
+    max-height: 88px;
+  }
+}
+@media (min-width: 880px) and (max-width: 1179px) {
+  .native-flow[data-journey] + div > :is([data-testid="surface-left-panel"], [data-testid="surface-right-panel"]) {
+    max-width: 22% !important;
+    min-width: 0 !important;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 879px) {
+  [data-testid="app-shell"]:has(> [data-testid="module-workspace"] > .native-flow[data-journey]) > [data-testid="workspace-header"] {
+    max-height: 15dvh;
+    overflow-y: auto !important;
+  }
+}
+
+[data-testid="sweep-journey"] nav {
+  max-height: 32dvh;
+  overflow: auto;
+}
+[data-testid="sweep-journey"] input {
+  width: 7em;
+  min-height: 36px;
+  font: inherit;
+}
+[data-testid="sweep-journey"] [role="group"] {
+  border-left: 1px solid #91c2ce;
+}
+[data-testid="sweep-journey"] nav button:hover {
+  text-decoration: underline;
+}

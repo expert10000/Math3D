@@ -85,7 +85,7 @@ it("recovers a verified Workbook and refuses revised B even with the original re
   const block=readProjectWorkbook(prepared.bytes,prepared.reference).stages.flatMap(s=>s.blocks)[0]!;
   expect(block.scientificRegionReport?.kind).toBe("field-region-report/v1");
   expect(await replayFieldRegion(restored,block.notebookReference!)).toEqual(r);
-  expect(returnToRegion(restored,a,r,"split").workspace?.layout).toBe("split");
+  expect(returnToRegion(restored,a,r).workspace?.layout).toBe(a.workspace?.layout);
   expect(brushLine(r,{resultId:r.resultId,interval:[0,.5]})).toEqual([[-2,-1],[-.5,.5]]);
   const changed=reviseVectorField3DDocument(b,{...b.source,display:{...b.source.display,magnitudeScale:3}});
   const stale=replaceMath3DProjectWorkspace(restored,createMixedWorkspaceDocument({...restored.workspace,

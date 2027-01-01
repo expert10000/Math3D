@@ -1,13 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState,
+import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState, resizeSurfaceAppWindow,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+
+async function resetGraphDocks(page: Page) {
+  const workspaceTools = page.getByTestId("workspace-tools-toggle");
+  const reset = page.getByTestId("workspace-dock-reset-recommended");
+  if (!await reset.isVisible()) await workspaceTools.click();
+  await reset.click();
+  if (await reset.isVisible()) await workspaceTools.click();
+}
 
 test("Field Gallery source flows through line, Graph row, exact return, Study, Workbook, restart and transfer", async () => {
   test.setTimeout(240_000);
   let app: LaunchedSurfaceApp | null = null;
   try {
     app = await launchSurfaceApp(); await resetSurfaceAppState(app.page);
+    await resizeSurfaceAppWindow(app, 1240, 860);
     let page = app.page;
     await page.getByTestId("projects-toggle").click();
     let projects = page.getByTestId("project-explorer-panel");
@@ -43,7 +52,7 @@ test("Field Gallery source flows through line, Graph row, exact return, Study, W
     await field.getByTestId("vector-field-publish-cursor").click();
     await field.getByRole("button", { name: "Save document" }).click();
     await field.getByRole("button", { name: "Close" }).click();
-    await page.getByTestId("workspace-dock-reset-recommended").click();
+    await resetGraphDocks(page);
     await page.getByRole("button", { name: /Select SPEED vs x/ }).click();
     const inspector = page.locator(".graph2d-compact-panels > details").last();
     await inspector.locator(":scope > summary").click();
@@ -87,6 +96,7 @@ test("Field Gallery source flows through line, Graph row, exact return, Study, W
     const raw = readFileSync(exported, "utf8");
     await closeSurfaceApp(app);
     app = await launchSurfaceApp(); page = app.page; await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1240, 860);
     await page.getByTestId("projects-toggle").click();
     projects = page.getByTestId("project-explorer-panel");
     await projects.getByTestId("project-import-file").setInputFiles({ name: "field-transfer.json",
@@ -118,7 +128,7 @@ test("Field Gallery source flows through line, Graph row, exact return, Study, W
     await field.getByLabel("Density x").fill("6");
     await field.getByRole("button", { name: "Save document" }).click();
     await field.getByRole("button", { name: "Close" }).click();
-    await page.getByTestId("workspace-dock-reset-recommended").click();
+    await resetGraphDocks(page);
     await page.getByRole("button", { name: /Select SPEED vs x/ }).click();
     const changedInspector = page.locator(".graph2d-compact-panels > details").last();
     await changedInspector.locator(":scope > summary").click();

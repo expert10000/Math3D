@@ -8,6 +8,9 @@ import { rhHardy, rhScanHardy, type RHRootCandidate } from "./rhHardy";
 import { rhEulerProduct, rhPrimeFunctions, type RHPrimeEvent } from "./rhPrimes";
 import { rhSymmetry } from "./rhSymmetry";
 import { rhZeroEnclosures, type RHZeroEnclosure } from "./rhZeroEvidence";
+import { validRHSurfaceCamera, type RHSurfaceCamera } from "./rhViewState";
+import { validRHContour, type RHContour } from "./rhContour";
+import { validRHCandidateSource, validRHPrecisionProbe, type RHCandidateSource, type RHPrecisionProbe } from "./rhAdvanced";
 
 export const RH_STUDIES = {
   "RH-S01": { title: "Real powers", equation: "aᵇ", method: "real-power-v1",
@@ -66,11 +69,16 @@ export type RHStudyState = Readonly<{
   selected: number;
   display: "linear" | "log";
   phase: "principal" | "unwrapped";
-  view: "guided" | "full";
+  view: "guided" | "full" | "native";
   sweep: "base" | "exponent" | "cut";
   connect: boolean;
   field?: RHFieldSettings;
+  workspaceLayout?: Readonly<{ count: number; left: number; right: number; primary: number }>;
   surfaceVisible?: boolean;
+  surfaceCamera?: RHSurfaceCamera;
+  contour?: RHContour;
+  candidateSource?: RHCandidateSource;
+  precisionProbe?: RHPrecisionProbe;
   familyParameters?: readonly string[];
 }>;
 
@@ -117,18 +125,30 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       Math.abs(f.centerRe) > 400 || Math.abs(f.centerIm) > 400 || f.width <= 1e-8 || f.width > 400 ||
       f.height <= 1e-8 || f.height > 400 || ![33, 65, 129].includes(f.size) ||
       !["phase", "re", "im", "modulus", "log-modulus"].includes(f.mode) || typeof f.overlays !== "boolean")) return null;
+  const layout = s.workspaceLayout;
+  if (layout !== undefined && (!layout || Object.keys(layout).length !== 4 ||
+      ![1, 2, 4].includes(layout.count) || ![0, 1, 2, 3].includes(layout.primary) ||
+      !Number.isFinite(layout.left) || layout.left < 160 || layout.left > 340 ||
+      !Number.isFinite(layout.right) || layout.right < 220 || layout.right > 420)) return null;
+  const supportsSurface = fieldStudy || ["RH-S01", "RH-S02", "RH-S03", "RH-S04"].includes(s.id);
   if ((!fieldStudy && f !== undefined) ||
       (s.surfaceVisible !== undefined && (typeof s.surfaceVisible !== "boolean" ||
-        (!fieldStudy && s.id !== "RH-S01" && s.id !== "RH-S02"))) ||
+        !supportsSurface)) ||
+      (s.surfaceCamera !== undefined && (!supportsSurface || !validRHSurfaceCamera(s.surfaceCamera))) ||
+      (s.contour !== undefined && (!fieldStudy || !validRHContour(s.contour))) ||
+      (s.candidateSource !== undefined && (s.id !== "RH-S09" || !validRHCandidateSource(s.candidateSource))) ||
+      (s.precisionProbe !== undefined && (!["RH-S07", "RH-S09"].includes(s.id) || !validRHPrecisionProbe(s.precisionProbe))) ||
       (s.familyParameters !== undefined && !validRHFamily(s.id, s.familyParameters)) ||
       Object.keys(s).length !== Object.keys(defaultRHStudy(s.id)).length +
-        Number(s.familyParameters !== undefined) + Number(s.surfaceVisible !== undefined) ||
+        Number(s.familyParameters !== undefined) + Number(s.surfaceVisible !== undefined) +
+        Number(s.workspaceLayout !== undefined) + Number(s.surfaceCamera !== undefined) + Number(s.contour !== undefined) + Number(s.candidateSource !== undefined) +
+        Number(s.precisionProbe !== undefined) ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
       s.selected < 0 || s.selected > RH_MAX_TERMS ||
       (s.display !== "linear" && s.display !== "log") || (s.phase !== "principal" && s.phase !== "unwrapped") ||
-      (s.view !== "guided" && s.view !== "full") ||
+      (s.view !== "guided" && s.view !== "full" && s.view !== "native") ||
       (s.sweep !== "base" && s.sweep !== "exponent" && !(s.id === "RH-S02" && s.sweep === "cut")) ||
       typeof s.connect !== "boolean") return null;
   return s;

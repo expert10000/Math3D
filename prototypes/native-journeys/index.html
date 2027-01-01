@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bent tube · Journey interaction study</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,sans-serif;color:#193345;background:#eef2f3;--ink:#102d40;--teal:#00695e;--line:#d3dfe2}
+body,h1,h2,p{margin:0}
+header,nav,.bar,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,nav,.bar,footer{justify-content:space-between}
+header{background:var(--ink);color:white;padding:15px max(4vw,18px)}
+header b{font-size:19px;letter-spacing:-.6px}
+header small{color:#c4d8e1}
+main{max-width:1420px;margin:auto;padding:28px 4vw}
+h1{font-size:28px;letter-spacing:-1px}
+h2{font-size:19px;letter-spacing:-.4px}
+small,.label{font-size:12px;font-weight:650;letter-spacing:.5px}
+.label{color:var(--teal);text-transform:uppercase}
+button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);padding:8px 14px;cursor:pointer;min-height:44px}
+button:hover:enabled{background:#e0f0ee;color:#00483e}
+button:disabled{color:#617381;background:#edf0f1;cursor:default}
+button:focus-visible{outline:3px solid #c65b1c;outline-offset:3px}
+button[aria-pressed=true],.primary:enabled{color:white;background:var(--teal);border-color:var(--teal)}
+nav{background:white;border-radius:12px 12px 0 0;border:1px solid var(--line);margin-top:20px;padding:12px 16px}
+nav button:not(.primary):enabled{border-color:transparent}
+nav [aria-current=step]{background:#d9efeb;color:#005b51}
+#stage{display:grid;grid-template-columns: minmax(0,1fr) 260px;background:white;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;overflow:hidden;min-height:440px}
+#stage[data-mode=split]{grid-template-columns:250px minmax(0,1fr) 240px}
+#stage[data-mode=guided]{grid-template-columns:300px minmax(0,1fr)}
+#stage[data-mode=native] #guide,#stage[data-mode=guided] #inspector{display:none}
+aside,article{min-width:0;padding:20px}
+aside{border-left:1px solid var(--line)}
+#guide{border-left:0;border-right:1px solid var(--line)}
+aside p{font-size:14px;color:#405d6e;margin:12px 0 18px}
+aside button{width:100%;margin-top:9px}
+article{display:flex;flex-direction:column;gap:10px;background-color:#f8fbfc;background-image:radial-gradient(#cedde1 .9px,transparent .9px);background-size:18px 18px}
+figure{margin:auto 0}
+svg{width:100%;max-height:360px;display:block}
+svg text{font:16px system-ui;fill:var(--ink)}
+#readout{font-variant-numeric:tabular-nums;background:#e5f4f0;color:#00564d;border-radius:6px;padding:9px 12px;font-size:14px;font-weight:600}
+#facts{display:grid;grid-template-columns:auto 1fr;gap:10px;font-size:14px}
+dd{margin:0;text-align:right;font-weight:650}
+footer{padding:14px 0}
+#status{font-size:14px;max-width:70ch}
+#sample{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#sample button{min-width:44px;font-variant-numeric:tabular-nums}
+#sample button[aria-pressed=true]{background:#ad4418;border-color:#ad4418}
+@media(max-width:1090px){
+#stage[data-mode=split]{grid-template-columns:minmax(0,1fr) 220px}
+#stage[data-mode=split] #guide{grid-column:1/-1;grid-row:2;border-top:1px solid var(--line)}
+}
+@media(max-width:760px){
+main{padding:16px 12px}
+header{gap:2px}
+nav{padding:8px;gap:4px}
+nav .row{display:grid;grid-template-columns:1fr 1fr;gap:2px;width:100%;order:-1}
+#stage[data-mode]{display:flex;flex-direction:column}
+#guide{order:2;border-top:1px solid var(--line)}
+aside,article{padding:14px}
+button{padding:8px 10px}
+svg text{font-size:22px}
+}
+</style>
+<header><b>Math3D &nbsp; / &nbsp; Journeys</b><small>Interaction study · illustrative data</small></header>
+<main>
+<div class="bar">
+<div><span class="label">Geometry study &nbsp; / &nbsp; Main</span><h1>Bent tube</h1></div>
+<div class="row" role="group" aria-label="Presentation" id="modes"></div>
+</div>
+<nav aria-label="Journey steps"><button id="back">← Back</button><div class="row" id="steps"></div><button id="next" class="primary"></button></nav>
+<section id="stage" data-mode="split">
+<aside id="guide"><span class="label" id="progress"></span><h2 id="instruction"></h2><p id="hint"></p>
+<div id="readout"></div>
+<button id="open">Open in workspace</button><button id="inspect"></button></aside>
+<article><div class="bar"><h2 id="module"></h2><small id="tab"></small></div>
+<figure id="drawing" aria-label="Illustrative station diagram"></figure>
+<div id="sample" role="group" aria-label="Select a recorded sample"></div>
+</article>
+<aside id="inspector"><span class="label">Inspector</span><h2 id="tool"></h2>
+<dl id="facts"></dl><button id="detour"></button><button id="guideButton">Return to Guided</button></aside>
+</section>
+<footer><p id="status" role="status"></p><div class="row"><button id="stale">Simulate source edit</button><button id="reset">Reset</button></div></footer>
+</main>
+<script type="module" src="./demo.mjs"></script>
+</html>

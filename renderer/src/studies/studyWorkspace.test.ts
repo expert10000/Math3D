@@ -36,6 +36,26 @@ test("B50 leaving a temporary workspace restores the prior document exactly once
   scope.restore();
   expect(active.id).toBe("new");
 });
+test("reentering an owned scene keeps its adapter and a failed replacement can roll back all writes", () => {
+  const prior = { label: "original", edits: ["weld"] };
+  let active = prior;
+  const scope = workspaceScope();
+  const key = {};
+  const publish = (next: typeof active) => scope.swap(active, value => { active = value; }, next);
+  expect(scope.install(key, () => ({ label: "temporary", edits: [] }), publish)).toBe(true);
+  active.edits.push("subdivide");
+  expect(scope.install(key, () => { throw Error("duplicate preparation"); }, publish)).toBe(false);
+  expect(active.edits).toEqual(["subdivide"]);
+  expect(() => scope.install({}, () => { throw Error("bad input"); }, publish)).toThrow("bad input");
+  expect(active.label).toBe("temporary");
+  expect(() => scope.install({}, () => ({ label: "broken", edits: [] }), value => {
+    publish(value);
+    throw Error("publication failed");
+  })).toThrow("publication failed");
+  scope.restore();
+  expect(active).toBe(prior);
+  expect(() => scope.install(key, () => prior, publish)).toThrow("restored");
+});
 test("B50 old project recipes remain guided, full mode is validated", () => {
   const value = {
     version: 2,

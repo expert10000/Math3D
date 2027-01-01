@@ -1,4 +1,7 @@
-import { compileRHDomain, rhComplexPower, rhRealPower, type Complex, type RHDomainGrid, type RHFieldSettings, type RHSample } from "@math3d/core";
+import {
+  compileRHDomain, rhComplexPower, rhExactReal, rhRealPower, type Complex,
+  type RHDomainGrid, type RHFieldSettings, type RHSample, type RHStudyResult,
+} from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { complexMapPhaseColor } from "../math/complexMapPresentation";
 import { Color, SRGBColorSpace } from "three";
@@ -42,12 +45,12 @@ export function rhScalarValue(sample: RHSample | undefined, mode: RHFieldSetting
 }
 
 function surfaceMesh(label: string, samples: readonly SurfaceSample[], size: number, extents: Extents,
-  mask: (corners: readonly SurfaceSample[]) => boolean, revision: string): RHSurfaceMesh | null {
+  mask: (corners: readonly SurfaceSample[]) => boolean, revision: string, rowCount = size): RHSurfaceMesh | null {
   const { minRe, maxRe, minIm, maxIm } = extents;
   const vertexIndices = new Map<number, number>();
   const vertices: SurfaceSample[] = [], indices: number[] = [];
   let hiddenCells = 0;
-  for (let row = 0; row < size - 1; row++) {
+  for (let row = 0; row < rowCount - 1; row++) {
     for (let column = 0; column < size - 1; column++) {
       const i = row * size + column;
       const corners = [i, i + size, i + size + 1, i + 1];
@@ -79,6 +82,23 @@ function surfaceMesh(label: string, samples: readonly SurfaceSample[], size: num
   return { mesh: { label, positions, indices: Uint32Array.from(indices),
     source: { kind: "rhSampledSurface", sourceRevision: revision } },
     vertices, hiddenCells, position };
+}
+
+export function rhDirichletSurface(result: RHStudyResult): RHSurfaceMesh | null {
+  const rows = result.rows;
+  const families = result.dirichletFamily?.map(family => ({ ...family, real: rhExactReal(family.sigma)!.value }))
+    .sort((a, b) => b.real - a.real);
+  if (!families || families.length < 2 || rows.length < 2) return null;
+  const minIm = families.at(-1)!.real, maxIm = families[0].real;
+  const minRe = rows[0].key, maxRe = rows.at(-1)!.key;
+  if (minRe >= maxRe || families.some((family, i) => family.real === families[i - 1]?.real)) return null;
+  const stride = Math.max(1, Math.ceil(rows.length / 160));
+  const indices = rows.flatMap((_, i) => i % stride === 0 || i === rows.length - 1 ? [i] : []);
+  const samples = families.flatMap(family => indices.map(index => ({
+    coordinate: { re: rows[index].key, im: family.real }, height: family.magnitudes[index],
+  })));
+  return surfaceMesh("Dirichlet family magnitude", samples, indices.length, { minRe, maxRe, minIm, maxIm },
+    () => false, result.revision, families.length);
 }
 
 export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"]): RHSurfaceMesh | null {
