@@ -15389,6 +15389,10 @@ const App: React.FC = () => {
     setProgramHistory(history=>[entry,...history].slice(0,32));
   },[]);
   const geometryHistoryFingerprintRef = useRef<Map<string, string>>(new Map());
+  const geometryHistoryRestoration = useRef<{
+    objects: GeometryObject[];
+    datasets: GeometryDatasetMeshObject[];
+  } | null>(null);
   const geometryHistoryCaptureSuppressUntilRef = useRef(0);
   const suppressGeometryHistoryCapture = useCallback((durationMs = 1200) => {
     geometryHistoryCaptureSuppressUntilRef.current = Math.max(
@@ -15401,7 +15405,10 @@ const App: React.FC = () => {
     const nextFingerprint = new Map<string, string>();
     const allObjects: Array<GeometryObject | GeometryDatasetMeshObject> = [...geometryObjects, ...geometryDatasetMeshObjects];
     const changedObjectIds: string[] = [];
-    const suppressHistoryCapture = Date.now() < geometryHistoryCaptureSuppressUntilRef.current;
+    const restored = geometryHistoryRestoration.current;
+    const hydrating = restored?.objects === geometryObjects && restored.datasets === geometryDatasetMeshObjects;
+    if (hydrating) geometryHistoryRestoration.current = null;
+    const suppressHistoryCapture = hydrating || Date.now() < geometryHistoryCaptureSuppressUntilRef.current;
     for (const obj of allObjects) {
       const fingerprint =
         "mesh" in obj
@@ -85836,14 +85843,15 @@ case "mobius":
         study.field.positions.forEach((value,i)=>{min[i%3]=Math.min(min[i%3],value);max[i%3]=Math.max(max[i%3],value);});
         setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2},radius:Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])/2,padding:1.5}));
       }
-      suppressGeometryHistoryCapture(2500);
       const roomyProjectGeometry = projectsOpen && restored?.projectTags.includes("ripple-wave-study") && window.innerWidth >= 1500;
       if (roomyProjectGeometry) geometryProjectLayoutBeforeRef.current ??= { controlsOpen: geometryViewerControlsOpen,
         layout: workspaceDockLayouts.geometry ?? recommendedWorkspaceDockLayout("geometry") };
       geometryKernelAdapterRef.current = geometry;
-      setGeometryObjects(seed.objects);
       const datasets = seed.datasetMeshObjects.map(entry =>
         deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject));
+      // Reopening establishes the saved revision even when the passive effect runs late.
+      geometryHistoryRestoration.current = { objects: seed.objects, datasets };
+      setGeometryObjects(seed.objects);
       setGeometryDatasetMeshObjects(datasets);
       const history = restoreCopyHistory(savedStudies, seed.objects, datasets, serializeSurfaceMeshData,
         (id, mesh) => createStudyCopy(id, deserializeSurfaceMeshData(mesh)));
