@@ -12,9 +12,14 @@ import { timelineRows } from "./fieldTimelineModel";
 import { bundleIntegralReport, type BundleIntegralRequest } from "./bundleIntegralReport";
 
 import { extractDifferenceSurface, type DifferenceSurfaceInput } from "./fieldDifferenceSurface";
+import { extractFieldMultipleSurfaces, type FieldMultipleSurfacesInput } from "./fieldMultipleSurfaces";
+import { extractFieldVortexCandidates } from "./fieldVortexCores";
+import { calculateFieldEnsemble } from "./fieldEnsemble";
 
 type Message = Start | { differenceSurface: DifferenceSurfaceInput } | { integral: BundleIntegralRequest } | { tilesResponse: VectorField3DVerifiedTile[] } |
-  { timeline: Parameters<typeof timelineRows> };
+  { timeline: Parameters<typeof timelineRows> } | { multipleSurfaces: FieldMultipleSurfacesInput } |
+  { vortexCandidates: Parameters<typeof extractFieldVortexCandidates> } |
+  { ensemble: Parameters<typeof calculateFieldEnsemble> };
 let start: Start | null = null;
 let cache: VectorField3DVerifiedTileCache | null = null;
 let plan: ReturnType<typeof planVectorField3DIsosurface> | null = null;
@@ -53,6 +58,20 @@ const run = () => {
 };
 self.onmessage = async (event: MessageEvent<Message>) => {
   try {
+    if ("ensemble" in event.data) {
+      self.postMessage({ ok: true, result: calculateFieldEnsemble(...event.data.ensemble) });
+      return;
+    }
+    if ("vortexCandidates" in event.data) {
+      self.postMessage({ ok: true, result: extractFieldVortexCandidates(...event.data.vortexCandidates) });
+      return;
+    }
+    if ("multipleSurfaces" in event.data) {
+      const result = extractFieldMultipleSurfaces(event.data.multipleSurfaces);
+      self.postMessage({ ok: true, result },
+        result.flatMap(surface => [surface.positions.buffer, surface.normals.buffer, surface.indices.buffer]));
+      return;
+    }
     if ("differenceSurface" in event.data) {
       const result = extractDifferenceSurface(event.data.differenceSurface);
       const { positions, indices, normals } = result.geometry;
