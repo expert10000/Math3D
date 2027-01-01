@@ -1,0 +1,352 @@
+[
+  {
+    "label": "headless-default",
+    "args": [],
+    "renderer": [
+      {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "vendor": "Google Inc. (Google)",
+        "timer": false
+      },
+      {
+        "powerPreference": "high-performance",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "vendor": "Google Inc. (Google)",
+        "timer": false
+      },
+      {
+        "powerPreference": "low-power",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "vendor": "Google Inc. (Google)",
+        "timer": false
+      }
+    ],
+    "devices": [
+      {
+        "vendorId": 65535,
+        "deviceId": 65535,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "Google Inc. (Google)",
+        "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "driverVendor": "SwANGLE",
+        "driverVersion": "5.0.0"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "unavailable_software",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "disabled_software",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "disabled_off",
+      "rasterization": "disabled_software",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "disabled_software",
+      "video_encode": "disabled_software",
+      "webgl": "unavailable_software",
+      "webgpu": "unavailable_software",
+      "webnn": "unavailable_software"
+    },
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+  },
+  {
+    "label": "headed-default",
+    "args": [],
+    "renderer": [
+      {
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      },
+      {
+        "powerPreference": "high-performance",
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      },
+      {
+        "powerPreference": "low-power",
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      }
+    ],
+    "devices": [
+      {
+        "vendorId": 32902,
+        "deviceId": 18048,
+        "subSysId": 2257850435,
+        "revision": 12,
+        "vendorString": "",
+        "deviceString": "Intel(R) UHD Graphics 770",
+        "driverVendor": "Intel",
+        "driverVersion": "32.0.101.5972"
+      },
+      {
+        "vendorId": 4318,
+        "deviceId": 8714,
+        "subSysId": 1084363864,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 3080",
+        "driverVendor": "",
+        "driverVersion": "32.0.15.6094"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.8246"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "glRenderer": "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.101.5972)"
+  },
+  {
+    "label": "headed-d3d11-high",
+    "args": [
+      "--use-angle=d3d11",
+      "--force_high_performance_gpu"
+    ],
+    "renderer": [
+      {
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x0000220A) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      },
+      {
+        "powerPreference": "high-performance",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x0000220A) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      },
+      {
+        "powerPreference": "low-power",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x0000220A) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      }
+    ],
+    "devices": [
+      {
+        "vendorId": 4318,
+        "deviceId": 8714,
+        "subSysId": 1084363864,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 3080",
+        "driverVendor": "",
+        "driverVersion": "32.0.15.6094"
+      },
+      {
+        "vendorId": 32902,
+        "deviceId": 18048,
+        "subSysId": 2257850435,
+        "revision": 12,
+        "vendorString": "",
+        "deviceString": "Intel(R) UHD Graphics 770",
+        "driverVendor": "NVIDIA",
+        "driverVersion": "32.0.101.5972"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.8246"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x0000220A) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.15.6094)"
+  },
+  {
+    "label": "headed-vulkan-high",
+    "args": [
+      "--use-angle=vulkan",
+      "--enable-features=Vulkan",
+      "--force_high_performance_gpu"
+    ],
+    "renderer": [
+      {
+        "renderer": "ANGLE (NVIDIA, Vulkan 1.3.280 (NVIDIA NVIDIA GeForce RTX 3080 (0x0000220A)), NVIDIA)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      },
+      {
+        "powerPreference": "high-performance",
+        "renderer": "ANGLE (NVIDIA, Vulkan 1.3.280 (NVIDIA NVIDIA GeForce RTX 3080 (0x0000220A)), NVIDIA)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      },
+      {
+        "powerPreference": "low-power",
+        "renderer": "ANGLE (NVIDIA, Vulkan 1.3.280 (NVIDIA NVIDIA GeForce RTX 3080 (0x0000220A)), NVIDIA)",
+        "vendor": "Google Inc. (NVIDIA)",
+        "timer": true
+      }
+    ],
+    "devices": [
+      {
+        "vendorId": 4318,
+        "deviceId": 8714,
+        "subSysId": 1084363864,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 3080",
+        "driverVendor": "",
+        "driverVersion": "32.0.15.6094"
+      },
+      {
+        "vendorId": 32902,
+        "deviceId": 18048,
+        "subSysId": 2257850435,
+        "revision": 12,
+        "vendorString": "",
+        "deviceString": "Intel(R) UHD Graphics 770",
+        "driverVendor": "NVIDIA",
+        "driverVersion": "32.0.101.5972"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.8246"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "unavailable_off",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "glRenderer": "ANGLE (NVIDIA, Vulkan 1.3.280 (NVIDIA NVIDIA GeForce RTX 3080 (0x0000220A)), NVIDIA-560.94.0.0)"
+  },
+  {
+    "label": "headed-gl-high",
+    "args": [
+      "--use-angle=gl",
+      "--force_high_performance_gpu"
+    ],
+    "renderer": [
+      {
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770, OpenGL 4.5.0)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      },
+      {
+        "powerPreference": "high-performance",
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770, OpenGL 4.5.0)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      },
+      {
+        "powerPreference": "low-power",
+        "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 770, OpenGL 4.5.0)",
+        "vendor": "Google Inc. (Intel)",
+        "timer": true
+      }
+    ],
+    "devices": [
+      {
+        "vendorId": 32902,
+        "deviceId": 18048,
+        "subSysId": 2257850435,
+        "revision": 12,
+        "vendorString": "",
+        "deviceString": "Intel(R) UHD Graphics 770",
+        "driverVendor": "Intel",
+        "driverVersion": "32.0.101.5972"
+      },
+      {
+        "vendorId": 4318,
+        "deviceId": 8714,
+        "subSysId": 1084363864,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 3080",
+        "driverVendor": "",
+        "driverVersion": "32.0.15.6094"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.8246"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "unavailable_off",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "glRenderer": "ANGLE (Intel, Intel(R) UHD Graphics 770, OpenGL 4.5.0 - Build 32.0.101.5972)"
+  }
+]

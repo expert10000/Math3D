@@ -1,0 +1,454 @@
+{
+  "trianglesPerPane": 1000000,
+  "startupMs": 1795,
+  "variant": "",
+  "host": "chromium",
+  "webgl": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x0000220A) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "timerQuery": true,
+    "drawingBuffer": [
+      813,
+      529
+    ]
+  },
+  "gpu": {
+    "devices": [
+      {
+        "vendorId": 4318,
+        "deviceId": 8714,
+        "subSysId": 1084363864,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 3080",
+        "driverVendor": "",
+        "driverVersion": "32.0.15.6094"
+      },
+      {
+        "vendorId": 32902,
+        "deviceId": 18048,
+        "subSysId": 2257850435,
+        "revision": 12,
+        "vendorString": "",
+        "deviceString": "Intel(R) UHD Graphics 770",
+        "driverVendor": "NVIDIA",
+        "driverVersion": "32.0.101.5972"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.8246"
+      }
+    ],
+    "featureStatus": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    }
+  },
+  "webAssembly": true,
+  "viewportSize": {
+    "width": 1440,
+    "height": 900,
+    "pixelRatio": 1.0000000447034836
+  },
+  "cpuMetrics": [
+    {
+      "name": "Timestamp",
+      "after": 12514.92977,
+      "delta": 1.5318770000012591
+    },
+    {
+      "name": "AudioHandlers",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "AudioWorkletProcessors",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "Documents",
+      "after": 1,
+      "delta": 0
+    },
+    {
+      "name": "Frames",
+      "after": 1,
+      "delta": 0
+    },
+    {
+      "name": "JSEventListeners",
+      "after": 316,
+      "delta": 86
+    },
+    {
+      "name": "LayoutObjects",
+      "after": 16,
+      "delta": 0
+    },
+    {
+      "name": "MediaKeySessions",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "MediaKeys",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "Nodes",
+      "after": 41,
+      "delta": 0
+    },
+    {
+      "name": "Resources",
+      "after": 24,
+      "delta": 0
+    },
+    {
+      "name": "ContextLifecycleStateObservers",
+      "after": 8,
+      "delta": 0
+    },
+    {
+      "name": "V8PerContextDatas",
+      "after": 2,
+      "delta": 0
+    },
+    {
+      "name": "WorkerGlobalScopes",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "UACSSResources",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "RTCPeerConnections",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "ResourceFetchers",
+      "after": 1,
+      "delta": 0
+    },
+    {
+      "name": "AdSubframes",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "DetachedScriptStates",
+      "after": 1,
+      "delta": 0
+    },
+    {
+      "name": "ArrayBufferContents",
+      "after": 488,
+      "delta": 0
+    },
+    {
+      "name": "LayoutCount",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "RecalcStyleCount",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "LayoutDuration",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "RecalcStyleDuration",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "DevToolsCommandDuration",
+      "after": 0.007206,
+      "delta": 0.007196999999999999
+    },
+    {
+      "name": "ScriptDuration",
+      "after": 0.015127,
+      "delta": 0.015127
+    },
+    {
+      "name": "V8CompileDuration",
+      "after": 0,
+      "delta": 0
+    },
+    {
+      "name": "TaskDuration",
+      "after": 0.042805,
+      "delta": 0.042793000000000005
+    },
+    {
+      "name": "TaskOtherDuration",
+      "after": 0.020472,
+      "delta": 0.020469
+    },
+    {
+      "name": "ThreadTime",
+      "after": 0.047006,
+      "delta": 0.046939
+    },
+    {
+      "name": "ProcessTime",
+      "after": 1.579828,
+      "delta": 0.08159200000000011
+    },
+    {
+      "name": "JSHeapUsedSize",
+      "after": 40705388,
+      "delta": 1011568
+    },
+    {
+      "name": "JSHeapTotalSize",
+      "after": 49094656,
+      "delta": 0
+    },
+    {
+      "name": "FirstMeaningfulPaint",
+      "after": 12512.97385,
+      "delta": 12512.97385
+    },
+    {
+      "name": "DomContentLoaded",
+      "after": 12512.882552,
+      "delta": 0
+    },
+    {
+      "name": "NavigationStart",
+      "after": 12511.560593,
+      "delta": 0
+    }
+  ],
+  "viewport": {
+    "samples": [
+      [
+        {
+          "ts": 1798811182473,
+          "fps": 0,
+          "frameTimeMs": 0,
+          "frameGapMs": 54.09999999962747,
+          "drawCalls": 1,
+          "triangles": 1000000,
+          "vertices": 3000000,
+          "meshObjects": 1,
+          "overlayObjects": 0,
+          "raycastTimeMs": 0,
+          "lastMeshBuildMs": null,
+          "lodLevel": "Balanced",
+          "bvhStatus": "Off",
+          "gpuMemoryEstimateBytes": 24054024,
+          "gpuMemoryEstimateLabel": "22.94 MB",
+          "rendererMemory": {
+            "geometries": 1,
+            "textures": 1
+          },
+          "trace": {
+            "meshRebuildTotalMs": 1.199999999254942,
+            "lodBuildMs": 0,
+            "attributeUpdateMs": 0,
+            "geometryUpdateMs": 0,
+            "sampleSetMs": 0.599999999627471,
+            "boundsMs": 0,
+            "renderMs": 0.40000000037252903,
+            "meshCount": 1,
+            "sampleCount": 899,
+            "meshDataCount": 1,
+            "lodBufferBytes": 0,
+            "geometryBufferBytes": 24054024,
+            "sampleMeshDataBytes": 18027012,
+            "disposedGeometryBytes": 0,
+            "frameGapMs": 54.09999999962747,
+            "reason": "mesh-rebuild"
+          }
+        }
+      ],
+      [
+        {
+          "ts": 1798811182633,
+          "fps": 0,
+          "frameTimeMs": 0,
+          "frameGapMs": 38.70000000111759,
+          "drawCalls": 1,
+          "triangles": 1000000,
+          "vertices": 3000000,
+          "meshObjects": 1,
+          "overlayObjects": 0,
+          "raycastTimeMs": 0,
+          "lastMeshBuildMs": null,
+          "lodLevel": "Balanced",
+          "bvhStatus": "Off",
+          "gpuMemoryEstimateBytes": 24054024,
+          "gpuMemoryEstimateLabel": "22.94 MB",
+          "rendererMemory": {
+            "geometries": 1,
+            "textures": 1
+          },
+          "trace": {
+            "meshRebuildTotalMs": 1,
+            "lodBuildMs": 0,
+            "attributeUpdateMs": 0,
+            "geometryUpdateMs": 0,
+            "sampleSetMs": 0.5,
+            "boundsMs": 0.09999999962747097,
+            "renderMs": 0.30000000074505806,
+            "meshCount": 1,
+            "sampleCount": 899,
+            "meshDataCount": 1,
+            "lodBufferBytes": 0,
+            "geometryBufferBytes": 24054024,
+            "sampleMeshDataBytes": 18027012,
+            "disposedGeometryBytes": 0,
+            "frameGapMs": 38.70000000111759,
+            "reason": "mesh-rebuild"
+          }
+        }
+      ]
+    ],
+    "cpuSourceMs": 44.5
+  },
+  "retired": [
+    {
+      "geometries": 0,
+      "textures": 1,
+      "programs": 0
+    },
+    {
+      "geometries": 0,
+      "textures": 1,
+      "programs": 0
+    }
+  ],
+  "intervals": [
+    16.700000000000045,
+    16.700000000000045,
+    16.59999999999991,
+    16.700000000000045,
+    16.700000000000045,
+    16.700000000000045,
+    16.59999999999991,
+    16.700000000000045,
+    16.59999999999991,
+    16.700000000000045,
+    16.700000000000045,
+    16.600000000000136,
+    16.799999999999727,
+    16.5,
+    16.800000000000182,
+    16.59999999999991,
+    16.699999999999818,
+    16.600000000000364,
+    16.699999999999818,
+    16.699999999999818,
+    16.600000000000364,
+    16.699999999999818,
+    16.699999999999818,
+    16.600000000000364,
+    16.699999999999818,
+    16.699999999999818,
+    16.700000000000273,
+    16.59999999999991,
+    16.699999999999818,
+    17,
+    16.300000000000182,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.59999999999991,
+    16.800000000000182,
+    16.699999999999818,
+    16.600000000000364,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.59999999999991,
+    16.699999999999818,
+    16.700000000000273,
+    16.59999999999991,
+    16.699999999999818,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.59999999999991,
+    16.59999999999991,
+    16.800000000000182,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.59999999999991,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.799999999999727,
+    16.600000000000364,
+    16.59999999999991,
+    16.799999999999727,
+    16.600000000000364,
+    16.699999999999818,
+    16.59999999999991,
+    16.700000000000273,
+    16.59999999999991,
+    16.699999999999818,
+    16.700000000000273
+  ],
+  "p50": 16.699999999999818,
+  "p95": 16.799999999999727,
+  "max": 17,
+  "peakJsHeapBytes": 134531451,
+  "displayed": [
+    [],
+    []
+  ],
+  "pointerDownOnCanvas": true
+}
