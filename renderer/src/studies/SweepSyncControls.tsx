@@ -139,6 +139,11 @@ function Group(props:Props & {group:ReturnType<typeof readSweepGroup>}){
       props.setFraction(group.stations(row.face).find(s=>s.parameter===parameter)!.fraction);
     }}><option value="">Off sample</option>{group.rows.map(r=><option key={r.parameter} value={r.parameter}>{r.parameter}</option>)}</select></label>}
     <button disabled={!ready || !enabled || local===null} onClick={send}>Share selection</button>
+    {window.appWindow?.openWorkspace && <button onClick={async ()=>{
+      try{
+        if(!await window.appWindow!.openWorkspace!())setNotice("A workspace window could not be opened.");
+      }catch{setNotice("A workspace window could not be opened.");}
+    }}>Open workspace window</button>}
     <output>{notice}</output>
   </section>;
 }

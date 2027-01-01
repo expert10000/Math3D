@@ -1,0 +1,66 @@
+import {expect, type Page} from "@playwright/test";
+import {openLastSavedProject} from "./surfaceAppHarness";
+
+export async function inspectSweepSyncGroup(mesh:Page, open:(anchor:Page)=>Promise<Page>, setOffline:(offline:boolean)=>Promise<void>){
+  await mesh.getByRole("button",{name:"Curves",exact:true}).first().click();
+  await mesh.getByTestId("open-module-study").click();
+  const study=mesh.getByTestId("module-study");
+  await study.getByLabel("Curve source").selectOption("helix3d");
+  await study.getByRole("button",{name:/Plot .* in Graph/}).click();
+  await mesh.getByTestId("projects-toggle").click();
+  const projects=mesh.getByTestId("project-explorer-panel");
+  await projects.getByTestId("project-new").click();
+  await projects.getByTestId("project-title").fill("Three-window scientific group");
+  await projects.getByTestId("project-save").click();
+  await expect(projects.getByTestId("project-message")).toContainText("Saved");
+  await mesh.getByTestId("workspace-nav-graphs").click();
+  await mesh.getByTestId("study-profile-return").getByRole("button",{name:"Show in Curves"}).click();
+  await mesh.getByTestId("open-module-study").click();
+  await study.getByRole("navigation",{name:"Curves study steps"}).getByRole("button",{name:/Sweep/}).click();
+  await study.getByRole("button",{name:"Start sweep Journey"}).click();
+  await mesh.getByRole("button",{name:"Create Project selection group"}).click();
+  const label="Scientific synchronization group";
+  const meshGroup=mesh.getByRole("region",{name:label});
+  await meshGroup.getByLabel("Link this workspace").check();
+  const graph=await open(mesh), curves=await open(mesh);
+  await setOffline(true);
+  try{
+    await openLastSavedProject(graph);
+    await openLastSavedProject(curves);
+    await graph.getByTestId("workspace-nav-graphs").click();
+    await graph.getByTestId("study-profile-return").getByRole("button",{name:"Show in Curves"}).click();
+    await graph.getByTestId("workspace-nav-graphs").click();
+    await curves.getByTestId("workspace-nav-graphs").click();
+    await curves.getByTestId("study-profile-return").getByRole("button",{name:"Show in Curves"}).click();
+    const graphGroup=graph.getByRole("region",{name:label}), curveGroup=curves.getByRole("region",{name:label});
+    await graphGroup.getByRole("button",{name:"Plot group stations"}).click();
+    await graphGroup.getByLabel("Link this workspace").check();
+    await curveGroup.getByLabel("Link this workspace").check();
+    const rows=graph.getByLabel("Linked study sample"), station=curveGroup.getByLabel("Group station");
+    await rows.press("End");
+    await expect.poll(async()=>Number(await station.inputValue())).toBeGreaterThan(0);
+    const final=await station.inputValue();
+    await station.selectOption({index:2});
+    await expect(rows).toHaveValue("1");
+    await expect(meshGroup.getByText(/^Linked t =/)).toBeVisible();
+    await meshGroup.getByLabel("Group face").fill("0");
+    await meshGroup.getByRole("button",{name:"Share selection"}).click();
+    await expect(rows).toHaveValue("0");
+    await expect(station).not.toHaveValue(final);
+    await mesh.close();
+    await setOffline(false);
+    const recovered=await open(curves);
+    await setOffline(true);
+    await openLastSavedProject(recovered);
+    await recovered.getByTestId("workspace-nav-graphs").click();
+    await recovered.getByTestId("study-profile-return").getByRole("button",{name:"Show in Curves"}).click();
+    await recovered.getByRole("button",{name:"Mesh",exact:true}).first().click();
+    const restored=recovered.getByRole("region",{name:label});
+    await expect(restored.getByLabel("Link this workspace")).toBeChecked();
+    await restored.getByRole("button",{name:"Open group sweep"}).click();
+    await expect(restored.getByLabel("Group face")).toBeVisible();
+    await rows.press("End");
+    await expect(station).toHaveValue(final);
+    await expect(restored.getByText(/^Linked t =/)).toBeVisible();
+  }finally{await setOffline(false);}
+}
