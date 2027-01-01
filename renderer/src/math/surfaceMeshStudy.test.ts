@@ -1,6 +1,7 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import {
   createLanguageSession,
+  planLanguage,
   surfaceMeshExamples,
   surfaceMeshStudy,
   runLanguageCommand,
@@ -60,17 +61,35 @@ it("N106 runs custom charts via the language, rejects bad resolutions, singular 
   expect(() => surfaceMeshStudy(surfaceMeshExamples[0], AbortSignal.abort())).toThrow(/cancelled/);
 });
 
-it("plans every surface example in the same session used by Kernel Lab", () => {
-  for (const command of surfaceMeshExamples) {
-    expect(createLanguageSession().run(command).value).toMatchObject({
-      kind: "Scientific",
-      head: "M3DSurfaceMeshStudy",
-    });
-  }
+it.each(surfaceMeshExamples)("plans the full Kernel Lab example %s and executes its coarse level", (command) => {
+  expect(planLanguage(command)).toMatchObject({ status: "ready", diagnostics: [] });
+  // The convergence cases above exercise the full grids. Dispatch only the
+  // coarse level here so this routing test does not depend on runner load.
+  const coarse = command.replace(/,33\]$/, ",9]");
+  expect(createLanguageSession().run(coarse).value).toMatchObject({
+    kind: "Scientific",
+    head: "M3DSurfaceMeshStudy",
+    data: { summary: [{ side: 9 }] },
+    evidence: { alignment: "same-parameter-vertex", mesh: "float32" },
+  });
+});
+
+it("rejects invalid Kernel Lab surface examples", () => {
   for (const bad of [
     "M3DSaddle[1]",
     "M3DSurfaceMeshStudy[M3DSaddle[1,2],9]",
     "M3DSurfaceMeshStudy[M3DSaddle[Run[1]],9]",
   ])
     expect(() => createLanguageSession().run(bad)).toThrow();
+});
+
+it("rejects a surface result past the default session deadline", () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    expect(() => createLanguageSession().run("M3DSurfaceMeshStudy[Sphere[2],9]", {
+      onDispatch: () => { clock.mockReturnValue(1001); },
+    })).toThrow(/LANG010.*elapsed time limit/);
+  } finally {
+    clock.mockRestore();
+  }
 });
