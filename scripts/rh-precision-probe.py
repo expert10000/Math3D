@@ -73,16 +73,21 @@ def grid(bounds, size, digits, cancelled=lambda: False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--digits", type=int, choices=(24, 50, 80, 120), default=50)
-    parser.add_argument("--grid", nargs=4, metavar=("LEFT", "RIGHT", "BOTTOM", "TOP"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--grid", nargs=4, metavar=("LEFT", "RIGHT", "BOTTOM", "TOP"))
+    mode.add_argument("--grid-bounds", type=json.loads, help=argparse.SUPPRESS)
     parser.add_argument("--size", type=int, default=9)
     parser.add_argument("coordinates", nargs="*")
     args = parser.parse_args()
     if mp.__version__ != "1.3.0":
         parser.error("Use mpmath 1.3.0.")
     try:
-        if args.grid and not args.coordinates:
-            result = grid(args.grid, args.size, args.digits)
-        elif not args.grid and len(args.coordinates) == 2:
+        bounds = args.grid if args.grid is not None else args.grid_bounds
+        if bounds is not None and not args.coordinates:
+            if not isinstance(bounds, list) or len(bounds) != 4 or not all(isinstance(v, str) for v in bounds):
+                raise ValueError("Use four exact grid bounds.")
+            result = grid(bounds, args.size, args.digits)
+        elif bounds is None and len(args.coordinates) == 2:
             result = probe(*args.coordinates, args.digits)
         else:
             parser.error("Supply sigma and t, or four --grid bounds.")
