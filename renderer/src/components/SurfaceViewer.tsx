@@ -245,6 +245,8 @@ type ImplicitMeshOverride = {
 
 type SurfaceMeshOverride = {
   id?: string;
+  /** Comparison snapshots own read-only CPU buffers. Each viewer owns its own GPU geometry. */
+  immutableBuffers?: boolean;
   positions: ArrayLike<number>;
   indices?: ArrayLike<number> | null;
   normals?: ArrayLike<number> | null;
@@ -4628,25 +4630,28 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const validation = override.validation ?? null;
       const nanNormals = validation?.stats?.nanNormals ?? 0;
 
-      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      const attribute = (array: Float32Array, size: number) => override.immutableBuffers
+        ? new THREE.BufferAttribute(array, size) : new THREE.Float32BufferAttribute(array, size);
+      geom.setAttribute("position", attribute(positions, 3));
 
       if (indices && indices.length >= 3) {
         geom.setIndex(new THREE.BufferAttribute(indices, 1));
       }
 
       if (uvs && uvs.length >= 2) {
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geom.setAttribute("uv", attribute(uvs, 2));
       }
 
       const normalsOk = !!normals && normals.length >= positions.length && nanNormals === 0;
       if (normalsOk) {
-        geom.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        geom.setAttribute("normal", attribute(normals, 3));
       } else {
         geom.computeVertexNormals();
       }
 
       if (colorMode !== "solid") applyVertexColors(geom, colorMode, colorPalette);
       const mesh = new THREE.Mesh(geom, makeMaterial(override));
+      if (override.immutableBuffers) mesh.userData.immutableFrame = override;
       const pickPolicy = override.renderableMetadata?.pickPolicy ?? override.pickPolicy ?? "topology";
       if (override.id) {
         (mesh as any).userData.__surfaceMeshOverrideId = override.id;
@@ -7389,19 +7394,21 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const nanNormals = validation?.stats?.nanNormals ?? 0;
 
       const attrStart = performance.now();
-      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      const attribute = (array: Float32Array, size: number) => override.immutableBuffers
+        ? new THREE.BufferAttribute(array, size) : new THREE.Float32BufferAttribute(array, size);
+      geom.setAttribute("position", attribute(positions, 3));
 
       if (indices && indices.length >= 3) {
         geom.setIndex(new THREE.BufferAttribute(indices, 1));
       }
 
       if (uvs && uvs.length >= 2) {
-        geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geom.setAttribute("uv", attribute(uvs, 2));
       }
 
       const normalsOk = !!normals && normals.length >= positions.length && nanNormals === 0;
       if (normalsOk) {
-        geom.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        geom.setAttribute("normal", attribute(normals, 3));
       } else {
         geom.computeVertexNormals();
       }
@@ -7424,6 +7431,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         }, attrMs);
       }
       const mesh = new THREE.Mesh(geom, makeMaterial(override));
+      if (override.immutableBuffers) mesh.userData.immutableFrame = override;
       const pickPolicy = override.renderableMetadata?.pickPolicy ?? override.pickPolicy ?? "topology";
       if (override.id) {
         (mesh as any).userData.__surfaceMeshOverrideId = override.id;
@@ -7885,6 +7893,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     });
 
     let needsRebuild = false;
+    let reuseFrame = false;
     let patchedOverrideGroup = false;
     if (useOverrides && surfaceMeshOverrides) {
       if (!(surfaceObj as THREE.Group).isGroup) {
@@ -7921,7 +7930,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         }
       }
     } else if (useOverride) {
-      if (!surfaceObj || !(surfaceObj as any).isMesh) needsRebuild = true;
+      // Replacing a comparison frame must never write through another viewer's read-only arrays.
+      const immutable = surfaceMeshOverride && "immutableBuffers" in surfaceMeshOverride && surfaceMeshOverride.immutableBuffers;
+      const previous = surfaceObj.userData.immutableFrame;
+      reuseFrame = !!immutable && previous === surfaceMeshOverride &&
+        surfaceObj.userData.__surfaceMeshLod?.runtimeQuality === runtimeQualityForMesh && colorMode === "solid";
+      if (!(surfaceObj as any).isMesh || (!reuseFrame && (immutable || previous))) needsRebuild = true;
     }
 
     const geometryStart = performance.now();
@@ -7933,7 +7947,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         const mesh = meshById.get(String(override.id));
         if (mesh) updateGeometryFromOverride(mesh, override);
       }
-    } else if (useOverride && surfaceMeshOverride && (surfaceObj as any)?.isMesh) {
+    } else if (!reuseFrame && useOverride && surfaceMeshOverride && (surfaceObj as any)?.isMesh) {
       updateGeometryFromOverride(surfaceObj as THREE.Mesh, surfaceMeshOverride);
     }
     const geometryUpdateMs = performance.now() - geometryStart;
