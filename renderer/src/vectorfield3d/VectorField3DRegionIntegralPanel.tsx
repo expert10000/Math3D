@@ -1,3 +1,4 @@
+import { FieldBundleIntegral } from "./FieldBundleIntegral";
 import { useState } from "react";
 import { analyzeVectorField3DRegion, analyzeVectorField3DTheorem,
   createOrientedRegionSelection, createVectorField3DRegionIntegralResult,
@@ -121,7 +122,10 @@ export function VectorField3DRegionIntegralPanel({ document, project, onSaveSele
       <option value="divergence">Divergence theorem check</option>
       <option value="stokes">Stokes theorem check</option>
     </select></label>
-    <button type="button" disabled={!selected || !onSaveResult} onClick={compute}>Compute and save</button>
+    {document.source.field.kind === "scientific-bundle" ?
+      <FieldBundleIntegral key={JSON.stringify([document.identity, project?.identity, geometry(), measure, resolution])}
+        recipe={{ document, geometry: geometry(), measure, resolution }} project={project} /> :
+      <button type="button" disabled={!selected || !onSaveResult} onClick={compute}>Compute and save</button>}
     {results.map(result => <VectorField3DResultEvidenceCard key={result.resultId}
       testId="gf11-saved-result" evidence={vectorField3DResultEvidence(project!, result, document)}
       label={String(result.provenance.operation.parameters.measure)} />)}

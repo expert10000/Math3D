@@ -32,13 +32,30 @@ const vortex = analyticStudy("vortex", "Solid-body vortex", ["-y", "x", "0"],
   "Integrate the reference seed and run local field analysis. Compare orbit radius, period and vorticity.",
   ([x, y]) => [{ label: "Orbit radius", value: Math.hypot(x, y), unit: "m" },
     { label: "Off-axis orbit period", value: 2 * Math.PI, unit: "s" },
-    { label: "Axial vorticity", value: 2, unit: "1/s" }]);
+    { label: "Axial vorticity", value: 2, unit: "1/s" },
+    { label: "Q criterion", value: 1, unit: "1/s²" },
+    { label: "Lambda-2", value: -1, unit: "1/s²" }]);
+
+const helix = analyticStudy("helical-vortex", "Helical vortex with axial transport", ["-2*y", "2*x", "0.5"],
+  "Trace the seed using physical time. Compare its axial rise per revolution, vorticity and Q against the probe Inspector.",
+  ([x, y]) => [{ label: "Orbit radius", value: Math.hypot(x, y), unit: "m" },
+    { label: "Axial rise per revolution", value: Math.PI / 2, unit: "m" },
+    { label: "Axial vorticity", value: 4, unit: "1/s" },
+    { label: "Q criterion", value: 4, unit: "1/s²" }]);
+
+const crossedDrift = analyticStudy("crossed-drift", "Crossed electric and magnetic fields", ["0", "-2", "0"],
+  "For uniform E = (2, 0, 0) V/m and B = (0, 0, 1) T, trace the guiding-center drift E × B / |B|². Compare the signed displacement after one second.",
+  () => [{ label: "Electric field x", value: 2, unit: "V/m" },
+    { label: "Magnetic field z", value: 1, unit: "T" },
+    { label: "Guiding-center drift y", value: -2, unit: "m/s" },
+    { label: "Electric power per unit charge along drift", value: 0, unit: "W/C" }]);
 
 const electric = analyticStudy("electric", "Electrostatic quadrupole", ["-x", "y", "0"],
   "Inspect the drift field v = μE for mobility 1 m²/(V·s). Use a closed path or a box to check zero circulation and net flux. The drift curves do not model inertial charge trajectories.",
   ([x, y]) => [{ label: "Electric potential", value: (x * x - y * y) / 2, unit: "V" },
     { label: "Electric field x", value: -x, unit: "V/m" },
     { label: "Electric field y", value: y, unit: "V/m" },
+    { label: "Drift strain norm", value: Math.SQRT2, unit: "1/s" },
     { label: "Electric field curl magnitude", value: 0, unit: "V/m²" }]);
 
 const magnetic = analyticStudy("magnetic", "Azimuthal magnetic field", ["-y", "x", "0"],
@@ -49,7 +66,11 @@ const magnetic = analyticStudy("magnetic", "Azimuthal magnetic field", ["-y", "x
 const lorenzDocument = createLorenzDynamicsLab();
 const lorenz: Study = { id: "lorenz", title: lorenzDocument.metadata.title, document: lorenzDocument,
   instructions: "Integrate the two nearby initial states and inspect the equilibrium Jacobian. Coordinates and time are nondimensional.",
-  reference: () => [{ label: "Phase-space divergence", value: -41 / 3, unit: "1" },
+  reference: ([x, y, z]) => [{ label: "Phase-space speed",
+    value: Math.hypot(10 * (y - x), x * (28 - z) - y, x * y - 8 * z / 3), unit: "1" },
+    { label: "Phase-space divergence", value: -41 / 3, unit: "1" },
+    { label: "Instantaneous squared-radius growth", value: 2 * (10 * x * (y - x) +
+      y * (x * (28 - z) - y) + z * (x * y - 8 * z / 3)), unit: "1" },
     { label: "Nonzero equilibrium height", value: 27, unit: "1" },
     { label: "Nonzero equilibrium |x| and |y|", value: Math.sqrt(72), unit: "1" }] };
 
@@ -70,7 +91,7 @@ function heatStudy(time: number) {
     });
 }
 
-export const fieldStudies = [vortex, electric, magnetic, lorenz, ...[0, 1, 3].map(heatStudy)] as const;
+export const fieldStudies = [vortex, electric, magnetic, lorenz, helix, crossedDrift, ...[0, 1, 3].map(heatStudy)] as const;
 
 /** Reopened checkpoints retain a reference recipe as long as their scientific formula and frame agree. */
 export function activeFieldStudy(document: VectorField3DDocument) {

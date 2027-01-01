@@ -51,3 +51,11 @@
 .field-explorer-baseline-grid .vector-field3d-slice { padding: 4px; box-sizing: border-box; }
 .field-explorer-baseline-grid .vector-field3d-slice-camera button { padding: 2px 5px; min-height: 24px; }
 .field-explorer-baseline-grid > section[hidden] { display: none; }
+
+/* Bound the WebGL surface independently of captions and variable-height controls. */
+.scientific-field-explorer .scientific-field-explorer-viewer .graph2d-scientific-volume {
+  overflow: auto;
+}
+.scientific-field-explorer .vector-field3d-linked-grid {
+  grid-auto-rows: clamp(340px, 50vh, 720px);
+}

@@ -12,7 +12,15 @@ import { linkedFieldPointStatus, sampleLinkedFieldVolume,
 import { sampleLinkedFieldRegion } from "./linkedFieldRegion";
 import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 
-type VerifiedLayer = Readonly<{ coordinate: ScientificCoordinateSystem;
+export function verifyFieldLayerVolume(reference: ScientificFieldDocument["source"]["reference"],
+  manifest: string, fingerprint: string, volume: Graph2DScientificVolume) {
+  if (fingerprint !== reference.sceneFingerprint || volume.component !== reference.component ||
+      volume.datasetId !== reference.datasetId || inspectGraph2DFieldReference(reference, manifest) !== "current")
+    throw new Error("Delivered Volume component differs from the selected Project reference.");
+  return verifyGraph2DScientificVolume(manifest, fingerprint, volume);
+}
+
+type VerifiedLayer = Readonly<{ generation: string; coordinate: ScientificCoordinateSystem;
   volumes: readonly Graph2DScientificVolume[]; label: string; unit: string }>;
 
 /** Render only fresh, independently verified transfers in the shared Explorer viewer. */
@@ -24,7 +32,9 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
   vectorAxes: readonly [VectorField3DAxis, VectorField3DAxis, VectorField3DAxis];
   linkedVectorReady: boolean; linkedVectorStatus: string;
 }) {
-  const [layer, setLayer] = useState<VerifiedLayer | null>(null);
+  const generation = JSON.stringify(document.identity);
+  const [delivery, setLayer] = useState<VerifiedLayer | null>(null);
+  const layer = delivery?.generation === generation ? delivery : null;
   const [status, setStatus] = useState("Verifying source before drawing…");
   const [transfer, setTransfer] = useState<ScientificFieldTransfer>(document.source.display.transfer);
   useEffect(() => {
@@ -45,7 +55,8 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
           locator: references[0]!.locator, sceneFingerprint: references[0]!.sceneFingerprint });
         if (!opened.ok) throw new Error(`Saved source ${opened.status}: ${opened.error}`);
         fingerprint = opened.source.fingerprint;
-        if (references.some(reference => inspectGraph2DFieldReference(reference,
+        if (references.some(reference => reference.sceneFingerprint !== fingerprint ||
+          inspectGraph2DFieldReference(reference,
           opened.source.manifestJson) !== "current"))
           throw new Error("Saved field components, axes, shape or checksums changed.");
         const parsed = parseScientificSceneManifest(opened.source.manifestJson);
@@ -59,13 +70,13 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
         for (const reference of references) {
           const fresh = await bridge.previewGraphVolume({ fingerprint: opened.source.fingerprint,
             datasetId: reference.datasetId, component: reference.component });
-          const checked = verifyGraph2DScientificVolume(opened.source.manifestJson,
+          const checked = verifyFieldLayerVolume(reference, opened.source.manifestJson,
             opened.source.fingerprint, fresh);
           volumes.push(document.source.derivation ? deriveVerifiedScientificScalarVolume(document,
             opened.source.manifestJson, opened.source.fingerprint, checked).volume : checked);
         }
         if (run === epoch) {
-          setLayer({ coordinate, volumes,
+          setLayer({ generation, coordinate, volumes,
             label: document.source.derivation ? scientificScalarDerivationLabel(document) :
               document.source.quantity.name,
             unit: document.source.derivation ? scientificScalarDerivationUnit(document) :
@@ -85,7 +96,7 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
       epoch++;
       window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, verify);
     };
-  }, [document.identity.id, document.identity.structuralHash]);
+  }, [generation]);
   const axes = layer?.coordinate.axes.map((axis, index) => ({ name: axis.name,
     unit: axis.unit, origin: layer.coordinate.origin[index]!,
     spacing: layer.coordinate.spacing[index]!, count: layer.volumes[0]!.sourceShape[index]! })) ?? [];

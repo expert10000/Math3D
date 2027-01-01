@@ -9,7 +9,11 @@ type Start = { document: VectorField3DDocument; clipBounds: VectorField3DClipBou
     volumes?: VectorField3DVolumes; tileMode?: boolean } };
 import { timelineRows } from "./fieldTimelineModel";
 
-type Message = Start | { tilesResponse: VectorField3DVerifiedTile[] } |
+import { bundleIntegralReport, type BundleIntegralRequest } from "./bundleIntegralReport";
+
+import { extractDifferenceSurface, type DifferenceSurfaceInput } from "./fieldDifferenceSurface";
+
+type Message = Start | { differenceSurface: DifferenceSurfaceInput } | { integral: BundleIntegralRequest } | { tilesResponse: VectorField3DVerifiedTile[] } |
   { timeline: Parameters<typeof timelineRows> };
 let start: Start | null = null;
 let cache: VectorField3DVerifiedTileCache | null = null;
@@ -49,6 +53,15 @@ const run = () => {
 };
 self.onmessage = async (event: MessageEvent<Message>) => {
   try {
+    if ("differenceSurface" in event.data) {
+      const result = extractDifferenceSurface(event.data.differenceSurface);
+      const { positions, indices, normals } = result.geometry;
+      self.postMessage({ ok: true, result }, [positions.buffer, indices.buffer, normals.buffer]); return;
+    }
+    if ("integral" in event.data) {
+      self.postMessage({ ok: true, result: bundleIntegralReport(event.data.integral) });
+      return;
+    }
     if ("timeline" in event.data) {
       self.postMessage({ ok: true, result: timelineRows(...event.data.timeline) });
       return;

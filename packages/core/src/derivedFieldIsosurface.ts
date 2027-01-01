@@ -16,28 +16,17 @@ export type DerivedScalarIsosurface = VectorField3DIsosurface & Readonly<{
   timeBudgetMs: number; elapsedMs: number;
 }>;
 
-/** Bounded analytic scalar DAG extraction; scientific bundles require a separately verified sampler. */
-export function extractProjectDerivedScalarIsosurface(project: Math3DProject,
-  derivedId: string, clipBounds: VectorField3DClipBounds, level: number,
-  triangleBudget = 20_000, timeBudgetMs = 3000,
-  now: () => number = () => performance.now()): DerivedScalarIsosurface {
-  if (!Number.isFinite(level) || Math.abs(level) > 1e9 ||
-      !Number.isSafeInteger(triangleBudget) || triangleBudget < 1 || triangleBudget > 100_000 ||
-      !Number.isSafeInteger(timeBudgetMs) || timeBudgetMs < 1 || timeBudgetMs > 30_000)
-    throw new RangeError("Derived isosurface level or budget is invalid.");
-  const started = now(), deadline = started + timeBudgetMs;
-  const current = parseMath3DProject(serializeMath3DProject(project));
-  const byId = new Map<string, DerivedFieldDocument>(current.workspace.derivedFields?.map(item =>
-    [item.identity.id, item]));
-  const derived = byId.get(derivedId);
-  if (!derived || derived.output.kind !== "scalar" || derived.output.axes.length !== 3)
-    throw new TypeError("Choose a saved 3D scalar derived field.");
+export function derivedIsosurfaceRoots(current: Math3DProject, derived: DerivedFieldDocument) {
+  const byId = new Map<string, DerivedFieldDocument>(current.workspace.derivedFields?.map(item => [item.identity.id, item]));
   const vectorSources = new Map<string, VectorField3DDocument>();
+  const seen = new Set<string>();
   const collect = (node: DerivedFieldDocument) => {
+    if (seen.has(node.identity.id)) return;
+    seen.add(node.identity.id);
     for (const input of [node.input, ...(node.secondaryInput ? [node.secondaryInput] : [])]) {
       if (input.kind === "derived") {
         const parent = byId.get(input.documentId);
-        if (!parent) throw new TypeError("Derived field parent is unavailable.");
+        if (!parent || parent.identity.revision !== input.revision || parent.identity.structuralHash !== input.structuralHash) throw new TypeError("Derived field parent is unavailable.");
         collect(parent);
       } else {
         const item = current.workspace.entries.find(entry => entry.module === "vector3d" &&
@@ -52,17 +41,25 @@ export function extractProjectDerivedScalarIsosurface(project: Math3DProject,
     }
   };
   collect(derived);
-  let input = derived.input;
-  while (input.kind === "derived") {
-    const parent = byId.get(input.documentId);
-    if (!parent) throw new TypeError("Derived field parent is unavailable.");
-    input = parent.input;
-  }
-  const entry = current.workspace.entries.find(item => item.module === "vector3d" &&
-    item.expected.id === input.documentId);
-  if (entry?.checkpoint.format !== "math3d.vector-field3d-document")
-    throw new TypeError("Derived vector source is unavailable.");
-  const vectorSource: VectorField3DDocument = entry.checkpoint;
+  return [...vectorSources.values()];
+}
+
+/** Bounded analytic scalar DAG extraction; scientific bundles require a separately verified sampler. */
+export function extractProjectDerivedScalarIsosurface(project: Math3DProject,
+  derivedId: string, clipBounds: VectorField3DClipBounds, level: number,
+  triangleBudget = 20_000, timeBudgetMs = 3000,
+  now: () => number = () => performance.now()): DerivedScalarIsosurface {
+  if (!Number.isFinite(level) || Math.abs(level) > 1e9 ||
+      !Number.isSafeInteger(triangleBudget) || triangleBudget < 1 || triangleBudget > 100_000 ||
+      !Number.isSafeInteger(timeBudgetMs) || timeBudgetMs < 1 || timeBudgetMs > 30_000)
+    throw new RangeError("Derived isosurface level or budget is invalid.");
+  const started = now(), deadline = started + timeBudgetMs;
+  const current = parseMath3DProject(serializeMath3DProject(project));
+  const derived = current.workspace.derivedFields?.find(item => item.identity.id === derivedId);
+  if (!derived || derived.output.kind !== "scalar" || derived.output.axes.length !== 3)
+    throw new TypeError("Choose a saved 3D scalar derived field.");
+  const vectorSources = derivedIsosurfaceRoots(current, derived);
+  const vectorSource = vectorSources[0]!;
   const evaluator = compileProjectDerivedFieldEvaluator(current, derivedId);
   const plan = planVectorField3DIsosurface(vectorSource, clipBounds, 8000);
   const shape = plan.coordinates.map(axis => axis.length) as [number, number, number];
@@ -88,7 +85,7 @@ export function extractProjectDerivedScalarIsosurface(project: Math3DProject,
   return { ...surface, source: { documentId: derived.identity.id,
     revision: derived.identity.revision, structuralHash: derived.identity.structuralHash },
     vectorSource: surface.source,
-    vectorSources: [...vectorSources.values()].map(source => ({ documentId: source.identity.id,
+    vectorSources: vectorSources.map(source => ({ documentId: source.identity.id,
       revision: source.identity.revision, structuralHash: source.identity.structuralHash })),
     sourceHash: null, sourceReferences: null,
     derived: { documentId: derived.identity.id, revision: derived.identity.revision,

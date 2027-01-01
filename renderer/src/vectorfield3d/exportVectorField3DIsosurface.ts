@@ -1,7 +1,8 @@
 import type { VectorField3DIsosurface } from "@math3d/core";
 
 /** Self-contained glTF mesh. Provenance stays in extras without embedding source samples. */
-export function exportVectorField3DIsosurfaceGltf(surface: VectorField3DIsosurface): string {
+export function exportVectorField3DIsosurfaceGltf(surface: VectorField3DIsosurface,
+  comparison?: ReturnType<typeof import("./fieldDifferenceSurface").extractDifferenceSurface>["provenance"]): string {
   if (surface.triangleCount === 0)
     throw new TypeError("Export requires a nonempty isosurface.");
   const positionBytes = new Uint8Array(surface.positions.buffer,
@@ -23,7 +24,7 @@ export function exportVectorField3DIsosurfaceGltf(surface: VectorField3DIsosurfa
   for (let offset = 0; offset < binary.length; offset += 0x8000)
     encoded += String.fromCharCode(...binary.subarray(offset, offset + 0x8000));
   const provenance = {
-    method: "bounded-speed-marching-tetrahedra", source: surface.source,
+    method: comparison?.method ?? "bounded-speed-marching-tetrahedra", ...(comparison ? { comparison } : {}), source: surface.source,
     sourceHash: surface.sourceHash, sourceReferences: surface.sourceReferences,
     verifiedTiles: surface.verifiedTiles ?? null, level: surface.level, unit: surface.unit,
     clipBounds: surface.clipBounds, coordinateAxes: surface.coordinateAxes,
@@ -35,7 +36,7 @@ export function exportVectorField3DIsosurfaceGltf(surface: VectorField3DIsosurfa
   };
   return JSON.stringify({ asset: { version: "2.0", generator: "MATH3D Scientific Field Explorer" },
     scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
-    meshes: [{ name: "Speed isosurface", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 },
+    meshes: [{ name: comparison ? "Vector difference magnitude" : "Speed isosurface", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 },
       indices: 2, material: 0, mode: 4 }], extras: provenance }],
     materials: [{ doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.12, 0.72, 0.9, 1],
       metallicFactor: 0.05, roughnessFactor: 0.7 } }],

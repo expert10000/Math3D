@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { analyzeVectorField3DDifferential, integrateVectorField3DTrajectories, parseVectorField3DDocument,
+import { evaluateAdvancedTensorMeasures, vectorFieldDerivedShape, analyzeVectorField3DDifferential, integrateVectorField3DTrajectories, parseVectorField3DDocument,
   reviseVectorField3DDocument, serializeVectorField3DDocument, sampleVectorField3DProbe,
   vectorField3DExpression } from "@math3d/core";
 import { activeFieldStudy, fieldStudies } from "./fieldStudies";
@@ -54,4 +54,32 @@ it("recovers a heat snapshot and checks the diffusion scaling and radial flux", 
     ...field, components: [vectorField3DExpression("2*x", "m/s"), field.components[1], field.components[2]],
   } });
   expect(activeFieldStudy(edited)).toBeUndefined();
+});
+
+it("separates rotation from strain on independently specified unit-gradient fields", () => {
+  for (const [id, q, lambda, strain] of [
+    ["vortex", 1, -1, 0], ["electric", -1, 1, Math.SQRT2],
+  ] as const) {
+    const document = study(id).document;
+    const gradient = analyzeVectorField3DDifferential(document, [1, 0, 0]);
+    const measured = evaluateAdvancedTensorMeasures(gradient.jacobian!, vectorFieldDerivedShape(document));
+    expect(measured.qCriterion.value).toBeCloseTo(q, 9);
+    expect(measured.lambda2.value).toBeCloseTo(lambda, 9);
+    expect(Math.hypot(...measured.strain.flat())).toBeCloseTo(strain, 9);
+  }
+});
+
+it("checks helical transport and crossed-field guiding-center drift at accepted solver times", () => {
+  for (const id of ["helical-vortex", "crossed-drift"]) {
+    const studyCase = study(id);
+    const path = integrateVectorField3DTrajectories(studyCase.document).trajectories[0]!;
+    expect(path.points.length).toBeGreaterThan(2);
+    for (const { time, position } of path.points) {
+      const expected = id === "helical-vortex" ? [Math.cos(2 * time), Math.sin(2 * time), time / 2] : [1, -2 * time, 0];
+      expected.forEach((value, i) => expect(position[i]).toBeCloseTo(value, 5));
+    }
+  }
+  const growth = study("lorenz").reference([1, 2, 3]).find(m => m.label === "Instantaneous squared-radius growth");
+  // d(x²+y²+z²)/dt at (1,2,3) = 2(10 + 2·23 + 3·(-6)).
+  expect(growth?.value).toBe(76);
 });
