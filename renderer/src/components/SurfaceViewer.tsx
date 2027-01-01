@@ -4655,7 +4655,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const normalsOk = !!normals && normals.length >= positions.length && nanNormals === 0;
       if (normalsOk) {
         geom.setAttribute("normal", attribute(normals, 3));
-      } else {
+      } else if (!override.comparisonDisplay || !geom.index) {
         geom.computeVertexNormals();
       }
 
@@ -7463,7 +7463,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const normalsOk = !!normals && normals.length >= positions.length && nanNormals === 0;
       if (normalsOk) {
         geom.setAttribute("normal", attribute(normals, 3));
-      } else {
+      } else if (!override.comparisonDisplay || !geom.index) {
         geom.computeVertexNormals();
       }
 

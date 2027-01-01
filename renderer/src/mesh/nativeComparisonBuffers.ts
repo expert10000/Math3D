@@ -13,6 +13,10 @@ function tierGeometry(tier:ComparisonTier) {
 }
 export function attachNativeComparison(mesh:DisplayMesh, display:ComparisonDisplay, wireframe:boolean) {
   const full=mesh.geometry as Exact;
+  const requestedFlat=mesh.material.flatShading;
+  // Use geometric shader normals until the worker supplies the exact normal
+  // attribute. Attaching it does not replace the position or index buffers.
+  if(!full.hasAttribute("normal"))mesh.material.flatShading=true;
   const exactPick=new Mesh(full,mesh.material);
   const resources:Partial<Record<Exclude<Tier,"full">,BufferGeometry>>={};
   let active:Tier="full";
@@ -43,23 +47,31 @@ export function attachNativeComparison(mesh:DisplayMesh, display:ComparisonDispl
       display.motion.until=now+650;
     },
     update(now:number) {
+      let changed=false;
       if(display.tree && !full.boundsTree){
         const serialized={...display.tree,index:full.index!.array} as SerializedBVH;
         full.boundsTree=MeshBVH.deserialize(serialized,full,{setIndex:false});
-        if(display.normals && !full.hasAttribute("normal"))
+        if(display.normals && !full.hasAttribute("normal")){
           full.setAttribute("normal",new BufferAttribute(display.normals,3));
+          changed=true;
+        }
       }
       const next=comparisonTierAt(display,now);
-      if(active===next)return false;
-      if(next==="full")mesh.geometry=full;
-      else {
-        const geometry=resources[next] ??= tierGeometry(display[next]!);
-        mesh.geometry=geometry;
+      if(active!==next){
+        if(next==="full")mesh.geometry=full;
+        else mesh.geometry=resources[next] ??= tierGeometry(display[next]!);
+        active=next;
+        changed=true;
       }
-      active=next;
       const edges=next==="full" && wireframe;
-      if(mesh.material.wireframe!==edges){mesh.material.wireframe=edges;mesh.material.needsUpdate=true;}
-      return true;
+      const flat=requestedFlat || !mesh.geometry.hasAttribute("normal");
+      if(mesh.material.wireframe!==edges || mesh.material.flatShading!==flat){
+        mesh.material.wireframe=edges;
+        mesh.material.flatShading=flat;
+        mesh.material.needsUpdate=true;
+        changed=true;
+      }
+      return changed;
     },
     dispose(){
       if(pointer){pointer=false;display.motion.pointer--;}

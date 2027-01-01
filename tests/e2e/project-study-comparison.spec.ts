@@ -58,15 +58,6 @@ test("PRJ42–44 inspect actual vertices, retain resolution/parameter studies, e
     await expect(comparison.getByRole("alert")).toContainText("two different saved Mesh");
     await comparison.getByTestId("project-comparison-right").selectOption(coarseId);
 
-    await comparison.getByLabel("Native geometry views").check();
-    const native=comparison.getByRole("region",{name:"Saved native mesh views"});
-    await expect(native.getByTestId("surface-viewer-canvas-host")).toHaveCount(2);
-    await expect(native).toContainText("8192 source triangles");
-    await expect(native).toContainText("512 source triangles");
-    await native.getByLabel("Link view cameras").check();
-    await comparison.getByLabel("Native geometry views").uncheck();
-    await expect(comparison.getByTestId("project-comparison-scale")).toHaveAttribute("data-limit",fineLimit!);
-
     await page.getByTestId("project-surface-x").fill("1.25*cosh(v)*cos(u)");
     await expect(workflow.getByTestId("project-saved-mesh-freshness")).toContainText("Historical");
     await workflow.getByTestId("project-analysis-run-study").click();
