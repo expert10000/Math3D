@@ -101,6 +101,10 @@ import { VectorField3DMultiIsosurfacePanel } from "./VectorField3DMultiIsosurfac
 import { VectorField3DLocalTopologyPanel } from "./VectorField3DLocalTopologyPanel";
 import { VectorField3DTopologyStudiesPanel } from "./VectorField3DTopologyStudiesPanel";
 import { VectorField3DAdvancedTopologyPanel } from "./VectorField3DAdvancedTopologyPanel";
+import { FieldDifferenceSurfaceControls } from "./FieldDifferenceSurfaceControls";
+import { FieldPlaneControls } from "./FieldPlaneControls";
+import { clipSeedGrid } from "./fieldObliqueSlice";
+import { FieldTensorInspector } from "./FieldTensorInspector";
 import { VectorField3DTensorGlyphPanel } from "./VectorField3DTensorGlyphPanel";
 import { FieldExplorerBaselineViews } from "./FieldExplorerBaselineViews";
 import { projectScientificSourceVerifier } from "./projectScientificSourceVerifier";
@@ -398,6 +402,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   const [differential, setDifferential] = useState<VectorField3DDifferentialArtifact | null>(null);
   const [pointResultId, setPointResultId] = useState<string | null>(null);
   const [equilibriumSearch, setEquilibriumSearch] = useState<VectorField3DEquilibriumSearch | null>(null);
+  const [differenceSurface, setDifferenceSurface] = useState<VectorField3DIsosurface | null>(null);
+  const [derivedPreview, setDerivedPreview] = useState<import("@math3d/core").DerivedScalarIsosurface | null>(null);
   const [isosurface, setIsosurface] = useState<VectorField3DIsosurface | null>(null);
   const [isosurfaceLevelDraft, setIsosurfaceLevelDraft] = useState(
     String(document.workspace?.isosurfaceLevel ?? 1));
@@ -418,6 +424,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     view: "slice" | "3d";
     position: readonly [number, number, number]; fixedCoordinate: number;
     sourceRevision: number; sourceStructuralHash: string } | null>(null);
+  const [gridCounts, setGridCounts] = useState("2, 2, 2");
+  const particle = useRef<readonly [number, number, number] | null>(null);
+  const [moveSeed, setMoveSeed] = useState("");
   const [seedGroupChoice, setSeedGroupChoice] = useState("manual");
   const [groupNameDrafts, setGroupNameDrafts] = useState<Record<string, string>>({});
   const [seedHistory, setSeedHistory] = useState<{
@@ -1343,7 +1352,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     finally { if (fingerprint) await scientificVerifier?.closeGraphDataset(fingerprint);
       if (epoch === probeEpoch.current) setBusy(false); }
   };
-  const selectProbe = async (position: readonly [number, number, number]) => {
+  const selectProbe = async (position: readonly [number, number, number], sectionHit?: readonly [number, number, number]) => {
     if (busy || lineBusy || overlayReading) return;
     setSeedProposal(null);
     try {
@@ -1351,7 +1360,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       if (!scientificPointWithinBounds(position, next.source.axes))
         throw new RangeError("Probe is outside the field domain.");
       const view = next.workspace ?? defaultVectorField3DWorkspace(next.source);
-      const revised = stageFieldProbe(next, { selectedLayer: view.selectedLayer, probe: position });
+      const staged = stageFieldProbe(next, { selectedLayer: view.selectedLayer, probe: position });
+      const revised = sectionHit && staged.workspace?.obliquePlane ? reviseVectorField3DWorkspace(staged,
+        { ...staged.workspace, obliquePlane: { ...staged.workspace.obliquePlane, hit: sectionHit } }) : staged;
       if (slice && (slice.normalAxis === undefined ||
           Math.abs(slice.fixedCoordinate - position[slice.normalAxis]) > 1e-9 ||
           slice.source.structuralHash !== revised.identity.structuralHash)) setSlice(null);
@@ -1554,9 +1565,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       editSeedSource([...document.source.seeds, { id: `seed-${nextIndex}`, position }]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  const addSeedPreset = (kind: "ring-8" | "line-5" | "plane-9") => {
+  const addSeedPreset = (kind: "ring-8" | "line-5" | "plane-9" | "clip-grid") => {
     try {
-      const positions = vectorField3DSeedPreset(document.source, kind);
+      const positions = kind === "clip-grid" ? clipSeedGrid(workspace.clipBounds,
+        gridCounts.trim().split(/[ ,]+/).map(Number)) : vectorField3DSeedPreset(document.source, kind);
       if (document.source.seeds.length + positions.length > 32)
         throw new RangeError(`The ${positions.length}-seed batch exceeds the 32-seed limit.`);
       let nextIndex = document.source.seeds.reduce((highest, seed) =>
@@ -1598,13 +1610,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
   const toggleSliceSeedPlacement = (layer: SeedSliceLayer) => {
-    if (busy || lineBusy || document.source.seeds.length >= 32) return;
+    if (busy || lineBusy) return;
     setSeedPlacementLayer(current => current === layer ? null : layer);
     setSeedPlacement3DPlane(null);
     setSeedProposal(null); setError("");
   };
   const select3DSeedPlane = (plane: SeedPlane3D | null) => {
-    if (busy || lineBusy || (plane && document.source.seeds.length >= 32)) return;
+    if (busy || lineBusy) return;
     setSeedPlacement3DPlane(plane); setSeedPlacementLayer(null);
     setSeedProposal(null); setError("");
   };
@@ -1627,7 +1639,6 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     try {
       const plane = seedPlacement3DPlane;
       if (!plane) return;
-      if (document.source.seeds.length >= 32) throw new RangeError("The 32-seed limit is full.");
       if (artifact?.source.revision !== document.identity.revision ||
           artifact.source.structuralHash !== document.identity.structuralHash)
         throw new TypeError("Preview the current 3D field before placing a seed.");
@@ -1651,7 +1662,6 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     try {
       if (seedPlacementLayer !== layer) return;
       if (!position) throw new RangeError("Click inside the displayed slice plot to place a seed.");
-      if (document.source.seeds.length >= 32) throw new RangeError("The 32-seed limit is full.");
       if (shown.source.structuralHash !== document.identity.structuralHash ||
           shown.source.revision !== document.identity.revision ||
           shown.normalAxis !== (layer === "xy" ? 2 : layer === "xz" ? 1 : 0))
@@ -1666,10 +1676,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       setSeedProposal(null); setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  const addProposedSeed = () => {
+  const addProposedSeed = (replaceId?: string) => {
     try {
       if (!seedProposal) throw new TypeError("Propose a seed before adding it.");
-      if (document.source.seeds.length >= 32) throw new RangeError("The 32-seed limit is full.");
       if (seedProposal.view === "slice") {
         const shown = multiView ? linkedSlices[seedProposal.layer] : slice;
         if (!shown || shown.source.revision !== seedProposal.sourceRevision ||
@@ -1689,6 +1698,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         throw new TypeError("The field changed; propose the seed again.");
       if (!scientificPointWithinBounds(seedProposal.position, document.source.axes))
         throw new RangeError("Seed is outside the field domain.");
+      if (replaceId) {
+        if (!document.source.seeds.some(seed => seed.id === replaceId)) throw new Error("Seed no longer exists.");
+        editSeedSource(document.source.seeds.map(seed => seed.id === replaceId
+          ? { ...seed, position: seedProposal.position } : seed));
+        setRunStatus("Moved " + replaceId + " to the picked point."); return;
+      }
+      if (document.source.seeds.length >= 32) throw new RangeError("The 32-seed limit is full.");
       let group: string | undefined;
       if (seedGroupChoice === "") {
         const used = new Set(document.source.seeds.map(seed => seed.group ?? "manual"));
@@ -2081,6 +2097,42 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       } }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
+  const clipTools = <section aria-label="Display clipping box" className="vector-field3d-view-controls" data-gf06-section="layer">
+      <h5>Display clipping box</h5>
+      <FieldPlaneControls document={document} view={workspace} change={plane => {
+        const { obliquePlane: previous, ...rest } = workspace;
+        setDocument(reviseVectorField3DWorkspace(document, plane ? { ...rest, obliquePlane: plane } : rest));
+      }} />
+      <p>Hide samples outside these bounds. Field values, probes and saved source data stay unchanged.</p>
+      <div className="vector-field3d-clip-grid">{([0, 1, 2] as const).map(axis =>
+        ([0, 1] as const).map(end => <div key={`${axis}-${end}`}>
+          {document.source.axes[axis].label} {end === 0 ? "min" : "max"} ({document.source.axes[axis].unit})
+          <input type="range" aria-label={`Slide ${document.source.axes[axis].label} ${end ? "max" : "min"} clip face`}
+            min={document.source.axes[axis].min} max={document.source.axes[axis].max}
+            step={(document.source.axes[axis].max - document.source.axes[axis].min) / 200}
+            value={workspace.clipBounds[axis][end]} disabled={busy}
+            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
+          <input type="number" step="any" aria-label={`Clip ${document.source.axes[axis].label} ${end === 0 ? "min" : "max"}`}
+            value={workspace.clipBounds[axis][end]} disabled={busy}
+            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
+        </div>))}</div>
+      {/clip/i.test(error) && <p className="vector-field3d-clip-error">{error}</p>}
+      <button type="button" disabled={busy} onClick={() => {
+        setDocument(current => reviseVectorField3DWorkspace(current,
+          { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)),
+            clipBounds: current.source.axes.map(axis => [axis.min, axis.max]) as
+              unknown as VectorField3DClipBounds }));
+        setIsosurface(null);
+        setError("");
+      }}>Reset clipping</button>
+      <label>3D camera preset <select aria-label="3D camera preset" value={workspace.cameraPreset}
+        disabled={busy} onChange={event => setCameraPreset(event.target.value as VectorField3DCameraPreset)}>
+        <option value="perspective">Perspective</option><option value="xy">Orthographic XY (look along z)</option>
+        <option value="xz">Orthographic XZ (look along y)</option>
+        <option value="yz">Orthographic YZ (look along x)</option>
+      </select></label>
+    </section>;
+
   return createPortal(<div className="scientific-field-explorer" role="region"
     aria-label="Scientific Field Explorer" data-testid="scientific-field-explorer"
     data-layout={workspace.layout} data-workspace-mode={mode} data-field-layer={fieldLayer ?
@@ -2214,8 +2266,11 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       onAppend={onAppendDerivedOperation} />}
     {!fieldLayer && <VectorField3DTensorGlyphPanel document={document} project={project}
       onSave={onSaveTensorGlyphs} />}
+    {!fieldLayer && baseline && project && <FieldDifferenceSurfaceControls
+      key={JSON.stringify([document.identity, baseline.identity, project.identity, workspace.clipBounds])}
+      a={document} b={baseline} project={project} onPreview={setDifferenceSurface} />}
     {!fieldLayer && <VectorField3DDerivedIsosurfacePanel document={document} project={project}
-      onPromote={onPromoteDerivedIsosurface} />}
+      onPreview={setDerivedPreview} onPromote={onPromoteDerivedIsosurface} />}
     {!fieldLayer && <VectorField3DMultiIsosurfacePanel document={document}
       onPromote={onPromoteIsosurface} />}
     <section className="scientific-field-explorer-library" aria-label="Dataset library"
@@ -2332,6 +2387,10 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         <button type="button" disabled={busy || document.source.seeds.length >= 32}
           onClick={() => addSeedPreset("plane-9")}>Add plane grid (9)</button>
       </div>
+      <label>Clipped grid counts (x, y, z) <input value={gridCounts}
+        onChange={event => setGridCounts(event.target.value)} /></label>
+      <button type="button" disabled={busy || lineBusy} onClick={() => addSeedPreset("clip-grid")}>
+        Add bounded seed grid</button>
       <details aria-label="3D spatial seed patterns" className="vector-field3d-spatial-seeds">
         <summary>Sphere, shell, and seeded random patterns</summary>
         <div className="vector-field3d-controls">
@@ -2389,7 +2448,12 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           <option value="">New {seedProposal.view === "3d" ? "3D" : "slice"} group</option>
         </select></label>
         <button type="button" disabled={busy || document.source.seeds.length >= 32}
-          onClick={addProposedSeed}>Add proposed seed</button>{" "}
+          onClick={() => addProposedSeed()}>Add proposed seed</button>
+        {document.source.seeds.length > 0 && <><label>Existing seed <select value={moveSeed}
+          onChange={event => setMoveSeed(event.target.value)}><option value="">Choose seed</option>
+          {document.source.seeds.map(seed => <option key={seed.id}>{seed.id}</option>)}</select></label>
+          <button type="button" disabled={!moveSeed || busy} onClick={() => addProposedSeed(moveSeed)}>
+            Move seed to proposal</button></>}{" "}
         <button type="button" onClick={() => setSeedProposal(null)}>Cancel proposal</button>
       </section>}
       {seedGroups.map(group => <section key={group.id} className="vector-field3d-seed-group"
@@ -2726,32 +2790,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           complexVolumes={linkedRegionComplexVolumes} vectorStatus={linkedVectorStatus}
           scalarStatus={scalarOverlayStatus} complexStatus={complexOverlayStatus} />
       </section>}
-    <section aria-label="Display clipping box" className="vector-field3d-view-controls" data-gf06-section="layer">
-      <h5>Display clipping box</h5>
-      <p>Hide samples outside these bounds. Field values, probes and saved source data stay unchanged.</p>
-      <div className="vector-field3d-clip-grid">{([0, 1, 2] as const).map(axis =>
-        ([0, 1] as const).map(end => <label key={`${axis}-${end}`}>
-          {document.source.axes[axis].label} {end === 0 ? "min" : "max"} ({document.source.axes[axis].unit})
-          <input type="number" step="any" aria-label={`Clip ${document.source.axes[axis].label} ${end === 0 ? "min" : "max"}`}
-            value={workspace.clipBounds[axis][end]} disabled={busy}
-            onChange={event => setClipBound(axis, end, Number(event.target.value))} />
-        </label>))}</div>
-      {/clip/i.test(error) && <p className="vector-field3d-clip-error">{error}</p>}
-      <button type="button" disabled={busy} onClick={() => {
-        setDocument(current => reviseVectorField3DWorkspace(current,
-          { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)),
-            clipBounds: current.source.axes.map(axis => [axis.min, axis.max]) as
-              unknown as VectorField3DClipBounds }));
-        setIsosurface(null);
-        setError("");
-      }}>Reset clipping</button>
-      <label>3D camera preset <select aria-label="3D camera preset" value={workspace.cameraPreset}
-        disabled={busy} onChange={event => setCameraPreset(event.target.value as VectorField3DCameraPreset)}>
-        <option value="perspective">Perspective</option><option value="xy">Orthographic XY (look along z)</option>
-        <option value="xz">Orthographic XZ (look along y)</option>
-        <option value="yz">Orthographic YZ (look along x)</option>
-      </select></label>
-    </section>
+    {mode !== "native" && clipTools}
     <section aria-label="Linked field probe" className="vector-field3d-probe" data-gf06-section="probe">
       <h5>Linked physical-point probe</h5>
       <p>{workspace.viewsLinked ? "A selected point moves all three slice planes to its physical coordinates." :
@@ -2857,6 +2896,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
             {differential.eigenanalysis.diagnostics.map((message, index) =>
               <p key={index}>{message}</p>)}
           </details>
+          <FieldTensorInspector document={document} differential={differential} />
           <p>Gradient |F|: {differential.magnitudeGradient ?
             `(${differential.magnitudeGradient.map(value => value.toPrecision(5)).join(", ")}) ${differential.magnitudeGradientUnit}` :
             "unavailable at this point"}; Laplacian |F|: {differential.magnitudeLaplacian !== null ?
@@ -3030,7 +3070,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onSaveFtleProfile={onSaveTemporalFtleProfile}
         onOpenFtleProfile={onOpenTemporalFtleProfile}
         onOpenSpectrum={onOpenTemporalSpectrum}
-        onPreviewMovingIsosurface={setIsosurface}
+        particle={particle} onPreviewMovingIsosurface={setIsosurface}
         onPromoteMovingIsosurface={onPromoteIsosurface} />
     </section>
     {normalAxis !== undefined && <section aria-label="Slice appearance and verification" data-gf06-section="layer">
@@ -3200,6 +3240,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onOpenDetails={() => onOpenFieldDetails?.()} /> : <>
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
+      {mode === "native" && <details><summary>Clipping and slice plane</summary>{clipTools}</details>}
       <FieldStudyReadout document={document} />
       {fieldExplorerWorkflow(document).comparisonVisible ? <FieldExplorerBaselineViews
         document={document} baseline={baseline} project={project} linkedBrush={linkedBrush}
@@ -3216,15 +3257,15 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onClose={() => setDocument(current => reviseFieldExplorerWorkflow(current,
           { comparisonVisible: false }))} /> : multiView ? <div className={`vector-field3d-linked-grid vector-field3d-linked-grid-${workspace.layout}`}>
         <div className="vector-field3d-linked-cell">{artifact ?
-          <VectorField3DArrowView document={document} artifact={artifact} isosurface={isosurface}
+          <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
             trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
               equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}
-            onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
+            particle={particle} project={project} onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
             onSeedPlaneChange={select3DSeedPlane}
             onSeedFixedCoordinateChange={set3DSeedCoordinate} onSeedPropose={propose3DSeed}
-            onProbeSelect={point => void selectProbe(point)} probeDisabled={busy || lineBusy || overlayReading}
+            onProbeSelect={(point, hit) => void selectProbe(point, hit)} probeDisabled={busy || lineBusy || overlayReading}
             proposedSeed={seedProposal?.view === "3d" ? seedProposal.position : null}
-            seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32} /> :
+            seedPlacementDisabled={busy || lineBusy} /> :
           <p role="status">Preview all views to show the bounded 3D field.</p>}</div>
         {(workspace.layout === "quad" ? ["xy", "xz", "yz"] as const :
           [normalAxis === 1 ? "xz" : normalAxis === 0 ? "yz" : "xy"] as const).map(layer =>
@@ -3275,7 +3316,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
               overlayVectorSamples={overlayVectorSamples[layer]}
               overlayStatus={overlayForSlice(linkedSlices[layer]!, layer).status}
               seedPlacementActive={seedPlacementLayer === layer}
-              seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32}
+              seedPlacementDisabled={busy || lineBusy}
               onSeedPlacementToggle={() => toggleSliceSeedPlacement(layer)}
               onSeedPropose={point => proposeSliceSeed(layer, linkedSlices[layer]!, point)}
               proposedSeed={seedProposal?.layer === layer ? seedProposal.position : null}
@@ -3333,7 +3374,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         overlayVectorSamples={overlayVectorSamples[workspace.selectedLayer as SeedSliceLayer]}
         overlayStatus={overlayForSlice(slice, workspace.selectedLayer as SeedSliceLayer).status}
         seedPlacementActive={seedPlacementLayer === workspace.selectedLayer}
-        seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32}
+        seedPlacementDisabled={busy || lineBusy}
         onSeedPlacementToggle={() => toggleSliceSeedPlacement(workspace.selectedLayer as SeedSliceLayer)}
         onSeedPropose={point => proposeSliceSeed(workspace.selectedLayer as SeedSliceLayer, slice, point)}
         proposedSeed={seedProposal?.layer === workspace.selectedLayer ? seedProposal.position : null}
@@ -3346,15 +3387,15 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onProbeSelect={point => void selectProbe(point)} /> :
         <div role="status" className="scientific-field-explorer-empty">Choose a physical coordinate and preview this slice.
           Saved scientific bundles are reverified before values appear.</div> :
-        artifact ? <VectorField3DArrowView document={document} artifact={artifact} isosurface={isosurface}
+        artifact ? <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
           trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
             equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}
-          onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
+          particle={particle} project={project} onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
           onSeedPlaneChange={select3DSeedPlane}
           onSeedFixedCoordinateChange={set3DSeedCoordinate} onSeedPropose={propose3DSeed}
-          onProbeSelect={point => void selectProbe(point)} probeDisabled={busy || lineBusy || overlayReading}
+          onProbeSelect={(point, hit) => void selectProbe(point, hit)} probeDisabled={busy || lineBusy || overlayReading}
           proposedSeed={seedProposal?.view === "3d" ? seedProposal.position : null}
-          seedPlacementDisabled={busy || lineBusy || document.source.seeds.length >= 32} /> :
+          seedPlacementDisabled={busy || lineBusy} /> :
         <div role="status" className="scientific-field-explorer-empty">Verify the field to display bounded 3D arrows.
           Saved scientific bundles are reread before any field values appear.</div>}</>}
     </div>

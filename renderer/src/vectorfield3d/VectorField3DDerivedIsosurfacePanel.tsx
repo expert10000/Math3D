@@ -3,8 +3,9 @@ import { reviewProjectDerivedField, serializeMath3DProject,
   type DerivedScalarIsosurface, type Math3DProject,
   type VectorField3DDocument } from "@math3d/core";
 
-export function VectorField3DDerivedIsosurfacePanel({ document, project, onPromote }: {
+export function VectorField3DDerivedIsosurfacePanel({ document, project, onPromote, onPreview }: {
   document: VectorField3DDocument; project?: Math3DProject | null;
+  onPreview?: (surface: DerivedScalarIsosurface | null) => void;
   onPromote?: (surface: DerivedScalarIsosurface) => void }) {
   const [derivedId, setDerivedId] = useState("");
   const [level, setLevel] = useState(1);
@@ -18,15 +19,20 @@ export function VectorField3DDerivedIsosurfacePanel({ document, project, onPromo
     item.output.kind === "scalar" && item.output.axes.length === 3 &&
     reviewProjectDerivedField(project, item.identity.id,
       source => source.source.field.kind === "expressions").status === "current") ?? [];
-  useEffect(() => { workerRef.current?.terminate(); workerRef.current = null;
-    setBusy(false); setSurface(null); }, [document.identity.structuralHash, project?.identity.structuralHash]);
+  const extractionKey = JSON.stringify([document.identity, project?.identity, document.workspace?.clipBounds,
+    derivedId, level, triangleBudget, timeBudgetMs]);
+  useEffect(() => {
+    workerRef.current?.terminate(); workerRef.current = null;
+    setBusy(false); setSurface(null); setMessage("");
+    return () => onPreview?.(null);
+  }, [extractionKey, onPreview]);
   useEffect(() => () => { workerRef.current?.terminate(); }, []);
   const extract = () => { try {
     if (!project || !fields.some(item => item.identity.id === derivedId))
       throw new TypeError("Choose a current saved 3D scalar derived field.");
     if (!Number.isFinite(level) || !Number.isSafeInteger(triangleBudget) ||
         !Number.isSafeInteger(timeBudgetMs)) throw new RangeError("Invalid extraction budget.");
-    workerRef.current?.terminate(); setSurface(null); setMessage(""); setBusy(true);
+    workerRef.current?.terminate(); onPreview?.(null); setSurface(null); setMessage(""); setBusy(true);
     const worker = new Worker(new URL("./derivedIsosurfaceWorker.ts", import.meta.url),
       { type: "module" });
     workerRef.current = worker;
@@ -35,6 +41,9 @@ export function VectorField3DDerivedIsosurfacePanel({ document, project, onPromo
       if (workerRef.current !== worker) return;
       workerRef.current = null; worker.terminate(); setBusy(false);
       if (event.data.ok) { setSurface(event.data.surface);
+        const source = event.data.surface.vectorSource;
+        if (source.documentId === document.identity.id && source.revision === document.identity.revision &&
+            source.structuralHash === document.identity.structuralHash) onPreview?.(event.data.surface);
         setMessage(`${event.data.surface.triangleCount} triangles; ${
           event.data.surface.complete ? "complete" : event.data.surface.limitReason}; ${
           event.data.surface.elapsedMs.toFixed(1)} ms.`); }
@@ -49,6 +58,8 @@ export function VectorField3DDerivedIsosurfacePanel({ document, project, onPromo
   } catch (cause) { setBusy(false); setMessage(String((cause as Error).message ?? cause)); } };
   return <section aria-label="Derived scalar isosurfaces" data-testid="gf14-derived-isosurface">
     <h5>Derived scalar isosurface</h5>
+    <p>For a difference surface, save vector difference with both Project fields, then save its vector magnitude.
+      Preview arrows to see the extracted surface in the current 3D view.</p>
     <label>Scalar recipe <select value={derivedId} onChange={event => {
       setDerivedId(event.target.value); setSurface(null); }}>
       <option value="">Choose a saved 3D scalar</option>

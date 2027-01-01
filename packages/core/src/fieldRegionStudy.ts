@@ -86,6 +86,7 @@ export function overlapSlices(a: VectorField3DDocument, b: VectorField3DDocument
   }) as [number[], number[]];
   if (coords.some(axis => axis.length < 2)) throw new TypeError("Insufficient A samples in the overlap.");
   const av: Vec[] = [], bv: Vec[] = [], spread: (number | null)[] = [];
+  const nativeB: boolean[] = [];
   let interpolated = 0;
   for (const x of coords[0]) for (const y of coords[1]) {
     const point = planePoint(normal, fixed, [x,y]);
@@ -94,6 +95,7 @@ export function overlapSlices(a: VectorField3DDocument, b: VectorField3DDocument
     if (!v || !w) throw new TypeError("Incomplete physical overlap.");
     av.push(v); bv.push(w);
     const offGrid = samplerB.axes.some((axis,i) => !axis.includes(point[i]!));
+    nativeB.push(!offGrid);
     if (offGrid) interpolated++;
     const estimates = samplerB.axes.map((axis, i) => interpolationSpread(axis, point[i]!, t => {
       const p: [number,number,number] = [...point]; p[i] = t;
@@ -110,7 +112,7 @@ export function overlapSlices(a: VectorField3DDocument, b: VectorField3DDocument
   };
   const left = map(a,av), right = map(b,bv);
   return { a:left, b:right, range:{ min:Math.min(left.min,right.min), max:Math.max(left.max,right.max) },
-    interpolation: { native: av.length - interpolated, interpolated, spread } };
+    interpolation: { native: av.length - interpolated, interpolated, spread, nativeB, requestedA: base.evaluated } };
 }
 
 export function areaReport(coordinates: readonly [readonly number[], readonly number[]],

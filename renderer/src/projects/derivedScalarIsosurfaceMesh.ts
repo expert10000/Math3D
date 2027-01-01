@@ -1,4 +1,4 @@
-import { createDocumentRelation, createMixedWorkspaceDocument, reviewProjectDerivedField,
+import { createDocumentRelation, createMixedWorkspaceDocument, derivedIsosurfaceRoots, reviewProjectDerivedField,
   structuralHash, viewerSourceFromDocument,
   type CanonicalJsonValue, type DerivedScalarIsosurface, type Math3DProject,
   type MixedWorkspaceDocument } from "@math3d/core";
@@ -29,6 +29,15 @@ export function promoteDerivedScalarIsosurfaceMesh(workspace: MixedWorkspaceDocu
       surface.positions.length !== surface.vertexCount * 3 ||
       surface.normals.length !== surface.positions.length)
     throw new TypeError("Derived scalar isosurface is stale or has invalid mesh geometry.");
+  const roots = derivedIsosurfaceRoots(project, derived).map(d => ({
+    documentId: d.identity.id, revision: d.identity.revision, structuralHash: d.identity.structuralHash }));
+  if (structuralHash(roots) !== structuralHash(surface.vectorSources) ||
+      structuralHash(roots[0]) !== structuralHash(surface.vectorSource) ||
+      structuralHash({ input: derived.input, secondaryInput: derived.secondaryInput ?? null,
+        operation: derived.operation }) !== surface.derived.recipeHash ||
+      surface.indices.some(i => i >= surface.vertexCount) ||
+      surface.positions.some(n => !Number.isFinite(n)) || surface.normals.some(n => !Number.isFinite(n)))
+    throw new TypeError("Derived Mesh buffers or source lineage differ from the selected recipe.");
   const origin: Extract<SurfaceMeshSource, { kind: "derivedScalarFieldIsosurface" }> = {
     kind: "derivedScalarFieldIsosurface", derived: surface.derived,
     vectorSource: surface.vectorSource, vectorSources: surface.vectorSources,

@@ -3,6 +3,15 @@ import { defaultRHStudy, evaluateRHStudy, rhDomainGrid } from "@math3d/core";
 import { rhComplexExponentSurface, rhDirichletSurface, rhFieldSurface, rhRealPowerSurface, rhSurfaceColors } from "./rhSurfaceMesh";
 
 describe("native RH surface transfer", () => {
+  it("maps every selectable height to the same analytic source coordinate", () => {
+    const grid = rhDomainGrid("z^2", { minRe: 0, maxRe: 2, minIm: 0, maxIm: 4, size: 33 });
+    // (1 + 2i)^2 = -3 + 4i.
+    const heights = { re: -3, im: 4, modulus: 5, "log-modulus": Math.log(5), phase: Math.atan2(4, -3) };
+    for (const mode of Object.keys(heights) as (keyof typeof heights)[]) {
+      const vertex = rhFieldSurface(grid, mode)?.vertices.find(v => v.coordinate.re === 1 && v.coordinate.im === 2);
+      expect(vertex?.height).toBeCloseTo(heights[mode], 12);
+    }
+  });
   it("uses the original Dirichlet magnitudes at each discrete n and family parameter", () => {
     const state = { ...defaultRHStudy("RH-S04"), start: 5, end: 14, selected: 11,
       sigma: "7/4", familyParameters: ["1/2", "2", "7/4"] };

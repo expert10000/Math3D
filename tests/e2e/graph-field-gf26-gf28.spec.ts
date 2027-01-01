@@ -69,6 +69,11 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
       return explorer;
     };
     let explorer = await openExplorer();
+    const integrals = explorer.getByTestId("gf11-region-integral");
+    await integrals.getByLabel("Measurement").selectOption("stokes");
+    await integrals.getByRole("button", { name: "Verify and integrate bundle" }).click();
+    await expect(integrals.getByRole("button", { name: "Export integral report" })).toBeVisible();
+    await expect(integrals).toContainText("boundary ");
     let panel = explorer.getByTestId("gf22-time-source");
     await page.evaluate(() => {
       const pressure = new Uint8Array(32 * 1024 * 1024);
@@ -85,6 +90,9 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await expect(timeline.getByRole("button",{name:"A at 1 s"})).toBeEnabled();
     await timeline.getByLabel("Follow saved pathline").selectOption({index:1});
     await expect(timeline).toContainText("Probe ");
+    await timeline.getByRole("button", { name: "Play particle" }).click();
+    await expect.poll(() => timeline.getByLabel("Path time").inputValue().then(Number)).toBeGreaterThan(0);
+    await timeline.getByRole("button", { name: "Pause particle" }).click();
     // Replacing the request while the worker is active must publish only the final reference.
     await timeline.getByLabel("Reference B").selectOption("1");
     await timeline.getByLabel("Reference B").selectOption("0");

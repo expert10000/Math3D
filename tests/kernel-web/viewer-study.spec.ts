@@ -974,6 +974,7 @@ test("B55 recover unapplied native topology edits offline, keep, undo and redo",
   await reopenOffline(page, "B55 pending Mesh edits");
   await expect(id("flow-next")).toContainText("Resume Mesh edits");
   await expect(flow).toHaveAttribute("data-viewer", "guided");
+  await expect(id("flow-next")).toBeEnabled();
   await id("flow-next").click();
   await expect(id("mesh-edit-choice")).toContainText("20 triangles");
   await nav("Continue with copy");

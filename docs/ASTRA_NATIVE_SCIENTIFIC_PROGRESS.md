@@ -1,5 +1,7 @@
 # Astra Native Scientific Workspaces · HC-71–HC-90
 
+The [live workspace follow-up](ASTRA_LIVE_WORKSPACES.md) records the local HC-91–HC-110 candidate.
+
 The qualified Field Explorer and RH Laboratory handoffs arrived after the milestone checkpoint below. The [combined integration ledger](NATIVE_SCIENTIFIC_INTEGRATION.md) records the merge parents, desktop navigation, acceptance results and screenshots.
 
 The local candidate starts from main `5fe800332`, which includes Field Explorer #293 and RH Laboratory #294. Merge `29053ce0a` preserves recovered head `557e71946` and previous integration `cf5eb4ec8`. The branch is `integration/native-scientific-workspaces`. The [recovery ledger](native-journeys/acceptance.md) records the historical A01–A16 gates and the earlier production runs.

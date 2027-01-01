@@ -87,6 +87,8 @@ describe("GF-14 derived scalar Mesh lineage", () => {
     const surface = extractProjectDerivedScalarIsosurface(project,
       derived.identity.id, [[-1, 1], [-1, 1], [-1, 1]], 1, 2000, 5000);
     expect(surface.vectorSources).toHaveLength(2);
+    expect(() => promoteDerivedScalarIsosurfaceMesh(project.workspace, project, {
+      ...surface, vectorSources: [surface.vectorSource] })).toThrow(/lineage/);
     const promoted = promoteDerivedScalarIsosurfaceMesh(project.workspace, project, surface);
     expect(promoted.workspace.relations.at(-1)!.sources).toHaveLength(3);
     const origin = promoted.adapter.document().source.origin;

@@ -1,11 +1,12 @@
-import {useEffect,useState} from "react";
-import {defaultVectorField3DWorkspace, type CurveDocument,type Math3DProject,
+import {FieldParticlePlayback, type FieldParticle} from "./FieldParticlePlayback";
+import {useEffect,useMemo,useState} from "react";
+import {projectTemporalPathlineStatus,defaultVectorField3DWorkspace, type CurveDocument,type Math3DProject,
   type TemporalFieldSourceDocument,type VectorField3DDocument,type VerifiedVectorFieldTransfer} from "@math3d/core";
 import {loadVerifiedVectorFieldTransfer,SCIENTIFIC_FIELD_REVERIFY_EVENT} from "./loadVerifiedVectorFieldTransfer";
 import {frameWorkspace,timelineRows} from "./fieldTimelineModel";
 import {runFieldTimeline} from "./runFieldTimeline";
 
-export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math3DProject;
+export function FieldTimeline({project,temporal,active,onShowPair,particle}:{particle?:FieldParticle;project:Math3DProject;
   temporal:TemporalFieldSourceDocument;active:VectorField3DDocument;onShowPair?:(a:VectorField3DDocument)=>void}) {
   const [reference,setReference]=useState(0);
   const [pathId,setPathId]=useState("");
@@ -38,6 +39,12 @@ export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math
   const paths=project.workspace.entries.flatMap(e=>e.checkpoint.format==="math3d.curve-document" &&
     e.checkpoint.source.definition.familyId==="vector3d.temporal-pathline" &&
     e.checkpoint.source.definition.sourceIds?.[0]===temporal.identity.id?[e.checkpoint as CurveDocument]:[]);
+  const playable = useMemo(() => {
+    const path = paths.find(p => p.identity.id === pathId);
+    if (!path || ready?.key !== key || !frames.some(f => f.documentId === active.identity.id &&
+        f.revision === active.identity.revision && f.structuralHash === active.identity.structuralHash)) return null;
+    return projectTemporalPathlineStatus(project, path, ready.transfers).status === "current" ? path : null;
+  }, [ready, key, pathId, active.identity.id, active.identity.revision, active.identity.structuralHash]);
   const view=active.workspace??defaultVectorField3DWorkspace(active.source);
   const settings=view.explorer?.differenceView;
   const reductionKey = JSON.stringify([key, active.identity, view.selectedLayer,
@@ -63,6 +70,12 @@ export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math
   }, [reductionKey, ready]);
   const current = computed?.key === reductionKey && computed.input === ready ? computed : undefined;
   const rows = current?.rows ?? [];
+  const openFrame = (i: number) => {
+    const row = rows[i];
+    if (!row?.summary || !row.source || !row.baseline || i === reference || (pathId && !row.point)) return;
+    try { setError(""); onShowPair?.(frameWorkspace(active, row.source, row.baseline, row.point)); }
+    catch (error) { setError(String(error)); }
+  };
   const unit=temporal.source.timeAxis.unit;
   const tx=(t:number)=>10+240*(t-frames[0]!.time)/(frames.at(-1)!.time-frames[0]!.time);
   return <fieldset data-testid="fex-timeline"><legend>Frame comparison · exact times</legend>
@@ -71,22 +84,23 @@ export function FieldTimeline({project,temporal,active,onShowPair}:{project:Math
     <label>Follow saved pathline<select value={pathId} onChange={e=>setPathId(e.target.value)}>
       <option value="">Keep probe fixed</option>
       {paths.map(p=><option key={p.identity.id} value={p.identity.id}>{p.metadata.title}</option>)}</select></label>
+    {playable && particle && <FieldParticlePlayback key={JSON.stringify(playable.identity)} curve={playable}
+      unit={unit} particle={particle} />}
     <p>{settings?.analysis?.metric??"absolute"} · {settings?.channel??"magnitude"} · above {settings?.analysis?.threshold??0} {rows.find(r=>r.unit)?.unit}.
       Exact frame fractions on the selected plane. Path positions use the saved polyline at that time.</p>
     {current?.error ? <p role="alert">{current.error}</p> : !rows.length ?
       <p role="status">{ready?.key === key ? "Comparing frames…" : "Verifying frames…"}</p> :<>
       <svg viewBox="0 0 260 104" width="100%" role="img" aria-label="Fraction above threshold versus physical time">
         <path d="M10 4V94H250" stroke="currentColor" fill="none"/>
-        {rows.map(r=><g key={r.time}>
-          {r.summary?<circle cx={tx(r.time)} cy={94-86*r.summary.exceed/r.summary.count} r={4} fill="#0891b2"/>:
+        {rows.map((r,i)=><g key={r.time}>
+          {r.summary?<circle cx={tx(r.time)} cy={94-86*r.summary.exceed/r.summary.count} r={4} fill="#0891b2" onClick={() => openFrame(i)}><title>{r.time} {unit} · {r.summary.exceed}/{r.summary.count}</title></circle>:
             <text x={tx(r.time)} y={55} fill="currentColor">×</text>}
           {r.event && <path d={`M${tx(r.time)} 4v90`} stroke="#e87921" strokeDasharray="3 3"/>}
         </g>)}
       </svg>
       {rows.map((r,i)=><div key={r.time}>
         <button type="button" disabled={!onShowPair||!r.summary||i===reference||!!pathId&&!r.point}
-          onClick={()=>{try{setError("");onShowPair?.(frameWorkspace(active,r.source!,r.baseline!,r.point));}
-            catch(e){setError(String(e));}}}>A at {r.time} {unit}</button>
+          onClick={() => openFrame(i)}>A at {r.time} {unit}</button>
         {r.summary?` ${r.summary.exceed}/${r.summary.count}`:" Gap · "+r.reason}
         {pathId && <p>{r.point?"Probe "+r.point.map(n=>n.toPrecision(4)).join(", "):"Path unavailable"}</p>}
         {r.event && <p>{r.event.fromTime}–{r.event.toTime} {unit} · {r.event.kind} · no surface correspondence inferred</p>}

@@ -1,3 +1,4 @@
+import { verifyFieldLayerVolume } from "./ScientificExplorerFieldLayer";
 import { describe, expect, it, vi } from "vitest";
 import { captureProjectResources, exportProjectPackage, parseProjectPackage,
   pinProjectFieldExplorerBaseline, resolveFieldExplorerBaseline, reviseVectorField3DWorkspace,
@@ -23,6 +24,16 @@ const bridge = (transfer = gf23Transfer()) => ({
 });
 
 describe("verified scientific Field Explorer workflow", () => {
+  it("withholds a valid but different component from the same verified Volume manifest", () => {
+    const { document } = fixture(), transfer = gf23Transfer();
+    const field = document.source.field;
+    if (field.kind !== "scientific-bundle") throw new Error("Expected fixture vector");
+    const ref = field.references[0];
+    expect(verifyFieldLayerVolume(ref, transfer.manifestJson, transfer.fingerprint, transfer.volumes[0]).component)
+      .toBe(ref.component);
+    expect(() => verifyFieldLayerVolume(ref, transfer.manifestJson, transfer.fingerprint,
+      transfer.volumes[1])).toThrow(/component/);
+  });
   it("reuses checked native slices with a shared plane, channel and range", () => {
     const { document, baseline } = fixture(), transfer = gf23Transfer();
     const pair = fieldExplorerBaselineSlices(document, baseline, { a: transfer, b: transfer });

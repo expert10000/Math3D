@@ -3,7 +3,7 @@ import {
   createRHManifest, createRHStudyReport, defaultRHStudy, normalizeRHStudy, readRHManifest, readRHStudyReport,
   RH_LOCAL_PRESETS, RH_MAX_TERMS, RH_STUDIES, rhCompareDomainGrids, rhDefaultFamily, rhExactReal, rhLocalPreset,
   readRHProofExplorerReference, rhProofExplorerLinks, rhStudyExpression, rhStudyRevision, validRHFamily,
-  validRHCandidateSource, validRHPrecisionProbe,
+  validRHCandidateSource, validRHPrecisionProbe, validRHPrecisionGrid, rhDiscrepancy,
   type Complex, type RHFieldSettings, type RHManifest, type RHSample, type RHStudyId, type RHStudyResult,
   type RHStudyRow, type RHStudyState,
 } from "@math3d/core";
@@ -247,12 +247,25 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       if (file.size > maxReportBytes) throw Error("The study exceeds the import limit.");
       const raw = await file.text();
       const value = JSON.parse(raw);
+      if (value?.format === "math3d.rh-precision-grid") {
+        if (state.id !== "RH-S09" || !validRHPrecisionGrid(value)) throw Error("Open a valid bounded precision grid in Critical Strip.");
+        if (attempt === importAttempt.current) {
+          set("precisionGrid", value);
+          setNotice("Imported sampled mpmath grid.");
+        }
+        return;
+      }
       if (value?.format === "math3d.rh-candidates") {
         if (state.id !== "RH-S09" || !validRHCandidateSource(value))
           throw Error("Open a valid candidate list from the Critical strip study.");
         if (attempt === importAttempt.current) {
-          set("candidateSource", value);
-          setNotice("Imported candidates. Their residuals are approximate.");
+          if (state.candidateSource) {
+            set("comparisonCatalogue", value);
+            setNotice("Imported comparison catalogue. The first source remains the reference.");
+          } else {
+            set("candidateSource", value);
+            setNotice("Imported candidates. Their residuals are approximate.");
+          }
         }
         return;
       }
@@ -529,6 +542,13 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
         euler ? "Prime product and Dirichlet sum" : symmetry ? "Reflected completed zeta" : "Tail bound and cancellation"}
     index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const rowOrdinals = new Map(rows.map((row, i) => [row.key, i]));
+  const symmetryResidual = symmetry && <ProfilePlot label="Xi symmetry residual by offset"
+    profile={{ ...profile, unit: "Absolute numerical discrepancy", series: [{
+      label: "|ξ(s) − ξ(1−s)|, direct paths", color: colors[0], values: plotted.map(row => {
+        const real = rhExactReal(state.sigma)!.value + (state.sweep === "base" ? 0 : row.x);
+        return real > 0 && real < 1 && row.comparison ? rhDiscrepancy(row.sample, row.comparison) : null;
+      }),
+    }] }} index={plotted.findIndex(row => row.key === probe?.key)} onPick={index => pick(plotted[index])} />;
   const familyPlot = family && plotted.length > 0 && <ProfilePlot
     profile={{ ...profile, series: family.map((series, i) => ({ label: "b = " + series.exponent,
       color: familyColors[i],
@@ -663,6 +683,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
   </div>;
   const surface = (workspace || showSurface && (step === 0 || state.view !== "guided")) && (real || power || field && fieldGrid || canCompareFamily && result) &&
       <RHSurfaceView landscape={workspace} key={state.id + ":" + viewGeneration} grid={fieldGrid} mode={field?.mode ?? "re"}
+        changeHeight={workspace && field ? mode => fieldOption("mode", mode) : undefined}
         pose={state.surfaceCamera} changePose={pose => set("surfaceCamera", pose)}
         power={power ? { base: { re: rhExactReal(state.a)!.value, im: rhExactReal(state.b)!.value }, branch: state.branch } : undefined}
         dirichlet={canCompareFamily ? result : undefined}
@@ -676,16 +697,22 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
           if (sigma) setState(current => ({ ...current, selected: point.re, sigma }));
         } : pickField} />;
   if (workspace) return <RHWorkspace state={state} choose={next => { const layout = state.view; chooseStudy(next); setState(current => ({ ...current, view: layout, workspaceLayout:{...(state.workspaceLayout ?? {count:2,left:210,right:286}),primary:0} })); }}
+    prepare={next => { chooseStudy(next.id); setState({ ...next, view: state.view, workspaceLayout: state.workspaceLayout }); }}
     changeLayout={value => set("workspaceLayout",value)} changeMode={view => set("view", view)} close={close} controls={controls} inspector={<>{inspector}{fieldActions}</>}
     surface={surface} profile={<ProfilePlot profile={profile} label="Selected slice" index={plotted.findIndex(row => row.key === probe?.key)} onPick={i => pick(plotted[i])} />}
     domain={field && result?.field ? <RHDomainPlot grid={result.field} settings={{ ...field, mode: "phase" }} point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }}
+      changePhaseContour={degrees => {
+        const next = { ...field };
+        if (degrees === undefined) delete next.phaseContour; else next.phaseContour = degrees;
+        set("field", next);
+      }}
       strip={state.id === "RH-S09"} candidates={result.candidates} pick={pickField} contour={state.contour}
       external={state.candidateSource} pickExternal={(sigma,t)=>setState(current=>({...current,sigma,t}))} /> : null}
     samples={table} comparison={comparison || dirichletFamily || familyPlot} report={<><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>{report}</>} openReference={file=>void importReport(file)}
     openPreset={id=>{const preset=rhLocalPreset(id);if(preset){setManifest(preset);setState({...preset.state,view:state.view,workspaceLayout:state.workspaceLayout});}}}
-    evidence={<>{enclosures}{candidates}
+    evidence={<>{enclosures}{candidates}{symmetryResidual}
       {field && <RHContourInspector contour={state.contour} source={state.id==="RH-S09"?"ζ":field.expression} change={value=>set("contour",value)}/>}
-      <RHAdvancedPanels state={state} current={sample} change={(sigma,t) => setState(current => ({...current,sigma,t}))} /></>}
+      <RHAdvancedPanels state={state} setParameter={set} current={sample} change={(sigma,t) => setState(current => ({...current,sigma,t}))} /></>}
     message={notice || job.error || (job.pending ? "Calculating…" : "")} scope={study.scope} />;
   return <StudyDialog module="Graph" title={"Complex Analysis · " + study.title} steps={steps} index={step}
     change={setStep} close={close} controls={controls} hint={study.scope} full={state.view !== "guided"}
@@ -714,7 +741,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
               field: { ...current.field!, centerRe, centerIm, width: 2 * (b - a), height: 2 * (d - c) } }));
           } : undefined} />}
       {(step === 1 || state.view !== "guided") &&
-        <RHAdvancedPanels key={state.id} state={state} current={sample} change={(sigma, t) =>
+        <RHAdvancedPanels key={state.id} state={state} setParameter={set} current={sample} change={(sigma, t) =>
           setState(current => ({ ...current, sigma, t }))} />}
       {(step === 1 || state.view === "full") && <>{enclosures}{candidates}{table}</>}
       {(step === 2 || state.view !== "guided") && report}

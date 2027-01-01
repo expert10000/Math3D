@@ -1,7 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import { saveLandscape, reopenLandscape } from "./helpers/rhLandscapeProject";
 import { launchRepoElectron } from "./helpers/electronLauncher";
 import { resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
+
+test("native landscape height survives Electron cold reopen", async ({}, info) => {
+  const profile = info.outputPath("landscape-profile");
+  const launch = () => launchRepoElectron({ args: ["."], env: {
+    ...process.env, APPDATA: profile, LOCALAPPDATA: profile, MATH3D_E2E_PROFILE_ROOT: profile,
+  } });
+  const first = await launch();
+  let id: string;
+  try {
+    const page = await first.firstWindow();
+    await page.waitForLoadState("domcontentloaded");
+    await page.evaluate(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+    await page.reload();
+    id = await saveLandscape(page);
+  } finally { await first.close(); }
+  const second = await launch();
+  try { await reopenLandscape(await second.firstWindow(), id); } finally { await second.close(); }
+});
 
 test("RH Laboratory saves a native Project and restores exact inputs after an Electron restart", async ({}, info) => {
   const profile = info.outputPath("rh-electron-profile");

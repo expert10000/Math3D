@@ -22,8 +22,13 @@ export function createCurveMeshFaceStationLookup(indices: ArrayLike<number>, ver
       const vertex = indices[face * 3 + corner];
       if (!Number.isSafeInteger(vertex) || vertex < 0 || vertex >= vertexCount)
         throw new Error("The requested face has an invalid vertex index.");
-      const next = runs.findIndex(([start]) => start > vertex);
-      stations.add(runs[next < 0 ? runs.length - 1 : next - 1][1]);
+      let low = 0, high = runs.length;
+      while (high - low > 1) {
+        const mid = Math.floor((low + high) / 2);
+        if (runs[mid][0] <= vertex) low = mid;
+        else high = mid;
+      }
+      stations.add(runs[low][1]);
     }
     return [...stations].sort((a, b) => a - b).map(parameter => ({ parameter, fraction: (parameter - min) / span }));
   };

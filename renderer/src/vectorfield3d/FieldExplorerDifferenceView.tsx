@@ -1,4 +1,6 @@
-import { transectPoint } from "@math3d/core";
+import { thresholdRegions } from "./fieldThresholdRegions";
+import { downloadGraph2DResultJson } from "../graph2d/downloadGraph2DResultJson";
+import { transectPoint, type FieldErrorPolicy, type overlapSlices } from "@math3d/core";
 import { useId, useMemo, useState } from "react";
 import type { FieldExplorerDifferenceSettings, VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import type { FieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
@@ -30,8 +32,10 @@ function locationOnAxis(x: number, axis: readonly number[]) {
   return high-1+(x-axis[high-1]!)/(axis[high]!-axis[high-1]!);
 }
 
-export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false, overlap = false, appearance, firstCorner, transect: line }: {
+export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds, onProbeSelect, zoom = 1, center = [.5, .5], opacity = 1, analysis, selecting = false, overlap = false, interpolation, policy, appearance, firstCorner, transect: line }: {
   overlap?: boolean;
+  interpolation?: ReturnType<typeof overlapSlices>["interpolation"] | null;
+  policy?: FieldErrorPolicy;
   appearance?: Pick<FieldExplorerDifferenceSettings, "scale" | "palette" | "patterns">;
   transect?: import("@math3d/core").FieldRegionRecipe["line"];
   selecting?: boolean;
@@ -47,6 +51,7 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
   const xAxis = document.source.axes[first]!, yAxis = document.source.axes[second]!;
   const { left, top, width, height } = slicePlot;
   const dx = width / slice.shape[0], dy = height / slice.shape[1];
+  const regions = useMemo(() => analysis && thresholdRegions(analysis.cells, slice.shape), [analysis, slice.shape]);
   const magnitude = slice.channel === "magnitude";
   const scale = appearance?.scale ?? "full";
   const palette = appearance?.palette ?? "blue-red";
@@ -178,6 +183,26 @@ export function FieldExplorerDifferenceView({ document, slice, probe, clipBounds
         {" "}coverage {slice.values.length}/{slice.shape[0] * slice.shape[1]}. {overlap ? "B sampled by verified trilinear interpolation on A within the overlap." :
           "Native-grid samples; no cross-grid interpolation."}</p>
     </figure>
+    {regions && analysis && <details><summary>Connected threshold regions ({regions.sizes.length})</summary>
+      <p>Four-neighbor connectivity · {regions.valid} defined of {regions.selected} selected samples
+        · {slice.values.length} paired of {interpolation?.requestedA ?? slice.values.length} A plane samples.</p>
+      <label>Inspect a region peak <select aria-label="Inspect threshold region" value=""
+        onChange={event => { if (!event.target.value) return;
+          const index = regions.peaks[Number(event.target.value) - 1]!;
+          select(Math.floor(index / slice.shape[1]), index % slice.shape[1]); }}>
+        <option value="">Choose region</option>{regions.sizes.map((size, i) =>
+          <option key={i} value={i + 1}>Region {i + 1} · {size} samples</option>)}</select></label>
+      {policy && <button type="button" onClick={() => downloadGraph2DResultJson("field-comparison.json", {
+        format: "math3d.field-comparison-report", version: 1, sources: slice.sources, policy, channel: slice.channel,
+        units: { field: slice.unit, error: analysis.unit, axes: document.source.axes.map(a => a.unit) },
+        clipBounds, region: document.workspace?.overlayRegion, probe, transect: line, shape: slice.shape,
+        normalAxis: slice.normalAxis, fixedCoordinate: slice.fixedCoordinate, planeAxes: slice.planeAxes,
+        coordinates: slice.coordinates, layout: "first plane axis major", alignment: overlap ? "overlap" : "native",
+        interpolation, summary: analysis.summary, componentSizes: regions.sizes,
+        samples: slice.values.map((value, i) => ({ a: slice.live[i], b: slice.baseline[i], value,
+          cell: analysis.cells[i], region: regions.labels[i] })),
+      })}>Export comparison samples and report</button>}
+    </details>}
     <details><summary>Difference source pair</summary>{slice.sources.map((source, i) =>
       <p key={i}>{i ? "B" : "A"}: {source.documentId} · revision {source.revision} · {source.structuralHash}</p>)}</details>
   </section>;

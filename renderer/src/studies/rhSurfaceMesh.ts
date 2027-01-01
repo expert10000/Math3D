@@ -101,11 +101,11 @@ export function rhDirichletSurface(result: RHStudyResult): RHSurfaceMesh | null 
     () => false, result.revision, families.length);
 }
 
-export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"]): RHSurfaceMesh | null {
+export function rhFieldCellMask(grid: RHDomainGrid) {
   const evaluate = grid.source === "ζ" ? null : compileRHDomain(grid.source);
-  const mask = ([topLeft, , bottomRight]: readonly SurfaceSample[]) => {
-    const { re: left, im: top } = topLeft.coordinate;
-    const { re: right, im: bottom } = bottomRight.coordinate;
+  return (topLeft: Complex, bottomRight: Complex) => {
+    const { re: left, im: top } = topLeft;
+    const { re: right, im: bottom } = bottomRight;
     if (bottom > 0 || top < 0) return false;
     if (!evaluate) return left <= 1 && right >= 1;
     // Cells crossing a known singularity at the origin or a real-axis branch
@@ -113,9 +113,13 @@ export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"]
     const check = (re: number) => ["branch_cut", "pole", "domain", "unresolved"].includes(evaluate({ re, im: 0 }).status);
     return (left <= 0 && right >= 0 && check(0)) || check((left + right) / 2);
   };
+}
+
+export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"]): RHSurfaceMesh | null {
+  const mask = rhFieldCellMask(grid);
   const samples = grid.cells.map(({ coordinate, sample }) => ({ coordinate, height: rhScalarValue(sample, mode) }));
   return surfaceMesh(grid.source + " · " + mode, samples, grid.region.size, grid.region, corners =>
-    mask(corners) || (mode === "phase" &&
+    mask(corners[0].coordinate, corners[2].coordinate) || (mode === "phase" &&
       Math.max(...corners.map(cell => cell.height!)) - Math.min(...corners.map(cell => cell.height!)) > Math.PI),
   grid.revision);
 }

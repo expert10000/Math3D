@@ -1,3 +1,4 @@
+import { bundleIntegralReport } from "./bundleIntegralReport";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -142,6 +143,26 @@ const close = (actual: number | null | undefined, expected: number, tolerance: n
 };
 
 describe("SCI-12 committed 80³ scientific vortex numerical oracle", () => {
+  it("compares transferred vortex flux and circulation using physical bounds and verified bytes", () => {
+    const box = bundleIntegralReport({ document, resolution: 6, measure: "divergence", transfer: scientific,
+      geometry: { kind: "oriented-box-region", bounds: [[-1, 1], [-1, 1], [-1, 1]], normal: "outward" } });
+    if (!("boundaryValue" in box.result)) throw new Error("Missing theorem evidence");
+    // Side faces cancel by symmetry. The two z faces have total flux 2 sin(1).
+    close(box.result.boundaryValue, 2 * Math.sin(1), .025);
+    expect(box.result.coarseResolution).toBe(3);
+    const plane = { kind: "oriented-plane-region", normalAxis: 2, coordinate: 0,
+      normalSign: 1, boundary: "right-hand", bounds: [[-1, 1], [-1, 1]] } as const;
+    const run = () => bundleIntegralReport({ document, resolution: 8, measure: "stokes", transfer: scientific,
+      geometry: plane });
+    const report = run();
+    if (!("boundaryValue" in report.result)) throw new Error("Missing circulation");
+    // Four equal edges of integral 16/(17+x²), -1 ≤ x ≤ 1.
+    close(report.result.boundaryValue, 128 / Math.sqrt(17) * Math.atan(1 / Math.sqrt(17)), .04);
+    expect(report.transfer[0]?.sampleSha256).toBe(volumes[0].sampleSha256);
+    expect(run()).toEqual(report);
+    expect(() => bundleIntegralReport({ document, resolution: 4, measure: "stokes",
+      geometry: plane, transfer: { ...scientific, fingerprint: "wrong" } })).toThrow();
+  });
   it("samples the GF-23 profile from the verified bounded 80³ transfer", () => {
     const sampler = verifiedVectorFieldSampler(document, scientific);
     expect(sampler.shape).toEqual([32, 32, 32]);

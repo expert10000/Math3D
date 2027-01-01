@@ -757,6 +757,7 @@ contextBridge.exposeInMainWorld("meshBenchmarks", {
 });
 
 contextBridge.exposeInMainWorld("appWindow", {
+  openWorkspace: ():Promise<boolean> => ipcRenderer.invoke("app:open-workspace-window"),
   onStateChange: (handler: (packet: AppWindowStatePacket) => void) => {
     const listener = (_evt: Electron.IpcRendererEvent, packet: AppWindowStatePacket | null | undefined) => {
       if (!packet) return;

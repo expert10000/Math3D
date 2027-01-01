@@ -1,0 +1,8 @@
+.live-comparison { flex: 1; min-height: 0; overflow: auto; padding: .5rem; }
+.live-comparison nav { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; }
+.live-comparison-grid {display:grid; gap:.5rem; margin-top:.5rem;}
+.live-comparison-grid > * {min-width:0; border:1px solid #aebfca; padding:.45rem; border-radius:.4rem;}
+.live-comparison-grid h3 {margin:.3rem 0;}
+.live-scene { position:relative; height:clamp(180px,35vh,520px); }
+.live-comparison-grid small {overflow-wrap:anywhere;}
+@media(max-width:720px){.live-comparison-grid {grid-template-columns:1fr!important;}}

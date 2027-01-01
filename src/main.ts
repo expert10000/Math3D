@@ -714,6 +714,7 @@ if (!(app && typeof app.whenReady === "function")) {
 }
 
 const geometrySceneFocusWebContents = new WeakSet<Electron.WebContents>();
+const workspaceWindows = new WeakSet<Electron.WebContents>();
 ipcMain.on("app:geometry-scene-focus-shortcut", (event, enabled: unknown) => {
   if (enabled === true) geometrySceneFocusWebContents.add(event.sender);
   else geometrySceneFocusWebContents.delete(event.sender);
@@ -730,6 +731,7 @@ function createWindow(options: MainWindowOptions = {}) {
       backgroundThrottling: false,
     },
   });
+  workspaceWindows.add(win.webContents);
   win.once("ready-to-show", () => {
     if (win.isDestroyed()) return;
     if (shouldStartMaximized && !win.isMaximized()) {
@@ -849,6 +851,20 @@ function createWindow(options: MainWindowOptions = {}) {
   }
   return win;
 }
+
+ipcMain.handle("app:open-workspace-window", event => {
+  const contents=event.sender;
+  const frame=event.senderFrame;
+  if(!workspaceWindows.has(contents) || !frame || frame.parent) return false;
+  const current=new URL(frame.url);
+  const expected=isDev && process.env.VITE_DEV_SERVER_URL
+    ? new URL(process.env.VITE_DEV_SERVER_URL)
+    : pathToFileURL(path.join(__dirname,"..","renderer","dist","index.html"));
+  if(current.protocol!==expected.protocol || current.host!==expected.host || current.pathname!==expected.pathname ||
+      BrowserWindow.getAllWindows().length>=6)return false;
+  createWindow();
+  return true;
+});
 
 const setupGeometrySmokeHarness = (win: BrowserWindow): void => {
   let done = false;
