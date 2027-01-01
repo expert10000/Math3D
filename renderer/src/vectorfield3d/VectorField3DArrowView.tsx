@@ -21,7 +21,7 @@ import { fieldProbe3D, fieldProbeDistance, pointInsideFieldClip } from "./fieldP
 import { clippedPlaneOutline, residenceGeometry, worldFieldPlane } from "./fieldFlowGeometry";
 import { FieldEmitters, FieldEmitterPlayback, FieldTraceSweep, initialEmitter } from "./FieldTraceDisplay";
 import type { FieldPointOverlay } from "./FieldFtleMap";
-import { FieldSceneCaptureSlot, FieldScenePoints, type FieldSceneCapture } from "./FieldSceneEvidence";
+import { FieldSceneCaptureSlot, FieldScenePoints, FieldSceneTraces, type FieldSceneCapture } from "./FieldSceneEvidence";
 import { exportFieldFigure } from "./fieldFigureExport";
 
 function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
@@ -95,7 +95,8 @@ function CameraPreset({ preset, controls, onReady, savedState }: { preset: Vecto
 }
 export { pointInsideFieldClip } from "./fieldProbe3D";
 
-export function VectorField3DArrowView({ document, project, particle, artifact, trajectories, isosurface, surfaces, probe, scientificPoints,
+export function VectorField3DArrowView({ document, project, particle, artifact, trajectories, isosurface, surfaces, probe,
+  scientificPoints, vortexTraces,
   onCameraStateChange, seedPlane, onSeedPlaneChange, onSeedFixedCoordinateChange,
   onSeedPropose, proposedSeed, seedPlacementDisabled, onProbeSelect, probeDisabled }: {
   document: VectorField3DDocument; project?: Math3DProject | null; particle?: FieldParticle; artifact: VectorField3DArrowArtifact;
@@ -103,6 +104,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
   isosurface?: VectorField3DIsosurface | null;
   surfaces?: readonly VectorField3DIsosurface[];
   scientificPoints?: readonly FieldPointOverlay[];
+  vortexTraces?: readonly (readonly FieldPointOverlay["position"][])[];
   probe?: readonly [number, number, number] | null;
   onCameraStateChange?: (state: VectorField3DCameraState) => void;
   seedPlane?: SeedPlane3D | null;
@@ -444,6 +446,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           { position: cameraPositions[preset], zoom: 140 }}>
         <FieldSceneCaptureSlot capture={figureCapture} />
         {scientificPoints && <FieldScenePoints axes={axes} points={scientificPoints} />}
+        {vortexTraces && <FieldSceneTraces axes={axes} traces={vortexTraces} clippingPlanes={clippingPlanes} />}
         {advanced && <FieldScenePoints axes={axes} points={advanced.measurementPoints.map(position =>
           ({ position, color: "#fcfcf8" }))} />}
         {branches.map(branch => <lineSegments key={branch.id}>

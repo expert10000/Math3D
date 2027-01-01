@@ -120,7 +120,7 @@ import { FieldStudyPicker, FieldStudyReadout } from "./FieldStudyControls";
 import { FieldAdvancedControls, useFieldSurfaceSet } from "./FieldAdvancedControls";
 import { FieldMeasurementTools } from "./FieldMeasurementTools";
 import { FieldEnsembleControls } from "./FieldEnsembleControls";
-import { FieldVortexControls } from "./FieldVortexControls";
+import { FieldVortexControls, type VortexDisplay } from "./FieldVortexControls";
 import { FieldVtkControls } from "./FieldVtkControls";
 import type { FieldPointOverlay } from "./FieldFtleMap";
 import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
@@ -459,11 +459,11 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
   const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
   const advancedDisplay = workspace.advancedDisplay ?? defaultFieldAdvancedDisplay;
   const [ftlePoints, setFtlePoints] = useState<readonly FieldPointOverlay[]>([]);
-  const [vortexPoints, setVortexPoints] = useState<readonly FieldPointOverlay[]>([]);
+  const [vortex, setVortex] = useState<VortexDisplay | null>(null);
   const [ensemblePoints, setEnsemblePoints] = useState<readonly FieldPointOverlay[]>([]);
   useEffect(() => {
-    setFtlePoints([]); setVortexPoints([]); setEnsemblePoints([]);
-    const clear = () => { setFtlePoints([]); setVortexPoints([]); setEnsemblePoints([]); };
+    setFtlePoints([]); setVortex(null); setEnsemblePoints([]);
+    const clear = () => { setFtlePoints([]); setVortex(null); setEnsemblePoints([]); };
     window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
     return () => window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
   }, [document.identity.structuralHash, document.identity.revision]);
@@ -2224,7 +2224,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           change={changeAdvancedDisplay} extraction={surfaceSet} unit={document.source.field.kind === "scientific-bundle" ?
             document.source.field.componentUnits[0] : document.source.field.components[0].unit} />
         <FieldVortexControls document={document} clip={workspace.clipBounds}
-          show={setVortexPoints} pick={point => void selectProbe(point)} />
+          show={setVortex} pick={point => void selectProbe(point)} />
         <FieldMeasurementTools document={document} probe={workspace.probe} points={advancedDisplay.measurementPoints}
           change={measurementPoints => changeAdvancedDisplay({ measurementPoints })} />
         {project && <FieldEnsembleControls project={project} document={document}
@@ -3307,7 +3307,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           { comparisonVisible: false }))} /> : multiView ? <div className={`vector-field3d-linked-grid vector-field3d-linked-grid-${workspace.layout}`}>
         <div className="vector-field3d-linked-cell">{artifact ?
           <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
-            surfaces={surfaceSet.surfaces} scientificPoints={[...ftlePoints, ...vortexPoints, ...ensemblePoints,
+            surfaces={surfaceSet.surfaces} vortexTraces={vortex?.traces}
+            scientificPoints={[...ftlePoints, ...(vortex?.points ?? []), ...ensemblePoints,
               ...(equilibriumSearch?.candidates.map(c => ({ position: c.position, color: "#bca4fe" })) ?? [])]}
             trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
               equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}
@@ -3439,7 +3440,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         <div role="status" className="scientific-field-explorer-empty">Choose a physical coordinate and preview this slice.
           Saved scientific bundles are reverified before values appear.</div> :
         artifact ? <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
-          surfaces={surfaceSet.surfaces} scientificPoints={[...ftlePoints, ...vortexPoints, ...ensemblePoints,
+          surfaces={surfaceSet.surfaces} vortexTraces={vortex?.traces}
+          scientificPoints={[...ftlePoints, ...(vortex?.points ?? []), ...ensemblePoints,
             ...(equilibriumSearch?.candidates.map(c => ({ position: c.position, color: "#bca4fe" })) ?? [])]}
           trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
             equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}

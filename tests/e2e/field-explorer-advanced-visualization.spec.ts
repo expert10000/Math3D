@@ -118,6 +118,49 @@ test("FEX-81/82/99 rays render on the requested WebGL backend with transferable 
     await expect(layer.getByTestId("scientific-explorer-linked-probe")).toContainText("Linked point");
     await expect(layer.getByRole("figure", { name: "X/Z scalar slice" })).toBeVisible();
     await expect(layer.getByRole("figure", { name: "Y/Z scalar slice" })).toBeVisible();
+    await layer.getByRole("button", { name: "Retry WebGL volume" }).click();
+    await expect(canvas).toBeVisible();
+    await layer.getByText("Volume transfer function", { exact: true }).click();
+    await midpoint.press("End");
+    const pngPath = info.outputPath("field-scalar-volume-figure.png");
+    const jsonPath = info.outputPath("field-scalar-volume-figure.json");
+    await desktop.app.evaluate(({ BrowserWindow }, paths) => {
+      BrowserWindow.getAllWindows()[0]!.webContents.session.on("will-download", (_, item) => {
+        if (item.getFilename() === "field-scalar-volume-figure.png") item.setSavePath(paths.pngPath);
+        if (item.getFilename() === "field-scalar-volume-figure.json") item.setSavePath(paths.jsonPath);
+      });
+    }, { pngPath, jsonPath });
+    await layer.getByRole("button", { name: "Export scalar volume figure" }).click();
+    await expect(layer.getByRole("status").filter({ hasText: "Scalar volume PNG and source metadata exported." }))
+      .toBeVisible();
+    await expect.poll(async () => (await readFile(pngPath).catch(() => null))?.length ?? 0).toBeGreaterThan(32);
+    await expect.poll(async () => (await readFile(jsonPath).catch(() => null))?.length ?? 0).toBeGreaterThan(32);
+    const png = await readFile(pngPath);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2200, 1600]);
+    const colored = await page.evaluate(async bytes => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+      const plate = document.createElement("canvas");
+      plate.width = 64; plate.height = 64;
+      const context = plate.getContext("2d")!;
+      context.drawImage(image, 80, 150, 2040, 1200, 0, 0, plate.width, plate.height);
+      image.close();
+      const pixels = context.getImageData(0, 0, 64, 64).data;
+      let nonBackground = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (Math.abs(pixels[i]! - 13) + Math.abs(pixels[i + 1]! - 23) + Math.abs(pixels[i + 2]! - 38) > 40)
+          nonBackground++;
+      return nonBackground;
+    }, Array.from(png));
+    expect(colored).toBeGreaterThan(40);
+    const caption = JSON.parse(await readFile(jsonPath, "utf8"));
+    expect(caption.format).toBe("math3d.field-scalar-volume-figure");
+    expect(caption.verification.sampleShape).toEqual([17, 17, 17]);
+    expect(caption.verification.sceneFingerprint).toBe(caption.source.reference.sceneFingerprint);
+    expect(caption.verification.sampleSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(caption.camera.projection).toHaveLength(16);
+    expect(caption.probe).toHaveLength(3);
+    expect(caption.rendering.stops[1].opacity).toBe(1);
+    await info.attach("scalar-volume-figure.png", { body: png, contentType: "image/png" });
     await layer.getByLabel("Volume representation").selectOption("points");
     await expect(layer.getByRole("figure", { name: /Verified volume for Potential scalar/ })).toBeVisible();
     await expect(canvas).toHaveCount(0);

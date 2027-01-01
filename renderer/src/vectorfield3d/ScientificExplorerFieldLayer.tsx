@@ -18,14 +18,16 @@ import { scientificFieldRange } from "../graph2d/scientificFieldTransfer";
 import { FieldVolumeSliceFallback } from "./FieldVolumeSliceFallback";
 
 function VerifiedVolumeView({ volume, coordinate, label, unit, transfer, onApplyTransfer,
-  display, change, clipCompatible, probe }: Parameters<typeof ScientificFieldVolume>[0] & {
+  display, change, clipCompatible, probe, scientificDocument }: Parameters<typeof ScientificFieldVolume>[0] & {
   display: FieldAdvancedDisplay; change: (patch: Partial<FieldAdvancedDisplay>) => void;
   clipCompatible: boolean;
   probe?: LinkedExplorerProbe["point"];
+  scientificDocument: ScientificFieldDocument;
 }) {
   const range = useMemo(() => scientificFieldRange(volume.values, transfer), [volume, transfer]);
   return <section className="fex-volume-layer">
     <FieldRayVolume volume={volume} coordinate={coordinate} label={label} unit={unit} range={[range.min, range.max]}
+      scientificDocument={scientificDocument}
       display={display} change={change} clipCompatible={clipCompatible} probe={probe} fallback={<ScientificFieldVolume volume={volume}
         coordinate={coordinate} label={label} unit={unit} transfer={transfer} onApplyTransfer={onApplyTransfer} />} />
     {display.volumeMode === "ray" && <ScientificFieldTransferControls range={range} transfer={transfer}
@@ -185,6 +187,7 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
     {layer && <div className="scientific-explorer-field-volumes" data-scalar-layout={layout}>{layer.volumes.map(volume =>
       <div key={volume.component} className="fex-scalar-dashboard" data-layout={layout}>
       <VerifiedVolumeView key={`${volume.component}:${volume.sampleSha256}`} volume={volume}
+        scientificDocument={document}
         coordinate={layer.coordinate} label={`${layer.label} ${volume.component}`}
         unit={layer.unit} transfer={transfer} onApplyTransfer={setTransfer}
         display={display} change={changeDisplay} probe={probeState === "inside" ? linkedProbe?.point : undefined}

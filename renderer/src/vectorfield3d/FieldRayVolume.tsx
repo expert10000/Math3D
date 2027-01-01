@@ -6,6 +6,9 @@ import { BackSide, Data3DTexture, DataTexture, GLSL3, LinearFilter,
 import type { FieldAdvancedDisplay, FieldClipPlane, FieldVolumeStop, Graph2DScientificVolume, ScientificCoordinateSystem } from "@math3d/core";
 import { packRayVolume, volumePalette } from "./fieldVolumeModel";
 import { FieldVolumeSliceFallback } from "./FieldVolumeSliceFallback";
+import { FieldSceneCaptureSlot, type FieldSceneCamera, type FieldSceneCapture } from "./FieldSceneEvidence";
+import { exportFieldFigurePlate } from "./fieldFigureExport";
+import type { ScientificFieldDocument } from "@math3d/core";
 
 const vertexShader = `
 out vec3 localPosition;
@@ -157,14 +160,19 @@ function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUn
 }
 
 export function FieldRayVolume({ volume, coordinate, label, unit, range, fallback, display, clipCompatible,
-  probe, change }: {
+  probe, change, scientificDocument }: {
   volume: Graph2DScientificVolume; coordinate: ScientificCoordinateSystem; label: string; unit: string;
   range: readonly [number, number]; fallback: ReactNode; display: FieldAdvancedDisplay;
   clipCompatible: boolean;
   probe?: readonly [number, number, number];
   change: (patch: Partial<FieldAdvancedDisplay>) => void;
+  scientificDocument: ScientificFieldDocument;
 }) {
   const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [exportStatus, setExportStatus] = useState("");
+  const capture = useRef<FieldSceneCapture | null>(null);
+  const camera = useRef<FieldSceneCamera | null>(null);
   const { volumeMode: mode, volumeSteps: steps, volumeStops: stops } = display;
   const setStops = (next: readonly FieldVolumeStop[]) => change({ volumeStops: next });
   const packed = useMemo(() => {
@@ -176,18 +184,43 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
   const point = probe?.map((value, i) => 2 * (value - coordinate.origin[i]! - extents[i]! / 2) /
     Math.max(...extents)) as [number, number, number] | undefined;
   const fallbackMessage = <><p role="status">WebGL ray volume unavailable. Displaying verified samples.</p>
+    {packed && mode === "ray" && <button type="button" onClick={() => {
+      setExportStatus(""); setUnavailable(false); setAttempt(n => n + 1);
+    }}>Retry WebGL volume</button>}
     <FieldVolumeSliceFallback volume={volume} coordinate={coordinate} label={label} unit={unit} range={range} /></>;
+  const save = async () => {
+    setExportStatus("");
+    try {
+      if (!packed || !capture.current) throw new Error("Render the verified ray volume before exporting.");
+      const image = capture.current();
+      const axes = coordinate.axes.map((axis, i) =>
+        `${axis.name} [${axis.unit}]: ${coordinate.origin[i]}…${coordinate.origin[i]! + extents[i]!}`).join("   ");
+      await exportFieldFigurePlate(image, { title: label, axes, identity: scientificDocument.identity,
+        detail: `Verified ray volume · ${volume.sampleShape.join(" × ")} · ${steps} steps`,
+        name: "field-scalar-volume-figure", palette: { stops, range, unit },
+        metadata: { format: "math3d.field-scalar-volume-figure", version: 1, unit, coordinates: coordinate,
+          source: scientificDocument.source, camera: camera.current, probe,
+          verification: { sceneFingerprint: volume.fingerprint, datasetId: volume.datasetId, component: volume.component,
+            resourceSha256: volume.resourceSha256, sampleSha256: volume.sampleSha256, sourceShape: volume.sourceShape,
+            sampleShape: volume.sampleShape, verifiedOverview: volume.verifiedOverview },
+          rendering: { method: "webgl2-physical-ray", steps, range, stops, quantization: packed.quantization,
+            clipPlanes: clipCompatible ? display.planes : [] } },
+      });
+      setExportStatus("Scalar volume PNG and source metadata exported.");
+    } catch (error) { setExportStatus(error instanceof Error ? error.message : String(error)); }
+  };
   return <>
     <label>Volume representation <select value={mode} onChange={event =>
       change({ volumeMode: event.target.value === "ray" ? "ray" : "points" })}>
       <option value="ray">WebGL ray volume</option><option value="points">Verified points</option>
     </select></label>
-    {mode === "ray" && packed && !unavailable ? <RayBoundary fallback={fallbackMessage}>
+    {mode === "ray" && packed && !unavailable ? <RayBoundary key={attempt} fallback={fallbackMessage}>
       <figure aria-label={`Verified volume for ${label}`} className="graph2d-scientific-volume">
         <figcaption>{label} ({unit}) · {volume.sampleShape.join(" × ")} verified samples</figcaption>
         <div data-testid="field-ray-volume" style={{ height: 360, background: "#0d1726" }}>
         <Canvas camera={{ position: [2.4, 2.2, 2.4], fov: 50 }} frameloop="demand" dpr={[1, 1.5]}
           onCreated={({ gl }) => { gl.debug.onShaderError = () => setUnavailable(true); }}>
+          <FieldSceneCaptureSlot capture={capture} cameraEvidence={camera} />
           <RayMesh volume={volume} coordinate={coordinate} packed={packed} range={range} stops={stops}
             planes={clipCompatible ? display.planes : []}
             steps={steps} onUnavailable={() => setUnavailable(true)} />
@@ -201,6 +234,8 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
       </figure>
       <p>Verified {volume.sampleShape.join(" × ")} lattice · upload {packed.bytes.byteLength} bytes ·
         intensity quantization step {packed.quantization.toPrecision(4)} {unit}.</p>
+      <button type="button" onClick={() => void save()}>Export scalar volume figure</button>
+      {exportStatus && <p role="status">{exportStatus}</p>}
       <details><summary>Volume transfer function</summary>
         <label>Ray steps <input type="range" min={32} max={160} step={16} value={steps}
           onChange={event => change({ volumeSteps: event.target.valueAsNumber })} /></label>
@@ -230,6 +265,6 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
         }}>Add transfer stop</button>
       </details>
     </RayBoundary> : mode === "ray" ? fallbackMessage :
-      <RayBoundary fallback={fallbackMessage}>{fallback}</RayBoundary>}
+      <RayBoundary key="points" fallback={fallbackMessage}>{fallback}</RayBoundary>}
   </>;
 }
