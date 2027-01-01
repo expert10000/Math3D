@@ -1,7 +1,8 @@
 import { createAnalysisResultEnvelope, type AnalysisResultEnvelope } from "./analysisResults";
 import { canonicalJsonStringify, createStableDocumentId, structuralHash, type CanonicalJsonValue } from "./documentIdentity";
 import { createDocumentRelation } from "./documentRelations";
-import { evaluateGraph2DExpression } from "./mathExpressionRealAst";
+import { integralFieldSampler } from "./vectorField3DIntegralSampling";
+import type { VerifiedVectorFieldTransfer } from "./verifiedVectorFieldSampling";
 import { createMixedWorkspaceDocument } from "./mixedWorkspace";
 import { parseMath3DProject, replaceMath3DProjectWorkspace, serializeMath3DProject, type Math3DProject } from "./math3dProject";
 import { normalizeScientificSelection, type ScientificSelection } from "./scientificSelection";
@@ -43,7 +44,7 @@ const pointIn = (point: Vec3, bounds: readonly Pair[]) =>
 /** Midpoint cells either contribute a complete sample or no claimed value. */
 export function analyzeVectorField3DRegion(document: VectorField3DDocument,
   selection: ScientificSelection, measure: RegionMeasure, resolution = 8,
-  maxEvaluations = REGION_MAX_EVALUATIONS): RegionAnalysis {
+  maxEvaluations = REGION_MAX_EVALUATIONS, transfer?: VerifiedVectorFieldTransfer): RegionAnalysis {
   if (selection.identity.kind !== "authored" ||
       (selection.geometry.kind !== "oriented-plane-region" && selection.geometry.kind !== "oriented-box-region") ||
       selection.source?.kind !== "document" || selection.source.documentId !== document.identity.id)
@@ -72,13 +73,13 @@ export function analyzeVectorField3DRegion(document: VectorField3DDocument,
   if (selection.source.checkpoint?.revision !== document.identity.revision ||
       selection.source.checkpoint.structuralHash !== document.identity.structuralHash)
     return unavailable("source-changed");
-  const field = document.source.field;
-  if (field.kind !== "expressions") return unavailable("source-unavailable");
+  const sampler = integralFieldSampler(document, transfer);
+  if (!sampler) return unavailable("source-unavailable");
   const axes = document.source.axes;
   if (axes.some(axis => axis.unit !== axes[0].unit) ||
-      field.components.some(component => component.unit !== field.components[0].unit))
+      sampler.units.some(unit => unit !== sampler.units[0]))
     return unavailable("incompatible-units");
-  const lengthUnit = axes[0].unit, fieldUnit = field.components[0].unit;
+  const lengthUnit = axes[0].unit, fieldUnit = sampler.units[0];
   const unit = measure === "curl-flux" ? `${fieldUnit}·${lengthUnit}` :
     surface || measure === "volume-divergence" ? `${fieldUnit}·${lengthUnit}²` :
       `${fieldUnit}·${lengthUnit}³`;
@@ -90,13 +91,9 @@ export function analyzeVectorField3DRegion(document: VectorField3DDocument,
     }
     if (evaluations >= maxEvaluations) { reason ??= "evaluation-cap"; return null; }
     evaluations++;
-    const variables = { x: point[0], y: point[1], z: point[2] };
-    const values = field.components.map(component => evaluateGraph2DExpression(
-      component.ast, variables, { maxEvaluations: 256 }));
-    if (values.some(item => !item.ok || !Number.isFinite(item.value))) {
-      reason ??= "undefined-field"; return null;
-    }
-    return values.map(item => item.ok ? item.value : NaN) as unknown as Vec3;
+    const vector = sampler.sample(point);
+    if (!vector) reason ??= "undefined-field";
+    return vector;
   };
   const derivative = (point: Vec3, component: number, axis: number): number | null => {
     const domain = axes[axis]!;
@@ -177,19 +174,20 @@ export type TheoremCheck = Readonly<{ state: "consistent" | "inconclusive" | "mi
 
 /** The bounds and right-hand boundary are taken from the same saved geometry. */
 export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
-  selection: ScientificSelection, theorem: "divergence" | "stokes", resolution = 8): TheoremCheck {
+  selection: ScientificSelection, theorem: "divergence" | "stokes", resolution = 8,
+  transfer?: VerifiedVectorFieldTransfer): TheoremCheck {
   const geometry = selection.geometry;
   if (theorem === "divergence" && geometry.kind !== "oriented-box-region" ||
       theorem === "stokes" && geometry.kind !== "oriented-plane-region")
     throw new TypeError("Divergence needs a closed box; Stokes needs an oriented plane.");
   const boundary = analyzeVectorField3DRegion(document, selection,
-    theorem === "divergence" ? "surface-flux" : "curl-flux", resolution);
+    theorem === "divergence" ? "surface-flux" : "curl-flux", resolution, undefined, transfer);
   let interior: RegionAnalysis | null = null;
   let circulation: number | null = null;
   let circulationUnit: string | null = null;
   let circulationErrorEstimate: number | null = null;
   if (geometry.kind === "oriented-box-region")
-    interior = analyzeVectorField3DRegion(document, selection, "volume-divergence", resolution);
+    interior = analyzeVectorField3DRegion(document, selection, "volume-divergence", resolution, undefined, transfer);
   else if (geometry.kind === "oriented-plane-region") {
     const t = [0, 1, 2].filter(axis => axis !== geometry.normalAxis);
     const [a, b] = geometry.bounds;
@@ -199,7 +197,7 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
     const positive = geometry.normalAxis === 1 ? -1 : 1;
     const path = createOrientedPolylineSelection(document, vertices, true,
       geometry.normalSign === positive ? "forward" : "reverse", `stokes:${selection.identity.kind === "authored" ? selection.identity.id : "legacy"}`);
-    const integral = analyzeVectorField3DLineIntegral(document, path, "circulation");
+    const integral = analyzeVectorField3DLineIntegral(document, path, "circulation", undefined, transfer);
     circulation = integral.value; circulationUnit = integral.unit;
     circulationErrorEstimate = integral.errorEstimate;
   }
@@ -209,10 +207,10 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
   const relative = residual === null ? null : residual / Math.max(Math.abs(left!), Math.abs(right!), 1e-12);
   const coarseResolution = resolution >= 4 ? Math.floor(resolution / 2) : null;
   const coarseBoundary = coarseResolution === null ? null : analyzeVectorField3DRegion(document, selection,
-    theorem === "divergence" ? "surface-flux" : "curl-flux", coarseResolution).value;
+    theorem === "divergence" ? "surface-flux" : "curl-flux", coarseResolution, undefined, transfer).value;
   const coarseLeft = theorem === "stokes" ? circulation : coarseBoundary;
   const coarseRight = theorem === "stokes" ? coarseBoundary : coarseResolution === null ? null :
-    analyzeVectorField3DRegion(document, selection, "volume-divergence", coarseResolution).value;
+    analyzeVectorField3DRegion(document, selection, "volume-divergence", coarseResolution, undefined, transfer).value;
   const coarseResidual = coarseLeft === null || coarseRight === null ? null : Math.abs(coarseLeft - coarseRight);
   const resolutionSpread = coarseLeft === null || coarseRight === null || left === null || right === null ?
     null : Math.abs(left - coarseLeft) + Math.abs(right - coarseRight);

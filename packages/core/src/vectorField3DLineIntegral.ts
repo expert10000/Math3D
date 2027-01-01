@@ -2,7 +2,8 @@ import { createAnalysisResultEnvelope, type AnalysisResultEnvelope } from "./ana
 import { canonicalJsonStringify, createStableDocumentId, structuralHash,
   type CanonicalJsonValue } from "./documentIdentity";
 import { createDocumentRelation } from "./documentRelations";
-import { evaluateGraph2DExpression } from "./mathExpressionRealAst";
+import { integralFieldSampler } from "./vectorField3DIntegralSampling";
+import type { VerifiedVectorFieldTransfer } from "./verifiedVectorFieldSampling";
 import { createMixedWorkspaceDocument } from "./mixedWorkspace";
 import { parseMath3DProject, replaceMath3DProjectWorkspace, serializeMath3DProject,
   type Math3DProject } from "./math3dProject";
@@ -53,7 +54,8 @@ export function createOrientedPolylineSelection(document: VectorField3DDocument,
 /** Bounded segmentwise quadrature. A failed segment contributes no numerical claim. */
 export function analyzeVectorField3DLineIntegral(document: VectorField3DDocument,
   selection: ScientificSelection, mode: VectorField3DLineIntegralMode,
-  maxEvaluations = VECTOR_FIELD3D_LINE_INTEGRAL_MAX_EVALUATIONS): VectorField3DLineIntegralAnalysis {
+  maxEvaluations = VECTOR_FIELD3D_LINE_INTEGRAL_MAX_EVALUATIONS,
+  transfer?: VerifiedVectorFieldTransfer): VectorField3DLineIntegralAnalysis {
   if (selection.identity.kind !== "authored" || selection.geometry.kind !== "oriented-polyline" ||
       selection.source?.kind !== "document" || selection.source.documentId !== document.identity.id)
     throw new TypeError("Choose a saved oriented polyline for this vector source.");
@@ -74,13 +76,12 @@ export function analyzeVectorField3DLineIntegral(document: VectorField3DDocument
       selection.source.checkpoint.structuralHash !== document.identity.structuralHash)
     return unavailable("source-changed");
   if (mode === "circulation" && !geometry.closed) return unavailable("open-path");
-  const field = document.source.field;
-  if (field.kind !== "expressions") return unavailable("source-unavailable");
+  const sampler = integralFieldSampler(document, transfer);
+  if (!sampler) return unavailable("source-unavailable");
   const axes = document.source.axes;
   if (axes.some(axis => axis.unit !== axes[0].unit) ||
-      field.components.some(component => component.unit !==
-        field.components[0].unit)) return unavailable("incompatible-units");
-  const unit = `${field.components[0].unit}·${axes[0].unit}`;
+      sampler.units.some(unit => unit !== sampler.units[0])) return unavailable("incompatible-units");
+  const unit = `${sampler.units[0]}·${axes[0].unit}`;
   const direction = geometry.direction === "forward" ? 1 : -1;
   let value = 0, error = 0, coveredLength = 0, completedSegments = 0, evaluations = 0;
   let firstFailure: VectorField3DLineIntegralAnalysis["reason"] = null;
@@ -93,13 +94,9 @@ export function analyzeVectorField3DLineIntegral(document: VectorField3DDocument
       const point: Point = [a[0] + t * delta[0], a[1] + t * delta[1], a[2] + t * delta[2]];
       if (point.some((coordinate, axis) => coordinate < axes[axis]!.min ||
           coordinate > axes[axis]!.max)) { firstFailure ??= "out-of-domain"; return null; }
-      const values = field.components.map(component => evaluateGraph2DExpression(
-          component.ast, { x: point[0], y: point[1], z: point[2] },
-          { maxEvaluations: 256 }));
-      if (values.length !== 3 || values.some(item => !item.ok || !Number.isFinite(item.value))) {
-        firstFailure ??= "undefined-field"; return null;
-      }
-      return values.reduce((sum, item, axis) => sum + (item.ok ? item.value : 0) * delta[axis]!, 0);
+      const vector = sampler.sample(point);
+      if (!vector) { firstFailure ??= "undefined-field"; return null; }
+      return vector.reduce((sum, value, axis) => sum + value * delta[axis]!, 0);
     };
     let complete = true;
     for (let cell = 0; cell < 8; cell++) {
