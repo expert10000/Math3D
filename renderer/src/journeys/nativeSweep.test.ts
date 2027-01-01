@@ -25,6 +25,10 @@ test("a reopened 96 × 12 circle sweep retains both seam choices, rejects edited
   const report = runMeshStudy(route.request);
   const face = payload.faceCount - 1;
   const choices = route.choices(report, face);
+  const rows = route.profileStations(report);
+  expect(rows).toHaveLength(96);
+  expect(rows[95].parameter).toBeCloseTo(95*2*Math.PI/96,12);
+  for (const row of rows) expect(route.choices(report,row.face).some(c=>c.parameter===row.parameter)).toBe(true);
   expect(choices).toHaveLength(2);
   expect(choices[0].parameter).toBe(0);
   expect(choices[1].fraction).toBeCloseTo(95 / 96, 12);

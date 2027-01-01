@@ -32,6 +32,18 @@ export function prepareSweepJourney(mesh: SurfaceMeshData, curve: CanonicalCurve
   const request: MeshStudyRequest = { stage: "quality", source: mesh };
   return {
     request,
+    revision: structuralHash([key, fingerprint]),
+    fingerprint,
+    profileStations(report: MeshStudyResult) {
+      if (report.stage !== "quality" || report.fingerprint !== fingerprint) throw Error("Sweep revision changed.");
+      const byParameter = new Map<number, number>();
+      report.angles.forEach((angle, face) => {
+        if (Number.isFinite(angle)) for (const candidate of stations(face)) {
+          if (!byParameter.has(candidate.parameter)) byParameter.set(candidate.parameter, face);
+        }
+      });
+      return [...byParameter].sort(([a],[b]) => a-b).map(([parameter,face]) => ({ parameter, face, angle:report.angles[face] }));
+    },
     choices(report: MeshStudyResult, face: number) {
       if (report.stage !== "quality" || report.fingerprint !== fingerprint ||
           !Number.isInteger(face) || !Number.isFinite(report.angles[face]))
