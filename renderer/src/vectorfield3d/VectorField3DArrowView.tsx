@@ -10,6 +10,9 @@ import { selectVectorField3DPreview, type VectorField3DPreviewDetail } from
   "./vectorField3DProgressivePreview";
 import { fieldPointToWorld, intersectFieldSeedPlane, seedPlaneNormalAxis,
   type SeedPlane3D } from "./fieldSeedPlacement3D";
+import { vectorField3DIsosurfaceSampler, verifiedVectorFieldSampler, type Math3DProject } from "@math3d/core";
+import { loadVerifiedVectorFieldTransfer, SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
+import { FieldObliqueMesh } from "./FieldObliqueMesh";
 import { seedGroupStyle } from "./seedGroupManagement";
 import { trajectoryGroupGeometry } from "./trajectoryGroupGeometry";
 import { fieldProbe3D, fieldProbeDistance, pointInsideFieldClip } from "./fieldProbe3D";
@@ -85,10 +88,10 @@ function CameraPreset({ preset, controls, onReady, savedState }: { preset: Vecto
 }
 export { pointInsideFieldClip } from "./fieldProbe3D";
 
-export function VectorField3DArrowView({ document, artifact, trajectories, isosurface, probe,
+export function VectorField3DArrowView({ document, project, artifact, trajectories, isosurface, probe,
   onCameraStateChange, seedPlane, onSeedPlaneChange, onSeedFixedCoordinateChange,
   onSeedPropose, proposedSeed, seedPlacementDisabled, onProbeSelect, probeDisabled }: {
-  document: VectorField3DDocument; artifact: VectorField3DArrowArtifact;
+  document: VectorField3DDocument; project?: Math3DProject | null; artifact: VectorField3DArrowArtifact;
   trajectories?: VectorField3DTrajectoryArtifact | null;
   isosurface?: VectorField3DIsosurface | null;
   probe?: readonly [number, number, number] | null;
@@ -109,6 +112,29 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
     [axis.min, axis.max]) as unknown as VectorField3DClipBounds;
   const preset = workspace?.cameraPreset ?? "perspective";
   const [probePlane, setProbePlane] = useState<SeedPlane3D | null>(null);
+  const planeEnabled = !!workspace?.obliquePlane;
+  const sourceKey = JSON.stringify([document.identity, project?.identity]);
+  type Sampler = ReturnType<typeof vectorField3DIsosurfaceSampler>;
+  const [section, setSection] = useState<{ key: string; sample?: Sampler; error?: string }>();
+  useEffect(() => {
+    if (!planeEnabled) return;
+    let epoch = 0;
+    const load = async () => {
+      const current = ++epoch;
+      setSection(undefined);
+      try {
+        const sample = document.source.field.kind === "expressions" ? vectorField3DIsosurfaceSampler(document)
+          : verifiedVectorFieldSampler(document, await loadVerifiedVectorFieldTransfer(document, undefined,
+            project ? { project } : undefined)).sample;
+        if (epoch === current) setSection({ key: sourceKey, sample });
+      } catch (error) { if (epoch === current) setSection({ key: sourceKey, error: String(error) }); }
+    };
+    void load();
+    window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, load);
+    window.addEventListener("focus", load);
+    return () => { epoch++; window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, load);
+      window.removeEventListener("focus", load); };
+  }, [sourceKey, planeEnabled]);
   const [probePickStatus, setProbePickStatus] = useState("");
   const [distanceOrigin, setDistanceOrigin] = useState<{ generation: string;
     point: readonly [number, number, number] }>();
@@ -362,6 +388,10 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
       </output>}
       {probePickStatus && <span role="status">{probePickStatus}</span>}
     </div>}
+    {planeEnabled && <p role="status">{section?.key === sourceKey && section.error ? section.error :
+      "Oblique slice · speed from blue (zero) to amber (section maximum). " +
+      (document.source.field.kind === "expressions" ? "Analytic samples." :
+        "Verified trilinear samples. Linked picks snap to the native lattice.")}</p>}
     <div role="group" aria-label="3D camera viewport" tabIndex={0} onKeyDown={onCameraKey}
       style={{ width: "100%", height: "100%", minHeight: 360, background: "#0d1726" }}>
       <Canvas key={preset === "perspective" ? "perspective" : "orthographic"}
@@ -375,6 +405,9 @@ export function VectorField3DArrowView({ document, artifact, trajectories, isosu
             axes={document.source.axes} onPropose={onSeedPropose} />}
         {probeActive && probePlane && seedFixed !== null && <SeedPlanePointer plane={probePlane}
           fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={pickProbe} />}
+        {workspace?.obliquePlane && section?.key === sourceKey && section.sample &&
+          <FieldObliqueMesh axes={document.source.axes} workspace={workspace} sample={section.sample}
+            onPick={!seedPlane && !probePlane && !probeDisabled && onProbeSelect ? pickProbe : undefined} />}
         {seedPlanePosition && <mesh position={seedPlanePosition}
           rotation={pickPlane === "xz" ? [Math.PI / 2, 0, 0] :
             pickPlane === "yz" ? [0, Math.PI / 2, 0] : [0, 0, 0]}>

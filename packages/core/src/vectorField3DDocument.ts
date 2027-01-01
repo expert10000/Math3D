@@ -104,6 +104,7 @@ export type VectorField3DWorkspace = Readonly<{
   equilibriumConstructions: readonly VectorField3DEquilibriumConstruction[];
   isosurfaceLevel: number | null;
   isosurfaceTriangleBudget: number;
+  obliquePlane?: Readonly<{ origin: readonly [number, number, number]; normal: readonly [number, number, number] }>;
   clipBounds: VectorField3DClipBounds;
   cameraPreset: VectorField3DCameraPreset;
   cameraState: VectorField3DCameraState | null }>;
@@ -276,6 +277,7 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
   } : legacyWorkspace;
   if (!record(workspace) || !exact(workspace,
       ["selectedLayer", "sliceChannel", "layout", "sliceCoordinates", "viewsLinked", "viewZoom", "viewCenter", "probe", "linkedProbe", "scalarOverlay", "complexOverlay", "linkedLineProfile", "overlayRegion", "hiddenSeedGroups", "seedGroupStyles", "equilibriumConstructions", "isosurfaceLevel", "isosurfaceTriangleBudget", "clipBounds", "cameraPreset", "cameraState",
+        ...("obliquePlane" in workspace ? ["obliquePlane"] : []),
         ...(Object.prototype.hasOwnProperty.call(workspace, "explorer") ? ["explorer"] : [])]) ||
       Object.prototype.hasOwnProperty.call(workspace, "explorer") &&
         (!record(workspace.explorer) || !exact(workspace.explorer,
@@ -424,6 +426,12 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
           !finite(value) || Math.abs(value) > 1e4) ||
         !finite(workspace.cameraState.zoom) || workspace.cameraState.zoom <= 0 ||
         workspace.cameraState.zoom > 1e4) ||
+      "obliquePlane" in workspace && (!record(workspace.obliquePlane) ||
+        !exact(workspace.obliquePlane, ["origin", "normal"]) ||
+        !tuple3(workspace.obliquePlane.origin) || !scientificPointWithinBounds(workspace.obliquePlane.origin as number[], source.axes) ||
+        !tuple3(workspace.obliquePlane.normal) || workspace.obliquePlane.normal.some(v => !finite(v) || Math.abs(v) > 1e9) ||
+        !(Math.hypot(...workspace.obliquePlane.normal as number[]) > 0) ||
+        source.axes.some(axis => axis.unit !== source.axes[0].unit)) ||
       !tuple3(workspace.sliceCoordinates) ||
       !scientificPointWithinBounds(workspace.sliceCoordinates as number[], source.axes) ||
       workspace.probe !== null && (!tuple3(workspace.probe) ||
