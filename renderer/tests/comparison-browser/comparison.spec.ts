@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {writeFile} from "node:fs/promises";
-for(const count of [50_000,250_000,1_000_000]){
+const targets = {50_000:20,250_000:33,1_000_000:50} as const;
+for(const count of [50_000,250_000,1_000_000] as const){
   test("native pair at "+count+" triangles per pane",async({page,browser},info)=>{
     const start=Date.now();
     const variant=process.env.MATH3D_COMPARISON_VARIANT ?? "";
@@ -50,7 +51,7 @@ for(const count of [50_000,250_000,1_000_000]){
     const x=box.x+box.width*.45,y=box.y+box.height*.45;
     await page.mouse.move(x,y);await page.mouse.down();
     await page.mouse.move(x+90,y+90,{steps:20});await page.mouse.up();
-    const figures=await measurement as object;
+    const figures=await measurement as {intervals:number[];p50:number;p95:number;max:number;peakJsHeapBytes:number|null};
     const after=(await metrics.send("Performance.getMetrics")).metrics;
     await metrics.detach();
     const viewport=await page.evaluate(()=>({samples:Reflect.get(window,"comparisonPerf"),
@@ -71,5 +72,8 @@ for(const count of [50_000,250_000,1_000_000]){
       cpuMetrics:after.map(value=>({name:value.name,after:value.value,
         delta:value.value-(before.find(item=>item.name===value.name)?.value??0)})),viewport,retired,...figures},null,2));
     await info.attach("comparison measurement",{path,contentType:"application/json"});
+    if(variant.includes("adaptive") && process.env.MATH3D_COMPARISON_ASSERT_TARGETS==="1"){
+      expect(figures.p95).toBeLessThanOrEqual(targets[count]);
+    }
   });
 }

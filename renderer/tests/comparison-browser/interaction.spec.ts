@@ -26,6 +26,10 @@ test("adaptive native comparison links cameras and preserves exact picking throu
   await expect(pick).toHaveText(/^\d+$/);
   expect(Number(await pick.innerText())).toBeLessThan(250000);
   await expect(host.first()).toHaveAttribute("data-comparison-tier","full",{timeout:60_000});
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,"comparisonPerf")[0]
+    .some((sample:{lodLevel:string;overlayObjects:number;drawCalls:number})=>
+      sample.lodLevel==="Full" && sample.overlayObjects>0 && sample.drawCalls>1)))
+    .toBe(true);
   await page.getByLabel("Link fixture cameras").uncheck();
   let stopped=await right.getAttribute("data-camera");
   let stable=0;
@@ -43,4 +47,5 @@ test("adaptive native comparison links cameras and preserves exact picking throu
   await page.getByLabel("Single pane").uncheck();
   await expect(host).toHaveCount(2);
   expect(await handle!.evaluate(node=>node.isConnected)).toBe(true);
+  await expect(pick).toHaveText(/^\d+$/);
 });

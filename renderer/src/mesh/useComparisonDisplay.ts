@@ -51,7 +51,9 @@ export function useComparisonDisplay(sources:readonly Source[], enabled=true) {
   useEffect(()=>{
     const cleanups=states.map((display,i)=>{
       const mesh=sources[i];
-      if(display && mesh.indices instanceof Uint32Array)return retain({...mesh,indices:mesh.indices},display);
+      if(display && mesh.indices instanceof Uint32Array) {
+        return retain({positions:mesh.positions,indices:mesh.indices,normals:mesh.normals},display);
+      }
     });
     return ()=>{for(const cleanup of cleanups)cleanup?.();};
   },[states,sources]);
