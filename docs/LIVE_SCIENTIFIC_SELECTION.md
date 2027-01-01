@@ -1,5 +1,7 @@
 # Live scientific selections
 
+The [HC-111–HC-120 handoff](ASTRA_HC111_120_HANDOFF.md) describes the ordered cross-window envelope, adapter obligations and Project scope.
+
 A host creates one `selectionChannel` per immutable scientific revision. The revision key identifies the owning document, source generation and correspondence map. Pass it to the adapter when attaching a viewer. The adapter can subscribe and returns its unsubscribe function to the component's effect cleanup. When a document or branch changes, dispose of its subscriptions and bind a new channel.
 
 Publish using the captured revision and sequence at the time the interaction starts. A delayed result can publish only if both still match. Delivery is synchronous. Subscriber callbacks may update a display but a nested publication is rejected. Project writes and native document undo remain with the document owner. The host's acceptance function must validate both the pick kind and its membership in the active source.

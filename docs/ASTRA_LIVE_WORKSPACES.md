@@ -1,5 +1,7 @@
 # Live scientific workspaces · HC-91–HC-110
 
+The [HC-111–HC-120 handoff](ASTRA_HC111_120_HANDOFF.md) records the subsequent three-window sweep group and cold comparison recovery.
+
 The local branch `astra/hc91-110-live-workspaces` starts at `e99118fbf`. At checkout, fetched main `5fe800332` did not contain the accepted PR revision. The isolated worktree is `C:\Math3D-Astra\test-results\hc110`. The base tree contains no tracked `AGENTS.md`.
 
 ## Using the workspaces
