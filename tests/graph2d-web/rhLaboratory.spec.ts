@@ -64,6 +64,13 @@ test("RH experiments publish a reproducible notebook and navigate read-only depe
   await theory.getByRole("button",{name:"Bind declaration to experiment"}).click();
   await expect(lab.getByRole("region",{name:"Imported research chapters"})).toContainText("A01");
   await expect(theory.getByText("NOT_RUN",{exact:true})).toBeVisible();
+  await theory.getByRole("combobox",{name:"Prepared experiment"}).selectOption("xi-pair");
+  await theory.getByRole("button",{name:"Open experiment with source pin"}).click();
+  await expect(lab.getByRole("heading",{name:"Functional equation and ξ"})).toBeVisible();
+  await expect(lab.locator(".rhw-readout")).toContainText("2/5");
+  await click("Research Library");
+  await expect(theory.getByRole("link",{name:"Pinned Lean source"})).toHaveAttribute("href", /example\/rh-theory\/blob\//);
+  await expect(theory.getByText("NOT_RUN",{exact:true})).toBeVisible();
 });
 
 test("native landscape height survives Chromium page closure", async ({ page, context }, info) => {

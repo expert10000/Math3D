@@ -45,12 +45,24 @@ test("native RH runs and cancels local providers and reopens decimal evidence", 
   const second = await launch();
   try {
     const page = await second.firstWindow();
+    await resizeSurfaceAppWindow({app:second,page,profileDir:profile}, 1440, 900);
     await page.getByTestId("projects-toggle").click();
     await page.getByTestId(`project-open-saved-${project}`).click();
     const lab = page.getByRole("region",{name:"RH Laboratory workspace"});
     await lab.getByRole("button",{name:"Evidence",exact:true}).click();
     await expect(lab.getByLabel("Decimal digits")).toHaveValue("80");
     await expect(lab.getByText("Imported mpmath grid · 3 × 3 · 80 digits")).toBeVisible();
+    await lab.getByRole("button",{name:"Precision grid",exact:true}).click();
+    const projection = lab.getByRole("region",{name:"Decimal grid visualization"});
+    await expect(projection.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+    await projection.getByRole("img",{name:/Complex domain grid/}).click();
+    await expect(projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/)).toBeVisible();
+    await projection.getByRole("checkbox",{name:"Show native vs decimal discrepancy"}).check();
+    await expect(projection.getByText(/^Observed \|Δf\|/)).toBeVisible();
+    await page.screenshot({path:info.outputPath("precision-grid.png")});
+    await resizeSurfaceAppWindow({app:second,page,profileDir:profile}, 1920, 1080);
+    await projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/).scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath("precision-grid-wide.png")});
   } finally { await second.close(); }
 });
 
