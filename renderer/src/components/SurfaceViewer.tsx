@@ -2485,6 +2485,9 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const boundsBoxRef = useRef<THREE.Box3 | null>(null);
   const forceReframeRef = useRef<(() => void) | null>(null);
   const emitViewportDebugRef = useRef<((phase: string) => void) | null>(null);
+  const cameraPublisher = useRef(onCameraSync);
+  cameraPublisher.current = isCameraLeader ? onCameraSync : undefined;
+  const emitCurrentCamera = useRef<(() => void) | null>(null);
   const meshReframeAppliedTokenRef = useRef(0);
   const onCameraTourEventRef = useRef<Props["onCameraTourEvent"] | undefined>(undefined);
   const onPerformanceSnapshotRef = useRef<Props["onPerformanceSnapshot"] | undefined>(undefined);
@@ -4248,7 +4251,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     zoomTogglePrevRef.current = zoomToRegion;
 
     const emitCameraSync = () => {
-      if (!isCameraLeader || !onCameraSync) return;
+      const publish = cameraPublisher.current;
+      if (!publish) return;
       const cam = cameraRef.current;
       const ctrls = controlsRef.current;
       if (!cam || !ctrls) return;
@@ -4278,7 +4282,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
 
       lastCameraSyncRef.current = next;
-      onCameraSync(next);
+      publish(next);
     };
 
     const emitViewportDebug = (phase: string) => {
@@ -4437,10 +4441,9 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     };
     controls.addEventListener("change", handleControlsChangeDebug);
 
-    if (isCameraLeader && onCameraSync) {
-      controls.addEventListener("change", emitCameraSync);
-      emitCameraSync();
-    }
+    emitCurrentCamera.current = emitCameraSync;
+    controls.addEventListener("change", emitCameraSync);
+    emitCameraSync();
     const handleControlsStart = () => {
       interruptCameraTour();
       if (controls.enableRotate) setViewMode("free");
@@ -6826,9 +6829,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       window.removeEventListener("pointercancel", handleDragPointerCancel);
       controls.removeEventListener("change", handleControlsChangeDebug);
 
-      if (isCameraLeader && onCameraSync) {
-        controls.removeEventListener("change", emitCameraSync);
-      }
+      emitCurrentCamera.current = null;
+      controls.removeEventListener("change", emitCameraSync);
       controls.removeEventListener("start", handleControlsStart);
       controls.removeEventListener("end", handleControlsEnd);
       cancelGizmoDragRef.current = null;
@@ -7029,13 +7031,15 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     implicitDomainSize,
     graphDomain?.xSpan,
     graphDomain?.ySpan,
-    isCameraLeader,
-    onCameraSync,
     interruptCameraTour,
     beginMeshInteraction,
     endMeshInteraction,
     stopCameraTour,
   ]);
+
+  useEffect(() => {
+    if (isCameraLeader) emitCurrentCamera.current?.();
+  }, [isCameraLeader,onCameraSync]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -11292,6 +11296,11 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const cam = cameraRef.current;
     const ctrls = controlsRef.current;
     if (!cam || !ctrls) return;
+    if (cameraSync.fov !== undefined && Number.isFinite(cameraSync.fov) && cameraSync.fov > 0 &&
+        cameraSync.fov < 180 && cam.fov !== cameraSync.fov) {
+      cam.fov = cameraSync.fov;
+      cam.updateProjectionMatrix();
+    }
 
     cam.position.set(cameraSync.position.x, cameraSync.position.y, cameraSync.position.z);
     cam.up.set(cameraSync.up.x, cameraSync.up.y, cameraSync.up.z);
@@ -11308,6 +11317,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     cameraSync?.up.x,
     cameraSync?.up.y,
     cameraSync?.up.z,
+    cameraSync?.fov,
     isCameraLeader,
   ]);
 

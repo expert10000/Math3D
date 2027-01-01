@@ -259,6 +259,14 @@ test("A repaired tube requires explicit approval of the proposed station before 
   await expect(id("route-station")).toContainText("Bend");
   await id("route-repair-comparison").scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("repair.png") });
+  await click("Compare meshes");
+  const views=page.getByRole("region",{name:"Live Mesh comparison"});
+  await views.getByLabel("Compare approved repair stations").check();
+  await views.getByLabel("Layout").selectOption("quad");
+  await expect(views.getByRole("heading",{name:/Before repair/})).toBeVisible();
+  await expect(views.getByRole("heading",{name:/After repair/})).toBeVisible();
+  await expect(views.getByText(/^Minimum angle/)).toHaveCount(2);
+  await info.attach("repair comparison",{body:await views.screenshot(),contentType:"image/png"});
 });
 
 test("Sweep Journey returns the exact welded Curve station through native Mesh and a Graph quality bin", async ({ page }, info) => {
@@ -277,6 +285,12 @@ test("Sweep Journey returns the exact welded Curve station through native Mesh a
   await expect(curves).toHaveCount(0);
   const bar = id("sweep-journey");
   const options = bar.getByRole("group", { name: "Original Curve stations" }).getByRole("button");
+  await bar.getByRole("button",{name:"Linked station profiles"}).click();
+  const profiles = bar.getByRole("region",{name:"Linked sweep profiles"});
+  await profiles.getByLabel("Curve station").press("ArrowRight");
+  await expect(profiles.getByRole("figure",{name:"Curve curvature by parameter"})).toContainText("Curvature 1");
+  await expect(profiles.getByRole("figure",{name:"Sweep angle by parameter"})).toBeVisible();
+  await bar.getByRole("button",{name:"Linked station profiles"}).click();
   await bar.getByLabel("Sweep face").fill("2280");
   await expect(id("surface-primary-viewer")).toHaveAttribute("data-sweep-face", "2280");
   await expect(options).toHaveCount(2);

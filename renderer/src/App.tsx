@@ -3,6 +3,8 @@ import type {FlowRecord} from "./studies/meshFlowProject";
 import { prepareSweepJourney } from "./journeys/nativeSweep";
 import { scienceJourneyHosts } from "./journeys/nativeScience";
 import { SweepJourneyBar } from "./studies/SweepJourneyBar";
+import { LiveComparison } from "./studies/LiveComparison";
+import { LiveCurveLink } from "./studies/LiveCurveLink";
 import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
 import {handoff as studyHandoff, meshFingerprint} from "./studies/meshHandoff";
 import type { MeshStudyResume } from "./studies/MeshStudy";
@@ -83491,6 +83493,10 @@ case "mobius":
     setMode("graphs");
   };
   const meshFlow=useMeshFlow({
+    inspectConstruction: (id, affected) => {
+      openGeometryAtlas("object:" + id);
+      if (affected) setGeometryAtlasLaunchView("triage");
+    },
     publishProfile: publishStudyProfile,
     openProfileStation: (profile, index) => {
       const source = meshFlow.source;
@@ -92695,6 +92701,10 @@ case "mobius":
       {mode === "graphs" && sweepRun && <div className="study-actions">
         <button onClick={() => { setSurfaceViewerKind("mesh"); setMode("surfaces"); }}>Back to sweep</button>
       </div>}
+      {(mode==="graphs" || mode==="curves") && studyProfileLink?.source==="Curves" && profileCurve?.kind==="active" &&
+        <LiveCurveLink key={studyProfileLink.hash} mode={mode} link={studyProfileLink} document={graph2dDocument}
+          fingerprint={profileCurve.definition.fingerprint} fraction={curveProbeU} moveGraph={commitGraph2DSelection}
+          moveCurve={fraction=>setLinkedCurveProbe(fraction,"plot")}/>}
       {mode === "graphs" && studyProfileLink && <ProfileReturn
         key={studyProfileLink.hash + graph2dDocument.selection.objectId}
         document={graph2dDocument} link={studyProfileLink} select={commitGraph2DSelection} download={downloadTextFile}
@@ -92838,7 +92848,7 @@ case "mobius":
       >
         {studyError && <p role="alert">{studyError} <button type="button" onClick={() => setStudyError("")}>Dismiss</button></p>}
         {inSweep && sweepRun && studyMounted && <SweepJourneyBar route={sweepRun.route} mesh={exactSweep}
-          definition={activeCanonicalCurveDefinition} face={surfaceMeshTopologyFaceIndex}
+          curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition} face={surfaceMeshTopologyFaceIndex}
           select={setSurfaceMeshTopologyFaceIndex} publish={publishStudyProfile}
           exit={finishSweep} keep={() => {
             if (!surfaceMeshData || retainedFullMesh) throw Error("Open the full edited mesh before keeping it.");
@@ -92846,7 +92856,7 @@ case "mobius":
             setSweepRun(null); setSurfaceViewerKind(sweepRun.previous.kind); setDatasetKind(sweepRun.previous.dataset);
           }}
           source={fraction => { finishSweep(); setLinkedCurveProbe(fraction, "plot"); setCurveWorkspaceTab("analysis"); }} />}
-        {fullStudy&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
+        {fullStudy&&(!meshFlow.comparing || studyChanged)&&<MeshFlowControls flow={meshFlow} native={{changed:studyChanged,keep:keepStudyMesh,
           error:studyError||studyDraft?.error||"",faces:surfaceMeshData?surfaceMeshTriangleCount(surfaceMeshData):0}}/>}
         {rhWorkspaceActive ? rhLaboratoryView : !rhFieldActive && additionalActiveId && !savedSurfaceModuleActive ? null : !rhFieldActive && activeGraph2DTarget ? <PromotedDocumentWorkspace key={`${activeGraph2DTarget.document.identity.id}/${activeGraph2DTarget.document.identity.revision}`}
           promotion={activeGraph2DTarget} source={graph2dDocument}
@@ -92854,7 +92864,8 @@ case "mobius":
           onRegenerate={(action) => regenerateGraph2DTarget(activeGraph2DTarget.document.identity.id, action)}
           onLocateSource={() => { commitGraph2DSelection({ objectId: activeGraph2DTarget.trace.sourceObjectId, probe: null }); setMode("graphs"); }}
         /> : mode === "surfaces" && surfaceViewerKind==="mesh" && meshFlow.active && meshFlow.inMesh && !fullStudy ?
-          <MeshFlowViewer key={meshFlow.stage} flow={meshFlow}/> : mode === "surfaces" ? (
+          (meshFlow.comparing ? <LiveComparison flow={meshFlow}/> : <MeshFlowViewer key={meshFlow.stage} flow={meshFlow}/>) :
+          fullStudy && meshFlow.comparing && studyMounted && !studyChanged ? <LiveComparison flow={meshFlow}/> : mode === "surfaces" ? (
           <div
             style={{
               flex: 1,

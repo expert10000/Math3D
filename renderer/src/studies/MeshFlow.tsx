@@ -1,4 +1,4 @@
-import { faceWorkbook } from "./journeyWorkbook";
+import { faceWorkbook, replayFaceWorkbook, replayFaceReport } from "./journeyWorkbook";
 import { planeDownload } from "../graph2d/PlaneActions";
 import { faceProfile, journeyReading, type Field } from "./journeyFields";
 import { draftMesh } from "./studyDraft";
@@ -21,6 +21,7 @@ import { tubePreviewKey, type resolveTubeProfile } from "./tubeProfileSource";
 import "./meshFlow.css";
 
 type Options = {
+  inspectConstruction?: (id: string, affected: boolean) => void;
   publishProfile?: (profile: LinkedProfile, historical?: HistoricalStudyProfile) => void;
   openProfileStation?: (profile: LinkedProfile, index: number) => boolean;
   geometryView: ViewerMode;
@@ -59,6 +60,7 @@ export function useMeshFlow(options: Options) {
   }, []);
   const [fit, fitToBody] = useState<CameraFitCommand | null>(null);
   const [details, showDetails] = useState(true);
+  const [comparisonKey, compare] = useState<string | null>(null);
   const [pose, setPose] = useState<CameraSyncState | null>(null);
   const poseTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(poseTimer.current), []);
@@ -92,6 +94,7 @@ export function useMeshFlow(options: Options) {
   const stale = (!!revision && revision.state !== "current") || attributeChange;
   const [refreshNote, noteRefresh] = useState("");
   const [comparison, setComparison] = useState<RouteRepairComparison | null>(null);
+  const [repairMeshes, setRepairMeshes] = useState<{before: SurfaceMeshData; after: SurfaceMeshData; revision: string} | null>(null);
   useEffect(() => {
     if (stale) showDetails(true);
   }, [stale]);
@@ -113,6 +116,8 @@ export function useMeshFlow(options: Options) {
   const selected = studySelection(face, probe, output);
   const previewId = output ? input?.fingerprint : null;
   const revisionKey = active && !stale && source && previewId ? tubePreviewKey(source, previewId) : null;
+  const comparisonScope = revisionKey && journey && inMesh ? revisionKey + "/" + journey.id : null;
+  useEffect(() => { compare(null); }, [comparisonScope]);
   const repairComparison = useMemo(() => source && !stale ? readRouteRepairComparison(comparison, source, previewId ?? null) : null,
     [comparison, source, previewId, stale]);
   const replacement = source?.route && stale ? options.replacement(source.id) : undefined;
@@ -212,6 +217,7 @@ export function useMeshFlow(options: Options) {
     }
   }
   function restore(value: unknown) {
+    setRepairMeshes(null);
     setJourney(null);
     window.clearTimeout(poseTimer.current);
     window.clearTimeout(analysisTimer.current);
@@ -352,9 +358,13 @@ export function useMeshFlow(options: Options) {
   }
   function travel(direction: -1 | 1) {
     if (!run || draft || stale) return;
-    const step = run.visits.path[run.visits.cursor + direction];
+    revisit(run.visits.cursor + direction);
+  }
+  function revisit(cursor: number) {
+    if (!run || draft || stale || !Number.isInteger(cursor)) return;
+    const step = run.visits.path[cursor];
     if (!step || (step === "analysis" && !output)) return;
-    setJourney({ ...run, visits: recordVisit(run.visits, step, direction) });
+    setJourney({ ...run, visits: {path: run.visits.path,cursor} });
     if (step === "geometry" && !inMesh) resume(false);
     else navigate(step);
   }
@@ -486,6 +496,7 @@ export function useMeshFlow(options: Options) {
         tubeWallProfile(source.route, output.parents, priorReport.mean, previous.wall === "outer" ? "Outer" : "Inner", "historical", null) : null;
       setComparison(previous && repaired ? { previous, repaired,
         ...(history && { previousWall: { x: history.x, values: history.series[0].values } }) } : null);
+      setRepairMeshes(previous && repaired && output ? {before:output.mesh,after:updated.mesh,revision:repaired.previewFingerprint} : null);
       if (run) setJourney(startJourney(next, "geometry"));
       setSource(next);
       setFields(null);
@@ -548,10 +559,13 @@ export function useMeshFlow(options: Options) {
   }
   return {
     run, setJourney, split, branch, travel, attributeChange,
+    revisit, inspectConstruction: options.inspectConstruction,
+    compare, comparisonScope, comparing: !!comparisonScope && comparisonKey === comparisonScope,
     geometryView: options.geometryView,
     publishProfile: options.publishProfile,
     openProfileStation: options.openProfileStation,
     repairComparison,
+    repairMeshes: repairMeshes?.revision === previewId && repairComparison ? repairMeshes : null,
     revisionKey,
     openLinkedTube,
     draft,
@@ -767,6 +781,8 @@ function RepairComparison({ comparison }: { comparison: RouteRepairComparison })
   const matched = previous.distance / previous.length === repaired.distance / repaired.length;
   const rows = [
     ["Source face", previous.parent, repaired.parent, null],
+    ["Minimum angle (°)", previous.minimumAngle ?? null, repaired.minimumAngle ?? null,
+      matched && previous.minimumAngle != null && repaired.minimumAngle != null ? repaired.minimumAngle - previous.minimumAngle : null],
     ["Physical s (u)", previous.distance, repaired.distance, repaired.distance - previous.distance],
     ["Relative station (%)", 100 * previous.distance / previous.length, 100 * repaired.distance / repaired.length,
       100 * (repaired.distance / repaired.length - previous.distance / previous.length)],
@@ -789,6 +805,9 @@ function RepairComparison({ comparison }: { comparison: RouteRepairComparison })
 }
 function FaceEvidence({ flow }: { flow: Flow }) {
   const [error, setError] = useState("");
+  const latest = useRef(flow);
+  latest.current = flow;
+  useEffect(() => () => { latest.current = { ...latest.current, stale: true }; }, []);
   const { record, analysis, revisionKey, probe } = flow;
   if (!record || !analysis?.report || !revisionKey || probe === null) return null;
   function publish(field: Field) {
@@ -818,6 +837,24 @@ function FaceEvidence({ flow }: { flow: Flow }) {
         setError("");
       } catch (e) { setError((e as Error).message); }
     }}>Export Workbook snapshot</button>
+    <label>Replay Workbook or face report <input type="file" accept=".math3d,.json" onChange={async event => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        if (file.size > 4_000_000) throw Error("Choose a face Workbook under 4 MB.");
+        const raw = JSON.parse(await file.text());
+        const current = latest.current;
+        if (!current.source || current.stale || current.draft || current.revisionKey !== revisionKey) throw Error("Source changed during import.");
+        if (raw?.schema === "math3d.study-report/v1" && current.record) {
+          current.choose(replayFaceReport(raw,current.record,current.source));
+          setError("");
+        } else {
+          const frame = replayFaceWorkbook(raw,current.source);
+          current.restore({meshFlow:frame});
+        }
+      } catch (e) { setError((e as Error).message); }
+    }}/></label>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -990,14 +1027,34 @@ function JourneyBar({ flow }: { flow: Flow }) {
       {stale && inMesh ? "Review in Geometry" : title}
     </button>
     <button disabled={!!draft} onClick={flow.close}>Exit</button>
+    {flow.comparisonScope && !draft && <button aria-pressed={flow.comparing}
+      onClick={() => flow.compare(flow.comparing ? null : flow.comparisonScope)}>Compare meshes</button>}
   </nav>;
 }
 
 function JourneyPanel({ flow }: { flow: Flow }) {
   const { run, stale, source, draft, stage, output } = flow;
+  const [comparisonBranch, selectBranch] = useState<number | null>(null);
+  const parked = run?.parked.find(b=>b.id===comparisonBranch);
+  const prior = useMemo(() => {
+    if (!parked?.frame.preview || !flow.data || !source || stale || !output) return null;
+    try {
+      checkSource(parked.frame,source);
+      return refine(flow.data,parked.frame.face,parked.frame.ring);
+    } catch { return null; }
+  },[parked,flow.data,source,stale,output]);
   if (!run || !source) return null;
   return <section aria-label="Journey progress" className="journey-progress">
     <strong>Body analysis · Branch {run.id}</strong>
+    <details><summary>Journey history</summary><ol>{run.visits.path.map((step,i)=>
+      <li key={i}><button disabled={i===run.visits.cursor || stale || !!draft || (step==="analysis" && !output)}
+        onClick={()=>flow.revisit(i)}>{i+1}. {step}</button></li>)}</ol>
+      {run.parked.map(b=><p key={b.id}>Branch {b.id} · {b.frame.step} · patch {b.frame.face} · revision {b.frame.revision}</p>)}
+    </details>
+    {!flow.inMesh && flow.inspectConstruction && <div>
+      <button onClick={()=>flow.inspectConstruction!(source.id,false)}>Construction dependencies</button>
+      <button onClick={()=>flow.inspectConstruction!(source.id,true)}>Review affected objects</button>
+    </div>}
     <ol>
       {refinementJourney.steps.map(({ id, label }) => {
         const blocked = id === "analysis" && !output;
@@ -1020,6 +1077,13 @@ function JourneyPanel({ flow }: { flow: Flow }) {
     {run.parked.map(b => <button disabled={!!draft || stale} key={b.id} onClick={() => flow.branch(b.id)}>
       Restore branch {b.id} · {b.frame.step} · face {b.frame.face}
     </button>)}
+    {!!output && run.parked.some(b=>b.frame.preview) && <label>Compare branch <select
+      value={comparisonBranch ?? ""} onChange={e=>selectBranch(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">Choose checkpoint</option>
+      {run.parked.filter(b=>b.frame.preview).map(b=><option key={b.id} value={b.id}>Branch {b.id}</option>)}
+    </select></label>}
+    {prior && output && <p role="status">Branch {comparisonBranch} → {run.id} · faces {prior.metrics.faces} → {output.metrics.faces}
+      {" · area Δ "}{fmt(output.metrics.area-prior.metrics.area)} u² · worst shape Δ {fmt(output.inspection.worst-prior.inspection.worst)}</p>}
     {!!run.parked.length && <small>Restore returns to Geometry. Resume the saved step from there.</small>}
   </section>;
 }
