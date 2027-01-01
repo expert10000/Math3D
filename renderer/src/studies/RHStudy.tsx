@@ -22,6 +22,9 @@ import { rhCurveHandoff } from "./rhHandoff";
 import { rhPreparedScenes } from "./rhPreparedScenes";
 import { RHContourInspector } from "./RHContourInspector";
 import { RHAdvancedPanels } from "./RHAdvancedPanels";
+import { RHLiveProviders } from "./RHLiveProviders";
+import { RHTheoryNavigation } from "./RHTheoryNavigation";
+import { RHResearchExperiments } from "./RHResearchExperiments";
 import "./rhStudy.css";
 
 const storageKey = "math3d.rh-lab.v1.";
@@ -182,7 +185,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
   const hardy = state.id === "RH-S10" || state.id === "RH-S11";
   const field = state.field;
   const gridKey = field ? JSON.stringify([state.id, state.end, field.expression, field.centerRe, field.centerIm,
-    field.width, field.height, field.size, field.adaptive]) : "";
+    field.width, field.height, field.size, field.adaptive, field.refinementThreshold]) : "";
   const fieldGrid = result?.field ?? (surfaceSource?.key === gridKey ? surfaceSource.grid : undefined);
   const partial = state.id === "RH-S04" || convergence || eta;
   const canCompareFamily = state.id === "RH-S03" || state.id === "RH-S04";
@@ -388,6 +391,9 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       </select></label>
       <label><input type="checkbox" checked={field.adaptive ?? false}
         onChange={e => fieldOption("adaptive", e.target.checked)} /> Refine cells with sharp variation</label>
+      {field.adaptive && <label>Refinement threshold <select value={field.refinementThreshold ?? 1}
+        onChange={e => fieldOption("refinementThreshold", Number(e.target.value))}>
+        {[.25,.5,1,2].map(value => <option key={value}>{value}</option>)}</select></label>}
       <div className="rh-presets">
         <button type="button" onClick={() => set("field", { ...field, width: Math.max(2e-8, field.width / 2),
           height: Math.max(2e-8, field.height / 2), centerRe: Math.max(-400, Math.min(400, rhExactReal(state.sigma)!.value)),
@@ -698,9 +704,13 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
         } : pickField} />;
   if (workspace) return <RHWorkspace state={state} choose={next => { const layout = state.view; chooseStudy(next); setState(current => ({ ...current, view: layout, workspaceLayout:{...(state.workspaceLayout ?? {count:2,left:210,right:286}),primary:0} })); }}
     prepare={next => { chooseStudy(next.id); setState({ ...next, view: state.view, workspaceLayout: state.workspaceLayout }); }}
-    changeLayout={value => set("workspaceLayout",value)} changeMode={view => set("view", view)} close={close} controls={controls} inspector={<>{inspector}{fieldActions}</>}
+    changeLayout={value => set("workspaceLayout",value)} changeMode={view => set("view", view)} close={close} controls={controls} inspector={<>{inspector}{fieldActions}
+      {result?.field && <button onClick={() => setBaseline(result.field)}>Pin grid for comparison</button>}
+      {baseline && <button onClick={() => setBaseline(undefined)}>Clear grid comparison</button>}
+      {comparisonField === null && <p>Comparison requires the same coordinates and resolution.</p>}</>}
     surface={surface} profile={<ProfilePlot profile={profile} label="Selected slice" index={plotted.findIndex(row => row.key === probe?.key)} onPick={i => pick(plotted[i])} />}
     domain={field && result?.field ? <RHDomainPlot grid={result.field} settings={{ ...field, mode: "phase" }} point={{ re: rhExactReal(state.sigma)!.value, im: rhExactReal(state.t)!.value }}
+      discrepancies={comparisonField} changeContour={value => set("contour", value)}
       changePhaseContour={degrees => {
         const next = { ...field };
         if (degrees === undefined) delete next.phaseContour; else next.phaseContour = degrees;
@@ -708,9 +718,14 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       }}
       strip={state.id === "RH-S09"} candidates={result.candidates} pick={pickField} contour={state.contour}
       external={state.candidateSource} pickExternal={(sigma,t)=>setState(current=>({...current,sigma,t}))} /> : null}
-    samples={table} comparison={comparison || dirichletFamily || familyPlot} report={<><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>{report}</>} openReference={file=>void importReport(file)}
+    samples={table} comparison={comparison || dirichletFamily || familyPlot}
+    research={open => <RHResearchExperiments manifest={experiment()} open={open} change={settings=>set("research",settings)} />}
+    report={<><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>
+      <RHTheoryNavigation state={state} pinned={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>{report}</>}
+    openReference={file=>void importReport(file)}
     openPreset={id=>{const preset=rhLocalPreset(id);if(preset){setManifest(preset);setState({...preset.state,view:state.view,workspaceLayout:state.workspaceLayout});}}}
     evidence={<>{enclosures}{candidates}{symmetryResidual}
+      {(zeta || state.id === "RH-S09") && <RHLiveProviders key={state.id} state={state} change={set} />}
       {field && <RHContourInspector contour={state.contour} source={state.id==="RH-S09"?"ζ":field.expression} change={value=>set("contour",value)}/>}
       <RHAdvancedPanels state={state} setParameter={set} current={sample} change={(sigma,t) => setState(current => ({...current,sigma,t}))} /></>}
     message={notice || job.error || (job.pending ? "Calculating…" : "")} scope={study.scope} />;

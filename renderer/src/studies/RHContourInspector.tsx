@@ -15,6 +15,7 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
   const [winding, setWinding] = useState<{ contour: RHContour; intervals: number; value: ReturnType<typeof rhSampledWinding> }>();
   const active = contour ?? rhRectangleContour(source, { re: -1, im: -1 }, { re: 1, im: 1 });
   const result = computed?.contour === contour ? computed?.result : undefined;
+  const activeWinding = winding && winding.contour === contour && winding.intervals === precision ? winding.value : null;
   const display = (point: { re: number; im: number } | null) => point
     ? readout(point.re, 10) + " + (" + readout(point.im, 10) + ")i" : "Unavailable";
   return <section aria-label="RH Contour Inspector" className="rh-report">
@@ -38,6 +39,10 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
         setError("");
         change(rhRectangleContour(expr, { re: -1, im: -1 }, { re: 1, im: 1 }));
       }}>{expr} on the square</button>)}
+      <button type="button" onClick={() => {
+        setError("");
+        change(rhRectangleContour("1/z", { re: 1, im: -1 }, { re: 3, im: 1 }));
+      }}>1/z on square excluding the pole</button>
       <label>Substeps per segment <select value={precision} onChange={event => {
         setPrecision(Number(event.target.value)); setComputed(undefined);
       }}>
@@ -65,6 +70,12 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
     </p>}
     {result && <p role="status">{result.closed ? "Closed" : "Open"} contour · {result.status} midpoint integral {display(result.fine)}.
       {" "}Observed discretization difference {readout(result.discrepancy, 8)}.</p>}
+    {active.source === "1/z" && <div><h4>Residue experiment</h4>
+      <p>The coefficient of 1/z at the origin is one. On a closed path avoiding the pole, the residue theorem gives
+        ∮ dz/z = 2πi times the winding of the path about the origin. Taking the reciprocal reverses winding.</p>
+      {activeWinding?.status === "approximate" && result?.fine && result.closed && <MeasuresForResidue
+        prediction={-2 * Math.PI * activeWinding.turns} observed={result.fine.im} />}
+    </div>}
     <p>Cauchy's theorem gives zero for a closed contour in a simply connected region where the integrand is holomorphic.
       The square with z² satisfies those hypotheses. The square with 1/z contains a pole. The estimates use sampled values.</p>
     <h4>Bundled Arb rectangular evidence</h4>
@@ -83,4 +94,9 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
       </tr>)}</tbody>
     </table></div>
   </section>;
+}
+
+function MeasuresForResidue({ prediction, observed }: { prediction: number; observed: number }) {
+  return <p>Predicted imaginary component from sampled winding {readout(prediction, 9)}.
+    {" "}Observed imaginary discrepancy {readout(observed - prediction, 9)}.</p>;
 }
