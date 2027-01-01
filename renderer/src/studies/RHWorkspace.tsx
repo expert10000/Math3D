@@ -20,7 +20,8 @@ const lessons = [
 ] as const;
 type Props = { state: RHStudyState; choose:(id:RHStudyId)=>void; prepare:(state:RHStudyState)=>void; changeLayout:(layout:NonNullable<RHStudyState["workspaceLayout"]>)=>void; changeMode:(view:RHStudyState["view"])=>void; close:()=>void;
   controls:ReactNode; inspector:ReactNode; surface:ReactNode; profile:ReactNode; domain:ReactNode; samples:ReactNode; comparison:ReactNode;
-  report:ReactNode; research:(open:(state:RHStudyState)=>void)=>ReactNode; openReference:(file:File)=>void; openPreset:(id:string)=>void; evidence:ReactNode; message:string|null; scope:string };
+  report:(showViewer:()=>void)=>ReactNode; research:(open:(state:RHStudyState)=>void)=>ReactNode; precisionGrid?:ReactNode;
+  openReference:(file:File)=>void; openPreset:(id:string)=>void; evidence:ReactNode; message:string|null; scope:string };
 export function RHWorkspace(p:Props) {
   const layout=p.state.workspaceLayout ?? {count:2,left:210,right:286,primary:0};
   const [tab,setTab]=useState("Viewer");
@@ -50,9 +51,9 @@ export function RHWorkspace(p:Props) {
     <header><span className="rhw-mark">ζ</span><h1>RH Laboratory</h1><div className="rhw-modes">{(["guided","full","native"] as const).map(m=><button key={m} aria-pressed={p.state.view===m} onClick={()=>{p.changeMode(m);setInspector(m==="full"?"Parameters":"Probe");setTab(m==="guided"?"Theory":"Viewer");}}>{m}</button>)}</div><button onClick={p.close} aria-label="Close RH workspace">×</button></header>
     <nav className="rhw-tools" aria-label="Research tools">{shortcuts.map(([name,id])=><button key={id} aria-pressed={p.state.id===id} onClick={()=>choose(id)}>{name}</button>)}</nav>
     <div className="rhw-columns"><aside><h3>Study navigator</h3>{groups.map(([group,...ids])=><details open key={group}><summary>{group}</summary>{ids.map(id=><button key={id} aria-current={p.state.id===id?"page":undefined} onClick={()=>choose(id)}>{RH_STUDIES[id].title}</button>)}</details>)}</aside>{divider("left")}
-    <main><nav>{["Viewer","Theory","Research Library","Experiments"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    <main><nav>{["Viewer","Theory","Research Library","Experiments",...(p.precisionGrid ? ["Precision grid"] : [])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     <div className="rhw-title"><h2>{tab==="Viewer"?RH_STUDIES[p.state.id].title:tab}</h2>{tab==="Viewer"&&<select aria-label="Viewer layout" value={layout.count} onChange={e=>p.changeLayout({...layout,count:Number(e.target.value)})}><option value={1}>Single view</option><option value={2}>Split view</option><option value={4}>Quad view</option></select>}</div>
-    {tab==="Experiments" ? p.research(next=>{p.prepare(next);setTab("Viewer");}) :
+    {tab==="Precision grid" ? p.precisionGrid : tab==="Experiments" ? p.research(next=>{p.prepare(next);setTab("Viewer");}) :
     tab==="Viewer"?<><div className="rhw-readout"><span>σ <b>{["RH-S10", "RH-S11"].includes(p.state.id) ? "1/2" : p.state.sigma}</b></span><span>t <b>{p.state.t}</b></span><span>Precision <b>binary64</b></span></div>
     <div className="rhw-views" data-count={layout.count}>{Array.from({length:layout.count},(_,i)=>{const index=(i+primary)%4;return <article key={index}><h4>{i===0?<select aria-label="Primary viewer" value={primary} onChange={e=>setPrimary(Number(e.target.value))}>{cards.map(([name],j)=><option key={j} value={j}>{name}</option>)}</select>:cards[index][0]}</h4>{cards[index][1]}</article>;})}</div><p>{p.scope}</p></>:
     tab==="Theory"?<article className="rhw-reading"><label>Topic <select value={lesson} onChange={e=>setLesson(Number(e.target.value))}>{lessons.map((l,i)=><option key={l.title} value={i}>{l.title}</option>)}</select></label><div dangerouslySetInnerHTML={{__html:katex.renderToString(lessons[lesson].tex,{displayMode:true})}}/><h3>Definition</h3><p>{lessons[lesson].definition}</p><h3>Derivation</h3><p>{lessons[lesson].derivation}</p><h3>Worked example</h3><p>{lessons[lesson].example}</p><button onClick={openLessonExample}>Explore this example</button><p><a href="https://dlmf.nist.gov/25" target="_blank" rel="noreferrer">NIST DLMF · Zeta and related functions</a></p></article>:<article className="rhw-reading"><h3>Chapter navigation</h3><div className="rhw-tools">
@@ -65,7 +66,7 @@ export function RHWorkspace(p:Props) {
       <p>Bind a pinned chapter or declaration to this experiment using its Proof Explorer reference.</p>
       <label>Open authorized chapter reference <input type="file" accept=".json" onChange={event=>{
         const file=event.target.files?.[0]; if(file)p.openReference(file); event.target.value="";
-      }}/></label>{p.report}</article>}
+      }}/></label>{p.report(()=>setTab("Viewer"))}</article>}
     {p.message&&<p role="status">{p.message}</p>}</main>{divider("right")}
     <aside><h3>Numerical inspector</h3><nav>{["Probe","Parameters","Evidence"].map(t=><button key={t} aria-pressed={inspector===t} onClick={()=>setInspector(t)}>{t}</button>)}</nav>
     {inspector==="Probe"?p.inspector:inspector==="Parameters"?p.controls:p.evidence}</aside></div>

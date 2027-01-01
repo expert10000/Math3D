@@ -24,6 +24,7 @@ import { RHContourInspector } from "./RHContourInspector";
 import { RHAdvancedPanels } from "./RHAdvancedPanels";
 import { RHLiveProviders } from "./RHLiveProviders";
 import { RHTheoryNavigation } from "./RHTheoryNavigation";
+import { RHPrecisionGridView } from "./RHPrecisionGridView";
 import { RHResearchExperiments } from "./RHResearchExperiments";
 import "./rhStudy.css";
 
@@ -720,8 +721,17 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       external={state.candidateSource} pickExternal={(sigma,t)=>setState(current=>({...current,sigma,t}))} /> : null}
     samples={table} comparison={comparison || dirichletFamily || familyPlot}
     research={open => <RHResearchExperiments manifest={experiment()} open={open} change={settings=>set("research",settings)} />}
-    report={<><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>
-      <RHTheoryNavigation state={state} pinned={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>{report}</>}
+    precisionGrid={state.precisionGrid && <RHPrecisionGridView state={state} fieldOption={fieldOption}
+      select={(sigma,t)=>setState(current=>({...current,sigma,t}))} changePose={pose=>set("surfaceCamera",pose)} />}
+    report={showViewer => <><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>
+      <RHTheoryNavigation state={state} pinned={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}
+        openExperiment={(next,pin)=>{
+          const prepared = {...next, ...(state.workspaceLayout && {workspaceLayout:state.workspaceLayout}), view:"native" as const};
+          chooseStudy(next.id);
+          setState(prepared);
+          setManifest(createRHManifest(prepared,null,pin));
+          showViewer();
+        }}/>{report}</>}
     openReference={file=>void importReport(file)}
     openPreset={id=>{const preset=rhLocalPreset(id);if(preset){setManifest(preset);setState({...preset.state,view:state.view,workspaceLayout:state.workspaceLayout});}}}
     evidence={<>{enclosures}{candidates}{symmetryResidual}

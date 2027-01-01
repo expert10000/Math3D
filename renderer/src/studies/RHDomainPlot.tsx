@@ -15,11 +15,12 @@ type Props = {
   pickExternal?: (re: string, im: string) => void;
   changePhaseContour?: (degrees: number | undefined) => void;
   discrepancies?: readonly (number | null)[] | null;
+  discrepancyToggle?: string;
   changeContour?: (value: RHContour) => void;
 };
 
 export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal,
-  changePhaseContour, discrepancies, changeContour }: Props) {
+  changePhaseContour, discrepancies, discrepancyToggle = "Show budget discrepancy map", changeContour }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [localLevel, setLocalLevel] = useState("");
   const [compare, setCompare] = useState(false);
@@ -30,6 +31,7 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
   const phasePath = useMemo(() => phaseLevel && settings.mode === "phase"
     ? rhPhaseContours(grid, Number(phaseLevel) * Math.PI / 180) : "", [grid, phaseLevel, settings.mode]);
   const { size, minRe, maxRe, minIm, maxIm } = grid.region;
+  const overlayScale = Math.min(1, size / 33);
   const column = (re: number) => (re - minRe) / (maxRe - minRe) * (size - 1);
   const row = (im: number) => (maxIm - im) / (maxIm - minIm) * (size - 1);
   useEffect(() => {
@@ -77,7 +79,7 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
   return <figure className="rh-domain">
     <figcaption>{strip ? "Critical-strip domain" : "Complex input domain"} · {size} × {size} · {grid.masked} masked</figcaption>
     {discrepancies && <label><input type="checkbox" checked={compare} onChange={event => setCompare(event.target.checked)} />
-      Show budget discrepancy map</label>}
+      {discrepancyToggle}</label>}
     {differences && <small>Observed |Δf|, from 0 to {readout(peak, 8)}. Gray means unavailable. Colors use fourth-root scaling.</small>}
     {changeContour && (path ? <div>
       <small>Pick grid vertices in order · {path.length}/128</small>
@@ -105,12 +107,12 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
           navigate(x + delta[0], y + delta[1]);
         }} />
       <svg viewBox={`-0.5 -0.5 ${size} ${size}`} preserveAspectRatio="none" aria-hidden="true">
-        {phasePath && !differences && <path d={phasePath} fill="none" stroke="white" strokeWidth=".2" />}
+        {phasePath && !differences && <path d={phasePath} fill="none" stroke="white" strokeWidth={.2 * overlayScale} />}
         {path && <polyline points={path.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
           fill="none" stroke="#f8fafc" strokeWidth=".4" />}
         {settings.overlays && strip && [0, .5, 1].filter(re => re >= minRe && re <= maxRe).map(re =>
           <path key={re} d={`M${column(re)},0V${size - 1}`} stroke="white" opacity={re === .5 ? 1 : .65}
-            strokeWidth={re === .5 ? .32 : .15} />)}
+            strokeWidth={(re === .5 ? .32 : .15) * overlayScale} />)}
         {contour?.loops.map((loop, index) => <polyline key={index}
           points={loop.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
           fill="none" stroke="#fbbf24" strokeWidth=".2" />)}
@@ -133,8 +135,8 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
             onClick={() => pickExternal?.(candidate.re, candidate.im)}><title>{candidate.id}</title></path>;
         })}
         {settings.slice === "vertical"
-          ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />
-          : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />}
+          ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth={.2 * overlayScale} />
+          : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth={.2 * overlayScale} />}
         {x >= 0 && x <= size - 1 && y >= 0 && y <= size - 1 &&
           <circle cx={x} cy={y} r={size / 55} fill="none" stroke="white" strokeWidth={size / 130} />}
       </svg>
