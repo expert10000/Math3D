@@ -274,6 +274,8 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     }
     await pair.getByRole("button",{name:"Save region study"}).click();
     await expect(pair.getByRole("button",{name:"Region saved"})).toBeVisible();
+    const savedRegionId = await pair.getByLabel("Compare with saved region").locator("option").last().getAttribute("value");
+    expect(savedRegionId).toMatch(/^field-region:/);
     await pair.getByRole("button",{name:"Clear linked rectangle"}).click();
     await comparison.getByLabel("Points per axis").selectOption("5");
     await comparison.getByRole("button", { name: "Compare fields", exact: true }).click();
@@ -298,7 +300,9 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       analysis: { metric: "absolute", threshold: .25 }, scale: "full", palette: "blue-red" });
     expect(firstSource.source.field.references[0].sceneFingerprint).not.toBe(secondSource.source.field.references[0].sceneFingerprint);
     if (format === "folder") {
-      const region = packageBefore.project.workspace.results.find(item => item.provenance.operation.type === FIELD_REGION)!;
+      const region = packageBefore.project.workspace.results.find(item => item.provenance.operation.type === FIELD_REGION
+        && item.resultId === savedRegionId);
+      expect(region, "The portable Project contains the verified region saved before the field comparison").toBeDefined();
       const resultsTab = panel.getByTestId("project-detail-tab-results");
       if (!await resultsTab.isVisible()) {
         const viewProject = panel.getByRole("button", { name: "View current project" });
@@ -309,7 +313,7 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
         if (await viewProject.isVisible()) await viewProject.click();
       }
       await resultsTab.click();
-      await panel.getByTestId(`project-result-select-${region.resultId}`).click();
+      await panel.getByTestId(`project-result-select-${region!.resultId}`).click();
       await expect(panel.getByRole("region", { name: "Verified field region evidence" })).toContainText("Verified");
       const download = page.waitForEvent("download");
       await panel.getByRole("button", { name: "Export region reproduction package" }).click();

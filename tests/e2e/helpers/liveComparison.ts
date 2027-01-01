@@ -13,7 +13,17 @@ export async function inspectLiveComparison(page: Page, info: TestInfo) {
   const compare = page.getByRole("region",{name:"Live Mesh comparison"});
   const canvases = compare.locator("canvas");
   await expect(canvases).toHaveCount(2);
-  const frames = page.evaluate(() => new Promise(resolve => {
+  const webgl = await canvases.evaluateAll(nodes => nodes.map(node => {
+    const gl=(node as HTMLCanvasElement).getContext("webgl2");
+    const info=gl?.getExtension("WEBGL_debug_renderer_info");
+    return gl ? {
+      renderer:String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+      timerQuery:!!gl.getExtension("EXT_disjoint_timer_query_webgl2"),
+    } : null;
+  }));
+  const frames = page.evaluate(() => new Promise<{
+    samples:number[]; p50:number; p95:number; max:number; heapBytes:number|null;
+  }>(resolve => {
     const samples:number[] = [];
     let last:number|undefined;
     function frame(t:number) {
@@ -40,7 +50,7 @@ export async function inspectLiveComparison(page: Page, info: TestInfo) {
   await compare.getByLabel("Link cameras").uncheck();
   await compare.getByRole("button",{name:"Reset cameras"}).click();
   const path=info.outputPath("comparison-frame-intervals.json");
-  await writeFile(path, JSON.stringify(await frames));
+  await writeFile(path, JSON.stringify({...await frames,webgl}));
   await info.attach("comparison intervals",{path,contentType:"application/json"});
   await compare.getByRole("button",{name:"Return to Journey"}).click();
   await expect(page.getByTestId("surface-primary-viewer")).toHaveAttribute("data-study-face","10");
