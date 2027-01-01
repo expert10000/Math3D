@@ -5,6 +5,7 @@ export async function saveLandscape(page: Page) {
   await page.getByRole("button", { name: "RH Laboratory", exact: true }).click();
   const lab = page.getByRole("region", { name: "RH Laboratory workspace" });
   await lab.getByLabel("Landscape height").selectOption("log-modulus");
+  await lab.getByLabel("Sampled phase contour").selectOption("45");
   await lab.getByRole("button", { name: "Research Library", exact: true }).click();
   await lab.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(lab.getByText(/^Saved in Projects · RH Laboratory/)).toBeVisible();
@@ -16,6 +17,7 @@ export async function reopenLandscape(page: Page, id: string) {
   await page.getByTestId(`project-open-saved-${id}`).click();
   const lab = page.getByRole("region", { name: "RH Laboratory workspace" });
   await expect(lab.getByLabel("Landscape height")).toHaveValue("log-modulus");
+  await expect(lab.getByLabel("Sampled phase contour")).toHaveValue("45");
   await expect(lab.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
   await expect(lab.getByLabel("Viewer layout")).toHaveValue("2");
 }
