@@ -4,6 +4,68 @@ import { saveLandscape, reopenLandscape } from "./helpers/rhLandscapeProject";
 import { launchRepoElectron } from "./helpers/electronLauncher";
 import { resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 
+test("native RH runs and cancels local providers and reopens decimal evidence", async ({}, info) => {
+  test.skip(process.env.MATH3D_RH_LIVE_TEST !== "1", "Requires local mpmath 1.3.0 and pinned Python-FLINT");
+  const profile = info.outputPath("rh-live-provider");
+  const launch = () => launchRepoElectron({args:["."], env:{
+    ...process.env, APPDATA:profile, LOCALAPPDATA:profile, MATH3D_E2E_PROFILE_ROOT:profile,
+  }});
+  const first = await launch();
+  let project: string;
+  try {
+    const page = await first.firstWindow();
+    await page.waitForLoadState("domcontentloaded");
+    await page.evaluate(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+    await page.reload();
+    await page.getByTestId("workspace-nav-complex_analysis").click();
+    await page.getByRole("button",{name:"RH Laboratory",exact:true}).click();
+    const lab = page.getByRole("region",{name:"RH Laboratory workspace"});
+    await lab.getByRole("button",{name:"Evidence",exact:true}).click();
+    await lab.getByLabel("Decimal digits").selectOption("80");
+    await lab.getByRole("button",{name:"Evaluate selected ζ probe"}).click();
+    await expect(lab.getByText("Computed an approximate decimal ζ point.")).toBeVisible();
+    await expect(lab.getByText("mpmath 1.3.0 · 80 output digits")).toBeVisible();
+    await lab.getByLabel("Samples per axis").selectOption("17");
+    await lab.getByRole("button",{name:"Evaluate decimal grid"}).click();
+    await lab.getByRole("button",{name:"Cancel local computation"}).click();
+    await expect(lab.getByText("Cancelled by user.")).toBeVisible();
+    await lab.getByLabel("Samples per axis").selectOption("3");
+    await lab.getByRole("button",{name:"Evaluate decimal grid"}).click();
+    await expect(lab.getByText("Computed an approximate decimal ζ grid.")).toBeVisible();
+    await lab.getByLabel("Maximum isolation steps").selectOption("2");
+    await lab.getByRole("button",{name:"Verify ζ rectangle"}).click();
+    await expect(lab.getByText(/Fresh Arb result · 1 zeros with multiplicity/)).toBeVisible();
+    await lab.getByText("Arb receipt",{exact:true}).click();
+    await expect(lab.locator("pre").filter({hasText:"lastVerified"})).toContainText("14.1345");
+    await lab.getByRole("button",{name:"Research Library",exact:true}).click();
+    await lab.getByRole("button",{name:"Save Project",exact:true}).click();
+    await expect(lab.getByText(/^Saved in Projects · RH Laboratory/)).toBeVisible();
+    project = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project-library.v1")!).entries[0].id);
+  } finally { await first.close(); }
+  const second = await launch();
+  try {
+    const page = await second.firstWindow();
+    await resizeSurfaceAppWindow({app:second,page,profileDir:profile}, 1440, 900);
+    await page.getByTestId("projects-toggle").click();
+    await page.getByTestId(`project-open-saved-${project}`).click();
+    const lab = page.getByRole("region",{name:"RH Laboratory workspace"});
+    await lab.getByRole("button",{name:"Evidence",exact:true}).click();
+    await expect(lab.getByLabel("Decimal digits")).toHaveValue("80");
+    await expect(lab.getByText("Imported mpmath grid · 3 × 3 · 80 digits")).toBeVisible();
+    await lab.getByRole("button",{name:"Precision grid",exact:true}).click();
+    const projection = lab.getByRole("region",{name:"Decimal grid visualization"});
+    await expect(projection.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
+    await projection.getByRole("img",{name:/Complex domain grid/}).click();
+    await expect(projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/)).toBeVisible();
+    await projection.getByRole("checkbox",{name:"Show native vs decimal discrepancy"}).check();
+    await expect(projection.getByText(/^Observed \|Δf\|/)).toBeVisible();
+    await page.screenshot({path:info.outputPath("precision-grid.png")});
+    await resizeSurfaceAppWindow({app:second,page,profileDir:profile}, 1920, 1080);
+    await projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/).scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath("precision-grid-wide.png")});
+  } finally { await second.close(); }
+});
+
 test("native landscape height survives Electron cold reopen", async ({}, info) => {
   const profile = info.outputPath("landscape-profile");
   const launch = () => launchRepoElectron({ args: ["."], env: {

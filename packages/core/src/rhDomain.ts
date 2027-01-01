@@ -90,10 +90,11 @@ function variation(a: RHSample, b: RHSample) {
     Math.abs(Math.log(a.modulus) - Math.log(b.modulus)));
 }
 
-export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal, adaptive = false): RHDomainGrid {
+export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal, adaptive = false, threshold = 1): RHDomainGrid {
   const { minRe, maxRe, minIm, maxIm, size } = region;
   if (![minRe, maxRe, minIm, maxIm, maxRe - minRe, maxIm - minIm].every(Number.isFinite) ||
-      minRe >= maxRe || minIm >= maxIm || ![33, 65, 129].includes(size)) throw Error("Invalid complex sampling region.");
+      minRe >= maxRe || minIm >= maxIm || ![33, 65, 129].includes(size) ||
+      ![.25,.5,1,2].includes(threshold)) throw Error("Invalid complex sampling region or refinement threshold.");
   const point: Calculate = source === "ζ" ? z => rhZeta(z, { budget, signal }).sample : compileRHDomain(source);
   const cells: RHDomainCell[] = [];
   let valid = 0;
@@ -108,7 +109,7 @@ export function rhDomainGrid(source: string, region: RHRegion, budget = 300, sig
     }
   }
   const grid = { source, region, revision: structuralHash({ source, region, budget, algorithm: "rh-domain-v1",
-    ...(adaptive ? { adaptive: true } : {}) }),
+    ...(adaptive ? { adaptive: true, ...(threshold !== 1 ? {threshold} : {}) } : {}) }),
     cells, valid, masked: cells.length - valid };
   if (!adaptive) return grid;
   const flagged: { index: number; score: number }[] = [];
@@ -116,7 +117,7 @@ export function rhDomainGrid(source: string, region: RHRegion, budget = 300, sig
     if (i % size === size - 1) continue;
     const [a, b, c, d] = [cells[i], cells[i + 1], cells[i + size], cells[i + size + 1]].map(cell => cell.sample);
     const score = Math.max(variation(a, b), variation(a, c), variation(c, d), variation(b, d));
-    if (score > 1) flagged.push({ index: i, score });
+    if (score > threshold) flagged.push({ index: i, score });
   }
   flagged.sort((a, b) => b.score - a.score || a.index - b.index);
   const refined = flagged.slice(0, 512).map(({ index }) => {
