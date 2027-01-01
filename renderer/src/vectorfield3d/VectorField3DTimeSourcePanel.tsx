@@ -34,7 +34,8 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
   onSaveSurfaceIdentity,
   onSaveFtleProfile, onOpenFtleProfile,
   onPromoteMovingIsosurface,
-  onPreviewMovingIsosurface }: {
+  onPreviewMovingIsosurface, particle }: {
+  particle?: import("./FieldParticlePlayback").FieldParticle;
   document: VectorField3DDocument; project: Math3DProject | null | undefined;
   onShowPair?: (a: VectorField3DDocument) => void;
   onSave?: (temporal: TemporalFieldSourceDocument, transfers?: VerifiedTemporalTransfers) => void;
@@ -557,7 +558,7 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
       {saved.map(item => <option key={item.identity.id} value={item.identity.id}>
         {item.metadata.title} · {item.source.timeAxis.interpolation}</option>)}</select></label>
       {project && saved.filter(t=>t.identity.id===sampleId).map(t=>
-        <FieldTimeline key={t.identity.id} temporal={t} project={project} active={document} onShowPair={onShowPair} />)}
+        <FieldTimeline particle={particle} key={t.identity.id} temporal={t} project={project} active={document} onShowPair={onShowPair} />)}
       <label>Sample time <input type="number" step="any" value={sampleTime}
         onChange={event => setSampleTime(Number(event.target.value))} /></label>
       <button type="button" disabled={!sampleId} onClick={() => void (async () => {

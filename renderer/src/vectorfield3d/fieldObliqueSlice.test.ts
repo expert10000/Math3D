@@ -16,7 +16,7 @@ it("clips the physical (111) plane to six edges and handles faces and tangent co
 });
 it("round-trips an exact section independently of the linked probe and source generation", () => {
   const source = fieldStudies[0].document, view = source.workspace!;
-  const plane = { origin: [.125, 0, -.2], normal: [1, -3, 5] } as const;
+  const plane = { origin: [.125, 0, -.2], normal: [1, -3, 5], hit: [.125, 0, -.2] } as const;
   const edited = reviseVectorField3DWorkspace(source, { ...view, obliquePlane: plane });
   const restored = parseVectorField3DDocument(serializeVectorField3DDocument(edited));
   expect(restored.identity).toEqual(source.identity);

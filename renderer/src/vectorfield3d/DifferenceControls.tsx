@@ -5,8 +5,9 @@ import type { analyzeDifference } from "./fieldDifferenceAnalysis";
 
 const formatter = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5, useGrouping: false });
 const fmt = (n: number) => formatter.format(n);
-export function DifferenceControls({ analysis, policy, onChange, children, disabled, overlap }: {
+export function DifferenceControls({ analysis, policy, onChange, children, disabled, overlap, onSample }: {
   overlap?: boolean;
+  onSample?: (index: number) => void;
   analysis: ReturnType<typeof analyzeDifference>; policy: FieldErrorPolicy;
   onChange: (p: FieldErrorPolicy) => void; children: ReactNode; disabled: boolean;
 }) {
@@ -38,8 +39,12 @@ export function DifferenceControls({ analysis, policy, onChange, children, disab
           <thead><tr><th>Interval</th><th>Samples</th></tr></thead>
           <tbody>{s.bins.map((n, i) => {
             const edge = (j: number) => fmt(s.min + (s.max - s.min) * (j / s.bins.length));
+            const sample = analysis.cells.findIndex(cell => cell?.error != null && (s.max === s.min ? 0 :
+              Math.min(s.bins.length - 1, Math.floor((cell.error - s.min) / (s.max - s.min) * s.bins.length))) === i);
             return <tr key={i}><td>[{edge(i)}, {edge(i + 1)}{i === s.bins.length - 1 ? "]" : ")"}</td>
-              <td><meter min={0} max={s.count} value={n} /> {n}</td></tr>;
+              <td><meter min={0} max={s.count} value={n} /> {n}{" "}
+                {n > 0 && onSample && <button type="button" onClick={() => onSample(sample)}>
+                  Inspect first sample</button>}</td></tr>;
           })}</tbody></table>
         <table><caption>Threshold sensitivity</caption>
           <thead><tr><th>Set threshold ({unit})</th><th>Above</th></tr></thead>

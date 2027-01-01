@@ -12,6 +12,7 @@ import { fieldPointToWorld, intersectFieldSeedPlane, seedPlaneNormalAxis,
   type SeedPlane3D } from "./fieldSeedPlacement3D";
 import { vectorField3DIsosurfaceSampler, verifiedVectorFieldSampler, type Math3DProject } from "@math3d/core";
 import { loadVerifiedVectorFieldTransfer, SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
+import { FieldParticleMarker, type FieldParticle } from "./FieldParticlePlayback";
 import { FieldObliqueMesh } from "./FieldObliqueMesh";
 import { seedGroupStyle } from "./seedGroupManagement";
 import { trajectoryGroupGeometry } from "./trajectoryGroupGeometry";
@@ -88,10 +89,10 @@ function CameraPreset({ preset, controls, onReady, savedState }: { preset: Vecto
 }
 export { pointInsideFieldClip } from "./fieldProbe3D";
 
-export function VectorField3DArrowView({ document, project, artifact, trajectories, isosurface, probe,
+export function VectorField3DArrowView({ document, project, particle, artifact, trajectories, isosurface, probe,
   onCameraStateChange, seedPlane, onSeedPlaneChange, onSeedFixedCoordinateChange,
   onSeedPropose, proposedSeed, seedPlacementDisabled, onProbeSelect, probeDisabled }: {
-  document: VectorField3DDocument; project?: Math3DProject | null; artifact: VectorField3DArrowArtifact;
+  document: VectorField3DDocument; project?: Math3DProject | null; particle?: FieldParticle; artifact: VectorField3DArrowArtifact;
   trajectories?: VectorField3DTrajectoryArtifact | null;
   isosurface?: VectorField3DIsosurface | null;
   probe?: readonly [number, number, number] | null;
@@ -103,7 +104,7 @@ export function VectorField3DArrowView({ document, project, artifact, trajectori
     reason: string | null) => void;
   proposedSeed?: readonly [number, number, number] | null;
   seedPlacementDisabled?: boolean;
-  onProbeSelect?: (point: readonly [number, number, number]) => void;
+  onProbeSelect?: (point: readonly [number, number, number], sectionHit?: readonly [number, number, number]) => void;
   probeDisabled?: boolean;
 }) {
   const controls = useRef<OrbitControlsImpl>(null);
@@ -140,11 +141,11 @@ export function VectorField3DArrowView({ document, project, artifact, trajectori
     point: readonly [number, number, number] }>();
   const pickPlane = seedPlane ?? probePlane;
   const probeActive = !seedPlane && !!probePlane && !!onProbeSelect && !probeDisabled;
-  const pickProbe = (hit: readonly [number, number, number] | null) => {
+  const pickProbe = (hit: readonly [number, number, number] | null, oblique = false) => {
     try {
       if (!hit) throw new RangeError("The camera ray missed the selected probe plane.");
       const point = fieldProbe3D(document, hit, clip);
-      onProbeSelect?.(point);
+      onProbeSelect?.(point, oblique ? hit : undefined);
       setProbePickStatus(document.source.field.kind === "expressions" ? "" :
         "Probe snapped to the nearest verified lattice coordinates inside the clip.");
     } catch (error) {
@@ -388,6 +389,11 @@ export function VectorField3DArrowView({ document, project, artifact, trajectori
       </output>}
       {probePickStatus && <span role="status">{probePickStatus}</span>}
     </div>}
+    {workspace?.obliquePlane?.hit && section?.key === sourceKey && section.sample &&
+      <output aria-label="Oblique physical probe">Section hit ({workspace.obliquePlane.hit.join(", ")})
+        {" "}{document.source.axes[0].unit} · vector ({section.sample([...workspace.obliquePlane.hit])?.join(", ") ?? "undefined"})
+        {" "}{document.source.field.kind === "scientific-bundle" ? document.source.field.componentUnits.join(", ") :
+          document.source.field.components.map(c => c.unit).join(", ")}</output>}
     {planeEnabled && <p role="status">{section?.key === sourceKey && section.error ? section.error :
       "Oblique slice · speed from blue (zero) to amber (section maximum). " +
       (document.source.field.kind === "expressions" ? "Analytic samples." :
@@ -404,10 +410,10 @@ export function VectorField3DArrowView({ document, project, artifact, trajectori
           <SeedPlanePointer plane={seedPlane} fixedCoordinate={seedFixed}
             axes={document.source.axes} onPropose={onSeedPropose} />}
         {probeActive && probePlane && seedFixed !== null && <SeedPlanePointer plane={probePlane}
-          fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={pickProbe} />}
+          fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={hit => pickProbe(hit)} />}
         {workspace?.obliquePlane && section?.key === sourceKey && section.sample &&
           <FieldObliqueMesh axes={document.source.axes} workspace={workspace} sample={section.sample}
-            onPick={!seedPlane && !probePlane && !probeDisabled && onProbeSelect ? pickProbe : undefined} />}
+            onPick={!seedPlane && !probePlane && !probeDisabled && onProbeSelect ? hit => pickProbe(hit, true) : undefined} />}
         {seedPlanePosition && <mesh position={seedPlanePosition}
           rotation={pickPlane === "xz" ? [Math.PI / 2, 0, 0] :
             pickPlane === "yz" ? [0, Math.PI / 2, 0] : [0, 0, 0]}>
@@ -448,6 +454,7 @@ export function VectorField3DArrowView({ document, project, artifact, trajectori
           <bufferGeometry><bufferAttribute attach="attributes-position" args={[clipBox, 3]} /></bufferGeometry>
           <lineBasicMaterial color="#22d3ee" transparent opacity={0.9} toneMapped={false} />
         </lineSegments>
+        {particle && <FieldParticleMarker particle={particle} axes={document.source.axes} clip={clip} />}
         {probePosition && <mesh position={probePosition}>
           <sphereGeometry args={[0.055, 12, 8]} />
           <meshBasicMaterial color="#fde047" depthTest={false} />

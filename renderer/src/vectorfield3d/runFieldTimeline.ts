@@ -8,6 +8,7 @@ export function runFieldTimeline(timeline: Parameters<typeof timelineRows>, sign
 }
 
 export function runScientificReduction<T>(request: {timeline: Parameters<typeof timelineRows>} |
+  {differenceSurface: import("./fieldDifferenceSurface").DifferenceSurfaceInput} |
   {integral: import("./bundleIntegralReport").BundleIntegralRequest}, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(signal.reason); return; }

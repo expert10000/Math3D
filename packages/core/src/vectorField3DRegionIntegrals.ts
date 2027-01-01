@@ -188,7 +188,8 @@ export function analyzeVectorField3DTheorem(document: VectorField3DDocument,
   let circulationErrorEstimate: number | null = null;
   if (geometry.kind === "oriented-box-region")
     interior = analyzeVectorField3DRegion(document, selection, "volume-divergence", resolution, undefined, transfer);
-  else if (geometry.kind === "oriented-plane-region") {
+  else if (geometry.kind === "oriented-plane-region" && boundary.reason !== "source-changed" &&
+      boundary.reason !== "source-unavailable") {
     const t = [0, 1, 2].filter(axis => axis !== geometry.normalAxis);
     const [a, b] = geometry.bounds;
     const vertices = [[a[0], b[0]], [a[1], b[0]], [a[1], b[1]], [a[0], b[1]]]

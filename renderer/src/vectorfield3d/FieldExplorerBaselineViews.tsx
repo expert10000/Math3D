@@ -202,7 +202,15 @@ export function FieldExplorerBaselineViews({ document, baseline, project, onProb
       Maximum vector sensitivity to a wider interpolation stencil: {sampled.slices.interpolation.spread.includes(null)?
         "unavailable":Math.max(...sampled.slices.interpolation.spread as number[]).toPrecision(5)+" "+sampled.slices.b.unit}.
       This measures resolution sensitivity, not a guaranteed error bound.</p>}
-    {analysis && <DifferenceControls overlap={overlap} analysis={analysis} policy={policy}
+    {analysis && <DifferenceControls overlap={overlap} onSample={index => {
+      const slice = sampled.difference;
+      if (!slice || index < 0 || !analysis.cells[index]) return;
+      const point: [number, number, number] = [0, 0, 0];
+      point[slice.normalAxis] = slice.fixedCoordinate;
+      point[slice.planeAxes[0]] = slice.coordinates[0][Math.floor(index / slice.shape[1])]!;
+      point[slice.planeAxes[1]] = slice.coordinates[1][index % slice.shape[1]]!;
+      onProbeSelect(point);
+    }} analysis={analysis} policy={policy}
       disabled={!onDifferenceChange} onChange={analysis => onDifferenceChange?.({ ...differenceSettings, analysis })}>
       <button type="button" aria-pressed={selecting} disabled={!onRegionChange}
         onClick={() => setSelection(selecting ? null : { key: selectionKey })}>

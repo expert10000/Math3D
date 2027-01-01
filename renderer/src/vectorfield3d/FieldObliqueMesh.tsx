@@ -9,6 +9,7 @@ export function FieldObliqueMesh({ axes, workspace, sample, onPick }: {
   axes: VectorField3DDocument["source"]["axes"]; workspace: VectorField3DWorkspace;
   sample: (p: Point) => readonly number[] | null; onPick?: (p: Point) => void;
 }) {
+  const geometryKey = JSON.stringify([axes, workspace.obliquePlane?.origin, workspace.obliquePlane?.normal, workspace.clipBounds]);
   const mesh = useMemo(() => {
     const polygon = fieldPlanePolygon(workspace.obliquePlane!, workspace.clipBounds);
     const positions: number[] = [], speeds: number[] = [];
@@ -32,7 +33,7 @@ export function FieldObliqueMesh({ axes, workspace, sample, onPick }: {
     const colors = speeds.flatMap(speed => { const t = max ? speed / max : 0;
       const rgb = [.08 + .9 * t, .45 + .25 * t, .85 - .7 * t]; return [...rgb, ...rgb, ...rgb]; });
     return { positions: new Float32Array(positions), colors: new Float32Array(colors) };
-  }, [workspace.obliquePlane, workspace.clipBounds, axes, sample]);
+  }, [geometryKey, sample]);
   return <mesh onClick={event => {
     if (!onPick || event.delta > 4) return;
     event.stopPropagation();

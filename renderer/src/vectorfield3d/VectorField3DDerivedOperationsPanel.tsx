@@ -51,6 +51,10 @@ export function VectorField3DDerivedOperationsPanel({ document, project, onAppen
     {binary && <label>Second vector input <select value={secondaryId}
       onChange={event => setSecondaryId(event.target.value)}>
       <option value={document.identity.id}>{document.metadata.title} · vector</option>
+      {project?.workspace.entries.flatMap(entry => entry.checkpoint.format === "math3d.vector-field3d-document" &&
+        entry.expected.id !== document.identity.id && entry.replay === null &&
+        entry.checkpoint.source.field.kind === "expressions" ? [<option key={entry.expected.id} value={entry.expected.id}>
+          {entry.checkpoint.metadata.title} · revision {entry.expected.revision}</option>] : [])}
       {fields.filter(item => item.document.output.kind === "vector").map(item =>
         <option key={item.document.identity.id} value={item.document.identity.id}>
           {item.document.metadata.title} · {item.status}</option>)}
