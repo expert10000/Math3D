@@ -5,6 +5,8 @@ import { scienceJourneyHosts } from "./journeys/nativeScience";
 import { SweepJourneyBar } from "./studies/SweepJourneyBar";
 import { LiveComparison } from "./studies/LiveComparison";
 import { LiveCurveLink } from "./studies/LiveCurveLink";
+import { SweepSyncControls } from "./studies/SweepSyncControls";
+import { captureSweepGroup, sweepGroupStorageKey } from "./studies/sweepSyncProject";
 import {workspaceScope,workspaceMatches} from "./studies/studyWorkspace";
 import {handoff as studyHandoff, meshFingerprint} from "./studies/meshHandoff";
 import type { MeshStudyResume } from "./studies/MeshStudy";
@@ -83725,6 +83727,7 @@ case "mobius":
   },[fullStudy,meshFlow.input,lendingSweep,sweepRun]);
   const exactSweep = sweepRun && studyMounted && exactActiveMesh === sweepRun.mesh &&
     meshDocumentAdapterRef.current === sweepRun.adapter && !retainedFullMesh ? sweepRun.mesh : null;
+  const sweepGroupProjectId = activeNotebookProjectRef.current?.identity.id;
   const studyChanged=useMemo(()=>!!(fullStudy&&studyMounted&&meshFlow.input&&!workspaceMatches(meshFlow.input,surfaceMeshData)),
     [fullStudy,studyMounted,meshFlow.input,surfaceMeshData]);
   // A new study input or a Guided pick wins on entry. While bound, also
@@ -92701,7 +92704,7 @@ case "mobius":
       {mode === "graphs" && sweepRun && <div className="study-actions">
         <button onClick={() => { setSurfaceViewerKind("mesh"); setMode("surfaces"); }}>Back to sweep</button>
       </div>}
-      {(mode==="graphs" || mode==="curves") && studyProfileLink?.source==="Curves" && profileCurve?.kind==="active" &&
+      {(mode==="graphs" || mode==="curves") && studyProfileLink?.source==="Curves" && studyProfileLink.axes?.x!=="Exact sweep parameter" && profileCurve?.kind==="active" &&
         <LiveCurveLink key={studyProfileLink.hash} mode={mode} link={studyProfileLink} document={graph2dDocument}
           fingerprint={profileCurve.definition.fingerprint} fraction={curveProbeU} moveGraph={commitGraph2DSelection}
           moveCurve={fraction=>setLinkedCurveProbe(fraction,"plot")}/>}
@@ -92847,7 +92850,19 @@ case "mobius":
         }}
       >
         {studyError && <p role="alert">{studyError} <button type="button" onClick={() => setStudyError("")}>Dismiss</button></p>}
+        {sweepGroupProjectId && (mode==="graphs" || mode==="curves" || (mode==="surfaces" && surfaceViewerKind==="mesh")) &&
+          <SweepSyncControls key={sweepGroupProjectId} project={sweepGroupProjectId} mode={mode==="surfaces"?"mesh":mode}
+            definition={activeCanonicalCurveDefinition} sweepRevision={exactSweep?sweepRun?.route.revision:undefined}
+            face={surfaceMeshTopologyFaceIndex} fraction={curveProbeU} document={graph2dDocument}
+            setFace={setSurfaceMeshTopologyFaceIndex} setFraction={value=>setLinkedCurveProbe(value,"plot")}
+            setGraph={commitGraph2DSelection} openMesh={beginSweep} plot={publishStudyProfile}/>}
         {inSweep && sweepRun && studyMounted && <SweepJourneyBar route={sweepRun.route} mesh={exactSweep}
+          startGroup={sweepGroupProjectId && exactSweep ? rows=>{
+            const key=sweepGroupStorageKey(sweepGroupProjectId);
+            if(localStorage.getItem(key) && !window.confirm("Replace this Project’s current sweep selection group?")) return;
+            localStorage.setItem(key,captureSweepGroup(sweepGroupProjectId,exactSweep,activeCanonicalCurveDefinition,rows));
+            window.dispatchEvent(new Event("math3d:sweep-group"));
+          } : undefined}
           curve={curveRenderState.curve} definition={activeCanonicalCurveDefinition} face={surfaceMeshTopologyFaceIndex}
           select={setSurfaceMeshTopologyFaceIndex} publish={publishStudyProfile}
           exit={finishSweep} keep={() => {

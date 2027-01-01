@@ -13,6 +13,7 @@ import { ProfilePlot, readout } from "./ProfilePlot";
 
 type Props = {
   curve: AnyCurve | null;
+  startGroup?: (rows: ReturnType<ReturnType<typeof prepareSweepJourney>["profileStations"]>) => void;
   route: ReturnType<typeof prepareSweepJourney>;
   mesh: SurfaceMeshData | null;
   definition: CanonicalCurveDefinition;
@@ -25,7 +26,7 @@ type Props = {
 };
 
 /** One borrowed Mesh adapter. The worker never owns the viewer or edits the scene. */
-export function SweepJourneyBar({route, mesh, curve, definition, face, select, source, publish, keep, exit}: Props) {
+export function SweepJourneyBar({route, mesh, curve, definition, face, select, source, publish, keep, exit, startGroup}: Props) {
   const job = useStudyJob<MeshStudyResult>(WorkerFactory, mesh ? route.request : null);
   const [error, setError] = useState("");
   const act = (action: () => void) => {
@@ -81,6 +82,9 @@ export function SweepJourneyBar({route, mesh, curve, definition, face, select, s
       </>}
       <button onClick={exit}>{mesh ? "Exit Journey" : "Discard temporary edits"}</button>
       {mesh && report && <button aria-expanded={profiles} onClick={()=>showProfiles(!profiles)}>Linked station profiles</button>}
+      {mesh && report && startGroup && <button onClick={()=>act(()=>startGroup(route.profileStations(report)))}>
+        Create Project selection group
+      </button>}
       {(problem || error) && <span role="alert">{problem || error}</span>}
     </nav>
     {profiles && rows.length > 0 && (() => {

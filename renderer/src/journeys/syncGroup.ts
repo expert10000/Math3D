@@ -1,6 +1,8 @@
 import type { ScientificPick } from "./liveSelection";
 
 export type GroupEvent = Readonly<{ schema: 1; revision: string; clock: number; sender: string; pick: ScientificPick }>;
+const follows = (e: GroupEvent, previous: GroupEvent) =>
+  e.clock > previous.clock || (e.clock === previous.clock && e.sender > previous.sender);
 export function groupClock(revision: string, sender: string, accepts: (pick: unknown) => pick is ScientificPick) {
   let winner: GroupEvent | null = null;
   return {
@@ -16,7 +18,7 @@ export function groupClock(revision: string, sender: string, accepts: (pick: unk
           typeof e.sender !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(e.sender) ||
           !Number.isSafeInteger(e.clock) || e.clock < 1 || e.clock >= Number.MAX_SAFE_INTEGER ||
           !accepts(e.pick)) return null;
-      if (winner && (e.clock < winner.clock || (e.clock === winner.clock && e.sender <= winner.sender))) return null;
+      if (winner && !follows(e,winner)) return null;
       winner = e;
       return e.pick;
     },
