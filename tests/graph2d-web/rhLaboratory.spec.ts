@@ -1,6 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { saveLandscape, reopenLandscape } from "../e2e/helpers/rhLandscapeProject";
 import { createRHProofExplorerReference } from "../../packages/core/src/rhProofExplorerReference";
+
+test("native landscape height survives Chromium page closure", async ({ page, context }) => {
+  await context.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  const id = await saveLandscape(page);
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await reopenLandscape(reopened, id);
+});
 
 async function openLab(page: Page) {
   await page.getByTestId("workspace-nav-graphs").click();
