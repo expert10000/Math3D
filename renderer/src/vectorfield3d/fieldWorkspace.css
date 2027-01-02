@@ -59,3 +59,24 @@
 .scientific-field-explorer .vector-field3d-linked-grid {
   grid-auto-rows: clamp(340px, 50vh, 720px);
 }
+.fex-scientific-tools { position: relative; }
+.fex-scientific-tools > summary { cursor: pointer; }
+.fex-scientific-tools > div { position: absolute; z-index: 20; inset-inline-end: 0;
+  width: min(440px, 88vw); max-height: 48vh; overflow: auto; padding: 8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel, #fff); color: var(--text, #132235);
+  box-shadow: 0 8px 26px #0004; }
+.fex-scientific-tools .fex-analysis { margin: 4px 0; }
+.fex-scientific-map { display: grid; gap: 2px; margin-block: 8px; }
+.fex-scientific-map button { min-width: 0; padding: 2px; overflow-wrap: anywhere; }
+.fex-scientific-map small { display: block; }
+.fex-scalar-dashboard[data-layout="split"], .fex-scalar-dashboard[data-layout="quad"] {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start;
+}
+.scientific-explorer-field-layer { overflow: auto; min-height: 0; }
+.fex-scalar-dashboard .graph2d-scientific-volume { width: auto; height: auto; margin: 0; }
+.fex-volume-layer { min-width: 0; padding: 6px; }
+@media (max-width: 960px) {
+  .fex-scalar-dashboard[data-layout="split"], .fex-scalar-dashboard[data-layout="quad"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

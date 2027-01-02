@@ -3,6 +3,76 @@ import { readFile } from "node:fs/promises";
 import { saveLandscape, reopenLandscape } from "../e2e/helpers/rhLandscapeProject";
 import { createRHProofExplorerReference } from "../../packages/core/src/rhProofExplorerReference";
 
+test("RH experiments publish a reproducible notebook and navigate read-only dependencies", async ({page}, info) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-complex_analysis").click();
+  await page.getByRole("button",{name:"RH Laboratory",exact:true}).click();
+  const lab = page.getByRole("region",{name:"RH Laboratory workspace"});
+  const click = (name:string) => lab.getByRole("button",{name,exact:true}).click();
+  await click("Evidence");
+  await expect(lab.getByRole("button",{name:"Evaluate selected ζ probe"})).toBeDisabled();
+  await click("Draw integration path");
+  const canvas = lab.getByRole("img", {name:/Complex domain grid/});
+  for (const point of [{x:40,y:40},{x:120,y:40},{x:100,y:100}]) await canvas.click({position:point});
+  await click("Close and save path");
+  const inspector = lab.getByRole("region",{name:"RH Contour Inspector"});
+  await expect(inspector.getByText(/1 paths · 3 segments/)).toBeVisible();
+  await click("1/z on the square");
+  await click("Estimate winding");
+  await click("Estimate contour integral");
+  await expect(inspector.getByText(/Predicted imaginary component from sampled winding 6\.283/)).toBeVisible();
+  await click("1/z on square excluding the pole");
+  await click("Estimate winding");
+  const winding = inspector.getByText(/^Sampled turns:/);
+  await expect(winding).toBeVisible();
+  expect(Number((await winding.innerText()).match(/^Sampled turns: (.+?)\. Largest/)?.[1])).toBeCloseTo(0, 10);
+  await click("Experiments");
+  await expect(lab.getByRole("figure",{name:"Hardy Z and Gram blocks"})).toBeVisible();
+  await lab.getByRole("combobox",{name:"Experiment",exact:true}).selectOption("Explicit formula");
+  const notebook = page.waitForEvent("download");
+  await click("Export research notebook");
+  const notebookPath = info.outputPath("explicit-formula.ipynb");
+  await (await notebook).saveAs(notebookPath);
+  const data = JSON.parse(await readFile(notebookPath, "utf8"));
+  expect(data.nbformat).toBe(4);
+  expect(data.cells[1].source.join("")).toContain("Truncated");
+  const figure = page.waitForEvent("download");
+  await click("Export vector figure");
+  const figurePath = info.outputPath("explicit-formula.svg");
+  await (await figure).saveAs(figurePath);
+  expect(await readFile(figurePath, "utf8")).toContain("<title>Explicit formula</title>");
+  await lab.getByRole("combobox",{name:"Experiment",exact:true}).scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath("rh-experiments.png")});
+  await click("Research Library");
+  const make = (chapterId:string) => createRHProofExplorerReference({
+    repository:"example/rh-theory",revision:"a".repeat(40),volume:"I",chapterId,
+    leanSource:{path:"Lean/Source.lean",sha256:"b".repeat(64)},
+    chapterCertificate:{path:"receipts/Source.json",sha256:"c".repeat(64)},
+  });
+  const a = make("A01"), b = make("A02");
+  await lab.getByLabel("Open theory snapshot").setInputFiles({
+    name:"theory.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({
+      format:"math3d.rh-theory-snapshot",version:1,entries:[
+        {reference:b,prerequisites:[a.checksum]},{reference:a,prerequisites:[]},
+      ],
+    })),
+  });
+  const theory = lab.getByRole("region",{name:"RH Theory Study navigation"});
+  await theory.getByRole("button",{name:"A01",exact:true}).click();
+  await expect(theory.getByRole("combobox",{name:"Chapter or declaration"})).toHaveValue(a.checksum);
+  await theory.getByRole("button",{name:"Bind declaration to experiment"}).click();
+  await expect(lab.getByRole("region",{name:"Imported research chapters"})).toContainText("A01");
+  await expect(theory.getByText("NOT_RUN",{exact:true})).toBeVisible();
+  await theory.getByRole("combobox",{name:"Prepared experiment"}).selectOption("xi-pair");
+  await theory.getByRole("button",{name:"Open experiment with source pin"}).click();
+  await expect(lab.getByRole("heading",{name:"Functional equation and ξ"})).toBeVisible();
+  await expect(lab.locator(".rhw-readout")).toContainText("2/5");
+  await click("Research Library");
+  await expect(theory.getByRole("link",{name:"Pinned Lean source"})).toHaveAttribute("href", /example\/rh-theory\/blob\//);
+  await expect(theory.getByText("NOT_RUN",{exact:true})).toBeVisible();
+});
+
 test("native landscape height survives Chromium page closure", async ({ page, context }, info) => {
   await context.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
   await page.goto("/");

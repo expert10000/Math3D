@@ -15,6 +15,7 @@ import { registerWolframTorusIpc } from "./main/ipc/wolframTorusIpc";
 import { quantumSceneLaunchDirectory, registerQuantumSceneIpc } from "./main/ipc/quantumSceneIpc";
 import { quantumStudyLaunchArguments } from "./main/quantumScene/studyHandoff";
 import { registerScientificSceneIpc } from "./main/ipc/scientificSceneIpc";
+import { registerRHProviderIpc } from "./main/ipc/rhProviderIpc";
 import { registerWorkspaceFileIpc } from "./main/ipc/workspaceFileIpc";
 import { registerGraphReportPdfIpc } from "./main/ipc/graphReportPdfIpc";
 import { registerProjectThumbnailIpc } from "./main/ipc/projectThumbnailIpc";
@@ -1074,6 +1075,7 @@ app.whenReady().then(async () => {
   }
   registerQuantumSceneIpc(launchQuantumScene, launchQuantumSceneError, launchQuantumStudy);
   registerScientificSceneIpc();
+  registerRHProviderIpc();
   registerWorkspaceFileIpc();
   registerGraphReportPdfIpc();
   registerProjectThumbnailIpc();

@@ -26,6 +26,7 @@ const config = {
     "py/**/*",
   ],
   extraResources: [
+    { from: "scripts", to: "scripts", filter: ["rh-precision-probe.py", "rh-rectangle-evidence.py"] },
     { from: "services/math-execution", to: "services/math-execution", filter: ["*.py", "!test*"] },
     {
       from: "LICENSE",

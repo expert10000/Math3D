@@ -14,15 +14,24 @@ type Props = {
   external?: RHCandidateSource;
   pickExternal?: (re: string, im: string) => void;
   changePhaseContour?: (degrees: number | undefined) => void;
+  discrepancies?: readonly (number | null)[] | null;
+  discrepancyToggle?: string;
+  changeContour?: (value: RHContour) => void;
 };
 
-export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal, changePhaseContour }: Props) {
+export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, contour, external, pickExternal,
+  changePhaseContour, discrepancies, discrepancyToggle = "Show budget discrepancy map", changeContour }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [localLevel, setLocalLevel] = useState("");
+  const [compare, setCompare] = useState(false);
+  const [path, setPath] = useState<Complex[] | null>(null);
+  const differences = compare ? discrepancies : undefined;
+  const peak = useMemo(() => differences?.reduce<number>((max, v) => Math.max(max, v ?? 0), 0) ?? 0, [differences]);
   const phaseLevel = changePhaseContour ? String(settings.phaseContour ?? "") : localLevel;
   const phasePath = useMemo(() => phaseLevel && settings.mode === "phase"
     ? rhPhaseContours(grid, Number(phaseLevel) * Math.PI / 180) : "", [grid, phaseLevel, settings.mode]);
   const { size, minRe, maxRe, minIm, maxIm } = grid.region;
+  const overlayScale = Math.min(1, size / 33);
   const column = (re: number) => (re - minRe) / (maxRe - minRe) * (size - 1);
   const row = (im: number) => (maxIm - im) / (maxIm - minIm) * (size - 1);
   useEffect(() => {
@@ -32,7 +41,13 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
     for (const cell of grid.cells) {
       const sample = cell.sample;
       let r = 80, g = 82, b = 91;
-      if (sample.status === "ok") {
+      if (differences) {
+        const difference = differences[cell.index];
+        if (difference !== null) {
+          const light = peak === 0 ? 0 : (difference / peak) ** .25;
+          [r,g,b] = [20 + 235 * light, 28 + 170 * light, 70 + 15 * light];
+        }
+      } else if (sample.status === "ok") {
         if (settings.mode === "phase") {
           const color = sample.modulus <= 1e-12 ? { r: .65, g: .65, b: .65 } : complexMapPhaseColor(sample.value, true);
           [r, g, b] = [color.r * 255, color.g * 255, color.b * 255];
@@ -50,15 +65,29 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
       bitmap.data.set([r, g, b, 255], cell.index * 4);
     }
     ctx.putImageData(bitmap, 0, 0);
-  }, [grid, settings.mode, size]);
+  }, [grid, settings.mode, size, differences, peak]);
   function navigate(x: number, y: number) {
     const clipped = (n: number) => Math.min(size - 1, Math.max(0, Math.round(n)));
-    pick(grid.cells[clipped(y) * size + clipped(x)].coordinate);
+    const coordinate = grid.cells[clipped(y) * size + clipped(x)].coordinate;
+    if (path) {
+      if (path.length < 128 && Math.abs(coordinate.re) <= 400 && Math.abs(coordinate.im) <= 400)
+        setPath([...path, coordinate]);
+    } else pick(coordinate);
   }
   const x = column(point.re), y = row(point.im);
   const details = grid.refined?.map(cell => ({ cell, deviation: rhMidpointDeviation(grid, cell) })) ?? [];
   return <figure className="rh-domain">
     <figcaption>{strip ? "Critical-strip domain" : "Complex input domain"} · {size} × {size} · {grid.masked} masked</figcaption>
+    {discrepancies && <label><input type="checkbox" checked={compare} onChange={event => setCompare(event.target.checked)} />
+      {discrepancyToggle}</label>}
+    {differences && <small>Observed |Δf|, from 0 to {readout(peak, 8)}. Gray means unavailable. Colors use fourth-root scaling.</small>}
+    {changeContour && (path ? <div>
+      <small>Pick grid vertices in order · {path.length}/128</small>
+      <button disabled={!path.length} onClick={() => setPath(path.slice(0, -1))}>Undo vertex</button>
+      <button disabled={path.length < 2} onClick={() => { changeContour({ source: grid.source, loops: [path] }); setPath(null); }}>Save open path</button>
+      <button disabled={path.length < 3} onClick={() => { changeContour({ source: grid.source, loops: [[...path, path[0]]] }); setPath(null); }}>Close and save path</button>
+      <button onClick={() => setPath(null)}>Cancel path</button>
+    </div> : <button onClick={() => setPath([])}>Draw integration path</button>)}
     {settings.mode === "phase" && <label>Sampled phase contour <select value={phaseLevel}
       onChange={event => changePhaseContour ? changePhaseContour(event.target.value === "" ? undefined : Number(event.target.value))
         : setLocalLevel(event.target.value)}><option value="">Off</option>
@@ -78,10 +107,12 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
           navigate(x + delta[0], y + delta[1]);
         }} />
       <svg viewBox={`-0.5 -0.5 ${size} ${size}`} preserveAspectRatio="none" aria-hidden="true">
-        {phasePath && <path d={phasePath} fill="none" stroke="white" strokeWidth=".2" />}
+        {phasePath && !differences && <path d={phasePath} fill="none" stroke="white" strokeWidth={.2 * overlayScale} />}
+        {path && <polyline points={path.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
+          fill="none" stroke="#f8fafc" strokeWidth=".4" />}
         {settings.overlays && strip && [0, .5, 1].filter(re => re >= minRe && re <= maxRe).map(re =>
           <path key={re} d={`M${column(re)},0V${size - 1}`} stroke="white" opacity={re === .5 ? 1 : .65}
-            strokeWidth={re === .5 ? .32 : .15} />)}
+            strokeWidth={(re === .5 ? .32 : .15) * overlayScale} />)}
         {contour?.loops.map((loop, index) => <polyline key={index}
           points={loop.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
           fill="none" stroke="#fbbf24" strokeWidth=".2" />)}
@@ -104,16 +135,16 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
             onClick={() => pickExternal?.(candidate.re, candidate.im)}><title>{candidate.id}</title></path>;
         })}
         {settings.slice === "vertical"
-          ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />
-          : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth=".2" />}
+          ? x >= 0 && x <= size - 1 && <path d={`M${x},0V${size - 1}`} stroke="white" opacity=".8" strokeWidth={.2 * overlayScale} />
+          : y >= 0 && y <= size - 1 && <path d={`M0,${y}H${size - 1}`} stroke="white" opacity=".8" strokeWidth={.2 * overlayScale} />}
         {x >= 0 && x <= size - 1 && y >= 0 && y <= size - 1 &&
           <circle cx={x} cy={y} r={size / 55} fill="none" stroke="white" strokeWidth={size / 130} />}
       </svg>
     </div>
     <small>Re [{readout(minRe)}, {readout(maxRe)}] · Im [{readout(minIm)}, {readout(maxIm)}]</small>
-    <small>{settings.mode === "phase"
+    {!differences && <small>{settings.mode === "phase"
       ? "Phase hue runs from red at 0 to cyan at ±π. Brightness bands mark log magnitude. Gray marks tiny values or masked cells."
-      : "Blue indicates negative values, red positive values, and gray unavailable samples."} White marks sampled poles and dark cells mark sampled cuts.</small>
+      : "Blue indicates negative values, red positive values, and gray unavailable samples."} White marks sampled poles and dark cells mark sampled cuts.</small>}
     {details.length > 0 && <small>Dots show sampled midpoints. Larger amber dots indicate larger observed differences from bilinear interpolation.
       Dark dots have a masked sample or corner. {grid.unresolvedRefinements ?? 0} flagged cells exceeded the refinement budget.</small>}
     {!!candidates?.length && <small>Yellow markers are numerical Hardy Z candidates on Re(s) = ½.</small>}

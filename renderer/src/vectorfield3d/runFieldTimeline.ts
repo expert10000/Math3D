@@ -9,7 +9,10 @@ export function runFieldTimeline(timeline: Parameters<typeof timelineRows>, sign
 
 export function runScientificReduction<T>(request: {timeline: Parameters<typeof timelineRows>} |
   {differenceSurface: import("./fieldDifferenceSurface").DifferenceSurfaceInput} |
-  {integral: import("./bundleIntegralReport").BundleIntegralRequest}, signal: AbortSignal): Promise<T> {
+  {integral: import("./bundleIntegralReport").BundleIntegralRequest} |
+  {multipleSurfaces: import("./fieldMultipleSurfaces").FieldMultipleSurfacesInput} |
+  {vortexCandidates: Parameters<typeof import("./fieldVortexCores").extractFieldVortexCandidates>} |
+  {ensemble: Parameters<typeof import("./fieldEnsemble").calculateFieldEnsemble>}, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(signal.reason); return; }
     const worker = new Worker(new URL("./isosurfaceWorker.ts", import.meta.url), { type: "module" });

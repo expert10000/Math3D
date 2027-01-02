@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { RHProviderBridge, RHProviderRequest } from "./shared/rhProviderContract";
 import type { VolumeStreamApi, VolumeStreamScanProgress } from "./shared/volumeStreaming";
 import type { QuantumSceneOpenResponse, QuantumSceneRelinkResponse } from "./main/quantumScene/ipcContract";
 import type { FieldSample, FieldSampleRequest, FieldSlice, FieldSliceRequest } from "./main/quantumScene/fieldSlice";
@@ -448,6 +449,11 @@ export type SageRunRequest = {
 
 export type ComputeEngineId = "sage" | "octave";
 export type ComputeEngineAction = "install" | "start" | "stop" | "update" | "logs" | "reset";
+
+contextBridge.exposeInMainWorld("rhProvider", Object.freeze({
+  run: (request: RHProviderRequest) => ipcRenderer.invoke("rh-provider:run", request),
+  cancel: () => ipcRenderer.invoke("rh-provider:cancel"),
+} satisfies RHProviderBridge));
 
 contextBridge.exposeInMainWorld("surfacePresets", {
   list: (kind: PresetKind): Promise<SurfacePresetRecord[]> =>

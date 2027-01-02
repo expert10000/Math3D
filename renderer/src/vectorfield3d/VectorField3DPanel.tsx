@@ -117,6 +117,14 @@ import "./fieldWorkspace.css";
 import { FieldPanelTools, useFieldPanels } from "./FieldWorkspaceTools";
 import { fieldWorkspacePresentation, stageFieldProbe, type FieldWorkspaceMode } from "./fieldJourneyAdapter";
 import { FieldStudyPicker, FieldStudyReadout } from "./FieldStudyControls";
+import { FieldAdvancedControls, useFieldSurfaceSet } from "./FieldAdvancedControls";
+import { FieldMeasurementTools } from "./FieldMeasurementTools";
+import { FieldEnsembleControls } from "./FieldEnsembleControls";
+import { FieldVortexControls, type VortexDisplay } from "./FieldVortexControls";
+import { FieldVtkControls } from "./FieldVtkControls";
+import type { FieldPointOverlay } from "./FieldFtleMap";
+import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
+import { defaultFieldAdvancedDisplay, type FieldAdvancedDisplay } from "@math3d/core";
 
 const storageKey = "math3d.vector-field3d.document.v1";
 const tileTransferBuffers = (tiles: readonly VectorField3DVerifiedTile[]): ArrayBuffer[] => {
@@ -449,6 +457,22 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       entry.sceneFingerprint === document.source.field.references[0].sceneFingerprint &&
       entry.datasetId === document.source.field.references[0].datasetId);
   const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
+  const advancedDisplay = workspace.advancedDisplay ?? defaultFieldAdvancedDisplay;
+  const [ftlePoints, setFtlePoints] = useState<readonly FieldPointOverlay[]>([]);
+  const [vortex, setVortex] = useState<VortexDisplay | null>(null);
+  const [ensemblePoints, setEnsemblePoints] = useState<readonly FieldPointOverlay[]>([]);
+  useEffect(() => {
+    setFtlePoints([]); setVortex(null); setEnsemblePoints([]);
+    const clear = () => { setFtlePoints([]); setVortex(null); setEnsemblePoints([]); };
+    window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
+    return () => window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT, clear);
+  }, [document.identity.structuralHash, document.identity.revision]);
+  const surfaceSet = useFieldSurfaceSet(document, workspace, advancedDisplay, project);
+  const changeAdvancedDisplay = (patch: Partial<FieldAdvancedDisplay>) => setDocument(current => {
+    const view = current.workspace ?? defaultVectorField3DWorkspace(current.source);
+    return reviseVectorField3DWorkspace(current, { ...view,
+      advancedDisplay: { ...(view.advancedDisplay ?? defaultFieldAdvancedDisplay), ...patch } });
+  });
   const panelTools = useFieldPanels();
   const [modeChoice, setModeChoice] = useState<{ host: typeof journeyMode; mode: FieldWorkspaceMode }>();
   const mode = modeChoice?.host === journeyMode ? modeChoice.mode : journeyMode === "split" ? "full" : journeyMode;
@@ -2194,12 +2218,28 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           onSelectComparisonSource?.(next, currentDocument());
         } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
       }} />}
+    {!fieldLayer && <details className="fex-scientific-tools"><summary>Scientific tools</summary>
+      <div>
+        <FieldAdvancedControls key={document.identity.id} display={advancedDisplay} view={workspace}
+          change={changeAdvancedDisplay} extraction={surfaceSet} unit={document.source.field.kind === "scientific-bundle" ?
+            document.source.field.componentUnits[0] : document.source.field.components[0].unit} />
+        <FieldVortexControls document={document} clip={workspace.clipBounds}
+          show={setVortex} pick={point => void selectProbe(point)} />
+        <FieldMeasurementTools document={document} probe={workspace.probe} points={advancedDisplay.measurementPoints}
+          change={measurementPoints => changeAdvancedDisplay({ measurementPoints })} />
+        {project && <FieldEnsembleControls project={project} document={document}
+          axis={normalAxis ?? 2} coordinate={workspace.sliceCoordinates[normalAxis ?? 2]}
+          savedRuns={advancedDisplay.ensemble} saveRuns={ensemble => changeAdvancedDisplay({ ensemble })}
+          onPick={point => void selectProbe(point)} onShow3d={setEnsemblePoints} />}
+        <FieldVtkControls document={document} project={project} />
+      </div>
+    </details>}
     <button type="button" disabled={busy} onClick={() =>
       setLayout(workspace.layout === "viewer-focus" ? "three-pane" : "viewer-focus")}>{
         workspace.layout === "viewer-focus" ? "Show three panes" : "Focus viewer"}</button>
-    {" "}<button type="button" disabled={busy || !!fieldLayer} aria-pressed={!comparing && workspace.layout === "split"}
+    {" "}<button type="button" disabled={busy} aria-pressed={!comparing && workspace.layout === "split"}
       onClick={() => setLayout("split")}>Split views</button>
-    {" "}<button type="button" disabled={busy || !!fieldLayer} aria-pressed={!comparing && workspace.layout === "quad"}
+    {" "}<button type="button" disabled={busy} aria-pressed={!comparing && workspace.layout === "quad"}
       onClick={() => setLayout("quad")}>Quad views</button>
     {workspace.layout === "quad" && !comparing && !fieldLayer &&
       <button type="button" aria-pressed={!!workspace.explorer?.linkSliceCameras}
@@ -2221,7 +2261,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         equilibriaButtonRef.current?.focus({ preventScroll: true });
       });
     }}>Equilibria</button>
-    {" "}<button type="button" disabled={busy || lineBusy || !!fieldLayer || !project} onClick={save}>Save field to Project</button>
+    {" "}<button type="button" disabled={busy || lineBusy || !project} onClick={save}>Save field to Project</button>
     {" "}<button type="button" disabled={busy || lineBusy || !onPinBaseline || !!fieldLayer || !project}
       onClick={() => { try {
         const current = currentDocument();
@@ -3063,6 +3103,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         onSaveStreakline={onSaveTemporalStreakline}
         onSaveSpectrum={onSaveTemporalSpectrum}
         onSaveFtLeField={onSaveTemporalFtLeField}
+        onPickFtle={point => void selectProbe(point)}
+        onShowFtle={setFtlePoints}
         onSaveSurfaceEvents={onSaveTemporalSurfaceEvents}
         onSaveSurfaceLinkage={onSaveTemporalSurfaceLinkage}
         onSaveSurfaceTransport={onSaveTemporalSurfaceTransport}
@@ -3237,6 +3279,13 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         linkedProbe={linkedProbe} linkedRegion={workspace.overlayRegion}
         vectorAxes={document.source.axes} linkedVectorReady={linkedVectorReady}
         linkedVectorStatus={linkedVectorStatus}
+        display={advancedDisplay} changeDisplay={changeAdvancedDisplay}
+        layout={workspace.layout}
+        onProbe={probe => {
+          onLinkedProbeChange?.(probe);
+          setDocument(current => reviseVectorField3DWorkspace(current,
+            { ...(current.workspace ?? defaultVectorField3DWorkspace(current.source)), linkedProbe: probe }));
+        }}
         onOpenDetails={() => onOpenFieldDetails?.()} /> : <>
       {error && <div role="alert" className="scientific-field-explorer-viewer-error"
         data-testid="vector-field3d-viewer-error">{error}</div>}
@@ -3258,6 +3307,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           { comparisonVisible: false }))} /> : multiView ? <div className={`vector-field3d-linked-grid vector-field3d-linked-grid-${workspace.layout}`}>
         <div className="vector-field3d-linked-cell">{artifact ?
           <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
+            surfaces={surfaceSet.surfaces} vortexTraces={vortex?.traces}
+            scientificPoints={[...ftlePoints, ...(vortex?.points ?? []), ...ensemblePoints,
+              ...(equilibriumSearch?.candidates.map(c => ({ position: c.position, color: "#bca4fe" })) ?? [])]}
             trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
               equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}
             particle={particle} project={project} onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}
@@ -3388,6 +3440,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         <div role="status" className="scientific-field-explorer-empty">Choose a physical coordinate and preview this slice.
           Saved scientific bundles are reverified before values appear.</div> :
         artifact ? <VectorField3DArrowView document={document} artifact={artifact} isosurface={differenceSurface ?? derivedPreview ?? isosurface}
+          surfaces={surfaceSet.surfaces} vortexTraces={vortex?.traces}
+          scientificPoints={[...ftlePoints, ...(vortex?.points ?? []), ...ensemblePoints,
+            ...(equilibriumSearch?.candidates.map(c => ({ position: c.position, color: "#bca4fe" })) ?? [])]}
           trajectories={visibleTrajectories} probe={selectedEquilibrium !== null ?
             equilibriumSearch?.candidates[selectedEquilibrium]?.position ?? workspace.probe : workspace.probe}
           particle={particle} project={project} onCameraStateChange={setCameraState} seedPlane={seedPlacement3DPlane}

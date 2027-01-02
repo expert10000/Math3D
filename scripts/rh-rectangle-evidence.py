@@ -1,5 +1,6 @@
 """Reproduce bounded zeta counts from certified contour image boxes."""
 import argparse
+from decimal import Decimal, localcontext
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -107,6 +108,36 @@ def certify(bounds, bits=128, max_depth=14, max_boxes=20000):
                 "winding": index, "poles": poles, "zerosWithMultiplicity": zeros}
 
 
+def refine(bounds, bits, steps):
+    root = certify(bounds, bits)
+    if not steps:
+        return root
+    active = root
+    reason = "The initial rectangle must contain exactly one zero with multiplicity."
+    for _ in range(steps if root["zerosWithMultiplicity"] == 1 else 0):
+        bounds = active["bounds"]
+        axis = 0 if rational(bounds[1]) - rational(bounds[0]) >= rational(bounds[3]) - rational(bounds[2]) else 2
+        with localcontext() as decimal_context:
+            decimal_context.prec = 100
+            midpoint = format((Decimal(bounds[axis]) + Decimal(bounds[axis + 1])) / 2, "f")
+        if len(midpoint) > 40:
+            reason = "The next exact midpoint exceeds the decimal input budget."
+            break
+        a, b = list(bounds), list(bounds)
+        a[axis + 1] = b[axis] = midpoint
+        try:
+            halves = [certify(child, bits, max_depth=10, max_boxes=2000) for child in (a, b)]
+        except (CoverageUnresolved, ValueError) as error:
+            reason = str(error)
+            break
+        if sorted(child["zerosWithMultiplicity"] for child in halves) != [0, 1]:
+            reason = "The child counts did not identify a unique enclosing half."
+            break
+        active = next(child for child in halves if child["zerosWithMultiplicity"] == 1)
+        reason = "Refinement budget reached."
+    return {**root, "isolation": {"lastVerified": active, "reason": reason}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -114,6 +145,7 @@ def main():
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--bounds", nargs=4, metavar=("MIN_RE", "MAX_RE", "MIN_IM", "MAX_IM"))
     parser.add_argument("--bits", type=int, choices=(96, 128, 192, 256), default=128)
+    parser.add_argument("--refine", type=int, choices=range(7), default=0)
     args = parser.parse_args()
     if args.bounds:
         envelope = {"bounds": args.bounds, "bits": args.bits}
@@ -121,14 +153,14 @@ def main():
             print(json.dumps({**envelope, "status": "inconclusive", "reason": "Pinned Python-FLINT provider unavailable"}))
             sys.exit(2)
         try:
-            receipt = certify(args.bounds, args.bits)
+            receipt = refine(args.bounds, args.bits, args.refine)
         except CoverageUnresolved as error:
             print(json.dumps({**envelope, "status": "inconclusive", "reason": str(error)}))
             sys.exit(2)
         except ValueError as error:
             print(json.dumps({**envelope, "status": "failure", "reason": str(error)}))
             sys.exit(1)
-        print(json.dumps({**receipt, "status": "success"}, indent=2))
+        print(json.dumps({**receipt, "status": "success", "provider": "Python-FLINT 0.8.0 / FLINT 3.3.1"}, indent=2))
         return
     if flint is None or (flint.__version__, flint.__FLINT_VERSION__) != ("0.8.0", "3.3.1"):
         parser.error("Use Python-FLINT 0.8.0 / FLINT 3.3.1.")

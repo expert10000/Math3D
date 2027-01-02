@@ -1,16 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createScientificDatasetLink, deriveVerifiedScientificScalarVolume,
   inspectGraph2DFieldReference, parseScientificSceneManifest,
   scientificScalarDerivationLabel, scientificScalarDerivationUnit,
   verifyGraph2DScientificVolume,
   type Graph2DScientificVolume, type ScientificCoordinateSystem,
   type ScientificFieldDocument, type ScientificFieldTransfer,
-  type VectorField3DAxis, type VectorField3DOverlayRegion } from "@math3d/core";
+  type FieldAdvancedDisplay, type VectorField3DAxis, type VectorField3DOverlayRegion,
+  type VectorField3DWorkspace } from "@math3d/core";
 import { ScientificFieldVolume } from "../graph2d/ScientificFieldVolume";
 import { linkedFieldPointStatus, sampleLinkedFieldVolume,
   type LinkedExplorerProbe } from "./linkedFieldProbe";
 import { sampleLinkedFieldRegion } from "./linkedFieldRegion";
 import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
+import { FieldRayVolume } from "./FieldRayVolume";
+import { ScientificFieldTransferControls } from "../graph2d/ScientificFieldTransferControls";
+import { scientificFieldRange } from "../graph2d/scientificFieldTransfer";
+import { FieldVolumeSliceFallback } from "./FieldVolumeSliceFallback";
+
+function VerifiedVolumeView({ volume, coordinate, label, unit, transfer, onApplyTransfer,
+  display, change, clipCompatible, probe, scientificDocument }: Parameters<typeof ScientificFieldVolume>[0] & {
+  display: FieldAdvancedDisplay; change: (patch: Partial<FieldAdvancedDisplay>) => void;
+  clipCompatible: boolean;
+  probe?: LinkedExplorerProbe["point"];
+  scientificDocument: ScientificFieldDocument;
+}) {
+  const range = useMemo(() => scientificFieldRange(volume.values, transfer), [volume, transfer]);
+  return <section className="fex-volume-layer">
+    <FieldRayVolume volume={volume} coordinate={coordinate} label={label} unit={unit} range={[range.min, range.max]}
+      scientificDocument={scientificDocument}
+      display={display} change={change} clipCompatible={clipCompatible} probe={probe} fallback={<ScientificFieldVolume volume={volume}
+        coordinate={coordinate} label={label} unit={unit} transfer={transfer} onApplyTransfer={onApplyTransfer} />} />
+    {display.volumeMode === "ray" && <ScientificFieldTransferControls range={range} transfer={transfer}
+      unit={unit} onApply={onApplyTransfer} rangeLabel="Ray volume transfer range" />}
+    <small>Verified sample {volume.sampleSha256} · source resource {volume.resourceSha256}</small>
+  </section>;
+}
 
 export function verifyFieldLayerVolume(reference: ScientificFieldDocument["source"]["reference"],
   manifest: string, fingerprint: string, volume: Graph2DScientificVolume) {
@@ -25,12 +49,15 @@ type VerifiedLayer = Readonly<{ generation: string; coordinate: ScientificCoordi
 
 /** Render only fresh, independently verified transfers in the shared Explorer viewer. */
 export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedProbe,
-  linkedRegion, vectorAxes, linkedVectorReady, linkedVectorStatus }: {
+  linkedRegion, vectorAxes, linkedVectorReady, linkedVectorStatus, display, changeDisplay, layout, onProbe }: {
   document: ScientificFieldDocument; onOpenDetails: () => void;
   linkedProbe: LinkedExplorerProbe | null;
   linkedRegion: VectorField3DOverlayRegion | null;
   vectorAxes: readonly [VectorField3DAxis, VectorField3DAxis, VectorField3DAxis];
   linkedVectorReady: boolean; linkedVectorStatus: string;
+  display: FieldAdvancedDisplay; changeDisplay: (patch: Partial<FieldAdvancedDisplay>) => void;
+  layout: VectorField3DWorkspace["layout"];
+  onProbe: (probe: LinkedExplorerProbe) => void;
 }) {
   const generation = JSON.stringify(document.identity);
   const [delivery, setLayer] = useState<VerifiedLayer | null>(null);
@@ -157,9 +184,21 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
           linkedVectorStatus.startsWith("Vector source withheld") ? "alert" : "status"}>
           Region withheld: {regionError || (!linkedVectorReady && linkedVectorStatus) || status}</p>}
     </section>}
-    {layer && <div className="scientific-explorer-field-volumes">{layer.volumes.map(volume =>
-      <ScientificFieldVolume key={`${volume.component}:${volume.sampleSha256}`} volume={volume}
+    {layer && <div className="scientific-explorer-field-volumes" data-scalar-layout={layout}>{layer.volumes.map(volume =>
+      <div key={volume.component} className="fex-scalar-dashboard" data-layout={layout}>
+      <VerifiedVolumeView key={`${volume.component}:${volume.sampleSha256}`} volume={volume}
+        scientificDocument={document}
         coordinate={layer.coordinate} label={`${layer.label} ${volume.component}`}
-        unit={layer.unit} transfer={transfer} onApplyTransfer={setTransfer} />)}</div>}
+        unit={layer.unit} transfer={transfer} onApplyTransfer={setTransfer}
+        display={display} change={changeDisplay} probe={probeState === "inside" ? linkedProbe?.point : undefined}
+        clipCompatible={layer.coordinate.axes.every((axis, i) => axis.unit === vectorAxes[i]?.unit)} />
+      {(layout === "quad" ? [2, 1, 0] as const : layout === "split" ? [2] as const : []).map(normal => {
+        const range = scientificFieldRange(volume.values, transfer);
+        return <FieldVolumeSliceFallback key={normal} volume={volume} coordinate={layer.coordinate}
+          label={volume.component} unit={layer.unit} range={[range.min, range.max]} normal={normal}
+          picked={probeState === "inside" ? linkedProbe?.point : undefined} onProbe={point =>
+            onProbe({ point, units: layer.coordinate.axes.map(a => a.unit) as [string, string, string] })} />;
+      })}
+      </div>)}</div>}
   </section>;
 }

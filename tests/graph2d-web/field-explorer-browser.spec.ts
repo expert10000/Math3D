@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { browserScientificBundle } from "../fixtures/graph-field/browserScientificBundle";
@@ -125,4 +125,26 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
     await tools.getByRole("button", { name: "Open study field" }).click();
     await expect(reference.getByRole("row", { name: new RegExp(quantity) }).getByRole("cell")).toHaveText(reading);
   }
+  const studies = tools.getByLabel("Scientific field study");
+  if (!await studies.isVisible()) await tools.getByText("Scientific studies", { exact: true }).click();
+  await studies.selectOption("gaussian-vortex-core");
+  await tools.getByRole("button", { name: "Open study field" }).click();
+  await expect(reference.getByRole("heading")).toHaveText("Gaussian vortex core");
+  const analysis = explorer.locator(".fex-scientific-tools");
+  await analysis.getByText("Scientific tools", { exact: true }).click();
+  await analysis.getByText("Vortex core scan", { exact: true }).click();
+  const scan = analysis.getByText("Vortex core scan", { exact: true }).locator("..");
+  await scan.getByLabel("Samples per scan axis").selectOption("5");
+  await scan.getByRole("button", { name: "Extract vortex core candidates" }).click();
+  await expect(scan.getByRole("status")).toContainText("5 core candidates · 1 core traces");
+  const download = page.waitForEvent("download");
+  await scan.getByRole("button", { name: "Export core scan" }).click();
+  const report = JSON.parse(await readFile((await (await download).path())!, "utf8"));
+  expect(report.traces).toEqual([[0, 1, 2, 3, 4]]);
+  expect(report.candidates.map((item: { position: number[] }) => item.position)).toEqual(
+    [-4, -2, 0, 2, 4].map(z => [0, 0, z]));
+  await scan.getByLabel("Minimum Q contrast").fill("2");
+  await scan.getByLabel("Minimum Q contrast").press("Tab");
+  await scan.getByRole("button", { name: "Extract vortex core candidates" }).click();
+  await expect(scan.getByRole("status")).toContainText("0 core candidates · 0 core traces");
 });

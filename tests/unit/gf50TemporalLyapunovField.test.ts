@@ -40,6 +40,16 @@ const recipe = { normalAxis: 2 as const, coordinate: 0, resolution: 2,
   method: "fixed-rk4-cauchy-green" as const };
 
 describe("GF-50 finite-time Lyapunov field", () => {
+  it("uses the physical terminal frame as the origin of backward deformation", async () => {
+    const { project, temporal } = fixture(false, "m/s", ["0.4*x", "-0.2*y", "0"]);
+    const forward = await computeTemporalLyapunovField(project, temporal, recipe);
+    const backward = await computeTemporalLyapunovField(project, temporal, { ...recipe, direction: "backward" });
+    expect(forward.status).toBe("ready");
+    expect(backward.status).toBe("ready");
+    for (const cell of forward.cells) expect(cell.estimate).toBeCloseTo(.4, 7);
+    for (const cell of backward.cells) expect(cell.estimate).toBeCloseTo(.2, 7);
+    expect(forward.publication?.resultId).not.toEqual(backward.publication?.resultId);
+  });
   it("measures analytic expansion, records uncertainty, and withholds changed frames after reopen", async () => {
     const { project, temporal, b } = fixture();
     const progress: number[] = [];

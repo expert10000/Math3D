@@ -169,6 +169,21 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     // Finish with the second imported run as A: recovery must not choose the original A.
     await comparison.getByLabel("Dataset A", { exact: true }).selectOption(b.expected.id);
     comparison = field.getByTestId("gf18-field-comparison");
+    if (format === "zip" && offset === .5) {
+      const tools = field.locator(".fex-scientific-tools");
+      await tools.getByText("Scientific tools", { exact: true }).click();
+      await tools.getByText("Multi-run dashboard", { exact: true }).click();
+      const dashboard = tools.getByText("Multi-run dashboard", { exact: true }).locator("..");
+      await dashboard.getByRole("checkbox", { name: "Run A", exact: true }).check();
+      await dashboard.getByRole("button", { name: "Compare ensemble" }).click();
+      await expect(dashboard.getByRole("status")).toContainText("256/256 complete samples");
+      const exported = page.waitForEvent("download");
+      await dashboard.getByRole("button", { name: "Export ensemble report" }).click();
+      const report = JSON.parse(await readFile((await (await exported).path())!, "utf8"));
+      expect(report.runs[1].identity).toEqual(a.expected);
+      expect(report.runs[1].rmsVectorDifferenceFromFirst).toBeCloseTo(.5, 10);
+      await tools.getByText("Scientific tools", { exact: true }).click();
+    }
     await comparison.getByLabel("Second saved field").selectOption(a.expected.id);
     await comparison.getByRole("button", { name: "Show linked A/B views", exact: true }).click();
     const pair = field.getByRole("region", { name: "Linked A/B field views" });
