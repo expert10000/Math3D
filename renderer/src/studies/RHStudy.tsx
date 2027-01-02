@@ -25,6 +25,7 @@ import { RHAdvancedPanels } from "./RHAdvancedPanels";
 import { RHLiveProviders } from "./RHLiveProviders";
 import { RHTheoryNavigation } from "./RHTheoryNavigation";
 import { RHPrecisionGridView } from "./RHPrecisionGridView";
+import { RHCriticalLineProfile } from "./RHCriticalLineProfile";
 import { RHResearchExperiments } from "./RHResearchExperiments";
 import "./rhStudy.css";
 
@@ -186,7 +187,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
   const hardy = state.id === "RH-S10" || state.id === "RH-S11";
   const field = state.field;
   const gridKey = field ? JSON.stringify([state.id, state.end, field.expression, field.centerRe, field.centerIm,
-    field.width, field.height, field.size, field.adaptive, field.refinementThreshold]) : "";
+    field.width, field.height, field.size, field.adaptive, field.refinementThreshold, field.refinementDepth]) : "";
   const fieldGrid = result?.field ?? (surfaceSource?.key === gridKey ? surfaceSource.grid : undefined);
   const partial = state.id === "RH-S04" || convergence || eta;
   const canCompareFamily = state.id === "RH-S03" || state.id === "RH-S04";
@@ -235,6 +236,13 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       const next = { ...current, field: { ...current.field, [key]: value } };
       return normalizeRHStudy(next) ?? current;
     });
+  }
+  function changeClip(value: number | undefined) {
+    if (!field) return;
+    const updated = {...field};
+    if (value === undefined) delete updated.clipHeight;
+    else updated.clipHeight = value;
+    set("field", updated);
   }
   function exportReport() {
     if (!result) return;
@@ -395,6 +403,9 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       {field.adaptive && <label>Refinement threshold <select value={field.refinementThreshold ?? 1}
         onChange={e => fieldOption("refinementThreshold", Number(e.target.value))}>
         {[.25,.5,1,2].map(value => <option key={value}>{value}</option>)}</select></label>}
+      {field.adaptive && <label>Refinement passes <select value={field.refinementDepth ?? 1}
+        onChange={e => fieldOption("refinementDepth",e.target.value === "2" ? 2 : 1)}>
+        <option value="1">Midpoints</option><option value="2">Midpoints and priority subcells</option></select></label>}
       <div className="rh-presets">
         <button type="button" onClick={() => set("field", { ...field, width: Math.max(2e-8, field.width / 2),
           height: Math.max(2e-8, field.height / 2), centerRe: Math.max(-400, Math.min(400, rhExactReal(state.sigma)!.value)),
@@ -691,6 +702,7 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
   const surface = (workspace || showSurface && (step === 0 || state.view !== "guided")) && (real || power || field && fieldGrid || canCompareFamily && result) &&
       <RHSurfaceView landscape={workspace} key={state.id + ":" + viewGeneration} grid={fieldGrid} mode={field?.mode ?? "re"}
         changeHeight={workspace && field ? mode => fieldOption("mode", mode) : undefined}
+        clip={field?.clipHeight} changeClip={workspace && field ? changeClip : undefined}
         pose={state.surfaceCamera} changePose={pose => set("surfaceCamera", pose)}
         power={power ? { base: { re: rhExactReal(state.a)!.value, im: rhExactReal(state.b)!.value }, branch: state.branch } : undefined}
         dirichlet={canCompareFamily ? result : undefined}
@@ -719,10 +731,14 @@ export default function RHStudy({ workspace = false, id, initialManifest, close,
       }}
       strip={state.id === "RH-S09"} candidates={result.candidates} pick={pickField} contour={state.contour}
       external={state.candidateSource} pickExternal={(sigma,t)=>setState(current=>({...current,sigma,t}))} /> : null}
-    samples={table} comparison={comparison || dirichletFamily || familyPlot}
-    research={open => <RHResearchExperiments manifest={experiment()} open={open} change={settings=>set("research",settings)} />}
+    samples={<>{state.id === "RH-S09" && fieldGrid && <RHCriticalLineProfile region={fieldGrid.region} budget={state.end}
+      t={rhExactReal(state.t)!.value} pick={t=>setState(current=>({...current,sigma:"1/2",t:String(t)}))} />}{table}</>}
+    comparison={comparison || dirichletFamily || familyPlot}
+    research={open => <RHResearchExperiments manifest={experiment()} open={open} change={settings=>set("research",settings)}
+      replay={loaded=>{chooseStudy(loaded.state.id);setState(loaded.state);setManifest(loaded);}} />}
     precisionGrid={state.precisionGrid && <RHPrecisionGridView state={state} fieldOption={fieldOption}
-      select={(sigma,t)=>setState(current=>({...current,sigma,t}))} changePose={pose=>set("surfaceCamera",pose)} />}
+      select={(sigma,t)=>setState(current=>({...current,sigma,t}))} changePose={pose=>set("precisionCamera",pose)}
+      setComparison={receipt=>set("comparisonPrecisionGrid",receipt)} changeClip={changeClip} />}
     report={showViewer => <><RHChapterLibrary active={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}/>
       <RHTheoryNavigation state={state} pinned={boundManifest?.external} bind={pin=>setManifest(createRHManifest(state,boundManifest?.preset ?? null,pin))}
         openExperiment={(next,pin)=>{

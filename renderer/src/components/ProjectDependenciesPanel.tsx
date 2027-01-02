@@ -4,8 +4,9 @@ import type { ProjectDependencyInspection } from "../projects/projectDependencie
 type Props = { inspection: ProjectDependencyInspection; selectedId: string | null; titles: ReadonlyMap<string, string>;
   refreshOptions?: readonly { relationId: string; canRefresh: boolean; reason: string }[]; onRefresh?: (relationId: string) => void;
   analysisRefreshOptions?: readonly { resultId: string; label?: string; canRecompute: boolean; reason: string }[]; onRecompute?: (resultId: string) => void;
+  refreshing?: boolean; onRefreshAffected?: (documentId: string) => void; onCancelRefresh?: () => void;
   onLocate: (id: string) => void; onClose: () => void };
-export const ProjectDependenciesPanel: React.FC<Props> = ({ inspection, selectedId, titles, onLocate, onClose, refreshOptions, onRefresh, analysisRefreshOptions, onRecompute }) => {
+export const ProjectDependenciesPanel: React.FC<Props> = ({ inspection, selectedId, titles, onLocate, onClose, refreshOptions, onRefresh, analysisRefreshOptions, onRecompute, refreshing, onRefreshAffected, onCancelRefresh }) => {
   const document = inspection.documents.find((document) => document.id === selectedId);
   const relations = selectedId ? inspection.relations.filter((relation) => relation.sources.some((source) => source.documentId === selectedId) ||
     (relation.target.type === "document" && relation.target.generation.documentId === selectedId)) : inspection.relations;
@@ -14,6 +15,13 @@ export const ProjectDependenciesPanel: React.FC<Props> = ({ inspection, selected
   return <section data-testid="project-dependencies" style={{ marginTop: 12, border: "1px solid #94a3b8", borderRadius: 6, padding: 8, overflowWrap: "anywhere" }}>
     <strong>{document ? `Dependencies: ${titles.get(document.id)}` : "Project relations and availability"}</strong>
     <button type="button" onClick={onClose} style={{ marginLeft: 6 }}>Close inspection</button>
+    <label>Scientific source <select value={selectedId ?? ""} onChange={(event) => onLocate(event.target.value)} disabled={refreshing}>
+      <option value="">All documents</option>
+      {inspection.documents.map(input => <option key={input.id} value={input.id}>{titles.get(input.id) ?? input.module}</option>)}
+    </select></label>
+    {onRefreshAffected && document && !refreshing && <button type="button"
+      onClick={() => onRefreshAffected(document.id)}>Recompute affected work</button>}
+    {refreshing && <button type="button" onClick={onCancelRefresh}>Cancel recomputation</button>}
     {document && <div data-testid="project-document-freshness">Source revision {document.revision} · lineage {document.freshness}{document.snapshot ? " · independent source snapshot" : ""}<small style={{ display: "block" }}>{document.structuralHash}</small></div>}
     <p>Snapshots retain recorded source generations. Derived records are not automatically recomputed.</p>
     <strong>Relations ({relations.length})</strong>

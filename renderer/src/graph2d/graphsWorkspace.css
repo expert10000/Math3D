@@ -54,6 +54,11 @@ html[data-theme="dark"] .graph2d-workspace {
 .graph2d-workspace[data-left="true"][data-right="false"] { grid-template-columns: var(--graph2d-left-width) minmax(0, 1fr); }
 .graph2d-workspace[data-left="false"][data-right="true"] { grid-template-columns: minmax(0, 1fr) var(--graph2d-right-width); }
 .graph2d-workspace[data-presentation="true"] { grid-template-columns: minmax(0, 1fr); }
+.graph2d-dock-resize { position: absolute; inset-block: 0; width: 8px; z-index: 1; display: flex; }
+.graph2d-dock-resize-left { left: var(--graph2d-left-width); }
+.graph2d-dock-resize-right { right: var(--graph2d-right-width); }
+@media (max-width: 1320px) { .graph2d-dock-resize-right { display: none; } }
+@media (max-width: 960px) { .graph2d-dock-resize-left { display: none; } }
 .graph2d-workspace[data-left="false"][data-services="true"] .graph2d-left {
   display: block; position: absolute; z-index: 5; left: 8px; top: 8px;
   width: min(360px, calc(100% - 16px)); max-height: calc(100% - 74px);
@@ -824,6 +829,22 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-empty-actions { display: flex; justify-content: center; }
 .graph2d-viewer-message .graph2d-empty-hint { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
 .graph2d-viewer-message:has(.graph2d-quick-examples) { box-sizing: border-box; width: min(570px, calc(100% - 24px)); max-width: none; }
+
+.graph2d-viewer > [aria-label="Empty graph scene"] {
+  --graph2d-start-clearance: max(8px, var(--graph2d-toolbar-bottom, 8px));
+  margin-block-start: var(--graph2d-start-clearance);
+  max-block-size: calc(100% - var(--graph2d-start-clearance) - 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  cursor: default;
+}
+
+@media (max-width: 800px) {
+  .graph2d-viewer > [aria-label="Empty graph scene"] {
+    --graph2d-start-clearance: max(48px, var(--graph2d-toolbar-bottom, 8px));
+  }
+}
 .graph2d-layer-menu { position: relative; }
 .graph2d-layer-menu > summary { cursor: pointer; }
 .graph2d-layer-options { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; display: grid; gap: 3px;

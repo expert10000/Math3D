@@ -51,6 +51,10 @@ import { projectDependencyRefreshOptions, refreshProjectDependency, projectAnaly
 import { ProjectDependenciesPanel } from "./ProjectDependenciesPanel";
 import { ProjectRelationshipMap } from "./ProjectRelationshipMap";
 import { ProjectCursorInspector } from "./ProjectCursorInspector";
+import { createPointMeasurementWorkbook, PROJECT_POINT_MEASUREMENT } from "../projects/projectPointMeasurement";
+import { appendProjectAnalysisResult } from "../projects/projectAnalysisResult";
+import { runAffectedProjectRefresh } from "../projects/runAffectedProjectRefresh";
+import { forkProjectExperiment } from "../projects/projectExperimentVariant";
 import { ProjectStudiesPanel } from "./ProjectStudiesPanel";
 import type { CatenoidJourneyStep, CatenoidJourneySubstep, CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
 import type { SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
@@ -1225,15 +1229,17 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       const trajectory = isScientificTrajectory(result);
       const equilibrium = isScientificEquilibrium(result);
       const region = result.provenance.operation.type === FIELD_REGION;
-      const inspection = trajectory || equilibrium || region ? null : await inspectScientificSubrectangleReport(base,
+      const measurement = result.provenance.operation.type === PROJECT_POINT_MEASUREMENT;
+      const inspection = trajectory || equilibrium || region || measurement ? null : await inspectScientificSubrectangleReport(base,
         createNotebookReference(base, "result", resultId));
       if (trajectory) await verifyScientificTrajectoryReport(base,
         createNotebookReference(base, "result", resultId));
       else if (equilibrium) await verifyScientificEquilibriumReport(base,
         createNotebookReference(base, "result", resultId));
-      else if (!region && !subrectangleSourcesCurrent(inspection?.status))
+      else if (!region && !measurement && !subrectangleSourcesCurrent(inspection?.status))
         throw new TypeError("A saved source or profile row changed; report creation is withheld.");
-      const workbook = region ? await createFieldRegionWorkbook(base,resultId) : trajectory ? createScientificTrajectoryWorkbook(base, result,
+      const workbook = measurement ? createPointMeasurementWorkbook(base, result, crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()) :
+        region ? await createFieldRegionWorkbook(base,resultId) : trajectory ? createScientificTrajectoryWorkbook(base, result,
         crypto.randomUUID(), crypto.randomUUID()) : equilibrium ?
         createScientificEquilibriumWorkbook(base, result,
           crypto.randomUUID(), crypto.randomUUID()) :
@@ -1251,7 +1257,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       display(next, false);
       onOpenWorkbook?.(prepared.workbook, "compute", prepared.workbook.stages[1]!.blocks[0]!.id);
       onOpenChange(false);
-      setMessage(region ? "Created verified region evidence." : trajectory ? "Created a verified trajectory solver Workbook report." :
+      setMessage(measurement ? "Created a source-linked measurement Workbook." :
+        region ? "Created verified region evidence." : trajectory ? "Created a verified trajectory solver Workbook report." :
         equilibrium ? "Created a verified equilibrium solver Workbook report." :
         "Created a source-linked Workbook report from verified subrectangle data.");
     } catch (error) { setMessage(`Workbook report failed: ${(error as Error).message}`); }
@@ -1477,6 +1484,35 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       display(managed.commit(next), true, true);
       setMessage(`Analysis recomputed with authority ${next.workspace.results.at(-1)!.status}. Historical analysis retained. Save changes to keep it.`);
     } catch (error) { setMessage(`Analysis recomputation failed: ${(error as Error).message}`); }
+  };
+  const refreshController = useRef<AbortController | null>(null);
+  const [refreshingAffected, setRefreshingAffected] = useState(false);
+  useEffect(() => () => { refreshController.current?.abort(); }, [managed, open]);
+  const refreshAffected = async (documentId: string) => {
+    if (!managed || busy || refreshController.current) return;
+    const base = managed.project();
+    const expected = serializeMath3DProject(base);
+    const workspaceInput = workspaceInputSequence.current;
+    const controller = new AbortController();
+    refreshController.current = controller;
+    setRefreshingAffected(true);
+    try {
+      const outcome = await runAffectedProjectRefresh(base, documentId, controller.signal);
+      const current = projectStateRef.current;
+      if (controller.signal.aborted) return;
+      if (!current || workspaceInputSequence.current !== workspaceInput || serializeMath3DProject(current) !== expected ||
+        serializeMath3DProject(managed.project()) !== expected)
+        throw Error("The Project changed during recomputation. Its newer revision is still active.");
+      if (outcome.documents || outcome.analyses) display(managed.commit(outcome.project), true, true);
+      setMessage(`${outcome.documents} refreshed companion documents, ${outcome.analyses} recomputed analyses, ${outcome.withheld} withheld. Historical sources and results are retained.`);
+    } catch (error) {
+      setMessage(controller.signal.aborted ? "Recomputation cancelled. The Project is unchanged." : (error as Error).message);
+    } finally {
+      if (refreshController.current === controller) {
+        refreshController.current = null;
+        setRefreshingAffected(false);
+      }
+    }
   };
   const viewSaved = () => {
     try {
@@ -2753,7 +2789,14 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
                 </div>)}
               </div>}
             </aside>
-            <ProjectCursorInspector project={project} />
+            <ProjectCursorInspector project={project}
+              onMeasurementWorkbook={busy || preview || managed ? undefined : result => { void createSubrectangleWorkbook(result.resultId); }}
+              onMeasurement={busy || preview || managed ? undefined : (result) => {
+              const current = projectStateRef.current;
+              if (!current || current.identity.id !== project.identity.id ||
+                current.identity.structuralHash !== project.identity.structuralHash) throw Error("The Project changed. Select the points again.");
+              setProject(replaceMath3DProjectWorkspace(current, appendProjectAnalysisResult(current.workspace, result)));
+            }} />
             <ProjectStudiesPanel project={project} documents={dashboardDocuments} resources={resourceSession.current}
               journeyHeader={fullDetails && detailPage === "journey"}
               surfaceMeshReviewStep={surfaceMeshReviewStep} onSurfaceMeshReviewStepChange={setSurfaceMeshReviewStep}
@@ -2768,6 +2811,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
               onCreate={(studyTitle, ids) => stageStudy(source => createProjectStudyFromDocuments(source,
                 crypto.randomUUID(), studyTitle, ids), "Study created.")}
               onRename={(id, studyTitle) => stageStudy(source => renameProjectStudy(source, id, studyTitle), "Study renamed.")}
+              onForkExperiment={(id, studyTitle) => stageStudy(source => forkProjectExperiment(source, id, studyTitle,
+                crypto.randomUUID()), "Experiment variant and split comparison created.")}
               onFork={(id, studyTitle) => stageStudy(source => forkProjectStudy(source, id,
                 crypto.randomUUID(), studyTitle), "Study forked.")}
               onConfigure={(id, description, mode, paneIds) => stageStudy(source =>
@@ -3170,9 +3215,14 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             onAddRippleResearch={!preview && !managed && library.entries.some(entry => entry.id === project.identity.id)
               ? () => { void addRippleResearchToSavedProject(); } : undefined} addRippleResearchBusy={busy} />}
           <div className="project-relation-inspection"><button type="button" data-testid="project-inspect-relations" disabled={!project} onClick={() => { setInspectedId(null); setInspectionOpen(true); }}>Inspect relations and availability</button>
-      {dependencies && <ProjectDependenciesPanel inspection={dependencies} selectedId={inspectedId} titles={documentTitles} onClose={() => setInspectionOpen(false)} onLocate={(id) => setInspectedId(id)}
-        refreshOptions={managed && project ? projectDependencyRefreshOptions(project) : undefined} onRefresh={managed && !busy ? refreshDependency : undefined}
-        analysisRefreshOptions={managed && project ? projectAnalysisRefreshOptions(project) : undefined} onRecompute={managed && !busy ? recomputeAnalysis : undefined} />}</div>
+      {dependencies && <ProjectDependenciesPanel inspection={dependencies} selectedId={inspectedId} titles={documentTitles}
+        onClose={() => { refreshController.current?.abort(); setInspectionOpen(false); }} onLocate={(id) => setInspectedId(id || null)}
+        refreshOptions={managed && project ? projectDependencyRefreshOptions(project) : undefined}
+        analysisRefreshOptions={managed && project ? projectAnalysisRefreshOptions(project) : undefined}
+        onRefresh={managed && !busy && !refreshingAffected ? refreshDependency : undefined}
+        onRecompute={managed && !busy && !refreshingAffected ? recomputeAnalysis : undefined}
+        onRefreshAffected={managed && !busy ? id => void refreshAffected(id) : undefined}
+        refreshing={refreshingAffected} onCancelRefresh={() => refreshController.current?.abort()} />}</div>
       {explorer && !project?.workspace.entries.length && <p className="project-gallery-empty">No documents yet. Open a starter or create a document in the workspace.</p>}
       {!(viewerCompanion && quick) && explorer?.groups.filter(group => group.documents.length > 0).map((group) => <section key={group.module} data-testid={`project-group-${group.module}`} style={{ marginTop: 12 }}>
         <strong>{group.title} ({group.documents.length})</strong>

@@ -34,9 +34,11 @@ type Listener = (cursor: ScientificCursorEvent) => void;
 export class ScientificCursorBus {
   private current: ScientificCursorEvent | null = null;
   private sequence = 0;
+  private publishing = false;
   private listeners = new Set<Listener>();
 
   publish(draft: CursorDraft): ScientificCursor {
+    if (this.publishing) throw new TypeError("A projected selection cannot publish during delivery.");
     if (!draft.runId || !/^[a-f0-9]{64}$/.test(draft.resultSha256) || !draft.datasetId || !draft.originViewId ||
         Number(draft.reciprocalPoint !== undefined) + Number(draft.spatialPoint !== undefined) +
         Number(draft.timePoint !== undefined) !== 1)
@@ -51,13 +53,11 @@ export class ScientificCursorBus {
         draft.spatialPoint && !draft.spatialPoint.coordinateSystemId || draft.timePoint &&
         (!draft.timePoint.unit || !draft.timePoint.frameId || !Number.isSafeInteger(draft.timePoint.sampleIndex) || draft.timePoint.sampleIndex < 0))
       throw new TypeError("Scientific cursor coordinates must be finite.");
-    const cursor: ScientificCursor = { ...structuredClone(draft), kind: "quantum", sequence: ++this.sequence };
-    this.current = cursor;
-    for (const listener of this.listeners) listener(cursor);
-    return cursor;
+    return this.deliver({ ...structuredClone(draft), kind: "quantum", sequence: ++this.sequence });
   }
 
   publishProject(draft: ProjectCursorDraft, currentSource: ScientificSourceGeneration | null): ProjectScientificCursor {
+    if (this.publishing) throw new TypeError("A projected selection cannot publish during delivery.");
     if (!isScientificSourceGeneration(draft.source) || !currentSource ||
         !isScientificSourceGeneration(currentSource) ||
         !matchesScientificSourceGeneration(draft.source, currentSource) ||
@@ -69,9 +69,15 @@ export class ScientificCursorBus {
         !["hover", "locked"].includes(draft.mode) ||
         !(draft.resourceSha256 === null || /^[a-f0-9]{64}$/.test(draft.resourceSha256)))
       throw new TypeError("Project cursor requires a current source, declared frame, and finite coordinates.");
-    const cursor: ProjectScientificCursor = { ...structuredClone(draft), kind: "project", sequence: ++this.sequence };
+    return this.deliver({ ...structuredClone(draft), kind: "project", sequence: ++this.sequence });
+  }
+
+  private deliver<T extends ScientificCursorEvent>(cursor: T): T {
     this.current = cursor;
-    for (const listener of this.listeners) listener(cursor);
+    this.publishing = true;
+    try {
+      for (const listener of [...this.listeners]) if (this.listeners.has(listener)) listener(cursor);
+    } finally { this.publishing = false; }
     return cursor;
   }
 

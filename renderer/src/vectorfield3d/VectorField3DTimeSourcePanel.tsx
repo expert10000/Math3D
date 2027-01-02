@@ -28,6 +28,7 @@ import { playTemporalMovingIsosurfaces, temporalSurfaceResidentBytes } from
   "./playTemporalMovingIsosurfaces";
 import { validateTemporalSurfacePair } from "./validateTemporalSurfacePair";
 import { FieldFtleMap, type FieldPointOverlay } from "./FieldFtleMap";
+import { sameFieldGeneration, type FieldTimeCursor } from "@math3d/core";
 
 export function VectorField3DTimeSourcePanel({ document, project, onShowPair, onSave, onSavePathline,
   onSaveStreakline, onSaveSpectrum, onOpenSpectrum, onSaveFtLeField,
@@ -35,8 +36,10 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
   onSaveSurfaceIdentity,
   onSaveFtleProfile, onOpenFtleProfile,
   onPromoteMovingIsosurface,
-  onPreviewMovingIsosurface, particle, onPickFtle, onShowFtle }: {
+  onPreviewMovingIsosurface, particle, onPickFtle, onShowFtle, cursor, onCursor }: {
   particle?: import("./FieldParticlePlayback").FieldParticle;
+  cursor?: FieldTimeCursor | null;
+  onCursor?: (cursor: FieldTimeCursor) => void;
   onPickFtle?: (point: readonly [number, number, number]) => void;
   onShowFtle?: (points: readonly FieldPointOverlay[]) => void;
   document: VectorField3DDocument; project: Math3DProject | null | undefined;
@@ -159,6 +162,11 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
     item.expected.id !== document.identity.id) ?? [];
   const saved = project?.workspace.timeSources?.filter(item => item.source.frames.some(frame =>
     frame.documentId === document.identity.id)) ?? [];
+  const pinnedSource = saved.find(source => cursor && sameFieldGeneration(source.identity, cursor.source) &&
+    cursor.time >= source.source.frames[0]!.time && cursor.time <= source.source.frames.at(-1)!.time);
+  useEffect(() => {
+    if (pinnedSource && cursor) { setSampleId(pinnedSource.identity.id); setSampleTime(cursor.time); }
+  }, [pinnedSource?.identity.structuralHash, cursor?.time]);
   const pathlines = project?.workspace.entries.filter(item => item.module === "curve" &&
     item.checkpoint.format === "math3d.curve-document" &&
     item.checkpoint.source.definition.familyId === "vector3d.temporal-pathline" &&
@@ -577,7 +585,9 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
       {saved.map(item => <option key={item.identity.id} value={item.identity.id}>
         {item.metadata.title} · {item.source.timeAxis.interpolation}</option>)}</select></label>
       {project && saved.filter(t=>t.identity.id===sampleId).map(t=>
-        <FieldTimeline particle={particle} key={t.identity.id} temporal={t} project={project} active={document} onShowPair={onShowPair} />)}
+        <FieldTimeline particle={particle} key={t.identity.id} temporal={t} project={project} active={document}
+          cursor={pinnedSource?.identity.id === t.identity.id ? cursor : undefined}
+          onCursor={(time, path) => onCursor?.({ source: t.identity, time, path })} onShowPair={onShowPair} />)}
       <label>Sample time <input type="number" step="any" value={sampleTime}
         onChange={event => setSampleTime(Number(event.target.value))} /></label>
       <button type="button" disabled={!sampleId} onClick={() => void (async () => {
@@ -585,10 +595,11 @@ export function VectorField3DTimeSourcePanel({ document, project, onShowPair, on
         try {
           const item = saved.find(source => source.identity.id === sampleId)!;
           const transfers = await loadTransfers(item.source.frames.map(frame => frame.documentId));
-          const point = document.source.axes.map(axis => (axis.min + axis.max) / 2) as
+          const point = document.workspace?.probe ?? document.source.axes.map(axis => (axis.min + axis.max) / 2) as
             [number, number, number];
           const probe = sampleTemporalFieldProbe(project!, item, sampleTime, point, transfers);
           const slice = sampleTemporalFieldSlice(project!, item, sampleTime, 2, point[2], 9, transfers);
+          onCursor?.({ source: item.identity, time: sampleTime });
           setSampleMessage(`Probe |v| = ${probe.magnitude} ${probe.componentUnit}; ` +
             `z-slice ${slice.shape.join(" × ")} verified samples at ` +
             `${sampleTime} ${probe.timeUnit}.`);

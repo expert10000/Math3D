@@ -66,6 +66,23 @@ test("FEX-81/82/99 rays render on the requested WebGL backend with transferable 
       expect(from.feature.webgl2).toMatch(/^enabled/);
     } else expect(graphics.renderer).toMatch(/SwiftShader/i);
     expect(graphics.max3d).toBeGreaterThanOrEqual(64);
+    await layer.getByText("GPU diagnostics", { exact: true }).click();
+    await expect(layer.getByText(graphics.renderer, { exact: false })).toBeVisible();
+    const steps = layer.getByText(/active ray steps/);
+    await expect(steps).toContainText("96 active ray steps");
+    await canvas.scrollIntoViewIfNeeded();
+    const bounds = (await canvas.boundingBox())!;
+    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    await expect.poll(() => canvas.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el,
+      { x, y })).toBe(true);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 0; i < 21; i++) await page.mouse.move(x + i * 2, y + i % 4);
+    await expect(steps).toContainText("32 active ray steps");
+    await page.mouse.up();
+    await expect(steps).toContainText("96 active ray steps");
+    const orbitReadout = await layer.getByText(/drawing buffer · frame interval/).innerText();
+    await layer.getByText("GPU diagnostics", { exact: true }).click();
     await layer.getByText("Volume transfer function", { exact: true }).click();
     const midpoint = layer.getByRole("group", { name: "Transfer stop 2" }).getByRole("slider", { name: "Opacity" });
     const opacity = layer.getByRole("group", { name: "Transfer stop 3" }).getByRole("slider", { name: "Opacity" });
@@ -100,9 +117,9 @@ test("FEX-81/82/99 rays render on the requested WebGL backend with transferable 
     const after = await desktop.app.evaluate(({ app }) => app.getAppMetrics().filter(p => p.type === "GPU"));
     await info.attach(mode + "-rays-performance.json", { body: JSON.stringify({
       mode, graphics, feature: from.feature, firstGpuMetrics: from.memory, lastGpuMetrics: after,
-      opacityChangeMs: times, changedChannelsOf16384: pixelDelta, transfer: packed,
+      opacityChangeMs: times, changedChannelsOf16384: pixelDelta, transfer: packed, orbitReadout,
     }, null, 2), contentType: "application/json" });
-    console.log(`FEX ray volume ${mode}: ${JSON.stringify({graphics, times, pixelDelta, packed,
+    console.log(`FEX ray volume ${mode}: ${JSON.stringify({graphics, times, pixelDelta, packed, orbitReadout,
       feature: from.feature.webgl2, gpuWorkingSetKiB: after[0]?.memory?.workingSetSize})}`);
     // Lose the established context. Calling getContext on a replacement canvas
     // before R3F mounts would create a different context before its listener.
@@ -120,6 +137,12 @@ test("FEX-81/82/99 rays render on the requested WebGL backend with transferable 
     await expect(layer.getByRole("figure", { name: "Y/Z scalar slice" })).toBeVisible();
     await layer.getByRole("button", { name: "Retry WebGL volume" }).click();
     await expect(canvas).toBeVisible();
+    const settings = explorer.getByText("View settings", { exact: true });
+    await settings.click();
+    const lighting = explorer.getByRole("slider", { name: "Volume gradient lighting" });
+    await lighting.press("End");
+    await expect(lighting).toHaveValue("1");
+    await settings.click();
     await layer.getByText("Volume transfer function", { exact: true }).click();
     await midpoint.press("End");
     const pngPath = info.outputPath("field-scalar-volume-figure.png");
@@ -160,6 +183,7 @@ test("FEX-81/82/99 rays render on the requested WebGL backend with transferable 
     expect(caption.camera.projection).toHaveLength(16);
     expect(caption.probe).toHaveLength(3);
     expect(caption.rendering.stops[1].opacity).toBe(1);
+    expect(caption.rendering.lighting).toBe(1);
     await info.attach("scalar-volume-figure.png", { body: png, contentType: "image/png" });
     await layer.getByLabel("Volume representation").selectOption("points");
     await expect(layer.getByRole("figure", { name: /Verified volume for Potential scalar/ })).toBeVisible();
@@ -179,6 +203,11 @@ test("FEX-83/84/95/98 concurrent native surfaces, exact measurements and figure 
     await page.getByRole("button", { name: "Scientific Field Explorer" }).click();
     let explorer = page.getByRole("region", { name: "Scientific Field Explorer" });
     await explorer.getByRole("button", { name: "Place probe at selected coordinates" }).click();
+    const viewTools = explorer.getByRole("group", { name: "Field workspace tools" });
+    await viewTools.getByText("View settings", { exact: true }).click();
+    await viewTools.getByLabel("Preset name").fill("Native probe");
+    await viewTools.getByRole("button", { name: "Save view preset" }).click();
+    await viewTools.getByText("View settings", { exact: true }).click();
     let tools = explorer.locator(".fex-scientific-tools");
     await tools.getByText("Scientific tools", { exact: true }).click();
     await tools.getByText("Volume, surfaces and flow geometry", { exact: true }).click();
@@ -219,6 +248,8 @@ test("FEX-83/84/95/98 concurrent native surfaces, exact measurements and figure 
       levels: [1, 2], planes: [{ normal: [1, 0, 0] }, { normal: [0, 1, 0] }],
       measurementPoints: [checkpoint.checkpoint.workspace.probe],
     });
+    expect(checkpoint.checkpoint.workspace.studio.presets[0]).toMatchObject({ name: "Native probe",
+      source: checkpoint.expected, view: { probe: checkpoint.checkpoint.workspace.probe } });
     await page.reload();
     if (!await panel.isVisible()) await page.getByTestId("projects-toggle").click();
     await panel.getByTestId(`project-preview-${saved.identity.id}`).click();
@@ -230,5 +261,9 @@ test("FEX-83/84/95/98 concurrent native surfaces, exact measurements and figure 
     await tools.getByText("Volume, surfaces and flow geometry", { exact: true }).click();
     await expect(tools.getByLabel(/Speed isosurface levels/)).toHaveValue("1, 2");
     await expect(tools.getByRole("button", { name: "Remove plane 2" })).toBeVisible();
+    await tools.getByText("Scientific tools", { exact: true }).click();
+    await explorer.getByText("View settings", { exact: true }).click();
+    await explorer.getByRole("button", { name: "Restore Native probe" }).click();
+    await expect(explorer.getByTestId("vector-field3d-3d-probe")).toBeVisible();
   } finally { await closeSurfaceApp(desktop); }
 });

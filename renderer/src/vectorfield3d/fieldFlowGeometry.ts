@@ -2,6 +2,8 @@ import { Plane, Vector3 } from "three";
 import type { FieldClipPlane, VectorField3DClipBounds, VectorField3DDocument, VectorField3DTrajectory } from "@math3d/core";
 import { fieldPointToWorld } from "./fieldSeedPlacement3D";
 import { fieldPlanePolygon } from "./fieldObliqueSlice";
+import { residenceInterval } from "./fieldResidence";
+export { residenceInterval } from "./fieldResidence";
 
 type Point = readonly [number, number, number];
 type Axes = VectorField3DDocument["source"]["axes"];
@@ -26,19 +28,6 @@ export function clippedPlaneOutline(planes: readonly FieldClipPlane[], bounds: V
     polygon.forEach((p, i) => positions.push(...p.toArray(), ...polygon[(i + 1) % polygon.length]!.toArray()));
   });
   return new Float32Array(positions);
-}
-
-/** Fraction of a line segment inside a rectilinear region. */
-export function residenceInterval(a: Point, b: Point, bounds: VectorField3DClipBounds): readonly [number, number] | null {
-  let start = 0, end = 1;
-  for (const [i, [lo, hi]] of bounds.entries()) {
-    const delta = b[i]! - a[i]!;
-    if (!delta) { if (a[i]! < lo || a[i]! > hi) return null; continue; }
-    const first = (lo - a[i]!) / delta, last = (hi - a[i]!) / delta;
-    start = Math.max(start, Math.min(first, last)); end = Math.min(end, Math.max(first, last));
-    if (start >= end) return null;
-  }
-  return [start, end];
 }
 
 export function traceResidence(path: VectorField3DTrajectory, bounds: VectorField3DClipBounds) {

@@ -89,6 +89,28 @@ describe("self-contained scientific Project packages", () => {
     expect(native.openGraphDatasetReference).not.toHaveBeenCalled();
   });
 
+  it("releases a native lease and withholds samples if cancellation arrives during open", async () => {
+    const fixture = portableScientificProjectFixture();
+    const document = fixture.document;
+    if (document.source.field.kind !== "scientific-bundle") throw new Error("Missing scientific fixture.");
+    const [reference] = document.source.field.references;
+    const controller = new AbortController();
+    const native = {
+      openGraphDatasetReference: vi.fn(async () => {
+        controller.abort();
+        return { ok: true as const, source: { fingerprint: reference.sceneFingerprint, manifestJson: "",
+          locator: reference.locator, datasets: [] } };
+      }),
+      previewVectorVolume: vi.fn(),
+      closeGraphDataset: vi.fn(async () => true),
+    };
+    await expect(loadVerifiedVectorFieldTransfer(document, native, undefined, controller.signal))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(native.previewVectorVolume).not.toHaveBeenCalled();
+    expect(native.closeGraphDataset).toHaveBeenCalledOnce();
+    expect(native.closeGraphDataset).toHaveBeenCalledWith(reference.sceneFingerprint);
+  });
+
   it("never exports decimated samples as full source bytes and retains legacy v1 reading", () => {
     const fixture = portableScientificProjectFixture();
     const preview = readPackagedScientificField(fixture.document, fixture.read, 8);

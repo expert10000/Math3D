@@ -116,7 +116,7 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
         {contour?.loops.map((loop, index) => <polyline key={index}
           points={loop.map(vertex => column(vertex.re) + "," + row(vertex.im)).join(" ")}
           fill="none" stroke="#fbbf24" strokeWidth=".2" />)}
-        {details.map(({ cell, deviation }) => <circle key={cell.index} cx={column(cell.coordinate.re)} cy={row(cell.coordinate.im)}
+        {details.map(({ cell, deviation }, i) => <circle key={i} cx={column(cell.coordinate.re)} cy={row(cell.coordinate.im)}
           r={deviation === null ? .22 : .17 + .17 * Math.tanh(deviation)}
           className="rh-domain-marker" onClick={() => pick(cell.coordinate)}
           fill={deviation === null ? "#111827" : "#fbbf24"} stroke="#111827" strokeWidth=".06">
@@ -145,8 +145,9 @@ export function RHDomainPlot({ grid, settings, point, strip, pick, candidates, c
     {!differences && <small>{settings.mode === "phase"
       ? "Phase hue runs from red at 0 to cyan at ±π. Brightness bands mark log magnitude. Gray marks tiny values or masked cells."
       : "Blue indicates negative values, red positive values, and gray unavailable samples."} White marks sampled poles and dark cells mark sampled cuts.</small>}
-    {details.length > 0 && <small>Dots show sampled midpoints. Larger amber dots indicate larger observed differences from bilinear interpolation.
+    {details.length > 0 && <small>Dots show refinement samples. Larger amber dots indicate larger observed differences from bilinear interpolation.
       Dark dots have a masked sample or corner. {grid.unresolvedRefinements ?? 0} flagged cells exceeded the refinement budget.</small>}
+    {grid.unresolvedSubdivision !== undefined && <small>{grid.unresolvedSubdivision} sampled cells lacked budget for their four subcell samples. Displayed facets still use the base lattice.</small>}
     {!!candidates?.length && <small>Yellow markers are numerical Hardy Z candidates on Re(s) = ½.</small>}
     {external && <small>Purple diamonds mark imported candidate coordinates within this viewport.</small>}
   </figure>;

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { listProjectScientificSelections, matchesScientificSourceGeneration, readProjectCoordinateFrame,
   viewerSourceFromDocument, type AdapterFrame, type Math3DProject,
-  type ScientificSelection } from "@math3d/core";
+  type ScientificSelection, type AnalysisResultEnvelope } from "@math3d/core";
 import { projectCursorFromSavedPoint } from "./projectCursorAdapter";
 import { scientificCursorBus, type ProjectScientificCursor } from "./scientificCursor";
 import { VECTOR3D_CURSOR_FRAME } from "../vectorfield3d/vectorFieldCursor";
 import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
+import { ProjectPointMeasurements } from "./ProjectPointMeasurements";
 
 export function vectorPointCursorAvailability(project: Math3DProject, selection: ScientificSelection): string | null {
   if (selection.identity.kind !== "authored" || selection.geometry.kind !== "point") return "Point selection required.";
@@ -34,7 +35,7 @@ export function projectPointCursorFrame(project: Math3DProject, selection: Scien
     const reason = vectorPointCursorAvailability(project, selection);
     return reason ? { frame: null, reason } : { frame: VECTOR3D_CURSOR_FRAME, reason: null };
   }
-  if (!["graph2d", "curve", "mesh", "surface"].includes(entry.module))
+  if (!["geometry", "graph2d", "curve", "mesh", "surface"].includes(entry.module))
     return { frame: null, reason: "This module has no saved point cursor reader." };
   if (selection.identity.kind !== "authored" || selection.geometry.kind !== "point" || !selection.source.checkpoint)
     return { frame: null, reason: "Point selection and pinned source checkpoint required." };
@@ -72,7 +73,11 @@ const belongsToProject = (project: Math3DProject, cursor: ProjectScientificCurso
     matchesScientificSourceGeneration(cursor.source, viewerSourceFromDocument({ identity: entry.expected }));
 };
 
-export function ProjectCursorInspector({ project }: { project: Math3DProject }) {
+export function ProjectCursorInspector({ project, onMeasurement, onMeasurementWorkbook }: {
+  project: Math3DProject;
+  onMeasurement?: (result: AnalysisResultEnvelope) => void;
+  onMeasurementWorkbook?: (result: AnalysisResultEnvelope) => void;
+}) {
   const [linked, setLinked] = useState(true);
   const [cursor, setCursor] = useState<ProjectScientificCursor | null>(null);
   const [message, setMessage] = useState("");
@@ -80,8 +85,11 @@ export function ProjectCursorInspector({ project }: { project: Math3DProject }) 
     if (item.identity.kind !== "authored" || item.geometry.kind !== "point" || item.source?.kind !== "document") return false;
     const documentId = item.source.documentId;
     return project.workspace.entries.some(entry => entry.expected.id === documentId &&
-      ["graph2d", "curve", "vector3d", "surface", "mesh"].includes(entry.module));
+      ["geometry", "graph2d", "curve", "vector3d", "surface", "mesh"].includes(entry.module));
   }), [project]);
+  const authoredPoints = useMemo(() => points.flatMap(point => point.identity.kind === "authored" && point.geometry.kind === "point"
+    ? [{ id: point.identity.id, label: point.geometry.position.join(", "), qualification: projectPointCursorFrame(project, point) }] : []),
+  [points, project]);
   useEffect(() => {
     if (!linked) return;
     return scientificCursorBus.subscribe(event => setCursor(event.kind === "project" && belongsToProject(project, event) ? event : null));
@@ -104,16 +112,21 @@ export function ProjectCursorInspector({ project }: { project: Math3DProject }) 
       {cursor.sourceModule} · {cursor.position.map(value => Number(value.toPrecision(6))).join(", ")} · {cursor.mode}
     </p>}
     {linked && !cursor && <p>No current Project cursor.</p>}
-    {!!points.length && <div><strong>Saved source points</strong><ul>{points.map(selection => {
-      if (selection.identity.kind !== "authored") return null;
-      const id = selection.identity.id;
-      const { frame, reason } = projectPointCursorFrame(project, selection);
+    {!!authoredPoints.length && <div><strong>Saved source points</strong><ul>{authoredPoints.map(({ id, label, qualification }) => {
+      const { frame, reason } = qualification;
       return <li key={id}><button type="button" disabled={!!reason || !linked}
         data-testid={`project-cursor-pin-${id}`} title={reason ?? "Publish this pinned point"}
-        onClick={() => { if (frame) pin(id, frame); }}>Pin point {selection.geometry.kind === "point" ?
-          selection.geometry.position.map(value => Number(value.toPrecision(6))).join(", ") : ""}</button>
+        onClick={() => { if (frame) pin(id, frame); }}>Pin point {label}</button>
         {reason && <small> {reason}</small>}</li>;
     })}</ul></div>}
+    <ProjectPointMeasurements points={authoredPoints.map(point => ({ id: point.id, label: point.label, unavailable: point.qualification.reason }))}
+      results={project.workspace.results} onRecord={onMeasurement} onWorkbook={onMeasurementWorkbook} resolve={(id) => {
+        const point = authoredPoints.find(item => item.id === id);
+        if (!point?.qualification.frame) throw Error(point?.qualification.reason ?? "A saved point is unavailable.");
+        const resolved = projectCursorFromSavedPoint(project, id, point.qualification.frame, "point-measurement");
+        if (!resolved.ok) throw Error(resolved.errors.join(" "));
+        return { id, cursor: resolved.value };
+      }} />
     {message && <p role="status">{message}</p>}
   </section>;
 }

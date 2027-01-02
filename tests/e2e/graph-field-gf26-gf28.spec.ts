@@ -93,6 +93,10 @@ test("GF-26–28 verified time frames, saved pathline and explicit source rebase
     await timeline.getByRole("button", { name: "Play particle" }).click();
     await expect.poll(() => timeline.getByLabel("Path time").inputValue().then(Number)).toBeGreaterThan(0);
     await timeline.getByRole("button", { name: "Pause particle" }).click();
+    await timeline.getByLabel("Path time").press("End");
+    await timeline.getByRole("button", { name: "Pin playback time" }).click();
+    await expect(timeline.getByText(/Residence in clip through current time/)).toBeVisible();
+    await expect(panel.getByLabel("Sample time")).toHaveValue("1");
     // Replacing the request while the worker is active must publish only the final reference.
     await timeline.getByLabel("Reference B").selectOption("1");
     await timeline.getByLabel("Reference B").selectOption("0");

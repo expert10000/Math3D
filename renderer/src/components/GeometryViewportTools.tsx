@@ -218,7 +218,7 @@ export function GeometryViewportTools({
       <button type="button" onClick={onFocus} aria-pressed={focused} title="F11">
         {focused ? "Exit focus" : "Focus"}
       </button>
-      {primaryExtra}
+      {primaryExtra && (presentation === "compact" ? group("Scene tools", primaryExtra) : primaryExtra)}
       {modeControl && <div className="geometry-toolstrip-mode">{modeControl}</div>}
     </nav>
   );

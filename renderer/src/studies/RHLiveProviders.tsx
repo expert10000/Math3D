@@ -33,7 +33,7 @@ export function RHLiveProviders({ state, change }: Props) {
   const digits = state.precisionDigits ?? 50;
   useEffect(() => () => { if (active.current) { active.current = false; void provider?.cancel(); } }, [provider]);
 
-  async function run(request: RHProviderRequest) {
+  async function run(request: RHProviderRequest, comparison = false) {
     if (!provider || active.current) return;
     active.current = true;
     setPending(true);
@@ -47,8 +47,8 @@ export function RHLiveProviders({ state, change }: Props) {
         change("precisionProbe", reply.receipt);
         setNotice("Computed an approximate decimal ζ point.");
       } else if (request.kind === "grid" && validRHPrecisionGrid(reply.receipt)) {
-        change("precisionGrid", reply.receipt);
-        setNotice("Computed an approximate decimal ζ grid.");
+        change(comparison ? "comparisonPrecisionGrid" : "precisionGrid", reply.receipt);
+        setNotice(comparison ? "Computed comparison decimal grid B." : "Computed an approximate decimal ζ grid.");
       } else if (request.kind === "rectangle") {
         setArb(reply.receipt);
         setNotice(describeArb(reply.receipt));
@@ -76,6 +76,8 @@ export function RHLiveProviders({ state, change }: Props) {
       <label>Samples per axis <select value={size} onChange={e => setSize(Number(e.target.value))}>
         {[3,5,9,13,17].map(value => <option key={value}>{value}</option>)}</select></label>
       <button disabled={!provider || pending} onClick={() => void run({ kind: "grid", bounds: inputs, size, digits })}>Evaluate decimal grid</button>
+      <button disabled={!provider || pending || !state.precisionGrid}
+        onClick={() => void run({ kind: "grid", bounds: inputs, size, digits }, true)}>Evaluate comparison grid B</button>
       <label>Arb precision (bits) <select value={bits} onChange={e => setBits(Number(e.target.value))}>
         {[96,128,192,256].map(value => <option key={value}>{value}</option>)}</select></label>
       <label>Maximum isolation steps <select value={refinements} onChange={e => setRefinements(Number(e.target.value))}>

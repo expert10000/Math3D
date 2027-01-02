@@ -49,3 +49,35 @@ test("adaptive native comparison links cameras and preserves exact picking throu
   expect(await handle!.evaluate(node=>node.isConnected)).toBe(true);
   await expect(pick).toHaveText(/^\d+$/);
 });
+
+test("HC-157 repeated same-size resize notifications leave both full buffers undrawn", async ({ page }, info) => {
+  await page.addInitScript(() => {
+    let draws = 0;
+    const original = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      draws++;
+      original.apply(this, args);
+    };
+    Reflect.set(window, "readComparisonDraws", () => draws);
+  });
+  await page.goto("/tests/comparison-browser/index.html?triangles=250000&adaptive");
+  const hosts = page.getByTestId("surface-viewer-canvas-host");
+  for (const host of [hosts.first(), hosts.last()]) {
+    await expect(host).toHaveAttribute("data-comparison-ready", "true");
+    await expect(host).toHaveAttribute("data-comparison-triangles", "250000");
+  }
+  const counts = await page.evaluate(async () => {
+    const read: () => number = Reflect.get(window, "readComparisonDraws");
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const before = read();
+    for (let i = 0; i < 6; i++) {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise(requestAnimationFrame);
+    }
+    await new Promise(resolve => setTimeout(resolve, 180));
+    return { before, after: read() };
+  });
+  await info.attach("WebGL indexed draw counts", { body: JSON.stringify(counts), contentType: "application/json" });
+  expect(counts.before).toBeGreaterThan(0);
+  expect(counts.after - counts.before).toBe(0);
+});

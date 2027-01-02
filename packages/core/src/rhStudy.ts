@@ -56,6 +56,8 @@ export type RHFieldSettings = Readonly<{
   overlays: boolean;
   adaptive?: boolean;
   refinementThreshold?: number;
+  refinementDepth?: 1 | 2;
+  clipHeight?: number;
   candidates?: boolean;
   slice?: "horizontal" | "vertical";
   phaseContour?: number;
@@ -87,6 +89,8 @@ export type RHStudyState = Readonly<{
   zeroPairs?: number;
   precisionProbe?: RHPrecisionProbe;
   precisionGrid?: RHPrecisionGrid;
+  comparisonPrecisionGrid?: RHPrecisionGrid;
+  precisionCamera?: RHSurfaceCamera;
   precisionDigits?: 24 | 50 | 80 | 120;
   research?: RHResearchSettings;
   familyParameters?: readonly string[];
@@ -128,7 +132,9 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
   const f = s.field;
   if (fieldStudy && (!f || Object.keys(f).length !== 8 + Number(f.adaptive !== undefined) +
       Number(f.candidates !== undefined) + Number(f.slice !== undefined) + Number(f.phaseContour !== undefined) +
-      Number(f.refinementThreshold !== undefined) ||
+      Number(f.refinementThreshold !== undefined) + Number(f.refinementDepth !== undefined) + Number(f.clipHeight !== undefined) ||
+      (f.refinementDepth !== undefined && ![1,2].includes(f.refinementDepth)) ||
+      (f.clipHeight !== undefined && ![.5,2,10,50].includes(f.clipHeight)) ||
       (f.refinementThreshold !== undefined && ![.25,.5,1,2].includes(f.refinementThreshold)) ||
       (f.phaseContour !== undefined && ![-135,-90,-45,0,45,90,135,180].includes(f.phaseContour)) ||
       (f.slice !== undefined && f.slice !== "horizontal" && f.slice !== "vertical") ||
@@ -155,6 +161,8 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
       (s.zeroPairs !== undefined && (s.id !== "RH-S14" || !Number.isInteger(s.zeroPairs) || s.zeroPairs < 0 || s.zeroPairs > 6)) ||
       (s.precisionProbe !== undefined && (!["RH-S07", "RH-S09"].includes(s.id) || !validRHPrecisionProbe(s.precisionProbe))) ||
       (s.precisionGrid !== undefined && (s.id !== "RH-S09" || !validRHPrecisionGrid(s.precisionGrid))) ||
+      (s.comparisonPrecisionGrid !== undefined && (s.id !== "RH-S09" || !validRHPrecisionGrid(s.comparisonPrecisionGrid))) ||
+      (s.precisionCamera !== undefined && (s.id !== "RH-S09" || !validRHSurfaceCamera(s.precisionCamera))) ||
       (s.precisionDigits !== undefined && (!["RH-S07", "RH-S09"].includes(s.id) || ![24,50,80,120].includes(s.precisionDigits))) ||
       (s.research !== undefined && !validRHResearchSettings(s.research)) ||
       (s.familyParameters !== undefined && !validRHFamily(s.id, s.familyParameters)) ||
@@ -163,7 +171,8 @@ export function normalizeRHStudy(value: unknown): RHStudyState | null {
         Number(s.workspaceLayout !== undefined) + Number(s.surfaceCamera !== undefined) + Number(s.contour !== undefined) + Number(s.candidateSource !== undefined) +
         Number(s.precisionProbe !== undefined) + Number(s.comparisonCatalogue !== undefined) +
         Number(s.gramIndex !== undefined) + Number(s.zeroPairs !== undefined) + Number(s.precisionGrid !== undefined) +
-        Number(s.precisionDigits !== undefined) + Number(s.research !== undefined) ||
+        Number(s.precisionDigits !== undefined) + Number(s.research !== undefined) +
+        Number(s.comparisonPrecisionGrid !== undefined) + Number(s.precisionCamera !== undefined) ||
       ![s.a, s.b, s.sigma, s.t].every(v => typeof v === "string" && rhExactReal(v) !== null) ||
       ![s.branch, s.start, s.end, s.selected].every(Number.isSafeInteger) ||
       Math.abs(s.branch) > 1000 || s.start < 0 || s.end < s.start || s.end > RH_MAX_TERMS ||
@@ -215,7 +224,8 @@ export function rhStudyRevision(s: RHStudyState) {
   const field = s.field ? { expression: s.field.expression, centerRe: s.field.centerRe, centerIm: s.field.centerIm,
     width: s.field.width, height: s.field.height, size: s.field.size,
     ...(s.field.adaptive ? { adaptive: true, ...(s.field.refinementThreshold && s.field.refinementThreshold !== 1
-      ? { refinementThreshold: s.field.refinementThreshold } : {}) } : {}), ...(s.field.candidates ? { candidates: true } : {}),
+      ? { refinementThreshold: s.field.refinementThreshold } : {}), ...(s.field.refinementDepth === 2 ? {refinementDepth:2} : {}) } : {}),
+    ...(s.field.candidates ? { candidates: true } : {}),
     ...(s.field.slice === "vertical" ? { slice: "vertical" } : {}) } : null;
   return structuralHash({ id: s.id, method: RH_STUDIES[s.id].method, a: s.a, b: s.b,
     sigma: s.sigma, t: s.t, branch: s.branch, start: s.start, end: s.end, sweep: s.sweep,
@@ -316,7 +326,7 @@ export function evaluateRHStudy(s: RHStudyState): RHStudyResult {
     const region = { minRe: f.centerRe - f.width / 2, maxRe: f.centerRe + f.width / 2,
       minIm: f.centerIm - f.height / 2, maxIm: f.centerIm + f.height / 2, size: f.size };
     const strip = s.id === "RH-S09";
-    const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end, undefined, f.adaptive, f.refinementThreshold);
+    const field = rhDomainGrid(strip ? "ζ" : f.expression, region, s.end, undefined, f.adaptive, f.refinementThreshold, f.refinementDepth);
     const evaluate = strip ? (point: typeof z) => rhZeta(point, { budget: s.end }).sample : compileRHDomain(f.expression);
     const vertical = f.slice === "vertical";
     const selected = vertical ? z.im : z.re;

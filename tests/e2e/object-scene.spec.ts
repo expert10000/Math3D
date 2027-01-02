@@ -5,6 +5,7 @@ import type { ElectronApplication } from "playwright";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PNG } from "pngjs";
 import { launchRepoElectron } from "./helpers/electronLauncher";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -831,22 +832,22 @@ test("Geometry Scene Wireframe eye updates the Draft viewport", async () => {
     const show = wireframeRow.getByRole("button", { name: "Show", exact: true });
     const hide = wireframeRow.getByRole("button", { name: "Hide", exact: true });
     const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
-    const shadedCoverage = () => canvas.evaluate((element: HTMLCanvasElement) => {
-      window.dispatchEvent(new Event("resize"));
-      const gl = element.getContext("webgl2") ?? element.getContext("webgl");
-      if (!gl) throw new Error("Missing Geometry WebGL context");
-      const width = Math.floor(gl.drawingBufferWidth * 0.15);
-      const height = Math.floor(gl.drawingBufferHeight * 0.15);
-      const pixels = new Uint8Array(width * height * 4);
-      gl.readPixels(Math.floor((gl.drawingBufferWidth - width) / 2), Math.floor((gl.drawingBufferHeight - height) / 2),
-        width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const shadedCoverage = async () => {
+      const { data, width, height } = PNG.sync.read(await canvas.screenshot({ scale: "css" }));
+      const sampleWidth = Math.floor(width * 0.15);
+      const sampleHeight = Math.floor(height * 0.15);
+      const left = Math.floor((width - sampleWidth) / 2);
+      const top = Math.floor((height - sampleHeight) / 2);
       let colored = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
-        if (Math.max(r, g, b) - Math.min(r, g, b) > 25) colored++;
+      for (let y = top; y < top + sampleHeight; y++) {
+        for (let x = left; x < left + sampleWidth; x++) {
+          const index = 4 * (y * width + x);
+          const r = data[index], g = data[index + 1], b = data[index + 2];
+          if (Math.max(r, g, b) - Math.min(r, g, b) > 25) colored++;
+        }
       }
-      return colored / (width * height);
-    });
+      return colored / (sampleWidth * sampleHeight);
+    };
 
     await expect.poll(shadedCoverage).toBeGreaterThan(0.65);
     await show.click();

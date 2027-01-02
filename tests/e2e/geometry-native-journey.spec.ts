@@ -207,7 +207,9 @@ test("Geometry Body Split drags and applies a live plane cut in the viewport, wi
     await page.mouse.up();
     const appliedOffset = Number(await offset.inputValue());
     await apply.click();
-    await expect(panel).toContainText("Split Target into two solids.");
+    await expect(page.getByTestId("geometry-viewer-panel").getByRole("status")
+      .filter({ hasText: "Split Target into two solids. The original is hidden in the scene." })).toBeVisible();
+    await expect(panel).toBeHidden();
     await expect(viewportPreview).toBeHidden();
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
     await expect(stats).toContainText("3 objects · 2 visible");
@@ -369,7 +371,19 @@ for (const tool of [
       await expect.poll(async () => Math.abs(Number(await field.inputValue()))).toBeGreaterThan(tool.minimum);
       const bounds = (await canvas.boundingBox())!;
       await page.mouse.move(bounds.x + bounds.width - 30, bounds.y + bounds.height - 30);
-      await expect.poll(() => findGizmoHandle(page, canvas, tool.channel, tool.radius)).not.toBeNull();
+      if (tool.command === "rotate") {
+        await expect(canvas).not.toHaveAttribute("data-transform-axis", "Z");
+        await page.mouse.move(point.x, point.y);
+        await expect(canvas).toHaveAttribute("data-transform-axis", "Z");
+        const appliedAngle = Number(await field.inputValue());
+        await page.mouse.down();
+        await page.mouse.move(point.x + tool.dx, point.y, { steps: 6 });
+        await expect.poll(async () => Number(await field.inputValue())).toBeCloseTo(appliedAngle, 5);
+        await page.mouse.up();
+        await expect.poll(async () => Math.abs(Number(await field.inputValue()) - appliedAngle)).toBeGreaterThan(tool.minimum);
+      } else {
+        await expect.poll(() => findGizmoHandle(page, canvas, tool.channel, tool.radius)).not.toBeNull();
+      }
     } finally { await closeSurfaceApp(app); }
   });
 }
@@ -422,7 +436,7 @@ test("Geometry keeps a sphere tangent while moving and supports a relative posit
   } finally { await closeSurfaceApp(app); }
 });
 
-test("Geometry workspace densities reclaim the top of the desktop viewport", async () => {
+test("Geometry workspace densities reclaim the top of the desktop viewport", async ({}, info) => {
   let app: LaunchedSurfaceApp | null = null;
   try {
     app = await launchSurfaceApp();
@@ -449,6 +463,13 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     await page.getByTestId("geometry-viewer-controls-mode-compact").click();
     const standardTop = await viewerTop();
     expect(standardTop).toBeLessThanOrEqual(180);
+    await page.screenshot({ path: info.outputPath("geometry-compact-controls.png") });
+    const sceneTools = page.getByTestId("geometry-viewport-tools").getByRole("button", { name: "Scene tools", exact: true });
+    await sceneTools.click();
+    await expect(page.getByTestId("geometry-mesh-flow")).toBeVisible();
+    expect(await viewerTop()).toBeCloseTo(standardTop, 0);
+    await sceneTools.press("Escape");
+    await expect(sceneTools).toBeFocused();
     const selection = page.getByTestId("geometry-selection-options");
     await selection.click();
     await expect(page.getByTestId("geometry-object-quick-controls")).toBeVisible();
@@ -916,7 +937,8 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await expect(metrics).toBeInViewport();await metrics.getByRole("button",{name:"Compute",exact:true}).click();
     await expect(metrics.locator('.geometry-report-result[data-status="current"]')).toHaveCount(1);
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
-    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Current evidence.");
+    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveAttribute("data-state", "current");
+    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveAttribute("data-phase", "completed");
     await openBrowser();await search.fill("not-a-real-geometry-tool");await expect(journey.getByRole("status")).toContainText("No tasks match");
     await openBrowser();await search.fill("Mesh quality");await journey.getByTestId("geometry-journey-task-mesh-quality").click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Needs a retained Mesh handoff.");

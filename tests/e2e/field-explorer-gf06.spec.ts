@@ -85,11 +85,20 @@ test("GF-06 opens the saved selection and profile hierarchy with keyboard access
     await expect(explorer.getByTestId("explorer-derived-profile-provenance")).toContainText(
       "No profile result has been computed for this verified recipe.");
     await expect(explorer.getByTestId("explorer-derived-profile-provenance")).toBeFocused();
-    const bounds = await Promise.all([explorer.getByLabel("Field controls").boundingBox(),
-      inspector.boundingBox(), explorer.getByLabel("3D field viewer").boundingBox()]);
-    expect(bounds.every(Boolean)).toBe(true);
-    expect(bounds[0]!.y).toBeLessThan(bounds[1]!.y);
-    expect(bounds[1]!.y).toBeLessThan(bounds[2]!.y);
+    const [toolbarBounds, viewerBounds, sourceBounds, inspectorBounds] = await Promise.all([
+      explorer.locator(".scientific-field-explorer-header").boundingBox(),
+      explorer.getByLabel("3D field viewer").boundingBox(),
+      explorer.getByLabel("Field controls").boundingBox(),
+      inspector.boundingBox(),
+    ]);
+    expect(toolbarBounds).not.toBeNull();
+    expect(viewerBounds).not.toBeNull();
+    expect(sourceBounds).not.toBeNull();
+    expect(inspectorBounds).not.toBeNull();
+    // Keep the toolbar above the visualization and stack both docks underneath.
+    expect(toolbarBounds!.y + toolbarBounds!.height).toBeLessThanOrEqual(viewerBounds!.y);
+    expect(viewerBounds!.y + viewerBounds!.height).toBeLessThanOrEqual(sourceBounds!.y);
+    expect(sourceBounds!.y + sourceBounds!.height).toBeLessThanOrEqual(inspectorBounds!.y);
     // Closing the Explorer must not attempt to focus the hidden Graphs tab.
     await explorer.getByRole("button", { name: "Back to Graphs", exact: true }).click();
     await expect(explorer).toBeHidden();

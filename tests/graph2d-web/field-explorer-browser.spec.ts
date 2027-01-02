@@ -30,6 +30,8 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   const explorer = page.getByTestId("scientific-field-explorer");
   await expect(explorer).toBeVisible();
   const tools = explorer.getByRole("group", { name: "Field workspace tools" });
+  const pipeline = explorer.getByRole("region", { name: "Visualization pipeline" });
+  await expect(pipeline.getByText("Orthogonal slices", { exact: false })).toBeVisible();
   await tools.getByLabel("Sources width").press("ArrowRight");
   await expect(tools.getByLabel("Sources width")).toHaveValue("305");
   await tools.getByRole("button", { name: "− Inspector" }).press("Enter");
@@ -97,6 +99,22 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await expect(explorer.locator("#fex-inspector")).toBeVisible();
   expect(await checkpoint()).toBe(saved);
   expect(await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")))).toEqual(boxes);
+  const settings = tools.getByText("View settings", { exact: true });
+  await settings.click();
+  await tools.getByLabel("Vector color map").selectOption("viridis");
+  await tools.getByLabel("Preset name").fill("Linked quad");
+  await tools.getByRole("button", { name: "Save view preset" }).click();
+  await settings.click();
+  await tools.getByRole("button", { name: "Single view" }).click();
+  await settings.click();
+  await tools.getByLabel("Vector color map").selectOption("gray");
+  await tools.getByRole("button", { name: "Restore Linked quad" }).click();
+  await expect(explorer).toHaveAttribute("data-layout", "quad");
+  await expect(tools.getByLabel("Vector color map")).toHaveValue("viridis");
+  await settings.click();
+  await expect(maps).toHaveCount(3);
+  expect(await maps.evaluateAll(nodes => nodes.map(n => n.getAttribute("viewBox")))).toEqual(boxes);
+  await explorer.screenshot({ path: testInfo.outputPath("field-studio-desktop.png") });
   await tools.getByRole("button", { name: "− Inspector" }).click();
   await tools.getByRole("button", { name: "Single view" }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.field-explorer.panels.v1")!)))
@@ -105,8 +123,49 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await page.setViewportSize({ width: 740, height: 800 });
   await tools.getByRole("button", { name: "Reset panels" }).click();
   await expect(explorer.locator("#fex-inspector")).toBeVisible();
-  await expect(explorer.locator(".scientific-field-explorer-viewer")).toBeVisible();
+  const viewer = explorer.locator(".scientific-field-explorer-viewer");
+  await expect(viewer).toBeVisible();
+  expect((await viewer.boundingBox())!.y).toBeLessThan((await explorer.locator("#fex-sources").boundingBox())!.y);
+  await tools.getByRole("button", { name: "Quad views" }).click();
+  await explorer.getByRole("button", { name: "Preview all views", exact: true }).first().click();
+  await expect(maps).toHaveCount(3);
+  await viewer.evaluate(element => element.scrollIntoView({ block: "start" }));
+  await explorer.screenshot({ path: testInfo.outputPath("field-studio-narrow.png") });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await tools.getByText("Scientific tools", { exact: true }).click();
+  await tools.getByText("VTK exchange", { exact: true }).click();
+  const vtk = tools.getByText("VTK exchange", { exact: true }).locator("..");
+  const vtkFrame = (name: string, speed: number) => ({ name, mimeType: "text/plain", buffer: Buffer.from(
+    "# vtk DataFile Version 3.0\nAdvection\nASCII\nDATASET STRUCTURED_POINTS\n" +
+    "DIMENSIONS 2 2 2\nORIGIN 0 0 0\nSPACING 1 1 1\nPOINT_DATA 8\nVECTORS drift double\n" +
+    `${speed} 0 0\n`.repeat(8)) });
+  await vtk.getByLabel("VTK source files").setInputFiles([vtkFrame("early.vtk", 1), vtkFrame("late.vtk", 2)]);
+  await vtk.getByLabel("early.vtk frame time (s)").fill("0");
+  await vtk.getByLabel("late.vtk frame time (s)").fill("2");
+  const converted = page.waitForEvent("download");
+  await vtk.getByRole("button", { name: "Convert VTK to Project" }).click();
+  const archived = JSON.parse(await readFile((await (await converted).path())!, "utf8"));
+  expect(archived.project.workspace.timeSources[0].source.frames.map((frame: { time: number }) => frame.time)).toEqual([0, 2]);
+  await tools.getByText("VTK exchange", { exact: true }).click();
+  await tools.getByText("Cross-module return selection", { exact: true }).click();
+  const handoff = tools.getByText("Cross-module return selection", { exact: true }).locator("..");
+  await handoff.getByLabel("Destination").selectOption("kernel-lab");
+  const returnFile = page.waitForEvent("download");
+  await handoff.getByRole("button", { name: "Export return selection" }).click();
+  const checkpointBytes = await readFile((await (await returnFile).path())!);
+  expect(JSON.parse(checkpointBytes.toString("utf8")).destination).toBe("kernel-lab");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(handoff).toHaveAttribute("open", "");
+  await tools.getByRole("button", { name: "Single view" }).click();
+  await expect(explorer).toHaveAttribute("data-layout", "three-pane");
+  await expect(handoff).toHaveAttribute("open", "");
+  await handoff.getByLabel("Restore return selection").setInputFiles({
+    name: "field-workspace-return.json", mimeType: "application/json", buffer: checkpointBytes,
+  });
+  await expect(handoff.getByRole("status")).toContainText("Exact return selection restored.");
+  await expect(explorer).toHaveAttribute("data-layout", "quad");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tools.getByText("Scientific tools", { exact: true }).click();
   await tools.getByText("Scientific studies", { exact: true }).click();
   await tools.getByLabel("Scientific field study").selectOption("heat-3");
   await tools.getByRole("button", { name: "Open study field" }).click();
@@ -126,6 +185,11 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
     await expect(reference.getByRole("row", { name: new RegExp(quantity) }).getByRole("cell")).toHaveText(reading);
   }
   const studies = tools.getByLabel("Scientific field study");
+  if (!await studies.isVisible()) await tools.getByText("Scientific studies", { exact: true }).click();
+  await studies.selectOption("abc-1");
+  await tools.getByLabel("Experiment parameter").selectOption("abc-2");
+  await tools.getByRole("button", { name: "Open study field" }).click();
+  await expect(reference.getByRole("row", { name: /Curl magnitude/ }).getByRole("cell")).toHaveText(/3[.,]464 1\/s/);
   if (!await studies.isVisible()) await tools.getByText("Scientific studies", { exact: true }).click();
   await studies.selectOption("gaussian-vortex-core");
   await tools.getByRole("button", { name: "Open study field" }).click();
