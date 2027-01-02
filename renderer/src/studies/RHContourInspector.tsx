@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RH_RECTANGLE_EVIDENCE, rhContourIntegral, rhRectangleContour, rhSampledWinding, validRHContour, type RHContour } from "@math3d/core";
+import { RH_RECTANGLE_EVIDENCE, rhAdaptiveIntegral, rhCircleContour, rhContourIntegral, rhRectangleContour, rhSampledWinding, validRHContour, type RHContour } from "@math3d/core";
 import { readout } from "./ProfilePlot";
 
 export function RHContourInspector({ contour, source, change, inspectBounds }: {
@@ -12,6 +12,9 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
   const [computed, setComputed] = useState<{ contour: RHContour; result: ReturnType<typeof rhContourIntegral> }>();
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<string | null>(null);
+  const [radius,setRadius] = useState("1");
+  const [adaptive,setAdaptive] = useState<{contour:RHContour; result: ReturnType<typeof rhAdaptiveIntegral>}>();
+  const [tolerance,setTolerance] = useState(1e-4);
   const [winding, setWinding] = useState<{ contour: RHContour; intervals: number; value: ReturnType<typeof rhSampledWinding> }>();
   const active = contour ?? rhRectangleContour(source, { re: -1, im: -1 }, { re: 1, im: 1 });
   const result = computed?.contour === contour ? computed?.result : undefined;
@@ -43,6 +46,14 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
         setError("");
         change(rhRectangleContour("1/z", { re: 1, im: -1 }, { re: 3, im: 1 }));
       }}>1/z on square excluding the pole</button>
+      <label>Circle radius <input type="number" min=".01" max="40" step="any" value={radius}
+        onChange={event=>setRadius(event.target.value)} /></label>
+      <button onClick={()=>{
+        try {
+          change(rhCircleContour(active.source,{re:0,im:0},Number(radius)));
+          setError("");
+        } catch (failure) {setError((failure as Error).message);}
+      }}>Use circular polygon</button>
       <label>Substeps per segment <select value={precision} onChange={event => {
         setPrecision(Number(event.target.value)); setComputed(undefined);
       }}>
@@ -55,6 +66,14 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
           setComputed({ contour: active, result }); setError("");
         } catch (failure) { setError((failure as Error).message); }
       }}>Estimate contour integral</button>
+      <label>Adaptive target <select value={tolerance} onChange={e=>{setTolerance(Number(e.target.value));setAdaptive(undefined);}}>
+        {[.01,.001,.0001,.00001].map(value=><option key={value}>{value}</option>)}
+      </select></label>
+      <button onClick={()=>{
+        const result = rhAdaptiveIntegral(active,tolerance);
+        if (!contour) change(active);
+        setAdaptive({contour:active,result});
+      }}>Estimate adaptive integral</button>
       <button type="button" onClick={() => {
         try {
           const value = rhSampledWinding(active, precision);
@@ -64,6 +83,8 @@ export function RHContourInspector({ contour, source, change, inspectBounds }: {
       }}>Estimate winding</button>
     </div>
     {error && <p role="alert">{error}</p>}
+    {adaptive && adaptive.contour === contour && <p role="status">Adaptive estimate · {adaptive.result.status} · {adaptive.result.samples} evaluations.
+      {" "}{display(adaptive.result.value)}. Observed panel difference {readout(adaptive.result.discrepancy,8)}. The sampled difference supplies no bound or analyticity certificate.</p>}
     {winding && winding.contour === contour && winding.intervals === precision && <p role="status">
       {winding.value.status === "approximate" ? `Sampled turns: ${readout(winding.value.turns, 9)}. Largest phase step: ${readout(winding.value.maxStep, 6)} rad. Minimum sampled modulus: ${readout(winding.value.minModulus, 8)}.` : winding.value.status}
       {" "}The argument principle relates boundary winding to zeros minus poles for a meromorphic function with a regular, nonvanishing boundary. Sampling can miss turns between vertices.

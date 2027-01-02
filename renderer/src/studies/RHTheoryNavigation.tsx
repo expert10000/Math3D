@@ -2,6 +2,7 @@ import { useState } from "react";
 import { rhProofExplorerLinks, type RHProofExplorerReference, type RHStudyState } from "@math3d/core";
 import { readRHTheorySnapshot } from "./rhTheoryAdapter";
 import { rhPreparedScenes } from "./rhPreparedScenes";
+import { RHDependencyDiagram } from "./RHDependencyDiagram";
 
 export function RHTheoryNavigation({ state, pinned, bind, openExperiment }: {
   state: RHStudyState; pinned?: RHProofExplorerReference; bind: (pin: RHProofExplorerReference) => void;
@@ -32,6 +33,8 @@ export function RHTheoryNavigation({ state, pinned, bind, openExperiment }: {
     {nodes && <label>Chapter or declaration <select value={selected} onChange={event => select(event.target.value)}>
       {nodes.map(node => <option key={node.reference.checksum} value={node.reference.checksum}>{name(node.reference)}</option>)}
     </select></label>}
+    {nodes && <details><summary>Dependency diagram</summary><RHDependencyDiagram nodes={nodes} selected={selected} select={select} /></details>}
+    {current?.title && <div><h4>{current.title}</h4><p>{current.annotation}</p></div>}
     {reference && links && <>
       <p>{reference.repository} · {reference.revision} · volume {reference.volume} · {reference.chapterId}</p>
       <p><a href={links.lean} target="_blank" rel="noreferrer">Pinned Lean source</a>{" · "}
@@ -53,5 +56,6 @@ export function RHTheoryNavigation({ state, pinned, bind, openExperiment }: {
       <dt>Interval certification</dt><dd>Use the exact bounds and provider in a successful Arb receipt.</dd>
       <dt>Archived proof evidence</dt><dd>{reference ? "Pinned reference available." : "No pinned reference selected."}</dd>
       <dt>Fresh Lean verification</dt><dd>NOT_RUN</dd></dl>
+    <p>Source links and declared dependencies establish provenance. Verification requires a fresh declaration receipt with the exact source revision and build environment.</p>
   </section>;
 }

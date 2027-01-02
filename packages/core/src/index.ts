@@ -14,6 +14,7 @@ export * from "./rhViewState";
 export * from "./rhContour";
 export * from "./rhAdvanced";
 export * from "./rhResearch";
+export * from "./rhArithmetic";
 export * from "./rhRectangleEvidence.generated";
 export * from "./rhZeta";
 export * from "./rhDomain";

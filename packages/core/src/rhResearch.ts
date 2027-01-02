@@ -2,17 +2,28 @@ import { C } from "./complexArithmetic";
 import { rhExplicitPsi, rhGramPoint } from "./rhAdvanced";
 import { rhLogGamma } from "./rhHardy";
 import { rhPrimeFunctions, RH_PRIME_LIMIT } from "./rhPrimes";
+import { rhZeroEnclosures } from "./rhZeroEvidence";
+import { rhExactReal } from "./rhPowers";
 
-export const RH_RESEARCH_EXPERIMENTS = ["Hardy Z and Gram blocks", "Zero spacing and GUE", "Prime counts", "Explicit formula"] as const;
+export const RH_RESEARCH_EXPERIMENTS = ["Hardy Z and Gram blocks", "Zero spacing and GUE", "Prime counts", "Explicit formula",
+  "Arithmetic functions", "Zero catalogue counts", "Critical strip slices", "Dirichlet convergence", "Xi symmetry"] as const;
 export const RH_RESEARCH_X_LIMITS = [25,50,100,250,1000,10000] as const;
+export const RH_ARITHMETIC_PROFILES = ["Prime counts and li","Chebyshev functions","Von Mangoldt","Möbius and Mertens"] as const;
 export type RHResearchSettings = Readonly<{
   kind: typeof RH_RESEARCH_EXPERIMENTS[number]; gram: number; seed: number; catalogue: boolean; last: number; pairs: number;
+  smoothing?: boolean; arithmetic?: typeof RH_ARITHMETIC_PROFILES[number]; interval?: readonly [number,number];
 }>;
 export const RH_DEFAULT_RESEARCH: RHResearchSettings = {
   kind: "Hardy Z and Gram blocks", gram: 10, seed: 73, catalogue: false, last: 100, pairs: 6,
 };
 export function validRHResearchSettings(settings: RHResearchSettings) {
-  return !!settings && Object.keys(settings).length === 6 && RH_RESEARCH_EXPERIMENTS.includes(settings.kind) &&
+  return !!settings && Object.keys(settings).length === 6 + Number(settings.smoothing !== undefined) +
+    Number(settings.arithmetic !== undefined) + Number(settings.interval !== undefined) &&
+    (settings.smoothing === undefined || typeof settings.smoothing === "boolean") &&
+    (settings.arithmetic === undefined || RH_ARITHMETIC_PROFILES.includes(settings.arithmetic)) &&
+    (settings.interval === undefined || (Array.isArray(settings.interval) && settings.interval.length === 2 &&
+      settings.interval.every(t => Number.isFinite(t) && Math.abs(t) <= 100) && settings.interval[0] < settings.interval[1])) &&
+    RH_RESEARCH_EXPERIMENTS.includes(settings.kind) &&
     Number.isInteger(settings.gram) && settings.gram >= 0 && settings.gram <= 60 &&
     Number.isInteger(settings.seed) && settings.seed >= 0 && settings.seed <= 4294967295 &&
     typeof settings.catalogue === "boolean" &&
@@ -67,7 +78,7 @@ export function rhGueGaps(seed: number, count: number) {
   return Array.from({length: count}, () => Math.hypot(normal(), normal(), normal()) * Math.sqrt(Math.PI / 8));
 }
 
-export function rhPrimeResearch(first: number, last: number, pairs: number) {
+export function rhPrimeResearch(first: number, last: number, pairs: number, smoothing = false) {
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 2 || last <= first || last > RH_PRIME_LIMIT ||
       !Number.isInteger(pairs) || pairs < 0 || pairs > 6) return [];
   const { rows } = rhPrimeFunctions(last);
@@ -77,8 +88,24 @@ export function rhPrimeResearch(first: number, last: number, pairs: number) {
     while (event < rows.length && rows[event].at <= x) event++;
     const pi = rows[event - 1]?.right.pi ?? 0;
     const piApproximation = x / Math.log(x);
-    const psi = rhExplicitPsi(x, pairs)!;
+    const psi = rhExplicitPsi(x, pairs, smoothing)!;
     return { x, pi, piApproximation, piDifference: pi - piApproximation, ...psi,
       psiDifference: psi.approximation - psi.measuredPsi };
   });
+}
+
+/** Counts the bundled disjoint interval catalogue relative to T, not all strip zeros. */
+export function rhCatalogueCount(t: number) {
+  if (!Number.isFinite(t) || t < 0 || t > 100) return null;
+  const rows = rhZeroEnclosures("0","100");
+  const ordinate = rhExactReal(String(t));
+  if (!ordinate) return null;
+  const below = (literal:string) => {
+    const edge = rhExactReal(literal)!;
+    return edge.numerator * ordinate.denominator < ordinate.numerator * edge.denominator;
+  };
+  const complete = rows.filter(row => below(row.upper)).length;
+  const possible = rows.filter(row => below(row.lower)).length;
+  const u = t / (2 * Math.PI);
+  return { complete, possible, smooth: t > 0 ? u * (Math.log(u) - 1) + 7/8 : null };
 }

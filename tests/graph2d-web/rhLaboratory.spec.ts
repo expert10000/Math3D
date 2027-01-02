@@ -27,6 +27,9 @@ test("RH experiments publish a reproducible notebook and navigate read-only depe
   const winding = inspector.getByText(/^Sampled turns:/);
   await expect(winding).toBeVisible();
   expect(Number((await winding.innerText()).match(/^Sampled turns: (.+?)\. Largest/)?.[1])).toBeCloseTo(0, 10);
+  await click("Use circular polygon");
+  await click("Estimate adaptive integral");
+  await expect(inspector.getByText(/^Adaptive estimate · approximate/)).toBeVisible();
   await click("Experiments");
   await expect(lab.getByRole("figure",{name:"Hardy Z and Gram blocks"})).toBeVisible();
   await lab.getByRole("combobox",{name:"Experiment",exact:true}).selectOption("Explicit formula");
@@ -53,13 +56,17 @@ test("RH experiments publish a reproducible notebook and navigate read-only depe
   const a = make("A01"), b = make("A02");
   await lab.getByLabel("Open theory snapshot").setInputFiles({
     name:"theory.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({
-      format:"math3d.rh-theory-snapshot",version:1,entries:[
-        {reference:b,prerequisites:[a.checksum]},{reference:a,prerequisites:[]},
+      format:"math3d.rh-theory-snapshot",version:2,entries:[
+        {reference:b,prerequisites:[a.checksum],kind:"Proposition",title:"A02 node",annotation:"Example archived proposition."},
+        {reference:a,prerequisites:[],kind:"Definition",title:"A01 node",annotation:"Example archived definition."},
       ],
     })),
   });
   const theory = lab.getByRole("region",{name:"RH Theory Study navigation"});
-  await theory.getByRole("button",{name:"A01",exact:true}).click();
+  await theory.getByText("Dependency diagram",{exact:true}).click();
+  const graph = theory.getByRole("region",{name:"Theory dependency diagram"});
+  await graph.getByRole("combobox",{name:"Dependency type"}).selectOption("Definition");
+  await graph.getByRole("button",{name:"A01 node",exact:true}).press("Enter");
   await expect(theory.getByRole("combobox",{name:"Chapter or declaration"})).toHaveValue(a.checksum);
   await theory.getByRole("button",{name:"Bind declaration to experiment"}).click();
   await expect(lab.getByRole("region",{name:"Imported research chapters"})).toContainText("A01");
@@ -71,6 +78,50 @@ test("RH experiments publish a reproducible notebook and navigate read-only depe
   await click("Research Library");
   await expect(theory.getByRole("link",{name:"Pinned Lean source"})).toHaveAttribute("href", /example\/rh-theory\/blob\//);
   await expect(theory.getByText("NOT_RUN",{exact:true})).toBeVisible();
+});
+
+test("RH archives arithmetic observations and replays and compares experiments offline", async ({page,context}, info) => {
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-complex_analysis").click();
+  await page.getByRole("button",{name:"RH Laboratory",exact:true}).click();
+  const lab=page.getByRole("region",{name:"RH Laboratory workspace"});
+  const click=(name:string)=>lab.getByRole("button",{name,exact:true}).click();
+  await lab.getByLabel("Filter studies").fill("Hardy");
+  await expect(lab.getByRole("button",{name:"Hardy Z and the critical line",exact:true})).toBeVisible();
+  await expect(lab.getByRole("button",{name:"Real powers",exact:true})).toHaveCount(0);
+  await lab.getByLabel("Filter studies").clear();
+  await lab.getByLabel("Viewer layout").selectOption("4");
+  await expect(lab.getByRole("figure",{name:"Critical-line profile linked to strip"})).toBeVisible();
+  await click("Experiments");
+  const kind=lab.getByRole("combobox",{name:"Experiment",exact:true});
+  await kind.selectOption("Arithmetic functions");
+  await lab.getByRole("combobox",{name:"Arithmetic family"}).selectOption("Möbius and Mertens");
+  await expect(lab.getByRole("figure",{name:"Arithmetic functions"})).toContainText("M(x)");
+  const download=page.waitForEvent("download");
+  await click("Save experiment receipt");
+  const path=info.outputPath("arithmetic-research.json");
+  await (await download).saveAs(path);
+  const archive=JSON.parse(await readFile(path,"utf8"));
+  expect(archive.evidence).toBe("numerical");
+  expect(archive.manifest.leanEvidence).toBe("NOT_RUN");
+  await context.setOffline(true);
+  await lab.getByLabel("Open experiment receipt as A").setInputFiles(path);
+  await expect(lab.getByRole("figure",{name:"Experiment comparison B minus A"})).toBeVisible();
+  await kind.selectOption("Explicit formula");
+  await expect(lab.getByText(/require matching units/)).toBeVisible();
+  await click("Replay experiment A parameters");
+  await expect(kind).toHaveValue("Arithmetic functions");
+  await expect(lab.getByRole("figure",{name:"Experiment comparison B minus A"})).toBeVisible();
+  await page.setViewportSize({width:1920,height:1080});
+  await kind.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath("arithmetic-comparison.png")});
+  const figure = page.waitForEvent("download");
+  await click("Export vector figure");
+  await (await figure).saveAs(info.outputPath("arithmetic.svg"));
+  const notebook = page.waitForEvent("download");
+  await click("Export research notebook");
+  await (await notebook).saveAs(info.outputPath("arithmetic-research.ipynb"));
 });
 
 test("native landscape height survives Chromium page closure", async ({ page, context }, info) => {

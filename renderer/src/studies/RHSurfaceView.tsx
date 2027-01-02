@@ -9,6 +9,8 @@ type Props = {
   dirichlet?: RHStudyResult;
   mode: RHFieldSettings["mode"];
   changeHeight?: (mode: RHFieldSettings["mode"]) => void;
+  clip?: number;
+  changeClip?: (value: number | undefined) => void;
   point: Complex;
   sample: RHSample | undefined;
   pick: (point: Complex) => void;
@@ -17,14 +19,15 @@ type Props = {
   changePose: (pose: RHSurfaceCamera) => void;
 };
 
-export function RHSurfaceView({ grid, mode, changeHeight, point, sample, pick, power, dirichlet, landscape, pose, changePose }: Props) {
-  const patch = useMemo(() => grid ? rhFieldSurface(grid, mode) :
+export function RHSurfaceView({ grid, mode, changeHeight, clip, changeClip, point, sample, pick, power, dirichlet, landscape, pose, changePose }: Props) {
+  const patch = useMemo(() => grid ? rhFieldSurface(grid, mode, clip) :
     dirichlet ? rhDirichletSurface(dirichlet) :
       power ? rhComplexExponentSurface(power.base, power.branch) : rhRealPowerSurface(),
-  [grid?.revision, dirichlet?.revision, mode, power?.base.re, power?.base.im, power?.branch]);
+  [grid?.revision, dirichlet?.revision, mode, clip, power?.base.re, power?.base.im, power?.branch]);
   const phase = !!grid && mode === "phase";
   const colors = useMemo(() => patch ? rhSurfaceColors(patch, phase) : null, [patch, phase]);
-  const height = rhScalarValue(sample, grid ? mode : power || dirichlet ? "modulus" : "re");
+  const scalar = rhScalarValue(sample, grid ? mode : power || dirichlet ? "modulus" : "re");
+  const height = clip !== undefined && scalar !== null && Math.abs(scalar) > clip ? null : scalar;
   const title = grid ? "Complex height surface" : dirichlet ? "Dirichlet family surface" :
     power ? "Complex exponent surface" : "Real power surface";
   return <section aria-label={"Native " + title.toLowerCase()}>
@@ -33,6 +36,10 @@ export function RHSurfaceView({ grid, mode, changeHeight, point, sample, pick, p
       <option value="re">Real part</option><option value="im">Imaginary part</option>
       <option value="modulus">Modulus</option><option value="log-modulus">Log modulus</option>
       <option value="phase">Principal argument</option>
+    </select></label>}
+    {grid && changeClip && <label>Omit cells above |height| <select value={clip ?? ""}
+      onChange={event => changeClip(event.target.value ? Number(event.target.value) : undefined)}>
+      <option value="">Off</option>{[.5,2,10,50].map(limit => <option key={limit}>{limit}</option>)}
     </select></label>}
     {!patch ? <p role="status">No complete cells are available for this surface.</p> : <><p>{grid ? "Coordinates Re(s), Im(s), scalar height." : power
       ? "Coordinates Re(w), Im(w), |zʷ| at the selected base and sheet." : dirichlet

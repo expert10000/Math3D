@@ -32,6 +32,10 @@ test("native RH runs and cancels local providers and reopens decimal evidence", 
     await lab.getByLabel("Samples per axis").selectOption("3");
     await lab.getByRole("button",{name:"Evaluate decimal grid"}).click();
     await expect(lab.getByText("Computed an approximate decimal ζ grid.")).toBeVisible();
+    await lab.getByLabel("Decimal digits").selectOption("120");
+    await lab.getByRole("button",{name:"Evaluate comparison grid B"}).click();
+    await expect(lab.getByText("Computed comparison decimal grid B.")).toBeVisible();
+    await lab.getByLabel("Decimal digits").selectOption("80");
     await lab.getByLabel("Maximum isolation steps").selectOption("2");
     await lab.getByRole("button",{name:"Verify ζ rectangle"}).click();
     await expect(lab.getByText(/Fresh Arb result · 1 zeros with multiplicity/)).toBeVisible();
@@ -55,14 +59,22 @@ test("native RH runs and cancels local providers and reopens decimal evidence", 
     await lab.getByRole("button",{name:"Precision grid",exact:true}).click();
     const projection = lab.getByRole("region",{name:"Decimal grid visualization"});
     await expect(projection.locator('canvas[aria-label^="Complex height surface"]')).toBeVisible();
-    await projection.getByRole("img",{name:/Complex domain grid/}).click();
+    const decimalDomain = projection.getByRole("article").filter({
+      has: page.getByRole("heading",{name:"Decimal grid domain",exact:true}),
+    });
+    await decimalDomain.getByRole("img",{name:/Complex domain grid/}).click();
     await expect(projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/)).toBeVisible();
     await projection.getByRole("checkbox",{name:"Show native vs decimal discrepancy"}).check();
     await expect(projection.getByText(/^Observed \|Δf\|/)).toBeVisible();
+    await expect(projection.getByText(/B · mpmath 1.3.0 · 120 digits/)).toBeVisible();
+    await expect(projection.getByRole("table",{name:/Decimal differences B − A/})).toBeVisible();
     await page.screenshot({path:info.outputPath("precision-grid.png")});
     await resizeSurfaceAppWindow({app:second,page,profileDir:profile}, 1920, 1080);
     await projection.getByText(/^σ = 1\/2, t = 28269\/2000 · ζ ≈/).scrollIntoViewIfNeeded();
     await page.screenshot({path:info.outputPath("precision-grid-wide.png")});
+    await projection.getByRole("checkbox",{name:"Show B − A discrepancy map"}).check();
+    await projection.getByRole("heading",{name:"Grid A",exact:true}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath("precision-comparison.png")});
   } finally { await second.close(); }
 });
 
