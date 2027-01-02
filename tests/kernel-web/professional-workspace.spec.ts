@@ -36,6 +36,25 @@ test("HC-141–144 restores named and custom Graph docks without replacing the m
   await page.getByTestId("workspace-dock-reset-recommended").click();
   await expect(layout).toHaveValue("standard");
   await expect(splitter).toHaveAttribute("aria-valuenow", "320");
+
+  const viewMenu = page.locator(".workspace-view-menu");
+  await viewMenu.getByRole("button", { name: "View", exact: true }).click();
+  await viewMenu.getByText("Portable workspace layout", { exact: true }).click();
+  const downloadRequest = page.waitForEvent("download");
+  await viewMenu.getByRole("button", { name: "Export layout" }).click();
+  const download = await downloadRequest;
+  expect(download.suggestedFilename()).toBe("math3d-graphs-layout.json");
+  const file = await download.path();
+  expect(file).toBeTruthy();
+  await layout.selectOption("visualization");
+  if (!await viewMenu.locator(".workspace-view-menu-popover").isVisible())
+    await viewMenu.getByRole("button", { name: "View", exact: true }).click();
+  if (!await viewMenu.getByLabel("Import layout").isVisible())
+    await viewMenu.getByText("Portable workspace layout", { exact: true }).click();
+  await viewMenu.getByLabel("Import layout").setInputFiles(file!);
+  await expect(viewMenu.getByRole("status")).toHaveText("Workspace layout restored.");
+  await expect(layout).toHaveValue("standard");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "320");
 });
 
 test("HC-159 opens real scientific viewers at desktop, compact and mobile sizes", async ({ page }, info) => {

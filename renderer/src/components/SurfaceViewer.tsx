@@ -4520,7 +4520,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const handleGizmoObjectChange = () => {
       emitGizmoObjectChange();
     };
+    const handleGizmoAxisChange = () => {
+      if (transformControls.axis) renderer.domElement.dataset.transformAxis = transformControls.axis;
+      else delete renderer.domElement.dataset.transformAxis;
+    };
     transformControls.addEventListener("change", markRenderDirty);
+    transformControls.addEventListener("axis-changed", handleGizmoAxisChange);
     transformControls.addEventListener("dragging-changed", handleGizmoDraggingChanged);
     transformControls.addEventListener("objectChange", handleGizmoObjectChange);
 
@@ -6905,6 +6910,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       cancelGizmoDragRef.current = null;
       gizmoPreviewRef.current = null;
       transformControls.removeEventListener("change", markRenderDirty);
+      transformControls.removeEventListener("axis-changed", handleGizmoAxisChange);
+      delete renderer.domElement.dataset.transformAxis;
       transformControls.removeEventListener("dragging-changed", handleGizmoDraggingChanged);
       transformControls.removeEventListener("objectChange", handleGizmoObjectChange);
       transformControls.detach();

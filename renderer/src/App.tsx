@@ -218,6 +218,7 @@ import {
 import { WorkspaceDockSeparator } from "./workspace/WorkspaceDockSeparator";
 import { WorkspaceActionStrip, type ProfessionalWorkspaceAdapter } from "./workspace/WorkspaceActionStrip";
 import { ViewerGpuDiagnostics } from "./workspace/ViewerGpuDiagnostics";
+import { WorkspaceLayoutTransfer } from "./workspace/WorkspaceLayoutTransfer";
 import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
 import type { GraphComplexView } from "./graph2d/Graph2DComplexFunctionExplorer";
@@ -90169,6 +90170,15 @@ case "mobius":
                           </label>
                         </div>
                       )}
+                      <WorkspaceLayoutTransfer key={activeDockWorkspace} workspace={activeDockWorkspace} layout={activeDockLayout}
+                        presentation={displayMode === "present"}
+                        onImport={({ layout, preset }) => {
+                          updateActiveDockLayout(() => layout);
+                          if (preset === "custom") setCustomWorkspaceDocks(previous => ({ ...previous, [activeDockWorkspace]: layout }));
+                          if (preset === "presentation") setDisplayMode("present");
+                          else if (displayMode === "present") setDisplayMode("workspace");
+                          if (!layout.rightCollapsed && !layout.viewerMaximized) setShowRightPanel(true);
+                        }} />
                       <ViewerGpuDiagnostics />
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                         <div style={{ fontSize: 11, fontWeight: 700 }}>Screenshots</div>
@@ -114618,6 +114628,7 @@ case "mobius":
                   testId="geometry-viewer-controls-strip"
                   density={geometryViewerControlsDensity}
                   style={{
+                    paddingBlock: geometryViewerControlsDensity === "compact" ? 0 : undefined,
                     gridColumn: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
                     gridRow: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
                     borderBottom: "1px solid #9fb0c7",

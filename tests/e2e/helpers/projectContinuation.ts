@@ -71,7 +71,7 @@ export async function checkMultipleGraphHistory(page: Page, saved: any, reopen =
   await select(page, saved.workspace.entries[0].expected.id); await expect(expression(page)).toContainText("x*x+2");
   await history(page, "Control+z"); await expect(expression(page)).toContainText("x^2");
 }
-export async function exerciseDependencyRefresh(page: Page) {
+export async function exerciseDependencyRefresh(page: Page, mode: "individual" | "affected" = "individual") {
   const original = core.instantiateMath3DProjectTemplate("catenary-study", "refresh-ui");
   const graph = original.workspace.entries[0].checkpoint;
   const parsed = core.parseGraph2DExpression("x*x+1", ["x"]);
@@ -83,14 +83,26 @@ export async function exerciseDependencyRefresh(page: Page) {
   await panel.getByTestId("project-import-file").setInputFiles({ name: "stale.json", mimeType: "application/json", buffer: Buffer.from(core.serializeMath3DProject(project)) });
   await panel.getByTestId("project-import-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Imported into the library");
   await panel.getByTestId("project-manage").click(); await panel.getByTestId("project-inspect-relations").click();
-  const relations = project.workspace.relations.filter((relation: any) => relation.target.type === "document");
-  for (const relation of relations) { await panel.getByTestId(`project-refresh-${relation.relationId}`).click(); await expect(panel.getByTestId("project-message")).toContainText("Refreshed companion created"); }
+  if (mode === "affected") {
+    await panel.getByLabel("Scientific source").selectOption(edited.identity.id);
+    await panel.getByRole("button", { name: "Recompute affected work" }).click();
+    await expect(panel.getByTestId("project-message")).toContainText("2 refreshed companion documents, 1 recomputed analyses");
+  } else {
+    const relations = project.workspace.relations.filter((relation: any) => relation.target.type === "document");
+    for (const relation of relations) {
+      await panel.getByTestId(`project-refresh-${relation.relationId}`).click();
+      await expect(panel.getByTestId("project-message")).toContainText("Refreshed companion created");
+    }
+  }
   await expect(panel.getByTestId("project-group-curve")).toContainText("Curve (2)"); await expect(panel.getByTestId("project-group-surface")).toContainText("Surface (2)");
   await panel.getByTestId("project-undo").click(); await expect(panel.getByTestId("project-group-surface")).toContainText("Surface (1)");
+  if (mode === "affected") await expect(panel.getByTestId("project-group-curve")).toContainText("Curve (1)");
   await panel.getByTestId("project-redo").click(); await panel.getByTestId("project-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Saved");
-  await panel.getByTestId(`project-recompute-${project.workspace.results[0].resultId}`).click();
-  await expect(panel.getByTestId("project-message")).toContainText("Historical analysis retained");
-  await panel.getByTestId("project-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Saved");
+  if (mode === "individual") {
+    await panel.getByTestId(`project-recompute-${project.workspace.results[0].resultId}`).click();
+    await expect(panel.getByTestId("project-message")).toContainText("Historical analysis retained");
+    await panel.getByTestId("project-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Saved");
+  }
   const saved = await page.evaluate(id => JSON.parse(localStorage.getItem("math3d.project.v1.payload." + id)!), project.identity.id);
   expect(saved.workspace.entries.slice(0, 3)).toEqual(project.workspace.entries);
   expect(saved.workspace.results.slice(0, -1)).toEqual(project.workspace.results); expect(saved.workspace.entries).toHaveLength(5);

@@ -118,3 +118,31 @@ export function readWorkspaceDockPreferences(key: string) {
   try { return parseWorkspaceDockLayouts(globalThis.localStorage.getItem(key)); }
   catch { return {}; }
 }
+
+export const MAX_WORKSPACE_LAYOUT_BYTES = 4096;
+const WORKSPACE_LAYOUT_FORMAT = "math3d.workspace-layout";
+
+export function writeWorkspaceLayout(workspace: WorkspaceDockId, layout: WorkspaceDockLayout, presentation: boolean) {
+  return JSON.stringify({ format: WORKSPACE_LAYOUT_FORMAT, version: 1, workspace,
+    preset: currentWorkspaceLayout(workspace, layout, presentation), layout }, null, 2);
+}
+
+export function readWorkspaceLayout(text: string, workspace: WorkspaceDockId): {
+  preset: WorkspaceLayoutName; layout: WorkspaceDockLayout;
+} {
+  if (new TextEncoder().encode(text).byteLength > MAX_WORKSPACE_LAYOUT_BYTES)
+    throw new TypeError("The workspace layout file exceeds its size limit.");
+  const record = JSON.parse(text);
+  if (record?.format !== WORKSPACE_LAYOUT_FORMAT || record.version !== 1 || record.workspace !== workspace)
+    throw new TypeError("Choose a layout file for this workspace.");
+  const layout = record.layout;
+  const preset = record.preset;
+  const width = (value: unknown) => typeof value === "number" && Number.isInteger(value) &&
+    value >= WORKSPACE_DOCK_MIN && value <= WORKSPACE_DOCK_MAX;
+  if (!layout || !width(layout.left) || !width(layout.right) ||
+      typeof layout.leftCollapsed !== "boolean" || typeof layout.rightCollapsed !== "boolean" ||
+      typeof layout.viewerMaximized !== "boolean" ||
+      currentWorkspaceLayout(workspace, layout, preset === "presentation") !== preset)
+    throw new TypeError("The workspace layout contains invalid settings.");
+  return { preset, layout: normalizeWorkspaceDockLayout(workspace, layout) };
+}

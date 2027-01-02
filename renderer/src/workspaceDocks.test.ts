@@ -4,7 +4,9 @@ import {
   fitWorkspaceDocks,
   parseWorkspaceDockLayouts,
   recommendedWorkspaceDockLayout,
+  readWorkspaceLayout,
   workspaceLayoutPreset,
+  writeWorkspaceLayout,
 } from "./workspaceDocks";
 
 describe("professional workspace docks", () => {
@@ -34,5 +36,15 @@ describe("professional workspace docks", () => {
     expect(fitWorkspaceDocks(saved, 1920)).toBe(saved);
     expect(fitWorkspaceDocks({ ...saved, leftCollapsed: true }, 1200).right).toBe(640);
     expect(saved).toMatchObject({ left: 640, right: 640 });
+  });
+
+  it("round-trips an exact custom layout and rejects the wrong workspace or invalid dimensions", () => {
+    const layout = { ...recommendedWorkspaceDockLayout("graphs"), left: 332, rightCollapsed: true };
+    const exported = writeWorkspaceLayout("graphs", layout, false);
+    expect(readWorkspaceLayout(exported, "graphs")).toEqual({ preset: "custom", layout });
+    expect(() => readWorkspaceLayout(exported, "geometry")).toThrow(/this workspace/);
+    expect(() => readWorkspaceLayout(exported.replace("332", "2332"), "graphs")).toThrow(/invalid settings/);
+    const presentation = workspaceLayoutPreset("graphs", "presentation");
+    expect(readWorkspaceLayout(writeWorkspaceLayout("graphs", presentation, true), "graphs").preset).toBe("presentation");
   });
 });

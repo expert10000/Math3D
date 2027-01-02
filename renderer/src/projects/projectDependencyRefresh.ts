@@ -27,9 +27,10 @@ const refreshedConstruction = (relation: DocumentRelation, documents: ReadonlyMa
   return next;
 };
 /** Each supported adapter creates a new source specification; no historical target is overwritten. */
-export const projectDependencyRefreshOptions = (project: Math3DProject) => {
+export const projectDependencyRefreshOptions = (project: Math3DProject, relationIds?: ReadonlySet<string>) => {
   const documents = verifyMixedWorkspaceReplay(project.workspace);
-  return inspectProjectDependencies(project).relations.filter(relation => relation.freshness === "stale" && (operations.has(relation.operation) || constructions.has(relation.operation)))
+  return inspectProjectDependencies(project).relations.filter(relation => (!relationIds || relationIds.has(relation.relationId)) &&
+    relation.freshness === "stale" && (operations.has(relation.operation) || constructions.has(relation.operation)))
     .map(relation => {
       if (constructions.has(relation.operation)) {
         try { const original = project.workspace.relations.find(item => item.relationId === relation.relationId)!; const next = refreshedConstruction(original, documents);
@@ -48,7 +49,7 @@ export const projectDependencyRefreshOptions = (project: Math3DProject) => {
     });
 };
 export const refreshProjectDependency = (project: Math3DProject, relationId: string): Math3DProject => {
-  const option = projectDependencyRefreshOptions(project).find(item => item.relationId === relationId);
+  const [option] = projectDependencyRefreshOptions(project, new Set([relationId]));
   if (!option?.canRefresh) throw new TypeError("This relation cannot be refreshed by a qualified adapter.");
   const documents = verifyMixedWorkspaceReplay(project.workspace);
   const relation = project.workspace.relations.find(item => item.relationId === relationId)!;
@@ -147,10 +148,11 @@ const analysisPlan = (previous: AnalysisResultEnvelope, graph: KernelWorkspaceDo
     default: throw new TypeError("This analysis has no local adapter.");
   }
 };
-export const projectAnalysisRefreshOptions = (project: Math3DProject) => {
+export const projectAnalysisRefreshOptions = (project: Math3DProject, resultIds?: ReadonlySet<string>) => {
   const documents = verifyMixedWorkspaceReplay(project.workspace);
   const stale = new Set(inspectProjectDependencies(project).results.filter(result => result.sourceFreshness === "stale").map(result => result.id));
-  return project.workspace.results.filter(result => stale.has(result.resultId)).map(result => {
+  return project.workspace.results.filter(result => stale.has(result.resultId) &&
+    (!resultIds || resultIds.has(result.resultId))).map(result => {
     const label = analysisOperations.get(result.provenance.operation.type) ?? "Recompute analysis";
     try { analysisPlan(result, documents.get(result.provenance.source.documentId));
       return { resultId: result.resultId, label, canRecompute: true, reason: "Runs the recorded local operation on the current source; historical analysis remains intact." }; }
@@ -158,7 +160,8 @@ export const projectAnalysisRefreshOptions = (project: Math3DProject) => {
   });
 };
 export const recomputeProjectAnalysis = (project: Math3DProject, resultId: string): Math3DProject => {
-  if (!projectAnalysisRefreshOptions(project).find(option => option.resultId === resultId)?.canRecompute) throw new TypeError("This analysis cannot be recomputed by a qualified local adapter.");
+  if (!projectAnalysisRefreshOptions(project, new Set([resultId]))[0]?.canRecompute)
+    throw new TypeError("This analysis cannot be recomputed by a qualified local adapter.");
   const previous = project.workspace.results.find(result => result.resultId === resultId)!;
   const graph = verifyMixedWorkspaceReplay(project.workspace).get(previous.provenance.source.documentId)!;
   const result = analysisPlan(previous, graph)();

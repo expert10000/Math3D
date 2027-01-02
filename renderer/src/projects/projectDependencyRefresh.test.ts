@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createMath3DProject, instantiateMath3DProjectTemplate, replaceCurveDocumentSource, createSurfaceDocument, createDocumentRelation,
   viewerSourceFromDocument, analyzeGraph2DIntegral, analyzeGraph2DArcLength, analyzeGraph2DCriticalPoints, analyzeGraph2DIntersections,
   createGraph2DDocument, createCurveDocument, parseGraph2DExpression, advanceDocumentIdentity,
-  promoteGraph2DToGeometry, createGraph2DWorkspaceProject, createMixedWorkspaceDocument } from "@math3d/core";
+  promoteGraph2DToGeometry, createGraph2DWorkspaceProject, createMixedWorkspaceDocument,
+  createAnalysisResultEnvelope, replaceMath3DProjectWorkspace } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 import { ProjectCommandAdapter } from "./projectCommandAdapter";
 import { projectDependencyRefreshOptions, refreshProjectDependency, projectAnalysisRefreshOptions, recomputeProjectAnalysis } from "./projectDependencyRefresh";
@@ -10,6 +11,7 @@ import { inspectProjectDependencies } from "./projectDependencies";
 import { additionalRepresentationView } from "./additionalProjectRepresentations";
 import { planAffectedProjectRefresh, recomputeAffectedProject } from "./projectAffectedRefresh";
 import { experimentScalarDifferences, forkProjectExperiment, projectExperimentPair } from "./projectExperimentVariant";
+import { appendProjectAnalysisResult } from "./projectAnalysisResult";
 
 const fixture = () => {
   const original = instantiateMath3DProjectTemplate("catenary-study", "refresh");
@@ -25,6 +27,8 @@ describe("Professional Project workflows", () => {
     const source = project.workspace.entries[0]!.expected.id;
     const plan = planAffectedProjectRefresh(project, source);
     expect(plan.relationIds.length + plan.resultIds.length).toBeGreaterThan(0);
+    expect(projectDependencyRefreshOptions(project, new Set())).toEqual([]);
+    expect(projectAnalysisRefreshOptions(project, new Set())).toEqual([]);
     const staged = recomputeAffectedProject(project, source);
     expect(staged.documents).toBe(plan.relationIds.length);
     expect(staged.analyses).toBe(plan.resultIds.length);
@@ -44,6 +48,36 @@ describe("Professional Project workflows", () => {
     expect(study.title).toBe("Parameter variant comparison");
     expect(study.layout.mode).toBe("split-2");
     expect(experimentScalarDifferences(next, study)).toEqual([]);
+  });
+
+  it("reports a signed variant delta only for the recorded generations and matching units", () => {
+    const project = fixture();
+    const source = project.workspace.entries[0]!.expected.id;
+    const pair = forkProjectExperiment(project, source, "Span variant", "span-variant");
+    const study = pair.workspace.studies!.at(-1)!;
+    const receipts = (unit: string) => {
+      let workspace = pair.workspace;
+      for (const [index, member] of study.members.entries()) {
+        const document = workspace.entries.find(entry => entry.expected.id === member.documentId)!.checkpoint;
+        const result = createAnalysisResultEnvelope({ resultId: `test.span.${index}`, status: "numerical",
+          provenance: { source: viewerSourceFromDocument(document), operation: {
+            type: "test.span", algorithm: "cartesian-distance", algorithmVersion: "1", parameters: {},
+          }, engine: { name: "test", version: "1" }, numericContext: { precision: { binaryBits: 53 } }, elapsedMs: 0 },
+          summary: { value: index === 0 ? 5 : 3, unit: index === 0 ? "m" : unit },
+          warnings: [], diagnostics: [], artifacts: [],
+        });
+        workspace = appendProjectAnalysisResult(workspace, result);
+      }
+      return replaceMath3DProjectWorkspace(pair, workspace);
+    };
+    const comparable = receipts("m");
+    expect(experimentScalarDifferences(comparable, study)).toEqual([{
+      operation: "test.span", beforeId: "test.span.0", afterId: "test.span.1", before: 5, after: 3, difference: -2, unit: "m",
+    }]);
+    expect(experimentScalarDifferences(receipts("cm"), study)).toEqual([]);
+    const stale = { ...study, members: study.members.map((member, index) => index === 1 ?
+      { ...member, expected: advanceDocumentIdentity(member.expected, { changed: true }) } : member) };
+    expect(experimentScalarDifferences(comparable, stale)).toEqual([]);
   });
 });
 

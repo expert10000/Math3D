@@ -1492,6 +1492,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     if (!managed || busy || refreshController.current) return;
     const base = managed.project();
     const expected = serializeMath3DProject(base);
+    const workspaceInput = workspaceInputSequence.current;
     const controller = new AbortController();
     refreshController.current = controller;
     setRefreshingAffected(true);
@@ -1499,7 +1500,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       const outcome = await runAffectedProjectRefresh(base, documentId, controller.signal);
       const current = projectStateRef.current;
       if (controller.signal.aborted) return;
-      if (!current || serializeMath3DProject(current) !== expected ||
+      if (!current || workspaceInputSequence.current !== workspaceInput || serializeMath3DProject(current) !== expected ||
         serializeMath3DProject(managed.project()) !== expected)
         throw Error("The Project changed during recomputation. Its newer revision is still active.");
       if (outcome.documents || outcome.analyses) display(managed.commit(outcome.project), true, true);

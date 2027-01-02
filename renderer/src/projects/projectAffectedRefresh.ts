@@ -16,16 +16,16 @@ export function planAffectedProjectRefresh(project: Math3DProject, documentId: s
   });
   const generation = viewerSourceFromDocument(source.checkpoint);
   const affected = graph.invalidateDocumentSource(generation);
-  const readyRelations = new Set(projectDependencyRefreshOptions(project)
+  const affectedRelationIds = new Set(affected.affectedRelationIds);
+  const readyRelations = new Set(projectDependencyRefreshOptions(project, affectedRelationIds)
     .filter(option => option.canRefresh).map(option => option.relationId));
   const affectedResults = new Set(affected.affectedResultIds);
   const outdated = project.workspace.results.filter(result => result.provenance.source.documentId === documentId &&
     !matchesScientificSourceGeneration(result.provenance.source, generation));
   for (const result of outdated) affectedResults.add(result.resultId);
-  const readyResults = projectAnalysisRefreshOptions(project)
-    .filter(option => option.canRecompute && affectedResults.has(option.resultId)).map(option => option.resultId);
+  const readyResults = projectAnalysisRefreshOptions(project, affectedResults)
+    .filter(option => option.canRecompute).map(option => option.resultId);
   const relations = affected.topologicalRelationOrder.filter(id => readyRelations.has(id));
-  const affectedRelationIds = new Set(affected.affectedRelationIds);
   const affectedDocumentRelations = project.workspace.relations.filter(relation =>
     relation.target.type === "document" && affectedRelationIds.has(relation.relationId));
   return {
