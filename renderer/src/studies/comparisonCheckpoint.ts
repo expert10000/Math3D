@@ -30,18 +30,43 @@ export function decodeComparisonMesh(bytes: Uint8Array, label: string, fingerpri
 export type ComparisonView = {
   revision: string; layout: "single" | "split" | "quad"; width: number; linked: boolean;
   repair: boolean; poses: [CameraSyncState | null, CameraSyncState | null];
+  projection?: "perspective" | "orthographic";
+  viewpoints?: readonly ComparisonViewpoint[];
 };
+export type ComparisonViewpoint = Pick<ComparisonView, "layout" | "width" | "linked" | "repair" | "poses"> & {
+  name: string;
+  face: number;
+  projection: NonNullable<ComparisonView["projection"]>;
+};
+export const MAX_COMPARISON_VIEWPOINTS = 12;
+
 export function writeComparisonView(view: ComparisonView) {
   return { ...view, checksum: structuralHash(view) };
 }
 export function readComparisonView(raw: unknown, camera: (value: unknown) => CameraSyncState | null) {
   const v = raw as ReturnType<typeof writeComparisonView> | null;
+  const isProjection = (projection: unknown) => projection === "perspective" || projection === "orthographic";
   if (!v || typeof v.revision !== "string" || v.revision.length > 600 || !["single","split","quad"].includes(v.layout) ||
     !Number.isInteger(v.width) || v.width < 25 || v.width > 75 || typeof v.linked !== "boolean" ||
-    typeof v.repair !== "boolean" || !Array.isArray(v.poses) || v.poses.length !== 2)
+    typeof v.repair !== "boolean" || !Array.isArray(v.poses) || v.poses.length !== 2 ||
+    (v.projection !== undefined && !isProjection(v.projection)) ||
+    (v.viewpoints !== undefined && (!Array.isArray(v.viewpoints) || v.viewpoints.length > MAX_COMPARISON_VIEWPOINTS)))
     throw Error("Invalid comparison view.");
+  const viewpoints = v.viewpoints?.map((mark) => {
+    if (!mark || typeof mark.name !== "string" || !mark.name || mark.name.length > 48 || mark.name !== mark.name.trim() ||
+      /[\u0000-\u001f\u007f]/.test(mark.name) || !Number.isSafeInteger(mark.face) || mark.face < 0 ||
+      !["single", "split", "quad"].includes(mark.layout) || !Number.isInteger(mark.width) || mark.width < 25 || mark.width > 75 ||
+      typeof mark.linked !== "boolean" || typeof mark.repair !== "boolean" || !Array.isArray(mark.poses) ||
+      mark.poses.length !== 2 || !isProjection(mark.projection)) throw Error("Invalid comparison viewpoint.");
+    return { name: mark.name, face: mark.face, layout: mark.layout, width: mark.width, linked: mark.linked,
+      repair: mark.repair, projection: mark.projection, poses: [camera(mark.poses[0]), camera(mark.poses[1])] } satisfies ComparisonViewpoint;
+  });
+  if (viewpoints && new Set(viewpoints.map(mark => mark.name)).size !== viewpoints.length)
+    throw Error("Duplicate comparison viewpoint names.");
   const view: ComparisonView = { revision: v.revision, layout: v.layout, width: v.width, linked: v.linked, repair:v.repair,
-    poses:[camera(v.poses[0]),camera(v.poses[1])] };
+    poses:[camera(v.poses[0]),camera(v.poses[1])],
+    ...(v.projection === undefined ? {} : { projection: v.projection }),
+    ...(viewpoints === undefined ? {} : { viewpoints }) };
   if (writeComparisonView(view).checksum !== v.checksum) throw Error("Comparison camera checkpoint changed.");
-  return v;
+  return { ...view, checksum: v.checksum };
 }

@@ -202,12 +202,22 @@ import {
   type ThemePreference,
 } from "./themePreference";
 import {
-  parseWorkspaceDockLayouts,
+  currentWorkspaceLayout,
+  fitWorkspaceDocks,
+  readWorkspaceDockPreferences,
   recommendedWorkspaceDockLayout,
+  workspaceLayoutNames,
+  workspaceLayoutPreset,
+  WORKSPACE_CUSTOM_DOCKS_STORAGE_KEY,
+  WORKSPACE_DOCK_MAX,
   WORKSPACE_DOCKS_STORAGE_KEY,
   type WorkspaceDockId,
   type WorkspaceDockLayout,
+  type WorkspaceLayoutName,
 } from "./workspaceDocks";
+import { WorkspaceDockSeparator } from "./workspace/WorkspaceDockSeparator";
+import { WorkspaceActionStrip, type ProfessionalWorkspaceAdapter } from "./workspace/WorkspaceActionStrip";
+import { ViewerGpuDiagnostics } from "./workspace/ViewerGpuDiagnostics";
 import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
 import type { GraphComplexView } from "./graph2d/Graph2DComplexFunctionExplorer";
@@ -46902,15 +46912,35 @@ const App: React.FC = () => {
                 ? "mesh"
                 : "surfaces";
   const [workspaceDockLayouts, setWorkspaceDockLayouts] = useState<Partial<Record<WorkspaceDockId, WorkspaceDockLayout>>>(() =>
-    parseWorkspaceDockLayouts(typeof window === "undefined" ? null : localStorage.getItem(WORKSPACE_DOCKS_STORAGE_KEY))
+    readWorkspaceDockPreferences(WORKSPACE_DOCKS_STORAGE_KEY)
   );
+  const [customWorkspaceDocks, setCustomWorkspaceDocks] = useState(() => readWorkspaceDockPreferences(WORKSPACE_CUSTOM_DOCKS_STORAGE_KEY));
   const activeDockLayout = workspaceDockLayouts[activeDockWorkspace] ?? recommendedWorkspaceDockLayout(activeDockWorkspace);
   const updateActiveDockLayout = useCallback((update: (layout: WorkspaceDockLayout) => WorkspaceDockLayout) => {
-    setWorkspaceDockLayouts((layouts) => ({
-      ...layouts,
-      [activeDockWorkspace]: update(layouts[activeDockWorkspace] ?? recommendedWorkspaceDockLayout(activeDockWorkspace)),
-    }));
+    setWorkspaceDockLayouts((layouts) => {
+      const current = layouts[activeDockWorkspace] ?? recommendedWorkspaceDockLayout(activeDockWorkspace);
+      const next = update(current);
+      return next === current ? layouts : { ...layouts, [activeDockWorkspace]: next };
+    });
   }, [activeDockWorkspace]);
+  const activeWorkspaceLayout = currentWorkspaceLayout(activeDockWorkspace, activeDockLayout, displayMode === "present");
+  const resetWorkspaceDocks = () => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace));
+  const applyWorkspaceLayout = (preset: WorkspaceLayoutName) => {
+    if (activeWorkspaceLayout === "custom" && preset !== "custom")
+      setCustomWorkspaceDocks(layouts => ({ ...layouts, [activeDockWorkspace]: activeDockLayout }));
+    if (preset === "custom") {
+      const saved = customWorkspaceDocks[activeDockWorkspace];
+      if (saved) updateActiveDockLayout(() => saved);
+    } else updateActiveDockLayout(() => workspaceLayoutPreset(activeDockWorkspace, preset));
+    if (preset === "presentation") setDisplayMode("present");
+    else if (displayMode === "present") setDisplayMode("workspace");
+    if (preset === "analysis" || preset === "research" || preset === "standard") setShowRightPanel(true);
+  };
+  useEffect(() => {
+    if (IS_REPLAY_MODE) return;
+    try { localStorage.setItem(WORKSPACE_CUSTOM_DOCKS_STORAGE_KEY, JSON.stringify(customWorkspaceDocks)); }
+    catch { /* The active layout remains usable. */ }
+  }, [customWorkspaceDocks]);
   const journeyDesignerDockSnapshotRef = useRef<{ workspace: WorkspaceDockId; layout: WorkspaceDockLayout } | null>(null);
   const focusViewerForJourneyDesigner = (open: boolean) => {
     if (open) {
@@ -46935,18 +46965,14 @@ const App: React.FC = () => {
   }, [workspaceDockLayouts]);
 
   const leftWidth = activeDockLayout.left;
-  const setLeftWidth = useCallback((next: React.SetStateAction<number>) => {
-    updateActiveDockLayout((layout) => ({ ...layout, left: typeof next === "function" ? next(layout.left) : next }));
+  const setLeftWidth = useCallback((width: number) => {
+    updateActiveDockLayout((layout) => layout.left === width ? layout : { ...layout, left: width });
   }, [updateActiveDockLayout]);
-  const minLeft = 240;
-  const maxLeft = 640;
 
   const rightWidth = activeDockLayout.right;
-  const setRightWidth = useCallback((next: React.SetStateAction<number>) => {
-    updateActiveDockLayout((layout) => ({ ...layout, right: typeof next === "function" ? next(layout.right) : next }));
+  const setRightWidth = useCallback((width: number) => {
+    updateActiveDockLayout((layout) => layout.right === width ? layout : { ...layout, right: width });
   }, [updateActiveDockLayout]);
-  const minRight = 240;
-  const maxRight = 640;
   const [surfacesLayoutVariant, setSurfacesLayoutVariant] = useState<"layout1" | "layout2" | "layout3" | "layout4">("layout1");
   const [headerSurfaceFamilyMoreOpen, setHeaderSurfaceFamilyMoreOpen] = useState(false);
   const [surfaceTypeSubmenuOpen, setSurfaceTypeSubmenuOpen] = useState(!responsiveLayout.mobile);
@@ -48071,70 +48097,6 @@ const App: React.FC = () => {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [viewMenuOpen]);
-
-  const startDragLeft = (e: React.MouseEvent<HTMLDivElement>, bounds = { min: minLeft, max: maxLeft }) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = clampNumber(leftWidth, bounds.min, bounds.max);
-    let frameId = 0;
-    let nextWidth = startWidth;
-
-    const applyWidth = () => {
-      frameId = 0;
-      setLeftWidth(nextWidth);
-    };
-
-    const onMove = (ev: MouseEvent) => {
-      const delta = ev.clientX - startX;
-      nextWidth = clampNumber(startWidth + delta, bounds.min, bounds.max);
-      if (!frameId) frameId = window.requestAnimationFrame(applyWidth);
-    };
-
-    const onUp = () => {
-      if (frameId) {
-        window.cancelAnimationFrame(frameId);
-        frameId = 0;
-      }
-      setLeftWidth(nextWidth);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
-
-  const startDragRight = (e: React.MouseEvent<HTMLDivElement>, bounds = { min: minRight, max: maxRight }) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = clampNumber(rightWidth, bounds.min, bounds.max);
-    let frameId = 0;
-    let nextWidth = startWidth;
-
-    const applyWidth = () => {
-      frameId = 0;
-      setRightWidth(nextWidth);
-    };
-
-    const onMove = (ev: MouseEvent) => {
-      const delta = startX - ev.clientX; // drag left to expand right panel
-      nextWidth = clampNumber(startWidth + delta, bounds.min, bounds.max);
-      if (!frameId) frameId = window.requestAnimationFrame(applyWidth);
-    };
-
-    const onUp = () => {
-      if (frameId) {
-        window.cancelAnimationFrame(frameId);
-        frameId = 0;
-      }
-      setRightWidth(nextWidth);
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  };
 
   const getSceneCaptureRect = useCallback((): { x: number; y: number; width: number; height: number } | null => {
     const el = mode === "surfaces"
@@ -81472,7 +81434,8 @@ case "mobius":
   const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(600, Math.max(390, Math.round(viewportSize.width * .37)))
     : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280)
     : rightWidth * complexDockScale;
-  const geometryRightPanelWidth = Math.max(300, Math.min(350, rightWidth));
+  const geometryRightDockMax = Math.min(WORKSPACE_DOCK_MAX, Math.max(350, viewportSize.width - 760));
+  const geometryRightPanelWidth = Math.max(300, Math.min(geometryRightDockMax, rightWidth));
   const geometryViewerControlsAvailableWidth =
     viewportSize.width -
     (isGeometryStackedLayout || !showGeometryLeftPanel ? 0 : geometryCreateLeftPanelWidth) -
@@ -89404,6 +89367,23 @@ case "mobius":
           command={source => { setRHWorkspace(false); setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
       </React.Suspense>;
 
+  const professionalAdapter: ProfessionalWorkspaceAdapter | null = fullStudy || inSweep || rhWorkspaceActive || rhFieldActive ? null :
+    mode === "geometry" && geometryMode === "procedural" ? { module: "geometry", actions: [
+      { id: "frame", group: "Camera", label: "Frame", description: "Fit active Geometry scene", run: () => handleGeometryFit("scene") },
+      ...(geometrySelectedSceneMesh ? [{ id: "measure", group: "Measure" as const, label: "Measure",
+        description: "Open Geometry measurements", run: () => { focusBodyTools(); setGeometryViewportOperation("measure"); } }] : []),
+    ] } :
+    activeDockWorkspace === "mesh" ? { module: "mesh", actions: [
+      { id: "frame", group: "Camera", label: "Frame", description: "Fit active Mesh scene", run: handleFitMeshViewport },
+      { id: "edges", group: "Layers", label: "Edges", description: "Toggle Mesh edges", pressed: showWireframe,
+        run: () => setShowWireframe(value => !value) },
+      { id: "analysis", group: "Analysis", label: "Analyze", description: "Open Mesh analysis",
+        run: () => { setSurfacesPanelState("work"); setSurfacesLeftTab("scene"); setMeshWorkspaceLeftTab("analyze"); } },
+    ] } :
+    mode === "curves" ? { module: "curves", actions: [
+      { id: "analysis", group: "Analysis", label: "Analyze", description: "Open Curve analysis", run: () => setCurveWorkspaceTab("analysis") },
+    ] } : null;
+
   return (
     <StudyMeshContext.Provider value={mesh => {
       setGeometryMeshSemanticSelectionLink(null);
@@ -90065,6 +90045,17 @@ case "mobius":
                     })}
                   </div>
                   <div style={topNavSegmentStyle} aria-label="Workspace docks">
+                    <label className="professional-workspace-layout">
+                      Layout
+                      <select value={activeWorkspaceLayout} aria-label="Workspace layout"
+                        onChange={(event) => applyWorkspaceLayout(event.currentTarget.value as WorkspaceLayoutName)}>
+                        {(Object.keys(workspaceLayoutNames) as WorkspaceLayoutName[]).map((name) =>
+                          <option key={name} value={name}
+                            disabled={name === "custom" && activeWorkspaceLayout !== "custom" && !customWorkspaceDocks[activeDockWorkspace]}>
+                            {workspaceLayoutNames[name]}
+                          </option>)}
+                      </select>
+                    </label>
                     <button
                       type="button"
                       data-testid="workspace-dock-left-toggle"
@@ -90098,13 +90089,14 @@ case "mobius":
                     <button
                       type="button"
                       data-testid="workspace-dock-reset-recommended"
-                      onClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))}
+                      onClick={() => applyWorkspaceLayout("standard")}
                       title="Restore recommended dock widths for this workspace"
                       style={topNavButtonStyle(false)}
                     >
                       Reset docks
                     </button>
                   </div>
+                  {professionalAdapter && <WorkspaceActionStrip adapter={professionalAdapter} />}
                   <div
                     ref={viewMenuRef}
                     className="workspace-view-menu"
@@ -90177,6 +90169,7 @@ case "mobius":
                           </label>
                         </div>
                       )}
+                      <ViewerGpuDiagnostics />
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                         <div style={{ fontSize: 11, fontWeight: 700 }}>Screenshots</div>
                         <button
@@ -96934,9 +96927,8 @@ case "mobius":
               </div>
             </div>
 
-            <div
-              onMouseDown={startDragLeft}
-              onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))}
+            <WorkspaceDockSeparator
+              side="left" width={leftWidth} onChange={setLeftWidth} onReset={resetWorkspaceDocks}
               style={{
                 ...splitterStyle,
                 display: !showSurfaceLeftPanel || isSurfaceStackedLayout ? "none" : undefined,
@@ -100681,7 +100673,8 @@ case "mobius":
             </div>
 
             {showSurfacesRightPanel && !isSurfaceStackedLayout && (
-              <div data-testid="surface-right-splitter" onMouseDown={startDragRight} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />
+              <WorkspaceDockSeparator testId="surface-right-splitter" side="right" width={rightWidth}
+                onChange={setRightWidth} onReset={resetWorkspaceDocks} style={splitterStyle} />
             )}
 
             {/* RIGHT */}
@@ -100692,7 +100685,7 @@ case "mobius":
               style={{
                 ...styles.panelLeft,
                 width: isSurfaceStackedLayout ? "100%" : surfaceRightPanelWidth,
-                maxWidth: surfaceReportOpen ? "100%" : isSurfaceStackedLayout ? "100%" : maxRight,
+                maxWidth: surfaceReportOpen || isSurfaceStackedLayout ? "100%" : WORKSPACE_DOCK_MAX,
                 maxHeight: isSurfaceStackedLayout ? Math.max(180, Math.floor(viewportSize.height * 0.42)) : undefined,
                 overflowY: "auto",
                 order: isSurfaceStackedLayout ? 3 : 0,
@@ -101103,7 +101096,9 @@ case "mobius":
               </React.Suspense>
             </div>}
             <div className="graph-journey-main" hidden={!!rhField}>
-            <GraphsWorkspace key={graph2dDocument.identity.id} dockLayout={activeDockLayout} document={graph2dDocument} project={activeNotebookProjectRef.current} analysisRequest={projectGraphAnalysisRequest}
+            <GraphsWorkspace key={graph2dDocument.identity.id} dockLayout={fitWorkspaceDocks(activeDockLayout, viewportSize.width)}
+              onDockResize={(side, width) => side === "left" ? setLeftWidth(width) : setRightWidth(width)}
+              onDockReset={resetWorkspaceDocks} document={graph2dDocument} project={activeNotebookProjectRef.current} analysisRequest={projectGraphAnalysisRequest}
             onSaveReport={report => {
               const base = activeNotebookProjectRef.current ?? createGraphReportProject(createGraph2DWorkspaceProject(graph2dDocument), {
                 stableKey: crypto.randomUUID(), title: `${graph2dDocument.metadata.title} Project`.slice(0, 160) });
@@ -101793,7 +101788,8 @@ case "mobius":
               </section>
             </div>
 
-            {!activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized && <div onMouseDown={startDragLeft} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />}
+            {!activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized && !isPhoneViewerPriorityLayout &&
+              <WorkspaceDockSeparator side="left" width={leftWidth} onChange={setLeftWidth} onReset={resetWorkspaceDocks} style={splitterStyle} />}
 
             <div className="curve-stage-container" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
               <div
@@ -102293,7 +102289,7 @@ case "mobius":
             </div>
             {!isPhoneViewerPriorityLayout && !activeDockLayout.rightCollapsed && !activeDockLayout.viewerMaximized && (
               <>
-                <div onMouseDown={startDragRight} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />
+                <WorkspaceDockSeparator side="right" width={rightWidth} onChange={setRightWidth} onReset={resetWorkspaceDocks} style={splitterStyle} />
                 <aside
                   data-testid="curve-inspector"
                   style={{ width: Math.max(260, Math.min(360, rightWidth)), minWidth: 0, overflow: "auto", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, padding: 10 }}
@@ -114586,8 +114582,8 @@ case "mobius":
             </div>
 
             {!isGeometryStackedLayout && showGeometryLeftPanel && !geometryScriptDockActive && (
-              <div onMouseDown={(event) => startDragLeft(event, { min: 260, max: 310 })}
-                onDoubleClick={() => setLeftWidth(285)} style={splitterStyle} />
+              <WorkspaceDockSeparator side="left" width={geometryCreateLeftPanelWidth} min={260} max={310}
+                onChange={setLeftWidth} onReset={() => setLeftWidth(285)} style={splitterStyle} />
             )}
 
             {/* RIGHT */}
@@ -116353,9 +116349,9 @@ case "mobius":
                 )}
                 </div>
                 {showGeometryRightPanel && !isGeometryStackedLayout && (
-                  <div
-                    onMouseDown={(event) => startDragRight(event, { min: 300, max: 350 })}
-                    onDoubleClick={() => setRightWidth(325)}
+                  <WorkspaceDockSeparator
+                    side="right" width={geometryRightPanelWidth} min={300} max={geometryRightDockMax}
+                    onChange={setRightWidth} onReset={() => setRightWidth(325)}
                     style={{
                       ...splitterStyle,
                       gridColumn: "2",
@@ -119437,7 +119433,7 @@ case "mobius":
             </div>
 
             {!activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized && (
-              <div onMouseDown={startDragLeft} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />
+              <WorkspaceDockSeparator side="left" width={leftWidth} onChange={setLeftWidth} onReset={resetWorkspaceDocks} style={splitterStyle} />
             )}
 
             {/* RIGHT (2D planes) */}

@@ -1668,6 +1668,7 @@ type Props = {
   showPlanes?: boolean;
   planeGridSettings?: ReferencePlaneGridSettings;
   geometryPresentation?: GeometryViewerPresentation;
+  viewProjection?: GeometryViewerPresentation["projection"];
   showPrincipalProjections?: boolean;
   principalProjectionXY?: boolean;
   principalProjectionYZ?: boolean;
@@ -1980,6 +1981,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     showPlanes,
     planeGridSettings = DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
     geometryPresentation,
+    viewProjection,
     showPrincipalProjections = false,
     principalProjectionXY = true,
     principalProjectionYZ = true,
@@ -2204,6 +2206,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const geometryXray = geometryPresentation?.xray ?? false;
   const geometryPresentationRef = useRef(geometryPresentation);
   geometryPresentationRef.current = geometryPresentation;
+  const viewProjectionRef = useRef(viewProjection);
+  viewProjectionRef.current = viewProjection;
   const resetComponentHoverRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     resetComponentHoverRef.current?.();
@@ -4184,7 +4188,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const controls = new OrbitControls(camera, renderer.domElement);
     const orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, camera.near, camera.far);
     const effectiveViewportCamera = () => {
-      if (geometryPresentationRef.current?.projection !== "orthographic") return camera;
+      if ((viewProjectionRef.current ?? geometryPresentationRef.current?.projection) !== "orthographic") return camera;
       const halfHeight = Math.max(0.001, camera.position.distanceTo(controls.target)) *
         Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
       orthographicCamera.left = -halfHeight * camera.aspect;
@@ -6689,6 +6693,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       renderViewport();
     };
 
+    let appliedWidth = Math.round(width), appliedHeight = Math.round(height);
     const syncRendererSize = (reframe = false) => {
       const { width: rawWidth, height: rawHeight } = getSize();
       if (!Number.isFinite(rawWidth) || !Number.isFinite(rawHeight)) return;
@@ -6697,11 +6702,16 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const h = Math.max(1, Math.round(rawHeight));
       const nextDevicePixelRatio = Math.max(1, window.devicePixelRatio || 1);
       const nextTargetPixelRatio = nextDevicePixelRatio * qualityScale;
-      setViewerRendererPixelRatio(renderer, Math.min(nextTargetPixelRatio, maxPixelRatio));
-      camera.aspect = w / h;
-      updatePerspectiveCameraClipping(camera, controls.target, radiusRef.current);
-      setViewerRendererSize(renderer, w, h, false);
-      renderResizeFrame();
+      const ratio = Math.min(nextTargetPixelRatio, maxPixelRatio);
+      if (w !== appliedWidth || h !== appliedHeight || ratio !== renderer.getPixelRatio()) {
+        appliedWidth = w;
+        appliedHeight = h;
+        setViewerRendererPixelRatio(renderer, ratio);
+        camera.aspect = w / h;
+        updatePerspectiveCameraClipping(camera, controls.target, radiusRef.current);
+        setViewerRendererSize(renderer, w, h, false);
+        renderResizeFrame();
+      }
 
       if (!reframe) return;
 
@@ -11460,7 +11470,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   }, [geometryPresentation?.orientation?.view, geometryPresentation?.orientation?.token]);
   useEffect(() => {
     requestOverlayRenderRef.current?.();
-  }, [geometryPresentation?.projection, geometryPresentation?.scaleBar]);
+  }, [viewProjection, geometryPresentation?.projection, geometryPresentation?.scaleBar]);
   useEffect(() => {
     geometryPresentationRef.current?.onOrientationChange?.(viewMode);
   }, [viewMode]);

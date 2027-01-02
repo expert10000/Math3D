@@ -31,6 +31,7 @@ import { StudyQuantumSelectionPanel } from "./StudyQuantumSelectionPanel";
 import { CatenoidJourneySubflowTabs, CatenoidJourneyWorkflow, type CatenoidJourneyStep,
   type CatenoidJourneySubstep, type CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
 import { SurfaceMeshReviewJourney, type SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
+import { experimentScalarDifferences, projectExperimentPair } from "../projects/projectExperimentVariant";
 
 const StudyPanePreview = lazy(() => import("./StudyPanePreview").then(module => ({ default: module.StudyPanePreview })));
 const CatenoidJourneySourceComparison = lazy(() => import("./CatenoidJourneySourceComparison").then(module => ({ default: module.CatenoidJourneySourceComparison })));
@@ -48,6 +49,7 @@ type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoi
   onCatenoidStepChange: (step: CatenoidJourneyStep) => void;
   onCreate: (title: string, ids: readonly string[]) => void; onRename: (id: string, title: string) => void;
   onFork: (id: string, title: string) => void; onLink: (id: string) => void;
+  onForkExperiment?: (id: string, title: string) => void;
   onLinkCurveSurface: (id: string) => void;
   onLinkSurfaceMesh: (id: string) => void;
   onConfigure: (id: string, description: string, mode: StudyRecordV1["layout"]["mode"], paneIds: readonly string[]) => void;
@@ -81,7 +83,7 @@ type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoi
 export function ProjectStudiesPanel({ project, documents, editable, resources, focusStudy,
   journeyHeader = false,
   surfaceMeshReviewStep, onSurfaceMeshReviewStepChange, canOpenReviewSource,
-  catenoidStep, onCatenoidStepChange, onCreate, onRename, onFork, onConfigure,
+  catenoidStep, onCatenoidStepChange, onCreate, onRename, onFork, onForkExperiment, onConfigure,
   onLink, onLinkCurveSurface, onLinkSurfaceMesh, onCreateQwz, onPinQwz, onUnpinQwz, onDeriveQwzProfile,
   onPinQuantumSample, onPublishQuantumWorkbook,
   onPublishSurfaceRidge, onSaveProject, onOpenWorkbook,
@@ -311,6 +313,8 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
       </label>)}</div>
       <button type="button" data-testid="project-study-create-button" disabled={!title.trim() || !selected.length}
         onClick={() => { onCreate(title.trim(), selected); setTitle(""); setSelected([]); }}>Create Study</button>
+      {onForkExperiment && <button type="button" disabled={!title.trim() || title.trim().length > 120 || selected.length !== 1}
+        onClick={() => { onForkExperiment(selected[0]!, title.trim()); setTitle(""); setSelected([]); }}>Fork experiment source</button>}
     </div>}
     {editable && project.workspace.quantumStudies?.filter(item => item.templateId === "qwz" &&
       qualifyProjectQwzPair(project, item.id)).map(item => <button type="button" key={item.id}
@@ -345,6 +349,14 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
         window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="project-study-open-${CSS.escape(id)}"]`)?.focus());
       }}>Back to Studies</button>
       <h5>{open.title}</h5>
+      {projectExperimentPair(project, open) && <details>
+        <summary>Experiment comparison</summary>
+        {editable && <button type="button" onClick={() => onCreate(`${open.title.slice(0, 130)} · current`,
+          projectExperimentPair(project, open)!)}>Save current generations as a new Study</button>}
+        <ul>{experimentScalarDifferences(project, open).map(result => <li key={result.beforeId}>
+          {result.operation} · {result.before} → {result.after} {result.unit} · Δ {result.difference} {result.unit}
+        </li>)}</ul>
+      </details>}
       <nav className="project-study-jump" aria-label="Study research path">
         <button type="button" onClick={() => focusStudySection("project-study-note-references")}>Notes</button>
         <button type="button" onClick={() => focusStudySection("project-study-workbook-references")}>Citations</button>

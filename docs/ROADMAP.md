@@ -10,6 +10,8 @@ A plane through a torus can cut two separate disks, a ring with a hole, or a sin
 
 ## Native Scientific Workspaces
 
+The [HC-141–HC-160 professional workspace ledger](HC_141_160_PROGRESS.md) records the local V4 handoff, named workspace layouts, source-checked Project measurements, experiments, rendering diagnostics and remaining acceptance.
+
 The [HC-91–HC-110 live workspace ledger](ASTRA_LIVE_WORKSPACES.md) covers linked Curve and Graph stations, native Mesh comparisons, Geometry revision inspection and reproducible analysis replay.
 
 The local candidate now includes the Field Explorer FEX-60 and RH Laboratory S32 handoffs. [Combined workspace navigation and qualification](NATIVE_SCIENTIFIC_INTEGRATION.md)

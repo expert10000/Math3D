@@ -12,6 +12,20 @@ const projectFrame = { kind: "cartesian" as const, frameId: "graph-world",
     { name: "y", dimension: "length", unit: "m" }] };
 
 describe("Scientific Cursor", () => {
+  it("rejects reentrant publications while delivering the original Project selection", () => {
+    const bus = new ScientificCursorBus();
+    const seen: number[] = [];
+    const draft = { source: projectSource, sourceModule: "graph2d", frame: projectFrame,
+      position: [1, 2], resourceSha256: null, mode: "locked", originViewId: "project-graph" } as const;
+    bus.subscribe(cursor => {
+      expect(() => bus.publishProject({ ...draft, originViewId: "projection" }, projectSource)).toThrow(/during delivery/);
+      seen.push(cursor.sequence);
+    });
+    bus.subscribe(cursor => seen.push(cursor.sequence));
+    const published = bus.publishProject(draft, projectSource);
+    expect(seen).toEqual([1, 1]);
+    expect(bus.snapshot()).toBe(published);
+  });
   it("shares one ordered bus with a source-pinned Project point without republishing it", () => {
     const bus = new ScientificCursorBus(), seen: string[] = [];
     bus.subscribe(cursor => seen.push(`${cursor.kind}:${cursor.sequence}`));

@@ -6,6 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { disposeOrbitControls } from "../utils/disposeOrbitControls";
 import { configureOrbitControlsForTouch, installViewerTouchGestures } from "../utils/viewerTouchGestures";
 import AxisGizmo from "./AxisGizmo";
+import { observeViewerRenderer, viewerGpuPreference } from "../workspace/viewerGpuCapabilities";
 import { applyCameraOrientation, CAMERA_ORIENTATION_LABEL, orbitCameraAroundTarget, type CameraOrientation } from "./cameraOrientation";
 
 export type CurveViewerVec3 = { x: number; y: number; z: number };
@@ -297,7 +298,8 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: viewerGpuPreference() });
+    observeViewerRenderer(renderer, "Curve viewer");
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(Math.max(2, host.clientWidth), Math.max(2, host.clientHeight));
     renderer.setClearColor(0xf8fafc, 1);
