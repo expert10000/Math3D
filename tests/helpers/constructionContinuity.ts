@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import { fitGeometryViewport } from "../e2e/helpers/geometryViewportControls";
 import { clickGeometryControl } from "./geometryControl";
 
@@ -86,26 +87,17 @@ const constructionCoverage = async (page: Page) => {
     .getByTestId("surface-viewer-canvas-host")
     .locator("canvas")
     .first();
-  return canvas.evaluate((element: HTMLCanvasElement) => {
-    // Read a fresh GPU frame, not a page screenshot that can include HTML cards or controls.
-    window.dispatchEvent(new Event("resize"));
-    const gl = element.getContext("webgl2") ?? element.getContext("webgl");
-    if (!gl) throw new Error("Geometry WebGL context is unavailable.");
-    const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    let objectPixels = 0;
-    for (let index = 0; index < pixels.length; index += 4) {
-      const r = pixels[index],
-        g = pixels[index + 1],
-        b = pixels[index + 2],
-        a = pixels[index + 3];
-      // The selected surface can be drawn with the warm selection overlay.
-      const material = b > 120 && b > r + 35 && b > g + 15;
-      const selection = r > 165 && r > g + 40 && r > b + 35;
-      if (a > 0 && (material || selection)) objectPixels += 1;
-    }
-    return objectPixels / (gl.drawingBufferWidth * gl.drawingBufferHeight);
-  });
+  // The renderer presents its frame without retaining the WebGL drawing buffer.
+  // Capture the composited canvas region, including the visible selection tint.
+  const { data, width, height } = PNG.sync.read(await canvas.screenshot({ scale: "css" }));
+  let objectPixels = 0;
+  for (let index = 0; index < data.length; index += 4) {
+    const r = data[index], g = data[index + 1], b = data[index + 2], a = data[index + 3];
+    const material = b > 120 && b > r + 35 && b > g + 15;
+    const selection = r > 165 && r > g + 40 && r > b + 35;
+    if (a > 0 && (material || selection)) objectPixels += 1;
+  }
+  return objectPixels / (width * height);
 };
 export async function compareTranslatedRender(page: Page) {
   const editor = await proceduralEditor(page);

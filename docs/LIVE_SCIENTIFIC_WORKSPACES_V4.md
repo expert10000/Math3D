@@ -39,6 +39,14 @@ The V4 integration changes are in `c1c3e5469`. They preserve the checked Field E
 - The native Electron Geometry and comparison run passed 17 of 18 before the final spacing correction. The rotate case passed both drags. The density case measured 184.89 CSS px after the menu grouping, so the compact strip's vertical padding was removed. The final Electron retest preserved the 180 px threshold and measured Standard at 178.89 px, from 216.89 px on V3. It also measured Guided at 211.04 px and Compact at 171.89 px. It verified that opening the compact tools preserves viewer placement and that keyboard dismissal restores focus.
 - Field Explorer passed four Chromium cases, including exact layout and VTK return-state recovery, both 0.5 m/s portable comparison fixtures and the identical-dataset case. Seven combined native research Electron cases passed, including Field Explorer ray fallback, native portability and export, and RH exact probe recovery, pinned local mpmath/Python-FLINT execution and cancellation. The source-build combined smoke also verified the inspected Intel WebGL adapter.
 
+## Hosted regression follow-up
+
+- Field Explorer's Linux Chromium runner found that the open Scientific tools panel intercepted pointer input for Single view. The disclosures now expand below the primary actions in the toolbar. The Chromium case exercises the layout switch at 1024 × 768 with the return-selection disclosure still open, then restores the exact quad checkpoint.
+- The narrow Electron hierarchy case expected legacy panel ordering. It now verifies three non-overlapping sections below the toolbar in their current order: viewer, Sources and Inspector. Its keyboard access, provenance and focus-return checks still run.
+- The hosted Kernel Lab failure screenshot showed the rendered box even though the WebGL readback returned zero. The Geometry regression now measures the composited canvas in both Electron and Chromium. It retains the minimum 4% coverage and the 2% relative translation tolerance, along with exact scene and undo/redo checks.
+- Worker Smoke showed the same mismatch between the displayed canvas and the WebGL readback in the Draft planar picking and wireframe cases. Both regressions now sample the composited canvas at the same ray coordinate or central 15% window, with the original color, occlusion, selection and coverage assertions.
+- The final desktop renderer and production web builds completed in 219.26 s and 218.02 s. The two Field Explorer regressions, the three Geometry Electron regressions and the shared Chromium Geometry translation case passed in scoped local runs. The rendering changes do not affect the previously qualified two-pane Mesh workload.
+
 ## Visual review
 
 The populated cubic, its mathematical Inspector and the usable viewer bounds were inspected at all five sizes. At 1366 × 768 and 1024 × 768, the wrapped Graph toolbar uses some plot area. At 390 × 844, the application switches to compact navigation and collapsible object and Inspector panels. The Graph title truncates in that compact header.
@@ -58,6 +66,7 @@ The populated cubic, its mathematical Inspector and the usable viewer bounds wer
 - The integration uses a dedicated SQLite index under `C:\Math3D-Astra\test-results\astra-live-scientific-v4-mcp.sqlite`. The session's default MCP route pointed to the parent checkout. The dedicated local harness verified the V4 path and seeded 6,072 digest-matched files. The first incremental refresh indexed 66 paths, reused 198 embeddings and computed 55 new embeddings in 12.119 s without errors. It recorded 6,137 files and 20,762 chunks.
 - A semantic retrieval returned five candidates in 1.258 s. A bounded local `qwen2.5-coder:7b` review took 7.623 s. Source inspection and contract tests verified generation checks and the bounded workspace validator. Primary and local token counters were unavailable.
 - A second incremental pass processed 13 paths, reused 32 embeddings and generated 73 in 7.156 s, with zero errors. The isolated index reported 6,139 files and 20,767 chunks.
+- During hosted triage a bounded review used the same checkout and database. Incremental refresh computed 23 embeddings and reused 38 in 4.290 s. Four semantic results returned in 0.637 s, and local Qwen replied in 5.287 s. The source, Playwright traces and platform tests determined the corrections.
 - Local receipts were collected by 13:30 CET, about 18 minutes after checkout creation. Build and test timings overlap because independent gates ran concurrently.
 
 ## Remaining scope

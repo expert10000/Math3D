@@ -154,12 +154,17 @@ test("browser Field Explorer switches native layouts and retains keyboard panel 
   await handoff.getByRole("button", { name: "Export return selection" }).click();
   const checkpointBytes = await readFile((await (await returnFile).path())!);
   expect(JSON.parse(checkpointBytes.toString("utf8")).destination).toBe("kernel-lab");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(handoff).toHaveAttribute("open", "");
   await tools.getByRole("button", { name: "Single view" }).click();
+  await expect(explorer).toHaveAttribute("data-layout", "three-pane");
+  await expect(handoff).toHaveAttribute("open", "");
   await handoff.getByLabel("Restore return selection").setInputFiles({
     name: "field-workspace-return.json", mimeType: "application/json", buffer: checkpointBytes,
   });
   await expect(handoff.getByRole("status")).toContainText("Exact return selection restored.");
   await expect(explorer).toHaveAttribute("data-layout", "quad");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await tools.getByText("Scientific tools", { exact: true }).click();
   await tools.getByText("Scientific studies", { exact: true }).click();
   await tools.getByLabel("Scientific field study").selectOption("heat-3");

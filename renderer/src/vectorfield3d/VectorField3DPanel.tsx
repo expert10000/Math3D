@@ -2232,43 +2232,6 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       <option value="guided">Guided</option><option value="full">Full</option><option value="native">Native</option>
     </select></label>
     {mode !== "native" && <FieldPanelTools {...panelTools} focused={workspace.layout === "viewer-focus"} />}
-    <FieldStudioTools studio={studio} source={document.identity} view={workspace} scalar={fieldLayer?.identity}
-      disabled={busy || lineBusy} change={changeStudio} restore={preset => {
-        if (!isFieldPresetCurrent(preset, document.identity, fieldLayer?.identity)) return;
-        try {
-          const { advancedDisplay: _display, obliquePlane: _plane, explorer: _workflow, ...base } = workspace;
-          applyRestoredWorkspace(reviseVectorField3DWorkspace(document, { ...base, ...preset.view,
-            studio: { ...studio, presentation: preset.presentation, cursor: preset.cursor } }));
-        } catch (cause) { setError(String(cause)); }
-      }} />
-    {!fieldLayer && mode !== "native" && <FieldStudyPicker disabled={busy || lineBusy || !project || !onSelectComparisonSource}
-      onOpen={study => {
-        try {
-          if (study.identity.id === document.identity.id) return;
-          const saved = project?.workspace.entries.find(item => item.expected.id === study.identity.id)?.checkpoint;
-          const next = saved?.format === "math3d.vector-field3d-document" ? saved : study;
-          onSelectComparisonSource?.(next, currentDocument());
-        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-      }} />}
-    {!fieldLayer && <details className="fex-scientific-tools"><summary>Scientific tools</summary>
-      <div>
-        <FieldAdvancedControls key={document.identity.id} display={advancedDisplay} view={workspace}
-          change={changeAdvancedDisplay} extraction={surfaceSet} unit={document.source.field.kind === "scientific-bundle" ?
-            document.source.field.componentUnits[0] : document.source.field.components[0].unit} />
-        <FieldVortexControls document={document} clip={workspace.clipBounds}
-          show={setVortex} pick={point => void selectProbe(point)} />
-        <FieldMeasurementTools document={document} probe={workspace.probe} points={advancedDisplay.measurementPoints}
-          change={measurementPoints => changeAdvancedDisplay({ measurementPoints })} />
-        {project && <FieldEnsembleControls project={project} document={document}
-          axis={normalAxis ?? 2} coordinate={workspace.sliceCoordinates[normalAxis ?? 2]}
-          savedRuns={advancedDisplay.ensemble} saveRuns={ensemble => changeAdvancedDisplay({ ensemble })}
-          onPick={point => void selectProbe(point)} onShow3d={setEnsemblePoints} />}
-        <FieldVtkControls document={document} project={project} />
-        <FieldWorkspaceHandoffControls document={document}
-          context={{ projectId: project?.identity.id ?? null, scalar: null }}
-          onRestore={applyRestoredWorkspace} />
-      </div>
-    </details>}
     <button type="button" disabled={busy} onClick={() =>
       setLayout(workspace.layout === "viewer-focus" ? "three-pane" : "viewer-focus")}>{
         workspace.layout === "viewer-focus" ? "Show three panes" : "Focus viewer"}</button>
@@ -2313,7 +2276,45 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>(
         '[data-testid="gf18-field-comparison"]')?.scrollIntoView({ block: "nearest" }));
     }}>Compare</button>
-    {" "}<button type="button" onClick={onClose}>Back to Graphs</button></div></header>
+    {" "}<button type="button" onClick={onClose}>Back to Graphs</button>
+    <FieldStudioTools studio={studio} source={document.identity} view={workspace} scalar={fieldLayer?.identity}
+      disabled={busy || lineBusy} change={changeStudio} restore={preset => {
+        if (!isFieldPresetCurrent(preset, document.identity, fieldLayer?.identity)) return;
+        try {
+          const { advancedDisplay: _display, obliquePlane: _plane, explorer: _workflow, ...base } = workspace;
+          applyRestoredWorkspace(reviseVectorField3DWorkspace(document, { ...base, ...preset.view,
+            studio: { ...studio, presentation: preset.presentation, cursor: preset.cursor } }));
+        } catch (cause) { setError(String(cause)); }
+      }} />
+    {!fieldLayer && mode !== "native" && <FieldStudyPicker disabled={busy || lineBusy || !project || !onSelectComparisonSource}
+      onOpen={study => {
+        try {
+          if (study.identity.id === document.identity.id) return;
+          const saved = project?.workspace.entries.find(item => item.expected.id === study.identity.id)?.checkpoint;
+          const next = saved?.format === "math3d.vector-field3d-document" ? saved : study;
+          onSelectComparisonSource?.(next, currentDocument());
+        } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+      }} />}
+    {!fieldLayer && <details className="fex-scientific-tools"><summary>Scientific tools</summary>
+      <div>
+        <FieldAdvancedControls key={document.identity.id} display={advancedDisplay} view={workspace}
+          change={changeAdvancedDisplay} extraction={surfaceSet} unit={document.source.field.kind === "scientific-bundle" ?
+            document.source.field.componentUnits[0] : document.source.field.components[0].unit} />
+        <FieldVortexControls document={document} clip={workspace.clipBounds}
+          show={setVortex} pick={point => void selectProbe(point)} />
+        <FieldMeasurementTools document={document} probe={workspace.probe} points={advancedDisplay.measurementPoints}
+          change={measurementPoints => changeAdvancedDisplay({ measurementPoints })} />
+        {project && <FieldEnsembleControls project={project} document={document}
+          axis={normalAxis ?? 2} coordinate={workspace.sliceCoordinates[normalAxis ?? 2]}
+          savedRuns={advancedDisplay.ensemble} saveRuns={ensemble => changeAdvancedDisplay({ ensemble })}
+          onPick={point => void selectProbe(point)} onShow3d={setEnsemblePoints} />}
+        <FieldVtkControls document={document} project={project} />
+        <FieldWorkspaceHandoffControls document={document}
+          context={{ projectId: project?.identity.id ?? null, scalar: null }}
+          onRestore={applyRestoredWorkspace} />
+      </div>
+    </details>}
+    </div></header>
     <div id="fex-sources" className="scientific-field-explorer-controls" aria-label="Field controls">
     <FieldPipeline title={fieldLayer?.metadata.title ?? document.metadata.title} busy={busy || lineBusy}
       reference={fieldLayer ? `${fieldLayer.source.reference.sceneId} · ${fieldLayer.source.reference.component}` :

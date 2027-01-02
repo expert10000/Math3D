@@ -1208,15 +1208,11 @@ test("Geometry Planar view keeps Draft viewport and Scene selections in sync", a
     // Both solids intersect this ray in XY view. The cone sits in front of the sphere.
     const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
     const x = 0.53, y = 0.56;
-    const readConeColor = () => canvas.evaluate((element: HTMLCanvasElement, point) => {
-      window.dispatchEvent(new Event("resize"));
-      const gl = element.getContext("webgl2") ?? element.getContext("webgl");
-      if (!gl) throw new Error("Missing Geometry WebGL context");
-      const pixel = new Uint8Array(4);
-      gl.readPixels(Math.floor(point.x * gl.drawingBufferWidth), Math.floor((1 - point.y) * gl.drawingBufferHeight),
-        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      return pixel[0] - pixel[2];
-    }, { x, y });
+    const readConeColor = async () => {
+      const { data, width, height } = PNG.sync.read(await canvas.screenshot({ scale: "css" }));
+      const index = 4 * (Math.floor(y * height) * width + Math.floor(x * width));
+      return data[index] - data[index + 2];
+    };
     await expect.poll(readConeColor).toBeLessThan(0);
     const box = (await canvas.boundingBox())!;
     await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
