@@ -79,6 +79,7 @@ export type RHDomainGrid = Readonly<{
   masked: number;
   refined?: readonly RHDomainCell[];
   unresolvedRefinements?: number;
+  unresolvedSubdivision?: number;
 }>;
 
 function variation(a: RHSample, b: RHSample) {
@@ -90,11 +91,11 @@ function variation(a: RHSample, b: RHSample) {
     Math.abs(Math.log(a.modulus) - Math.log(b.modulus)));
 }
 
-export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal, adaptive = false, threshold = 1): RHDomainGrid {
+export function rhDomainGrid(source: string, region: RHRegion, budget = 300, signal?: AbortSignal, adaptive = false, threshold = 1, depth = 1): RHDomainGrid {
   const { minRe, maxRe, minIm, maxIm, size } = region;
   if (![minRe, maxRe, minIm, maxIm, maxRe - minRe, maxIm - minIm].every(Number.isFinite) ||
       minRe >= maxRe || minIm >= maxIm || ![33, 65, 129].includes(size) ||
-      ![.25,.5,1,2].includes(threshold)) throw Error("Invalid complex sampling region or refinement threshold.");
+      ![.25,.5,1,2].includes(threshold) || ![1,2].includes(depth)) throw Error("Invalid complex sampling region or refinement threshold.");
   const point: Calculate = source === "ζ" ? z => rhZeta(z, { budget, signal }).sample : compileRHDomain(source);
   const cells: RHDomainCell[] = [];
   let valid = 0;
@@ -109,24 +110,37 @@ export function rhDomainGrid(source: string, region: RHRegion, budget = 300, sig
     }
   }
   const grid = { source, region, revision: structuralHash({ source, region, budget, algorithm: "rh-domain-v1",
-    ...(adaptive ? { adaptive: true, ...(threshold !== 1 ? {threshold} : {}) } : {}) }),
+    ...(adaptive ? { adaptive: true, ...(threshold !== 1 ? {threshold} : {}), ...(depth === 2 ? {depth} : {}) } : {}) }),
     cells, valid, masked: cells.length - valid };
   if (!adaptive) return grid;
   const flagged: { index: number; score: number }[] = [];
   for (let i = 0; i < size * (size - 1); i++) {
     if (i % size === size - 1) continue;
     const [a, b, c, d] = [cells[i], cells[i + 1], cells[i + size], cells[i + size + 1]].map(cell => cell.sample);
-    const score = Math.max(variation(a, b), variation(a, c), variation(c, d), variation(b, d));
+    const corners = [a,b,c,d];
+    const phases = corners.flatMap(sample => sample.status === "ok" && sample.phase !== null ? [sample.phase] : []);
+    const tl = cells[i].coordinate, br = cells[i + size + 1].coordinate;
+    const pole = source === "ζ" && tl.re <= 1 && br.re >= 1 && tl.im >= 0 && br.im <= 0;
+    const special = depth === 2 && (pole || Math.max(...phases) - Math.min(...phases) > Math.PI ||
+      corners.some(sample => sample.status === "ok" && sample.modulus < 1e-4));
+    const score = Math.max(special ? 20 : 0, variation(a, b), variation(a, c), variation(c, d), variation(b, d));
     if (score > threshold) flagged.push({ index: i, score });
   }
   flagged.sort((a, b) => b.score - a.score || a.index - b.index);
-  const refined = flagged.slice(0, 512).map(({ index }) => {
+  const sampleInside = (index: number, x: number, y: number) => {
     if (signal?.aborted) throw Error("Complex grid calculation cancelled.");
     const a = cells[index].coordinate, b = cells[index + size + 1].coordinate;
-    const coordinate = C((a.re + b.re) / 2, (a.im + b.im) / 2);
+    const coordinate = x === .5 && y === .5 ? C((a.re + b.re) / 2, (a.im + b.im) / 2)
+      : C(a.re + (b.re - a.re) * x, a.im + (b.im - a.im) * y);
     return { index, coordinate, sample: point(coordinate) };
-  });
-  return { ...grid, refined, unresolvedRefinements: flagged.length - refined.length };
+  };
+  const parents = flagged.slice(0, depth === 2 ? 256 : 512);
+  const refined = parents.map(({index}) => sampleInside(index,.5,.5));
+  const second = depth === 2 ? parents.slice(0, Math.floor((512 - refined.length) / 4)) : [];
+  for (const {index} of second)
+    for (const y of [.25,.75]) for (const x of [.25,.75]) refined.push(sampleInside(index,x,y));
+  return { ...grid, refined, unresolvedRefinements: flagged.length - parents.length,
+    ...(depth === 2 ? {unresolvedSubdivision:parents.length - second.length} : {}) };
 }
 
 export function rhCompareDomainGrids(left: RHDomainGrid, right: RHDomainGrid): readonly (number | null)[] | null {
@@ -147,11 +161,15 @@ export function rhMidpointDeviation(grid: RHDomainGrid, midpoint: RHDomainCell) 
   const i = midpoint.index, n = grid.region.size;
   const corners = [i, i + 1, i + n, i + n + 1].map(index => grid.cells[index]?.sample);
   if (midpoint.sample.status !== "ok" || corners.some(sample => sample?.status !== "ok")) return null;
+  const a = grid.cells[i].coordinate, b = grid.cells[i + n + 1].coordinate;
+  const x = (midpoint.coordinate.re - a.re) / (b.re - a.re);
+  const y = (midpoint.coordinate.im - a.im) / (b.im - a.im);
+  const weights = [(1-x)*(1-y),x*(1-y),(1-x)*y,x*y];
   let re = 0, im = 0;
-  for (const sample of corners) {
+  for (const [j,sample] of corners.entries()) {
     if (sample?.status !== "ok") return null;
-    re += sample.value.re / 4;
-    im += sample.value.im / 4;
+    re += sample.value.re * weights[j];
+    im += sample.value.im * weights[j];
   }
   const deviation = Math.hypot(midpoint.sample.value.re - re, midpoint.sample.value.im - im);
   return Number.isFinite(deviation) ? deviation : null;

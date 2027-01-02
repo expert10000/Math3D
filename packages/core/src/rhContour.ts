@@ -32,6 +32,62 @@ export function rhRectangleContour(source: string, a: Complex, b: Complex): RHCo
   return { source, loops: [[a, C(b.re, a.im), b, C(a.re, b.im), a]] };
 }
 
+export function rhCircleContour(source: string, center: Complex, radius: number, segments = 64): RHContour {
+  if (!Number.isFinite(radius) || radius <= 0 || !Number.isInteger(segments) || segments < 8 || segments > 256)
+    throw Error("Use a positive radius and 8–256 polygon segments.");
+  const loop = Array.from({length:segments}, (_,i) => {
+    const angle = 2 * Math.PI * i / segments;
+    return C(center.re + radius * Math.cos(angle), center.im + radius * Math.sin(angle));
+  });
+  const contour = {source,loops:[[...loop,loop[0]]]};
+  if (!validRHContour(contour)) throw Error("Circle exceeds the contour coordinate limit.");
+  return contour;
+}
+
+/** Adaptive midpoint panels. The embedded difference is a heuristic diagnostic. */
+export function rhAdaptiveIntegral(contour: RHContour, tolerance: number, cap = 8192) {
+  if (!validRHContour(contour) || !Number.isFinite(tolerance) || tolerance <= 0 ||
+      !Number.isInteger(cap) || cap < 1 || cap > 16000) throw Error("Invalid adaptive integration limits.");
+  const evaluate = contour.source === "ζ" ? (point: Complex) => rhZeta(point).sample : compileRHDomain(contour.source);
+  const re = new RHAccumulator(), im = new RHAccumulator(), differences = new RHAccumulator();
+  const segments = contour.loops.reduce((n, loop) => n + loop.length - 1, 0);
+  let samples = 0, capped = false, unresolved = false;
+  function value(point: Complex) {
+    if (samples >= cap) { capped = true; return null; }
+    samples++;
+    const sample = evaluate(point);
+    if (sample.status === "ok") return sample.value;
+    unresolved = true;
+    return null;
+  }
+  function panel(a: Complex, b: Complex, midpoint: Complex, allowance: number, depth: number) {
+    const middle = C((a.re + b.re) / 2, (a.im + b.im) / 2);
+    const left = value(C((a.re + middle.re) / 2, (a.im + middle.im) / 2));
+    const right = value(C((middle.re + b.re) / 2, (middle.im + b.im) / 2));
+    if (!left || !right) return;
+    const dz = sub(b, a), coarse = mul(dz, midpoint);
+    const fine = mul(dz, C(left.re / 2 + right.re / 2, left.im / 2 + right.im / 2));
+    const delta = abs(sub(fine, coarse));
+    if (!Number.isFinite(delta)) { unresolved = true; return; }
+    if (delta <= allowance) {
+      re.add(fine.re); im.add(fine.im); differences.add(delta);
+    } else if (depth === 12) capped = true;
+    else {
+      panel(a, middle, left, allowance / 2, depth + 1);
+      if (!capped && !unresolved) panel(middle, b, right, allowance / 2, depth + 1);
+    }
+  }
+  for (const loop of contour.loops) for (let i = 1; i < loop.length && !capped && !unresolved; i++) {
+    const a = loop[i-1], b = loop[i];
+    if (!value(a) || !value(b)) break;
+    const midpoint = value(C((a.re + b.re) / 2, (a.im + b.im) / 2));
+    if (midpoint) panel(a, b, midpoint, tolerance / segments, 0);
+  }
+  return { status: capped ? "budget" : unresolved ? "unresolved" : "approximate",
+    value: capped || unresolved ? null : C(re.value(), im.value()),
+    discrepancy: capped || unresolved ? null : differences.value(), samples } as const;
+}
+
 /** Polygonal image of sampled paths. Unobserved turns between samples are possible. */
 export function rhSampledWinding(contour: RHContour, intervals: number) {
   if (!validRHContour(contour) || !Number.isInteger(intervals) || intervals < 1 || intervals > 64 ||

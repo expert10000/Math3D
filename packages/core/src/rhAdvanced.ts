@@ -106,7 +106,7 @@ export function rhGramPoint(index: number) {
     gramSign: hardy.status === "ok" ? (index % 2 === 0 ? 1 : -1) * hardy.value.re > 0 : null };
 }
 
-export function rhExplicitPsi(x: number, terms: number) {
+export function rhExplicitPsi(x: number, terms: number, smoothing = false) {
   if (!Number.isFinite(x) || x < 1.01 || x > RH_PRIME_LIMIT || !Number.isSafeInteger(terms) || terms < 0 || terms > 6)
     return null;
   const { totals, jump } = rhPrimeFunctions(x);
@@ -114,10 +114,11 @@ export function rhExplicitPsi(x: number, terms: number) {
   const elementary = x - Math.log(2 * Math.PI) - .5 * Math.log1p(-1 / (x * x));
   const logX = Math.log(x);
   let sum = 0;
-  for (const row of rhZeroEnclosures("0", "100").slice(0, terms)) {
+  for (const [i,row] of rhZeroEnclosures("0", "100").slice(0, terms).entries()) {
     const t = (Number(row.lower) + Number(row.upper)) / 2;
     const phase = t * logX;
-    sum += 2 * Math.sqrt(x) * (.5 * Math.cos(phase) + t * Math.sin(phase)) / (.25 + t * t);
+    const weight = smoothing ? (terms - i) / (terms + 1) : 1;
+    sum += weight * 2 * Math.sqrt(x) * (.5 * Math.cos(phase) + t * Math.sin(phase)) / (.25 + t * t);
   }
   return { measuredPsi: exactEvents, approximation: elementary - sum, finiteZeroPairs: terms, atJump: !!jump };
 }
