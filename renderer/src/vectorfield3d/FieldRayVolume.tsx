@@ -8,7 +8,9 @@ import { packRayVolume, volumePalette } from "./fieldVolumeModel";
 import { FieldVolumeSliceFallback } from "./FieldVolumeSliceFallback";
 import { FieldSceneCaptureSlot, type FieldSceneCamera, type FieldSceneCapture } from "./FieldSceneEvidence";
 import { exportFieldFigurePlate } from "./fieldFigureExport";
-import type { ScientificFieldDocument } from "@math3d/core";
+import type { FieldPresentation, ScientificFieldDocument } from "@math3d/core";
+import { FieldGpuReadout, volumeRaySteps, type FieldGpuMetrics } from "./FieldGpuReadout";
+import { useFieldVolumePacking } from "./useFieldVolumePacking";
 
 const vertexShader = `
 out vec3 localPosition;
@@ -24,6 +26,7 @@ uniform sampler2D palette;
 uniform vec3 halfSize, samples, source;
 uniform vec2 domain;
 uniform int raySteps;
+uniform float opticalScale, lighting;
 uniform vec3 clipNormals[3];
 uniform float clipOffsets[3];
 uniform int clipCount;
@@ -72,7 +75,16 @@ void main() {
     float value = texture(voxels, texturePoint(p)).r;
     float u = clamp(domain.x + value * domain.y, 0., 1.);
     vec4 c = texture(palette, vec2((u * 255. + .5) / 256., .5));
-    float a = 1. - pow(1. - min(.999, c.a), stride * 32.);
+    if (lighting > 0. && c.a > .01) {
+      vec3 d = 2. * halfSize / (samples - 1.);
+      vec3 gradient = vec3(
+        texture(voxels, texturePoint(p + vec3(d.x,0,0))).r - texture(voxels, texturePoint(p - vec3(d.x,0,0))).r,
+        texture(voxels, texturePoint(p + vec3(0,d.y,0))).r - texture(voxels, texturePoint(p - vec3(0,d.y,0))).r,
+        texture(voxels, texturePoint(p + vec3(0,0,d.z))).r - texture(voxels, texturePoint(p - vec3(0,0,d.z))).r) / d;
+      float diffuse = length(gradient) > 1.e-6 ? abs(dot(normalize(gradient), direction)) : 0.;
+      c.rgb *= mix(1., .38 + .62 * diffuse, lighting);
+    }
+    float a = 1. - pow(1. - min(.999, c.a), stride * 32. * opticalScale);
     sum += (1. - sum.a) * vec4(c.rgb * a, a);
   }
   result = vec4(sum.rgb / max(sum.a, 1.e-6), sum.a);
@@ -84,22 +96,26 @@ class RayBoundary extends Component<{ children: ReactNode; fallback: ReactNode }
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUnavailable }: {
+function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUnavailable, opacity, lighting }: {
   volume: Graph2DScientificVolume; coordinate: ScientificCoordinateSystem;
   packed: ReturnType<typeof packRayVolume>; stops: readonly FieldVolumeStop[]; steps: number;
-  range: readonly [number, number]; onUnavailable: () => void;
+  range: readonly [number, number]; onUnavailable: (reason: string) => void;
+  opacity: number; lighting: number;
   planes: readonly FieldClipPlane[];
 }) {
   const renderer = useThree(state => state.gl);
   const invalidate = useThree(state => state.invalidate);
   const material = useRef<ShaderMaterial>(null);
-  const supported = volume.sampleShape.every(n => n <= renderer.getContext().getParameter(0x8073));
+  const context = renderer.getContext();
+  const maximum = "MAX_3D_TEXTURE_SIZE" in context ? Number(context.getParameter(context.MAX_3D_TEXTURE_SIZE)) : 0;
+  const supported = maximum > 0 && volume.sampleShape.every(n => n <= maximum);
   useEffect(() => {
-    if (!supported) onUnavailable();
+    if (!supported) onUnavailable(maximum ? "Texture exceeds the WebGL 3D limit." : "WebGL2 3D textures are unavailable.");
     const canvas = renderer.domElement;
-    canvas.addEventListener("webglcontextlost", onUnavailable);
-    return () => canvas.removeEventListener("webglcontextlost", onUnavailable);
-  }, [renderer, supported, onUnavailable]);
+    const lost = () => onUnavailable("WebGL context lost.");
+    canvas.addEventListener("webglcontextlost", lost);
+    return () => canvas.removeEventListener("webglcontextlost", lost);
+  }, [renderer, supported, maximum, onUnavailable]);
   const texture = useMemo(() => {
     const result = new Data3DTexture(packed.bytes, ...volume.sampleShape);
     result.format = RedFormat;
@@ -131,7 +147,8 @@ function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUn
       samples: { value: new Vector3(...volume.sampleShape) }, source: { value: new Vector3(...volume.sourceShape) },
       domain: { value: new Vector2(width ? (packed.low - range[0]) / width : .5,
         width ? (packed.high - packed.low) / width : 0) }, raySteps: { value: steps },
-      clipNormals: { value: normals }, clipOffsets: { value: offsets }, clipCount: { value: planes.length } };
+      clipNormals: { value: normals }, clipOffsets: { value: offsets }, clipCount: { value: planes.length },
+      opticalScale: { value: 1 }, lighting: { value: 0 } };
   }, [volume, coordinate, range, packed, texture, palette, steps, planes]);
   // Three caches the initial uniform dictionary for a linked program. Keep its
   // entries stable and replace only their values when the physical controls move.
@@ -143,6 +160,8 @@ function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUn
     uniforms.source.value.copy(settings.source.value);
     uniforms.domain.value.copy(settings.domain.value);
     uniforms.raySteps.value = steps;
+    uniforms.opticalScale.value = opacity;
+    uniforms.lighting.value = lighting;
     uniforms.clipNormals.value = settings.clipNormals.value;
     uniforms.clipOffsets.value = settings.clipOffsets.value;
     uniforms.clipCount.value = planes.length;
@@ -150,7 +169,7 @@ function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUn
     palette.needsUpdate = true;
     if (material.current) material.current.uniformsNeedUpdate = true;
     invalidate();
-  }, [uniforms, settings, steps, planes.length, stops, texture, palette, paletteData, invalidate]);
+  }, [uniforms, settings, steps, planes.length, stops, texture, palette, paletteData, invalidate, opacity, lighting]);
   if (!supported) return null;
   return <mesh>
     <boxGeometry args={settings.halfSize.value.clone().multiplyScalar(2).toArray()} />
@@ -160,32 +179,46 @@ function RayMesh({ volume, coordinate, packed, stops, steps, planes, range, onUn
 }
 
 export function FieldRayVolume({ volume, coordinate, label, unit, range, fallback, display, clipCompatible,
-  probe, change, scientificDocument }: {
+  probe, change, scientificDocument, presentation }: {
   volume: Graph2DScientificVolume; coordinate: ScientificCoordinateSystem; label: string; unit: string;
   range: readonly [number, number]; fallback: ReactNode; display: FieldAdvancedDisplay;
   clipCompatible: boolean;
   probe?: readonly [number, number, number];
   change: (patch: Partial<FieldAdvancedDisplay>) => void;
   scientificDocument: ScientificFieldDocument;
+  presentation: FieldPresentation;
 }) {
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState("");
+  const [moving, setMoving] = useState(false);
+  const motionTimer = useRef<number | undefined>(undefined);
+  const dragging = useRef(false);
+  const trackMotion = () => {
+    setMoving(true);
+    window.clearTimeout(motionTimer.current);
+    if (!dragging.current) motionTimer.current = window.setTimeout(() => setMoving(false), 120);
+  };
+  useEffect(() => () => window.clearTimeout(motionTimer.current), []);
+  const [inspect, setInspect] = useState(false);
+  const [metrics, setMetrics] = useState<FieldGpuMetrics>();
+  const publish = useRef(setMetrics);
   const [attempt, setAttempt] = useState(0);
   const [exportStatus, setExportStatus] = useState("");
   const capture = useRef<FieldSceneCapture | null>(null);
   const camera = useRef<FieldSceneCamera | null>(null);
-  const { volumeMode: mode, volumeSteps: steps, volumeStops: stops } = display;
+  const { volumeMode: mode, volumeSteps: configured, volumeStops: stops } = display;
+  const steps = volumeRaySteps(configured, presentation.quality, moving);
   const setStops = (next: readonly FieldVolumeStop[]) => change({ volumeStops: next });
-  const packed = useMemo(() => {
-    if (coordinate.kind !== "cartesian" || coordinate.axes.some(axis => axis.unit !== coordinate.axes[0]?.unit))
-      return null;
-    try { return packRayVolume(volume); } catch { return null; }
-  }, [volume, coordinate]);
+  const supportedFrame = coordinate.kind === "cartesian" &&
+    coordinate.axes.every(axis => axis.unit === coordinate.axes[0]?.unit);
+  const { packed, pending, reason, cancel, retry } = useFieldVolumePacking(volume, mode === "ray" && supportedFrame);
   const extents = volume.sourceShape.map((n, i) => (n - 1) * coordinate.spacing[i]!);
   const point = probe?.map((value, i) => 2 * (value - coordinate.origin[i]! - extents[i]! / 2) /
     Math.max(...extents)) as [number, number, number] | undefined;
-  const fallbackMessage = <><p role="status">WebGL ray volume unavailable. Displaying verified samples.</p>
-    {packed && mode === "ray" && <button type="button" onClick={() => {
-      setExportStatus(""); setUnavailable(false); setAttempt(n => n + 1);
+  const fallbackMessage = <><p role="status">WebGL ray volume unavailable. Displaying verified samples. {
+    unavailable || reason || (packed ? "WebGL initialization failed." : "This coordinate frame or lattice has no supported ray texture.")}</p>
+    {supportedFrame && (packed || reason) && mode === "ray" && <button type="button" onClick={() => {
+      if (!packed) retry();
+      setExportStatus(""); setUnavailable(""); setMoving(false); setMetrics(undefined); setAttempt(n => n + 1);
     }}>Retry WebGL volume</button>}
     <FieldVolumeSliceFallback volume={volume} coordinate={coordinate} label={label} unit={unit} range={range} /></>;
   const save = async () => {
@@ -204,6 +237,7 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
             resourceSha256: volume.resourceSha256, sampleSha256: volume.sampleSha256, sourceShape: volume.sourceShape,
             sampleShape: volume.sampleShape, verifiedOverview: volume.verifiedOverview },
           rendering: { method: "webgl2-physical-ray", steps, range, stops, quantization: packed.quantization,
+            opacity: presentation.opacity, lighting: presentation.lighting, quality: presentation.quality,
             clipPlanes: clipCompatible ? display.planes : [] } },
       });
       setExportStatus("Scalar volume PNG and source metadata exported.");
@@ -219,16 +253,18 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
         <figcaption>{label} ({unit}) · {volume.sampleShape.join(" × ")} verified samples</figcaption>
         <div data-testid="field-ray-volume" style={{ height: 360, background: "#0d1726" }}>
         <Canvas camera={{ position: [2.4, 2.2, 2.4], fov: 50 }} frameloop="demand" dpr={[1, 1.5]}
-          onCreated={({ gl }) => { gl.debug.onShaderError = () => setUnavailable(true); }}>
+          onCreated={({ gl }) => { gl.debug.onShaderError = () => setUnavailable("Ray shader did not compile."); }}>
           <FieldSceneCaptureSlot capture={capture} cameraEvidence={camera} />
+          <FieldGpuReadout publish={publish} enabled={inspect} moving={moving} />
           <RayMesh volume={volume} coordinate={coordinate} packed={packed} range={range} stops={stops}
             planes={clipCompatible ? display.planes : []}
-            steps={steps} onUnavailable={() => setUnavailable(true)} />
+            steps={steps} opacity={presentation.opacity} lighting={presentation.lighting} onUnavailable={setUnavailable} />
           {point && <mesh position={point} renderOrder={2}>
             <sphereGeometry args={[.028, 12, 8]} />
             <meshBasicMaterial color="#fff4ba" depthTest={false} transparent />
           </mesh>}
-          <OrbitControls />
+          <OrbitControls onStart={() => { dragging.current = true; trackMotion(); }} onChange={trackMotion}
+            onEnd={() => { dragging.current = false; trackMotion(); }} />
         </Canvas>
         </div>
       </figure>
@@ -236,10 +272,18 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
         intensity quantization step {packed.quantization.toPrecision(4)} {unit}.</p>
       <button type="button" onClick={() => void save()}>Export scalar volume figure</button>
       {exportStatus && <p role="status">{exportStatus}</p>}
+      <details onToggle={event => setInspect(event.currentTarget.open)}><summary>GPU diagnostics</summary>
+        <p>{metrics?.renderer ?? "Reading WebGL capabilities"} · {metrics?.backend}.</p>
+        {metrics && <p>{metrics.version} · floating-point color targets {metrics.floatTargets ? "available" : "unavailable"}.</p>}
+        <p>{steps} active ray steps · {metrics?.maxTexture} maximum 3D texture dimension · {
+          packed.bytes.byteLength + 1024} estimated bytes for scalar and transfer textures.</p>
+        <p>{metrics?.width} × {metrics?.height} drawing buffer · frame interval {
+          metrics?.intervalMs == null ? "awaiting camera motion" : `${metrics.intervalMs.toFixed(1)} ms`}.</p>
+      </details>
       <details><summary>Volume transfer function</summary>
-        <label>Ray steps <input type="range" min={32} max={160} step={16} value={steps}
+        <label>Ray steps <input type="range" min={32} max={160} step={16} value={configured}
           onChange={event => change({ volumeSteps: event.target.valueAsNumber })} /></label>
-        <p>Color and opacity across {range[0].toPrecision(5)} to {range[1].toPrecision(5)} {unit}.</p>
+        {presentation.legend && <p>Color and opacity across {range[0].toPrecision(5)} to {range[1].toPrecision(5)} {unit}.</p>}
         {stops.map((stop, i) => <fieldset key={i}>
           <legend>Transfer stop {i + 1}</legend>
           <label>Position <input type="number" step=".01" min={i ? stops[i - 1]!.position + .01 : 0}
@@ -264,7 +308,11 @@ export function FieldRayVolume({ volume, coordinate, label, unit, range, fallbac
             color: left.color, opacity: (left.opacity + right.opacity) / 2 }, ...stops.slice(index + 1)]);
         }}>Add transfer stop</button>
       </details>
-    </RayBoundary> : mode === "ray" ? fallbackMessage :
+    </RayBoundary> : mode === "ray" ? pending ? <>
+      <p role="status">Preparing the verified ray texture in a worker. Physical slice preview is available.</p>
+      <button type="button" onClick={cancel}>Cancel ray texture preparation</button>
+      <FieldVolumeSliceFallback volume={volume} coordinate={coordinate} label={label} unit={unit} range={range} />
+    </> : fallbackMessage :
       <RayBoundary key="points" fallback={fallbackMessage}>{fallback}</RayBoundary>}
   </>;
 }

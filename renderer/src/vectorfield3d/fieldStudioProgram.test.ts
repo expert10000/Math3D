@@ -6,7 +6,7 @@ import { analyzeVectorField3DDifferential, captureFieldPresetView, captureProjec
   reviseVectorField3DWorkspace, sampleTemporalFieldProbe, searchVectorField3DEquilibria,
   serializeVectorField3DDocument, structuralHash, vectorField3DExpression, type VectorField3DDocument } from "@math3d/core";
 import { fieldStudies } from "./fieldStudies";
-import { summarizeFieldRuns } from "./fieldEnsemble";
+import { calculateFieldEnsemble, summarizeFieldRuns } from "./fieldEnsemble";
 import { volumeRaySteps } from "./FieldGpuReadout";
 import { packRayVolume } from "./fieldVolumeModel";
 import { temporalPathResidence } from "./fieldTimelineModel";
@@ -104,6 +104,18 @@ describe("FEX scientific studio", () => {
     expect(saddleConnectionCandidates(artifact, { ...search, sourceHash: "changed" }, .01)).toEqual([]);
   });
 
+  it("reports partial coverage separately from the ensemble intersection", () => {
+    const reference = makeField("constant-reference", ["1", "0", "0"]);
+    const restricted = makeField("half-plane", ["sqrt(x)", "0", "0"]);
+    const report = calculateFieldEnsemble([reference, restricted], new Map(), 2, 0);
+    expect([report.sampled, report.valid]).toEqual([256, 128]);
+    expect(report.runs.map(run => [run.covered, run.paired])).toEqual([[256, 256], [128, 128]]);
+    const gap = report.rows.find(row => row.position[0] < 0)!;
+    expect(gap.values).toEqual([1, null]);
+    expect(gap.available).toMatchObject({ mean: 1, count: 1, variance: null });
+    expect(gap.statistics).toBeNull();
+  });
+
   it("uses stored time intervals for residence along an exact constant-velocity path", async () => {
     const one = makeField("time-a", ["1", "0", "0"]), two = makeField("time-b", ["1", "0", "0"]);
     const project = makeProject([one, two]);
@@ -134,7 +146,9 @@ describe("FEX scientific studio", () => {
     const transfers = new Map(project.workspace.entries.map(({ expected, checkpoint }) => [
       expected.id, readPackagedScientificField(checkpoint as VectorField3DDocument, item => resources.bytes(item)),
     ]));
-    expect(project.workspace.entries[0]!.checkpoint.metadata.title).toBe("Advection");
+    const first = project.workspace.entries[0]!.checkpoint;
+    if (first.format !== "math3d.vector-field3d-document") throw new Error("Missing VTK vector checkpoint.");
+    expect(first.metadata.title).toBe("Advection");
     expect(sampleTemporalFieldProbe(project, temporal, 3, [12, 21, 31], transfers).vector).toEqual([3, 0, 0]);
     expect(() => importLegacyVtkSeries([frames[0]!, { time: 5, raw: frame(5, "10 12 15") }], "cm"))
       .toThrow(/uniform lattice exactly/);

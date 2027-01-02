@@ -4,7 +4,7 @@ import type { Mesh } from "three";
 import type { CurveDocument, VectorField3DClipBounds, VectorField3DDocument } from "@math3d/core";
 import { fieldPointToWorld } from "./fieldSeedPlacement3D";
 import { pointInsideFieldClip } from "./fieldProbe3D";
-import { pathPoint } from "./fieldTimelineModel";
+import { pathPoint, temporalPathResidence } from "./fieldTimelineModel";
 
 type Point = readonly [number, number, number];
 export type FieldParticle = RefObject<Point | null>;
@@ -21,14 +21,18 @@ export function FieldParticleMarker({ particle, axes, clip }: { particle: FieldP
     <meshBasicMaterial color="#ff669c" depthTest={false} /></mesh>;
 }
 
-export function FieldParticlePlayback({ curve, unit, particle }: {
+export function FieldParticlePlayback({ curve, unit, particle, cursor, onCursor, clip }: {
   curve: CurveDocument; unit: string; particle: FieldParticle;
+  cursor?: number; onCursor?: (time: number) => void; clip?: VectorField3DClipBounds;
 }) {
   const { min, max } = curve.source.domain;
   const [time, setTime] = useState(min);
   const [playing, setPlaying] = useState(false);
   const timeRef = useRef(min);
   const move = (t: number) => { timeRef.current = t; setTime(t); };
+  useEffect(() => {
+    if (cursor !== undefined && cursor >= min && cursor <= max) { setPlaying(false); move(cursor); }
+  }, [cursor, min, max]);
   useEffect(() => { particle.current = pathPoint(curve, time);
     return () => { particle.current = null; }; }, [curve, time, particle]);
   useEffect(() => {
@@ -46,6 +50,9 @@ export function FieldParticlePlayback({ curve, unit, particle }: {
     <output>{time.toPrecision(6)} {unit} · ({pathPoint(curve, time)?.map(n => n.toPrecision(6)).join(", ")})</output>
     <button type="button" onClick={() => { if (time >= max) move(min); setPlaying(!playing); }}>
       {playing ? "Pause particle" : "Play particle"}</button>
+    {onCursor && <button type="button" onClick={() => { setPlaying(false); onCursor(time); }}>Pin playback time</button>}
+    {clip && <p>Residence in clip through current time {temporalPathResidence(curve, clip, time)?.toPrecision(5) ?? "unavailable"} {unit}.
+      Linear segments between saved solver knots.</p>}
     <p>Pink marker in the 3D view · six-second replay of the saved trajectory. Arrows show the active frame.</p>
   </fieldset>;
 }

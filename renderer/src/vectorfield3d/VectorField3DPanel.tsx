@@ -91,6 +91,9 @@ import type { CombinedRegionInspection } from "./combinedFieldInspection";
 import type { SavedRegionSourceStatus } from "./checkSavedRegionResultSources";
 import { DerivedProfileProvenanceCard } from "../shared/DerivedProfileProvenanceCard";
 import { FieldExplorerProjectHierarchy } from "./FieldExplorerProjectHierarchy";
+import { defaultFieldStudio, isFieldPresetCurrent, sameFieldGeneration, type FieldStudio } from "@math3d/core";
+import { FieldPipeline, FieldStudioTools } from "./FieldStudioTools";
+import { FieldTrajectoryDiagnostics } from "./FieldTrajectoryDiagnostics";
 import { VectorField3DLineIntegralPanel } from "./VectorField3DLineIntegralPanel";
 import { VectorField3DRegionIntegralPanel } from "./VectorField3DRegionIntegralPanel";
 import { VectorField3DTrajectoryPromotionPanel } from "./VectorField3DTrajectoryPromotionPanel";
@@ -122,6 +125,7 @@ import { FieldMeasurementTools } from "./FieldMeasurementTools";
 import { FieldEnsembleControls } from "./FieldEnsembleControls";
 import { FieldVortexControls, type VortexDisplay } from "./FieldVortexControls";
 import { FieldVtkControls } from "./FieldVtkControls";
+import { FieldWorkspaceHandoffControls } from "./FieldWorkspaceHandoffControls";
 import type { FieldPointOverlay } from "./FieldFtleMap";
 import { SCIENTIFIC_FIELD_REVERIFY_EVENT } from "./loadVerifiedVectorFieldTransfer";
 import { defaultFieldAdvancedDisplay, type FieldAdvancedDisplay } from "@math3d/core";
@@ -457,6 +461,12 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       entry.sceneFingerprint === document.source.field.references[0].sceneFingerprint &&
       entry.datasetId === document.source.field.references[0].datasetId);
   const workspace = document.workspace ?? defaultVectorField3DWorkspace(document.source);
+  const studio = workspace.studio ?? defaultFieldStudio;
+  const changeStudio = (patch: Partial<FieldStudio>) => {
+    try {
+      setDocument(reviseVectorField3DWorkspace(document, { ...workspace, studio: { ...studio, ...patch } }));
+    } catch (cause) { setError(String(cause)); }
+  };
   const advancedDisplay = workspace.advancedDisplay ?? defaultFieldAdvancedDisplay;
   const [ftlePoints, setFtlePoints] = useState<readonly FieldPointOverlay[]>([]);
   const [vortex, setVortex] = useState<VortexDisplay | null>(null);
@@ -1027,9 +1037,11 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
             ["xy", "xz", "yz"].includes(initialDocument.workspace.selectedLayer))))
       void render(initialDocument);
   }, []);
-  const previewSlice = async () => {
+  const previewSlice = async (requested?: VectorField3DDocument) => {
+    const normalAxis = requested ? ({ xy: 2, xz: 1, yz: 0 } as const)[
+      requested.workspace?.selectedLayer as "xy" | "xz" | "yz"] : sliceControlAxis;
     if (busy || lineBusy || overlayReading || normalAxis === undefined) return;
-    const coordinate = workspace.sliceCoordinates[normalAxis];
+    const coordinate = (requested?.workspace ?? workspace).sliceCoordinates[normalAxis];
     setSeedProposal(null);
     setBusy(true); setSlice(null); setOverlayVectorArrows({}); setOverlayVectorPlanes({}); setOverlayVectorSamples({});
     setOverlayReadGeneration(0); setVerifiedScalarOverlay(null); setVerifiedComplexOverlay(null);
@@ -1037,7 +1049,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     let fingerprint: string | null = null;
     let previewReady = false, overlayVisible = false;
     try {
-      const next = currentDocument();
+      const next = requested ?? currentDocument();
       overlayVisible = !!hasVisibleSliceOverlay(next.workspace);
       if (next.source.field.kind === "expressions") {
         const result = sampleSelectedSlice(next, normalAxis, coordinate);
@@ -2121,6 +2133,17 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       } }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
+  const applyRestoredWorkspace = (next: VectorField3DDocument) => {
+    const view = next.workspace;
+    if (!view || !sameFieldGeneration(next.identity, document.identity)) return;
+    setDocument(next); setSlice(null); setLinkedSlices({}); setProbeArtifact(null);
+    setOverlayVectorArrows({}); setOverlayVectorPlanes({}); setOverlayVectorSamples({});
+    onLinkedProbeChange?.(view.linkedProbe); setError("");
+    if (fieldLayer) return;
+    if (view.layout === "split" || view.layout === "quad") void previewLinkedViews(next);
+    else if (view.selectedLayer === "arrows") void render(next);
+    else void previewSlice(next);
+  };
   const clipTools = <section aria-label="Display clipping box" className="vector-field3d-view-controls" data-gf06-section="layer">
       <h5>Display clipping box</h5>
       <FieldPlaneControls document={document} view={workspace} change={plane => {
@@ -2209,6 +2232,15 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       <option value="guided">Guided</option><option value="full">Full</option><option value="native">Native</option>
     </select></label>
     {mode !== "native" && <FieldPanelTools {...panelTools} focused={workspace.layout === "viewer-focus"} />}
+    <FieldStudioTools studio={studio} source={document.identity} view={workspace} scalar={fieldLayer?.identity}
+      disabled={busy || lineBusy} change={changeStudio} restore={preset => {
+        if (!isFieldPresetCurrent(preset, document.identity, fieldLayer?.identity)) return;
+        try {
+          const { advancedDisplay: _display, obliquePlane: _plane, explorer: _workflow, ...base } = workspace;
+          applyRestoredWorkspace(reviseVectorField3DWorkspace(document, { ...base, ...preset.view,
+            studio: { ...studio, presentation: preset.presentation, cursor: preset.cursor } }));
+        } catch (cause) { setError(String(cause)); }
+      }} />
     {!fieldLayer && mode !== "native" && <FieldStudyPicker disabled={busy || lineBusy || !project || !onSelectComparisonSource}
       onOpen={study => {
         try {
@@ -2232,6 +2264,9 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
           savedRuns={advancedDisplay.ensemble} saveRuns={ensemble => changeAdvancedDisplay({ ensemble })}
           onPick={point => void selectProbe(point)} onShow3d={setEnsemblePoints} />}
         <FieldVtkControls document={document} project={project} />
+        <FieldWorkspaceHandoffControls document={document}
+          context={{ projectId: project?.identity.id ?? null, scalar: null }}
+          onRestore={applyRestoredWorkspace} />
       </div>
     </details>}
     <button type="button" disabled={busy} onClick={() =>
@@ -2280,6 +2315,30 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
     }}>Compare</button>
     {" "}<button type="button" onClick={onClose}>Back to Graphs</button></div></header>
     <div id="fex-sources" className="scientific-field-explorer-controls" aria-label="Field controls">
+    <FieldPipeline title={fieldLayer?.metadata.title ?? document.metadata.title} busy={busy || lineBusy}
+      reference={fieldLayer ? `${fieldLayer.source.reference.sceneId} · ${fieldLayer.source.reference.component}` :
+        `Vector field · revision ${document.identity.revision}`}
+      presentation={studio.presentation} change={patch => changeStudio({ presentation: { ...studio.presentation, ...patch } })}
+      nodes={fieldLayer ? [{ id: "volume", label: "Verified scalar volume", detail: "Independent native lattice verification precedes rendering.",
+        status: "on-demand", run: () => window.dispatchEvent(new Event(SCIENTIFIC_FIELD_REVERIFY_EVENT)) }] : [
+        { id: "glyphs", label: "Vector glyphs", layer: "vectors", detail: `${document.source.display.density.join(" × ")} preview density`,
+          status: !artifact ? "draft" : artifact.source.structuralHash === document.identity.structuralHash ? "ready" : "stale",
+          run: () => {
+            const next = currentDocument();
+            void render(reviseVectorField3DWorkspace(next,
+              { ...(next.workspace ?? defaultVectorField3DWorkspace(next.source)), selectedLayer: "arrows" }));
+          } },
+        { id: "slice", label: "Orthogonal slices", detail: workspace.sliceCoordinates.join(", "),
+          status: slice || Object.keys(linkedSlices).length ? "ready" : "draft",
+          run: () => void (multiView || normalAxis === undefined ? previewLinkedViews() : previewSlice()) },
+        { id: "section", label: "Oriented section", layer: "section",
+          detail: "Physical plane parameters are available in the slice Inspector.", status: "on-demand" },
+        { id: "surface", label: "Isosurfaces", layer: "surfaces",
+          detail: `Levels ${advancedDisplay.levels.join(", ") || "none"} · triangle budget ${workspace.isosurfaceTriangleBudget}`,
+          status: surfaceSet.surfaces.length || isosurface ? "ready" : "draft", run: surfaceSet.retry },
+        { id: "trajectory", label: "Trajectories", layer: "paths", detail: `${document.source.seeds.length} seeds · ${document.source.solver.method ?? "adaptive step doubling"}`,
+          status: trajectories ? "ready" : "draft", run: () => void runTrajectories() },
+      ]} />
     <FieldExplorerProjectHierarchy project={project}
       activeSourceId={fieldLayer?.identity.id ?? document.identity.id}
       activeSourceTitle={fieldLayer?.metadata.title ?? document.metadata.title} profiles={derivedProfiles}
@@ -3089,6 +3148,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
 
       <VectorField3DFrameUnitPanel document={document} />
       <VectorField3DTimeSourcePanel document={document} project={project}
+        cursor={studio.cursor} onCursor={cursor => changeStudio({ cursor })}
         onShowPair={onSelectComparisonSource && !busy && !lineBusy ? next=>{
           const live=currentDocument();
           const saved=project?.workspace.entries.find(e=>e.expected.id===live.identity.id)?.expected;
@@ -3240,6 +3300,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       {" "}{artifact.rejected} rejected. Source revision {artifact.source.revision}.
       Coordinate units {artifact.coordinateUnits.join(", ")}; vector units {artifact.componentUnits.join(", ")}.
     </p>}
+    {trajectories && <FieldTrajectoryDiagnostics document={document} result={trajectories}
+      equilibria={equilibriumSearch} onProbe={position => void selectProbe(position)} />}
     {trajectories && <div role="status" aria-live="polite" data-testid="vector-field3d-trajectory-status">
       <button type="button"
         disabled={!onSaveRegionResult || busy ||
@@ -3280,6 +3342,8 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
         vectorAxes={document.source.axes} linkedVectorReady={linkedVectorReady}
         linkedVectorStatus={linkedVectorStatus}
         display={advancedDisplay} changeDisplay={changeAdvancedDisplay}
+        presentation={studio.presentation} onRange={scalarRange =>
+          changeStudio({ presentation: { ...studio.presentation, scalarRange } })}
         layout={workspace.layout}
         onProbe={probe => {
           onLinkedProbeChange?.(probe);

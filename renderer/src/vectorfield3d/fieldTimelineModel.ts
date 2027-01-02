@@ -4,7 +4,7 @@ import { sameTemporalFieldSpace, verifiedTemporalFrame, defaultVectorField3DWork
   type TemporalSurfaceEvent, type VectorField3DDocument, type VerifiedTemporalTransfers } from "@math3d/core";
 import { fieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import { analyzeDifference, defaultPolicy } from "./fieldDifferenceAnalysis";
-import { residenceInterval } from "./fieldFlowGeometry";
+import { residenceInterval } from "./fieldResidence";
 import type { VectorField3DClipBounds } from "@math3d/core";
 
 export function temporalPathResidence(curve: CurveDocument, clip: VectorField3DClipBounds, until: number) {
