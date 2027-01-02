@@ -182,6 +182,17 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       const report = JSON.parse(await readFile((await (await exported).path())!, "utf8"));
       expect(report.runs[1].identity).toEqual(a.expected);
       expect(report.runs[1].rmsVectorDifferenceFromFirst).toBeCloseTo(.5, 10);
+      await dashboard.getByLabel("Ensemble reference").selectOption(a.expected.id);
+      await dashboard.getByRole("button", { name: "Compare ensemble" }).click();
+      await expect(dashboard.getByRole("status")).toContainText("256/256 complete samples");
+      await dashboard.getByLabel("Ensemble map measure").selectOption("coverage");
+      const sample = dashboard.getByRole("group", { name: "Ensemble spread samples" }).getByRole("button").first();
+      await expect(sample).toHaveAccessibleName(/2 runs$/);
+      const csv = page.waitForEvent("download", { predicate: download => download.suggestedFilename().endsWith(".csv") });
+      await dashboard.getByRole("button", { name: "Export samples CSV and provenance" }).click();
+      const csvText = await readFile((await (await csv).path())!, "utf8");
+      expect(csvText.trimEnd().split(/\r?\n/)).toHaveLength(257);
+      expect(csvText.split(/\r?\n/, 1)[0]).toContain(`,${a.expected.id},${b.expected.id}`);
       await tools.getByText("Scientific tools", { exact: true }).click();
     }
     await comparison.getByLabel("Second saved field").selectOption(a.expected.id);
@@ -199,7 +210,8 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
       await expect(cells.first()).toBeVisible();
       const values = await cells.evaluateAll(elements => elements.map(element => Number(element.getAttribute("data-value"))));
       expect(values.length).toBeGreaterThan(0);
-      for (const value of values) expect(value).toBeCloseTo(offset, 10);
+      const maximumError = values.reduce((max, value) => Math.max(max, Math.abs(value - offset)), 0);
+      expect(maximumError).toBeLessThan(5e-11);
     };
     await expectDifference(delta);
     await delta.getByText(/^Connected threshold regions/).click();
@@ -375,7 +387,8 @@ for (const { format, offset } of [{ format: "folder", offset: .5 }, { format: "z
     await expect(reopenedPair).toBeVisible();
     await expect(reopenedPair).toContainText("Both scientific sources verified");
     await expectDifference(reopenedPair.getByTestId("field-difference-view"));
-    await page.screenshot({ path: test.info().outputPath(`two-scientific-${format}-difference-${offset}-browser.png`), fullPage: true });
+    await reopenedPair.screenshot({ path: test.info().outputPath(`two-scientific-${format}-difference-${offset}-browser.png`),
+      animations: "disabled", timeout: 20_000 });
     if (format === "zip" && offset === .5) for (const mode of ["corrupt", "missing"]) {
       const activeBefore = await active(page);
       const removed = await page.evaluate(async ({ id, mode }) => new Promise<{
