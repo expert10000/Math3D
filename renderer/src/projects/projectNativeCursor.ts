@@ -43,7 +43,7 @@ export function projectNativeCursor(project: Math3DProject, target: KernelWorksp
       if (!parameter && !physical)
         return { status: "withheld", reason: "Curve cursor frame differs from its parameter or physical axes." };
     }
-    if (module === "surface" || module === "mesh") {
+    if (module === "surface" || module === "mesh" || module === "geometry") {
       const declared = readProjectCoordinateFrame(target);
       if (declared.status !== "declared" || !declared.value ||
         cursor.frame.frameId !== declared.value.frame ||

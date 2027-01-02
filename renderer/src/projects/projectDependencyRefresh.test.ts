@@ -8,6 +8,8 @@ import { ProjectCommandAdapter } from "./projectCommandAdapter";
 import { projectDependencyRefreshOptions, refreshProjectDependency, projectAnalysisRefreshOptions, recomputeProjectAnalysis } from "./projectDependencyRefresh";
 import { inspectProjectDependencies } from "./projectDependencies";
 import { additionalRepresentationView } from "./additionalProjectRepresentations";
+import { planAffectedProjectRefresh, recomputeAffectedProject } from "./projectAffectedRefresh";
+import { experimentScalarDifferences, forkProjectExperiment, projectExperimentPair } from "./projectExperimentVariant";
 
 const fixture = () => {
   const original = instantiateMath3DProjectTemplate("catenary-study", "refresh");
@@ -17,6 +19,34 @@ const fixture = () => {
   const next = adapter.commitScene({ source: { ...graph.source, variables: [...graph.source.variables, { name: "a", value: 2 }] }, display: graph.display, selection: graph.selection }, "parameter-create");
   return createMath3DProject({ ...original.workspace, entries: original.workspace.entries.map(entry => entry.module === "graph2d" ? { ...entry, checkpoint: next, expected: next.identity } : entry) }, { stableKey: "edited-refresh" });
 };
+describe("Professional Project workflows", () => {
+  it("only refreshes affected Graph dependencies and preserves the historical entries", () => {
+    const project = fixture();
+    const source = project.workspace.entries[0]!.expected.id;
+    const plan = planAffectedProjectRefresh(project, source);
+    expect(plan.relationIds.length + plan.resultIds.length).toBeGreaterThan(0);
+    const staged = recomputeAffectedProject(project, source);
+    expect(staged.documents).toBe(plan.relationIds.length);
+    expect(staged.analyses).toBe(plan.resultIds.length);
+    expect(staged.project.workspace.entries.slice(0, project.workspace.entries.length)).toEqual(project.workspace.entries);
+    expect(staged.project.workspace.results.slice(0, project.workspace.results.length)).toEqual(project.workspace.results);
+  });
+
+  it("keeps the original and the named variant as separate sources in a split study", () => {
+    const project = fixture();
+    const source = project.workspace.entries[0]!.expected.id;
+    const next = forkProjectExperiment(project, source, "Parameter variant", "test-variant");
+    const study = next.workspace.studies!.at(-1)!;
+    const pair = projectExperimentPair(next, study);
+    expect(pair?.[0]).toBe(source);
+    expect(pair?.[1]).not.toBe(source);
+    expect(next.workspace.entries[0]!.checkpoint).toEqual(project.workspace.entries[0]!.checkpoint);
+    expect(study.title).toBe("Parameter variant comparison");
+    expect(study.layout.mode).toBe("split-2");
+    expect(experimentScalarDifferences(next, study)).toEqual([]);
+  });
+});
+
 describe("PRJ20 explicit dependency refresh", () => {
   it("refreshes a Graph to Geometry snapshot without replacing the historical target", () => {
     const ast = parseGraph2DExpression("x*x", ["x"]); if (!ast.ok) throw new Error("AST");
