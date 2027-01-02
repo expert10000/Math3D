@@ -70,6 +70,8 @@ test("compare a Geometry source and refined Mesh in the native workspace",async(
   await project("restore-saved").click();
   await project("import-open").click();
   const flow = page.getByTestId("mesh-flow");
+  await expect(page.getByTestId("flow-next")).toContainText("Resume Mesh");
+  await page.getByTestId("flow-next").click();
   await flow.getByRole("button", { name: "Native", exact: true }).click();
   await flow.getByRole("button", { name: "Compare meshes" }).click();
   await comparison.getByText("Viewpoints", { exact: true }).click();
