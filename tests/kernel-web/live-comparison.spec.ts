@@ -55,4 +55,27 @@ test("compare a Geometry source and refined Mesh in the native workspace",async(
   await expect(comparison.getByLabel("Pane width")).toHaveValue(savedWidth);
   await expect(comparison.getByLabel("Link cameras")).not.toBeChecked();
   expect(await original!.evaluate(canvas=>canvas.isConnected)).toBe(true);
+
+  await comparison.getByRole("button", { name: "Return to Journey" }).click();
+  await page.getByTestId("projects-toggle").click();
+  const project = (id: string) => page.getByTestId("project-explorer-panel").getByTestId("project-" + id);
+  await project("new-geometry-mesh").click();
+  await project("title").fill("Independent comparison cameras");
+  await project("save").click();
+  await expect(project("message")).toContainText("Saved");
+  await page.reload();
+  await page.context().setOffline(true);
+  await page.getByTestId("projects-toggle").click();
+  await project("view-saved").click();
+  await project("restore-saved").click();
+  await project("import-open").click();
+  const flow = page.getByTestId("mesh-flow");
+  await flow.getByRole("button", { name: "Native", exact: true }).click();
+  await flow.getByRole("button", { name: "Compare meshes" }).click();
+  await comparison.getByText("Viewpoints", { exact: true }).click();
+  await comparison.getByLabel("Saved viewpoint").selectOption("Independent detail");
+  await comparison.getByRole("button", { name: "Restore viewpoint" }).click();
+  await expect(comparison.getByLabel("Projection")).toHaveValue("orthographic");
+  await expect(comparison.getByLabel("Pane width")).toHaveValue(savedWidth);
+  await expect(comparison.getByLabel("Link cameras")).not.toBeChecked();
 });

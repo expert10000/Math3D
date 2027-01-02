@@ -28,3 +28,31 @@
   outline: 2px solid #1972c8;
   outline-offset: -2px;
 }
+
+.professional-source-checksum { overflow-wrap: anywhere; }
+
+.professional-action-strip, .professional-action-strip [role="group"] {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.professional-action-strip [role="group"] {
+  border-inline-start: 1px solid var(--border, #b9c9dc);
+  padding-inline-start: 4px;
+}
+
+.professional-action-strip button {
+  border: 1px solid var(--border, #b9c9dc);
+  background: var(--panel-strong, #fff);
+  color: var(--text, #16263a);
+  padding: 3px 6px;
+  min-height: 28px;
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+.professional-action-strip button[aria-pressed="true"] {
+  background: var(--workspace-control-active-bg, #dceeff);
+}

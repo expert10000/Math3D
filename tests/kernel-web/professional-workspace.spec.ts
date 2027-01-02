@@ -37,3 +37,29 @@ test("HC-141–144 restores named and custom Graph docks without replacing the m
   await expect(layout).toHaveValue("standard");
   await expect(splitter).toHaveAttribute("aria-valuenow", "320");
 });
+
+test("HC-159 opens real scientific viewers at desktop, compact and mobile sizes", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.addInitScript(() => localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("workspace-nav-graphs").click();
+  const graph = page.getByTestId("graphs-workspace");
+  const viewer = graph.getByTestId("main-viewer");
+  await expect(viewer).toBeVisible();
+  const start = graph.getByRole("button", { name: /Cubic turning points/ });
+  const tools = graph.locator(".graph2d-toolbar");
+  await expect.poll(async () => {
+    const [button, toolbar] = await Promise.all([start.boundingBox(), tools.boundingBox()]);
+    return !!button && !!toolbar && button.y >= toolbar.y + toolbar.height;
+  }).toBe(true);
+  await start.click();
+  await expect(viewer.locator("[data-graph2d-path]").first()).toBeVisible();
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768], [1024, 768], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => (await viewer.boundingBox())?.width ?? 0).toBeGreaterThan(200);
+    await expect(viewer).toBeInViewport();
+    const path = info.outputPath(`graph-${width}x${height}.png`);
+    await page.screenshot({ path, animations: "disabled" });
+    await info.attach(`Graph ${width} × ${height}`, { path, contentType: "image/png" });
+  }
+});

@@ -5,6 +5,7 @@ import { ProfilePlot, readout } from "./ProfilePlot";
 import { comparisonModel } from "./comparisonModel";
 import { MAX_COMPARISON_VIEWPOINTS, writeComparisonView, type ComparisonView, type ComparisonViewpoint } from "./comparisonCheckpoint";
 import { useComparisonDisplay } from "../mesh/useComparisonDisplay";
+import { WorkspaceActionStrip, type ProfessionalWorkspaceAdapter } from "../workspace/WorkspaceActionStrip";
 import type { useMeshFlow } from "./MeshFlow";
 import "./liveComparison.css";
 
@@ -56,7 +57,22 @@ function Comparison({ flow, source, data, output, revision }: {
   choose.current = flow.choose;
   useEffect(() => bus.subscribe(({pick}) => { if (pick.kind === "face" || pick.kind === "sample") choose.current(pick.index); }), [bus]);
   const row = model.row(flow.selected);
-  const select = (index: number, kind: "face" | "sample") => bus.publish(revision, bus.revisionNumber(), { kind, index });
+  const adapter: ProfessionalWorkspaceAdapter = {
+    module: "mesh", actions: [],
+    panes: { current: layout, select: next => {
+      if (next === "single") lead(1);
+      initialPoses.current = [...poses.current];
+      setLayout(next);
+    } },
+    selection: {
+      sourceGeneration: revision,
+      accepts: pick => (pick.kind === "face" || pick.kind === "sample") &&
+        Number.isSafeInteger(pick.index) && pick.index >= 0 && pick.index < output.parents.length,
+      apply: (generation, pick) => bus.publish(generation, bus.revisionNumber(), pick),
+    },
+  };
+  const select = (index: number, kind: "face" | "sample") =>
+    adapter.selection!.apply(adapter.selection!.sourceGeneration, { kind, index });
   const meshes = useMemo(() => (pair && flow.repairMeshes ? [flow.repairMeshes.before,flow.repairMeshes.after] : [source.mesh, output.mesh]).map((mesh,i) => ({
     ...mesh, id: revision + "/" + i, color: i ? 0x16877c : 0x386092, flatShading: true, immutableBuffers:true,
   })), [source, output, revision, pair,flow.repairMeshes]);
@@ -149,13 +165,7 @@ function Comparison({ flow, source, data, output, revision }: {
         <input type="file" accept=".math3d-repair" onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";if(file)void flow.importRepairArchive(file);
         }}/></label>}
-      <label>Layout <select value={layout} onChange={e=>{
-        const next=e.target.value as ComparisonView["layout"];
-        if (next === "single") lead(1);
-        initialPoses.current=[...poses.current];
-        setLayout(next);
-      }}>
-        <option value="single">Single</option><option value="split">Split</option><option value="quad">Quad</option></select></label>
+      <WorkspaceActionStrip adapter={adapter} />
       <label>Pane width <input type="range" min="25" max="75" value={width} onChange={e=>setWidth(+e.target.value)}/></label>
       <label><input type="checkbox" checked={linked} onChange={e=>link(e.target.checked)}/> Link cameras</label>
       <label>Projection <select value={projection} onChange={event => setProjection(event.target.value === "orthographic" ? "orthographic" : "perspective")}>

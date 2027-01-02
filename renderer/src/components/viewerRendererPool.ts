@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { observeViewerRenderer, viewerGpuPreference } from "../workspace/viewerGpuCapabilities";
 
 // Module navigation used to allocate a new WebGL context for every Mesh and
 // Volume visit. Chromium can retain the native allocations of lost contexts
@@ -53,8 +54,10 @@ export const acquireViewerRenderer = (antialias = true, role: ViewerRendererRole
   const index = idleRenderers.findIndex(entry => entry.antialias === antialias && entry.role === role);
   const renderer = index >= 0
     ? idleRenderers.splice(index, 1)[0]!.renderer
-    : new THREE.WebGLRenderer({ antialias, alpha: true });
+    : new THREE.WebGLRenderer({ antialias, alpha: true, powerPreference: viewerGpuPreference() });
   if (index < 0) {
+    observeViewerRenderer(renderer, role === "general" ? "Surface or Mesh viewer" :
+      role === "geometry-report" ? "Geometry report" : role === "volume-spatial" ? "Volume viewer" : "Volume slice");
     rendererIdentity.set(renderer, { antialias, role });
     renderer.domElement.dataset.viewerPoolSerial = String(++rendererSerial);
     renderer.domElement.dataset.viewerPoolRole = role;

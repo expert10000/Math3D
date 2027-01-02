@@ -216,6 +216,8 @@ import {
   type WorkspaceLayoutName,
 } from "./workspaceDocks";
 import { WorkspaceDockSeparator } from "./workspace/WorkspaceDockSeparator";
+import { WorkspaceActionStrip, type ProfessionalWorkspaceAdapter } from "./workspace/WorkspaceActionStrip";
+import { ViewerGpuDiagnostics } from "./workspace/ViewerGpuDiagnostics";
 import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
 import type { GraphComplexView } from "./graph2d/Graph2DComplexFunctionExplorer";
@@ -89365,6 +89367,23 @@ case "mobius":
           command={source => { setRHWorkspace(false); setRHStudyOpen(false); setBarRequest({ source, origin: "inspector" }); }} />
       </React.Suspense>;
 
+  const professionalAdapter: ProfessionalWorkspaceAdapter | null = fullStudy || inSweep || rhWorkspaceActive || rhFieldActive ? null :
+    mode === "geometry" && geometryMode === "procedural" ? { module: "geometry", actions: [
+      { id: "frame", group: "Camera", label: "Frame", description: "Fit active Geometry scene", run: () => handleGeometryFit("scene") },
+      ...(geometrySelectedSceneMesh ? [{ id: "measure", group: "Measure" as const, label: "Measure",
+        description: "Open Geometry measurements", run: () => { focusBodyTools(); setGeometryViewportOperation("measure"); } }] : []),
+    ] } :
+    activeDockWorkspace === "mesh" ? { module: "mesh", actions: [
+      { id: "frame", group: "Camera", label: "Frame", description: "Fit active Mesh scene", run: handleFitMeshViewport },
+      { id: "edges", group: "Layers", label: "Edges", description: "Toggle Mesh edges", pressed: showWireframe,
+        run: () => setShowWireframe(value => !value) },
+      { id: "analysis", group: "Analysis", label: "Analyze", description: "Open Mesh analysis",
+        run: () => { setSurfacesPanelState("work"); setSurfacesLeftTab("scene"); setMeshWorkspaceLeftTab("analyze"); } },
+    ] } :
+    mode === "curves" ? { module: "curves", actions: [
+      { id: "analysis", group: "Analysis", label: "Analyze", description: "Open Curve analysis", run: () => setCurveWorkspaceTab("analysis") },
+    ] } : null;
+
   return (
     <StudyMeshContext.Provider value={mesh => {
       setGeometryMeshSemanticSelectionLink(null);
@@ -90077,6 +90096,7 @@ case "mobius":
                       Reset docks
                     </button>
                   </div>
+                  {professionalAdapter && <WorkspaceActionStrip adapter={professionalAdapter} />}
                   <div
                     ref={viewMenuRef}
                     className="workspace-view-menu"
@@ -90149,6 +90169,7 @@ case "mobius":
                           </label>
                         </div>
                       )}
+                      <ViewerGpuDiagnostics />
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                         <div style={{ fontSize: 11, fontWeight: 700 }}>Screenshots</div>
                         <button

@@ -6693,6 +6693,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       renderViewport();
     };
 
+    let appliedWidth = Math.round(width), appliedHeight = Math.round(height);
     const syncRendererSize = (reframe = false) => {
       const { width: rawWidth, height: rawHeight } = getSize();
       if (!Number.isFinite(rawWidth) || !Number.isFinite(rawHeight)) return;
@@ -6701,11 +6702,16 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const h = Math.max(1, Math.round(rawHeight));
       const nextDevicePixelRatio = Math.max(1, window.devicePixelRatio || 1);
       const nextTargetPixelRatio = nextDevicePixelRatio * qualityScale;
-      setViewerRendererPixelRatio(renderer, Math.min(nextTargetPixelRatio, maxPixelRatio));
-      camera.aspect = w / h;
-      updatePerspectiveCameraClipping(camera, controls.target, radiusRef.current);
-      setViewerRendererSize(renderer, w, h, false);
-      renderResizeFrame();
+      const ratio = Math.min(nextTargetPixelRatio, maxPixelRatio);
+      if (w !== appliedWidth || h !== appliedHeight || ratio !== renderer.getPixelRatio()) {
+        appliedWidth = w;
+        appliedHeight = h;
+        setViewerRendererPixelRatio(renderer, ratio);
+        camera.aspect = w / h;
+        updatePerspectiveCameraClipping(camera, controls.target, radiusRef.current);
+        setViewerRendererSize(renderer, w, h, false);
+        renderResizeFrame();
+      }
 
       if (!reframe) return;
 

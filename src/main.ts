@@ -155,6 +155,7 @@ type AppSystemInfo = {
   nodeVersion: string;
   platform: string;
   arch: string;
+  rendering: { requested: string; v8: "jitless" | "default"; webgl: string };
 };
 
 type CaptureRect = { x: number; y: number; width: number; height: number };
@@ -396,6 +397,11 @@ const buildAppSystemInfo = (): AppSystemInfo => {
     nodeVersion: process.versions.node ?? "unknown",
     platform: process.platform,
     arch: process.arch,
+    rendering: {
+      requested: ["hardware", "software", "swiftshader", "disabled"].includes(rendererGpuMode) ? rendererGpuMode : "custom",
+      v8: rendererV8Mode === "jitless" ? "jitless" : "default",
+      webgl: app.getGPUFeatureStatus().webgl ?? "unknown",
+    },
   };
 };
 
