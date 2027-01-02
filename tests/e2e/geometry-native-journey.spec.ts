@@ -207,7 +207,9 @@ test("Geometry Body Split drags and applies a live plane cut in the viewport, wi
     await page.mouse.up();
     const appliedOffset = Number(await offset.inputValue());
     await apply.click();
-    await expect(panel).toContainText("Split Target into two solids.");
+    await expect(page.getByTestId("geometry-viewer-panel").getByRole("status")
+      .filter({ hasText: "Split Target into two solids. The original is hidden in the scene." })).toBeVisible();
+    await expect(panel).toBeHidden();
     await expect(viewportPreview).toBeHidden();
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "2");
     await expect(stats).toContainText("3 objects · 2 visible");
@@ -916,7 +918,8 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await expect(metrics).toBeInViewport();await metrics.getByRole("button",{name:"Compute",exact:true}).click();
     await expect(metrics.locator('.geometry-report-result[data-status="current"]')).toHaveCount(1);
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
-    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Current evidence.");
+    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveAttribute("data-state", "current");
+    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveAttribute("data-phase", "completed");
     await openBrowser();await search.fill("not-a-real-geometry-tool");await expect(journey.getByRole("status")).toContainText("No tasks match");
     await openBrowser();await search.fill("Mesh quality");await journey.getByTestId("geometry-journey-task-mesh-quality").click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Needs a retained Mesh handoff.");
