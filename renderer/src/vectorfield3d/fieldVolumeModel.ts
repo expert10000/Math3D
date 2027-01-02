@@ -22,7 +22,11 @@ export function volumePalette(stops: readonly FieldVolumeStop[]): Uint8Array {
 }
 
 /** Reorder the verified X-major scalar values for a WebGL X-fastest texture. */
-export function packRayVolume(volume: Pick<Graph2DScientificVolume, "values" | "sampleShape">) {
+export type RayVolumeInput = Pick<Graph2DScientificVolume, "sampleShape"> & {
+  values: readonly number[] | Float64Array;
+};
+
+export function packRayVolume(volume: RayVolumeInput) {
   const [nx, ny, nz] = volume.sampleShape;
   if ([nx, ny, nz].some(n => !Number.isInteger(n) || n < 2 || n > 64) ||
       volume.values.length !== nx * ny * nz) throw new RangeError("Unsupported bounded volume shape.");

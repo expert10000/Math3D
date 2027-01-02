@@ -23,6 +23,8 @@ import { FieldEmitters, FieldEmitterPlayback, FieldTraceSweep, initialEmitter } 
 import type { FieldPointOverlay } from "./FieldFtleMap";
 import { FieldSceneCaptureSlot, FieldScenePoints, FieldSceneTraces, type FieldSceneCapture } from "./FieldSceneEvidence";
 import { exportFieldFigure } from "./fieldFigureExport";
+import { defaultFieldStudio } from "@math3d/core";
+import { glyphColor } from "./FieldGpuReadout";
 
 function SeedPlanePointer({ plane, fixedCoordinate, axes, onPropose }: {
   plane: SeedPlane3D; fixedCoordinate: number;
@@ -122,6 +124,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
   const [figureStatus, setFigureStatus] = useState("");
   const [showSeparatrices, setShowSeparatrices] = useState(false);
   const workspace = document.workspace;
+  const presentation = workspace?.studio?.presentation ?? defaultFieldStudio.presentation;
   const advanced = workspace?.advancedDisplay;
   const emitter = useRef(initialEmitter);
   const [showResidence, toggleResidence] = useState(false);
@@ -288,7 +291,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
         arrow.vector[{ p: 0, q: 1, r: 2 }[artifact.colorBy]];
       const t = artifact.colorBy === "speed" ? selected / maxMagnitude :
         (selected / maxMagnitude + 1) / 2;
-      const color = [(.16 + .76 * t), (.58 - .31 * t), (.92 - .65 * t)];
+      const color = glyphColor(t, presentation.palette);
       add(start, end, color);
       const basis = Math.abs(direction[2]!) < .8 ? [0, 0, 1] : [0, 1, 0];
       const side = [direction[1]! * basis[2]! - direction[2]! * basis[1]!,
@@ -300,7 +303,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
     }
     return { positions: new Float32Array(positions), colors: new Float32Array(colors),
       stationary: new Float32Array(stationary) };
-  }, [document, artifact, clip, preview]);
+  }, [document.source.axes, artifact, clip, preview, presentation.palette]);
   const paths = useMemo(() => trajectoryGroupGeometry(document, trajectories, clip),
     [document, trajectories, clip]);
   const surfacePositions = useMemo(() => [...(isosurface ? [isosurface] : []), ...(surfaces ?? [])].map(surface => {
@@ -460,7 +463,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
             axes={document.source.axes} onPropose={onSeedPropose} />}
         {probeActive && probePlane && seedFixed !== null && <SeedPlanePointer plane={probePlane}
           fixedCoordinate={seedFixed} axes={document.source.axes} onPropose={hit => pickProbe(hit)} />}
-        {workspace?.obliquePlane && section?.key === sourceKey && section.sample &&
+        {presentation.section && workspace?.obliquePlane && section?.key === sourceKey && section.sample &&
           <FieldObliqueMesh axes={document.source.axes} workspace={workspace} sample={section.sample}
             clippingPlanes={clippingPlanes}
             onPick={!seedPlane && !probePlane && !probeDisabled && onProbeSelect ? hit => pickProbe(hit, true) : undefined} />}
@@ -475,30 +478,32 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           <meshBasicMaterial color="#22d3ee" transparent opacity={0.12}
             side={DoubleSide} depthWrite={false} />
         </mesh>}
-        <lineSegments>
+        {presentation.vectors && <lineSegments>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[geometry.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[geometry.colors, 3]} />
           </bufferGeometry>
-          <lineBasicMaterial vertexColors toneMapped={false} clippingPlanes={clippingPlanes} />
-        </lineSegments>
-        {surfacePositions.map(({ surface, positions }, index) => positions.length > 0 && <mesh key={index}>
+          <lineBasicMaterial vertexColors toneMapped={false} clippingPlanes={clippingPlanes}
+            transparent={presentation.opacity < 1} opacity={presentation.opacity} />
+        </lineSegments>}
+        {presentation.surfaces && surfacePositions.map(({ surface, positions }, index) => positions.length > 0 && <mesh key={index}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[positions, 3]} />
             <bufferAttribute attach="attributes-normal" args={[surface.normals, 3]} />
             <bufferAttribute attach="index" args={[surface.indices, 1]} />
           </bufferGeometry>
-          {surface === isosurface ? <meshNormalMaterial side={DoubleSide} transparent opacity={.72}
+          {surface === isosurface ? <meshNormalMaterial side={DoubleSide} transparent opacity={.72 * presentation.opacity}
             clippingPlanes={clippingPlanes} depthWrite={false} /> :
-            <meshBasicMaterial side={DoubleSide} transparent opacity={.46} depthWrite={false}
+            <meshBasicMaterial side={DoubleSide} transparent opacity={.46 * presentation.opacity} depthWrite={false}
               clippingPlanes={clippingPlanes} color={["#5ed8ef", "#f0ac51", "#ed75a1", "#c7a6ff"][index % 4]} />}
         </mesh>)}
-        <points>
+        {presentation.vectors && <points>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[geometry.stationary, 3]} />
           </bufferGeometry>
-          <pointsMaterial color="#f8b44c" size={0.055} sizeAttenuation clippingPlanes={clippingPlanes} />
-        </points>
+          <pointsMaterial color="#f8b44c" size={0.055} sizeAttenuation clippingPlanes={clippingPlanes}
+            transparent={presentation.opacity < 1} opacity={presentation.opacity} />
+        </points>}
         <lineSegments>
           <bufferGeometry><bufferAttribute attach="attributes-position" args={[domainBox, 3]} /></bufferGeometry>
           <lineBasicMaterial color="#94a3b8" transparent opacity={0.7} toneMapped={false} />
@@ -520,16 +525,16 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
           <sphereGeometry args={[0.075, 16, 12]} />
           <meshBasicMaterial color="#fb923c" depthTest={false} />
         </mesh>}
-        {trajectories && advanced && advanced.trace !== "lines" &&
+        {presentation.paths && trajectories && advanced && advanced.trace !== "lines" &&
           <FieldTraceSweep artifact={trajectories} document={document} clip={clip} clippingPlanes={clippingPlanes}
             style={advanced.trace} radius={advanced.radius} />}
-        {trajectories && playbackDuration > 0 && <FieldEmitters artifact={trajectories} document={document}
+        {presentation.paths && trajectories && playbackDuration > 0 && <FieldEmitters artifact={trajectories} document={document}
           clippingPlanes={clippingPlanes} clip={clip} emitter={emitter} />}
-        {residence && <lineSegments>
+        {presentation.paths && residence && <lineSegments>
           <bufferGeometry><bufferAttribute attach="attributes-position" args={[residence, 3]} /></bufferGeometry>
           <lineBasicMaterial clippingPlanes={clippingPlanes} color="#ffc777" depthTest={false} />
         </lineSegments>}
-        {paths.positions.length > 0 && (!advanced || advanced.trace === "lines") && <lineSegments>
+        {presentation.paths && paths.positions.length > 0 && (!advanced || advanced.trace === "lines") && <lineSegments>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[paths.positions, 3]} />
             <bufferAttribute attach="attributes-color" args={[paths.colors, 3]} />
@@ -579,7 +584,7 @@ export function VectorField3DArrowView({ document, project, particle, artifact, 
     <p>Domain box: {document.source.axes.map(axis =>
       `${axis.label} ${axis.min}…${axis.max} ${axis.unit}`).join(" · ")}. Drag to orbit; scroll to zoom. Axes: {document.source.axes.map(axis =>
       `${axis.label} (${axis.unit})`).join(" · ")}. Components: {artifact.componentUnits.join(" · ")}.
-      Color: {colorLabel}.</p>
+      {presentation.legend && ` Color: ${colorLabel}.`}</p>
     {probe && <p data-testid="vector-field3d-3d-probe">Selected probe: {probe.map((value, index) =>
       `${document.source.axes[index]!.label} = ${value} ${document.source.axes[index]!.unit}`).join(" · ")}.</p>}
     {trajectories && <p>Trajectory overlay: {trajectories.trajectories.length} seed(s),

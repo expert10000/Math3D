@@ -1,12 +1,14 @@
 import {FieldParticlePlayback, type FieldParticle} from "./FieldParticlePlayback";
 import {useEffect,useMemo,useState} from "react";
-import {projectTemporalPathlineStatus,defaultVectorField3DWorkspace, type CurveDocument,type Math3DProject,
+import {projectTemporalPathlineStatus,defaultVectorField3DWorkspace,sameFieldGeneration,
+  type CurveDocument,type DocumentIdentity,type FieldTimeCursor,type Math3DProject,
   type TemporalFieldSourceDocument,type VectorField3DDocument,type VerifiedVectorFieldTransfer} from "@math3d/core";
 import {loadVerifiedVectorFieldTransfer,SCIENTIFIC_FIELD_REVERIFY_EVENT} from "./loadVerifiedVectorFieldTransfer";
 import {frameWorkspace,timelineRows} from "./fieldTimelineModel";
 import {runFieldTimeline} from "./runFieldTimeline";
 
-export function FieldTimeline({project,temporal,active,onShowPair,particle}:{particle?:FieldParticle;project:Math3DProject;
+export function FieldTimeline({project,temporal,active,onShowPair,particle,cursor,onCursor}:{particle?:FieldParticle;project:Math3DProject;
+  cursor?: FieldTimeCursor | null; onCursor?: (time: number, path: DocumentIdentity) => void;
   temporal:TemporalFieldSourceDocument;active:VectorField3DDocument;onShowPair?:(a:VectorField3DDocument)=>void}) {
   const [reference,setReference]=useState(0);
   const [pathId,setPathId]=useState("");
@@ -15,30 +17,33 @@ export function FieldTimeline({project,temporal,active,onShowPair,particle}:{par
   const [ready,setReady]=useState<{key:string;transfers:Map<string,VerifiedVectorFieldTransfer>}>();
   const key=JSON.stringify([project.identity,temporal.identity]);
   useEffect(()=>{
-    let epoch=0;
+    let active: AbortController | undefined;
     const load=async()=>{
-      const run=++epoch;
+      active?.abort();
+      const { signal } = active = new AbortController();
       setReady(undefined);
       const transfers=new Map<string,VerifiedVectorFieldTransfer>();
       for(const pin of frames){
         const d=project.workspace.entries.find(e=>e.expected.id===pin.documentId)?.checkpoint;
         if(d?.format==="math3d.vector-field3d-document" && d.source.field.kind==="scientific-bundle"){
-          try {transfers.set(pin.documentId,await loadVerifiedVectorFieldTransfer(d,undefined,{project}));}
+          try {transfers.set(pin.documentId,await loadVerifiedVectorFieldTransfer(d,undefined,{project},signal));}
           catch { /* Missing transfers remain explicit gaps. */ }
-          if(run!==epoch)return;
+          if(signal.aborted)return;
         }
       }
-      if(run===epoch)setReady({key,transfers});
+      if(!signal.aborted)setReady({key,transfers});
     };
     void load();
     window.addEventListener("focus",load);
     window.addEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT,load);
-    return ()=>{epoch++;window.removeEventListener("focus",load);
+    return ()=>{active?.abort();window.removeEventListener("focus",load);
       window.removeEventListener(SCIENTIFIC_FIELD_REVERIFY_EVENT,load);};
   },[key]);
   const paths=project.workspace.entries.flatMap(e=>e.checkpoint.format==="math3d.curve-document" &&
     e.checkpoint.source.definition.familyId==="vector3d.temporal-pathline" &&
     e.checkpoint.source.definition.sourceIds?.[0]===temporal.identity.id?[e.checkpoint as CurveDocument]:[]);
+  const pinnedPath = cursor?.path && paths.find(path => sameFieldGeneration(path.identity, cursor.path!));
+  useEffect(() => { if (pinnedPath) setPathId(pinnedPath.identity.id); }, [pinnedPath?.identity.structuralHash, cursor?.time]);
   const playable = useMemo(() => {
     const path = paths.find(p => p.identity.id === pathId);
     if (!path || ready?.key !== key || !frames.some(f => f.documentId === active.identity.id &&
@@ -85,7 +90,8 @@ export function FieldTimeline({project,temporal,active,onShowPair,particle}:{par
       <option value="">Keep probe fixed</option>
       {paths.map(p=><option key={p.identity.id} value={p.identity.id}>{p.metadata.title}</option>)}</select></label>
     {playable && particle && <FieldParticlePlayback key={JSON.stringify(playable.identity)} curve={playable}
-      unit={unit} particle={particle} />}
+      unit={unit} particle={particle} cursor={pinnedPath?.identity.id === playable.identity.id ? cursor?.time : undefined}
+      onCursor={onCursor && (time => onCursor(time, playable.identity))} clip={view.clipBounds} />}
     <p>{settings?.analysis?.metric??"absolute"} · {settings?.channel??"magnitude"} · above {settings?.analysis?.threshold??0} {rows.find(r=>r.unit)?.unit}.
       Exact frame fractions on the selected plane. Path positions use the saved polyline at that time.</p>
     {current?.error ? <p role="alert">{current.error}</p> : !rows.length ?

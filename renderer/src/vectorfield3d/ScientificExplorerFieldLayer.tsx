@@ -6,7 +6,7 @@ import { createScientificDatasetLink, deriveVerifiedScientificScalarVolume,
   type Graph2DScientificVolume, type ScientificCoordinateSystem,
   type ScientificFieldDocument, type ScientificFieldTransfer,
   type FieldAdvancedDisplay, type VectorField3DAxis, type VectorField3DOverlayRegion,
-  type VectorField3DWorkspace } from "@math3d/core";
+  type FieldPresentation, type VectorField3DWorkspace } from "@math3d/core";
 import { ScientificFieldVolume } from "../graph2d/ScientificFieldVolume";
 import { linkedFieldPointStatus, sampleLinkedFieldVolume,
   type LinkedExplorerProbe } from "./linkedFieldProbe";
@@ -18,16 +18,17 @@ import { scientificFieldRange } from "../graph2d/scientificFieldTransfer";
 import { FieldVolumeSliceFallback } from "./FieldVolumeSliceFallback";
 
 function VerifiedVolumeView({ volume, coordinate, label, unit, transfer, onApplyTransfer,
-  display, change, clipCompatible, probe, scientificDocument }: Parameters<typeof ScientificFieldVolume>[0] & {
+  display, change, clipCompatible, probe, scientificDocument, presentation }: Parameters<typeof ScientificFieldVolume>[0] & {
   display: FieldAdvancedDisplay; change: (patch: Partial<FieldAdvancedDisplay>) => void;
   clipCompatible: boolean;
   probe?: LinkedExplorerProbe["point"];
   scientificDocument: ScientificFieldDocument;
+  presentation: FieldPresentation;
 }) {
   const range = useMemo(() => scientificFieldRange(volume.values, transfer), [volume, transfer]);
   return <section className="fex-volume-layer">
     <FieldRayVolume volume={volume} coordinate={coordinate} label={label} unit={unit} range={[range.min, range.max]}
-      scientificDocument={scientificDocument}
+      scientificDocument={scientificDocument} presentation={presentation}
       display={display} change={change} clipCompatible={clipCompatible} probe={probe} fallback={<ScientificFieldVolume volume={volume}
         coordinate={coordinate} label={label} unit={unit} transfer={transfer} onApplyTransfer={onApplyTransfer} />} />
     {display.volumeMode === "ray" && <ScientificFieldTransferControls range={range} transfer={transfer}
@@ -49,7 +50,8 @@ type VerifiedLayer = Readonly<{ generation: string; coordinate: ScientificCoordi
 
 /** Render only fresh, independently verified transfers in the shared Explorer viewer. */
 export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedProbe,
-  linkedRegion, vectorAxes, linkedVectorReady, linkedVectorStatus, display, changeDisplay, layout, onProbe }: {
+  linkedRegion, vectorAxes, linkedVectorReady, linkedVectorStatus, display, changeDisplay, layout, onProbe,
+  presentation, onRange }: {
   document: ScientificFieldDocument; onOpenDetails: () => void;
   linkedProbe: LinkedExplorerProbe | null;
   linkedRegion: VectorField3DOverlayRegion | null;
@@ -58,15 +60,16 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
   display: FieldAdvancedDisplay; changeDisplay: (patch: Partial<FieldAdvancedDisplay>) => void;
   layout: VectorField3DWorkspace["layout"];
   onProbe: (probe: LinkedExplorerProbe) => void;
+  presentation: FieldPresentation;
+  onRange: (range: ScientificFieldTransfer) => void;
 }) {
   const generation = JSON.stringify(document.identity);
   const [delivery, setLayer] = useState<VerifiedLayer | null>(null);
   const layer = delivery?.generation === generation ? delivery : null;
   const [status, setStatus] = useState("Verifying source before drawing…");
-  const [transfer, setTransfer] = useState<ScientificFieldTransfer>(document.source.display.transfer);
+  const transfer = presentation.scalarRange ?? document.source.display.transfer;
   useEffect(() => {
     let epoch = 0;
-    setTransfer(document.source.display.transfer);
     const verify = async () => {
       const run = ++epoch;
       let fingerprint: string | null = null;
@@ -187,9 +190,9 @@ export function ScientificExplorerFieldLayer({ document, onOpenDetails, linkedPr
     {layer && <div className="scientific-explorer-field-volumes" data-scalar-layout={layout}>{layer.volumes.map(volume =>
       <div key={volume.component} className="fex-scalar-dashboard" data-layout={layout}>
       <VerifiedVolumeView key={`${volume.component}:${volume.sampleSha256}`} volume={volume}
-        scientificDocument={document}
+        scientificDocument={document} presentation={presentation}
         coordinate={layer.coordinate} label={`${layer.label} ${volume.component}`}
-        unit={layer.unit} transfer={transfer} onApplyTransfer={setTransfer}
+        unit={layer.unit} transfer={transfer} onApplyTransfer={onRange}
         display={display} change={changeDisplay} probe={probeState === "inside" ? linkedProbe?.point : undefined}
         clipCompatible={layer.coordinate.axes.every((axis, i) => axis.unit === vectorAxes[i]?.unit)} />
       {(layout === "quad" ? [2, 1, 0] as const : layout === "split" ? [2] as const : []).map(normal => {

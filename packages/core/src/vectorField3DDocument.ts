@@ -1,5 +1,6 @@
 import { createCanonicalNormalizationCache } from "./canonicalNormalizationCache";
 import { isFieldAdvancedDisplay, type FieldAdvancedDisplay } from "./fieldAdvancedDisplay";
+import { isFieldStudio, sameFieldGeneration, type FieldStudio } from "./fieldStudio";
 import { advanceDocumentIdentity, canonicalJsonStringify, createDocumentIdentity, createStableDocumentId,
   isDocumentIdentity, structuralHash, type CanonicalJsonValue, type DocumentIdentity } from "./documentIdentity";
 import { evaluateGraph2DExpression, parseGraph2DExpression, type Graph2DExpressionAst } from "./mathExpressionRealAst";
@@ -106,6 +107,7 @@ export type VectorField3DWorkspace = Readonly<{
   isosurfaceLevel: number | null;
   isosurfaceTriangleBudget: number;
   advancedDisplay?: FieldAdvancedDisplay;
+  studio?: FieldStudio;
   obliquePlane?: Readonly<{ origin: readonly [number, number, number]; normal: readonly [number, number, number];
     hit?: readonly [number, number, number] }>;
   clipBounds: VectorField3DClipBounds;
@@ -282,6 +284,7 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
       ["selectedLayer", "sliceChannel", "layout", "sliceCoordinates", "viewsLinked", "viewZoom", "viewCenter", "probe", "linkedProbe", "scalarOverlay", "complexOverlay", "linkedLineProfile", "overlayRegion", "hiddenSeedGroups", "seedGroupStyles", "equilibriumConstructions", "isosurfaceLevel", "isosurfaceTriangleBudget", "clipBounds", "cameraPreset", "cameraState",
         ...("obliquePlane" in workspace ? ["obliquePlane"] : []),
         ...("advancedDisplay" in workspace ? ["advancedDisplay"] : []),
+        ...("studio" in workspace ? ["studio"] : []),
         ...(Object.prototype.hasOwnProperty.call(workspace, "explorer") ? ["explorer"] : [])]) ||
       Object.prototype.hasOwnProperty.call(workspace, "explorer") &&
         (!record(workspace.explorer) || !exact(workspace.explorer,
@@ -431,6 +434,7 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
         !finite(workspace.cameraState.zoom) || workspace.cameraState.zoom <= 0 ||
         workspace.cameraState.zoom > 1e4) ||
       "advancedDisplay" in workspace && !isFieldAdvancedDisplay(workspace.advancedDisplay) ||
+      "studio" in workspace && !isFieldStudio(workspace.studio) ||
       "obliquePlane" in workspace && (!record(workspace.obliquePlane) ||
         !exact(workspace.obliquePlane, ["origin", "normal", ...("hit" in workspace.obliquePlane ? ["hit"] : [])]) ||
         "hit" in workspace.obliquePlane && (!tuple3(workspace.obliquePlane.hit) ||
@@ -476,6 +480,12 @@ const normalizeVectorField3DDocumentUncached = (value: unknown): ValidationResul
     const document = JSON.parse(serialized) as VectorField3DDocument;
     if (document.identity.structuralHash !== structuralHash(document.source))
       return { ok: false, errors: ["3D vector-field structural hash does not match source."] };
+    for (const preset of document.workspace?.studio?.presets ?? []) {
+      if (!sameFieldGeneration(preset.source, document.identity)) continue;
+      const restored = normalizeVectorField3DDocumentUncached({ ...document,
+        workspace: { ...defaults, ...preset.view } });
+      if (!restored.ok) return { ok: false, errors: ["Invalid saved Field Explorer preset geometry."] };
+    }
     return { ok: true, value: document };
   } catch (error) { return { ok: false, errors: [(error as Error).message] }; }
 };

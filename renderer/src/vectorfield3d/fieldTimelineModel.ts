@@ -4,6 +4,30 @@ import { sameTemporalFieldSpace, verifiedTemporalFrame, defaultVectorField3DWork
   type TemporalSurfaceEvent, type VectorField3DDocument, type VerifiedTemporalTransfers } from "@math3d/core";
 import { fieldExplorerDifferenceSlice } from "./fieldExplorerDifferenceSlice";
 import { analyzeDifference, defaultPolicy } from "./fieldDifferenceAnalysis";
+import { residenceInterval } from "./fieldResidence";
+import type { VectorField3DClipBounds } from "@math3d/core";
+
+export function temporalPathResidence(curve: CurveDocument, clip: VectorField3DClipBounds, until: number) {
+  const { domain, definition } = curve.source;
+  const points = definition.points;
+  const end = definition.settings?.requestedEndTime, steps = definition.settings?.maxSteps;
+  if (definition.familyId !== "vector3d.temporal-pathline" || definition.settings?.method !== "fixed-rk4" ||
+      typeof end !== "number" || end <= domain.min || typeof steps !== "number" ||
+      !Number.isInteger(steps) || steps < 1 || !points || points.length < 2 || points.length > steps + 1 ||
+      !Number.isFinite(until) || until < domain.min || until > domain.max) return null;
+  const dt = (end - domain.min) / steps;
+  if (domain.max !== domain.min + (points.length - 1) * dt) return null;
+  let residence = 0;
+  for (let i = 1; i < points.length; i++) {
+    const start = domain.min + (i - 1) * dt;
+    if (start >= until) break;
+    const a = points[i - 1]!, b = points[i]!;
+    if (a.length !== 3 || b.length !== 3 || [...a, ...b].some(value => !Number.isFinite(value))) return null;
+    const hit = residenceInterval(a as [number, number, number], b as [number, number, number], clip);
+    if (hit) residence += dt * Math.max(0, Math.min(hit[1], (until - start) / dt) - hit[0]);
+  }
+  return residence;
+}
 
 export function pathPoint(curve: CurveDocument, time:number) {
   const {domain,definition}=curve.source, points=definition.points;

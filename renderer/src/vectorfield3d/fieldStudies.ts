@@ -5,7 +5,7 @@ import { createLorenzDynamicsLab, createVectorField3DDocument, defaultVectorFiel
 type Point = readonly [number, number, number];
 type Measurement = Readonly<{ label: string; value: number; unit: string }>;
 type Study = Readonly<{ id: string; title: string; document: VectorField3DDocument; instructions: string;
-  reference: (point: Point) => readonly Measurement[] }>;
+  reference: (point: Point) => readonly Measurement[]; equation?: string; family?: string; parameter?: string }>;
 
 const axes: VectorField3DSource["axes"] = [
   { role: "x", label: "x", min: -4, max: 4, unit: "m" },
@@ -14,10 +14,11 @@ const axes: VectorField3DSource["axes"] = [
 ];
 
 function analyticStudy(id: string, title: string, expressions: readonly [string, string, string],
-  instructions: string, reference: Study["reference"], probe: Point = [1, 0, 0]): Study {
+  instructions: string, reference: Study["reference"], probe: Point = [1, 0, 0],
+  domain = axes): Study {
   const [p, q, r] = expressions;
   const component = (expression: string) => vectorField3DExpression(expression, "m/s");
-  const source: VectorField3DSource = { axes, timeUnit: "s",
+  const source: VectorField3DSource = { axes: domain, timeUnit: "s",
     field: { kind: "expressions", components: [component(p), component(q), component(r)] },
     seeds: [{ id: "reference-seed", position: probe }],
     display: { density: [5, 5, 5], maxGlyphs: 512, magnitudeScale: 1, colorBy: "speed" },
@@ -103,7 +104,57 @@ function heatStudy(time: number) {
     });
 }
 
-export const fieldStudies = [vortex, electric, magnetic, lorenz, helix, crossedDrift, ...[0, 1, 3].map(heatStudy), gaussianVortex] as const;
+function doubleGyre(phase: number): Study {
+  const epsilon = .25 * Math.sin(phase * Math.PI / 2);
+  const f = `(${epsilon}*x^2+${1 - 2 * epsilon}*x)`, fx = `(${2 * epsilon}*x+${1 - 2 * epsilon})`;
+  const domain: VectorField3DSource["axes"] = [{ ...axes[0], min: 0, max: 2 },
+    { ...axes[1], min: 0, max: 1 }, { ...axes[2], min: -1, max: 1 }];
+  const study = analyticStudy(`double-gyre-${phase}`, "Double gyre · frozen phase",
+    [`-pi/10*sin(pi*${f})*cos(pi*y)`, `pi/10*cos(pi*${f})*sin(pi*y)*${fx}`, "0"],
+    "Compare circulation in the two cells and change the forcing phase. Each displayed field freezes one phase. Its streamlines describe the instantaneous field.",
+    ([x, y]) => {
+      const q = epsilon * x * x + (1 - 2 * epsilon) * x;
+      return [{ label: "Streamfunction", value: .1 * Math.sin(Math.PI * q) * Math.sin(Math.PI * y), unit: "m²/s" },
+        { label: "Divergence", value: 0, unit: "1/s" }];
+    }, [1, .5, 0], domain);
+  return { ...study, equation: "ψ = 0.1 sin(πf) sin(πy), f = εx² + (1 − 2ε)x, v = (−ψᵧ, ψₓ, 0)",
+    family: "double-gyre", parameter: `Forcing phase ${phase}π/2` };
+}
+
+function abcFlow(amplitude: number): Study {
+  const study = analyticStudy(`abc-${amplitude}`, "ABC flow",
+    [`${amplitude}*(sin(z)+cos(y))`, `${amplitude}*(sin(x)+cos(z))`, `${amplitude}*(sin(y)+cos(x))`],
+    "Compare analytic curl with the differential Inspector. The field has spatial period 2π m. The selected display box uses ordinary stop-at-boundary trajectories.",
+    ([x, y, z]) => {
+      const speed = amplitude * Math.hypot(Math.sin(z) + Math.cos(y), Math.sin(x) + Math.cos(z), Math.sin(y) + Math.cos(x));
+      return [{ label: "Speed", value: speed, unit: "m/s" },
+        { label: "Curl magnitude", value: speed, unit: "1/s" },
+        { label: "Divergence", value: 0, unit: "1/s" }];
+    }, [0, 0, 0]);
+  return { ...study, equation: "v = A(sin z + cos y, sin x + cos z, sin y + cos x), using a 1 m spatial scale",
+    family: "abc", parameter: `Velocity amplitude ${amplitude} m/s` };
+}
+
+function electricDipole(charge: number): Study {
+  const take = (a: string) => `${a}*(((x-1)^2+y^2+z^2+0.25)^(-1.5))`;
+  const give = (a: string) => `${a}*(((x+1)^2+y^2+z^2+0.25)^(-1.5))`;
+  const study = analyticStudy(`dipole-${charge}`, "Softened electric dipole",
+    [`${charge}*(${take("(x-1)")}-${give("(x+1)")})`, `${charge}*(${take("y")}-${give("y")})`,
+      `${charge}*(${take("z")}-${give("z")})`],
+    "Compare the finite drift and the curl Inspector. Softening models a smooth potential near each idealized charge. Velocity represents a unit-mobility drift.",
+    ([x, y, z]) => [{ label: "Electric potential", value: charge *
+      (1 / Math.sqrt((x - 1) ** 2 + y * y + z * z + .25) - 1 / Math.sqrt((x + 1) ** 2 + y * y + z * z + .25)), unit: "V" },
+    { label: "Axial electric field", value: charge *
+      ((x - 1) / ((x - 1) ** 2 + y * y + z * z + .25) ** 1.5 -
+       (x + 1) / ((x + 1) ** 2 + y * y + z * z + .25) ** 1.5), unit: "V/m" },
+    { label: "Drift curl magnitude", value: 0, unit: "1/s" }], [0, 0, 0]);
+  return { ...study, equation: "Φ = k(1/√(|r − eₓ|² + 0.25) − 1/√(|r + eₓ|² + 0.25)), E = −∇Φ",
+    family: "dipole", parameter: `Potential strength ${charge} V·m` };
+}
+
+export const fieldStudies: readonly Study[] = [vortex, electric, magnetic, lorenz, helix, crossedDrift,
+  ...[0, 1, 3].map(heatStudy), gaussianVortex, ...[0, 1, 3].map(doubleGyre), ...[1, .5, 2].map(abcFlow),
+  ...[1, .5, 2].map(electricDipole)];
 
 /** Reopened checkpoints retain a reference recipe as long as their scientific formula and frame agree. */
 export function activeFieldStudy(document: VectorField3DDocument) {
