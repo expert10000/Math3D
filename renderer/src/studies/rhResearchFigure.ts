@@ -24,10 +24,12 @@ export function rhResearchFigure(title: string, profile: StudyProfile, caption: 
     const points = series.values.map((y, i) => {
       if (y === null || !Number.isFinite(y)) { connected = false; return ""; }
       const command = connected ? "L" : "M";
+      const x = px(profile.x[i]).toFixed(2), ordinate = py(y).toFixed(2);
+      if (series.pointsOnly) return `M${x},${ordinate}h.01`;
       connected = true;
-      return command + px(profile.x[i]).toFixed(2) + "," + py(y).toFixed(2);
+      return command === "L" && series.step ? "H"+x+"V"+ordinate : command+x+","+ordinate;
     }).join("");
-    return `<path d="${points}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linejoin="round"/>
+    return `<path d="${points}" fill="none" stroke="${color}" stroke-width="${series.pointsOnly ? 4 : 2.8}" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="${102 + 250 * index}" y="77" fill="${color}">${escape(series.label)}</text>`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="575" viewBox="0 0 900 575">

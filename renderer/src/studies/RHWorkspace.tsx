@@ -27,6 +27,8 @@ export function RHWorkspace(p:Props) {
   const [tab,setTab]=useState("Viewer");
   const [inspector,setInspector]=useState("Probe");
   const [lesson,setLesson]=useState(lessons.findIndex(item => item.study === "RH-S10"));
+  const [query,setQuery]=useState("");
+  const filter = query.trim().toLowerCase();
   const primary=layout.primary;
   const setPrimary=(primary:number)=>p.changeLayout({...layout,primary});
   const choose=(id:RHStudyId)=>{p.choose(id);setTab("Viewer");};
@@ -50,7 +52,13 @@ export function RHWorkspace(p:Props) {
   return <section className="rh-workbench" aria-label="RH Laboratory workspace" style={{"--nav":layout.left+"px","--inspector":layout.right+"px"} as CSSProperties}>
     <header><span className="rhw-mark">ζ</span><h1>RH Laboratory</h1><div className="rhw-modes">{(["guided","full","native"] as const).map(m=><button key={m} aria-pressed={p.state.view===m} onClick={()=>{p.changeMode(m);setInspector(m==="full"?"Parameters":"Probe");setTab(m==="guided"?"Theory":"Viewer");}}>{m}</button>)}</div><button onClick={p.close} aria-label="Close RH workspace">×</button></header>
     <nav className="rhw-tools" aria-label="Research tools">{shortcuts.map(([name,id])=><button key={id} aria-pressed={p.state.id===id} onClick={()=>choose(id)}>{name}</button>)}</nav>
-    <div className="rhw-columns"><aside><h3>Study navigator</h3>{groups.map(([group,...ids])=><details open key={group}><summary>{group}</summary>{ids.map(id=><button key={id} aria-current={p.state.id===id?"page":undefined} onClick={()=>choose(id)}>{RH_STUDIES[id].title}</button>)}</details>)}</aside>{divider("left")}
+    <div className="rhw-columns"><aside><h3>Study navigator</h3>
+      <label className="rhw-study-search">Filter studies <input type="search" value={query} onChange={event=>setQuery(event.target.value)} /></label>
+      {groups.map(([group,...ids])=>{
+        const matches=ids.filter(id=>!filter || group.toLowerCase().includes(filter) || RH_STUDIES[id].title.toLowerCase().includes(filter));
+        return !!matches.length && <details open key={group}><summary>{group}</summary>{matches.map(id=>
+          <button key={id} aria-current={p.state.id===id?"page":undefined} onClick={()=>choose(id)}>{RH_STUDIES[id].title}</button>)}</details>;
+      })}</aside>{divider("left")}
     <main><nav>{["Viewer","Theory","Research Library","Experiments",...(p.precisionGrid ? ["Precision grid"] : [])].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     <div className="rhw-title"><h2>{tab==="Viewer"?RH_STUDIES[p.state.id].title:tab}</h2>{tab==="Viewer"&&<select aria-label="Viewer layout" value={layout.count} onChange={e=>p.changeLayout({...layout,count:Number(e.target.value)})}><option value={1}>Single view</option><option value={2}>Split view</option><option value={4}>Quad view</option></select>}</div>
     {tab==="Precision grid" ? p.precisionGrid : tab==="Experiments" ? p.research(next=>{p.prepare(next);setTab("Viewer");}) :

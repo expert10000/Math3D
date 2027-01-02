@@ -115,13 +115,14 @@ export function rhFieldCellMask(grid: RHDomainGrid) {
   };
 }
 
-export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"]): RHSurfaceMesh | null {
+export function rhFieldSurface(grid: RHDomainGrid, mode: RHFieldSettings["mode"], clip?: number): RHSurfaceMesh | null {
   const mask = rhFieldCellMask(grid);
   const samples = grid.cells.map(({ coordinate, sample }) => ({ coordinate, height: rhScalarValue(sample, mode) }));
   return surfaceMesh(grid.source + " · " + mode, samples, grid.region.size, grid.region, corners =>
+    (clip !== undefined && corners.some(point => Math.abs(point.height!) > clip)) ||
     mask(corners[0].coordinate, corners[2].coordinate) || (mode === "phase" &&
       Math.max(...corners.map(cell => cell.height!)) - Math.min(...corners.map(cell => cell.height!)) > Math.PI),
-  grid.revision);
+  clip === undefined ? grid.revision : grid.revision + "/clip/" + clip);
 }
 
 export const realPowerSurfaceRegion = { minRe: .125, maxRe: 4, minIm: -2, maxIm: 3 } as const;
